@@ -126,14 +126,19 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             const SizedBox(width: AppSpacing.md),
+            // Shrinks rather than truncates: beside four actions a longer
+            // translation was cut to a few letters.
             Expanded(
-              child: Text(
-                'profile.title'.tr(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'profile.title'.tr(),
+                  maxLines: 1,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],

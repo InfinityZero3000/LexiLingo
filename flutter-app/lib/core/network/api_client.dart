@@ -289,10 +289,16 @@ class ApiClient {
   // Maximum number of additional attempts after the first one.
   static const int _maxRetries = 1;
 
+  // A deploy swaps the backend container and the gateway answers 502 meanwhile;
+  // reads are safe to repeat for long enough to outlast it.
+  static const int _maxGatewayRetries = 3;
+  static const Set<int> _gatewayStatuses = {502, 503, 504};
+
   /// Internal method: sends request and returns raw ApiResponse.
   ///
   /// Automatically retries up to [_maxRetries] times on 5xx responses and
-  /// transient network/timeout errors using exponential back-off (1 s, 2 s).
+  /// transient network/timeout errors; a GET answered 502/503/504 gets up to
+  /// [_maxGatewayRetries], waiting 1 s, 2 s, then 3 s.
   /// 4xx client errors (except 401, which is handled by TokenRefreshInterceptor)
   /// are NOT retried.
   Future<ApiResponse> _sendRaw(
@@ -317,9 +323,10 @@ class ApiClient {
 
     await _notifyRequest(req);
 
-    for (int attempt = 0; attempt <= _maxRetries; attempt++) {
+    var maxRetries = _maxRetries;
+    for (int attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
-        // Exponential back-off: 1 s on first retry, 2 s on second.
+        // Linear back-off: 1 s on first retry, 2 s on second.
         await Future.delayed(Duration(seconds: attempt));
       }
 
@@ -337,12 +344,16 @@ class ApiClient {
           body: response.body,
         );
 
+        if (method == 'GET' && _gatewayStatuses.contains(response.statusCode)) {
+          maxRetries = _maxGatewayRetries;
+        }
+
         // Retry on 5xx server errors (except 501 Not Implemented) while
         // attempts remain. On the final attempt, return the response as-is
         // so that _handleResponse can produce the right exception upstream.
         if (response.statusCode >= 500 &&
             response.statusCode != 501 &&
-            attempt < _maxRetries) {
+            attempt < maxRetries) {
           continue;
         }
 
@@ -361,7 +372,7 @@ class ApiClient {
 
         // Retriable error (timeout, network failure, etc.) — try again if
         // attempts remain.
-        if (attempt < _maxRetries) continue;
+        if (attempt < maxRetries) continue;
 
         // Final attempt: notify observers and propagate the error.
         await _notifyError(
@@ -582,7 +593,8 @@ class ApiClient {
           retryRequest.headers.addAll(retryHeaders);
           if (body != null) retryRequest.body = jsonEncode(body);
           final retryResponse = await _client.send(retryRequest);
-          if (retryResponse.statusCode >= 200 && retryResponse.statusCode < 300) {
+          if (retryResponse.statusCode >= 200 &&
+              retryResponse.statusCode < 300) {
             yield* retryResponse.stream;
             return;
           }

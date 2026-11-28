@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -32,7 +33,7 @@ class ErrorDisplayWidget extends StatelessWidget {
     final errorType = _parseErrorType(message);
     return ErrorDisplayWidget(
       errorType: errorType,
-      customMessage: message,
+      customMessage: userErrorText(message),
       onRetry: onRetry,
       compact: compact,
     );

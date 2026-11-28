@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -94,7 +95,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       }
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -146,7 +147,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       _articles = found;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;

@@ -171,9 +171,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'course.coursesAvailablePlural'.plural(
-                                categoryCourses.length,
-                              ),
+                              // No count while it is unknown: "0 courses" next
+                              // to a load error reads as an empty category.
+                              categoryCourses.isEmpty &&
+                                      (provider.isLoadingCategoryCourses ||
+                                          provider.categoryCoursesError != null)
+                                  ? ''
+                                  : 'course.coursesAvailablePlural'.plural(
+                                      categoryCourses.length,
+                                    ),
                               style: Theme.of(context).textTheme.titleMedium
                                   ?.copyWith(
                                     color: AppColorRoles.textSecondary(isDark),

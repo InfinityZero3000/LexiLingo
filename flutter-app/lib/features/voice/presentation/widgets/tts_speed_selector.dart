@@ -105,12 +105,16 @@ class TtsSpeedSelector extends StatelessWidget {
   }
 
   String _getSpeedLabel(double speed) {
-    if (speed == 0.5) return '0.5x Slow';
+    if (speed == 0.5)
+      return 'voice.speedOption.slow'.tr(namedArgs: {'speed': '0.5x'});
     if (speed == 0.75) return '0.75x';
-    if (speed == 1.0) return '1x Normal';
+    if (speed == 1.0)
+      return 'voice.speedOption.normal'.tr(namedArgs: {'speed': '1x'});
     if (speed == 1.25) return '1.25x';
-    if (speed == 1.5) return '1.5x Fast';
-    if (speed == 2.0) return '2x Fast';
+    if (speed == 1.5)
+      return 'voice.speedOption.fast'.tr(namedArgs: {'speed': '1.5x'});
+    if (speed == 2.0)
+      return 'voice.speedOption.fast'.tr(namedArgs: {'speed': '2x'});
     return '${speed}x';
   }
 

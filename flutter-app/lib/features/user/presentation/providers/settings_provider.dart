@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/l10n/app_localizations.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
@@ -155,7 +156,7 @@ class SettingsProvider extends ChangeNotifier {
       final result = await _repository.getSettings(userId);
       result.fold(
         (failure) {
-          _error = failure.message;
+          _error = userErrorText(failure);
           // Create default settings seeded with the locally-chosen locale.
           _settings = Settings(
             id: 0,
@@ -187,11 +188,11 @@ class SettingsProvider extends ChangeNotifier {
         try {
           await _themePreferenceStore.writeTheme(_theme);
         } catch (e) {
-          _error = e.toString();
+          _error = userErrorText(e);
         }
       }
     } catch (e) {
-      _error = e.toString();
+      _error = userErrorText(e);
       // Keep settings usable even if cached payload is malformed.
       _settings = Settings(
         id: 0,
@@ -209,7 +210,7 @@ class SettingsProvider extends ChangeNotifier {
         try {
           await LocaleService.updateAppLocale(context!, effectiveLanguage);
         } catch (e) {
-          _error = e.toString();
+          _error = userErrorText(e);
           notifyListeners();
         }
       }
@@ -303,7 +304,7 @@ class SettingsProvider extends ChangeNotifier {
       result.fold(
         (failure) {
           _settings = _settings!.copyWith(dailyGoalXP: oldGoal);
-          _error = failure.message;
+          _error = userErrorText(failure);
           notifyListeners();
         },
         (_) {
@@ -312,7 +313,7 @@ class SettingsProvider extends ChangeNotifier {
       );
     } catch (e) {
       _settings = _settings!.copyWith(dailyGoalXP: oldGoal);
-      _error = e.toString();
+      _error = userErrorText(e);
       notifyListeners();
     }
   }
@@ -405,7 +406,7 @@ class SettingsProvider extends ChangeNotifier {
             notificationEnabled: oldEnabled,
             notificationTime: oldTime,
           );
-          _error = failure.message;
+          _error = userErrorText(failure);
           notifyListeners();
         },
         (_) async {
@@ -418,7 +419,7 @@ class SettingsProvider extends ChangeNotifier {
         notificationEnabled: oldEnabled,
         notificationTime: oldTime,
       );
-      _error = e.toString();
+      _error = userErrorText(e);
       notifyListeners();
     }
   }
@@ -437,7 +438,7 @@ class SettingsProvider extends ChangeNotifier {
       return result.fold(
         (failure) {
           _settings = previous;
-          _error = failure.message;
+          _error = userErrorText(failure);
           notifyListeners();
           return false;
         },
@@ -448,7 +449,7 @@ class SettingsProvider extends ChangeNotifier {
       );
     } catch (e) {
       _settings = previous;
-      _error = e.toString();
+      _error = userErrorText(e);
       notifyListeners();
       return false;
     }
@@ -477,7 +478,7 @@ class SettingsProvider extends ChangeNotifier {
       result.fold(
         (failure) {
           _settings = oldSettings;
-          _error = failure.message;
+          _error = userErrorText(failure);
           notifyListeners();
         },
         (_) async {
@@ -487,7 +488,7 @@ class SettingsProvider extends ChangeNotifier {
       );
     } catch (e) {
       _settings = oldSettings;
-      _error = e.toString();
+      _error = userErrorText(e);
       notifyListeners();
     }
   }
@@ -567,7 +568,7 @@ class SettingsProvider extends ChangeNotifier {
         (failure) {
           _settings = _settings!.copyWith(soundEnabled: oldEnabled);
           SoundService.instance.setEnabled(oldEnabled);
-          _error = failure.message;
+          _error = userErrorText(failure);
           notifyListeners();
         },
         (_) {
@@ -577,7 +578,7 @@ class SettingsProvider extends ChangeNotifier {
     } catch (e) {
       _settings = _settings!.copyWith(soundEnabled: oldEnabled);
       SoundService.instance.setEnabled(oldEnabled);
-      _error = e.toString();
+      _error = userErrorText(e);
       notifyListeners();
     }
   }

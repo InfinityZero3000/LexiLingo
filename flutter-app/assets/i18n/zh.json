@@ -472,6 +472,11 @@
       "business": "商务",
       "travel": "旅行",
       "exam": "备考"
+    },
+    "categoryName": {
+      "general-english": "综合英语",
+      "cultural-english": "文化英语",
+      "academic-english": "学术英语"
     }
   },
   "lesson": {
@@ -704,7 +709,12 @@
     "feedbackExcellent": "发音很棒！继续保持！",
     "feedbackGood": "做得好！有几个单词还需改进。",
     "feedbackKeepPracticing": "继续练习！重点关注标出的单词。",
-    "feedbackTryAgain": "放慢速度再试一次，先听示例。"
+    "feedbackTryAgain": "放慢速度再试一次，先听示例。",
+    "speedOption": {
+      "slow": "{speed} 慢速",
+      "normal": "{speed} 正常",
+      "fast": "{speed} 快速"
+    }
   },
   "chat": {
     "loadMore": "加载更多...",
@@ -1014,16 +1024,16 @@
     "goal_progress": "目前进度{percent}%",
     "goal_updated": "每日目标更新为 {xp} XP。",
     "about_subtitle": "法律与应用信息",
-    "referral": "(Referral) Invite & Earn",
-    "referral_subtitle": "(Referral) Invite friends and earn gems together",
-    "invite_friends": "(Referral) Invite Friends",
-    "invite_friends_subtitle": "(Referral) Get 50 gems for each friend who joins",
-    "invite_title": "(Referral) Invite Friends, Earn Gems!",
-    "invite_desc": "(Referral) Share your code. Both you and your friend get 50 gems when they join.",
-    "invite_message": "(Referral) 🎓 Join me on LexiLingo and learn English together! Use my referral code for 50 free gems.",
-    "share_invite": "(Referral) Share Invite Link",
-    "code_copied": "(Referral) Code copied!",
-    "referral_count": "(Referral) {count} friend(s) joined via your code",
+    "referral": "邀请有礼",
+    "referral_subtitle": "邀请好友，一起赚取宝石",
+    "invite_friends": "邀请好友",
+    "invite_friends_subtitle": "每有一位好友加入即可获得50宝石",
+    "invite_title": "邀请好友，赢取宝石！",
+    "invite_desc": "分享你的邀请码。好友加入后，你们双方都可获得50宝石。",
+    "invite_message": "🎓 来 LexiLingo 和我一起学英语吧！使用我的邀请码即可免费获得50宝石。",
+    "share_invite": "分享邀请链接",
+    "code_copied": "邀请码已复制",
+    "referral_count": "已有{count}位好友通过你的邀请码加入",
     "delete_account": "删除账户",
     "delete_account_confirm": "此操作将永久删除你的账户和全部学习数据，且无法撤销。",
     "delete_account_confirm_btn": "永久删除",

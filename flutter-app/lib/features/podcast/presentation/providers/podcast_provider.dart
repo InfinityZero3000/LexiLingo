@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../data/repositories/podcast_repository.dart';
@@ -68,7 +69,7 @@ class PodcastProvider extends ChangeNotifier with ResetEpoch {
       _curatedCategories = curated;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -106,7 +107,7 @@ class PodcastProvider extends ChangeNotifier with ResetEpoch {
         _searchResults = results;
       } catch (e) {
         if (token != _searchToken) return;
-        _error = e.toString();
+        _error = userErrorText(e);
         _searchResults = [];
       } finally {
         if (token == _searchToken) {
@@ -138,7 +139,7 @@ class PodcastProvider extends ChangeNotifier with ResetEpoch {
         '[PodcastProvider] loadEpisodes failed for "${podcast.title}" '
         '(feed: ${podcast.feedUrl}): $e',
       );
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (token == _episodesToken) {
         _isLoading = false;

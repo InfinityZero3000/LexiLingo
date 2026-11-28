@@ -472,6 +472,11 @@
       "business": "Kinh doanh",
       "travel": "Du lịch",
       "exam": "Luyện thi"
+    },
+    "categoryName": {
+      "general-english": "Tiếng Anh tổng quát",
+      "cultural-english": "Tiếng Anh văn hoá",
+      "academic-english": "Tiếng Anh học thuật"
     }
   },
   "lesson": {
@@ -704,7 +709,12 @@
     "feedbackExcellent": "Phát âm xuất sắc! Tiếp tục phát huy nhé!",
     "feedbackGood": "Tốt lắm! Vài từ cần cải thiện thêm.",
     "feedbackKeepPracticing": "Tiếp tục luyện tập! Tập trung vào các từ được đánh dấu.",
-    "feedbackTryAgain": "Hãy thử lại thật chậm. Nghe mẫu trước nhé."
+    "feedbackTryAgain": "Hãy thử lại thật chậm. Nghe mẫu trước nhé.",
+    "speedOption": {
+      "slow": "{speed} Chậm",
+      "normal": "{speed} Bình thường",
+      "fast": "{speed} Nhanh"
+    }
   },
   "chat": {
     "loadMore": "Tải thêm...",

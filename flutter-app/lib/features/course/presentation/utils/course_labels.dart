@@ -117,8 +117,12 @@ String courseCategoryLabelFromSlug(String slugOrName, {String? fallbackName}) {
       'exam',
     _ => null,
   };
-  if (tagKey != null) {
-    final key = 'course.tag.$tagKey';
+  final key = switch (normalized) {
+    'general-english' || 'cultural-english' || 'academic-english' =>
+      'course.categoryName.$normalized',
+    _ => tagKey == null ? null : 'course.tag.$tagKey',
+  };
+  if (key != null) {
     final translated = key.tr();
     if (translated != key) return translated;
   }

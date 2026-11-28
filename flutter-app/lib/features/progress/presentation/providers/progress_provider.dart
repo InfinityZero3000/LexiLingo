@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/usecase/usecase.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
@@ -63,7 +64,7 @@ class ProgressProvider with ChangeNotifier {
     result.fold(
       (failure) {
         _isLoading = false;
-        _errorMessage = failure.message;
+        _errorMessage = userErrorText(failure);
         notifyListeners();
       },
       (progressStats) {
@@ -91,7 +92,7 @@ class ProgressProvider with ChangeNotifier {
     result.fold(
       (failure) {
         _isLoading = false;
-        _errorMessage = failure.message;
+        _errorMessage = userErrorText(failure);
         notifyListeners();
       },
       (courseProgressWithUnits) {

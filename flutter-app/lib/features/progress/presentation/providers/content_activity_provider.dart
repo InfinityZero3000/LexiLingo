@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/content_activity_entity.dart';
 import 'package:lexilingo_app/features/progress/domain/repositories/progress_repository.dart';
@@ -47,7 +48,7 @@ class ContentActivityProvider extends ChangeNotifier {
     if (generation != _generation) return;
     result.fold(
       (failure) {
-        _errorMessage = failure.message;
+        _errorMessage = userErrorText(failure);
         _isLoading = false;
         notifyListeners();
       },

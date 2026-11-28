@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter/material.dart';
@@ -9,17 +10,17 @@ extension SkillTypeExtension on SkillType {
   String get displayName {
     switch (this) {
       case SkillType.vocabulary:
-        return 'Vocabulary';
+        return 'lesson.vocabulary'.tr();
       case SkillType.grammar:
-        return 'Grammar';
+        return 'lesson.grammar'.tr();
       case SkillType.reading:
-        return 'Reading';
+        return 'lesson.reading'.tr();
       case SkillType.listening:
-        return 'Listening';
+        return 'lesson.listening'.tr();
       case SkillType.speaking:
-        return 'Speaking';
+        return 'lesson.speaking'.tr();
       case SkillType.writing:
-        return 'Writing';
+        return 'lesson.writing'.tr();
     }
   }
 
