@@ -12,6 +12,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dar
 import 'package:lexilingo_app/features/vocabulary/domain/entities/word_translation.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_words_usecase.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Result from the free Dictionary API lookup.
 class DictionaryLookupResult {
@@ -432,9 +433,8 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   }
 }
 
-Color deckColorFromHex(String hex) => Color(
-  int.tryParse('FF${hex.replaceAll('#', '')}', radix: 16) ?? 0xFF2196F3,
-);
+Color deckColorFromHex(String hex) =>
+    colorFromHex(hex) ?? const Color(0xFF2196F3);
 
 // Hue-shifted second stop so every collection gets its own gradient background.
 LinearGradient deckGradient(Color c) {

@@ -1,0 +1,663 @@
+"""Learning effectiveness evaluation metrics, isomorphic Pre/Post-test bank, and cohort reporting.
+
+Measures real learning outcomes across the LexiLingo + TRACE-CAG + delta-FSRS closed loop:
+1. Hake's Normalized Learning Gain: g = (Post% - Pre%) / (100% - Pre%)
+2. Effect size (Cohen's d) and non-parametric 95% Bootstrap confidence intervals
+3. Error Recurrence Rate (ERR_k) at attempt k = 1, 2, 3... per (user_id, concept_id)
+4. delta-FSRS-v3 retention calibration (Brier score between predicted R(t) and observed recall)
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+
+from app.services.learner_state import (
+    LearnerStateSnapshot,
+    _retrievability,
+    evolve_state,
+)
+
+PRE_TEST_TITLE = "LexiLingo Learning Evaluation — Pre-test v1"
+POST_TEST_TITLE = "LexiLingo Learning Evaluation — Post-test v1"
+
+
+@dataclass(frozen=True, slots=True)
+class IsomorphicConceptPair:
+    concept_id: str
+    cefr_level: str
+    skill: str
+    pre_prompt: str
+    pre_options: tuple[str, str, str, str]
+    pre_answer: str
+    post_prompt: str
+    post_options: tuple[str, str, str, str]
+    post_answer: str
+    explanation: str
+
+
+ISOMORPHIC_CONCEPT_PAIRS: tuple[IsomorphicConceptPair, ...] = (
+    IsomorphicConceptPair(
+        concept_id="grammar.articles",
+        cefr_level="A1",
+        skill="grammar",
+        pre_prompt="Choose the correct article: 'She waited for ___ hour at the station.'",
+        pre_options=("a", "an", "the", "—"),
+        pre_answer="an",
+        post_prompt="Choose the correct article: 'It is ___ honor to meet your professor.'",
+        post_options=("a", "an", "the", "—"),
+        post_answer="an",
+        explanation="Use 'an' before words starting with a silent 'h' and vowel sound.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.present_simple_3sg",
+        cefr_level="A1",
+        skill="grammar",
+        pre_prompt="Choose the correct verb form: 'My brother ___ to work by bus every morning.'",
+        pre_options=("go", "goes", "going", "gone"),
+        pre_answer="goes",
+        post_prompt="Choose the correct verb form: 'Anna ___ English vocabulary every evening.'",
+        post_options=("study", "studies", "studying", "studied"),
+        post_answer="studies",
+        explanation="Third-person singular subjects in simple present require -s/-es/-ies.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.past_simple_irregular",
+        cefr_level="A2",
+        skill="grammar",
+        pre_prompt="Choose the correct past form: 'Yesterday, they ___ a train to Da Nang.'",
+        pre_options=("take", "took", "taken", "taking"),
+        pre_answer="took",
+        post_prompt="Choose the correct past form: 'Last week, she ___ a clear report for the team.'",
+        post_options=("write", "wrote", "written", "writing"),
+        post_answer="wrote",
+        explanation="Completed past actions with definite time markers use simple past.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.present_perfect_vs_past",
+        cefr_level="B1",
+        skill="grammar",
+        pre_prompt="Choose the correct form: 'I ___ in Ho Chi Minh City since 2022.'",
+        pre_options=("lived", "have lived", "am living", "live"),
+        pre_answer="have lived",
+        post_prompt="Choose the correct form: 'She ___ three courses on LexiLingo so far.'",
+        post_options=("completed", "has completed", "completes", "is completing"),
+        post_answer="has completed",
+        explanation="Actions continuing up to the present ('since', 'so far') take present perfect.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.modals_obligation",
+        cefr_level="A2",
+        skill="grammar",
+        pre_prompt="Choose the correct modal: 'Passengers ___ fasten their seatbelts during takeoff.'",
+        pre_options=("must", "might", "could", "would"),
+        pre_answer="must",
+        post_prompt="Choose the correct modal: 'Applicants ___ submit the form before Friday.'",
+        post_options=("must", "may", "might", "could"),
+        post_answer="must",
+        explanation="'Must' expresses strong obligation or mandatory rules.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.comparatives",
+        cefr_level="A2",
+        skill="grammar",
+        pre_prompt="Choose the correct comparative: 'This exercise is ___ than the previous one.'",
+        pre_options=("more easier", "easier", "easiest", "as easy"),
+        pre_answer="easier",
+        post_prompt="Choose the correct comparative: 'Today's reading passage is ___ than yesterday's.'",
+        post_options=("more shorter", "shorter", "shortest", "as short"),
+        post_answer="shorter",
+        explanation="Two-syllable adjectives ending in -y or one-syllable adjectives take -er, never double comparatives.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.conditionals_first",
+        cefr_level="B1",
+        skill="grammar",
+        pre_prompt="Choose the correct verb form: 'If it ___ tomorrow, we will study online.'",
+        pre_options=("rains", "will rain", "rained", "raining"),
+        pre_answer="rains",
+        post_prompt="Choose the correct verb form: 'If you ___ daily, your speaking score will improve.'",
+        post_options=("practice", "will practice", "practiced", "practicing"),
+        post_answer="practice",
+        explanation="In first conditional sentences, the 'if' clause takes simple present.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="grammar.passive_voice",
+        cefr_level="B1",
+        skill="grammar",
+        pre_prompt="Choose the correct passive form: 'The final draft ___ by the content reviewer yesterday.'",
+        pre_options=("approved", "was approved", "is approving", "has approving"),
+        pre_answer="was approved",
+        post_prompt="Choose the correct passive form: 'All answers ___ on the server before scoring.'",
+        post_options=("verify", "are verified", "verifying", "have verifying"),
+        post_answer="are verified",
+        explanation="Passive voice uses 'be + past participle' matching tense and subject number.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.collocation_make_do",
+        cefr_level="A2",
+        skill="vocabulary",
+        pre_prompt="Choose the correct collocation: 'Don't worry if you ___ a mistake while speaking.'",
+        pre_options=("do", "make", "take", "get"),
+        pre_answer="make",
+        post_prompt="Choose the correct collocation: 'She needs to ___ a decision before Monday.'",
+        post_options=("do", "make", "have", "keep"),
+        post_answer="make",
+        explanation="Standard English collocations: 'make a mistake', 'make a decision'.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.travel_accommodation",
+        cefr_level="A2",
+        skill="vocabulary",
+        pre_prompt="Choose the word that fits best: 'We booked our hotel ___ two weeks before the trip.'",
+        pre_options=("reservation", "prescription", "subscription", "instruction"),
+        pre_answer="reservation",
+        post_prompt="Choose the word that fits best: 'Please confirm your flight ___ at the check-in desk.'",
+        post_options=("reservation", "decoration", "celebration", "publication"),
+        post_answer="reservation",
+        explanation="'Reservation' refers to an arrangement to have a room or seat held for you.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.work_deadline",
+        cefr_level="B1",
+        skill="vocabulary",
+        pre_prompt="Choose the correct word: 'The engineering team worked late to meet the project ___.'",
+        pre_options=("deadline", "headline", "guideline", "coastline"),
+        pre_answer="deadline",
+        post_prompt="Choose the correct word: 'All thesis reports must be uploaded before the submission ___.'",
+        post_options=("deadline", "sideline", "outline", "borderline"),
+        post_answer="deadline",
+        explanation="'Meet/before a deadline' means finishing before the final time limit.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.education_curriculum",
+        cefr_level="B1",
+        skill="vocabulary",
+        pre_prompt="Choose the best word: 'The course ___ covers six CEFR levels from A1 to C2.'",
+        pre_options=("curriculum", "aquarium", "stadium", "auditorium"),
+        pre_answer="curriculum",
+        post_prompt="Choose the best word: 'Speaking practice is now integrated into the school ___.'",
+        post_options=("curriculum", "museum", "podium", "symposium"),
+        post_answer="curriculum",
+        explanation="'Curriculum' denotes the subjects and structured content comprising a course of study.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.environment_sustainable",
+        cefr_level="B2",
+        skill="vocabulary",
+        pre_prompt="Choose the best word: 'Solar and wind power are examples of ___ energy sources.'",
+        pre_options=("sustainable", "temporary", "artificial", "fragile"),
+        pre_answer="sustainable",
+        post_prompt="Choose the best word: 'The city adopted a ___ transport plan to reduce emissions.'",
+        post_options=("sustainable", "hesitant", "redundant", "negligible"),
+        post_answer="sustainable",
+        explanation="'Sustainable' means able to be maintained long-term without depleting resources.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.technology_innovation",
+        cefr_level="B2",
+        skill="vocabulary",
+        pre_prompt="Choose the best word: 'Continuous ___ in speech recognition helps language learners.'",
+        pre_options=("innovation", "imitation", "isolation", "hesitation"),
+        pre_answer="innovation",
+        post_prompt="Choose the best word: 'The lab received an award for technological ___ in education.'",
+        post_options=("innovation", "limitation", "obligation", "confusion"),
+        post_answer="innovation",
+        explanation="'Innovation' refers to introducing new methods, ideas, or technology.",
+    ),
+    IsomorphicConceptPair(
+        concept_id="vocab.health_symptom",
+        cefr_level="B2",
+        skill="vocabulary",
+        pre_prompt="Choose the best word: 'A high fever is a common ___ of the seasonal flu.'",
+        pre_options=("symptom", "custom", "phantom", "ransom"),
+        pre_answer="symptom",
+        post_prompt="Choose the best word: 'Fatigue and headache can be an early ___ of dehydration.'",
+        post_options=("symptom", "symbol", "system", "synonym"),
+        post_answer="symptom",
+        explanation="'Symptom' is a physical or mental feature indicating a condition or illness.",
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class LearnerEvalRecord:
+    user_id: str
+    cohort: str  # "treatment" or "control"
+    pre_score_pct: float
+    post_score_pct: float
+    delayed_post_score_pct: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationTrace:
+    user_id: str
+    concept_id: str
+    outcome: str  # "correct" or "incorrect"
+    confidence: float
+    observed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class GroupStats:
+    cohort: str
+    n_learners: int
+    pre_mean: float
+    post_mean: float
+    gain_pct_mean: float
+    hake_g_mean: float
+    hake_g_ci95_low: float
+    hake_g_ci95_high: float
+
+
+def normalized_learning_gain(
+    pre_score_pct: float,
+    post_score_pct: float,
+    max_score_pct: float = 100.0,
+) -> float:
+    """Compute Hake's (1998) individual normalized learning gain g.
+
+    For learners below ceiling (pre < max), g = (post - pre) / (max - pre).
+    When post < pre, uses the symmetric negative normalized change (Marx & Cummings, 2007):
+    (post - pre) / pre, keeping values bounded in [-1.0, 1.0].
+    """
+    if not (0.0 <= pre_score_pct <= max_score_pct and 0.0 <= post_score_pct <= max_score_pct):
+        raise ValueError("Scores must lie within [0, max_score_pct]")
+    diff = post_score_pct - pre_score_pct
+    if abs(diff) < 1e-9:
+        return 0.0
+    if diff > 0:
+        denom = max_score_pct - pre_score_pct
+        return 1.0 if denom <= 1e-9 else max(-1.0, min(1.0, diff / denom))
+    return -1.0 if pre_score_pct <= 1e-9 else max(-1.0, min(1.0, diff / pre_score_pct))
+
+
+def cohens_d(treatment: Sequence[float], control: Sequence[float]) -> float:
+    """Compute pooled-SD Cohen's d between treatment and control samples."""
+    n1, n2 = len(treatment), len(control)
+    if n1 < 2 or n2 < 2:
+        raise ValueError("Each group must contain at least 2 observations for Cohen's d")
+    m1 = sum(treatment) / n1
+    m2 = sum(control) / n2
+    v1 = sum((x - m1) ** 2 for x in treatment) / (n1 - 1)
+    v2 = sum((x - m2) ** 2 for x in control) / (n2 - 1)
+    pooled_var = ((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2)
+    if pooled_var <= 1e-12:
+        return 0.0
+    return (m1 - m2) / math.sqrt(pooled_var)
+
+
+def bootstrap_mean_ci(
+    values: Sequence[float],
+    n_boot: int = 5000,
+    seed: int = 42,
+) -> tuple[float, float, float]:
+    """Return (mean, ci95_low, ci95_high) using percentile bootstrap."""
+    if not values:
+        raise ValueError("values must be non-empty")
+    n = len(values)
+    mean_val = sum(values) / n
+    if n == 1:
+        return mean_val, mean_val, mean_val
+    rng = random.Random(seed)
+    means = sorted(
+        sum(values[rng.randrange(n)] for _ in range(n)) / n
+        for _ in range(n_boot)
+    )
+    low_idx = max(0, int(0.025 * n_boot))
+    high_idx = min(n_boot - 1, int(0.975 * n_boot))
+    return mean_val, means[low_idx], means[high_idx]
+
+
+def bootstrap_diff_ci(
+    treatment: Sequence[float],
+    control: Sequence[float],
+    n_boot: int = 5000,
+    seed: int = 42,
+) -> tuple[float, float, float]:
+    """Return (mean_diff, ci95_low, ci95_high) for mean(treatment) - mean(control)."""
+    if not treatment or not control:
+        raise ValueError("Both groups must be non-empty")
+    n1, n2 = len(treatment), len(control)
+    obs_diff = (sum(treatment) / n1) - (sum(control) / n2)
+    rng = random.Random(seed)
+    diffs = sorted(
+        (sum(treatment[rng.randrange(n1)] for _ in range(n1)) / n1)
+        - (sum(control[rng.randrange(n2)] for _ in range(n2)) / n2)
+        for _ in range(n_boot)
+    )
+    return obs_diff, diffs[int(0.025 * n_boot)], diffs[int(0.975 * n_boot)]
+
+
+def error_recurrence_by_attempt(
+    traces: Sequence[ObservationTrace],
+    max_k: int = 4,
+) -> dict[int, float]:
+    """Compute Error Recurrence Rate ERR_k at exposure k = 1..max_k per (user, concept)."""
+    grouped: dict[tuple[str, str], list[ObservationTrace]] = defaultdict(list)
+    for t in traces:
+        grouped[(t.user_id, t.concept_id)].append(t)
+
+    errors_at_k: dict[int, list[int]] = defaultdict(list)
+    for seq in grouped.values():
+        ordered = sorted(seq, key=lambda x: x.observed_at)
+        for idx, item in enumerate(ordered[:max_k], start=1):
+            errors_at_k[idx].append(1 if item.outcome == "incorrect" else 0)
+
+    return {
+        k: round(sum(vals) / len(vals), 4)
+        for k, vals in sorted(errors_at_k.items())
+        if vals
+    }
+
+
+def error_recurrence_after_first_error(
+    traces: Sequence[ObservationTrace],
+    max_k: int = 4,
+) -> dict[int, float]:
+    """P(error at exposure k | error at exposure 1), k = 2..max_k.
+
+    The unconditional ERR_k mixes concepts the learner already knew with ones
+    they got wrong; only the conditional rate asks whether a mistake, once
+    made, keeps coming back.
+    """
+    grouped: dict[tuple[str, str], list[ObservationTrace]] = defaultdict(list)
+    for t in traces:
+        grouped[(t.user_id, t.concept_id)].append(t)
+
+    errors_at_k: dict[int, list[int]] = defaultdict(list)
+    for seq in grouped.values():
+        ordered = sorted(seq, key=lambda x: x.observed_at)
+        if ordered[0].outcome != "incorrect":
+            continue
+        for idx, item in enumerate(ordered[1:max_k], start=2):
+            errors_at_k[idx].append(1 if item.outcome == "incorrect" else 0)
+    return {k: round(sum(v) / len(v), 4) for k, v in sorted(errors_at_k.items()) if v}
+
+
+PREDICTORS = ("fsrs_retrievability", "mastery_decayed", "running_accuracy")
+_LOG_EPS = 1e-6
+
+
+@dataclass(frozen=True, slots=True)
+class ReliabilityBin:
+    lower: float
+    upper: float
+    n: int
+    mean_predicted: float
+    observed_rate: float
+
+
+@dataclass(frozen=True, slots=True)
+class PredictorScore:
+    name: str
+    brier: float
+    brier_skill: float
+    log_loss: float
+    ece: float
+    bins: tuple[ReliabilityBin, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CalibrationReport:
+    n_predictions: int
+    n_series: int
+    base_rate: float
+    brier_reference: float
+    predictors: tuple[PredictorScore, ...]
+
+    def score(self, name: str) -> PredictorScore:
+        return next(p for p in self.predictors if p.name == name)
+
+
+def _replay_predictions(traces: Sequence[ObservationTrace]) -> tuple[dict[str, list[float]], list[float], int]:
+    """Predict each review from history only, before ``evolve_state`` sees its outcome."""
+    grouped: dict[tuple[str, str], list[ObservationTrace]] = defaultdict(list)
+    for t in traces:
+        grouped[(t.user_id, t.concept_id)].append(t)
+
+    preds: dict[str, list[float]] = {name: [] for name in PREDICTORS}
+    ys: list[float] = []
+    for seq in grouped.values():
+        snap = LearnerStateSnapshot()
+        for item in sorted(seq, key=lambda x: x.observed_at):
+            if snap.attempt_count > 0 and snap.last_interacted_at is not None:
+                elapsed = max(0.0, (item.observed_at - snap.last_interacted_at).total_seconds() / 86_400.0)
+                r = _retrievability(elapsed, snap.stability_days)
+                preds["fsrs_retrievability"].append(r)
+                preds["mastery_decayed"].append(max(0.0, min(1.0, snap.mastery_probability * r)))
+                preds["running_accuracy"].append((snap.correct_count + 1) / (snap.attempt_count + 2))
+                ys.append(1.0 if item.outcome == "correct" else 0.0)
+            snap = evolve_state(snap, item.outcome, item.confidence, item.observed_at)
+    return preds, ys, len(grouped)
+
+
+def _reliability_bins(p: Sequence[float], y: Sequence[float], n_bins: int) -> tuple[ReliabilityBin, ...]:
+    buckets: list[list[tuple[float, float]]] = [[] for _ in range(n_bins)]
+    for pi, yi in zip(p, y, strict=True):
+        buckets[min(n_bins - 1, int(pi * n_bins))].append((pi, yi))
+    return tuple(
+        ReliabilityBin(
+            lower=round(i / n_bins, 3),
+            upper=round((i + 1) / n_bins, 3),
+            n=len(b),
+            mean_predicted=round(sum(x for x, _ in b) / len(b), 4),
+            observed_rate=round(sum(v for _, v in b) / len(b), 4),
+        )
+        for i, b in enumerate(buckets)
+        if b
+    )
+
+
+def evaluate_calibration(traces: Sequence[ObservationTrace], n_bins: int = 10) -> CalibrationReport:
+    """Score delta-fsrs-v3's recall predictions against reviews it had not yet seen.
+
+    A Brier score alone cannot say whether a model is good: 0.20 is excellent
+    when the outcome is a coin flip and poor when 90% of answers are correct.
+    So every predictor is also scored against the climatology reference
+    (always predict the observed base rate) as a Brier skill score, and the
+    model must beat ``running_accuracy`` — the learner's own past hit rate on
+    that concept — to show it knows anything a tally does not.
+    """
+    preds, ys, n_series = _replay_predictions(traces)
+    n = len(ys)
+    if n == 0:
+        return CalibrationReport(0, n_series, 0.0, 0.0, ())
+    base = sum(ys) / n
+    ref = sum((base - y) ** 2 for y in ys) / n
+    scores = []
+    for name in PREDICTORS:
+        p = preds[name]
+        brier = sum((pi - yi) ** 2 for pi, yi in zip(p, ys, strict=True)) / n
+        ll = -sum(
+            yi * math.log(min(1 - _LOG_EPS, max(_LOG_EPS, pi)))
+            + (1 - yi) * math.log(min(1 - _LOG_EPS, max(_LOG_EPS, 1 - pi)))
+            for pi, yi in zip(p, ys, strict=True)
+        ) / n
+        bins = _reliability_bins(p, ys, n_bins)
+        ece = sum(b.n * abs(b.mean_predicted - b.observed_rate) for b in bins) / n
+        scores.append(
+            PredictorScore(
+                name=name,
+                brier=round(brier, 4),
+                brier_skill=round(1.0 - brier / ref, 4) if ref > 1e-12 else 0.0,
+                log_loss=round(ll, 4),
+                ece=round(ece, 4),
+                bins=bins,
+            )
+        )
+    return CalibrationReport(n, n_series, round(base, 4), round(ref, 4), tuple(scores))
+
+
+def evaluate_fsrs_calibration(traces: Sequence[ObservationTrace]) -> float:
+    """Brier score of the raw FSRS retrievability; kept for existing callers."""
+    report = evaluate_calibration(traces)
+    return report.score("fsrs_retrievability").brier if report.n_predictions else 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class CohortComparisonReport:
+    treatment: GroupStats
+    control: GroupStats
+    delta_hake_g: float
+    delta_hake_g_ci95_low: float
+    delta_hake_g_ci95_high: float
+    cohens_d_hake_g: float
+    cohens_d_post: float
+    err_by_attempt_treatment: dict[int, float]
+    err_by_attempt_control: dict[int, float]
+    fsrs_brier_score: float
+    # "simulated" or "observed": a report must say which, because a simulated
+    # result only shows what its assumptions imply.
+    data_source: str = "observed"
+    treatment_label: str = "Treatment"
+    control_label: str = "Control"
+    err_after_error_treatment: dict[int, float] = field(default_factory=dict)
+    err_after_error_control: dict[int, float] = field(default_factory=dict)
+    calibration: CalibrationReport | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def build_group_stats(cohort: str, records: Sequence[LearnerEvalRecord], seed: int = 42) -> GroupStats:
+    if not records:
+        raise ValueError(f"No records for cohort {cohort}")
+    n = len(records)
+    pre_mean = sum(r.pre_score_pct for r in records) / n
+    post_mean = sum(r.post_score_pct for r in records) / n
+    gain_mean = post_mean - pre_mean
+    g_vals = [normalized_learning_gain(r.pre_score_pct, r.post_score_pct) for r in records]
+    g_mean, ci_low, ci_high = bootstrap_mean_ci(g_vals, seed=seed)
+    return GroupStats(
+        cohort=cohort,
+        n_learners=n,
+        pre_mean=round(pre_mean, 2),
+        post_mean=round(post_mean, 2),
+        gain_pct_mean=round(gain_mean, 2),
+        hake_g_mean=round(g_mean, 4),
+        hake_g_ci95_low=round(ci_low, 4),
+        hake_g_ci95_high=round(ci_high, 4),
+    )
+
+
+def evaluate_cohort_comparison(
+    records: Sequence[LearnerEvalRecord],
+    treatment_traces: Sequence[ObservationTrace],
+    control_traces: Sequence[ObservationTrace],
+    seed: int = 42,
+    *,
+    data_source: str = "observed",
+    treatment_label: str = "Treatment",
+    control_label: str = "Control",
+) -> CohortComparisonReport:
+    if data_source not in {"observed", "simulated"}:
+        raise ValueError("data_source must be 'observed' or 'simulated'")
+    t_recs = [r for r in records if r.cohort == "treatment"]
+    c_recs = [r for r in records if r.cohort == "control"]
+    t_stats = build_group_stats("treatment", t_recs, seed=seed)
+    c_stats = build_group_stats("control", c_recs, seed=seed)
+
+    t_g = [normalized_learning_gain(r.pre_score_pct, r.post_score_pct) for r in t_recs]
+    c_g = [normalized_learning_gain(r.pre_score_pct, r.post_score_pct) for r in c_recs]
+    diff_g, diff_low, diff_high = bootstrap_diff_ci(t_g, c_g, seed=seed)
+
+    d_g = cohens_d(t_g, c_g)
+    d_post = cohens_d([r.post_score_pct for r in t_recs], [r.post_score_pct for r in c_recs])
+
+    all_traces = list(treatment_traces) + list(control_traces)
+    calibration = evaluate_calibration(all_traces)
+    brier = calibration.score("fsrs_retrievability").brier if calibration.n_predictions else 0.0
+
+    return CohortComparisonReport(
+        treatment=t_stats,
+        control=c_stats,
+        delta_hake_g=round(diff_g, 4),
+        delta_hake_g_ci95_low=round(diff_low, 4),
+        delta_hake_g_ci95_high=round(diff_high, 4),
+        cohens_d_hake_g=round(d_g, 3),
+        cohens_d_post=round(d_post, 3),
+        err_by_attempt_treatment=error_recurrence_by_attempt(treatment_traces),
+        err_by_attempt_control=error_recurrence_by_attempt(control_traces),
+        fsrs_brier_score=brier,
+        data_source=data_source,
+        treatment_label=treatment_label,
+        control_label=control_label,
+        err_after_error_treatment=error_recurrence_after_first_error(treatment_traces),
+        err_after_error_control=error_recurrence_after_first_error(control_traces),
+        calibration=calibration,
+    )
+
+
+_SOURCE_BANNER = {
+    "simulated": (
+        "> **Dữ liệu MÔ PHỎNG.** Người học là mô hình trí nhớ giả lập, giống hệt nhau ở hai nhóm; "
+        "hai nhóm chỉ khác chính sách chọn bài ôn với cùng số lượt ôn. Kết quả cho biết bộ lập lịch "
+        "*có thể* giúp gì dưới các giả định của mô hình đó — không phải bằng chứng thực nghiệm."
+    ),
+    "observed": "> Dữ liệu quan sát từ người học thật.",
+}
+
+_PREDICTOR_LABEL = {
+    "fsrs_retrievability": "FSRS R(t) (chỉ đường quên)",
+    "mastery_decayed": "delta-fsrs-v3: mastery × R(t)",
+    "running_accuracy": "Baseline: tỉ lệ đúng trước đó (Laplace)",
+}
+
+
+def format_calibration_markdown(cal: CalibrationReport) -> str:
+    if cal.n_predictions == 0:
+        return "- Hiệu chuẩn: không có lượt ôn lặp lại nào để dự báo."
+    lines = [
+        f"**Hiệu chuẩn dự báo nhớ** — {cal.n_predictions} lượt dự báo trên {cal.n_series} cặp (người học, khái niệm); "
+        f"tỉ lệ đúng thực tế {cal.base_rate * 100:.1f}%, Brier tham chiếu (luôn đoán tỉ lệ nền) {cal.brier_reference:.4f}.",
+        "",
+        "| Bộ dự báo | Brier ↓ | Brier skill ↑ | Log loss ↓ | ECE ↓ |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for p in cal.predictors:
+        lines.append(
+            f"| {_PREDICTOR_LABEL.get(p.name, p.name)} | {p.brier:.4f} | {p.brier_skill:+.3f} | {p.log_loss:.4f} | {p.ece:.4f} |"
+        )
+    lines.append("")
+    lines.append("Brier skill > 0 nghĩa là tốt hơn việc luôn đoán tỉ lệ nền; < 0 là tệ hơn.")
+    return "\n".join(lines)
+
+
+def format_report_markdown(report: CohortComparisonReport) -> str:
+    t = report.treatment
+    c = report.control
+
+    def err(d: dict[int, float], k: int) -> str:
+        return f"{d[k] * 100:.1f}%" if k in d else "—"
+
+    def row(label: str, g: GroupStats, e: dict[int, float], ea: dict[int, float]) -> str:
+        return (
+            f"| {label} | {g.n_learners} | {g.pre_mean:.1f}% | {g.post_mean:.1f}% | {g.gain_pct_mean:+.1f}% | "
+            f"{g.hake_g_mean:.3f} [{g.hake_g_ci95_low:.3f}; {g.hake_g_ci95_high:.3f}] | "
+            f"{err(e, 1)} → {err(e, 3)} | {err(ea, 2)} → {err(ea, 3)} |"
+        )
+
+    ci_has_zero = report.delta_hake_g_ci95_low <= 0.0 <= report.delta_hake_g_ci95_high
+    lines = [
+        "### Kết quả Đánh giá Hiệu quả Học tập (Pre-test vs Post-test)",
+        "",
+        _SOURCE_BANNER[report.data_source],
+        "",
+        "| Nhóm | n | Pre-test | Post-test | Δ điểm | Hake's g (KTC 95%) | ERR₁ → ERR₃ | Lỗi lặp lại sau lỗi đầu (k=2 → 3) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        row(report.control_label, c, report.err_by_attempt_control, report.err_after_error_control),
+        row(report.treatment_label, t, report.err_by_attempt_treatment, report.err_after_error_treatment),
+        "",
+        f"- **Chênh lệch Hake's g ({report.treatment_label} − {report.control_label})**: "
+        f"`{report.delta_hake_g:+.3f}` (KTC 95%: `[{report.delta_hake_g_ci95_low:+.3f}; {report.delta_hake_g_ci95_high:+.3f}]`)"
+        + (" — KTC chứa 0: **chưa có khác biệt có ý nghĩa**." if ci_has_zero else ""),
+        f"- **Cohen's d**: `{report.cohens_d_hake_g:.2f}` (theo Hake's g) · `{report.cohens_d_post:.2f}` (theo Post-test)",
+    ]
+    if report.calibration is not None:
+        lines += ["", format_calibration_markdown(report.calibration)]
+    return "\n".join(lines)

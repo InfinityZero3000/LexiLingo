@@ -10,6 +10,7 @@ import '../widgets/empty_notification_widget.dart';
 import '../../domain/entities/notification_entity.dart';
 import '../../domain/services/notification_navigation_service.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Notifications Page
 /// Displays all notifications grouped by date with real-time updates
@@ -434,15 +435,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Color _getColor(String? hexColor) {
-    if (hexColor == null || hexColor.isEmpty) {
-      return Theme.of(context).colorScheme.primary;
-    }
-
-    try {
-      final hex = hexColor.replaceFirst('#', '');
-      return Color(int.parse('FF$hex', radix: 16));
-    } catch (_) {
-      return Theme.of(context).colorScheme.primary;
-    }
+    return colorFromHex(hexColor) ?? Theme.of(context).colorScheme.primary;
   }
 }

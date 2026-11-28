@@ -300,6 +300,7 @@ const vi = {
 
   // ============== Courses ==============
   courses: {
+    tagSuggestions: "Thẻ gợi ý",
     title: "Quản lý khóa học",
     description: "khóa học • Tạo, chỉnh sửa, quản lý nội dung khóa học",
     searchPlaceholder: "Tìm kiếm khóa học...",
@@ -1400,7 +1401,15 @@ const vi = {
   },
 
   // ============== Course categories ==============
+  colorField: {
+    picker: "Chọn màu",
+    formatHint: "Mã màu hex, ví dụ #16A34A",
+    presets: "Màu gợi ý",
+  },
   categoriesPage: {
+    autoSlug: "Tự tạo",
+    autoSlugTitle: "Tạo slug từ tên",
+    iconPresets: "Biểu tượng gợi ý",
     title: "Danh mục khoá học",
     description: "Nhóm khoá học theo chủ đề để người học dễ tìm. Số khoá học là số khoá đã xuất bản, tính trực tiếp.",
     create: "Tạo danh mục",

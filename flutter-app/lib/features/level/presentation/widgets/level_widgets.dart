@@ -6,6 +6,7 @@ import 'package:lexilingo_app/features/level/presentation/providers/level_provid
 import 'package:lexilingo_app/features/level/domain/entities/level_entity.dart';
 import 'package:lexilingo_app/features/level/domain/services/level_calculator.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Icon for a CEFR level code (A1–C2)
 IconData _cefrIcon(String cefrCode) {
@@ -68,10 +69,8 @@ IconData _getTierIcon(String iconIdentifier) {
 }
 
 /// Color mapping for tiers
-Color _getTierColor(LevelTier tier) {
-  final hex = tier.colorHex.replaceFirst('#', '');
-  return Color(int.parse('FF$hex', radix: 16));
-}
+Color _getTierColor(LevelTier tier) =>
+    colorFromHex(tier.colorHex) ?? AppColors.primary;
 
 /// Compact level badge for header display
 class LevelBadge extends StatelessWidget {

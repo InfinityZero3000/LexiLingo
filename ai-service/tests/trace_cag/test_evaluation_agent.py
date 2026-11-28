@@ -210,13 +210,17 @@ class TestRecall:
     def test_nothing_found_is_zero(self):
         assert E.compute_recall_k([_t(1, False)], 3) == 0.0
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="recall is |found|/|gold| with no cap; more relevant hits than gold items gives >1",
-    )
     def test_never_exceeds_one(self):
         trace = [_t(1, True), _t(2, True), _t(3, True)]
         assert E.compute_recall_k(trace, 2) <= 1.0
+
+    def test_chunks_of_one_gold_item_count_once(self):
+        trace = [
+            {"rank": 1, "item_id": "Paris", "is_relevant": True},
+            {"rank": 2, "item_id": "Paris", "is_relevant": True},
+            {"rank": 3, "item_id": "Lyon", "is_relevant": False},
+        ]
+        assert E.compute_recall_k(trace, 2) == pytest.approx(0.5)
 
 
 class TestNDCG:

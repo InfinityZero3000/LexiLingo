@@ -14,9 +14,34 @@ import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
 import '../../../shared/widgets/admin_paged_list.dart';
+import '../../../shared/widgets/admin_smart_fields.dart';
 import '../../../shared/widgets/admin_web_only_tile.dart';
 import '../../vocabulary/data/vocabulary_repository.dart' show vocabularyLevels;
 import '../data/curriculum_repository.dart';
+
+const _courseLanguages = ['en', 'vi', 'es', 'fr', 'ja', 'ko', 'zh'];
+const _courseSkills = [
+  '',
+  'vocabulary',
+  'grammar',
+  'reading',
+  'listening',
+  'speaking',
+  'writing',
+];
+const _defaultTagSuggestions = [
+  'grammar',
+  'vocabulary',
+  'conversation',
+  'speaking',
+  'listening',
+  'reading',
+  'writing',
+  'business',
+  'travel',
+  'ielts',
+  'beginner',
+];
 
 class CurriculumScreen extends StatefulWidget {
   const CurriculumScreen({super.key, this.repository});
@@ -45,59 +70,119 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
   ).showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _edit([Course? course]) async {
+    final existingCourses = _pager.controller.items;
     final title = TextEditingController(text: course?.title);
     final description = TextEditingController(text: course?.description);
-    final language = TextEditingController(text: course?.language ?? 'en');
     final tags = TextEditingController(text: course?.tags.join(', '));
     final thumbnail = TextEditingController(text: course?.thumbnailUrl);
+    var language = _courseLanguages.contains(course?.language)
+        ? course!.language
+        : 'en';
     var level = course?.level ?? 'A1';
+    var skill = _courseSkills.contains(course?.skill)
+        ? (course?.skill ?? '')
+        : '';
     var published = course?.isPublished ?? false;
+
+    final titleSuggestions = <String>{
+      for (final c in existingCourses) c.title,
+    }.toList();
+    final tagSuggestions = <String>{
+      ..._defaultTagSuggestions,
+      for (final c in existingCourses) ...c.tags,
+    }.toList();
+
     final saved = await showAdminFormSheet(
       context,
-      controllers: [title, description, language, tags, thumbnail],
+      controllers: [title, description, tags, thumbnail],
       title: course == null
           ? 'admin.courses.new'.tr()
           : 'admin.courses.edit'.tr(),
-      validate: () =>
-          title.text.trim().isNotEmpty && language.text.trim().isNotEmpty,
+      validate: () => title.text.trim().isNotEmpty && language.isNotEmpty,
       builder: (_) => [
-        AppTextField(controller: title, label: 'admin.content.title'.tr()),
+        AdminSuggestionTextField(
+          controller: title,
+          label: 'admin.content.title'.tr(),
+          suggestions: titleSuggestions,
+        ),
         AppTextField(
           controller: description,
           label: 'admin.content.description'.tr(),
           maxLines: 3,
         ),
-        AppTextField(
-          controller: language,
-          label: 'admin.courses.language'.tr(),
+        StatefulBuilder(
+          builder: (context, set) => Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: language,
+                      decoration: InputDecoration(
+                        labelText: 'admin.courses.language'.tr(),
+                      ),
+                      items: [
+                        for (final lang in _courseLanguages)
+                          DropdownMenuItem(
+                            value: lang,
+                            child: Text(lang.toUpperCase()),
+                          ),
+                      ],
+                      onChanged: (v) => set(() => language = v ?? 'en'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: level,
+                      decoration: InputDecoration(
+                        labelText: 'admin.content.level'.tr(),
+                      ),
+                      items: [
+                        for (final v in vocabularyLevels)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) => set(() => level = v!),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<String>(
+                initialValue: skill,
+                decoration: InputDecoration(
+                  labelText: 'admin.lessons.skill'.tr(),
+                ),
+                items: [
+                  for (final s in _courseSkills)
+                    DropdownMenuItem(
+                      value: s,
+                      child: Text(
+                        s.isEmpty ? 'admin.lessons.inheritSkill'.tr() : s,
+                      ),
+                    ),
+                ],
+                onChanged: (v) => set(() => skill = v ?? ''),
+              ),
+            ],
+          ),
         ),
-        AppTextField(controller: tags, label: 'admin.content.tags'.tr()),
+        AdminTagSuggestionField(
+          controller: tags,
+          label: 'admin.content.tags'.tr(),
+          suggestions: tagSuggestions,
+        ),
         AppTextField(
           controller: thumbnail,
           label: 'admin.courses.thumbnail'.tr(),
           keyboardType: TextInputType.url,
         ),
         StatefulBuilder(
-          builder: (context, set) => Column(
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: level,
-                decoration: InputDecoration(
-                  labelText: 'admin.content.level'.tr(),
-                ),
-                items: [
-                  for (final v in vocabularyLevels)
-                    DropdownMenuItem(value: v, child: Text(v)),
-                ],
-                onChanged: (v) => set(() => level = v!),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('admin.content.published'.tr()),
-                value: published,
-                onChanged: (v) => set(() => published = v),
-              ),
-            ],
+          builder: (context, set) => SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('admin.content.published'.tr()),
+            value: published,
+            onChanged: (v) => set(() => published = v),
           ),
         ),
       ],
@@ -105,8 +190,9 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
         final data = {
           'title': title.text.trim(),
           'description': description.text.trim(),
-          'language': language.text.trim(),
+          'language': language,
           'level': level,
+          'skill': skill.isEmpty ? null : skill,
           'is_published': published,
           'thumbnail_url': thumbnail.text.trim().isEmpty
               ? null
@@ -121,7 +207,7 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
             : _repo.updateCourse(course.id, data);
       },
     );
-    for (final c in [title, description, language, tags, thumbnail]) {
+    for (final c in [title, description, tags, thumbnail]) {
       c.dispose();
     }
     if (saved) await _pager.controller.refresh();

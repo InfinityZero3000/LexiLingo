@@ -15,6 +15,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Course Detail Screen
 /// Shows course roadmap with units and lessons
@@ -609,16 +610,8 @@ class _UnitCard extends StatelessWidget {
     );
   }
 
-  Color _parseColor(String? colorString, bool isDark) {
-    if (colorString == null || colorString.isEmpty) {
-      return AppColorRoles.primary(isDark);
-    }
-    try {
-      return Color(int.parse(colorString.replaceFirst('#', '0xFF')));
-    } catch (e) {
-      return AppColorRoles.primary(isDark);
-    }
-  }
+  Color _parseColor(String? colorString, bool isDark) =>
+      colorFromHex(colorString) ?? AppColorRoles.primary(isDark);
 }
 
 class _LessonTile extends StatelessWidget {

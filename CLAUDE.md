@@ -26,6 +26,8 @@ Language learning app (Duolingo-style). Stack:
 | `backend-service/scripts/seed_courses_directly.py` | Courses & exercises seed (calls `app.services.admin_seed_service` directly) |
 | `backend-service/scripts/generate_exercises_ai.py` | Fills lessons whose `content` is empty with AI-generated exercises (Groq) |
 | `backend-service/scripts/audit_course_content.py` | Reports/repairs published courses with unplayable lessons |
+| `backend-service/scripts/seed_learning_eval_exams.py` | Seeds 15 isomorphic Pre-test & 15 Post-test questions (`concept_id:<id>`, `eval_form:pre\|post`) and two `TestExam` papers for learning-effectiveness measurement |
+| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs-v3` Brier calibration |
 | `backend-service/scripts/generate_ielts_paper.py` | Original IELTS Academic Reading drafts from the pinned open-licence passages in `ielts_passage_manifest.json`; pure rules in `app/services/ielts_paper_builder.py` |
 | `flutter-app/lib/features/learning/presentation/screens/learning_roadmap_screen.dart` | Duolingo-style zigzag roadmap |
 | `ai-service/api/services/trace_cag/` | TRACE-CAG multi-hop reasoning pipeline |
@@ -230,6 +232,41 @@ wherever the format is known.
 labels, unique constraints an upsert relies on). `GET /admin/ops/schema-drift` (Ops Center
 panel) and a startup warning use it; it never fails startup or `/health`. A new migration-only
 change that the models do not declare is invisible to it.
+
+## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
+
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+
+- **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
+  - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.
+  - `normalized_learning_gain(pre, post)`: Hake's (1998) normalized gain $g = (\text{Post\%} - \text{Pre\%}) / (100\% - \text{Pre\%})$ with symmetric negative normalized change when $\text{Post} < \text{Pre}$.
+  - `cohens_d`, `bootstrap_mean_ci`, `bootstrap_diff_ci`: pooled-SD Cohen's $d$ and 95% percentile bootstrap confidence intervals.
+  - `error_recurrence_by_attempt`: computes $\text{ERR}_k$ at exposure $k = 1, 2, 3, \dots$ per `(user_id, concept_id)`.
+  - `evaluate_fsrs_calibration`: replays `ObservationTrace` sequences through pure `evolve_state` and computes the Brier score against predicted power-law retrievability $R(\Delta t)$.
+- **Seed Pre/Post-test exams** (idempotent):
+  ```bash
+  cd backend-service && venv/bin/python3 -m scripts.seed_learning_eval_exams
+  ```
+- **Run evaluation**:
+  ```bash
+  cd backend-service
+  venv/bin/python3 -m scripts.eval_learning_outcomes --from-db --since 2026-10-01   # real observations
+  venv/bin/python3 -m scripts.eval_learning_outcomes --simulate [--aa] [--n 100]    # scheduling simulation
+  venv/bin/python3 -m scripts.eval_learning_outcomes --input cohort_results.json --output-json report.json
+  venv/bin/pytest tests/test_learning_effectiveness_eval.py -q
+  ```
+- **A simulation is not evidence.** The first version hard-coded the treatment arm to learn
+  twice as fast, then a test asserted it won. `--simulate` now runs one cloned population
+  through a memory model that is *not* `evolve_state`, same review budget in both arms; only
+  the policy differs (fixed rotation vs the `get_due_concepts` order). `--aa` must find no
+  difference. Every report carries `data_source` (`simulated`/`observed`) and prints it.
+- **Calibration is scored against baselines**, not as a bare Brier: climatology (Brier skill
+  score) and `running_accuracy`, the learner's own Laplace-smoothed hit rate. On 2026-11-28
+  raw FSRS `R(t)` scored *below* that tally in both the simulation and local data — `R` is
+  P(recall | learned), not P(correct), so do not read it as an answer probability.
+- **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
+  `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
+  the B1 promotion section. There is no learner route to sit them yet.
 
 ## Course Content Invariant
 

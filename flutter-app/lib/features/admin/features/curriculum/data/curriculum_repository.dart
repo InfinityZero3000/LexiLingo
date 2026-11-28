@@ -14,6 +14,9 @@ class Course {
   final int lessonCount;
   final int totalXp;
   final String language;
+  final String? categoryId;
+  final String? categoryName;
+  final String? skill;
   final List<String> tags;
 
   const Course({
@@ -27,6 +30,9 @@ class Course {
     this.lessonCount = 0,
     this.totalXp = 0,
     this.language = 'en',
+    this.categoryId,
+    this.categoryName,
+    this.skill,
     this.tags = const [],
   });
 
@@ -41,6 +47,9 @@ class Course {
     lessonCount: j['total_lessons'] ?? j['lesson_count'] ?? 0,
     totalXp: j['total_xp'] ?? 0,
     language: j['language'] ?? 'en',
+    categoryId: j['category_id']?.toString(),
+    categoryName: j['category_name']?.toString(),
+    skill: j['skill']?.toString(),
     tags: (j['tags'] as List? ?? []).map((e) => e.toString()).toList(),
   );
 }
@@ -52,6 +61,8 @@ class Unit {
   final int lessonCount;
   final String? courseId;
   final String? description;
+  final String? backgroundColor;
+  final String? iconUrl;
 
   const Unit({
     required this.id,
@@ -60,6 +71,8 @@ class Unit {
     this.lessonCount = 0,
     this.courseId,
     this.description,
+    this.backgroundColor,
+    this.iconUrl,
   });
 
   factory Unit.fromJson(Map<String, dynamic> j) => Unit(
@@ -69,6 +82,8 @@ class Unit {
     lessonCount: j['total_lessons'] ?? j['lesson_count'] ?? 0,
     courseId: j['course_id']?.toString(),
     description: j['description'],
+    backgroundColor: j['background_color']?.toString(),
+    iconUrl: j['icon_url']?.toString(),
   );
 }
 

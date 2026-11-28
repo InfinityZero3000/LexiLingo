@@ -17,6 +17,7 @@ import {
   type AchievementItem,
 } from "../lib/adminApi";
 import { ENV } from "../lib/env";
+import { ColorField } from "../components/ColorField";
 import { useI18n } from "../lib/i18n";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -214,6 +215,8 @@ const BadgeImage = ({ badge, size = 44 }: { badge: BadgeSource; size?: number })
     </div>
   );
 };
+
+const BADGE_COLOR_PRESETS = ["#16A34A", "#137FEC", "#FF4D00", "#F59E0B", "#7C3AED", "#00897B", "#E91E63", "#EF4444"];
 
 export const AchievementsPage = () => {
   const { t } = useI18n();
@@ -581,21 +584,12 @@ export const AchievementsPage = () => {
             <div className="form-row">
               <label>
                 Badge Color
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <input
-                    type="color"
-                    value={form.badge_color}
-                    onChange={(e) => setForm({ ...form, badge_color: e.target.value })}
-                    style={{ width: 40, height: 34, padding: 2, cursor: "pointer" }}
-                  />
-                  <input
-                    type="text"
-                    value={form.badge_color}
-                    onChange={(e) => setForm({ ...form, badge_color: e.target.value })}
-                    style={{ flex: 1 }}
-                    placeholder="#4CAF50"
-                  />
-                </div>
+                <ColorField
+                  value={form.badge_color}
+                  onChange={(hex) => setForm({ ...form, badge_color: hex })}
+                  presets={BADGE_COLOR_PRESETS}
+                  fallback="#FF4D00"
+                />
               </label>
             </div>
 

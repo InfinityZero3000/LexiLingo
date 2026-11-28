@@ -12,6 +12,7 @@ from app.core.dependencies import require_resource
 from app.models.user import User
 from app.models.gamification import Achievement, ShopItem
 from app.schemas.response import ApiResponse
+from app.schemas.validators import HEX_COLOR_PATTERN
 from app.schemas.gamification import ShopItemAdminCreate, ShopItemAdminUpdate
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -88,7 +89,7 @@ async def create_achievement(
     gems_reward: int = Query(0, ge=0),
     is_hidden: bool = False,
     badge_icon: Optional[str] = Query(None, max_length=500),
-    badge_color: Optional[str] = Query(None, max_length=20),
+    badge_color: Optional[str] = Query(None, max_length=20, pattern=HEX_COLOR_PATTERN),
     slug: Optional[str] = Query(None, max_length=100),
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_achievements)
@@ -141,7 +142,7 @@ async def update_achievement(
     gems_reward: Optional[int] = Query(None, ge=0),
     is_hidden: Optional[bool] = None,
     badge_icon: Optional[str] = Query(None, max_length=500),
-    badge_color: Optional[str] = Query(None, max_length=20),
+    badge_color: Optional[str] = Query(None, max_length=20, pattern=HEX_COLOR_PATTERN),
     slug: Optional[str] = Query(None, max_length=100),
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_achievements)

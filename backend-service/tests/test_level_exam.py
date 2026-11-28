@@ -408,3 +408,32 @@ async def test_an_ungraded_first_section_is_void_even_when_later_ones_are_perfec
     assert (result["passed"], result["void"], result["retry_at"]) == (False, True, None)
     assert user.certified_level == "A1"
     assert (await routes.get_eligibility(db, user))["reason"] != "cooldown"
+
+
+async def test_learning_eval_items_never_reach_a_promotion_paper(db, user, ready):
+    """Pre/Post-test items are held out; a learner must not meet them here first."""
+    await _bank(db, {"A2": 5})
+    for i in range(5):
+        db.add(
+            QuestionItem(
+                prompt=f"eval A2 {i}",
+                question_type="mcq",
+                options=["right", "wrong one", "wrong two", "wrong three"],
+                answer={"correct": "right"},
+                difficulty_level="A2",
+                tags=["learning_eval", "eval_form:post"],
+                is_active=True,
+            )
+        )
+    await db.commit()
+    eval_ids = {
+        str(q.id)
+        for q in (await db.execute(select(QuestionItem))).scalars()
+        if "learning_eval" in (q.tags or [])
+    }
+    db.add(TestExam(title="eval paper", level="A2", question_ids=sorted(eval_ids), is_published=True))
+    await db.commit()
+
+    paper = await routes.start_exam(db, user)
+    served = {q["id"] for s in paper["sections"] for q in s["questions"]}
+    assert served and served.isdisjoint(eval_ids)

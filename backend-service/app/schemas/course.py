@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 import uuid
 
 from app.schemas.proficiency import SkillType
-from app.schemas.validators import not_null
+from app.schemas.validators import HEX_COLOR_PATTERN, not_null
 
 
 def _validate_skill(v):
@@ -173,7 +173,7 @@ class UnitBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     order_index: int = Field(..., ge=0)
-    background_color: Optional[str] = Field(None, max_length=20)
+    background_color: Optional[str] = Field(None, max_length=20, pattern=HEX_COLOR_PATTERN)
     icon_url: Optional[str] = Field(None, max_length=500)
 
 
@@ -189,12 +189,14 @@ class UnitUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     order_index: Optional[int] = Field(None, ge=0)
-    background_color: Optional[str] = Field(None, max_length=20)
+    background_color: Optional[str] = Field(None, max_length=20, pattern=HEX_COLOR_PATTERN)
     icon_url: Optional[str] = Field(None, max_length=500)
 
 
 class UnitResponse(UnitBase):
     """Schema for unit response."""
+    # Stored rows must still load, whatever an older writer saved.
+    background_color: Optional[str] = None
     id: uuid.UUID
     course_id: uuid.UUID
     total_lessons: int = 0

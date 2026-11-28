@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/practice/presentation/widgets/practice_la
 import 'package:lexilingo_app/features/vocabulary/due_vocabulary_count.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 
 class PracticeLabPage extends StatefulWidget {
@@ -99,7 +100,7 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
                     16,
                     12,
                     16,
-                    24 + MediaQuery.paddingOf(context).bottom,
+                    MainScreen.bottomBarClearance(context),
                   ),
                   children: [
                     Padding(

@@ -10,6 +10,7 @@ library;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Badge artwork palette. Illustration colours stay fixed in both themes.
 abstract final class _BadgeColors {
@@ -822,10 +823,6 @@ class SmartAchievementBadge extends StatelessWidget {
     }
   }
 
-  Color _parseColor(String colorString) {
-    if (colorString.startsWith('#')) {
-      return Color(int.parse(colorString.replaceFirst('#', 'FF'), radix: 16));
-    }
-    return AppColors.warning;
-  }
+  Color _parseColor(String colorString) =>
+      colorFromHex(colorString) ?? AppColors.warning;
 }
