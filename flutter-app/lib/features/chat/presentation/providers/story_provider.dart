@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
@@ -112,7 +113,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
     result.fold(
       (failure) {
-        _error = failure.message;
+        _error = userErrorText(failure);
         _isLoading = false;
         notifyListeners();
       },
@@ -164,7 +165,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
     result.fold(
       (failure) {
-        _error = failure.message;
+        _error = userErrorText(failure);
         _isLoading = false;
         notifyListeners();
       },
@@ -192,7 +193,7 @@ class StoryProvider extends ChangeNotifier with ResetEpoch {
 
     return result.fold(
       (failure) {
-        _error = failure.message;
+        _error = userErrorText(failure);
         _isWarming = false;
         notifyListeners();
         return false;

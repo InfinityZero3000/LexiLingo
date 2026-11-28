@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../data/repositories/games_repository.dart';
@@ -106,7 +107,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -149,7 +150,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -172,7 +173,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -195,7 +196,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -218,7 +219,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -242,7 +243,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -265,7 +266,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -150,7 +151,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   }
 
   void _applyBlockingFailure(Failure failure) {
-    _error = failure.message;
+    _error = userErrorText(failure);
     if (failure is ConflictFailure) {
       if (failure.message.toLowerCase().contains('locked')) {
         _isLessonLocked = true;
@@ -227,7 +228,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       notifyListeners();
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
       _isLoading = false;
       notifyListeners();
     }

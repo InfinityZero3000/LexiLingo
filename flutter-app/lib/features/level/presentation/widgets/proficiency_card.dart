@@ -264,13 +264,25 @@ class ProficiencyCard extends StatelessWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              'profile.startLessons'.tr(),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: AppColors.surfaceLight,
-                                    fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'profile.startLessons'.tr(),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: AppColors.surfaceLight,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                   ),
+                                ),
+                              ),
                             ),
                           ],
                         ),

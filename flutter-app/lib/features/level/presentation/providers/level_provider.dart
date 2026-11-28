@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/freshness.dart';
@@ -316,7 +317,7 @@ class LevelProvider with ChangeNotifier {
       _levelFreshness.mark();
     } catch (e) {
       if (generation != _generation) return;
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       debugPrint('fetchLevelFull error: $e');
     }
     _isLoading = false;

@@ -472,6 +472,11 @@
       "business": "Business",
       "travel": "Travel",
       "exam": "Exam Prep"
+    },
+    "categoryName": {
+      "general-english": "General English",
+      "cultural-english": "Cultural English",
+      "academic-english": "Academic English"
     }
   },
   "lesson": {
@@ -704,7 +709,12 @@
     "feedbackExcellent": "Excellent pronunciation! Keep up the great work!",
     "feedbackGood": "Good job! A few words need improvement.",
     "feedbackKeepPracticing": "Keep practicing! Focus on the highlighted words.",
-    "feedbackTryAgain": "Try again slowly. Listen to the example first."
+    "feedbackTryAgain": "Try again slowly. Listen to the example first.",
+    "speedOption": {
+      "slow": "{speed} Slow",
+      "normal": "{speed} Normal",
+      "fast": "{speed} Fast"
+    }
   },
   "chat": {
     "loadMore": "Load more...",

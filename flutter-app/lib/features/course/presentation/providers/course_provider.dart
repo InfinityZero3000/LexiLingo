@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
@@ -610,7 +611,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
 
   /// Get user-friendly error message
   String _getErrorMessage(dynamic failure) {
-    return failure.toString().replaceAll('Failure: ', '');
+    return userErrorText(failure as Object);
   }
 
   /// Reset state

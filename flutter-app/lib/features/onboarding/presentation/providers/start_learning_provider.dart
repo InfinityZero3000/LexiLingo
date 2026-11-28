@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/features/onboarding/domain/entities/start_learning_target.dart';
 import 'package:lexilingo_app/features/onboarding/domain/usecases/start_learning_usecase.dart';
@@ -30,7 +31,7 @@ class StartLearningProvider extends ChangeNotifier {
     return result.fold(
       (failure) {
         _status = StartLearningStatus.failed;
-        _errorMessage = failure.message;
+        _errorMessage = userErrorText(failure);
         _notify();
         return null;
       },

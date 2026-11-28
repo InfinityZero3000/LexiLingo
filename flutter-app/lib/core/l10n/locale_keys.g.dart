@@ -1644,4 +1644,10 @@ abstract class LocaleKeys {
   static const auth_errFacebookInUse = 'auth.errFacebookInUse';
   static const auth_fbMergeUsePassword = 'auth.fbMergeUsePassword';
   static const auth_errPopupBlocked = 'auth.errPopupBlocked';
+  static const course_categoryName_general_english = 'course.categoryName.general-english';
+  static const course_categoryName_cultural_english = 'course.categoryName.cultural-english';
+  static const course_categoryName_academic_english = 'course.categoryName.academic-english';
+  static const voice_speedOption_slow = 'voice.speedOption.slow';
+  static const voice_speedOption_normal = 'voice.speedOption.normal';
+  static const voice_speedOption_fast = 'voice.speedOption.fast';
 }

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -257,7 +258,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       _recommendedBooks = books;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -295,7 +296,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         _searchResults = results;
       } catch (e) {
         if (token != _searchToken) return;
-        _error = e.toString();
+        _error = userErrorText(e);
         _searchResults = [];
       } finally {
         if (token == _searchToken) {
@@ -391,7 +392,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       ]);
     } catch (e) {
       if (_currentBook?.id != book.id) return;
-      _error = e.toString();
+      _error = userErrorText(e);
       _openFailed = true;
       notifyListeners();
       return;
@@ -423,7 +424,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       await _loadText(book, charsPerPage, epoch);
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -650,7 +651,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       _downloadedPath = path;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
       debugPrint('BookProvider.downloadBook: $e');
     } finally {
       if (!isStale(epoch)) {
