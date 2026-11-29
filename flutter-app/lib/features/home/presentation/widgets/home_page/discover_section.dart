@@ -164,7 +164,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                       AppSpacing.lg,
                       AppSpacing.sm,
                       AppSpacing.lg,
-                      24,
+                      0,
                     ),
                     child: Container(
                       clipBehavior: Clip.antiAlias,

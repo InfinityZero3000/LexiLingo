@@ -1323,7 +1323,7 @@ summary:focus-visible,
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .form label {
@@ -1331,6 +1331,7 @@ summary:focus-visible,
   flex-direction: column;
   gap: 6px;
   font-size: 13px;
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -1347,6 +1348,11 @@ textarea {
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
+textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -1358,8 +1364,16 @@ textarea:focus {
 
 .form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.form-row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.form-row--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .inline-actions {
@@ -1410,10 +1424,99 @@ textarea:focus {
   gap: 12px;
 }
 
-.checkbox {
+.checkbox,
+.form label.checkbox {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.checkbox input[type="checkbox"],
+.form label.checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.checkbox input[type="checkbox"]:disabled,
+.form label.checkbox input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+
+.form-checkbox-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft-2);
+}
+
+.form-checkbox-card .form-hint {
+  margin: 0;
+}
+
+.form-agent-callout {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 77, 0, 0.25);
+  background: linear-gradient(120deg, var(--accent-soft), var(--panel-soft-2));
+}
+
+.form-agent-callout__copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.form-agent-callout__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, var(--accent), var(--accent-hover));
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(255, 77, 0, 0.22);
+}
+
+.form-agent-callout__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.form-agent-callout__text strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.form-agent-callout__text span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 .loading {
@@ -2409,9 +2512,9 @@ textarea:focus {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-card, 24px);
-  padding: 24px;
+  padding: 28px 32px;
   width: 100%;
-  max-width: 480px;
+  max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
@@ -2834,8 +2937,8 @@ textarea:focus {
 
 @media (min-width: 769px) and (max-width: 1024px) {
   .modal-content {
-    width: 85vw !important;
-    max-width: 600px !important;
+    width: 92vw;
+    max-width: min(860px, 92vw);
   }
 }
 
@@ -3301,7 +3404,7 @@ textarea:focus {
   z-index: 1;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(620px, 100vw);
+  width: min(720px, 100vw);
   height: 100%;
   border-left: 1px solid var(--line-strong);
   background: var(--surface-2);
@@ -3654,7 +3757,23 @@ textarea:focus {
 }
 
 .content-agent-drawer__footer {
-  justify-content: stretch;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.content-agent-drawer__footer-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.content-agent-apply-blocked {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-red);
 }
 
 .content-agent-drawer__footer .content-agent-apply-button {
@@ -4855,11 +4974,33 @@ textarea:focus {
 }
 
 /* ─── Tailwind modals/drawers follow the theme (ranking-agent, notification-campaign) ─── */
+.input-field {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-family: inherit;
+  background: var(--panel);
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(255, 77, 0, 0.18);
+}
+
 :root[data-theme="dark"] .bg-white { background-color: var(--panel); }
-:root[data-theme="dark"] .bg-gray-50 { background-color: var(--surface-2); }
+:root[data-theme="dark"] .bg-gray-50,
+:root[data-theme="dark"] .bg-slate-50 { background-color: var(--surface-2); }
 :root[data-theme="dark"] .bg-gray-100,
 :root[data-theme="dark"] .bg-gray-200,
-:root[data-theme="dark"] .hover\:bg-gray-100:hover { background-color: var(--panel-soft); }
+:root[data-theme="dark"] .bg-slate-100,
+:root[data-theme="dark"] .bg-slate-200,
+:root[data-theme="dark"] .hover\:bg-gray-100:hover,
+:root[data-theme="dark"] .hover\:bg-slate-100:hover { background-color: var(--panel-soft); }
 :root[data-theme="dark"] .bg-red-50,
 :root[data-theme="dark"] .hover\:bg-red-50:hover { background-color: rgba(239, 68, 68, 0.14); }
 :root[data-theme="dark"] .bg-purple-50,
@@ -4874,12 +5015,21 @@ textarea:focus {
 :root[data-theme="dark"] .text-gray-900,
 :root[data-theme="dark"] .text-gray-800,
 :root[data-theme="dark"] .text-gray-700,
+:root[data-theme="dark"] .text-slate-900,
+:root[data-theme="dark"] .text-slate-800,
+:root[data-theme="dark"] .text-slate-700,
 :root[data-theme="dark"] .hover\:text-gray-800:hover,
-:root[data-theme="dark"] .hover\:text-gray-700:hover { color: var(--text); }
+:root[data-theme="dark"] .hover\:text-gray-700:hover,
+:root[data-theme="dark"] .hover\:text-slate-900:hover,
+:root[data-theme="dark"] .hover\:text-slate-800:hover { color: var(--text); }
 :root[data-theme="dark"] .text-gray-600,
 :root[data-theme="dark"] .text-gray-500,
 :root[data-theme="dark"] .text-gray-400,
-:root[data-theme="dark"] .hover\:text-gray-600:hover { color: var(--muted); }
+:root[data-theme="dark"] .text-slate-600,
+:root[data-theme="dark"] .text-slate-500,
+:root[data-theme="dark"] .text-slate-400,
+:root[data-theme="dark"] .hover\:text-gray-600:hover,
+:root[data-theme="dark"] .hover\:text-slate-600:hover { color: var(--muted); }
 :root[data-theme="dark"] .text-red-500,
 :root[data-theme="dark"] .text-red-600,
 :root[data-theme="dark"] .text-red-700,
@@ -4902,7 +5052,10 @@ textarea:focus {
 :root[data-theme="dark"] .text-purple-800,
 :root[data-theme="dark"] .text-purple-900 { color: var(--ink-purple); }
 :root[data-theme="dark"] .border-gray-300,
-:root[data-theme="dark"] .hover\:border-gray-400:hover { border-color: var(--line-strong); }
+:root[data-theme="dark"] .border-slate-100,
+:root[data-theme="dark"] .border-slate-200,
+:root[data-theme="dark"] .hover\:border-gray-400:hover,
+:root[data-theme="dark"] .hover\:border-slate-300:hover { border-color: var(--line-strong); }
 :root[data-theme="dark"] .border-red-200 { border-color: rgba(239, 68, 68, 0.35); }
 :root[data-theme="dark"] .border-purple-100,
 :root[data-theme="dark"] .border-purple-200 { border-color: rgba(255, 106, 26, 0.35); }

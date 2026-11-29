@@ -344,8 +344,21 @@ async def admin_list_attempts(
 
 
 _MEDIA_DIR = Path("/app/data/media")
-_AUDIO_TYPES = {"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/aac"}
-_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac"}
+_AUDIO_TYPES = {
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/wave",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/x-aac",
+    "audio/ogg",
+    "audio/webm",
+}
+_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".webm"}
 _MAX_AUDIO_BYTES = 20 * 1024 * 1024
 
 
@@ -359,7 +372,10 @@ async def admin_upload_listening_audio(
     A full Listening section is four recordings and IELTS plays each once, so
     this is the one asset an IELTS paper cannot be authored without.
     """
-    if file.content_type not in _AUDIO_TYPES:
+    extension = Path(file.filename or "audio.mp3").suffix.lower()
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    is_generic_binary = content_type in ("", "application/octet-stream")
+    if content_type not in _AUDIO_TYPES and not (is_generic_binary and extension in _AUDIO_EXTENSIONS):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"Invalid audio type: {file.content_type}. Allowed: {', '.join(sorted(_AUDIO_TYPES))}",
@@ -378,7 +394,6 @@ async def admin_upload_listening_audio(
         url_prefix = "/static/ielts"
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    extension = Path(file.filename or "audio.mp3").suffix.lower()
     if extension not in _AUDIO_EXTENSIONS:
         extension = ".mp3"
     safe_name = f"{uuid_lib.uuid4().hex}{extension}"

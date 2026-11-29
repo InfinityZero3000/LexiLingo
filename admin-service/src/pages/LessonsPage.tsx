@@ -3,7 +3,7 @@ import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
@@ -297,7 +297,8 @@ export const LessonsPage = () => {
         action={
           <>
             {emptyLessons.length > 0 && (
-              <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={handleBulkGenerate} disabled={bulk !== null}>
+              <button className="ghost-button small content-agent-launch-button" style={{ borderRadius: 999 }} onClick={handleBulkGenerate} disabled={bulk !== null}>
+                <Sparkles size={15} aria-hidden="true" />
                 {t.aiGenerate.bulkButton.replace("{count}", String(emptyLessons.length))}
               </button>
             )}
@@ -492,7 +493,7 @@ export const LessonsPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={740}>
           <h3>{editingId ? t.lessons.editLesson : t.lessons.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             {isStandalone && !editingId && (
@@ -514,12 +515,12 @@ export const LessonsPage = () => {
             </label>
             <label>
               {t.common.description}
-              <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
             <label>
               {t.lessons.outcomeLabel}
               <textarea
-                rows={2}
+                rows={3}
                 placeholder={t.lessons.outcomePlaceholder}
                 value={form.outcome}
                 onChange={(e) => setForm({ ...form, outcome: e.target.value })}
@@ -540,13 +541,11 @@ export const LessonsPage = () => {
                 </select>
               </label>
             </div>
-            <div className="form-row">
+            <div className="form-row form-row--4">
               <label>
                 {t.lessons.order}
                 <input type="number" min={0} value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
-            </div>
-            <div className="form-row">
               <label>
                 {t.lessons.xpReward}
                 <input type="number" min={0} value={form.xp_reward} onChange={(e) => setForm({ ...form, xp_reward: Number(e.target.value) })} />
@@ -555,8 +554,6 @@ export const LessonsPage = () => {
                 {t.lessons.passThresholdLabel}
                 <input type="number" min={0} max={100} value={form.pass_threshold} onChange={(e) => setForm({ ...form, pass_threshold: Number(e.target.value) })} />
               </label>
-            </div>
-            <div className="form-row">
               <label>
                 {t.lessons.durationMinutesLabel}
                 <input type="number" min={1} max={120} value={form.estimated_minutes} onChange={(e) => setForm({ ...form, estimated_minutes: Number(e.target.value) })} />

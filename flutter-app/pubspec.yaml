@@ -177,6 +177,7 @@ flutter:
     - assets/env/prod_config
     - animation/
     - assets/background-roadmap/
+    - assets/background-course/
     - assets/badges/
     - assets/course/
     - assets/ranking/

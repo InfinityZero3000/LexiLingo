@@ -41,6 +41,7 @@ class CourseListScreen extends StatefulWidget {
 
 class _CourseListScreenState extends State<CourseListScreen> {
   final ScrollController _scrollController = ScrollController();
+  bool _isScrolled = false;
 
   @override
   void initState() {
@@ -134,6 +135,11 @@ class _CourseListScreenState extends State<CourseListScreen> {
   }
 
   void _onScroll() {
+    final scrolled =
+        _scrollController.hasClients && _scrollController.offset > 12;
+    if (scrolled != _isScrolled) {
+      setState(() => _isScrolled = scrolled);
+    }
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent * 0.8) {
       context.read<CourseProvider>().loadMoreCourses();
@@ -146,33 +152,49 @@ class _CourseListScreenState extends State<CourseListScreen> {
     final primaryAccent = AppColorRoles.primary(isDark);
 
     return Scaffold(
-      body: Consumer<CourseProvider>(
-        builder: (context, provider, child) {
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1180),
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  await Future.wait([
-                    provider.refreshCourses(),
-                    provider.loadCategories(),
-                  ]);
-                },
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    // Keep the complete course header visible while scrolling.
-                    SliverAppBar(
-                      toolbarHeight: 92,
-                      pinned: true,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).scaffoldBackgroundColor,
-                      surfaceTintColor: Colors.transparent,
-                      scrolledUnderElevation: 0,
-                      automaticallyImplyLeading: false,
+      body: Stack(
+        children: [
+          if (!isDark)
+            Positioned.fill(
+              child: Image.asset(
+                'assets/background-course/background-course.webp',
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
+            ),
+          SafeArea(
+            bottom: false,
+            child: Consumer<CourseProvider>(
+              builder: (context, provider, child) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1180),
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        await Future.wait([
+                          provider.refreshCourses(),
+                          provider.loadCategories(),
+                        ]);
+                      },
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          // Keep the complete course header visible while scrolling.
+                          SliverAppBar(
+                            toolbarHeight: 92,
+                            pinned: true,
+                            backgroundColor: isDark
+                                ? Theme.of(context).scaffoldBackgroundColor
+                                : (_isScrolled
+                                      ? AppColors.surfaceLight.withValues(
+                                          alpha: 0.92,
+                                        )
+                                      : Colors.transparent),
+                            surfaceTintColor: Colors.transparent,
+                            scrolledUnderElevation: 0,
+                            automaticallyImplyLeading: false,
                       titleSpacing: 0,
                       title: Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -224,9 +246,13 @@ class _CourseListScreenState extends State<CourseListScreen> {
                                     ),
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
+                                          color: isDark
+                                              ? Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant
+                                              : AppColors.slate900.withValues(
+                                                  alpha: 0.72,
+                                                ),
                                         ),
                                   ),
                                 ],
@@ -239,7 +265,12 @@ class _CourseListScreenState extends State<CourseListScreen> {
                                   decoration: BoxDecoration(
                                     color: provider.hasActiveFilters
                                         ? primaryAccent
-                                        : primaryAccent.withValues(alpha: 0.14),
+                                        : (isDark
+                                              ? primaryAccent.withValues(
+                                                  alpha: 0.14,
+                                                )
+                                              : AppColors.surfaceLight
+                                                    .withValues(alpha: 0.86)),
                                     borderRadius: BorderRadius.circular(
                                       AppRadius.md,
                                     ),
@@ -325,7 +356,10 @@ class _CourseListScreenState extends State<CourseListScreen> {
           );
         },
       ),
-    );
+    ),
+  ],
+),
+);
   }
 
   Widget _buildCourseContent(BuildContext context, CourseProvider provider) {
@@ -706,7 +740,14 @@ class _QuickPill extends StatelessWidget {
           decoration: BoxDecoration(
             color: isSelected
                 ? color
-                : color.withValues(alpha: isDark ? 0.16 : 0.10),
+                : (isDark
+                      ? color.withValues(alpha: 0.16)
+                      : AppColors.surfaceLight.withValues(alpha: 0.88)),
+            border: isSelected
+                ? null
+                : Border.all(
+                    color: color.withValues(alpha: isDark ? 0.25 : 0.22),
+                  ),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
@@ -769,6 +810,13 @@ class _CategorySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompactMobile = screenWidth < 390;
+    final isWide = screenWidth >= 600;
+    final cardWidth = isCompactMobile
+        ? 164.0
+        : (isWide ? 208.0 : 186.0);
+    final listHeight = isCompactMobile
+        ? 208.0
+        : (isWide ? 240.0 : 224.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -843,14 +891,14 @@ class _CategorySection extends StatelessWidget {
 
         // Horizontal Course List
         SizedBox(
-          height: isCompactMobile ? 226 : 254,
+          height: listHeight,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(
               horizontal: isCompactMobile ? 10 : AppSpacing.md,
             ),
             itemCount: courses.length,
-            itemExtent: (isCompactMobile ? 160.0 : 182.0) + 8,
+            itemExtent: cardWidth + 8,
             cacheExtent: 400,
             itemBuilder: (context, index) {
               final course = courses[index];
@@ -863,6 +911,7 @@ class _CategorySection extends StatelessWidget {
                   categorySlug: categorySlug,
                   heroTag: heroTag,
                   compact: isCompactMobile,
+                  cardWidth: cardWidth,
                   onTap: (fallbackThumbnailUrl) =>
                       onCourseTap(course, heroTag, fallbackThumbnailUrl),
                 ),
@@ -884,6 +933,7 @@ class _HorizontalCourseCard extends StatelessWidget {
   final String? categorySlug;
   final String heroTag;
   final bool compact;
+  final double cardWidth;
   final ValueChanged<String> onTap;
 
   const _HorizontalCourseCard({
@@ -892,6 +942,7 @@ class _HorizontalCourseCard extends StatelessWidget {
     this.categorySlug,
     required this.heroTag,
     this.compact = false,
+    this.cardWidth = 186.0,
     required this.onTap,
   });
 
@@ -903,11 +954,12 @@ class _HorizontalCourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardWidth = compact ? 160.0 : 182.0;
     const cardRadius = AppRadius.lg;
-    final contentPadding = compact ? 10.0 : 12.0;
+    final contentPadding = compact ? 10.0 : 11.0;
     final imageAspectRatio = compact ? 16 / 9 : 16 / 10;
     final levelColor = courseLevelColor(course.level, isDark: isDark);
+    final description = course.description?.trim();
+    final hasDescription = description != null && description.isNotEmpty;
 
     return Container(
       width: cardWidth,
@@ -921,7 +973,7 @@ class _HorizontalCourseCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Enhanced Hero Thumbnail with subtle top scrim behind badge
+            // Enhanced Hero Thumbnail with top & bottom scrims
             Hero(
               tag: heroTag,
               child: ClipRRect(
@@ -936,7 +988,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                       // Background image or placeholder
                       _buildCourseThumbnail(context),
 
-                      // Top scrim where the CEFR badge actually sits
+                      // Subtle top & bottom scrims for badge contrast and depth
                       Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -945,8 +997,9 @@ class _HorizontalCourseCard extends StatelessWidget {
                             colors: [
                               AppColors.slate900.withValues(alpha: 0.35),
                               Colors.transparent,
+                              AppColors.slate900.withValues(alpha: 0.22),
                             ],
-                            stops: const [0.0, 0.55],
+                            stops: const [0.0, 0.55, 1.0],
                           ),
                         ),
                       ),
@@ -955,7 +1008,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                       Positioned(
                         top: 8,
                         left: 8,
-                        right: 8,
+                        right: course.isEnrolled == true ? 34 : 8,
                         child: Align(
                           alignment: Alignment.topLeft,
                           child: Container(
@@ -990,6 +1043,33 @@ class _HorizontalCourseCard extends StatelessWidget {
                           ),
                         ),
                       ),
+
+                      if (course.isEnrolled == true)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: AppColors.greenSuccessBright,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.slate900.withValues(
+                                    alpha: 0.22,
+                                  ),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.check_rounded,
+                              size: 13,
+                              color: AppColors.surfaceLight,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1008,11 +1088,27 @@ class _HorizontalCourseCard extends StatelessWidget {
                       course.title,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        height: 1.22,
+                        height: 1.2,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+
+                    if (hasDescription) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        description,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant,
+                          fontSize: compact ? 11 : 11.5,
+                          height: 1.25,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
 
                     const Spacer(),
 

@@ -140,21 +140,27 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
               New Ranking Agent Job
             </h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 rounded-full p-1 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 border-0 bg-transparent transition-colors shrink-0 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-full mx-6 mt-4">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-full mx-6 mt-4">
           {(Object.keys(TAB_INFO) as Tab[]).map((tab) => (
             <button
               key={tab}
+              type="button"
               onClick={() => setActiveTab(tab)}
-              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-full transition-colors ${
+              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-full border-0 transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === tab
                   ? "bg-orange-600 text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  : "bg-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
               {TAB_INFO[tab].icon}
@@ -235,8 +241,9 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
                   {["all", "league", "cefr"].map((t) => (
                     <button
                       key={t}
+                      type="button"
                       onClick={() => setTarget(t)}
-                      className={`px-3.5 py-1.5 rounded-full text-sm border transition-colors ${
+                      className={`px-3.5 py-1.5 rounded-full text-sm border transition-colors cursor-pointer ${
                         target === t
                           ? "bg-orange-600 text-white border-orange-600"
                           : "bg-white text-slate-600 border-slate-200 hover:border-orange-400"
@@ -332,12 +339,13 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
                   {LEAGUES.map((l) => (
                     <button
                       key={l}
+                      type="button"
                       onClick={() =>
                         setSelectedLeagues((prev) =>
                           prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l]
                         )
                       }
-                      className={`px-3 py-1 rounded-full text-xs border capitalize transition-colors ${
+                      className={`px-3 py-1 rounded-full text-xs border capitalize transition-colors cursor-pointer ${
                         selectedLeagues.includes(l)
                           ? "bg-orange-600 text-white border-orange-600"
                           : "bg-white text-slate-600 border-slate-200 hover:border-orange-400"
@@ -356,12 +364,13 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
                   {CEFR_LEVELS.map((l) => (
                     <button
                       key={l}
+                      type="button"
                       onClick={() =>
                         setSelectedCefr((prev) =>
                           prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l]
                         )
                       }
-                      className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                      className={`px-3 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
                         selectedCefr.includes(l)
                           ? "bg-orange-600 text-white border-orange-600"
                           : "bg-white text-slate-600 border-slate-200 hover:border-orange-400"
@@ -392,7 +401,7 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
               role="switch"
               aria-checked={useAiInsights}
               onClick={() => setUseAiInsights((v) => !v)}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 ${
+              className={`relative inline-flex items-center h-5 w-9 p-0 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 ${
                 useAiInsights ? "bg-orange-600" : "bg-slate-200"
               }`}
             >
@@ -414,15 +423,17 @@ export function RankingAgentModal({ onClose, onJobCreated }: Props) {
         {/* Footer */}
         <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 rounded-full border border-slate-200 hover:border-slate-300 transition-colors"
+            className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 bg-transparent rounded-full border border-slate-200 hover:border-slate-300 transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={submitting}
-            className="px-5 py-2 text-sm bg-orange-600 text-white rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium"
+            className="px-5 py-2 text-sm bg-orange-600 text-white border-0 rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium cursor-pointer"
           >
             {submitting ? "Creating…" : "Create & Preview"}
           </button>

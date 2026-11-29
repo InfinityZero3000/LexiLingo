@@ -277,7 +277,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   const notSet = t.userDetail.notSet;
 
   return (
-    <Dialog onClose={onClose} maxWidth={720}>
+    <Dialog onClose={onClose} maxWidth={820}>
       <div className="ud-header">
         <div className="ud-identity">
           <div

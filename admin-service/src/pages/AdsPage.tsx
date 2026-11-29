@@ -427,7 +427,7 @@ export const AdsPage = () => {
       </div>
 
       {showForm && (
-        <Dialog onClose={closeForm} maxWidth={560}>
+        <Dialog onClose={closeForm} maxWidth={760}>
           <h3>{editingId ? t.ads.editBanner : t.ads.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
@@ -478,7 +478,7 @@ export const AdsPage = () => {
               </label>
             </div>
             {form.position !== "hero" && <div className="form-error" role="alert">{t.ads.positionNotShown}</div>}
-            <div className="table-actions">
+            <div className="inline-actions" style={{ flexWrap: "wrap" }}>
               <button className="ghost-button small" type="button" onClick={() => applyPreset("now")}>{t.ads.presetNow}</button>
               <button className="ghost-button small" type="button" onClick={() => applyPreset(7)}>{t.ads.preset7}</button>
               <button className="ghost-button small" type="button" onClick={() => applyPreset(30)}>{t.ads.preset30}</button>
@@ -494,37 +494,37 @@ export const AdsPage = () => {
                 <input type="datetime-local" value={form.end_at} onChange={(e) => setForm({ ...form, end_at: e.target.value })} />
               </label>
             </div>
-            <div className="form-row">
-              <label style={{ flex: 1 }}>
+            <div className="form-row form-row--3">
+              <label>
                 {t.ads.targetMinLevel}
                 <select value={form.target_min_level} onChange={(e) => setForm({ ...form, target_min_level: e.target.value })}>
                   <option value="">{t.ads.anyLevelPlaceholder}</option>
                   {CEFR_LEVELS.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
                 </select>
               </label>
-              <label style={{ flex: 1 }}>
+              <label>
                 {t.ads.targetMaxLevel}
                 <select value={form.target_max_level} onChange={(e) => setForm({ ...form, target_max_level: e.target.value })}>
                   <option value="">{t.ads.anyLevelPlaceholder}</option>
                   {CEFR_LEVELS.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
                 </select>
               </label>
+              <label>
+                {t.ads.targetLanguage}
+                <input
+                  value={form.target_language}
+                  placeholder={t.ads.anyLanguagePlaceholder}
+                  onChange={(e) => setForm({ ...form, target_language: e.target.value })}
+                />
+              </label>
             </div>
-            <label>
-              {t.ads.targetLanguage}
-              <input
-                value={form.target_language}
-                placeholder={t.ads.anyLanguagePlaceholder}
-                onChange={(e) => setForm({ ...form, target_language: e.target.value })}
-              />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label className="checkbox">
               <input
                 type="checkbox"
                 checked={form.is_active}
                 onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
               />
-              {t.common.active}
+              <span>{t.common.active}</span>
             </label>
             <div className="table-actions">
               <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={closeForm}>

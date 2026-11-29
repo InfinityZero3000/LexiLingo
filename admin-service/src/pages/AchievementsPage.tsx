@@ -527,7 +527,7 @@ export const AchievementsPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={560}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={720}>
           <h3>{editingId ? t.achievements.editAchievement : t.achievements.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
@@ -634,13 +634,13 @@ export const AchievementsPage = () => {
                 <input type="number" min={0} value={form.gems_reward} onChange={(e) => setForm({ ...form, gems_reward: Number(e.target.value) })} />
               </label>
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label className="checkbox">
               <input
                 type="checkbox"
                 checked={form.is_hidden}
                 onChange={(e) => setForm({ ...form, is_hidden: e.target.checked })}
               />
-              {t.achievements.hiddenUntilUnlocked}
+              <span>{t.achievements.hiddenUntilUnlocked}</span>
             </label>
             <div className="table-actions">
               <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={() => setShowForm(false)}>

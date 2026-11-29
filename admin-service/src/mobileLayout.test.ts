@@ -25,4 +25,13 @@ describe("narrow-screen styles", () => {
       /@media \(max-width: 768px\) \{\s*\.section-header \{[^}]*flex-direction: column[^}]*\}\s*\.section-header-main \{\s*flex-basis: auto;/,
     );
   });
+
+  it("keeps form checkboxes horizontal instead of inheriting .form label column layout", () => {
+    expect(css).toMatch(/\.form label\.checkbox\s*\{[^}]*flex-direction:\s*row/);
+  });
+
+  it("gives modal dialogs a wider default max-width and avoids capping tablet modals at 600px", () => {
+    expect(css).toMatch(/\.modal-content\s*\{[^}]*max-width:\s*680px/);
+    expect(css).not.toMatch(/max-width:\s*600px !important/);
+  });
 });

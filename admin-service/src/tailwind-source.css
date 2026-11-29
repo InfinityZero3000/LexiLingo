@@ -4,5 +4,15 @@
    new Tailwind class to ranking-agent/ or notification-campaign/.
    No preflight: the rest of the app owns base element styling. */
 @import "tailwindcss/theme" layer(theme);
+@layer base {
+  button {
+    background-color: transparent;
+    background-image: none;
+    border: 0 solid;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+  }
+}
 @import "tailwindcss/utilities" layer(utilities);
 @source "./**/*.tsx";

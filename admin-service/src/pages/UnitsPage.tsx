@@ -279,7 +279,7 @@ export const UnitsPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={480}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={680}>
           <h3>{editingId ? t.units.editUnit : t.units.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             {isStandalone && !editingId && (
@@ -311,7 +311,7 @@ export const UnitsPage = () => {
             </label>
             <label>
               {t.common.description}
-              <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
             <div className="form-row">
               <label>
@@ -319,18 +319,18 @@ export const UnitsPage = () => {
                 <input type="number" min={0} value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
               <label>
-                {t.units.bgColorLabel}
-                <ColorField
-                  value={form.background_color}
-                  onChange={(hex) => setForm({ ...form, background_color: hex })}
-                  presets={UNIT_COLOR_PRESETS}
-                  fallback="#1E3A8A"
-                />
+                Icon URL
+                <input value={form.icon_url} onChange={(e) => setForm({ ...form, icon_url: e.target.value })} placeholder="https://..." />
               </label>
             </div>
             <label>
-              Icon URL
-              <input value={form.icon_url} onChange={(e) => setForm({ ...form, icon_url: e.target.value })} />
+              {t.units.bgColorLabel}
+              <ColorField
+                value={form.background_color}
+                onChange={(hex) => setForm({ ...form, background_color: hex })}
+                presets={UNIT_COLOR_PRESETS}
+                fallback="#1E3A8A"
+              />
             </label>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>

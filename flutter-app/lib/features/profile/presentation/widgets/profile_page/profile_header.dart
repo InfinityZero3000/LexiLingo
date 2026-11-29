@@ -266,248 +266,137 @@ class ProfileHeader extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),
-                      // Level Badge + CEFR Proficiency Badge + Rank Badge
-                      Consumer<LevelProvider>(
-                        builder: (_, lp, __) {
-                          final rankData = rankVisualDataFor(lp.rank);
-                          final isMasterRank = lp.rank == 'master';
-                          return Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              // Numeric Level badge
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.sm,
+                      // Level Badge + CEFR Proficiency Badge
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          // Numeric Level badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: AppColorRoles.primaryGradient(isDark),
+                              ),
+                              borderRadius: BorderRadius.circular(AppRadius.lg),
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                      (isDark
+                                              ? accent
+                                              : Theme.of(
+                                                  context,
+                                                ).colorScheme.primary)
+                                          .withValues(alpha: 0.4),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
                                 ),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: AppColorRoles.primaryGradient(
-                                      isDark,
-                                    ),
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.lg,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:
-                                          (isDark
-                                                  ? accent
-                                                  : Theme.of(
-                                                      context,
-                                                    ).colorScheme.primary)
-                                              .withValues(alpha: 0.4),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.workspace_premium_rounded,
+                                  color: AppColors.surfaceLight,
+                                  size: 16,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.workspace_premium_rounded,
-                                      color: AppColors.surfaceLight,
-                                      size: 16,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'profile.level'.tr(
-                                        namedArgs: {
-                                          'level': '${lp.displayLevel}',
-                                        },
+                                const SizedBox(width: 6),
+                                Text(
+                                  'profile.level'.tr(
+                                    namedArgs: {
+                                      'level': '${levelProvider.displayLevel}',
+                                    },
+                                  ),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.surfaceLight,
+                                        fontWeight: FontWeight.bold,
                                       ),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: AppColors.surfaceLight,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          // CEFR Proficiency Badge. The level name
+                          // moved to a tooltip so badges fit cleanly.
+                          Tooltip(
+                            message: levelProvider.proficiencyName,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tierColor(
+                                  context,
+                                  levelProvider.proficiencyLevel,
+                                ).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.lg,
+                                ),
+                                border: Border.all(
+                                  color: tierColor(
+                                    context,
+                                    levelProvider.proficiencyLevel,
+                                  ).withValues(alpha: 0.5),
                                 ),
                               ),
-                              // CEFR Proficiency Badge. The level name
-                              // moved to a tooltip so the three badges fit
-                              // one row at 375px.
-                              Tooltip(
-                                message: lp.proficiencyName,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.md,
-                                    vertical: AppSpacing.sm,
-                                  ),
-                                  decoration: BoxDecoration(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    tierIcon(levelProvider.proficiencyLevel),
+                                    size: 14,
                                     color: tierColor(
                                       context,
-                                      lp.proficiencyLevel,
-                                    ).withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.lg,
-                                    ),
-                                    border: Border.all(
-                                      color: tierColor(
-                                        context,
-                                        lp.proficiencyLevel,
-                                      ).withValues(alpha: 0.5),
+                                      levelProvider.proficiencyLevel,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        tierIcon(lp.proficiencyLevel),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Text(
+                                    levelProvider.proficiencyLevel,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: tierColor(
+                                            context,
+                                            levelProvider.proficiencyLevel,
+                                          ),
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                  ),
+                                  // Chosen, not yet confirmed by a test.
+                                  if (!levelProvider.levelVerified) ...[
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Tooltip(
+                                      message: 'profile.levelUnverifiedValue'
+                                          .tr(
+                                            namedArgs: {
+                                              'level': levelProvider
+                                                  .proficiencyLevel,
+                                              'certified':
+                                                  levelProvider.certifiedLevel,
+                                            },
+                                          ),
+                                      child: Icon(
+                                        Icons.help_outline_rounded,
                                         size: 14,
                                         color: tierColor(
                                           context,
-                                          lp.proficiencyLevel,
+                                          levelProvider.proficiencyLevel,
                                         ),
                                       ),
-                                      const SizedBox(width: AppSpacing.xs),
-                                      Text(
-                                        lp.proficiencyLevel,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: tierColor(
-                                                context,
-                                                lp.proficiencyLevel,
-                                              ),
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                      ),
-                                      // Chosen, not yet confirmed by a test.
-                                      if (!lp.levelVerified) ...[
-                                        const SizedBox(width: AppSpacing.xs),
-                                        Tooltip(
-                                          message:
-                                              'profile.levelUnverifiedValue'.tr(
-                                                namedArgs: {
-                                                  'level': lp.proficiencyLevel,
-                                                  'certified':
-                                                      lp.certifiedLevel,
-                                                },
-                                              ),
-                                          child: Icon(
-                                            Icons.help_outline_rounded,
-                                            size: 14,
-                                            color: tierColor(
-                                              context,
-                                              lp.proficiencyLevel,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              // League Rank Badge
-                              TapTarget(
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const LeaderboardScreen(),
-                                  ),
-                                ),
-                                child: isMasterRank
-                                    ? ShaderMask(
-                                        shaderCallback: (bounds) =>
-                                            const LinearGradient(
-                                              colors: AppColors.masterGradient,
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                            ).createShader(bounds),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.onGradient
-                                                .withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.lg,
-                                            ),
-                                            border: Border.all(
-                                              color: AppColors.onGradient
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              RankAssetIcon(
-                                                rank: lp.rank,
-                                                size: 16,
-                                                decorated: false,
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                lp.rankName,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodySmall
-                                                    ?.copyWith(
-                                                      color:
-                                                          AppColors.onGradient,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      )
-                                    : Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: rankData.color.withValues(
-                                            alpha: 0.1,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                          border: Border.all(
-                                            color: rankData.color.withValues(
-                                              alpha: 0.4,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            RankAssetIcon(
-                                              rank: lp.rank,
-                                              size: 16,
-                                              decorated: false,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              lp.rankName,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: rankData.color,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                              ),
-                            ],
-                          );
-                        },
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
@@ -585,6 +474,27 @@ class ProfileHeader extends StatelessWidget {
                       // Social Stats Row
                       const SocialStatsRow(),
                     ],
+                  ),
+                ),
+              ),
+              // Rank image at top right
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Tooltip(
+                  message: levelProvider.rankName,
+                  child: TapTarget(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const LeaderboardScreen(),
+                      ),
+                    ),
+                    child: RankAssetIcon(
+                      rank: levelProvider.rank,
+                      size: 40,
+                      decorated: false,
+                    ),
                   ),
                 ),
               ),

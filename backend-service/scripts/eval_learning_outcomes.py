@@ -74,6 +74,8 @@ class SimConfig:
     reviews_per_day: int = 4
     retention_delay_days: int = 7
     seed: int = 42
+    # "mcq": the original 15-item MCQ paper; "mixed": + one typed item per concept
+    paper: str = "mcq"
 
 
 def _recall(mem: TrueMemory, now: datetime) -> float:
@@ -87,6 +89,18 @@ def _recall(mem: TrueMemory, now: datetime) -> float:
 
 def _answer_mcq(mem: TrueMemory, now: datetime, rng: random.Random) -> bool:
     return rng.random() < MCQ_GUESS + (1 - MCQ_GUESS) * _recall(mem, now)
+
+
+def _paper_score(mems: Sequence[TrueMemory], at: datetime, rng: random.Random, paper: str) -> float:
+    """Percent correct on the Pre/Post paper; a typed item has no guessing floor."""
+    hits, items = 0, 0
+    for m in mems:
+        hits += _answer_mcq(m, at, rng)
+        items += 1
+        if paper == "mixed":
+            hits += rng.random() < _recall(m, at)
+            items += 1
+    return round(100.0 * hits / items, 2)
 
 
 def _study(mem: TrueMemory, now: datetime, ability: float, rng: random.Random) -> None:
@@ -139,7 +153,7 @@ POLICIES: dict[str, tuple[Policy, str]] = {
 }
 
 
-def _make_population(cfg: SimConfig) -> list[tuple[float, list[TrueMemory], int]]:
+def _make_population(cfg: SimConfig) -> list[tuple[float, list[TrueMemory], float]]:
     """One population, cloned into both arms so the learners — and their pre-test — are identical."""
     rng = random.Random(cfg.seed)
     t0 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -157,7 +171,7 @@ def _make_population(cfg: SimConfig) -> list[tuple[float, list[TrueMemory], int]
                     last_seen=t0 - timedelta(days=rng.uniform(1.0, 10.0)) if known else None,
                 )
             )
-        pre = sum(_answer_mcq(m, t0, rng) for m in mems)
+        pre = _paper_score(mems, t0, rng, cfg.paper)
         people.append((ability, mems, pre))
     return people
 
@@ -165,7 +179,7 @@ def _make_population(cfg: SimConfig) -> list[tuple[float, list[TrueMemory], int]
 def _run_arm(
     cohort: str,
     policy: Policy,
-    population: list[tuple[float, list[TrueMemory], int]],
+    population: list[tuple[float, list[TrueMemory], float]],
     cfg: SimConfig,
     arm_seed: int,
 ) -> tuple[list[LearnerEvalRecord], list[ObservationTrace], int]:
@@ -186,13 +200,12 @@ def _run_arm(
                 _study(mems[c], now, ability, rng)
                 reviews += 1
         test_at = t0 + timedelta(days=cfg.study_days + cfg.retention_delay_days)
-        post = sum(_answer_mcq(m, test_at, rng) for m in mems)
         records.append(
             LearnerEvalRecord(
                 user_id=uid,
                 cohort=cohort,
-                pre_score_pct=round(100.0 * pre / cfg.n_concepts, 2),
-                post_score_pct=round(100.0 * post / cfg.n_concepts, 2),
+                pre_score_pct=pre,
+                post_score_pct=_paper_score(mems, test_at, rng, cfg.paper),
             )
         )
     return records, traces, reviews
@@ -319,6 +332,32 @@ async def load_observed_traces(since: datetime | None) -> tuple[list[Observation
     return traces, excluded
 
 
+def load_csv_traces(path: Path, include_test: bool = False) -> tuple[list[ObservationTrace], int]:
+    """Read a pseudonymised export (uhash,is_test,concept_id,outcome,confidence,observed_at,...)."""
+    import csv
+
+    traces, test_users = [], set()
+    with path.open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            if row["is_test"] in {"t", "true", "True", "1"}:
+                test_users.add(row["uhash"])
+                if not include_test:
+                    continue
+            if row["outcome"] not in {"correct", "incorrect"}:
+                continue
+            at = datetime.fromisoformat(row["observed_at"])
+            traces.append(
+                ObservationTrace(
+                    row["uhash"],
+                    row["concept_id"],
+                    row["outcome"],
+                    max(0.0, min(1.0, float(row["confidence"]))),
+                    at if at.tzinfo else at.replace(tzinfo=UTC),
+                )
+            )
+    return traces, len(test_users)
+
+
 def load_from_json(path: Path) -> CohortComparisonReport:
     payload = json.loads(path.read_text(encoding="utf-8"))
     records = [LearnerEvalRecord(**r) for r in payload["records"]]
@@ -345,9 +384,11 @@ def main() -> None:
     mode.add_argument("--simulate", action="store_true", help="Scheduling simulation (synthetic learners).")
     mode.add_argument("--verify-pipeline", action="store_true", help="Alias of --simulate.")
     mode.add_argument("--from-db", action="store_true", help="Calibration and ERR on real observations.")
+    mode.add_argument("--from-csv", type=Path, help="Same as --from-db, from a pseudonymised CSV export.")
     parser.add_argument("--aa", action="store_true", help="With --simulate: both arms on the control policy.")
     parser.add_argument("--n", type=int, default=30, help="Simulated learners per arm.")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--paper", choices=("mcq", "mixed"), default="mixed", help="With --simulate: Pre/Post paper.")
     parser.add_argument("--since", type=str, help="With --from-db: ISO date lower bound.")
     parser.add_argument("--output-json", type=Path)
     args = parser.parse_args()
@@ -359,12 +400,17 @@ def main() -> None:
         observed = summarize_observed(traces, args.since, excluded)
         print(format_observed_markdown(observed))
         payload = asdict(observed)
+    elif args.from_csv:
+        traces, excluded = load_csv_traces(args.from_csv)
+        observed = summarize_observed(traces, args.since, excluded)
+        print(format_observed_markdown(observed))
+        payload = asdict(observed)
     elif args.input:
         report = load_from_json(args.input)
         print(format_report_markdown(report))
         payload = report.to_dict()
     else:
-        cfg = SimConfig(n_per_group=args.n, seed=args.seed)
+        cfg = SimConfig(n_per_group=args.n, seed=args.seed, paper=args.paper)
         result = run_simulation(cfg, treatment_policy="fixed_cycle" if args.aa else "lexilingo_due")
         print(format_report_markdown(result.report))
         print(f"\n- Số lượt ôn: treatment {result.reviews_treatment}, control {result.reviews_control} (ngân sách bằng nhau)")

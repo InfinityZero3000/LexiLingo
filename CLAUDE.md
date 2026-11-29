@@ -264,6 +264,18 @@ To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `T
   score) and `running_accuracy`, the learner's own Laplace-smoothed hit rate. On 2026-11-28
   raw FSRS `R(t)` scored *below* that tally in both the simulation and local data — `R` is
   P(recall | learned), not P(correct), so do not read it as an answer probability.
+- **Prod (2026-11-29): 196 real observations, 8 learners (7 `test` accounts excluded).** Median
+  gap between two reviews of a concept is 0 days — most are same-session repeats, where R ≈ 1
+  whatever the curve, so only `profile_stability_scale` (reviews ≥ 12 h apart) says anything
+  about forgetting. There: 30/31 correct vs 20.8 predicted, k (stability multiplier) CI
+  [7.1; 52.9] — but 18 of those 31 are **self-graded flashcards** (Hard/Good/Easy). Graded
+  exercises alone: 12/13 vs 9.7, p = 0.088, CI [0.76; 52.9]. Do not retune constants on this;
+  wait for objectively graded spaced reviews.
+- **Paper = 30 items per form**: one four-option MCQ plus one typed item (`PRODUCTION_ITEMS`,
+  `grade_production`) per concept. Vocabulary typed items show a prefix (`dead___`) because a
+  bare first letter admitted other words. Analyse with `ancova_treatment_effect` (post ~ arm +
+  pre), not raw gain: in simulation the mixed paper raised the observed d by ~70% and narrowed
+  the CI ~30% for the *same* true effect — that is lower measurement noise, not a better app.
 - **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
   `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
   the B1 promotion section. There is no learner route to sit them yet.

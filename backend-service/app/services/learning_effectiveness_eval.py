@@ -224,6 +224,111 @@ ISOMORPHIC_CONCEPT_PAIRS: tuple[IsomorphicConceptPair, ...] = (
 )
 
 
+# ── Typed (production) items: one per concept per form ───────────────────────
+# Four-option MCQ alone lets a guesser score 25%, which caps how reliable a
+# 15-item paper can be and so attenuates any effect it measures. A typed item
+# cannot be guessed. Vocabulary items show the first letters (``prefix``) so
+# exactly one word fits: "d___" also admitted "date", "s___" admitted "sign".
+
+
+@dataclass(frozen=True, slots=True)
+class ProductionItem:
+    prompt: str
+    accepted: tuple[str, ...]
+    prefix: str = ""
+
+
+PRODUCTION_ITEMS: dict[str, tuple[ProductionItem, ProductionItem]] = {
+    "grammar.articles": (
+        ProductionItem("Type the missing article: 'It takes ___ hour to get there by bus.'", ("an",)),
+        ProductionItem("Type the missing article: 'Please wait here for ___ hour or two.'", ("an",)),
+    ),
+    "grammar.present_simple_3sg": (
+        ProductionItem("Type the correct form of the verb: 'My sister ___ (watch) the news every evening.'", ("watches",)),
+        ProductionItem("Type the correct form of the verb: 'Our teacher ___ (fix) the projector before every class.'", ("fixes",)),
+    ),
+    "grammar.past_simple_irregular": (
+        ProductionItem("Type the correct form of the verb: 'Last summer we ___ (fly) to Singapore.'", ("flew",)),
+        ProductionItem("Type the correct form of the verb: 'Yesterday he ___ (buy) a new laptop.'", ("bought",)),
+    ),
+    "grammar.present_perfect_vs_past": (
+        ProductionItem(
+            "Type the correct form of the verb: 'We ___ (know) each other since primary school.'",
+            ("have known", "'ve known"),
+        ),
+        ProductionItem(
+            "Type the correct form of the verb: 'She ___ (work) at this company since 2021.'",
+            ("has worked", "'s worked", "has been working", "'s been working"),
+        ),
+    ),
+    "grammar.modals_obligation": (
+        ProductionItem(
+            "Type one modal verb: 'You ___ wear a helmet on a motorbike. It is the law.'",
+            ("must",),
+        ),
+        ProductionItem(
+            "Type one modal verb: 'Students ___ show their ID card to enter the exam room. It is required.'",
+            ("must",),
+        ),
+    ),
+    "grammar.comparatives": (
+        ProductionItem("Type the correct form of the adjective: 'This bag is ___ (heavy) than mine.'", ("heavier",)),
+        ProductionItem("Type the correct form of the adjective: 'Saturday is usually ___ (busy) than Monday at the café.'", ("busier",)),
+    ),
+    "grammar.conditionals_first": (
+        ProductionItem("Type the correct form of the verb: 'If it ___ (snow) tonight, the roads will be dangerous.'", ("snows",)),
+        ProductionItem("Type the correct form of the verb: 'If he ___ (miss) the bus, he will be late for work.'", ("misses",)),
+    ),
+    "grammar.passive_voice": (
+        ProductionItem("Type the correct form of the verb: 'The contract ___ (sign) by both companies last week.'", ("was signed",)),
+        ProductionItem("Type the correct form of the verb: 'These cars ___ (make) in Japan every year.'", ("are made",)),
+    ),
+    "vocab.collocation_make_do": (
+        ProductionItem("Type the missing verb: 'Could you ___ me a favour and close the window?'", ("do",)),
+        ProductionItem("Type the missing verb: 'I usually ___ the housework on Sunday mornings.'", ("do",)),
+    ),
+    "vocab.travel_accommodation": (
+        ProductionItem("Complete the word: 'I'd like to make a res___ for two nights, please.'", ("reservation",), "res"),
+        ProductionItem("Complete the word: 'Your table res___ is confirmed for 7 p.m.'", ("reservation",), "res"),
+    ),
+    "vocab.work_deadline": (
+        ProductionItem("Complete the word: 'The dead___ for the sales report is Friday at noon.'", ("deadline",), "dead"),
+        ProductionItem("Complete the word: 'We missed the dead___, so the client was unhappy.'", ("deadline",), "dead"),
+    ),
+    "vocab.education_curriculum": (
+        ProductionItem("Complete the word: 'History is a compulsory subject in the national curri___.'", ("curriculum",), "curri"),
+        ProductionItem("Complete the word: 'The university updated its curri___ to include AI ethics.'", ("curriculum",), "curri"),
+    ),
+    "vocab.environment_sustainable": (
+        ProductionItem("Complete the word: 'Cycling to work is a more sustain___ way to travel than driving.'", ("sustainable",), "sustain"),
+        ProductionItem("Complete the word: 'The company wants a sustain___ supply chain with less waste.'", ("sustainable",), "sustain"),
+    ),
+    "vocab.technology_innovation": (
+        ProductionItem("Complete the word: 'The startup won a prize for inno___ in online education.'", ("innovation",), "inno"),
+        ProductionItem("Complete the word: 'Constant inno___ keeps the company ahead of its rivals.'", ("innovation",), "inno"),
+    ),
+    "vocab.health_symptom": (
+        ProductionItem("Complete the word: 'A sore throat is often the first sym___ of a cold.'", ("symptom",), "sym"),
+        ProductionItem("Complete the word: 'Tell the doctor about every sym___ you have noticed.'", ("symptom",), "sym"),
+    ),
+}
+
+
+def _normalize_typed(text: str) -> str:
+    cleaned = text.strip().lower().replace("\u2019", "'").replace("\u2018", "'")
+    cleaned = cleaned.strip(" .!?,;:\"")
+    return " ".join(cleaned.split())
+
+
+def grade_production(item: ProductionItem, response: str | None) -> bool:
+    """Exact match after normalisation; a learner may type the whole word or only its ending."""
+    if not response:
+        return False
+    answer = _normalize_typed(response)
+    accepted = {_normalize_typed(a) for a in item.accepted}
+    return answer in accepted or (bool(item.prefix) and item.prefix + answer in accepted)
+
+
 @dataclass(frozen=True, slots=True)
 class LearnerEvalRecord:
     user_id: str
@@ -331,6 +436,75 @@ def bootstrap_diff_ci(
         for _ in range(n_boot)
     )
     return obs_diff, diffs[int(0.025 * n_boot)], diffs[int(0.975 * n_boot)]
+
+
+@dataclass(frozen=True, slots=True)
+class AncovaResult:
+    adjusted_diff: float
+    ci95_low: float
+    ci95_high: float
+    pre_slope: float
+    cohens_d_adjusted: float
+
+
+def _ols_treatment_effect(rows: Sequence[tuple[float, float, float]]) -> tuple[float, float]:
+    """OLS post = b0 + b1*treat + b2*pre; returns (b1, b2). Solved from the 3x3 normal equations."""
+    xs = [(1.0, t, pre) for t, pre, _ in rows]
+    ys = [post for *_, post in rows]
+    a = [[sum(x[i] * x[j] for x in xs) for j in range(3)] for i in range(3)]
+    b = [sum(x[i] * y for x, y in zip(xs, ys, strict=True)) for i in range(3)]
+    for col in range(3):
+        piv = max(range(col, 3), key=lambda r: abs(a[r][col]))
+        if abs(a[piv][col]) < 1e-12:
+            raise ValueError("Design matrix is singular (no pre-test variance or one group only)")
+        a[col], a[piv], b[col], b[piv] = a[piv], a[col], b[piv], b[col]
+        for r in range(3):
+            if r != col:
+                f = a[r][col] / a[col][col]
+                a[r] = [v - f * w for v, w in zip(a[r], a[col], strict=True)]
+                b[r] -= f * b[col]
+    coef = [b[i] / a[i][i] for i in range(3)]
+    return coef[1], coef[2]
+
+
+def ancova_treatment_effect(
+    records: Sequence[LearnerEvalRecord], n_boot: int = 2000, seed: int = 42
+) -> AncovaResult:
+    """Post-test difference between arms adjusted for the pre-test (ANCOVA).
+
+    Comparing raw gains lets chance pre-test imbalance leak into the effect;
+    regressing the post-test on the pre-test removes it and, because the pre-test
+    explains part of the post-test variance, gives a tighter interval than the
+    gain-score comparison with the same learners. The CI resamples learners
+    within each arm.
+    """
+    rows = [(1.0 if r.cohort == "treatment" else 0.0, r.pre_score_pct, r.post_score_pct) for r in records]
+    t_rows = [r for r in rows if r[0] == 1.0]
+    c_rows = [r for r in rows if r[0] == 0.0]
+    if len(t_rows) < 2 or len(c_rows) < 2:
+        raise ValueError("ANCOVA needs at least 2 learners per arm")
+    diff, slope = _ols_treatment_effect(rows)
+    rng = random.Random(seed)
+    boots = []
+    for _ in range(n_boot):
+        sample = [rng.choice(t_rows) for _ in t_rows] + [rng.choice(c_rows) for _ in c_rows]
+        try:
+            boots.append(_ols_treatment_effect(sample)[0])
+        except ValueError:
+            continue
+    boots.sort()
+    low = boots[int(0.025 * len(boots))] if boots else diff
+    high = boots[min(len(boots) - 1, int(0.975 * len(boots)))] if boots else diff
+    posts_t = [p for *_, p in t_rows]
+    posts_c = [p for *_, p in c_rows]
+    m_t, m_c = sum(posts_t) / len(posts_t), sum(posts_c) / len(posts_c)
+    pooled = (
+        (sum((x - m_t) ** 2 for x in posts_t) + sum((x - m_c) ** 2 for x in posts_c))
+        / (len(posts_t) + len(posts_c) - 2)
+    )
+    d_adj = diff / math.sqrt(pooled) if pooled > 1e-12 else 0.0
+    return AncovaResult(round(diff, 3), round(low, 3), round(high, 3), round(slope, 4), round(d_adj, 3))
+
 
 
 def error_recurrence_by_attempt(
@@ -519,6 +693,7 @@ class CohortComparisonReport:
     err_after_error_treatment: dict[int, float] = field(default_factory=dict)
     err_after_error_control: dict[int, float] = field(default_factory=dict)
     calibration: CalibrationReport | None = None
+    ancova: AncovaResult | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -590,7 +765,15 @@ def evaluate_cohort_comparison(
         err_after_error_treatment=error_recurrence_after_first_error(treatment_traces),
         err_after_error_control=error_recurrence_after_first_error(control_traces),
         calibration=calibration,
+        ancova=_ancova_or_none(records, seed),
     )
+
+
+def _ancova_or_none(records: Sequence[LearnerEvalRecord], seed: int) -> AncovaResult | None:
+    try:
+        return ancova_treatment_effect(records, seed=seed)
+    except ValueError:
+        return None
 
 
 _SOURCE_BANNER = {
@@ -658,6 +841,114 @@ def format_report_markdown(report: CohortComparisonReport) -> str:
         + (" — KTC chứa 0: **chưa có khác biệt có ý nghĩa**." if ci_has_zero else ""),
         f"- **Cohen's d**: `{report.cohens_d_hake_g:.2f}` (theo Hake's g) · `{report.cohens_d_post:.2f}` (theo Post-test)",
     ]
+    if report.ancova is not None:
+        a = report.ancova
+        lines.append(
+            f"- **ANCOVA (Post-test hiệu chỉnh theo Pre-test)**: chênh `{a.adjusted_diff:+.2f}` điểm % "
+            f"(KTC 95%: `[{a.ci95_low:+.2f}; {a.ci95_high:+.2f}]`), d hiệu chỉnh `{a.cohens_d_adjusted:.2f}`, "
+            f"hệ số Pre-test `{a.pre_slope:.2f}`"
+            + (" — KTC chứa 0." if a.ci95_low <= 0.0 <= a.ci95_high else "")
+        )
     if report.calibration is not None:
         lines += ["", format_calibration_markdown(report.calibration)]
     return "\n".join(lines)
+
+
+# ── Stability scale: is the forgetting curve too fast or too slow? ───────────
+# Only spaced reviews say anything about forgetting: a repeat minutes later has
+# R ~ 1 whatever the curve. Fitting the full parameter set on a few dozen such
+# reviews would overfit, so one interpretable knob is profiled instead:
+# k multiplies stability at prediction time (k > 1: learners forget more
+# slowly than the app assumes, so its intervals are too short).
+
+
+@dataclass(frozen=True, slots=True)
+class ScaleFit:
+    scale: float
+    n: int
+    observed_correct: int
+    expected_correct: float
+    log_loss: float
+
+
+@dataclass(frozen=True, slots=True)
+class StabilityScaleReport:
+    min_gap_days: float
+    n_reviews: int
+    n_learners: int
+    observed_correct: int
+    expected_correct_k1: float
+    p_at_least_observed_k1: float
+    best_scale: float
+    best_at_grid_edge: bool
+    scale_ci95: tuple[float, float]
+    profile: tuple[ScaleFit, ...]
+
+
+def _spaced_review_states(
+    traces: Sequence[ObservationTrace], min_gap_days: float
+) -> list[tuple[str, float, float, float]]:
+    """(user, elapsed_days, stability, y) for each review at least ``min_gap_days`` after the last."""
+    grouped: dict[tuple[str, str], list[ObservationTrace]] = defaultdict(list)
+    for t in traces:
+        grouped[(t.user_id, t.concept_id)].append(t)
+    out = []
+    for (user, _), seq in grouped.items():
+        snap = LearnerStateSnapshot()
+        for item in sorted(seq, key=lambda x: x.observed_at):
+            if snap.attempt_count > 0 and snap.last_interacted_at is not None:
+                elapsed = (item.observed_at - snap.last_interacted_at).total_seconds() / 86_400.0
+                if elapsed >= min_gap_days:
+                    out.append((user, elapsed, snap.stability_days, 1.0 if item.outcome == "correct" else 0.0))
+            snap = evolve_state(snap, item.outcome, item.confidence, item.observed_at)
+    return out
+
+
+def poisson_binomial_upper_tail(probs: Sequence[float], at_least: int) -> float:
+    """P(at least ``at_least`` successes) for independent Bernoulli(p_i)."""
+    dist = [1.0]
+    for p in probs:
+        nxt = [0.0] * (len(dist) + 1)
+        for k, mass in enumerate(dist):
+            nxt[k] += mass * (1 - p)
+            nxt[k + 1] += mass * p
+        dist = nxt
+    return min(1.0, sum(dist[at_least:]))
+
+
+def profile_stability_scale(
+    traces: Sequence[ObservationTrace],
+    min_gap_days: float = 0.5,
+    scales: Sequence[float] = tuple(round(0.25 * 1.25**i, 4) for i in range(25)),
+) -> StabilityScaleReport:
+    reviews = _spaced_review_states(traces, min_gap_days)
+    ys = [y for *_, y in reviews]
+    observed = int(sum(ys))
+
+    def fit(k: float) -> ScaleFit:
+        ps = [_retrievability(e, s * k) for _, e, s, _ in reviews]
+        ll = -sum(
+            y * math.log(max(_LOG_EPS, p)) + (1 - y) * math.log(max(_LOG_EPS, 1 - p))
+            for p, y in zip(ps, ys, strict=True)
+        )
+        return ScaleFit(k, len(ps), observed, round(sum(ps), 3), round(ll / max(1, len(ps)), 4))
+
+    profile = tuple(fit(k) for k in scales)
+    if not reviews:
+        return StabilityScaleReport(min_gap_days, 0, 0, 0, 0.0, 1.0, 1.0, False, (1.0, 1.0), profile)
+    best = min(profile, key=lambda f: f.log_loss)
+    # Likelihood-ratio interval: 2 * n * (LL_k - LL_best) <= chi2(1, 0.95)
+    inside = [f.scale for f in profile if 2 * f.n * (f.log_loss - best.log_loss) <= 3.841]
+    k1 = [_retrievability(e, s) for _, e, s, _ in reviews]
+    return StabilityScaleReport(
+        min_gap_days=min_gap_days,
+        n_reviews=len(reviews),
+        n_learners=len({u for u, *_ in reviews}),
+        observed_correct=observed,
+        expected_correct_k1=round(sum(k1), 2),
+        p_at_least_observed_k1=round(poisson_binomial_upper_tail(k1, observed), 6),
+        best_scale=best.scale,
+        best_at_grid_edge=best.scale in (scales[0], scales[-1]),
+        scale_ci95=(min(inside), max(inside)),
+        profile=profile,
+    )

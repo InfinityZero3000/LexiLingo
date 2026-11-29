@@ -326,7 +326,7 @@ export const VocabularyPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={680}>
           <h3>{editingId ? t.vocabulary.editWord : t.vocabulary.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
@@ -335,16 +335,18 @@ export const VocabularyPage = () => {
             </label>
             <label>
               Định nghĩa *
-              <textarea rows={2} value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} required />
+              <textarea rows={3} value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} required />
             </label>
-            <label>
-              Dịch nghĩa (Tiếng Việt)
-              <input value={form.translation} onChange={(e) => setForm({ ...form, translation: e.target.value })} />
-            </label>
-            <label>
-              Phát âm
-              <input value={form.pronunciation} onChange={(e) => setForm({ ...form, pronunciation: e.target.value })} placeholder="/prəˌnʌnsiˈeɪʃn/" />
-            </label>
+            <div className="form-row">
+              <label>
+                Dịch nghĩa (Tiếng Việt)
+                <input value={form.translation} onChange={(e) => setForm({ ...form, translation: e.target.value })} />
+              </label>
+              <label>
+                Phát âm
+                <input value={form.pronunciation} onChange={(e) => setForm({ ...form, pronunciation: e.target.value })} placeholder="/prəˌnʌnsiˈeɪʃn/" />
+              </label>
+            </div>
             <div className="form-row">
               <label>
                 Loại từ

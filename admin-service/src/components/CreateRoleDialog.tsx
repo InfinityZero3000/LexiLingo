@@ -42,7 +42,7 @@ export const CreateRoleDialog = ({
   };
 
   return (
-    <Dialog onClose={onClose} maxWidth={480}>
+    <Dialog onClose={onClose} maxWidth={560}>
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
         <div>
           <h3>{t.rolesPage.createRole}</h3>

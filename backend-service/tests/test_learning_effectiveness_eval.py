@@ -189,10 +189,10 @@ async def test_seed_learning_eval_exams_idempotent():
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as session:
         first = await seed_learning_eval_exams(session)
-        assert first["inserted_questions"] == 30
+        assert first["inserted_questions"] == 60
         assert first["created_exams"] == 2
-        assert first["pre_question_count"] == 15
-        assert first["post_question_count"] == 15
+        assert first["pre_question_count"] == 30
+        assert first["post_question_count"] == 30
 
         # Second run is idempotent (inserts 0 duplicates)
         second = await seed_learning_eval_exams(session)
@@ -203,8 +203,8 @@ async def test_seed_learning_eval_exams_idempotent():
         titles = {e.title: e for e in exams}
         assert PRE_TEST_TITLE in titles
         assert POST_TEST_TITLE in titles
-        assert len(titles[PRE_TEST_TITLE].question_ids) == 15
-        assert len(titles[POST_TEST_TITLE].question_ids) == 15
+        assert len(titles[PRE_TEST_TITLE].question_ids) == 30
+        assert len(titles[POST_TEST_TITLE].question_ids) == 30
         assert set(titles[PRE_TEST_TITLE].question_ids).isdisjoint(
             set(titles[POST_TEST_TITLE].question_ids)
         )
@@ -240,8 +240,105 @@ async def test_seed_withdraws_items_an_older_seed_left_live():
         await session.commit()
 
         summary = await seed_learning_eval_exams(session)
-        assert summary["withdrawn_from_live_pools"] == 32
+        assert summary["withdrawn_from_live_pools"] == 62
         active = (await session.execute(select(QuestionItem).where(QuestionItem.is_active.is_(True)))).scalars().all()
         assert [q.prompt for q in active] == ["unrelated"]
     await engine.dispose()
 
+
+
+def test_poisson_binomial_tail_matches_binomial():
+    from app.services.learning_effectiveness_eval import poisson_binomial_upper_tail
+
+    # Binomial(3, 0.5): P(X >= 2) = 4/8
+    assert poisson_binomial_upper_tail([0.5, 0.5, 0.5], 2) == pytest.approx(0.5)
+    assert poisson_binomial_upper_tail([0.9] * 4, 0) == pytest.approx(1.0)
+    assert poisson_binomial_upper_tail([0.2, 0.7], 2) == pytest.approx(0.14)
+
+
+def test_stability_scale_ignores_same_session_repeats_and_finds_slow_forgetting():
+    from app.services.learning_effectiveness_eval import profile_stability_scale
+
+    same_session = _trace("u0", "a", "1111", gaps=(0.001,))
+    assert profile_stability_scale(same_session).n_reviews == 0
+
+    # Everything recalled after a week: the curve is too pessimistic, k > 1.
+    spaced = [t for i in range(10) for t in _trace(f"u{i}", "a", "111", gaps=(7.0, 14.0))]
+    rep = profile_stability_scale(spaced)
+    assert rep.n_reviews == 20 and rep.observed_correct == 20
+    assert rep.expected_correct_k1 < 20
+    assert rep.scale_ci95[0] > 1.0
+
+    # Everything forgotten: k < 1.
+    lapsed = [t for i in range(10) for t in _trace(f"u{i}", "a", "100", gaps=(7.0, 14.0))]
+    assert profile_stability_scale(lapsed).best_scale < 1.0
+
+
+
+def test_every_concept_has_a_typed_item_per_form():
+    from app.services.learning_effectiveness_eval import PRODUCTION_ITEMS
+
+    assert set(PRODUCTION_ITEMS) == {p.concept_id for p in ISOMORPHIC_CONCEPT_PAIRS}
+    prompts = set()
+    for pre, post in PRODUCTION_ITEMS.values():
+        assert pre.prompt != post.prompt
+        for item in (pre, post):
+            assert "___" in item.prompt and item.accepted
+            assert all(a.startswith(item.prefix) for a in item.accepted)
+            if item.prefix:
+                assert f"{item.prefix}___" in item.prompt
+            prompts.add(item.prompt)
+    assert len(prompts) == 30
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        ("deadline", True),
+        ("Deadline.", True),
+        ("  DEADLINE ", True),
+        ("line", True),  # typed only the ending after the shown prefix
+        ("date", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_grade_production_vocab(response, expected):
+    from app.services.learning_effectiveness_eval import PRODUCTION_ITEMS, grade_production
+
+    assert grade_production(PRODUCTION_ITEMS["vocab.work_deadline"][0], response) is expected
+
+
+def test_grade_production_accepts_listed_variants_only():
+    from app.services.learning_effectiveness_eval import PRODUCTION_ITEMS, grade_production
+
+    item = PRODUCTION_ITEMS["grammar.present_perfect_vs_past"][1]
+    assert grade_production(item, "has worked")
+    assert grade_production(item, "has  been working")
+    assert grade_production(item, "\u2019s worked")
+    assert not grade_production(item, "worked")
+
+
+def test_ancova_recovers_a_known_effect_and_ignores_pre_imbalance():
+    from app.services.learning_effectiveness_eval import ancova_treatment_effect
+
+    # post = 10 + 0.5 * pre + 8 * treat exactly; treatment starts higher, so the
+    # raw post difference (18) overstates the effect and ANCOVA must say 8.
+    pres_t, pres_c = [40, 50, 60, 70], [20, 30, 40, 50]
+    recs = [LearnerEvalRecord(f"t{i}", "treatment", p, 10 + 0.5 * p + 8) for i, p in enumerate(pres_t)]
+    recs += [LearnerEvalRecord(f"c{i}", "control", p, 10 + 0.5 * p) for i, p in enumerate(pres_c)]
+    res = ancova_treatment_effect(recs, n_boot=200)
+    assert res.adjusted_diff == pytest.approx(8.0)
+    assert res.pre_slope == pytest.approx(0.5)
+    assert res.ci95_low == pytest.approx(8.0) and res.ci95_high == pytest.approx(8.0)
+    with pytest.raises(ValueError):
+        ancova_treatment_effect(recs[:5])
+
+
+def test_mixed_paper_is_more_precise_than_mcq_only():
+    """Same learners and policies; the typed items must not widen the ANCOVA interval."""
+    widths = {}
+    for paper in ("mcq", "mixed"):
+        r = run_simulation(SimConfig(n_per_group=60, seed=11, paper=paper)).report
+        widths[paper] = r.ancova.ci95_high - r.ancova.ci95_low
+    assert widths["mixed"] < widths["mcq"]
