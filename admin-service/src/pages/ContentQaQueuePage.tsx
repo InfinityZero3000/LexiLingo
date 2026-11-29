@@ -2,11 +2,12 @@ import { useConfirm } from "../components/ConfirmDialog";
 import { useI18n } from "../lib/i18n";
 import { Dialog } from "../components/Dialog";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle, Pencil, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle, Pencil, RefreshCw, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
+import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   applyContentAgentJob,
   cancelContentAgentJob,
@@ -121,6 +122,7 @@ export const ContentQaQueuePage = () => {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [showContentAgent, setShowContentAgent] = useState(false);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -246,9 +248,18 @@ export const ContentQaQueuePage = () => {
         title="Content QA Queue"
         description="Review, validate, publish, or reject AI-generated learning content."
         action={
-          <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadQueue} disabled={loading}>
-            <RefreshCw size={14} /> Refresh
-          </button>
+          <>
+            <button
+              className="ghost-button small content-agent-launch-button"
+              style={{ borderRadius: 999 }}
+              onClick={() => setShowContentAgent(true)}
+            >
+              <Sparkles size={14} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+            </button>
+            <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadQueue} disabled={loading}>
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </>
         }
       />
 
@@ -270,7 +281,15 @@ export const ContentQaQueuePage = () => {
 
         <div className="panel">
           {!selected ? (
-            <EmptyState title="No content job selected" description="Create a content-agent job, then review it here before publishing." />
+            <EmptyState
+              title="No content job selected"
+              description="Create a content-agent job, then review it here before publishing."
+              action={
+                <button className="primary-button" onClick={() => setShowContentAgent(true)}>
+                  <Sparkles size={15} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+                </button>
+              }
+            />
           ) : (
             <div className="stack">
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
@@ -420,15 +439,15 @@ export const ContentQaQueuePage = () => {
       </div>
 
       {editForm && (
-        <Dialog onClose={() => setEditForm(null)} maxWidth={560}>
+        <Dialog onClose={() => setEditForm(null)} maxWidth={720}>
           <h3>Edit exercise</h3>
-          <div className="table-sub" style={{ marginBottom: 8 }}>Lesson: {editForm.lessonTitle}</div>
+          <div className="table-sub" style={{ marginBottom: 12 }}>Lesson: {editForm.lessonTitle}</div>
           {editError && <div className="form-error">{editError}</div>}
-          <div className="stack" style={{ gap: 10 }}>
+          <div className="form">
             <label>
               Question
               <textarea
-                rows={2}
+                rows={3}
                 value={editForm.question}
                 onChange={(e) => setEditForm({ ...editForm, question: e.target.value })}
               />
@@ -436,7 +455,8 @@ export const ContentQaQueuePage = () => {
             <label>
               Options (JSON, optional)
               <textarea
-                rows={3}
+                rows={4}
+                className="mono"
                 placeholder='["option a", "option b"]'
                 value={editForm.optionsJson}
                 onChange={(e) => setEditForm({ ...editForm, optionsJson: e.target.value })}
@@ -465,7 +485,7 @@ export const ContentQaQueuePage = () => {
                 onChange={(e) => setEditForm({ ...editForm, lessonOutcome: e.target.value })}
               />
             </label>
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <div className="table-actions">
               <button className="ghost-button" onClick={() => setEditForm(null)} disabled={savingEdit}>
                 Cancel
               </button>
@@ -475,6 +495,17 @@ export const ContentQaQueuePage = () => {
             </div>
           </div>
         </Dialog>
+      )}
+
+      {showContentAgent && (
+        <ContentAgentModal
+          onClose={() => setShowContentAgent(false)}
+          onJobCreated={(job) => {
+            setShowContentAgent(false);
+            setSelected(job);
+            void loadQueue();
+          }}
+        />
       )}
     </div>
   );

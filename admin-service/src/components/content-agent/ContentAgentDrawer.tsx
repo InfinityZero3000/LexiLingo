@@ -351,6 +351,18 @@ export function ContentAgentDrawer({
             </div>
           </div>
           <div className="content-agent-drawer__header-actions">
+            {onNewJob && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                disabled={busyAction !== null}
+                onClick={onNewJob}
+                style={{ borderRadius: 999 }}
+                type="button"
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                {t.contentAgent.newJob}
+              </button>
+            )}
             <button
               aria-label={t.contentAgent.refresh}
               className="icon-button"
@@ -646,11 +658,20 @@ export function ContentAgentDrawer({
               </button>
             )}
             {job.status === "preview_ready" && (
-              <>
+              <div className="content-agent-drawer__footer-right">
                 {blockingErrors.length > 0 && (
-                  <span className="content-agent-apply-blocked">
-                    {t.contentAgent.validationBlocking}
-                  </span>
+                  <>
+                    <span className="content-agent-apply-blocked">
+                      {t.contentAgent.validationBlocking}
+                    </span>
+                    <a
+                      className="ghost-button small"
+                      href="/admin/content-qa"
+                      style={{ borderRadius: 999 }}
+                    >
+                      {t.nav.contentQaQueue}
+                    </a>
+                  </>
                 )}
                 <button
                   className="primary-button content-agent-apply-button"
@@ -669,7 +690,18 @@ export function ContentAgentDrawer({
                     ? t.contentAgent.applying
                     : t.contentAgent.applyDraft}
                 </button>
-              </>
+              </div>
+            )}
+            {job.status === "completed" && onNewJob && (
+              <button
+                className="primary-button content-agent-apply-button"
+                disabled={busyAction !== null}
+                onClick={onNewJob}
+                type="button"
+              >
+                <Sparkles size={16} />
+                {t.contentAgent.newJob}
+              </button>
             )}
           </footer>
         )}

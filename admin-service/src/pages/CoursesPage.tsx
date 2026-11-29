@@ -264,22 +264,23 @@ export const CoursesPage = () => {
             >
               {t.courses.exportCsv}
             </button>
+            {contentAgentJob &&
+              (isContentAgentJobActive(contentAgentJob.status) ||
+                contentAgentJob.status === "preview_ready" ||
+                contentAgentJob.status === "failed") && (
+                <button
+                  className="ghost-button small"
+                  style={{ borderRadius: 999 }}
+                  onClick={() => setShowContentAgentDrawer(true)}
+                >
+                  <Sparkles aria-hidden="true" size={15} />
+                  {t.contentAgent.jobTitle} ({contentAgentJob.status.replace(/_/g, " ")})
+                </button>
+              )}
             <button
               className="ghost-button small content-agent-launch-button"
               style={{ borderRadius: 999 }}
-              onClick={() => {
-                if (
-                  contentAgentJob &&
-                  (isContentAgentJobActive(contentAgentJob.status) ||
-                    contentAgentJob.status === "preview_ready" ||
-                    contentAgentJob.status === "failed" ||
-                    contentAgentJob.status === "cancelled")
-                ) {
-                  setShowContentAgentDrawer(true);
-                } else {
-                  setShowContentAgent(true);
-                }
-              }}
+              onClick={() => setShowContentAgent(true)}
             >
               <Sparkles aria-hidden="true" size={15} />
               {t.contentAgent.generateWithAgent}
@@ -468,8 +469,33 @@ export const CoursesPage = () => {
       </div>
 
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={760}>
           <h3>{editingId ? t.courses.editCourse : t.courses.createNew}</h3>
+          {!editingId && (
+            <div className="form-agent-callout">
+              <div className="form-agent-callout__copy">
+                <span className="form-agent-callout__icon" aria-hidden="true">
+                  <Sparkles size={17} />
+                </span>
+                <div className="form-agent-callout__text">
+                  <strong>{t.contentAgent.generateWithAgent}</strong>
+                  <span>{t.contentAgent.configureDescription}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => {
+                  setShowForm(false);
+                  setShowContentAgent(true);
+                }}
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                {t.contentAgent.generateWithAgent}
+              </button>
+            </div>
+          )}
           <form className="form" onSubmit={handleSave}>
             <label>
               {t.courses.courseTitle}
@@ -487,9 +513,9 @@ export const CoursesPage = () => {
             </label>
             <label>
               {t.common.description}
-              <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
-            <div className="form-row">
+            <div className="form-row form-row--3">
               <label>
                 {t.courses.language}
                 <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
@@ -510,24 +536,30 @@ export const CoursesPage = () => {
                 </select>
               </label>
             </div>
-            <label>
-              {t.courses.category}
-              <select
-                value={form.category_id}
-                onChange={(e) => {
-                  const categoryId = e.target.value;
-                  const cat = (categories.data ?? []).find((c) => c.id === categoryId);
-                  const currentTags = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
-                  const nextTags = cat && !currentTags.some((x) => x.toLowerCase() === cat.slug.toLowerCase())
-                    ? [...currentTags, cat.slug].join(", ")
-                    : form.tags;
-                  setForm({ ...form, category_id: categoryId, tags: nextTags });
-                }}
-              >
-                <option value="">{t.courses.noCategory}</option>
-                {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
-              </select>
-            </label>
+            <div className="form-row">
+              <label>
+                {t.courses.category}
+                <select
+                  value={form.category_id}
+                  onChange={(e) => {
+                    const categoryId = e.target.value;
+                    const cat = (categories.data ?? []).find((c) => c.id === categoryId);
+                    const currentTags = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+                    const nextTags = cat && !currentTags.some((x) => x.toLowerCase() === cat.slug.toLowerCase())
+                      ? [...currentTags, cat.slug].join(", ")
+                      : form.tags;
+                    setForm({ ...form, category_id: categoryId, tags: nextTags });
+                  }}
+                >
+                  <option value="">{t.courses.noCategory}</option>
+                  {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
+                </select>
+              </label>
+              <label>
+                {t.courses.thumbnailUrl}
+                <input value={form.thumbnail_url} onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })} placeholder="https://..." />
+              </label>
+            </div>
             <label>
               {t.courses.tags}
               <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="grammar, beginner..." />
@@ -566,20 +598,18 @@ export const CoursesPage = () => {
                   );
                 })}
             </div>
-            <label>
-              {t.courses.thumbnailUrl}
-              <input value={form.thumbnail_url} onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })} />
-            </label>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={form.is_published}
-                disabled={!editingId}
-                onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
-              />
-              {t.courses.publishNow}
-            </label>
-            <p className="form-hint">{t.courses.publishRequirement}</p>
+            <div className="form-checkbox-card">
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.is_published}
+                  disabled={!editingId}
+                  onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
+                />
+                <span>{t.courses.publishNow}</span>
+              </label>
+              <p className="form-hint">{t.courses.publishRequirement}</p>
+            </div>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>
               <button className="primary-button" type="submit" disabled={saving}>

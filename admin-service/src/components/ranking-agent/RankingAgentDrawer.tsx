@@ -142,7 +142,12 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
           >
             {STATUS_LABELS[job.status] ?? job.status}
           </span>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 rounded-full p-1 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 border-0 bg-transparent transition-colors shrink-0 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -202,8 +207,9 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
         {job.artifact && job.status === "preview_ready" && (
           <div className="border border-slate-200 rounded-2xl overflow-hidden">
             <button
+              type="button"
               onClick={() => setPreviewExpanded((v) => !v)}
-              className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="w-full flex items-center justify-between px-4 py-3 bg-slate-50 text-sm font-medium text-slate-700 hover:bg-slate-100 border-0 cursor-pointer"
             >
               <span>Preview</span>
               {previewExpanded ? (
@@ -259,16 +265,18 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
         <div className="flex gap-2">
           {isRankingAgentJobActive(job.status) && job.status !== "applying" && (
             <button
+              type="button"
               onClick={handleCancel}
-              className="px-4 py-1.5 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-full hover:bg-red-50 transition-colors"
+              className="px-4 py-1.5 text-sm text-red-600 hover:text-red-700 bg-transparent border border-red-200 rounded-full hover:bg-red-50 transition-colors cursor-pointer"
             >
               Cancel
             </button>
           )}
           {job.status === "failed" && (
             <button
+              type="button"
               onClick={handleRetry}
-              className="px-4 py-1.5 text-sm text-orange-600 border border-orange-200 rounded-full hover:bg-orange-50 transition-colors"
+              className="px-4 py-1.5 text-sm text-orange-600 bg-transparent border border-orange-200 rounded-full hover:bg-orange-50 transition-colors cursor-pointer"
             >
               Retry
             </button>
@@ -276,9 +284,10 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
         </div>
         {canApplyRankingAgentJob(job) && (
           <button
+            type="button"
             onClick={handleApply}
             disabled={applying}
-            className="px-5 py-2 text-sm bg-orange-600 text-white rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium"
+            className="px-5 py-2 text-sm bg-orange-600 text-white border-0 rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium cursor-pointer"
           >
             {applying ? "Applying…" : "Apply to live DB"}
           </button>

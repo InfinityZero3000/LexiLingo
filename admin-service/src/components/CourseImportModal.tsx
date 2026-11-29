@@ -383,7 +383,7 @@ export const CourseImportModal = ({
   };
 
   return (
-    <Dialog onClose={onClose} maxWidth={720} style={{ maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
+    <Dialog onClose={onClose} maxWidth={860} style={{ maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h3 style={{ margin: 0 }}>Nhập dữ liệu khóa học</h3>
         <button className="ghost-button small" aria-label="Đóng" onClick={onClose} style={{ fontSize: 18, padding: "4px 8px" }}>&times;</button>

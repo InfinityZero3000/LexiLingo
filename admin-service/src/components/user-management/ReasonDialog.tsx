@@ -29,7 +29,7 @@ export const ReasonDialog = ({
   const valid = reason.trim().length >= MIN_REASON_LENGTH && canSubmit;
 
   return (
-    <Dialog onClose={onClose} maxWidth={480}>
+    <Dialog onClose={onClose} maxWidth={560}>
       <h3>{title}</h3>
       {description && <p className="text-muted">{description}</p>}
       <form

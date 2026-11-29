@@ -215,7 +215,7 @@ export const CategoriesPage = () => {
       </div>
 
       {editing && (
-        <Dialog onClose={() => setEditing(null)} maxWidth={520}>
+        <Dialog onClose={() => setEditing(null)} maxWidth={680}>
           <h3>{editing === "new" ? t.categoriesPage.create : t.categoriesPage.edit}</h3>
           <form className="form" onSubmit={submit}>
             <label>

@@ -126,21 +126,26 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
             </div>
             <h2 className="font-semibold text-slate-900">Tạo Notification Campaign</h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 rounded-full p-1 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 border-0 bg-transparent transition-colors shrink-0 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-full mx-6 mt-4 gap-1">
+        <div className="flex items-center bg-slate-100 p-1 rounded-full mx-6 mt-4 gap-1">
           {(Object.keys(TAB_INFO) as Tab[]).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
-              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-full transition-colors ${
+              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium rounded-full border-0 transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === tab
                   ? "bg-orange-600 text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  : "bg-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
               {TAB_INFO[tab].icon}
@@ -247,7 +252,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                         key={l}
                         type="button"
                         onClick={() => toggleLeague(l)}
-                        className={`px-3 py-1 text-xs rounded-full border font-medium transition-colors ${
+                        className={`px-3 py-1 text-xs rounded-full border font-medium transition-colors cursor-pointer ${
                           selectedLeagues.includes(l)
                             ? "bg-orange-600 text-white border-orange-600"
                             : "bg-white border-slate-200 text-slate-600 hover:border-orange-400"
@@ -267,7 +272,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
                         key={l}
                         type="button"
                         onClick={() => toggleCefr(l)}
-                        className={`px-3 py-1 text-xs rounded-full border font-medium transition-colors ${
+                        className={`px-3 py-1 text-xs rounded-full border font-medium transition-colors cursor-pointer ${
                           selectedCefr.includes(l)
                             ? "bg-orange-600 text-white border-orange-600"
                             : "bg-white border-slate-200 text-slate-600 hover:border-orange-400"

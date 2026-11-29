@@ -250,7 +250,7 @@ export const AdminManagementPage = () => {
 
       {/* Add Admin Modal */}
       {showAddModal && (
-        <Dialog onClose={() => setShowAddModal(false)} maxWidth={480}>
+        <Dialog onClose={() => setShowAddModal(false)} maxWidth={560}>
           <SectionHeader
             title={t.adminManagement.addAdmin}
             description={t.adminManagement.addAdminDesc}

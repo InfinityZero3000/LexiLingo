@@ -125,7 +125,7 @@ const TypeSelectorModal = ({
 }) => {
   const { t: tr } = useI18n();
   return (
-    <Dialog onClose={onClose} maxWidth={720}>
+    <Dialog onClose={onClose} maxWidth={840}>
       <div className="lesson-exercise-modal-flat">
         <div className="lesson-exercise-modal-header">
           <h2>{tr.lessonExercises.selectTypeTitle}</h2>
@@ -195,7 +195,7 @@ const ExerciseModal = ({
   };
 
   return (
-    <Dialog onClose={onClose} maxWidth={560}>
+    <Dialog onClose={onClose} maxWidth={760}>
       <div className="lesson-exercise-modal-flat">
         <div className="lesson-exercise-modal-header">
           <div>

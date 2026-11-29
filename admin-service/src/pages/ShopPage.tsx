@@ -376,7 +376,7 @@ export const ShopPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={560}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={720}>
           <h3>{editingId ? t.shop.editItem : t.shop.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <div className="form-row">
@@ -447,13 +447,13 @@ export const ShopPage = () => {
             ) : (
               <div className="table-sub">{t.shop.effectsHint}</div>
             )}
-            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label className="checkbox">
               <input
                 type="checkbox"
                 checked={form.is_available}
                 onChange={(e) => setForm({ ...form, is_available: e.target.checked })}
               />
-              {t.shop.onSale}
+              <span>{t.shop.onSale}</span>
             </label>
             <div className="table-actions">
               <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={() => setShowForm(false)}>

@@ -173,7 +173,7 @@ export const PartnerKeysPage = () => {
       </div>
 
       {creating && (
-        <Dialog onClose={() => setCreating(false)} maxWidth={460}>
+        <Dialog onClose={() => setCreating(false)} maxWidth={560}>
           <h3>{t.partnerKeys.create}</h3>
           <form
             className="form"
@@ -208,7 +208,7 @@ export const PartnerKeysPage = () => {
       )}
 
       {created && (
-        <Dialog onClose={() => setCreated(null)} maxWidth={560}>
+        <Dialog onClose={() => setCreated(null)} maxWidth={640}>
           <h3>{t.partnerKeys.createdTitle}</h3>
           <div className="form-error" role="alert">{t.partnerKeys.shownOnce}</div>
           <label className="form">
