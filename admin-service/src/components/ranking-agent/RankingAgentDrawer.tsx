@@ -21,6 +21,7 @@ import {
   cancelRankingAgentJob,
   canApplyRankingAgentJob,
   getRankingAgentJob,
+  canCancelRankingAgentJob,
   isRankingAgentJobActive,
   JOB_TYPE_LABELS,
   retryRankingAgentJob,
@@ -257,7 +258,7 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
 
       <div className="px-5 py-4 border-t border-slate-100 flex justify-between gap-3">
         <div className="flex gap-2">
-          {isRankingAgentJobActive(job.status) && job.status !== "applying" && (
+          {canCancelRankingAgentJob(job.status) && (
             <button
               onClick={handleCancel}
               className="px-4 py-1.5 text-sm text-red-600 hover:text-red-700 border border-red-200 rounded-full hover:bg-red-50 transition-colors"

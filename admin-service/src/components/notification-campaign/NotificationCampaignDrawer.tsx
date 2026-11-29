@@ -22,6 +22,7 @@ import {
   cancelNotificationCampaignJob,
   canApplyNotificationCampaignJob,
   getNotificationCampaignJob,
+  canCancelNotificationCampaignJob,
   isNotificationCampaignJobActive,
   JOB_TYPE_LABELS,
   retryNotificationCampaignJob,
@@ -267,7 +268,7 @@ export function NotificationCampaignDrawer({ job: initialJob, onClose, onJobUpda
 
       <div className="notification-drawer-footer">
         <div className="notification-drawer-actions">
-          {isNotificationCampaignJobActive(job.status) && job.status !== "sending" && (
+          {canCancelNotificationCampaignJob(job.status) && (
             <button
               type="button"
               onClick={handleCancel}

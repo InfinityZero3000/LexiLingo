@@ -20,7 +20,7 @@ import { ENV } from "../lib/env";
 import { ColorField } from "../components/ColorField";
 import { useI18n } from "../lib/i18n";
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 const CATEGORIES = [
   "lessons", "streak", "vocabulary", "xp", "quiz", "course",
@@ -126,7 +126,7 @@ const safeDecode = (value: string) => {
   }
 };
 
-const badgeImgUrl = (badge: BadgeSource) => {
+export const badgeImgUrl = (badge: BadgeSource) => {
   const icon = badge.badge_icon?.trim();
   const mappedFile = badge.slug ? BADGE_ASSET_BY_SLUG[badge.slug.toLowerCase()] : null;
 
@@ -138,7 +138,7 @@ const badgeImgUrl = (badge: BadgeSource) => {
   }
 
   if (icon.startsWith("http")) return icon;
-  if (icon.startsWith("/static")) return `${BACKEND_BASE}${icon}`;
+  if (icon.startsWith("/static") || icon.startsWith("/media")) return `${BACKEND_BASE}${icon}`;
   if (isBadgeFilename(icon)) return badgeCdnUrl(icon);
   if (mappedFile) return badgeCdnUrl(mappedFile);
   return null;
@@ -323,7 +323,7 @@ export const AchievementsPage = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError("File vượt quá 5 MB.");
+      setError("File vượt quá 2 MB.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }

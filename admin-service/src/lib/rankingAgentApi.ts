@@ -80,6 +80,11 @@ export function isRankingAgentJobActive(status: RankingAgentJobStatus): boolean 
   return (RANKING_AGENT_ACTIVE_STATUSES as readonly string[]).includes(status);
 }
 
+/** Cancel is offered while running (not mid-apply) and while a preview waits for review. */
+export function canCancelRankingAgentJob(status: RankingAgentJobStatus): boolean {
+  return (isRankingAgentJobActive(status) && status !== "applying") || status === "preview_ready";
+}
+
 export function canApplyRankingAgentJob(job: RankingAgentJob): boolean {
   return job.status === "preview_ready" && job.blocking_errors.length === 0;
 }
