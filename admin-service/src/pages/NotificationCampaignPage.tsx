@@ -229,6 +229,7 @@ export function NotificationCampaignPage() {
 
       {activeJob && (
         <NotificationCampaignDrawer
+          key={activeJob.id}
           job={activeJob}
           onClose={() => setActiveJob(null)}
           onJobUpdated={handleJobUpdated}

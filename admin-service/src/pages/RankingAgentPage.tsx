@@ -204,6 +204,7 @@ export function RankingAgentPage() {
 
       {activeJob && (
         <RankingAgentDrawer
+          key={activeJob.id}
           job={activeJob}
           onClose={() => setActiveJob(null)}
           onJobUpdated={handleJobUpdated}

@@ -560,12 +560,13 @@ async def get_vocabulary_effectiveness(
             func.count(UserVocabulary.id).label("total"),
             func.count(
                 case((UserVocabulary.status == 'mastered', 1))
-            ).label("mastered")
+            ).label("mastered"),
+            func.avg(UserVocabulary.total_reviews).label("avg_reviews"),
         )
         .join(UserVocabulary, UserVocabulary.vocabulary_id == VocabularyItem.id)
         .group_by(VocabularyItem.id, VocabularyItem.word)
         .having(func.count(UserVocabulary.id) >= 5)  # At least 5 users
-        .order_by((func.count(case((UserVocabulary.status == 'mastered', 1))) / func.count(UserVocabulary.id)).asc())
+        .order_by((func.count(case((UserVocabulary.status == 'mastered', 1))) * 1.0 / func.count(UserVocabulary.id)).asc(), VocabularyItem.word)
         .limit(10)
     )
 
@@ -575,7 +576,7 @@ async def get_vocabulary_effectiveness(
         hardest_words.append({
             "word": row.word,
             "mastery_rate": mastery_rate,
-            "avg_reviews": 0,  # Placeholder - would need per-word review data
+            "avg_reviews": round(float(row.avg_reviews or 0), 1),
         })
 
     return {

@@ -53,6 +53,11 @@ export function isNotificationCampaignJobActive(
   return (NOTIFICATION_CAMPAIGN_ACTIVE_STATUSES as readonly string[]).includes(status);
 }
 
+/** Cancel is offered while running (not mid-send) and while a preview waits for review. */
+export function canCancelNotificationCampaignJob(status: NotificationCampaignJobStatus): boolean {
+  return (isNotificationCampaignJobActive(status) && status !== "sending") || status === "preview_ready";
+}
+
 export function canApplyNotificationCampaignJob(job: NotificationCampaignJob): boolean {
   return job.status === "preview_ready" && job.blocking_errors.length === 0;
 }

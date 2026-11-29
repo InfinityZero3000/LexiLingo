@@ -78,7 +78,13 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
       return;
     }
 
-    const audienceFilters: Record<string, unknown> = { has_fcm_token: true };
+    // An in-app broadcast needs no device token; requiring one drops users who have none.
+    if (activeTab === "scheduled_push" && (!sendAt || Number.isNaN(new Date(sendAt).getTime()))) {
+      setError("Chọn thời gian gửi cho thông báo đã lên lịch.");
+      return;
+    }
+
+    const audienceFilters: Record<string, unknown> = { has_fcm_token: activeTab !== "in_app_broadcast" };
     if (audienceType === "segment") {
       if (selectedLeagues.length) audienceFilters.leagues = selectedLeagues;
       if (selectedCefr.length) audienceFilters.cefr_levels = selectedCefr;
@@ -315,7 +321,7 @@ export function NotificationCampaignModal({ onClose, onJobCreated }: Props) {
           {activeTab === "scheduled_push" && (
             <div className="space-y-1 border border-slate-200 bg-slate-50/40 rounded-2xl p-4">
               <h3 className="text-sm font-semibold text-slate-700">Lên lịch gửi</h3>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Thời gian gửi (UTC)</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Thời gian gửi</label>
               <input
                 type="datetime-local"
                 className="input-field"

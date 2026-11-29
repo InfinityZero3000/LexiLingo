@@ -66,12 +66,21 @@ export const ContentAnalyticsPage = () => {
 
   useEffect(() => {
     setLoading(true);
+    setError(null);
     Promise.allSettled([getContentPerformance(), getVocabEffectiveness()])
-      .then(([perfRes, vocabRes]) => {
+      .then((results) => {
+        const [perfRes, vocabRes] = results;
         if (perfRes.status === "fulfilled") setPerf(perfRes.value.data || null);
         if (vocabRes.status === "fulfilled") setVocab(vocabRes.value.data || null);
+        const failures = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        if (failures.length) {
+          setError(
+            failures
+              .map((r) => (r.reason instanceof Error && r.reason.message ? r.reason.message : "Lỗi tải analytics"))
+              .join(" · "),
+          );
+        }
       })
-      .catch((err) => setError(err?.message || "Lỗi tải analytics"))
       .finally(() => setLoading(false));
   }, []);
 
