@@ -23,11 +23,14 @@ class ContentAgentClient:
     async def ingest_records(
         self, job_id: uuid.UUID, records: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        # Only uploads are ingested directly (datasets arrive as pinned snapshots), and
+        # ai-service refuses a batch not named "admin_upload": without it every upload
+        # job failed at 15% with a bare 422.
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             response = await client.post(
                 f"{self._base_url}/internal/content-agent/jobs/{job_id}/records",
                 headers=self._headers,
-                json={"records": records},
+                json={"source_name": "admin_upload", "records": records},
             )
         response.raise_for_status()
         return response.json()

@@ -259,15 +259,6 @@ export function ContentAgentModal({
     }
   };
 
-  const formatLastSync = (lastSyncAt: string | null): string => {
-    if (!lastSyncAt) return t.common.never;
-    try {
-      return new Date(lastSyncAt).toLocaleDateString();
-    } catch {
-      return lastSyncAt;
-    }
-  };
-
   return (
     <div
       className="modal-overlay content-agent-modal-overlay"
@@ -388,9 +379,6 @@ export function ContentAgentModal({
                           {" · "}
                           {snapshot.record_count.toLocaleString()}{" "}
                           {t.contentAgent.snapshotRecords}
-                          {" · "}
-                          {t.contentAgent.snapshotLastSync}:{" "}
-                          {formatLastSync(snapshot.retrieved_at)}
                         </small>
                       </span>
                       <span

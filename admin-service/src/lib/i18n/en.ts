@@ -428,7 +428,6 @@ const en: Translations = {
     snapshotVersion: "Version",
     snapshotLicense: "License",
     snapshotRecords: "records",
-    snapshotLastSync: "Last synced",
     snapshotNotApproved: "Snapshot not yet approved",
     validationBlocking: "Cannot apply — validation errors",
   },
