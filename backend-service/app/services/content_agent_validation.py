@@ -7,11 +7,8 @@ is the raw artifact dict (as stored on the job row); the only output is a
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from app.services.content_agent_artifact_index import (
@@ -123,16 +120,14 @@ def _coerce_int(value: Any) -> int | None:
         return None
 
 
-@lru_cache(maxsize=1)
 def _exercise_type_mapping() -> dict[str, str]:
-    contract_path = (
-        Path(__file__).resolve().parents[3]
-        / "contracts"
-        / "content-agent"
-        / "exercise-types-v1.json"
-    )
-    contract = json.loads(contract_path.read_text(encoding="utf-8"))
-    return dict(contract["ui_type_to_type"])
+    # The repo-root contracts/ folder is not in the image, so reading it there
+    # made every apply a 500. The in-code copy is pinned to it by
+    # tests/test_content_contract_parity.py; imported late to keep this module
+    # free of the ORM.
+    from app.models.course import UI_TYPE_TO_BASE_TYPE
+
+    return UI_TYPE_TO_BASE_TYPE
 
 
 # ---------------------------------------------------------------------------

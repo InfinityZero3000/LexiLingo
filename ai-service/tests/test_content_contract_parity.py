@@ -11,6 +11,7 @@ from api.services.content_agent.generator import (
     GENERATED_UI_TYPES,
     PRODUCTION_UI_TYPES,
     SUPPORTED_UI_TYPES,
+    UI_TYPE_TO_TYPE,
 )
 
 
@@ -96,6 +97,7 @@ def test_generator_ui_types_match_the_contract():
     so it drifts silently — that is how 'match_word_meaning' reached the prompt."""
     contract = _contract("exercise-types-v1.json")
 
+    assert UI_TYPE_TO_TYPE == contract["ui_type_to_type"]
     assert SUPPORTED_UI_TYPES == set(contract["ui_type_to_type"])
     assert GENERATED_UI_TYPES <= SUPPORTED_UI_TYPES
     assert PRODUCTION_UI_TYPES <= GENERATED_UI_TYPES
