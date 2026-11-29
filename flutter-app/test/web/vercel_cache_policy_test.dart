@@ -55,5 +55,10 @@ void main() {
       byKey['Content-Security-Policy-Report-Only'],
       contains("frame-ancestors 'none'"),
     );
+    // Vercel's toolbar frames vercel.live on deployments a team member opens.
+    expect(
+      byKey['Content-Security-Policy-Report-Only'],
+      matches(RegExp(r'frame-src [^;]*https://vercel\.live')),
+    );
   });
 }
