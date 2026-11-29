@@ -26,6 +26,7 @@ import {
 import { CourseImportModal } from "../components/CourseImportModal";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
+import { usePermissions } from "../lib/usePermissions";
 import { listCategories } from "../lib/categoriesApi";
 import {
   listContentAgentJobs,
@@ -63,6 +64,7 @@ export const CoursesPage = () => {
   const navigate = useNavigate();
   const { t } = useI18n();
   const confirm = useConfirm();
+  const { can } = usePermissions();
   const [courses, setCourses] = useState<CourseItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -74,6 +76,7 @@ export const CoursesPage = () => {
   const [contentAgentJob, setContentAgentJob] =
     useState<ContentAgentJob | null>(null);
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [filterLevel, setFilterLevel] = useState("");
   const [filterPublished, setFilterPublished] = useState<string>("");
   const [filterCategory, setFilterCategory] = useState("");
@@ -107,7 +110,7 @@ export const CoursesPage = () => {
       const res = await listCoursesAdmin({
         page,
         page_size: 20,
-        search: search || undefined,
+        search: submittedSearch || undefined,
         level: filterLevel || undefined,
         is_published: filterPublished === "" ? undefined : filterPublished === "true",
         category_id: filterCategory || undefined,
@@ -124,7 +127,7 @@ export const CoursesPage = () => {
     }
   };
 
-  useEffect(() => { void loadCourses(); }, [page, filterLevel, filterPublished, filterCategory]);
+  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory]);
 
   useEffect(() => {
     let disposed = false;
@@ -151,8 +154,8 @@ export const CoursesPage = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmittedSearch(search.trim());
     setPage(1);
-    void loadCourses();
   };
 
   const handleEdit = (course: CourseItem) => {
@@ -264,7 +267,8 @@ export const CoursesPage = () => {
             >
               {t.courses.exportCsv}
             </button>
-            {contentAgentJob &&
+            {can("content_agent:read") &&
+              contentAgentJob &&
               (isContentAgentJobActive(contentAgentJob.status) ||
                 contentAgentJob.status === "preview_ready" ||
                 contentAgentJob.status === "failed") && (
@@ -277,14 +281,16 @@ export const CoursesPage = () => {
                   {t.contentAgent.jobTitle} ({contentAgentJob.status.replace(/_/g, " ")})
                 </button>
               )}
-            <button
-              className="ghost-button small content-agent-launch-button"
-              style={{ borderRadius: 999 }}
-              onClick={() => setShowContentAgent(true)}
-            >
-              <Sparkles aria-hidden="true" size={15} />
-              {t.contentAgent.generateWithAgent}
-            </button>
+            {can("content_agent:create") && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowContentAgent(true)}
+              >
+                <Sparkles aria-hidden="true" size={15} />
+                {t.contentAgent.generateWithAgent}
+              </button>
+            )}
             <button
               className="primary-button small"
               style={{ borderRadius: 999 }}
@@ -334,13 +340,14 @@ export const CoursesPage = () => {
             <option value="">{t.courses.allCategories}</option>
             {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          {(search || filterLevel || filterPublished !== "" || filterCategory) && (
+          {(search || submittedSearch || filterLevel || filterPublished !== "" || filterCategory) && (
             <button
               type="button"
               className="ghost-button small"
               style={{ borderRadius: 999 }}
               onClick={() => {
                 setSearch("");
+                setSubmittedSearch("");
                 setFilterLevel("");
                 setFilterPublished("");
                 setFilterCategory("");
@@ -642,6 +649,7 @@ export const CoursesPage = () => {
         <ContentAgentDrawer
           initialJob={contentAgentJob}
           jobId={contentAgentJob.id}
+          onJobChange={setContentAgentJob}
           onApplied={(job) => {
             setContentAgentJob(job);
             void loadCourses();

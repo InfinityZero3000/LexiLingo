@@ -736,8 +736,16 @@ export type VocabItem = {
   difficulty_level: string;
 };
 
-export const listVocabulary = async (limit = 100, offset = 0) =>
-  apiFetch<AdminResponse<VocabItem[]>>(`${ENV.backendUrl}/admin/vocabulary?limit=${limit}&offset=${offset}`);
+export type VocabularyList = AdminResponse<VocabItem[]> & { total?: number };
+
+export const listVocabulary = async (params: { limit?: number; offset?: number; search?: string; level?: string } = {}) => {
+  const url = new URL(`${ENV.backendUrl}/admin/vocabulary`, window.location.origin);
+  url.searchParams.set("limit", String(params.limit ?? 50));
+  url.searchParams.set("offset", String(params.offset ?? 0));
+  if (params.search?.trim()) url.searchParams.set("search", params.search.trim());
+  if (params.level) url.searchParams.set("level", params.level);
+  return apiFetch<VocabularyList>(url.toString());
+};
 
 export const createVocabulary = async (params: {
   word: string;
