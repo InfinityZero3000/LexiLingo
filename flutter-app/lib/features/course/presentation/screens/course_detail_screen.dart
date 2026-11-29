@@ -174,16 +174,48 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
             ),
           ),
         ),
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            return _UnitCard(
-              unit: course.units[index],
-              unitNumber: index + 1,
-              courseId: course.id,
-              nextLessonId: nextLessonId,
-            );
-          }, childCount: course.units.length),
-        ),
+        if (course.units.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: ContentWidth(
+                child: AppSurface(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.menu_book_outlined,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          'onboarding.startFailedBody'.tr(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              return _UnitCard(
+                unit: course.units[index],
+                unitNumber: index + 1,
+                courseId: course.id,
+                nextLessonId: nextLessonId,
+              );
+            }, childCount: course.units.length),
+          ),
         const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
       ],
     );
@@ -194,6 +226,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     CourseProvider provider,
     CourseDetailEntity course,
   ) {
+    final hasPlayableLessons = course.units.any((u) => u.lessons.isNotEmpty);
+    if (!hasPlayableLessons) return null;
+
     final enrolled = course.isEnrolled == true;
     final next = course.nextOpenLesson;
     if (enrolled && next == null) return null;

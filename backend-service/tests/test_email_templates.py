@@ -76,7 +76,7 @@ async def test_every_template_is_plain_text_plus_html_with_hosted_images(sent, t
     assert "cid:" not in html
     # The headline is HTML over a text-free image, so every mail shares one.
     assert f"url('{base}/hero.jpg')" in html and f'background="{base}/hero.jpg"' in html
-    assert f'src="{base}/footer.jpg"' in html
+    assert f"url('{base}/footer.jpg')" in html and f'background="{base}/footer.jpg"' in html
     assert not re.findall(r"\{[a-z_]+\}", html), "a placeholder was never filled"
     assert not re.findall(r"\{[a-z_]+\}", message.get_body(("plain",)).get_content())
 
