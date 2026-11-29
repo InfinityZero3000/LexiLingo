@@ -104,4 +104,16 @@ describe("SystemSettingsPage error report panel", () => {
     expect(p.queryByRole("button", { name: "Send test report" })).toBeNull();
     expect(p.getByText("Only a super admin can change these settings.")).toBeTruthy();
   });
+
+  it("does not offer 0 for the cooldown, which the server refuses, but keeps it for the thresholds", async () => {
+    mount();
+    await panel();
+    await waitFor(() => expect(document.querySelectorAll('input[type="number"]').length).toBeGreaterThan(2));
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+    const minByValue = Object.fromEntries(inputs.map((i) => [i.value, i.min]));
+    expect(minByValue["60"]).toBe("1");
+    expect(minByValue["20"]).toBe("0");
+    expect(minByValue["200"]).toBe("0");
+    expect(screen.getAllByText("0 = off")).toHaveLength(2);
+  });
 });
