@@ -1,7 +1,7 @@
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useI18n } from "../lib/i18n";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileAudio, Plus, RefreshCw, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Copy, FileAudio, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { IeltsProvenancePanel } from "../components/IeltsProvenancePanel";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -155,6 +155,9 @@ export const IeltsTestsPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [filterScope, setFilterScope] = useState<"all" | IeltsSkillScope>("all");
   const [filterType, setFilterType] = useState<"all" | IeltsTestType>("all");
 
@@ -190,21 +193,15 @@ export const IeltsTestsPage = () => {
     void refresh();
   }, [refresh]);
 
-  const contentError = useMemo(() => {
-    if (!draft.contentText.trim()) return null;
+  const { parsedContent, contentError } = useMemo(() => {
+    if (!draft.contentText.trim()) return { parsedContent: {}, contentError: null };
     try {
-      JSON.parse(draft.contentText);
-      return null;
+      return { parsedContent: JSON.parse(draft.contentText), contentError: null };
     } catch (err) {
-      return err instanceof Error ? err.message : "Invalid JSON";
-    }
-  }, [draft.contentText]);
-
-  const parsedContent = useMemo(() => {
-    try {
-      return JSON.parse(draft.contentText || "{}");
-    } catch {
-      return null;
+      return {
+        parsedContent: null,
+        contentError: err instanceof Error ? err.message : "Invalid JSON",
+      };
     }
   }, [draft.contentText]);
 
@@ -212,6 +209,7 @@ export const IeltsTestsPage = () => {
     setSelectedId(id);
     setValidation(null);
     setNotice(null);
+    setUploadedAudioUrl(null);
     try {
       const [detail, attemptList] = await Promise.all([
         getIeltsTest(id),
@@ -242,6 +240,7 @@ export const IeltsTestsPage = () => {
     setValidation(null);
     setAttempts([]);
     setNotice(null);
+    setUploadedAudioUrl(null);
   };
 
   const save = async () => {
@@ -259,10 +258,14 @@ export const IeltsTestsPage = () => {
       };
       if (selectedId) {
         await updateIeltsTest(selectedId, payload);
+        setValidation(null);
         setNotice("Saved");
       } else {
         const created = await createIeltsTest(payload);
         setSelectedId(created.data?.id ?? null);
+        setProvenance(created.data?.provenance ?? null);
+        setValidation(null);
+        setAttempts([]);
         setNotice("Created as a draft — validate it before publishing");
       }
       await refresh();
@@ -274,15 +277,23 @@ export const IeltsTestsPage = () => {
     }
   };
 
+  const fetchValidation = async (id: string, preserveError = false) => {
+    try {
+      const response = await validateIeltsTest(id);
+      setValidation(response.data ?? null);
+      if (!preserveError) setError(null);
+    } catch (err) {
+      if (!preserveError) {
+        setError(err instanceof Error ? err.message : "Validation failed");
+      }
+    }
+  };
+
   const runValidation = async () => {
     if (!selectedId) return;
     setBusy(true);
     try {
-      const response = await validateIeltsTest(selectedId);
-      setValidation(response.data ?? null);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Validation failed");
+      await fetchValidation(selectedId, false);
     } finally {
       setBusy(false);
     }
@@ -290,20 +301,32 @@ export const IeltsTestsPage = () => {
 
   const togglePublish = async () => {
     if (!selectedId || !selected) return;
+    if (!selected.is_published && (contentError || !draft.title.trim())) return;
     setBusy(true);
     try {
-      await updateIeltsTest(selectedId, {
-        title: draft.title,
-        is_published: !selected.is_published,
-      });
-      setNotice(selected.is_published ? "Unpublished" : "Published");
+      const nextPublished = !selected.is_published;
+      const payload = nextPublished
+        ? {
+            title: draft.title.trim(),
+            description: draft.description.trim() || null,
+            test_type: draft.test_type,
+            skill_scope: draft.skill_scope,
+            target_band: draft.target_band.trim() || null,
+            content: JSON.parse(draft.contentText || "{}"),
+            is_published: true,
+          }
+        : {
+            is_published: false,
+          };
+      await updateIeltsTest(selectedId, payload);
+      setNotice(nextPublished ? "Published" : "Unpublished");
       setError(null);
       await refresh();
     } catch (err) {
       // The publish gate returns the blocking problems — surface them rather
       // than a bare 400, because the whole point is telling the author what to fix.
       setError(err instanceof Error ? err.message : "Publish failed");
-      await runValidation();
+      await fetchValidation(selectedId, true);
     } finally {
       setBusy(false);
     }
@@ -329,11 +352,13 @@ export const IeltsTestsPage = () => {
   };
 
   const handleAudioUpload = async (file: File) => {
+    setUploadingAudio(true);
     setBusy(true);
     try {
       const response = await uploadIeltsAudio(file);
       const url = response.data?.url;
       if (url) {
+        setUploadedAudioUrl(url);
         await navigator.clipboard?.writeText(url).catch(() => undefined);
         setNotice(`Audio uploaded — URL copied: ${url}`);
       }
@@ -341,8 +366,32 @@ export const IeltsTestsPage = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Audio upload failed");
     } finally {
+      setUploadingAudio(false);
       setBusy(false);
     }
+  };
+
+  const insertAudioUrlIntoListening = (url: string) => {
+    if (contentError || !parsedContent || typeof parsedContent !== "object") return;
+    const sections = Array.isArray((parsedContent as { sections?: unknown[] }).sections)
+      ? ([...(parsedContent as { sections: Record<string, unknown>[] }).sections])
+      : [];
+    const listeningSection = sections.find(
+      (s) => typeof s?.skill === "string" && s.skill.toLowerCase() === "listening"
+    );
+    if (!listeningSection || !Array.isArray(listeningSection.parts) || listeningSection.parts.length === 0) {
+      setError("No listening part found in Paper content JSON");
+      return;
+    }
+    const parts = listeningSection.parts as Record<string, unknown>[];
+    const targetPart = parts.find((p) => !p.audio_url) ?? parts[0];
+    targetPart.audio_url = url;
+    setDraft((prev) => ({
+      ...prev,
+      contentText: JSON.stringify({ ...parsedContent, sections }, null, 2),
+    }));
+    setNotice(`Inserted audio_url into Listening part ${targetPart.order ?? 1}`);
+    setError(null);
   };
 
   return (
@@ -612,20 +661,69 @@ export const IeltsTestsPage = () => {
           >
             {selected?.is_published ? "Unpublish" : "Publish"}
           </button>
-          <label className="ghost-button" style={{ cursor: "pointer", borderRadius: 999 }}>
-            <FileAudio size={14} /> Upload listening audio
-            <input
-              type="file"
-              accept="audio/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleAudioUpload(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
+          <button
+            className="ghost-button"
+            style={{ borderRadius: 999 }}
+            type="button"
+            onClick={() => audioInputRef.current?.click()}
+            disabled={busy || uploadingAudio}
+          >
+            <FileAudio size={14} /> {uploadingAudio ? "Uploading audio..." : "Upload listening audio"}
+          </button>
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm"
+            style={{ display: "none" }}
+            aria-label="Listening audio file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleAudioUpload(file);
+              e.target.value = "";
+            }}
+          />
         </div>
+
+        {uploadedAudioUrl && (
+          <div
+            className="panel"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "10px 14px",
+              background: "var(--panel-soft-2, #F8FAFC)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+              <FileAudio size={15} />
+              <span>Uploaded audio URL:</span>
+              <code style={{ wordBreak: "break-all" }}>{uploadedAudioUrl}</code>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="ghost-button small"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(uploadedAudioUrl).catch(() => undefined);
+                  setNotice(`Copied: ${uploadedAudioUrl}`);
+                }}
+              >
+                <Copy size={13} /> Copy URL
+              </button>
+              <button
+                type="button"
+                className="ghost-button small"
+                disabled={Boolean(contentError)}
+                onClick={() => insertAudioUrlIntoListening(uploadedAudioUrl)}
+              >
+                Insert into Listening
+              </button>
+            </div>
+          </div>
+        )}
 
         {selectedId && !contentError && (
           <IeltsProvenancePanel content={parsedContent} provenance={provenance} />
