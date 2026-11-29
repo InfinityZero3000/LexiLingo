@@ -47,11 +47,13 @@ sudo docker run -d --name "${CONTAINER}" \
   -e POSTGRES_PASSWORD=verify -e POSTGRES_USER=verify -e POSTGRES_DB=verify \
   "${PG_IMAGE}" >/dev/null
 
+# Ask over TCP: the image's first-boot init server listens on the socket only,
+# answers "ready", then stops to restart, so a socket check raced it (2026-11-29).
 for _ in $(seq 1 60); do
-  if sudo docker exec "${CONTAINER}" pg_isready -U verify >/dev/null 2>&1; then break; fi
+  if sudo docker exec "${CONTAINER}" pg_isready -h 127.0.0.1 -U verify >/dev/null 2>&1; then break; fi
   sleep 1
 done
-sudo docker exec "${CONTAINER}" pg_isready -U verify >/dev/null 2>&1 \
+sudo docker exec "${CONTAINER}" pg_isready -h 127.0.0.1 -U verify >/dev/null 2>&1 \
   || die "disposable postgres never became ready"
 
 log "Restoring into the disposable container"
