@@ -31969,6 +31969,80 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/game_result_screen.dart::_GameResultScreenState::MaterialPageRoute::1",
+      "path": "lib/features/games/presentation/screens/game_result_screen.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_GameResultScreenState",
+      "callKind": "MaterialPageRoute",
+      "ordinal": 1,
+      "line": 459,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_review_screen.dart::_WordScrambleReviewScreenState::MaterialPageRoute::0",
+      "path": "lib/features/games/presentation/screens/word_scramble_review_screen.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_WordScrambleReviewScreenState",
+      "callKind": "MaterialPageRoute",
+      "ordinal": 0,
+      "line": 97,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_review_screen.dart::_WordScrambleReviewScreenState::showModalBottomSheet::0",
+      "path": "lib/features/games/presentation/screens/word_scramble_review_screen.dart",
+      "entryPoint": "overlay",
+      "symbol": "_WordScrambleReviewScreenState",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 72,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_review_screen.dart::_WordScrambleReviewScreenState::Card::0",
+      "path": "lib/features/games/presentation/screens/word_scramble_review_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleReviewScreenState",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 251,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::showModalBottomSheet::0",
+      "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
+      "entryPoint": "overlay",
+      "symbol": "_ShopScreenState",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 389,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
     }
   ],
   "boundaries": [
