@@ -37,6 +37,10 @@ export const isContentAgentJobActive = (status: ContentAgentJobStatus) =>
 export const canApplyContentAgentJob = (job: ContentAgentJob) =>
   job.status === "preview_ready" && job.blocking_errors.length === 0;
 
+export const uniqueLines = (...lists: readonly string[][]): string[] => [
+  ...new Set(lists.flat()),
+];
+
 export type ContentAgentPreviewSummary = {
   courses: number;
   units: number;
@@ -291,14 +295,15 @@ export function ContentAgentDrawer({
       Number(job?.progress.percentage ?? job?.progress.percent ?? 0),
     ),
   );
-  const warnings = [
-    ...(job?.warnings ?? []),
-    ...(preview?.quality.warnings ?? []),
-  ];
-  const blockingErrors = [
-    ...(job?.blocking_errors ?? []),
-    ...(preview?.quality.blocking_errors ?? []),
-  ];
+  // The job stores the artifact's quality report, so the same lines arrive twice.
+  const warnings = uniqueLines(
+    job?.warnings ?? [],
+    preview?.quality.warnings ?? [],
+  );
+  const blockingErrors = uniqueLines(
+    job?.blocking_errors ?? [],
+    preview?.quality.blocking_errors ?? [],
+  );
   const courseIds =
     job?.created_entity_ids.course_ids ??
     job?.created_entity_ids.courses ??

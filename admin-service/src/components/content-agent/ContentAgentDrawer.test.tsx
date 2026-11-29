@@ -6,6 +6,7 @@ import {
   canApplyContentAgentJob,
   isContentAgentJobActive,
   summarizeContentAgentPreview,
+  uniqueLines,
 } from "./ContentAgentDrawer";
 
 const job = (overrides: Partial<ContentAgentJob> = {}): ContentAgentJob => ({
@@ -149,5 +150,13 @@ describe("ContentAgentDrawer state", () => {
     });
     expect(jobWithErrors.blocking_errors).toHaveLength(3);
     expect(canApplyContentAgentJob(jobWithErrors)).toBe(false);
+  });
+});
+
+describe("uniqueLines", () => {
+  it("lists a warning the job and its preview both report once, in first-seen order", () => {
+    expect(
+      uniqueLines(["oewn matched none", "template fallback"], ["template fallback", "new"]),
+    ).toEqual(["oewn matched none", "template fallback", "new"]);
   });
 });
