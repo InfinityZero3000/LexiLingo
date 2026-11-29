@@ -422,33 +422,35 @@ class DeterministicCourseGenerator:
 
 
 # Mirrors contracts/content-agent/exercise-types-v1.json — the contract file is
-# not shipped in this image, so tests/content_agent/test_generator_ui_types.py
-# asserts the two stay identical.
+# not shipped in this image, so tests/test_content_contract_parity.py asserts
+# the two stay identical.
+# The base type is derived from ui_type, never taken from the model: qwen wrote
+# "dialogue_completion" into "type", and the whole lesson fell back to templates.
+UI_TYPE_TO_TYPE: dict[str, str] = {
+    "multiple_choice": "multiple_choice",
+    "true_or_false": "true_false",
+    "fill_in_the_blank": "fill_blank",
+    "arrange_the_sentence": "reorder",
+    "translation_choice": "translate",
+    "dialogue_completion": "fill_blank",
+    "collocation_choice": "multiple_choice",
+    "dictation": "fill_blank",
+    "grammar_correction": "fill_blank",
+    "image_based_choice": "multiple_choice",
+    "listen_and_choose": "multiple_choice",
+    "match_word_to_meaning": "matching",
+    "vocabulary_flashcard": "multiple_choice",
+    "pronunciation_practice": "translate",
+    "reading_comprehension": "multiple_choice",
+    "short_writing_answer": "fill_blank",
+    "speaking_repeat": "translate",
+    "categorization": "matching",
+    "cognitive_fluidity": "matching",
+}
+
 # image_based_choice is supported by the app but excluded from generation: there
 # is no image pipeline, so a question about a picture is unanswerable.
-SUPPORTED_UI_TYPES: frozenset[str] = frozenset(
-    {
-        "multiple_choice",
-        "true_or_false",
-        "fill_in_the_blank",
-        "arrange_the_sentence",
-        "translation_choice",
-        "dialogue_completion",
-        "collocation_choice",
-        "dictation",
-        "grammar_correction",
-        "image_based_choice",
-        "listen_and_choose",
-        "match_word_to_meaning",
-        "vocabulary_flashcard",
-        "pronunciation_practice",
-        "reading_comprehension",
-        "short_writing_answer",
-        "speaking_repeat",
-        "categorization",
-        "cognitive_fluidity",
-    }
-)
+SUPPORTED_UI_TYPES: frozenset[str] = frozenset(UI_TYPE_TO_TYPE)
 
 GENERATED_UI_TYPES: frozenset[str] = SUPPORTED_UI_TYPES - {"image_based_choice"}
 
@@ -508,7 +510,6 @@ def _mission_prompt(
        be able to do after this mission.
     4. "exercises" is a list of exactly {request.exercises_per_lesson} objects, each matching:
        {{
-         "type": "multiple_choice" | "true_false" | "fill_blank" | "translate" | "matching" | "reorder",
          "ui_type": exactly one of these {len(GENERATED_UI_TYPES)} values — any other value is
            rejected: {ui_type_list},
          "phase": "pre_task" | "task_cycle" | "language_focus",
@@ -734,7 +735,7 @@ class LLMMissionGenerator:
         exercises = [
             ExerciseArtifact(
                 id=_stable_id(*lesson_key, index),
-                type=raw_exercise["type"],
+                type=UI_TYPE_TO_TYPE[raw_exercise["ui_type"]],
                 ui_type=raw_exercise["ui_type"],
                 phase=raw_exercise.get("phase", "task_cycle"),
                 concept_id=raw_exercise.get("concept_id"),

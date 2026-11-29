@@ -476,6 +476,26 @@ async def test_blind_pass_drops_the_exercise_whose_key_the_model_disagrees_with(
 
 
 @pytest.mark.asyncio
+async def test_the_base_type_comes_from_ui_type_not_from_the_model():
+    # qwen wrote the ui_type into "type" ("dialogue_completion"); the schema refused it
+    # and the whole lesson fell back to templates on production.
+    exercises = _llm_lesson()
+    exercises[2]["type"] = "dictation"
+    exercises[3].pop("type")
+
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}))
+
+    assert lesson.generation_mode == "llm"
+    assert [(e.ui_type, e.type) for e in lesson.exercises] == [
+        ("multiple_choice", "multiple_choice"),
+        ("collocation_choice", "multiple_choice"),
+        ("dictation", "fill_blank"),
+        ("short_writing_answer", "fill_blank"),
+    ]
+    assert not any("template fallback" in w for w in generator.warnings)
+
+
+@pytest.mark.asyncio
 async def test_blind_pass_never_shows_the_key_to_the_model():
     seen = []
 
