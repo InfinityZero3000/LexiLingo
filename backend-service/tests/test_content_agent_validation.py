@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 
-from app.services.content_agent_validation import validate_artifact
+from app.services.content_agent_validation import gate_error_lines, validate_artifact
 
 
 def _base_artifact() -> dict:
@@ -612,3 +612,24 @@ def test_malformed_enrichment_lineage_is_blocking_without_crashing() -> None:
     vocab["lineage"]["enrichment"] = "oewn"
     report = validate_artifact(art, pinned_snapshots=pins)
     assert "ENRICHMENT_INVALID" in {e.code for e in report.blocking_errors}
+
+
+def test_a_shape_problem_names_the_exercise_and_the_reason() -> None:
+    # Production: the key repeated inside its value. Apply answered only
+    # "EXERCISE_SHAPE_INVALID" and the preview listed no blocking error at all.
+    art = _base_artifact()
+    exercise = art["courses"][0]["units"][0]["lessons"][0]["exercises"][0]
+    exercise.update(
+        type="matching",
+        ui_type="match_word_to_meaning",
+        options=["market", "bakery", "market: a place", "bakery: a shop"],
+        correct_answer="market: a place, bakery: a shop",
+    )
+
+    lines = gate_error_lines(validate_artifact(art, pinned_snapshots=_pins(art)))
+
+    assert any(
+        line.startswith("EXERCISE_SHAPE_INVALID at courses[0].units[0].lessons[0].exercises[0]")
+        and line.endswith(": correct_answer pairs do not match the options")
+        for line in lines
+    ), lines

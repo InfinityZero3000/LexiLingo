@@ -94,6 +94,10 @@ class ValidationReport:
         return bool(self.blocking_errors)
 
 
+def gate_error_lines(report: ValidationReport) -> list[str]:
+    return [f"{e.code} at {e.path}: {e.message}" for e in report.blocking_errors]
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------

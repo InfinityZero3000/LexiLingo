@@ -472,6 +472,48 @@ _GEMINI_URL_TEMPLATE = (
 )
 
 
+_PAIR_UI_TYPES = frozenset({"match_word_to_meaning", "categorization", "cognitive_fluidity"})
+
+
+def _repair_pairs(raw_exercise: dict) -> str | None:
+    """Make a pair item grader-shaped in place; return why it cannot be, or None."""
+    # Mirrors the pair rule of exercise_shape_problems (backend app/models/course.py),
+    # which refuses the whole artifact at apply. The model repeats the key inside
+    # its value ("market: a place to buy food"), so that prefix is stripped first.
+    options = [str(option).strip() for option in raw_exercise.get("options") or []]
+    if len(options) < 4 or len(options) % 2:
+        return "pair options must be every key then every value"
+    half = len(options) // 2
+    keys = options[:half]
+
+    def bare(value: str) -> str:
+        head, separator, tail = value.partition(":")
+        return tail.strip() if separator and head.strip() in keys else value.strip()
+
+    values = [bare(value) for value in options[half:]]
+    pairs = [pair.split(":", 1) for pair in str(raw_exercise.get("correct_answer") or "").split(",")]
+    if len(pairs) != half or any(len(pair) != 2 for pair in pairs):
+        return "pair answer is not one key:value per key (a comma inside a value breaks it)"
+    answer = [(key.strip(), bare(value)) for key, value in pairs]
+    if {key for key, _ in answer} != set(keys) or any(value not in values for _, value in answer):
+        return "pair answer does not match its options"
+    raw_exercise["options"] = keys + values
+    raw_exercise["correct_answer"] = ", ".join(f"{key}:{value}" for key, value in answer)
+    return None
+
+
+def _unusable_exercise(raw_exercise: dict) -> str | None:
+    ui_type = raw_exercise.get("ui_type")
+    if ui_type not in GENERATED_UI_TYPES:
+        # Unknown types render through a generic widget; image_based_choice has no image.
+        return f"ui_type {ui_type!r} is not one the generator may use"
+    if ui_type in _PAIR_UI_TYPES:
+        return _repair_pairs(raw_exercise)
+    if ui_type == "true_or_false" and "{blank}" in str(raw_exercise.get("question") or ""):
+        return "true_or_false with an unfilled {blank}"
+    return None
+
+
 def _mission_prompt(
     planned_lesson: PlannedLesson,
     level: object,
@@ -725,29 +767,41 @@ class LLMMissionGenerator:
             planned_lesson.order_index,
             ",".join(record.record_id for record in planned_lesson.vocabulary),
         )
-        for raw_exercise in raw["exercises"]:
-            # An unknown ui_type renders through the generic fallback widget in
-            # the app, silently downgrading the exercise. Fail the lesson instead
-            # — the caller falls back to the deterministic template.
-            if raw_exercise.get("ui_type") not in SUPPORTED_UI_TYPES:
-                raise ValueError(f"unsupported ui_type: {raw_exercise.get('ui_type')!r}")
-
-        exercises = [
-            ExerciseArtifact(
-                id=_stable_id(*lesson_key, index),
-                type=UI_TYPE_TO_TYPE[raw_exercise["ui_type"]],
-                ui_type=raw_exercise["ui_type"],
-                phase=raw_exercise.get("phase", "task_cycle"),
-                concept_id=raw_exercise.get("concept_id"),
-                question=raw_exercise["question"],
-                options=raw_exercise.get("options"),
-                correct_answer=raw_exercise["correct_answer"],
-                explanation=raw_exercise.get("explanation"),
+        exercises: list[ExerciseArtifact] = []
+        dropped: list[str] = []
+        for index, raw_exercise in enumerate(raw["exercises"]):
+            # One unusable item used to send the whole lesson to the template
+            # fallback (a single "listening_and_choose" did), or reach apply and
+            # be refused there. Drop that item; the lesson goes on if enough is left.
+            problem = _unusable_exercise(raw_exercise)
+            if problem:
+                dropped.append(f"#{index + 1} {problem}")
+                continue
+            exercises.append(
+                ExerciseArtifact(
+                    id=_stable_id(*lesson_key, index),
+                    type=UI_TYPE_TO_TYPE[raw_exercise["ui_type"]],
+                    ui_type=raw_exercise["ui_type"],
+                    phase=raw_exercise.get("phase", "task_cycle"),
+                    concept_id=raw_exercise.get("concept_id"),
+                    question=raw_exercise["question"],
+                    options=raw_exercise.get("options"),
+                    correct_answer=raw_exercise["correct_answer"],
+                    explanation=raw_exercise.get("explanation"),
+                )
             )
-            for index, raw_exercise in enumerate(raw["exercises"])
-        ]
+        title = raw.get("title") or planned_lesson.title
+        if dropped:
+            self.warnings.append(
+                f'dropped {len(dropped)} unusable exercises in lesson "{title}": '
+                + "; ".join(dropped)
+            )
+        if not lesson_survives_verification(exercises):
+            raise ValueError(
+                f"only {len(exercises)} usable exercises ({'; '.join(dropped) or 'none dropped'})"
+            )
         return LessonArtifact(
-            title=raw.get("title") or planned_lesson.title,
+            title=title,
             description=(
                 f"Mission: {planned_lesson.topic.replace('_', ' ')} ({level.value})."
             ),

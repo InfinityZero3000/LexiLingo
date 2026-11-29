@@ -10,11 +10,14 @@ export const Dialog = ({
   onClose,
   maxWidth,
   style,
+  onTop = false,
   children,
 }: {
   onClose: () => void;
   maxWidth?: number;
   style?: CSSProperties;
+  // A confirmation can be asked from inside a drawer, which sits above ordinary modals.
+  onTop?: boolean;
   children: ReactNode;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -64,7 +67,7 @@ export const Dialog = ({
   }, [titleId]);
 
   return (
-    <div className="modal-overlay">
+    <div className={onTop ? "modal-overlay modal-overlay--on-top" : "modal-overlay"}>
       <div
         ref={ref}
         className="modal-content"
