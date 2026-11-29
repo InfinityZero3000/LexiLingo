@@ -24,6 +24,7 @@ import {
   type ContentAgentJob,
   type ContentAgentJobStatus,
   type ContentAgentPreview,
+  type ContentAgentSourceManifestItem,
 } from "../../lib/contentAgentApi";
 import { useI18n } from "../../lib/i18n";
 import { StatusPill } from "../StatusPill";
@@ -42,6 +43,38 @@ export const canCancelContentAgentJob = (status: ContentAgentJobStatus) =>
 
 export const canApplyContentAgentJob = (job: ContentAgentJob) =>
   job.status === "preview_ready" && job.blocking_errors.length === 0;
+
+// The v2 manifest carries source_version and license_id; the drawer read v1 fields
+// (content_usage, license_mode) and showed "Unknown" for every source.
+export const describeManifestSource = (
+  source: ContentAgentSourceManifestItem,
+  versionLabel: string,
+): string => {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const version = text(source.source_version) || text(source.policy_version);
+  const usage = Array.isArray(source.content_usage)
+    ? source.content_usage.join(", ")
+    : text(source.content_usage);
+  const licence = text(source.license_id) || usage || text(source.license_mode);
+  return [version && `${versionLabel} ${version}`, licence].filter(Boolean).join(" · ");
+};
+
+export const stageHint = (
+  status: ContentAgentJobStatus,
+  copy: {
+    processing: string;
+    stagePreviewReady: string;
+    stageCompleted: string;
+    stageFailed: string;
+    stageCancelled: string;
+  },
+): string =>
+  ({
+    preview_ready: copy.stagePreviewReady,
+    completed: copy.stageCompleted,
+    failed: copy.stageFailed,
+    cancelled: copy.stageCancelled,
+  })[status as string] ?? copy.processing;
 
 export const uniqueLines = (...lists: readonly string[][]): string[] => [
   ...new Set(lists.flat()),
@@ -401,7 +434,7 @@ export function ContentAgentDrawer({
                   <span style={{ width: `${percentage}%` }} />
                 </div>
                 <div className="content-agent-job-status__meta">
-                  <span>{job.progress.message || t.contentAgent.processing}</span>
+                  <span>{job.progress.message || stageHint(job.status, t.contentAgent)}</span>
                   <strong>{percentage}%</strong>
                 </div>
               </section>
@@ -460,16 +493,7 @@ export function ContentAgentDrawer({
                       >
                         <div>
                           <strong>{source.source_name}</strong>
-                          <span>
-                            {typeof source.policy_version === "string" && source.policy_version
-                              ? `${t.contentAgent.snapshotVersion} ${source.policy_version} · `
-                              : ""}
-                            {Array.isArray(source.content_usage)
-                              ? source.content_usage.join(", ")
-                              : source.content_usage ||
-                                source.license_mode ||
-                                t.common.unknown}
-                          </span>
+                          <span>{describeManifestSource(source, t.contentAgent.snapshotVersion) || t.common.unknown}</span>
                         </div>
                         {typeof source.record_count === "number" && (
                           <span>{source.record_count} {t.contentAgent.snapshotRecords}</span>
