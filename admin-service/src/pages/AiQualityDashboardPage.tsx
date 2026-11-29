@@ -55,7 +55,7 @@ export const AiQualityDashboardPage = () => {
       {error && <div className="form-error">{error}</div>}
       {loading && <div className="loading">Loading AI quality metrics...</div>}
 
-      {!loading && !hasEvents ? (
+      {!loading && !error && !hasEvents ? (
         <EmptyState
           icon={<AlertTriangle />}
           title="No AI audit events yet"

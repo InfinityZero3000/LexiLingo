@@ -174,9 +174,10 @@ const GemLimitsPanel = () => {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RECIPIENTS = 10;
 const THRESHOLD_FIELDS = [
-  { key: "spike_threshold", label: "errorReportSpike" },
-  { key: "client_spike_threshold", label: "errorReportClientSpike" },
-  { key: "cooldown_minutes", label: "errorReportCooldown" },
+  { key: "spike_threshold", label: "errorReportSpike", min: 0 },
+  { key: "client_spike_threshold", label: "errorReportClientSpike", min: 0 },
+  // The server refuses 0 for the cooldown (ge=1); only the thresholds treat 0 as off.
+  { key: "cooldown_minutes", label: "errorReportCooldown", min: 1 },
 ] as const;
 
 /** Who gets the error digest and alert emails, how often, and at what volume; super admins edit it. */
@@ -268,19 +269,19 @@ const ErrorReportPanel = () => {
                   {DIGEST_INTERVALS.map((m) => <option key={m} value={m}>{t.settings.errorReportIntervals[String(m) as keyof typeof t.settings.errorReportIntervals]}</option>)}
                 </select>
               </label>
-              {THRESHOLD_FIELDS.map(({ key, label }) => (
+              {THRESHOLD_FIELDS.map(({ key, label, min }) => (
                 <label key={key} className="ud-field" style={fieldStyle}>
                   <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{t.settings[label]}</span>
                   <input
                     type="number"
-                    min={0}
+                    min={min}
                     step={1}
                     value={numbers[key] ?? ""}
                     onChange={(e) => { setSaved(false); setNumbers({ ...numbers, [key]: e.target.value }); }}
                     required
                     style={{ background: "var(--panel)" }}
                   />
-                  <span className="text-muted text-small">{t.settings.errorReportZeroOff}</span>
+                  {min === 0 && <span className="text-muted text-small">{t.settings.errorReportZeroOff}</span>}
                 </label>
               ))}
             </div>
