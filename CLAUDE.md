@@ -520,6 +520,12 @@ Full text in `docs/operations/WORKFLOW.md`. `dev` is the trunk **and production*
 - Branch from `origin/dev` in your own worktree (`git worktree add`), never in the shared checkout; open a PR into `dev`; squash-merge. No direct pushes to `dev` or `main`, no hotfix branches.
 - The PR title is the squash commit and a release-notes line: `type(scope): subject` (`feat fix perf refactor docs test chore ci build style revert`). The `PR title` check fails otherwise.
 - Fill the PR template's **Deploy impact**. Compose, `gateway/` and `.env.production*` are not carried by images; they need `scripts/deploy-one-shot.sh`.
+- **Claude may merge its own PRs without asking** (granted by the owner, 2026-11-29): squash-merge
+  into `dev` once every check has finished green (no failure, nothing pending; `skipping` is fine)
+  and GitHub reports the PR mergeable. Never bypass a failing or pending check, never use admin
+  override, never merge someone else's PR. A merge deploys, so afterwards follow the CD run and
+  auto-deploy and check prod health; report the result. Anything the merge does not roll out
+  (compose, `gateway/`, env, `deploy-one-shot.sh`, prod data changes) still needs confirmation first.
 - Releases: `scripts/release.sh patch|minor|major` opens `chore(release): vX.Y.Z`; merging it tags, publishes the GitHub Release and tags the images. One version, five files, `scripts/check-versions.sh`. Do not bump versions by hand.
 
 ## Error monitoring
