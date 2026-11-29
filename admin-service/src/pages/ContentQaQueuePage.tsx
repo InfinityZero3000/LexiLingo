@@ -1,5 +1,6 @@
 import { useConfirm } from "../components/ConfirmDialog";
 import { useI18n } from "../lib/i18n";
+import { usePermissions } from "../lib/usePermissions";
 import { Dialog } from "../components/Dialog";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle, Pencil, RefreshCw, RotateCcw, Sparkles, XCircle } from "lucide-react";
@@ -113,6 +114,8 @@ type EditForm = {
 export const ContentQaQueuePage = () => {
   const confirm = useConfirm();
   const { t } = useI18n();
+  const { can } = usePermissions();
+  const canCreateJob = can("content_agent:create");
   const [queue, setQueue] = useState<ContentQaQueue | null>(null);
   const [selected, setSelected] = useState<ContentAgentJob | null>(null);
   const [preview, setPreview] = useState<ContentAgentPreview | null>(null);
@@ -249,13 +252,15 @@ export const ContentQaQueuePage = () => {
         description="Review, validate, publish, or reject AI-generated learning content."
         action={
           <>
-            <button
-              className="ghost-button small content-agent-launch-button"
-              style={{ borderRadius: 999 }}
-              onClick={() => setShowContentAgent(true)}
-            >
-              <Sparkles size={14} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
-            </button>
+            {canCreateJob && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowContentAgent(true)}
+              >
+                <Sparkles size={14} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+              </button>
+            )}
             <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadQueue} disabled={loading}>
               <RefreshCw size={14} /> Refresh
             </button>
@@ -285,9 +290,11 @@ export const ContentQaQueuePage = () => {
               title="No content job selected"
               description="Create a content-agent job, then review it here before publishing."
               action={
-                <button className="primary-button" onClick={() => setShowContentAgent(true)}>
-                  <Sparkles size={15} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
-                </button>
+                canCreateJob ? (
+                  <button className="primary-button" onClick={() => setShowContentAgent(true)}>
+                    <Sparkles size={15} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+                  </button>
+                ) : undefined
               }
             />
           ) : (

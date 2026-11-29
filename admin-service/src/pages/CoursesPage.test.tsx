@@ -80,4 +80,20 @@ describe("CoursesPage agent launcher", () => {
     await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalled());
     expect(document.querySelector(".content-agent-launch-button")).not.toBeNull();
   });
+  it("is not offered inside the create-course form without it", async () => {
+    perms.allowed = false;
+    mount();
+    await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: /create course/i })[0]);
+    await waitFor(() => expect(document.querySelector("dialog, [role='dialog']")).not.toBeNull());
+    expect(document.querySelector(".form-agent-callout")).toBeNull();
+    expect(document.querySelector(".content-agent-launch-button")).toBeNull();
+  });
+
+  it("is offered inside the create-course form with it", async () => {
+    mount();
+    await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: /create course/i })[0]);
+    await waitFor(() => expect(document.querySelector(".form-agent-callout")).not.toBeNull());
+  });
 });

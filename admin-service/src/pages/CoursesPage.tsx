@@ -478,7 +478,7 @@ export const CoursesPage = () => {
       {showForm && (
         <Dialog onClose={() => setShowForm(false)} maxWidth={760}>
           <h3>{editingId ? t.courses.editCourse : t.courses.createNew}</h3>
-          {!editingId && (
+          {!editingId && can("content_agent:create") && (
             <div className="form-agent-callout">
               <div className="form-agent-callout__copy">
                 <span className="form-agent-callout__icon" aria-hidden="true">
@@ -655,11 +655,15 @@ export const CoursesPage = () => {
             void loadCourses();
           }}
           onClose={() => setShowContentAgentDrawer(false)}
-          onNewJob={() => {
-            setShowContentAgentDrawer(false);
-            setContentAgentJob(null);
-            setShowContentAgent(true);
-          }}
+          onNewJob={
+            can("content_agent:create")
+              ? () => {
+                  setShowContentAgentDrawer(false);
+                  setContentAgentJob(null);
+                  setShowContentAgent(true);
+                }
+              : undefined
+          }
         />
       )}
     </div>
