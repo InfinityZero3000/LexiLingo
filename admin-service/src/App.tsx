@@ -77,7 +77,7 @@ const AppRoutes = () => {
     { to: "/admin/topics", permission: "topics:read", label: t.nav.topics, icon: <MessageSquare size={18} />, group: content },
     { to: "/admin/vocabulary", permission: "content:read", label: t.nav.vocabulary, icon: <Languages size={18} />, group: content },
     { to: "/admin/content-lab", permission: "content:read", label: t.nav.grammarTest, icon: <PenTool size={18} />, group: content },
-    { to: "/admin/content-qa", permission: "content:read", label: t.nav.contentQaQueue, icon: <ClipboardCheck size={18} />, group: content },
+    { to: "/admin/content-qa", permission: "content_agent:read", label: t.nav.contentQaQueue, icon: <ClipboardCheck size={18} />, group: content },
     { to: "/admin/content-analytics", permission: "analytics:read", label: t.nav.contentAnalytics, icon: <BarChart3 size={18} />, group: content },
     { to: "/admin/activation", permission: "analytics:read", label: t.nav.activationFunnel, icon: <Filter size={18} />, group: growth },
     { to: "/admin/shop", permission: "shop:read", label: t.nav.shop, icon: <ShoppingBag size={18} />, group: growth },

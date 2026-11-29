@@ -225,6 +225,7 @@ class LessonBase(BaseModel):
     )
     xp_reward: int = Field(default=10, ge=0)
     pass_threshold: int = Field(default=80, ge=0, le=100)
+    estimated_minutes: int = Field(default=10, ge=0)
 
     @field_validator("lesson_type")
     @classmethod

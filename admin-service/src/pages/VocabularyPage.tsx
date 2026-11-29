@@ -7,6 +7,7 @@ import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { StatusPill } from "../components/StatusPill";
+import { Pagination } from "../components/Pagination";
 import {
   listVocabulary,
   createVocabulary,
@@ -19,6 +20,8 @@ import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 300;
 
 const POS_OPTIONS = ["noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection"];
 const LEVEL_OPTIONS = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -39,7 +42,11 @@ export const VocabularyPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const requestRef = useRef(0);
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -65,19 +72,37 @@ export const VocabularyPage = () => {
   };
 
   const loadItems = async () => {
+    const request = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await listVocabulary(100, 0);
+      const res = await listVocabulary({
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        search: debouncedSearch,
+        level: levelFilter,
+      });
+      if (request !== requestRef.current) return;
       setItems(res.data || []);
+      setTotal(res.total ?? res.data?.length ?? 0);
+      if (page > 1 && !res.data?.length) setPage(page - 1);
     } catch (err: any) {
+      if (request !== requestRef.current) return;
       setError(err?.message || t.vocabulary.loadFailed);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   };
 
-  useEffect(() => { void loadItems(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => { void loadItems(); }, [page, debouncedSearch, levelFilter]);
 
   const handleEdit = (item: VocabItem) => {
     setEditingId(item.id);
@@ -161,22 +186,13 @@ export const VocabularyPage = () => {
     );
   };
 
-  // Client-side search + level filter
-  const filtered = items.filter((v) => {
-    if (levelFilter && (v.difficulty_level || "A1") !== levelFilter) return false;
-    if (!search) return true;
-    return (
-      v.word.toLowerCase().includes(search.toLowerCase()) ||
-      (v.definition || "").toLowerCase().includes(search.toLowerCase())
-    );
-  });
-  const selection = useRowSelection(filtered, (row) => row.id, (row) => row.word);
+  const selection = useRowSelection(items, (row) => row.id, (row) => row.word);
 
   return (
     <div className="stack">
       <SectionHeader
         title={t.vocabulary.title}
-        description={`${items.length} ${t.vocabulary.description}`}
+        description={`${total} ${t.vocabulary.description}`}
         action={
           <>
             <input type="file" accept=".csv,.pdf" ref={fileRef} onChange={handleBulkImport} hidden />
@@ -250,7 +266,7 @@ export const VocabularyPage = () => {
                 className={`tab${levelFilter === lvl ? " active" : ""}`}
                 style={{ borderRadius: 999 }}
                 aria-pressed={levelFilter === lvl}
-                onClick={() => setLevelFilter(lvl)}
+                onClick={() => { setLevelFilter(lvl); setPage(1); }}
               >
                 {lvl || "All"}
               </button>
@@ -262,7 +278,7 @@ export const VocabularyPage = () => {
       <div className="panel">
         {loading ? (
           <div className="loading">{t.common.loading}</div>
-        ) : filtered.length === 0 ? (
+        ) : items.length === 0 ? (
           <EmptyState title={t.vocabulary.noWords} description={t.vocabulary.noWordsDesc} />
         ) : (
           <DataTable
@@ -319,10 +335,11 @@ export const VocabularyPage = () => {
                 align: "right",
               },
             ]}
-            rows={filtered}
+            rows={items}
           />
         )}
       </div>
+      <Pagination page={page} pages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} onChange={setPage} />
 
       {/* Create/Edit Modal */}
       {showForm && (

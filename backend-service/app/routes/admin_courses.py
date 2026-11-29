@@ -816,29 +816,46 @@ async def _assert_word_free(
 # Vocabulary Admin CRUD
 # ============================================================================
 
-@router.get("/vocabulary", response_model=ApiResponse[List[dict]])
+class VocabularyListResponse(ApiResponse[List[dict]]):
+    total: int = 0
+
+
+@router.get("/vocabulary", response_model=VocabularyListResponse)
 async def list_vocabulary(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    search: Optional[str] = Query(None, max_length=100),
+    level: Optional[DifficultyLevel] = None,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
-):
-    """
-    List all vocabulary items.
-    
-    Admin only endpoint.
-    """
+) -> VocabularyListResponse:
+    """List vocabulary items, filtered by word/translation text and CEFR level, with the filtered total."""
+    conditions = []
+    if level is not None:
+        conditions.append(VocabularyItem.difficulty_level == level)
+    term = (search or "").strip()
+    if term:
+        needle = term.lower()
+        conditions.append(
+            or_(
+                func.lower(VocabularyItem.word).contains(needle, autoescape=True),
+                func.lower(VocabularyItem.translation["vi"].as_string()).contains(needle, autoescape=True),
+            )
+        )
+    total = await db.scalar(select(func.count()).select_from(VocabularyItem).where(*conditions)) or 0
     result = await db.execute(
         select(VocabularyItem)
-        .order_by(VocabularyItem.word)
+        .where(*conditions)
+        .order_by(VocabularyItem.word, VocabularyItem.id)
         .limit(limit)
         .offset(offset)
     )
     items = result.scalars().all()
-    
-    return ApiResponse(
+
+    return VocabularyListResponse(
         success=True,
         message=f"Retrieved {len(items)} vocabulary items",
+        total=total,
         data=[{
             "id": str(item.id),
             "word": item.word,
@@ -855,7 +872,7 @@ async def list_vocabulary(
 async def create_vocabulary(
     word: str,
     definition: str,
-    translation: str,
+    translation: str = "",
     part_of_speech: PartOfSpeech = PartOfSpeech.NOUN,
     pronunciation: Optional[str] = None,
     difficulty_level: DifficultyLevel = DifficultyLevel.A1,
@@ -879,7 +896,7 @@ async def create_vocabulary(
     vocab = VocabularyItem(
         word=word,
         definition=definition,
-        translation={"vi": translation},  # JSON format as per model
+        translation={"vi": translation} if translation else {},
         part_of_speech=part_of_speech,
         pronunciation=pronunciation,
         difficulty_level=difficulty_level

@@ -1,5 +1,5 @@
 import { useConfirm } from "../ConfirmDialog";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
@@ -153,6 +153,7 @@ type ContentAgentDrawerProps = {
   onClose: () => void;
   onApplied: (job: ContentAgentJob) => void;
   onNewJob?: () => void;
+  onJobChange?: (job: ContentAgentJob) => void;
 };
 
 export function ContentAgentDrawer({
@@ -161,6 +162,7 @@ export function ContentAgentDrawer({
   onClose,
   onApplied,
   onNewJob,
+  onJobChange,
 }: ContentAgentDrawerProps) {
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -174,19 +176,41 @@ export function ContentAgentDrawer({
   >(null);
   const [error, setError] = useState<string | null>(null);
 
+  const onJobChangeRef = useRef(onJobChange);
+  onJobChangeRef.current = onJobChange;
+  const updateJob = useCallback((next: ContentAgentJob) => {
+    setJob(next);
+    onJobChangeRef.current?.(next);
+  }, []);
+
   const refreshJob = useCallback(async () => {
     const nextJob = await getContentAgentJob(jobId);
-    setJob(nextJob);
+    updateJob(nextJob);
     return nextJob;
-  }, [jobId]);
+  }, [jobId, updateJob]);
+
+  const handleManualRefresh = () => {
+    setError(null);
+    void refreshJob().catch((requestError) => {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : t.contentAgent.loadJobFailed,
+      );
+    });
+  };
+
+  const initialJobRef = useRef(initialJob);
+  initialJobRef.current = initialJob;
+  const hasInitialJob = initialJob?.id === jobId;
 
   useEffect(() => {
     let disposed = false;
     setPreview(null);
     setError(null);
 
-    if (initialJob?.id === jobId) {
-      setJob(initialJob);
+    if (hasInitialJob && initialJobRef.current) {
+      setJob(initialJobRef.current);
       setLoading(false);
       return () => {
         disposed = true;
@@ -211,7 +235,7 @@ export function ContentAgentDrawer({
     return () => {
       disposed = true;
     };
-  }, [initialJob, jobId, refreshJob, t.contentAgent.loadJobFailed]);
+  }, [hasInitialJob, jobId, refreshJob, t.contentAgent.loadJobFailed]);
 
   useEffect(() => {
     if (!job || !isContentAgentJobActive(job.status)) return;
@@ -279,7 +303,7 @@ export function ContentAgentDrawer({
         applyContentAgentJob,
         onApplied,
       );
-      setJob(result);
+      updateJob(result);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -297,7 +321,7 @@ export function ContentAgentDrawer({
     setError(null);
     try {
       const result = await retryContentAgentJob(job.id);
-      setJob(result);
+      updateJob(result);
       setPreview(null);
     } catch (requestError) {
       setError(
@@ -324,7 +348,7 @@ export function ContentAgentDrawer({
     setBusyAction("cancel");
     setError(null);
     try {
-      setJob(await cancelContentAgentJob(job.id));
+      updateJob(await cancelContentAgentJob(job.id));
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -400,7 +424,7 @@ export function ContentAgentDrawer({
               aria-label={t.contentAgent.refresh}
               className="icon-button"
               disabled={loading}
-              onClick={() => void refreshJob()}
+              onClick={handleManualRefresh}
               type="button"
             >
               <RefreshCw size={17} />
