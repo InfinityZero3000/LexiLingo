@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:lexilingo_app/core/auth/popup_loading.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 
 import 'package:dartz/dartz.dart';
@@ -67,6 +68,29 @@ class AuthProvider extends ChangeNotifier {
   final Freshness _userFreshness = Freshness();
   String? _userFreshFor;
   bool _isLoading = false;
+  // Closing a popup releases loading before Firebase settles. A new action
+  // supersedes that pending result without shortening Firebase's grace period.
+  int _authOperation = 0;
+  void Function()? _stopPopupWatch;
+  final void Function() Function(void Function()) popupClosureWatcher;
+
+  int _beginAuthOperation() {
+    _stopPopupWatch?.call();
+    _stopPopupWatch = null;
+    _isLoading = true;
+    return ++_authOperation;
+  }
+
+  void _watchPopup(int operation) {
+    _stopPopupWatch = popupClosureWatcher(() {
+      if (_disposed || operation != _authOperation) return;
+      _isLoading = false;
+      notifyListeners();
+    });
+  }
+
+  bool _isCurrentOperation(int operation) =>
+      !_disposed && operation == _authOperation;
   bool _isCheckingAuth = true;
   bool _isJustLoggedIn = false;
   UiText? _errorMessage;
@@ -87,6 +111,7 @@ class AuthProvider extends ChangeNotifier {
     required this.googleSignInService,
     required this.facebookSignInService,
     this.loadCachedUser,
+    this.popupClosureWatcher = watchAuthPopupClosure,
   }) {
     _checkCurrentUser();
     _sessionExpiredSub = SessionExpiredService.instance.onSessionExpired.listen(
@@ -110,6 +135,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopPopupWatch?.call();
     _sessionExpiredSub.cancel();
     super.dispose();
   }
@@ -361,13 +387,16 @@ class AuthProvider extends ChangeNotifier {
   Future<void> signInWithGoogle() async {
     // [_pendingMerge] stays: this sign-in may be what proves the account.
     _pendingFacebookLink = null;
+    final operation = _beginAuthOperation();
     try {
-      _isLoading = true;
+      _watchPopup(operation);
       _errorMessage = null;
       notifyListeners();
 
       // Get real ID token from Google Sign-In
       final idToken = await googleSignInService.signIn();
+      if (!_isCurrentOperation(operation)) return;
+      _stopPopupWatch?.call();
       if (idToken == GoogleSignInService.redirectInProgressMarker) {
         // Redirect flow has started, browser will navigate away.
         _errorMessage = null;
@@ -387,15 +416,21 @@ class AuthProvider extends ChangeNotifier {
         return;
       }
 
+      _isLoading = true;
+      notifyListeners();
       await _authenticateWithGoogleIdToken(idToken);
     } catch (e) {
+      if (!_isCurrentOperation(operation)) return;
       debugPrint("Google sign in error: $e");
       _errorMessage = _parseErrorMessage(e.toString());
       _user = null;
       _isJustLoggedIn = false;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentOperation(operation)) {
+        _stopPopupWatch?.call();
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -452,14 +487,19 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _completeFacebookSignIn(
     Future<String?> Function() obtainIdToken,
   ) async {
+    final operation = _beginAuthOperation();
     try {
-      _isLoading = true;
+      _watchPopup(operation);
       _errorMessage = null;
       notifyListeners();
 
       // Null is a closed window: nothing to report.
       final idToken = await obtainIdToken();
+      if (!_isCurrentOperation(operation)) return;
+      _stopPopupWatch?.call();
       if (idToken == null) return;
+      _isLoading = true;
+      notifyListeners();
 
       final result = await signInWithFacebookUseCase(
         SignInWithFacebookParams(idToken: idToken),
@@ -490,24 +530,30 @@ class AuthProvider extends ChangeNotifier {
         },
       );
     } on FacebookLinkRequired catch (link) {
+      if (!_isCurrentOperation(operation)) return;
       _pendingFacebookLink = link;
     } on FacebookConfirmRequired {
+      if (!_isCurrentOperation(operation)) return;
       _awaitingFacebookConfirm = true;
     } catch (e) {
+      if (!_isCurrentOperation(operation)) return;
       debugPrint("Facebook sign in error: $e");
       _errorMessage = _parseErrorMessage(e.toString());
       _user = null;
       _isJustLoggedIn = false;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentOperation(operation)) {
+        _stopPopupWatch?.call();
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   // Sign in with email and password
   Future<void> signInWithEmailPassword(String email, String password) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -549,7 +595,7 @@ class AuthProvider extends ChangeNotifier {
   /// Request password reset link/email.
   Future<bool> requestPasswordReset(String email) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -577,7 +623,7 @@ class AuthProvider extends ChangeNotifier {
   /// Resend verification email.
   Future<bool> resendVerificationEmail(String email) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -605,7 +651,7 @@ class AuthProvider extends ChangeNotifier {
   /// Verify the mailed link. Signed in when it is the first verification.
   Future<VerifyEmailOutcome> verifyEmailLink(String token) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -642,7 +688,7 @@ class AuthProvider extends ChangeNotifier {
     required String newPassword,
   }) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -686,7 +732,7 @@ class AuthProvider extends ChangeNotifier {
   // Sign out
   Future<void> signOut() async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
       _forgetAccountState();
@@ -713,7 +759,7 @@ class AuthProvider extends ChangeNotifier {
   // Permanently delete current user account (GDPR hard delete)
   Future<void> deleteAccount() async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -743,7 +789,7 @@ class AuthProvider extends ChangeNotifier {
     String? displayName,
   }) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -782,7 +828,7 @@ class AuthProvider extends ChangeNotifier {
   // Update user profile (display name, avatar)
   Future<void> updateProfile({String? displayName, String? avatarUrl}) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
@@ -835,7 +881,7 @@ class AuthProvider extends ChangeNotifier {
   /// Upload a picked image as the avatar; throws on failure.
   Future<void> uploadAvatar(Uint8List bytes, String filename) async {
     try {
-      _isLoading = true;
+      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 

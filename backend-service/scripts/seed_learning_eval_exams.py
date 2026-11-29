@@ -1,7 +1,8 @@
 """Idempotent seed for LexiLingo Learning Effectiveness Pre-test & Post-test exams.
 
-Creates 15 isomorphic Pre-test questions and 15 Post-test questions tagged with
-``concept_id:<id>`` and ``eval_form:pre|post``, plus two TestExam rows:
+Creates 30 Pre-test and 30 Post-test questions — per concept one four-option MCQ
+and one typed item that cannot be guessed — tagged ``concept_id:<id>``,
+``eval_form:pre|post`` and ``eval_format:mcq|typed``, plus two TestExam rows:
   - "LexiLingo Learning Evaluation — Pre-test v1"
   - "LexiLingo Learning Evaluation — Post-test v1"
 
@@ -36,6 +37,7 @@ from app.services.learning_effectiveness_eval import (
     ISOMORPHIC_CONCEPT_PAIRS,
     POST_TEST_TITLE,
     PRE_TEST_TITLE,
+    PRODUCTION_ITEMS,
 )
 
 
@@ -48,15 +50,20 @@ async def seed_learning_eval_exams(session: AsyncSession) -> dict[str, int]:
     inserted_questions = 0
 
     for pair in ISOMORPHIC_CONCEPT_PAIRS:
-        for form, prompt, options, answer in (
-            ("pre", pair.pre_prompt, list(pair.pre_options), pair.pre_answer),
-            ("post", pair.post_prompt, list(pair.post_options), pair.post_answer),
+        typed_pre, typed_post = PRODUCTION_ITEMS[pair.concept_id]
+        for form, prompt, question_type, options, answer, fmt in (
+            ("pre", pair.pre_prompt, "mcq", list(pair.pre_options), pair.pre_answer, "mcq"),
+            ("pre", typed_pre.prompt, "fill_blank", None,
+             {"accepted": list(typed_pre.accepted), "prefix": typed_pre.prefix}, "typed"),
+            ("post", pair.post_prompt, "mcq", list(pair.post_options), pair.post_answer, "mcq"),
+            ("post", typed_post.prompt, "fill_blank", None,
+             {"accepted": list(typed_post.accepted), "prefix": typed_post.prefix}, "typed"),
         ):
             qid = prompt_to_id.get(prompt)
             if qid is None:
                 q = QuestionItem(
                     prompt=prompt,
-                    question_type="mcq",
+                    question_type=question_type,
                     options=options,
                     answer=answer,
                     explanation=pair.explanation,
@@ -64,6 +71,7 @@ async def seed_learning_eval_exams(session: AsyncSession) -> dict[str, int]:
                     tags=[
                         "learning_eval",
                         f"eval_form:{form}",
+                        f"eval_format:{fmt}",
                         f"concept_id:{pair.concept_id}",
                         f"skill:{pair.skill}",
                     ],
@@ -109,7 +117,7 @@ async def seed_learning_eval_exams(session: AsyncSession) -> dict[str, int]:
             session.add(exam)
             created_exams += 1
         else:
-            if not exam.question_ids:
+            if exam.question_ids != qids:
                 exam.question_ids = qids
             if exam.is_published:
                 exam.is_published = False

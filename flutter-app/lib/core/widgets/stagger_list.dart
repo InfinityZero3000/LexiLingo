@@ -103,7 +103,16 @@ class _StaggeredListState extends State<StaggeredList>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: List.generate(widget.children.length, (i) {
-        return ClipRect(
+        return AnimatedBuilder(
+          animation: _controllers[i],
+          builder: (context, child) => ClipRect(
+            // Contain the slide while entering, then let card shadows paint
+            // beyond the item's layout bounds once it is in place.
+            clipBehavior: _controllers[i].isCompleted
+                ? Clip.none
+                : Clip.hardEdge,
+            child: child,
+          ),
           child: SlideTransition(
             position: _slideAnimations[i],
             child: FadeTransition(

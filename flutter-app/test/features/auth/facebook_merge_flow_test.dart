@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,11 +91,13 @@ class _Facebook extends Fake implements FacebookSignInService {
 }
 
 class _Google extends Fake implements GoogleSignInService {
+  _Google([this.onSignIn]);
+  final Future<String?> Function()? onSignIn;
   @override
   Future<String?> consumePendingWebRedirectIdToken() async => null;
 
   @override
-  Future<String?> signIn() async => null;
+  Future<String?> signIn() async => onSignIn?.call();
 
   @override
   String? get lastError => null;
@@ -116,7 +119,11 @@ void main() {
     }
   });
 
-  AuthProvider provider(_Facebook facebook) {
+  AuthProvider provider(
+    _Facebook facebook, {
+    void Function() Function(void Function())? watch,
+    _Google? google,
+  }) {
     final auth = AuthProvider(
       signInWithGoogleUseCase: SignInWithGoogleUseCase(repo),
       signInWithFacebookUseCase: SignInWithFacebookUseCase(repo),
@@ -125,8 +132,9 @@ void main() {
       getCurrentUserUseCase: GetCurrentUserUseCase(repo),
       registerUseCase: RegisterUseCase(repo),
       authRepository: repo,
-      googleSignInService: _Google(),
+      googleSignInService: google ?? _Google(),
       facebookSignInService: facebook,
+      popupClosureWatcher: watch ?? ((_) => () {}),
     );
     addTearDown(auth.dispose);
     return auth;
@@ -198,6 +206,123 @@ void main() {
 
     expect(auth.errorMessage, isNull);
   });
+
+  test(
+    'closing popup releases loading before Firebase finishes cancellation',
+    () async {
+      final pending = Completer<String?>();
+      late void Function() closed;
+      final auth = provider(
+        _Facebook(() => pending.future),
+        watch: (callback) {
+          closed = callback;
+          return () {};
+        },
+      );
+      final signingIn = auth.signInWithFacebook();
+      expect(auth.isLoading, isTrue);
+      closed();
+      expect(auth.isLoading, isFalse);
+      expect(auth.errorMessage, isNull);
+      pending.complete(null);
+      await signingIn;
+    },
+  );
+
+  test(
+    'old popup result cannot submit a token or stop the next login',
+    () async {
+      final first = Completer<String?>();
+      final second = Completer<String?>();
+      var calls = 0;
+      late void Function() closed;
+      final auth = provider(
+        _Facebook(() => calls++ == 0 ? first.future : second.future),
+        watch: (callback) {
+          closed = callback;
+          return () {};
+        },
+      );
+      final oldLogin = auth.signInWithFacebook();
+      closed();
+      final newLogin = auth.signInWithFacebook();
+      first.complete(token);
+      await oldLogin;
+      expect(auth.isLoading, isTrue);
+      expect(auth.facebookMergeStep, FacebookMergeStep.none);
+      second.complete(null);
+      await newLogin;
+      expect(auth.isLoading, isFalse);
+    },
+  );
+
+  test('late popup error does not overwrite a password session', () async {
+    final pending = Completer<String?>();
+    late void Function() closed;
+    final auth = provider(
+      _Facebook(() => pending.future),
+      watch: (callback) {
+        closed = callback;
+        return () {};
+      },
+    );
+    await settle();
+    final oldLogin = auth.signInWithFacebook();
+    closed();
+    await auth.signInWithEmailPassword('owner@example.com', 'pw');
+    pending.completeError(Exception('network-request-failed'));
+    await oldLogin;
+    expect(auth.user?.email, 'owner@example.com');
+    expect(auth.errorMessage, isNull);
+    expect(auth.isLoading, isFalse);
+  });
+
+  test(
+    'a successful result after closure still completes when no new login starts',
+    () async {
+      final pending = Completer<String?>();
+      late void Function() closed;
+      final auth = provider(
+        _Facebook(() => pending.future),
+        watch: (callback) {
+          closed = callback;
+          return () {};
+        },
+      );
+      final login = auth.signInWithFacebook();
+      closed();
+      pending.complete(token);
+      await login;
+      expect(auth.facebookMergeStep, FacebookMergeStep.signInToMerge);
+    },
+  );
+
+  test(
+    'Google closure releases loading and its late token cannot replace password login',
+    () async {
+      final pending = Completer<String?>();
+      late void Function() closed;
+      final auth = provider(
+        _Facebook(() async => null),
+        google: _Google(() => pending.future),
+        watch: (callback) {
+          closed = callback;
+          return () {};
+        },
+      );
+      await settle();
+      final oldLogin = auth.signInWithGoogle();
+      expect(auth.isLoading, isTrue);
+      closed();
+      expect(auth.isLoading, isFalse);
+      await auth.signInWithEmailPassword('owner@example.com', 'pw');
+      pending.complete('late-google-token');
+      await oldLogin;
+      expect(auth.user?.email, 'owner@example.com');
+      expect(auth.errorMessage, isNull);
+      expect(auth.isLoading, isFalse);
+    },
+  );
 
   test('a taken email walks Google then a second Facebook tap, and giving up '
       'signs Firebase out', () async {
