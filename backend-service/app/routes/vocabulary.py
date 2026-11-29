@@ -28,6 +28,7 @@ from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
+from app.models.vocabulary import VocabularyStatus
 from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
 from app.services.streak_service import record_daily_activity, update_user_streak
 from app.services.vocabulary_translation import schedule_enrichment
@@ -268,8 +269,6 @@ async def get_user_collection(
     Returns:
     - User's vocabulary with SRS data + full vocabulary details
     """
-    from app.models.vocabulary import VocabularyStatus
-
     status_filter = None
     if vocab_status:
         try:
@@ -380,6 +379,7 @@ async def quick_save_to_collection(
     - Create new master item when missing
     - Add to user collection idempotently
     - A word already collected is made due for review (once per 10 min)
+    - An explicit review request puts a newly collected word into today's queue
     """
     normalized_word = vocabulary_crud.normalize_word(request.word)
     if not normalized_word:
@@ -445,9 +445,15 @@ async def quick_save_to_collection(
         db,
         user_id=current_user.id,
         vocabulary_id=vocab_item.id,
+        review_now=request.review_now,
     )
-    review_scheduled = (
-        await vocabulary_crud.mark_resaved(db, user_vocab) if already_in_collection else False
+    rescheduled = (
+        await vocabulary_crud.mark_resaved(db, user_vocab)
+        if already_in_collection or request.review_now
+        else False
+    )
+    review_scheduled = rescheduled or (
+        request.review_now and not already_in_collection and user_vocab.is_due
     )
 
     note_parts = []
@@ -469,6 +475,8 @@ async def quick_save_to_collection(
             await db.commit()
             await db.refresh(user_vocab)
 
+    if request.review_now and review_scheduled:
+        await delete_cached(build_cache_key("vocab_stats", user_id=str(current_user.id)))
     await schedule_enrichment(vocab_item)
 
     return QuickSaveVocabularyResponse(
@@ -479,6 +487,11 @@ async def quick_save_to_collection(
         normalized_word=normalized_word,
         review_scheduled=review_scheduled,
         next_review_date=user_vocab.next_review_date,
+        in_review_queue=(
+            user_vocab.is_due
+            and user_vocab.status != VocabularyStatus.ARCHIVED
+            and vocabulary_crud.has_reviewable_definition(vocab_item.definition)
+        ),
     )
 
 

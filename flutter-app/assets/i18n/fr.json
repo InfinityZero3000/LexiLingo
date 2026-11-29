@@ -1385,6 +1385,18 @@
     "hoursLeft": "Encore {count} h"
   },
   "shop": {
+    "scoreMultiplierDescription": "Multipliez le score final de la partie.",
+    "skipTokenDescription": "Passez un mot ou une question et conservez ses XP.",
+    "luckyCloverDescription": "{chance}% de chances de conserver les XP de la prochaine erreur.",
+    "pairSwapDescription": "Complétez une paire restante dans le jeu d’association.",
+    "inventoryTitle": "Inventaire",
+    "inventoryEmpty": "Votre inventaire est vide.",
+    "activateInventoryItem": "Activer",
+    "inventoryUsed": "Activé",
+    "usedInGames": "À utiliser dans {games}",
+    "useInLesson": "À utiliser dans les leçons",
+    "useInProfile": "À équiper dans votre profil",
+    "openGames": "Ouvrir les jeux",
     "title": "Boutique",
     "confirmPurchase": "Confirmer l'achat",
     "confirmPurchaseQuestion": "Êtes-vous sûr de vouloir acheter cet article ?",
@@ -1519,6 +1531,7 @@
     "retryXp": "Réessayer l'attribution d'XP"
   },
   "spellingBee": {
+    "shieldRetry": "Bouclier utilisé. Essayez de nouveau d’épeler ce mot.",
     "wordProgress": "Mot {current}/{total}",
     "playsLeftLabel": "Lectures restantes : {plays}/{max}",
     "inputHint": "Tapez le mot...",
@@ -1537,11 +1550,37 @@
     "quit": "Quitter"
   },
   "wordScramble": {
+    "practiceMissed": "Rejouer les mots manqués",
+    "practiceUntimed": "S’entraîner sans chrono",
+    "practiceTimed": "S’entraîner avec un chrono",
+    "practiceResult": "Vous avez trouvé {correct}/{total} mots pendant l’entraînement.",
+    "finishPractice": "Terminer l’entraînement",
+    "skipTokenApplied": "Le jeton de passe conserve les XP de ce mot.",
     "wordProgress": "Mot {current} de {total}",
     "yourAnswerLabel": "Votre Réponse:",
     "availableLettersLabel": "Lettres disponibles :",
     "hintButton": "Indice",
-    "skipButton": "Sauter"
+    "skipButton": "Sauter",
+    "chooseLevel": "Choisissez votre niveau",
+    "roundDescription": "Remettez les lettres dans l’ordre pour former {count} mots anglais.",
+    "startButton": "Commencer",
+    "continueButton": "Continuer",
+    "skippedTitle": "Passé",
+    "tryAgain": "Vérifiez l’ordre des lettres et réessayez.",
+    "clearLetters": "Réinitialiser les lettres",
+    "reviewButton": "Voir les réponses et le bilan",
+    "reviewTitle": "Bilan de la partie",
+    "reviewScore": "{level} · {correct}/{total} bonnes réponses",
+    "reviewSkipped": "Mots passés : {count}",
+    "reviewTimeout": "Temps écoulé : {count}",
+    "reviewHinted": "Avec un indice : {count}",
+    "reviewWords": "Mots de cette partie",
+    "assessmentAdvance": "Vous avez trouvé presque tous les mots sans indice. Essayez le niveau suivant pour un défi.",
+    "assessmentPractice": "Entraînez-vous de nouveau à ce niveau et voyez combien de mots vous trouvez sans indice.",
+    "assessmentReview": "Revoyez les mots manqués, puis réessayez ce niveau ou choisissez un niveau plus facile.",
+    "addToReview": "Ajouter {count} mots à réviser",
+    "addedToReview": "{count} mots prêts à réviser",
+    "addReviewFailed": "Certains mots n’ont pas pu être ajoutés. Réessayez plus tard."
   },
   "fillBlank": {
     "questionProgress": "Question {current}/{total}",
@@ -1867,6 +1906,12 @@
     "nowPlaying": "En lecture"
   },
   "games": {
+    "powerUps": "Bonus",
+    "retryPowerUps": "Recharger les bonus",
+    "powerUpFailed": "Impossible d’utiliser cet objet. Réessayez.",
+    "listenToWord": "Écouter la prononciation",
+    "wordAudioUnavailable": "Impossible de lire l’audio. Réessayez.",
+    "powerUpUnavailable": "Indisponible pour cette question",
     "levelUpTitle": "Montez de niveau !",
     "youReachedLevel": "Vous avez atteint le niveau {level} !",
     "keepItUp": "Continuez comme ça!",

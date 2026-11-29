@@ -12,11 +12,17 @@ from typing import Optional, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.crud.games import create_game_session, get_game_session_for_update
+from app.crud.games import (
+    GAME_SESSION_TTL_SECONDS,
+    create_game_session,
+    get_game_session_for_update,
+)
 from app.models.user import User
 from app.models.games import GameWord
 from app.schemas.games import (
@@ -45,9 +51,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/games", tags=["Games"])
 
-GAME_SESSION_TTL_SECONDS = 2 * 60 * 60
-
-
 def _session_id(session) -> str:
     return str(session.id)
 
@@ -68,7 +71,7 @@ XP_BY_LEVEL = {
 VALID_CEFR_LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 
 # ── Embedded Seed Words ───────────────────────────────────────────────────────
-# Used to auto-seed DB if empty. Covers A1-C1 levels, multiple categories.
+# Used to auto-seed the DB and supplement sparse Word Scramble levels.
 
 GAME_WORDS_SEED = [
     # ── A1 ───────────────────────────────────────────────────────────────────
@@ -114,6 +117,85 @@ GAME_WORDS_SEED = [
     {"word": "unprecedented", "definition": "Never done or known before",                    "hint": "Totally new and unique",           "cefr_level": "C1", "category": "adjectives", "letter_count": 13, "xp_value": 30, "ipa_pronunciation": "/ʌnˈpresɪdentɪd/",  "example_sentence": "The storm caused unprecedented damage.", "synonyms": ["unheard-of", "novel"],           "vietnamese_translation": "chưa từng có"},
     {"word": "conscientious", "definition": "Wishing to do one's work or duty well",        "hint": "Careful and thorough",             "cefr_level": "C1", "category": "adjectives", "letter_count": 13, "xp_value": 30, "ipa_pronunciation": "/ˌkɒnʃiˈenʃəs/",    "example_sentence": "She is a conscientious worker.",         "synonyms": ["diligent", "thorough"],          "vietnamese_translation": "tận tâm"},
     {"word": "ambiguous",     "definition": "Open to more than one interpretation",         "hint": "Can mean more than one thing",     "cefr_level": "C1", "category": "adjectives", "letter_count": 9,  "xp_value": 25, "ipa_pronunciation": "/æmˈbɪɡjuəs/",      "example_sentence": "The contract clause was ambiguous.",     "synonyms": ["unclear", "vague"],              "vietnamese_translation": "mơ hồ"},
+    {
+        "word": "meticulous",
+        "definition": "Showing great care for small details",
+        "hint": "Very careful about details",
+        "cefr_level": "C1",
+        "category": "adjectives",
+        "letter_count": 10,
+        "xp_value": 25,
+        "ipa_pronunciation": None,
+        "example_sentence": "She kept meticulous records of every experiment.",
+        "synonyms": ["thorough"],
+        "vietnamese_translation": "tỉ mỉ",
+    },
+    # ── C2 ───────────────────────────────────────────────────────────────────
+    {
+        "word": "intransigent",
+        "definition": "Unwilling to change one's views or agree to a compromise",
+        "hint": "Refusing to compromise",
+        "cefr_level": "C2",
+        "category": "adjectives",
+        "letter_count": 12,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "The negotiators remained intransigent.",
+        "synonyms": ["inflexible"],
+        "vietnamese_translation": "không chịu nhượng bộ",
+    },
+    {
+        "word": "perspicacious",
+        "definition": "Able to understand things quickly and accurately",
+        "hint": "Showing keen judgment",
+        "cefr_level": "C2",
+        "category": "adjectives",
+        "letter_count": 13,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "Her perspicacious analysis exposed an overlooked assumption.",
+        "synonyms": ["perceptive"],
+        "vietnamese_translation": "sắc sảo",
+    },
+    {
+        "word": "recalcitrant",
+        "definition": "Stubbornly resisting rules or authority",
+        "hint": "Defiant toward authority",
+        "cefr_level": "C2",
+        "category": "adjectives",
+        "letter_count": 12,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "Several recalcitrant members refused to follow the new rules.",
+        "synonyms": ["defiant"],
+        "vietnamese_translation": "ngoan cố",
+    },
+    {
+        "word": "obfuscate",
+        "definition": "To make something deliberately difficult to understand",
+        "hint": "Make the meaning unclear",
+        "cefr_level": "C2",
+        "category": "verbs",
+        "letter_count": 9,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "Technical jargon can obfuscate a simple argument.",
+        "synonyms": ["obscure"],
+        "vietnamese_translation": "làm tối nghĩa",
+    },
+    {
+        "word": "vicissitude",
+        "definition": "An unexpected change in circumstances, especially an unwelcome one",
+        "hint": "An unforeseen reversal",
+        "cefr_level": "C2",
+        "category": "nouns",
+        "letter_count": 11,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "The small company survived every vicissitude of the market.",
+        "synonyms": ["upheaval"],
+        "vietnamese_translation": "sự thăng trầm",
+    },
 ]
 
 # ── Hangman Fallback Words ─────────────────────────────────────────────────────
@@ -937,11 +1019,27 @@ async def _ensure_seeded(db: AsyncSession) -> None:
         return
 
     logger.info("game_words table is empty — seeding initial word set...")
-    for w in GAME_WORDS_SEED:
-        db.add(GameWord(**w))
+    await _insert_seed_words(db, GAME_WORDS_SEED)
     await db.commit()
     logger.info(f"Seeded {len(GAME_WORDS_SEED)} game words.")
     _seed_done = True
+
+
+async def _insert_seed_words(db: AsyncSession, entries: list[dict]) -> list[GameWord]:
+    rows = [
+        {
+            **entry,
+            "id": uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"lexilingo:game-word:{entry['cefr_level']}:{entry['word']}",
+            ),
+        }
+        for entry in entries
+    ]
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    statement = insert(GameWord).on_conflict_do_nothing(index_elements=["id"])
+    await db.execute(statement, rows)
+    return [GameWord(**row) for row in rows]
 
 
 # ============================================================================
@@ -964,19 +1062,33 @@ async def get_word_scramble(
     Returns words with word_id, shuffled_letters, hint, definition, xp_value,
     and cefr_level.
     """
+    level = level.strip().upper()
+    if level not in VALID_CEFR_LEVELS:
+        raise HTTPException(status_code=422, detail="Choose a CEFR level from A1 to C2.")
     await _ensure_seeded(db)
 
     result = await db.execute(
-        select(GameWord).where(GameWord.cefr_level == level)
+        select(GameWord).where(GameWord.cefr_level == level).order_by(GameWord.id)
     )
-    words = result.scalars().all()
+    # Shorter words keep the beginner rounds manageable on mobile.
+    max_letters = {"A1": 6, "A2": 8}.get(level, 100)
+    words = {}
+    for word in result.scalars().all():
+        if word.word.isascii() and word.word.isalpha() and len(word.word) <= max_letters:
+            words.setdefault(word.word.lower(), word)
 
-    if not words:
-        # Graceful fallback: return words from any level
-        result = await db.execute(select(GameWord).limit(count + 5))
-        words = result.scalars().all()
+    if len(words) < count:
+        missing = [
+            entry for entry in GAME_WORDS_SEED
+            if entry["cefr_level"] == level
+            and entry["word"] not in words
+            and len(entry["word"]) <= max_letters
+        ]
+        if missing:
+            for word in await _insert_seed_words(db, missing):
+                words[word.word] = word
 
-    selected = random.sample(words, min(count, len(words)))
+    selected = random.sample(list(words.values()), min(count, len(words)))
 
     items: List[dict] = []
     for w in selected:
@@ -997,6 +1109,8 @@ async def get_word_scramble(
             "definition": w.definition,
             "xp_value": w.xp_value,
             "cefr_level": w.cefr_level,
+            "ipa_pronunciation": w.ipa_pronunciation,
+            "example_sentence": w.example_sentence,
             "vietnamese_translation": w.vietnamese_translation,
         })
 
@@ -1542,6 +1656,7 @@ async def complete_game_session(
         return GameSessionCompleteResponse(
             session_id=str(session.id),
             game_type=session.game_type,
+            score=score_result.get("score", session.correct_answers or 0),
             correct_count=session.correct_answers or 0,
             total_count=session.total_questions or 0,
             raw_xp=score_result.get("raw_xp", session.xp_earned or 0),
@@ -1572,14 +1687,9 @@ async def complete_game_session(
             status_code=status.HTTP_410_GONE,
             detail="Game session has expired.",
         )
-    if duration_seconds < 5:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Game session completed too quickly.",
-        )
-
     session_data = session.session_data or {}
     expected_items = session_data.get("expected_items") or []
+    skip_tokens = session_data.get("skip_tokens", 0)
     hint_costs = session_data.get("hint_costs") or []
     hint_penalty = sum(hint_costs[:body.hints_used])
 
@@ -1597,6 +1707,21 @@ async def complete_game_session(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    if duration_seconds < 5:
+        # A purchased skip can legitimately finish a one-word round at once.
+        covers_skipped_round = (
+            score.correct_count == 0
+            and skip_tokens >= score.total_count
+            and score.incorrect_ids.issubset(
+                rescued_id.strip() for rescued_id in body.rescued_ids
+            )
+        )
+        if not covers_skipped_round:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Game session completed too quickly.",
+            )
 
     submitted_by_id = {answer.id.strip(): answer.answer for answer in body.answers}
     for expected in expected_items:
@@ -1634,12 +1759,11 @@ async def complete_game_session(
                     topic=expected["topic"],
                 )
 
-    # A clover buys XP for a wrong answer, not evidence: the loop above has
-    # already filed the lapse. Extras, repeats and ids that were not wrong are
-    # ignored rather than refused.
+    # Successful clovers and skip tokens restore XP after incorrect answers
+    # have been recorded for learning. Each saved use covers one distinct miss.
     rescue_budget = sum(
         1 for rolled in (session_data.get("lucky_clovers") or []) if rolled is True
-    )
+    ) + skip_tokens
     xp_by_id = {
         str(item["id"]).strip(): int(item["xp_value"]) for item in expected_items
     }
@@ -1669,7 +1793,8 @@ async def complete_game_session(
         item_multiplier=item_multiplier,
     )
 
-    session.score = score.correct_count
+    session_score = score.correct_count * session_data.get("score_multiplier", 1)
+    session.score = session_score
     session.correct_answers = score.correct_count
     session.total_questions = score.total_count
     session.duration_seconds = duration_seconds
@@ -1684,6 +1809,7 @@ async def complete_game_session(
         "client_duration_seconds": body.client_duration_seconds,
         "hints_used": body.hints_used,
         "score_result": {
+            "score": session_score,
             "raw_xp": score.raw_xp,
             "penalties": score.penalties,
             "base_xp": base_xp,
@@ -1747,6 +1873,7 @@ async def complete_game_session(
     return GameSessionCompleteResponse(
         session_id=str(session.id),
         game_type=session.game_type,
+        score=session_score,
         correct_count=score.correct_count,
         total_count=score.total_count,
         raw_xp=score.raw_xp,

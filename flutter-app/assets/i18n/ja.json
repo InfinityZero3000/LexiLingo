@@ -1385,6 +1385,18 @@
     "hoursLeft": "残り{count}時間"
   },
   "shop": {
+    "scoreMultiplierDescription": "ゲームの最終スコアを増やします。",
+    "skipTokenDescription": "単語や問題をスキップしてもXPを獲得できます。",
+    "luckyCloverDescription": "次の不正解でも{chance}%の確率でXPを獲得できます。",
+    "pairSwapDescription": "マッチングで残りのペアを1組完成させます。",
+    "inventoryTitle": "持ち物",
+    "inventoryEmpty": "持ち物はありません。",
+    "activateInventoryItem": "有効にする",
+    "inventoryUsed": "有効になりました",
+    "usedInGames": "利用可能なゲーム {games}",
+    "useInLesson": "レッスンで使用",
+    "useInProfile": "プロフィールで装備",
+    "openGames": "ゲームを開く",
     "title": "店",
     "confirmPurchase": "購入を確認する",
     "confirmPurchaseQuestion": "この商品を購入してもよろしいですか?",
@@ -1519,6 +1531,7 @@
     "retryXp": "XP の付与を再試行"
   },
   "spellingBee": {
+    "shieldRetry": "シールドを使用しました。この単語のつづりをもう一度試してください。",
     "wordProgress": "ワード {current}/{total}",
     "playsLeftLabel": "残りのプレイ: {plays}/{max}",
     "inputHint": "単語を入力してください...",
@@ -1537,11 +1550,37 @@
     "quit": "やめる"
   },
   "wordScramble": {
+    "practiceMissed": "間違えた単語を練習",
+    "practiceUntimed": "時間制限なしで練習",
+    "practiceTimed": "時間制限つきで練習",
+    "practiceResult": "練習で{total}問中{correct}問正解しました。",
+    "finishPractice": "練習を終了",
+    "skipTokenApplied": "スキップ券でこの単語のXPを維持できます。",
     "wordProgress": "ワード {current}/{total}",
     "yourAnswerLabel": "あなたの答え：",
     "availableLettersLabel": "利用可能な文字:",
     "hintButton": "ヒント",
-    "skipButton": "スキップ"
+    "skipButton": "スキップ",
+    "chooseLevel": "レベルを選択",
+    "roundDescription": "文字を並べ替えて英単語を{count}個作りましょう。",
+    "startButton": "スタート",
+    "continueButton": "続ける",
+    "skippedTitle": "スキップ済み",
+    "tryAgain": "文字の順番を確認して、もう一度試してください。",
+    "clearLetters": "文字をリセット",
+    "reviewButton": "解答と評価を見る",
+    "reviewTitle": "ラウンドの振り返り",
+    "reviewScore": "{level} · {total}問中{correct}問正解",
+    "reviewSkipped": "スキップ {count}問",
+    "reviewTimeout": "時間切れ {count}問",
+    "reviewHinted": "ヒント使用 {count}問",
+    "reviewWords": "今回の単語",
+    "assessmentAdvance": "ほとんどの単語をヒントなしで解けました。もっと挑戦したい場合は次のレベルを試しましょう。",
+    "assessmentPractice": "同じレベルで練習し、ヒントなしで何問解けるか試しましょう。",
+    "assessmentReview": "解けなかった単語を復習して、同じレベルか、より簡単なレベルを試しましょう。",
+    "addToReview": "{count}語を復習リストに追加",
+    "addedToReview": "{count}語を復習リストに追加しました",
+    "addReviewFailed": "一部の単語を追加できませんでした。後でもう一度試してください。"
   },
   "fillBlank": {
     "questionProgress": "質問 {current}/{total}",
@@ -1867,6 +1906,12 @@
     "nowPlaying": "再生中"
   },
   "games": {
+    "powerUps": "アイテム",
+    "retryPowerUps": "アイテムを再読み込み",
+    "powerUpFailed": "アイテムを使えませんでした。もう一度試してください。",
+    "listenToWord": "発音を聞く",
+    "wordAudioUnavailable": "音声を再生できませんでした。もう一度試してください。",
+    "powerUpUnavailable": "この問題では使用できません",
     "levelUpTitle": "レベルアップ！",
     "youReachedLevel": "レベル {level} に到達しました!",
     "keepItUp": "それを維持する！",

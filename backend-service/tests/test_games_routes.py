@@ -50,10 +50,11 @@ async def auth_client():
 
         mock_session = MagicMock()
 
-        async def fake_execute(query):
+        async def fake_execute(query, params=None):
             return mock_result
 
         mock_session.execute = fake_execute
+        mock_session.get_bind.return_value.dialect.name = "sqlite"
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()
         yield mock_session
@@ -347,9 +348,89 @@ class TestWordScramble:
     async def test_timer_matches_cefr_level(self, auth_client: AsyncClient):
         from app.routes.games import TIMER_BY_LEVEL
         for level, expected_timer in TIMER_BY_LEVEL.items():
-            response = await auth_client.get(f"{BASE}/word-scramble?level={level}")
+            response = await auth_client.get(f"{BASE}/word-scramble?level={level}&count=5")
             assert response.status_code == 200
-            assert response.json()["timer_seconds"] == expected_timer
+            data = response.json()
+            assert data["timer_seconds"] == expected_timer
+            assert data["cefr_level"] == level
+            assert data["total"] == len(data["words"]) == 5
+            assert {word["cefr_level"] for word in data["words"]} == {level}
+
+    @pytest.mark.asyncio
+    async def test_unsupported_level_fails_validation(self, auth_client: AsyncClient):
+        response = await auth_client.get(f"{BASE}/word-scramble?level=D1&count=5")
+        assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_word_scramble_supplements_sparse_level_with_persisted_words(monkeypatch):
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.database import Base
+    from app.models.games import GameSession, GameWord
+    from app.routes import games
+
+    monkeypatch.setattr(games, "_seed_done", False)
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda sync_conn: Base.metadata.create_all(
+                    sync_conn, tables=[GameWord.__table__, GameSession.__table__]
+                )
+            )
+
+        user = MagicMock(id=uuid.uuid4())
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            db.add_all([
+                GameWord(
+                    word="collaborate",
+                    definition="Work together",
+                    cefr_level="A1",
+                    category="work",
+                ),
+                GameWord(
+                    word="obfuscate",
+                    definition="Make unclear",
+                    cefr_level="C2",
+                    category="work",
+                ),
+            ])
+            await db.commit()
+
+            beginner_round = await games.get_word_scramble(
+                level=" a1 ", count=5, db=db, current_user=user,
+            )
+            assert beginner_round["cefr_level"] == "A1"
+            assert beginner_round["total"] == 5
+            for word in beginner_round["words"]:
+                assert word["cefr_level"] == "A1"
+                assert len(word["word"]) <= 6
+                assert sorted(word["shuffled_letters"]) == sorted(word["word"].upper())
+
+            first_round = await games.get_word_scramble(
+                level="C2", count=5, db=db, current_user=user,
+            )
+            second_round = await games.get_word_scramble(
+                level="C2", count=5, db=db, current_user=user,
+            )
+            first_ids = {word["word_id"] for word in first_round["words"]}
+            second_ids = {word["word_id"] for word in second_round["words"]}
+            assert first_ids == second_ids
+            assert len(first_ids) == first_round["total"] == 5
+            assert {word["cefr_level"] for word in first_round["words"]} == {"C2"}
+
+            persisted = (
+                await db.scalars(select(GameWord).where(GameWord.cefr_level == "C2"))
+            ).all()
+            assert {str(word.id) for word in persisted} == first_ids
+            session = await db.get(GameSession, uuid.UUID(first_round["session_id"]))
+            assert {
+                item["id"] for item in session.session_data["expected_items"]
+            } == first_ids
+    finally:
+        await engine.dispose()
 
 
 # ============================================================================

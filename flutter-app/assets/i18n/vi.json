@@ -1521,6 +1521,18 @@
     "hoursLeft": "Còn {count} giờ"
   },
   "shop": {
+    "scoreMultiplierDescription": "Nhân điểm cuối lượt chơi.",
+    "skipTokenDescription": "Bỏ qua từ hoặc câu hỏi và giữ XP lượt đó.",
+    "luckyCloverDescription": "{chance}% cơ hội giữ XP cho câu trả lời sai tiếp theo.",
+    "pairSwapDescription": "Ghép sẵn một cặp còn lại trong Ghép cặp.",
+    "inventoryTitle": "Kho đồ",
+    "inventoryEmpty": "Kho đồ đang trống.",
+    "activateInventoryItem": "Kích hoạt",
+    "inventoryUsed": "Đã kích hoạt",
+    "usedInGames": "Dùng trong {games}",
+    "useInLesson": "Dùng cho bài học",
+    "useInProfile": "Trang bị trong hồ sơ",
+    "openGames": "Mở trò chơi",
     "title": "Cửa hàng",
     "confirmPurchase": "Xác nhận mua",
     "confirmPurchaseQuestion": "Bạn có chắc muốn mua vật phẩm này không?",
@@ -1655,6 +1667,7 @@
     "backToGamesButton": "Về trò chơi"
   },
   "spellingBee": {
+    "shieldRetry": "Khiên đã dùng. Hãy thử đánh vần lại từ này.",
     "wordProgress": "Từ {current}/{total}",
     "playsLeftLabel": "Lượt còn lại: {plays}/{max}",
     "inputHint": "Gõ từ vào đây...",
@@ -1673,11 +1686,37 @@
     "quit": "Thoát"
   },
   "wordScramble": {
+    "practiceMissed": "Luyện lại từ chưa đúng",
+    "practiceUntimed": "Luyện không giới hạn thời gian",
+    "practiceTimed": "Luyện có giới hạn thời gian",
+    "practiceResult": "Bạn đã xếp đúng {correct}/{total} từ trong lượt luyện.",
+    "finishPractice": "Xong lượt luyện",
+    "skipTokenApplied": "Vé bỏ qua giữ XP của từ này.",
     "wordProgress": "Từ {current} trong {total}",
     "yourAnswerLabel": "Câu trả lời:",
     "availableLettersLabel": "Các chữ cái:",
     "hintButton": "Gợi ý",
-    "skipButton": "Bỏ qua"
+    "skipButton": "Bỏ qua",
+    "chooseLevel": "Chọn cấp độ",
+    "roundDescription": "Sắp xếp chữ cái để tạo thành {count} từ tiếng Anh.",
+    "startButton": "Bắt đầu",
+    "continueButton": "Tiếp tục",
+    "skippedTitle": "Đã bỏ qua",
+    "tryAgain": "Kiểm tra lại thứ tự chữ cái rồi thử tiếp.",
+    "clearLetters": "Xếp lại từ đầu",
+    "reviewButton": "Xem tổng hợp và đánh giá",
+    "reviewTitle": "Tổng hợp lượt chơi",
+    "reviewScore": "{level} · Đúng {correct}/{total} từ",
+    "reviewSkipped": "Bỏ qua {count}",
+    "reviewTimeout": "Hết giờ {count}",
+    "reviewHinted": "Dùng gợi ý {count}",
+    "reviewWords": "Từ trong lượt này",
+    "assessmentAdvance": "Bạn xếp đúng gần như tất cả các từ mà không cần gợi ý. Hãy thử cấp cao hơn nếu muốn tăng độ khó.",
+    "assessmentPractice": "Hãy luyện thêm ở cấp này và xem bạn xếp đúng được bao nhiêu từ mà không cần gợi ý.",
+    "assessmentReview": "Hãy ôn lại những từ chưa xếp đúng, rồi thử lại cấp này hoặc chọn cấp dễ hơn.",
+    "addToReview": "Thêm {count} từ vào danh sách cần ôn",
+    "addedToReview": "Đã thêm {count} từ cần ôn",
+    "addReviewFailed": "Một số từ chưa vào danh sách cần ôn. Hãy thử lại sau."
   },
   "fillBlank": {
     "questionProgress": "Câu {current}/{total}",
@@ -2003,6 +2042,12 @@
     "nowPlaying": "Đang phát"
   },
   "games": {
+    "powerUps": "Vật phẩm",
+    "retryPowerUps": "Tải lại vật phẩm",
+    "powerUpFailed": "Chưa dùng được vật phẩm. Hãy thử lại.",
+    "listenToWord": "Nghe phát âm",
+    "wordAudioUnavailable": "Chưa phát được âm thanh. Hãy thử lại.",
+    "powerUpUnavailable": "Chưa dùng được ở câu này",
     "loadFailed": "Không thể tải trò chơi. Vui lòng thử lại.",
     "emptyGame": "Trò chơi hiện chưa có nội dung để chơi.",
     "retryLoad": "Thử lại",

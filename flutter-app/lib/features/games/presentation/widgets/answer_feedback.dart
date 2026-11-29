@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
-enum AnswerVerdict { correct, wrong, timeout }
+enum AnswerVerdict { correct, wrong, timeout, skipped }
 
 /// Explanation shown under the options after an answer. It stays on screen
 /// until the learner taps [GameNextBar]; nothing here auto-dismisses.
@@ -16,6 +16,7 @@ class AnswerFeedbackPanel extends StatelessWidget {
   final String? ruleTip;
   final String? extra;
   final String? explanationLabel;
+  final Widget? trailing;
 
   const AnswerFeedbackPanel({
     super.key,
@@ -27,6 +28,7 @@ class AnswerFeedbackPanel extends StatelessWidget {
     this.ruleTip,
     this.extra,
     this.explanationLabel,
+    this.trailing,
   });
 
   @override
@@ -36,16 +38,19 @@ class AnswerFeedbackPanel extends StatelessWidget {
       AnswerVerdict.correct => AppColors.greenSuccess,
       AnswerVerdict.wrong => AppColors.errorBright,
       AnswerVerdict.timeout => AppColors.orange,
+      AnswerVerdict.skipped => scheme.onSurfaceVariant,
     };
     final icon = switch (verdict) {
       AnswerVerdict.correct => Icons.check_circle_rounded,
       AnswerVerdict.wrong => Icons.cancel_rounded,
       AnswerVerdict.timeout => Icons.timer_off_rounded,
+      AnswerVerdict.skipped => Icons.skip_next_rounded,
     };
     final title = switch (verdict) {
       AnswerVerdict.correct => 'games.answerFeedback.correctTitle',
       AnswerVerdict.wrong => 'games.answerFeedback.wrongTitle',
       AnswerVerdict.timeout => 'games.answerFeedback.timeoutTitle',
+      AnswerVerdict.skipped => 'wordScramble.skippedTitle',
     }.tr();
 
     final why = _clean(explanation);
@@ -67,13 +72,16 @@ class AnswerFeedbackPanel extends StatelessWidget {
             children: [
               Icon(icon, color: color, size: 22),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              if (trailing != null) trailing!,
             ],
           ),
           if (verdict != AnswerVerdict.correct && chosen != null) ...[
@@ -199,7 +207,7 @@ class _Section extends StatelessWidget {
 /// feedback.
 class GameNextBar extends StatelessWidget {
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   const GameNextBar({super.key, required this.label, required this.onPressed});
 
   @override

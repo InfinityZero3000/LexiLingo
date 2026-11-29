@@ -101,6 +101,28 @@ async def test_concurrent_quick_saves_of_a_new_word_create_one_row(client):
 
 
 @pytest.mark.asyncio
+async def test_review_now_survives_a_concurrent_regular_save(client, test_user):
+    test_user.has_seeded_basic_words = True
+    regular, immediate = await asyncio.gather(
+        _save(client, "Apple"),
+        client.post(
+            URL,
+            json={"word": "apple", "source_type": "word_scramble", "review_now": True},
+        ),
+    )
+
+    assert immediate.status_code == 201, immediate.text
+    assert immediate.json()["in_review_queue"] is True
+    user_vocab_id = regular["user_vocabulary"]["id"]
+    assert immediate.json()["user_vocabulary"]["id"] == user_vocab_id
+
+    due = await client.get("/api/v1/vocabulary/due")
+    assert due.status_code == 200, due.text
+    assert [item["id"] for item in due.json()["items"]] == [user_vocab_id]
+    assert await _count(client, UserVocabulary) == 1
+
+
+@pytest.mark.asyncio
 async def test_case_variants_resolve_to_one_item(client):
     first = await _save(client, "Apple")
     second = await _save(client, "apple")

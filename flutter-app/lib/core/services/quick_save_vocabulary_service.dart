@@ -10,6 +10,7 @@ class QuickSaveVocabularyResult {
   final String? vocabularyId;
   final String? userVocabularyId;
   final bool reviewScheduled;
+  final bool inReviewQueue;
 
   const QuickSaveVocabularyResult({
     required this.normalizedWord,
@@ -18,6 +19,7 @@ class QuickSaveVocabularyResult {
     required this.vocabularyId,
     this.userVocabularyId,
     this.reviewScheduled = false,
+    this.inReviewQueue = false,
   });
 
   factory QuickSaveVocabularyResult.fromJson(Map<String, dynamic> json) {
@@ -30,6 +32,7 @@ class QuickSaveVocabularyResult {
       vocabularyId: vocabulary?['id'] as String?,
       userVocabularyId: userVocabulary?['id'] as String?,
       reviewScheduled: json['review_scheduled'] as bool? ?? false,
+      inReviewQueue: json['in_review_queue'] == true,
     );
   }
 }
@@ -54,12 +57,14 @@ class QuickSaveVocabularyService {
     String? translation,
     String? partOfSpeech,
     String? difficultyLevel,
+    bool reviewNow = false,
   }) async {
     final response = await apiClient.post(
       '/vocabulary/collection/quick-save',
       body: {
         'word': word,
         'source_type': sourceType,
+        if (reviewNow) 'review_now': true,
         if (sourceReference != null && sourceReference.isNotEmpty)
           'source_reference': sourceReference,
         if (contextSentence != null && contextSentence.isNotEmpty)

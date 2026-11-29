@@ -1385,6 +1385,18 @@
     "hoursLeft": "剩余 {count} 小时"
   },
   "shop": {
+    "scoreMultiplierDescription": "提高游戏的最终得分。",
+    "skipTokenDescription": "跳过一个单词或问题并保留其经验值。",
+    "luckyCloverDescription": "下一次答错时有 {chance}% 的几率保留经验值。",
+    "pairSwapDescription": "在配对游戏中完成一组剩余配对。",
+    "inventoryTitle": "道具库",
+    "inventoryEmpty": "道具库为空。",
+    "activateInventoryItem": "激活",
+    "inventoryUsed": "已激活",
+    "usedInGames": "可用于 {games}",
+    "useInLesson": "用于课程",
+    "useInProfile": "在个人资料中装备",
+    "openGames": "打开游戏",
     "title": "店铺",
     "confirmPurchase": "确认购买",
     "confirmPurchaseQuestion": "您确定要购买此商品吗？",
@@ -1519,6 +1531,7 @@
     "retryXp": "重新发放 XP"
   },
   "spellingBee": {
+    "shieldRetry": "已使用护盾，请重新拼写该单词。",
     "wordProgress": "字{current}/{total}",
     "playsLeftLabel": "向左播放：{plays}/{max}",
     "inputHint": "输入单词...",
@@ -1537,11 +1550,37 @@
     "quit": "退出"
   },
   "wordScramble": {
+    "practiceMissed": "重练未答对的单词",
+    "practiceUntimed": "不限时练习",
+    "practiceTimed": "限时练习",
+    "practiceResult": "本次练习答对了 {correct}/{total} 个单词。",
+    "finishPractice": "结束练习",
+    "skipTokenApplied": "跳过券保留这个单词的经验值。",
     "wordProgress": "{total}的字{current}",
     "yourAnswerLabel": "您的答案：",
     "availableLettersLabel": "可用字母：",
     "hintButton": "暗示",
-    "skipButton": "跳过"
+    "skipButton": "跳过",
+    "chooseLevel": "选择级别",
+    "roundDescription": "重新排列字母，拼出 {count} 个英语单词。",
+    "startButton": "开始",
+    "continueButton": "继续",
+    "skippedTitle": "已跳过",
+    "tryAgain": "检查字母顺序后再试一次。",
+    "clearLetters": "重置字母",
+    "reviewButton": "查看答案和评价",
+    "reviewTitle": "本轮回顾",
+    "reviewScore": "{level} · 答对 {correct}/{total} 个",
+    "reviewSkipped": "跳过 {count} 个",
+    "reviewTimeout": "超时 {count} 个",
+    "reviewHinted": "使用提示 {count} 个",
+    "reviewWords": "本轮单词",
+    "assessmentAdvance": "你几乎答对了所有单词，而且没有使用提示。想挑战自己时，可以尝试下一级。",
+    "assessmentPractice": "再练习一次这个级别，看看不用提示能拼对多少个单词。",
+    "assessmentReview": "复习答错或未完成的单词，然后重试这个级别或选择更简单的级别。",
+    "addToReview": "将 {count} 个单词加入复习",
+    "addedToReview": "已添加 {count} 个待复习单词",
+    "addReviewFailed": "部分单词未能加入复习，请稍后再试。"
   },
   "fillBlank": {
     "questionProgress": "问题 {current}/{total}",
@@ -1867,6 +1906,12 @@
     "nowPlaying": "正在播放"
   },
   "games": {
+    "powerUps": "道具",
+    "retryPowerUps": "重新加载道具",
+    "powerUpFailed": "无法使用该道具，请重试。",
+    "listenToWord": "听发音",
+    "wordAudioUnavailable": "无法播放音频，请重试。",
+    "powerUpUnavailable": "本题暂不可用",
     "levelUpTitle": "升级！",
     "youReachedLevel": "您已达到 {level} 级！",
     "keepItUp": "继续努力吧！",

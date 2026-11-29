@@ -482,6 +482,113 @@ class TestQuickSaveToCollection:
         )
         assert response.status_code == 422
 
+    @pytest.mark.asyncio
+    async def test_review_now_queues_first_save_without_duplicates(self, monkeypatch):
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        from app.core.database import Base, get_db
+        from app.core.dependencies import get_current_user
+        from app.main import app
+        from app.models.vocabulary import UserVocabulary, VocabularyItem
+        from app.routes import vocabulary
+
+        monkeypatch.setattr(vocabulary, "delete_cached", AsyncMock())
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(
+                    lambda conn: Base.metadata.create_all(
+                        conn,
+                        tables=[VocabularyItem.__table__, UserVocabulary.__table__],
+                    )
+                )
+            session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            user = MagicMock(id=uuid.uuid4(), has_seeded_basic_words=True)
+
+            async def fresh_session():
+                async with session_factory() as session:
+                    yield session
+
+            async def current_user():
+                return user
+
+            monkeypatch.setitem(app.dependency_overrides, get_db, fresh_session)
+            monkeypatch.setitem(app.dependency_overrides, get_current_user, current_user)
+
+            url = f"{BASE}/collection/quick-save"
+            payload = {
+                "word": "consistent",
+                "source_type": "word_scramble",
+                "source_reference": "consistent-word",
+                "definition": "Acting in the same way over time",
+                "translation": "nhất quán",
+                "difficulty_level": "B2",
+                "review_now": True,
+            }
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                first = await client.post(url, json=payload)
+                assert first.status_code == 201, first.text
+                first_saved = first.json()
+                assert first_saved["already_in_collection"] is False
+                assert first_saved["review_scheduled"] is True
+                assert first_saved["in_review_queue"] is True
+                assert first_saved["user_vocabulary"]["is_due"] is True
+                assert first_saved["vocabulary"]["difficulty_level"] == "B2"
+                queued_id = first_saved["user_vocabulary"]["id"]
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert [word["id"] for word in due.json()["items"]] == [queued_id]
+
+                again = await client.post(url, json=payload)
+                assert again.status_code == 201, again.text
+                assert again.json()["already_in_collection"] is True
+                assert again.json()["review_scheduled"] is False
+                assert again.json()["in_review_queue"] is True
+                assert again.json()["user_vocabulary"]["id"] == queued_id
+
+                regular_payload = {
+                    "word": "garden",
+                    "source_type": "news",
+                    "definition": "An area for growing plants",
+                    "translation": "khu vườn",
+                }
+                regular = await client.post(url, json=regular_payload)
+                assert regular.status_code == 201, regular.text
+                assert regular.json()["review_scheduled"] is False
+                assert regular.json()["in_review_queue"] is False
+                assert regular.json()["user_vocabulary"]["is_due"] is False
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert due.json()["total_due"] == 1
+                assert [word["id"] for word in due.json()["items"]] == [queued_id]
+
+                # The game can also miss a word already saved for a later review.
+                existing = await client.post(
+                    url,
+                    json={
+                        **regular_payload,
+                        "source_type": "word_scramble",
+                        "source_reference": "garden-word",
+                        "review_now": True,
+                    },
+                )
+                assert existing.status_code == 201, existing.text
+                assert existing.json()["already_in_collection"] is True
+                assert existing.json()["in_review_queue"] is True
+                existing_id = regular.json()["user_vocabulary"]["id"]
+                assert existing.json()["user_vocabulary"]["id"] == existing_id
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert due.json()["total_due"] == 2
+                assert {word["id"] for word in due.json()["items"]} == {queued_id, existing_id}
+        finally:
+            await engine.dispose()
+
 # ============================================================================
 # GET /api/v1/vocabulary/due  — Due for review (auth)
 # ============================================================================

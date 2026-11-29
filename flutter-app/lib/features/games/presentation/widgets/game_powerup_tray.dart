@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
@@ -14,11 +15,13 @@ import 'package:lexilingo_app/features/gamification/presentation/providers/gamif
 /// [GamificationProvider.useItemWithEffects] and, on success, calls [onUse]
 /// with the item type and its effects payload so the screen can apply the
 /// gameplay effect (e.g. add seconds to a timer).
-class GamePowerUpTray extends StatelessWidget {
+class GamePowerUpTray extends StatefulWidget {
   final List<String> availableTypes;
   final void Function(String itemType, Map<String, dynamic> effects) onUse;
   final bool enabled;
   final String? gameSessionId;
+  final ValueChanged<bool>? onUsePendingChanged;
+  final Set<String> disabledTypes;
 
   const GamePowerUpTray({
     super.key,
@@ -26,41 +29,113 @@ class GamePowerUpTray extends StatelessWidget {
     required this.onUse,
     this.enabled = true,
     this.gameSessionId,
+    this.onUsePendingChanged,
+    this.disabledTypes = const {},
   });
 
   @override
+  State<GamePowerUpTray> createState() => _GamePowerUpTrayState();
+}
+
+class _GamePowerUpTrayState extends State<GamePowerUpTray> {
+  bool _using = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<GamificationProvider>().ensureInventoryLoaded();
+    });
+  }
+
+  bool _beginUse() {
+    if (!widget.enabled || _using) return false;
+    setState(() => _using = true);
+    return true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final onUse = widget.onUse;
+    final onUsePendingChanged = widget.onUsePendingChanged;
     return Consumer<GamificationProvider>(
       builder: (context, provider, _) {
-        final entries = availableTypes
+        final entries = widget.availableTypes
             .map((type) => (type: type, owned: provider.powerUpsOf(type)))
             .where((entry) => entry.owned.isNotEmpty)
             .toList();
-        if (entries.isEmpty) return const SizedBox.shrink();
+        if (entries.isEmpty) {
+          if (provider.isLoadingInventory) {
+            return const LinearProgressIndicator(minHeight: 2);
+          }
+          if (provider.inventoryError != null) {
+            return TextButton.icon(
+              onPressed: provider.loadInventory,
+              icon: const Icon(Icons.refresh),
+              label: Text('games.retryPowerUps'.tr()),
+            );
+          }
+          return const SizedBox.shrink();
+        }
 
-        return SizedBox(
-          height: 52,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: entries.length,
-            separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              final quantity = entry.owned.fold<int>(
-                0,
-                (sum, inv) => sum + inv.quantity,
-              );
-              return _PowerUpButton(
-                itemType: entry.type,
-                inventoryId: entry.owned.first.id,
-                itemName: entry.owned.first.item.name,
-                quantity: quantity,
-                enabled: enabled,
-                gameSessionId: gameSessionId,
-                onUsed: onUse,
-              );
-            },
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'games.powerUps'.tr(),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+                if (provider.inventoryError != null)
+                  IconButton(
+                    onPressed: provider.loadInventory,
+                    tooltip: 'games.retryPowerUps'.tr(),
+                    icon: const Icon(Icons.refresh),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            SizedBox(
+              height: 52,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: entries.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(width: AppSpacing.sm),
+                itemBuilder: (context, index) {
+                  final entry = entries[index];
+                  final quantity = entry.owned.fold<int>(
+                    0,
+                    (sum, inv) => sum + inv.quantity,
+                  );
+                  return _PowerUpButton(
+                    key: ValueKey(entry.owned.first.id),
+                    itemType: entry.type,
+                    inventoryId: entry.owned.first.id,
+                    itemName: entry.owned.first.item.name,
+                    unavailable: widget.disabledTypes.contains(entry.type),
+                    quantity: quantity,
+                    enabled:
+                        widget.enabled &&
+                        !_using &&
+                        !widget.disabledTypes.contains(entry.type),
+                    gameSessionId: widget.gameSessionId,
+                    tryBeginUse: _beginUse,
+                    onUsed: (type, effects) {
+                      if (context.mounted) onUse(type, effects);
+                    },
+                    onUsePendingChanged: (pending) {
+                      if (mounted && !pending) setState(() => _using = false);
+                      onUsePendingChanged?.call(pending);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
@@ -71,19 +146,26 @@ class _PowerUpButton extends StatefulWidget {
   final String itemType;
   final String inventoryId;
   final String itemName;
+  final bool unavailable;
   final int quantity;
   final bool enabled;
   final String? gameSessionId;
   final void Function(String itemType, Map<String, dynamic> effects) onUsed;
+  final ValueChanged<bool>? onUsePendingChanged;
+  final bool Function() tryBeginUse;
 
   const _PowerUpButton({
+    super.key,
     required this.itemType,
     required this.inventoryId,
     required this.itemName,
+    required this.unavailable,
     required this.quantity,
     required this.enabled,
     required this.gameSessionId,
     required this.onUsed,
+    required this.onUsePendingChanged,
+    required this.tryBeginUse,
   });
 
   @override
@@ -94,18 +176,29 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
   bool _isUsing = false;
 
   Future<void> _handleTap() async {
-    if (_isUsing || !widget.enabled) return;
+    if (_isUsing || !widget.enabled || !widget.tryBeginUse()) return;
     setState(() => _isUsing = true);
-    final effects = await context
-        .read<GamificationProvider>()
-        .useItemWithEffects(
-          widget.inventoryId,
-          gameSessionId: widget.gameSessionId,
-        );
-    if (!mounted) return;
-    setState(() => _isUsing = false);
-    if (effects != null) {
-      widget.onUsed(widget.itemType, effects);
+    final itemType = widget.itemType;
+    final onUsed = widget.onUsed;
+    final onPendingChanged = widget.onUsePendingChanged;
+    onPendingChanged?.call(true);
+    try {
+      final effects = await context
+          .read<GamificationProvider>()
+          .useItemWithEffects(
+            widget.inventoryId,
+            gameSessionId: widget.gameSessionId,
+          );
+      if (effects != null) {
+        onUsed(itemType, effects);
+      } else if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text('games.powerUpFailed'.tr())));
+      }
+    } finally {
+      onPendingChanged?.call(false);
+      if (mounted) setState(() => _isUsing = false);
     }
   }
 
@@ -117,7 +210,9 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     return Opacity(
       opacity: canUse ? 1.0 : 0.5,
       child: Tooltip(
-        message: widget.itemName,
+        message: widget.unavailable
+            ? '${widget.itemName} · ${'games.powerUpUnavailable'.tr()}'
+            : widget.itemName,
         child: GestureDetector(
           onTap: canUse ? _handleTap : null,
           child: Container(

@@ -10,18 +10,11 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
-
-const _matchingPowerUps = [
-  ShopItemEntity.effectTimeFreeze,
-  ShopItemEntity.effectExtraTime,
-  ShopItemEntity.effectPairSwap,
-  ShopItemEntity.effectLuckyClover,
-  ShopItemEntity.effectScoreMultiplier,
-];
 
 /// Matching Game screen.
 ///
@@ -47,6 +40,8 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   Map<String, _PairState> _matchState = {};
   int _correctCount = 0;
   bool _isFinishing = false;
+  bool _powerUpPending = false;
+  bool _roundSolved = false;
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
   final List<String> _rescuedIds = [];
@@ -90,16 +85,17 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       _selectedWord = null;
       _selectedMatch = null;
     });
-    _startTimer(game.timerSeconds);
+    _startTimer();
   }
 
-  void _startTimer(int seconds) {
+  void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
         return;
       }
+      if (_powerUpPending) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         return;
@@ -113,7 +109,12 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   void _selectWord(String pairId) {
-    if (_matchedIds.contains(pairId)) return;
+    if (_isFinishing ||
+        _powerUpPending ||
+        _roundSolved ||
+        _matchedIds.contains(pairId)) {
+      return;
+    }
     setState(() {
       _selectedWord = pairId;
       _selectedMatch = null;
@@ -121,37 +122,33 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   void _selectMatchItem(String matchText) {
+    if (_isFinishing || _powerUpPending || _roundSolved) return;
     final wordId = _selectedWord;
     if (wordId == null || _matchState[wordId] == _PairState.wrong) return;
     final game = context.read<GamesProvider>().matching!;
     final pair = game.pairs.firstWhere((p) => p.wordId == wordId);
     final correctMatch = pair.matchText;
 
-    var matched = matchText == correctMatch;
-    if (!matched && _luckyCloverActive) {
-      if (_luckyCloverRescue) {
-        matched = true;
-        _rescuedIds.add(wordId);
-        _rescuedPicks[wordId] = matchText;
-      }
+    final correct = matchText == correctMatch;
+    final rescued = !correct && _luckyCloverActive && _luckyCloverRescue;
+    if (rescued) {
+      _rescuedIds.add(wordId);
+      _rescuedPicks[wordId] = matchText;
+    }
+    if (!correct && _luckyCloverActive) {
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }
 
-    if (matched) {
-      _correctCount++;
+    if (correct || rescued) {
+      if (correct) _correctCount++;
       setState(() {
         _matchedIds.add(wordId);
         _matchState[wordId] = _PairState.correct;
         _selectedWord = null;
         _selectedMatch = null;
       });
-      // All pairs matched → celebrate + finish (skill: gamification-confetti-win)
-      if (_matchedIds.length == game.pairs.length) {
-        _confettiController.play();
-        _timer?.cancel();
-        Future.delayed(const Duration(milliseconds: 800), _finishGame);
-      }
+      _finishIfAllMatched(game);
     } else {
       // Wrong — shake effect
       setState(() {
@@ -173,7 +170,16 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     }
   }
 
+  void _finishIfAllMatched(MatchingGame game) {
+    if (_matchedIds.length != game.pairs.length) return;
+    _roundSolved = true;
+    _timer?.cancel();
+    _confettiController.play();
+    Future.delayed(const Duration(milliseconds: 800), _finishGame);
+  }
+
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_isFinishing || _roundSolved) return;
     final game = context.read<GamesProvider>().matching;
     if (game == null) return;
     switch (itemType) {
@@ -182,10 +188,8 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         setState(() => _freezeLeft += seconds);
         break;
       case ShopItemEntity.effectExtraTime:
-        final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
-        setState(
-          () => _timeLeft = (_timeLeft + seconds).clamp(0, game.timerSeconds),
-        );
+        final seconds = (effects['seconds'] as num?)?.toInt() ?? 20;
+        setState(() => _timeLeft += seconds);
         break;
       case ShopItemEntity.effectPairSwap:
         final remaining = game.pairs
@@ -202,17 +206,11 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
             _selectedMatch = null;
           }
         });
-        if (_matchedIds.length == game.pairs.length) {
-          _confettiController.play();
-          _timer?.cancel();
-          Future.delayed(const Duration(milliseconds: 800), _finishGame);
-        }
+        _finishIfAllMatched(game);
         break;
       case ShopItemEntity.effectLuckyClover:
-        final rescue = effects['rescue'] == true;
         setState(() {
-          _luckyCloverRescue =
-              (_luckyCloverActive && _luckyCloverRescue) || rescue;
+          _luckyCloverRescue = effects['rescue'] == true;
           _luckyCloverActive = true;
         });
         break;
@@ -224,7 +222,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   Future<void> _abandonGame() async {
-    if (_isFinishing) return;
+    if (_isFinishing || _powerUpPending || _roundSolved) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -242,7 +240,13 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || _isFinishing) return;
+    if (confirmed != true ||
+        !mounted ||
+        _isFinishing ||
+        _powerUpPending ||
+        _roundSolved) {
+      return;
+    }
     _isFinishing = true;
     _timer?.cancel();
     final provider = context.read<GamesProvider>();
@@ -250,6 +254,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     if (game != null) {
       await provider.completeGame(
         gameType: GameType.matching,
+        sessionId: game.sessionId,
         score: _correctCount,
         totalQuestions: game.pairs.length,
         correctAnswers: _correctCount,
@@ -269,16 +274,16 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   void _finishGame() async {
-    if (_isFinishing) return;
+    if (!mounted || _isFinishing) return;
     _isFinishing = true;
     _timer?.cancel();
     final provider = context.read<GamesProvider>();
     final game = provider.matching!;
     final total = game.pairs.length;
 
-    final elapsed = game.timerSeconds - _timeLeft;
     final xpResult = await provider.completeGame(
       gameType: GameType.matching,
+      sessionId: game.sessionId,
       score: _correctCount * _scoreMultiplier,
       totalQuestions: total,
       correctAnswers: _correctCount,
@@ -305,7 +310,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
             totalQuestions: total,
             correctAnswers: _correctCount,
             xpEarned: xpResult?.xpAwarded ?? 0,
-            durationSeconds: elapsed,
+            durationSeconds: provider.lastGameResult?.durationSeconds ?? 0,
             xpResult: xpResult,
           ),
           xpResult: xpResult,
@@ -395,10 +400,28 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
-                          availableTypes: _matchingPowerUps,
-                          gameSessionId: context
-                              .read<GamesProvider>()
-                              .sessionIdFor(GameType.matching),
+                          availableTypes: gamePowerUpsFor(GameType.matching),
+                          gameSessionId: game.sessionId,
+                          enabled:
+                              !_isFinishing &&
+                              !_powerUpPending &&
+                              !_roundSolved,
+                          disabledTypes: {
+                            if (_luckyCloverActive ||
+                                remaining
+                                        .map((pair) => pair.matchText)
+                                        .toSet()
+                                        .length <
+                                    2)
+                              ShopItemEntity.effectLuckyClover,
+                            if (_scoreMultiplier > 1)
+                              ShopItemEntity.effectScoreMultiplier,
+                          },
+                          onUsePendingChanged: (pending) {
+                            if (mounted) {
+                              setState(() => _powerUpPending = pending);
+                            }
+                          },
                           onUse: _onPowerUpUsed,
                         ),
                       ),

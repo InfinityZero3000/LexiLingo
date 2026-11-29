@@ -214,7 +214,10 @@ class GamesRepository {
     final xpData = data['xp_result'] as Map<String, dynamic>? ?? data;
     await _cache.invalidate('xp:profile:v1');
     await _cache.invalidate('xp:leaderboard:limit:20');
-    return XPAwardResult.fromJson(xpData);
+    return XPAwardResult.fromJson({
+      ...xpData,
+      if (data['score'] case final int score) 'game_score': score,
+    });
   }
 
   // ── XP System ─────────────────────────────────────────────────────────────

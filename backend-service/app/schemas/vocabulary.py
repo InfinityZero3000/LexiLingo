@@ -143,6 +143,7 @@ class QuickSaveVocabularyRequest(BaseModel):
     translation: Optional[str] = Field(None, max_length=255)
     part_of_speech: Optional[str] = Field("noun", max_length=32)
     difficulty_level: Optional[str] = Field("A1", max_length=2)
+    review_now: bool = False
 
     @field_validator("difficulty_level")
     @classmethod
@@ -165,6 +166,7 @@ class QuickSaveVocabularyResponse(BaseModel):
     normalized_word: str
     review_scheduled: bool = False
     next_review_date: Optional[datetime] = None
+    in_review_queue: bool = False
 
 
 # ===== Review Schemas =====

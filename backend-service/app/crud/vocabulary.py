@@ -87,6 +87,13 @@ def _valid_definition_conditions():
 class VocabularyCRUD:
     """CRUD operations for vocabulary management"""
 
+    @staticmethod
+    def has_reviewable_definition(definition: str | None) -> bool:
+        return (
+            definition is not None
+            and definition.strip().lower() not in _PLACEHOLDER_DEFINITION_VALUES
+        )
+
     def normalize_word(self, word: str) -> str:
         """Normalize user-selected text for stable vocabulary lookup/creation."""
         cleaned = re.sub(r"[^a-zA-Z0-9'\-\s]", "", (word or "").strip().lower())
@@ -207,6 +214,7 @@ class VocabularyCRUD:
         result = await db.execute(
             select(VocabularyItem)
             .where(func.lower(VocabularyItem.word) == normalized)
+            .order_by(VocabularyItem.id)
             .limit(1)
         )
         return result.scalar_one_or_none()
@@ -366,10 +374,8 @@ class VocabularyCRUD:
             .execution_options(synchronize_session=False)
         )
         await db.commit()
-        if result.rowcount != 1:
-            return False
         await db.refresh(user_vocab)
-        return True
+        return result.rowcount == 1
 
     async def get_user_vocabulary_list(
         self,
@@ -426,14 +432,16 @@ class VocabularyCRUD:
         self,
         db: AsyncSession,
         user_id: uuid.UUID,
-        vocabulary_id: uuid.UUID
+        vocabulary_id: uuid.UUID,
+        *,
+        review_now: bool = False,
     ) -> UserVocabulary:
         """
         Add vocabulary to user's collection using UPSERT (atomic, no race condition).
         Returns existing entry if already added.
         """
         now = datetime.now(timezone.utc)
-        next_review = now + timedelta(days=1)
+        next_review = now if review_now else now + timedelta(days=1)
 
         # Try PostgreSQL INSERT … ON CONFLICT DO NOTHING first
         try:

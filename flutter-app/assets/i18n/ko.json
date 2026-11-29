@@ -1385,6 +1385,18 @@
     "hoursLeft": "{count}시간 남음"
   },
   "shop": {
+    "scoreMultiplierDescription": "게임의 최종 점수에 배율을 적용해요.",
+    "skipTokenDescription": "단어나 문제를 건너뛰고 해당 XP를 유지하세요.",
+    "luckyCloverDescription": "다음 오답에서 {chance}% 확률로 XP를 유지해요.",
+    "pairSwapDescription": "짝 맞추기에서 남은 짝 하나를 완성해요.",
+    "inventoryTitle": "보관함",
+    "inventoryEmpty": "보관함이 비어 있어요.",
+    "activateInventoryItem": "활성화",
+    "inventoryUsed": "활성화됨",
+    "usedInGames": "{games}에서 사용",
+    "useInLesson": "레슨에서 사용",
+    "useInProfile": "내 프로필에서 장착",
+    "openGames": "게임 열기",
     "title": "가게",
     "confirmPurchase": "구매 확인",
     "confirmPurchaseQuestion": "이 항목을 구매하시겠습니까?",
@@ -1519,6 +1531,7 @@
     "retryXp": "XP 지급 다시 시도"
   },
   "spellingBee": {
+    "shieldRetry": "방패를 사용했어요. 이 단어의 철자를 다시 입력하세요.",
     "wordProgress": "단어 {current}/{total}",
     "playsLeftLabel": "왼쪽 재생 횟수: {plays}/{max}",
     "inputHint": "단어를 입력하세요...",
@@ -1537,11 +1550,37 @@
     "quit": "그만하기"
   },
   "wordScramble": {
+    "practiceMissed": "풀지 못한 단어 연습",
+    "practiceUntimed": "시간 제한 없이 연습",
+    "practiceTimed": "시간 제한을 두고 연습",
+    "practiceResult": "연습에서 {total}개 중 {correct}개를 맞혔어요.",
+    "finishPractice": "연습 끝내기",
+    "skipTokenApplied": "건너뛰기 토큰으로 이 단어의 XP를 유지했어요.",
     "wordProgress": "{total}의 단어 {current}",
     "yourAnswerLabel": "귀하의 답변:",
     "availableLettersLabel": "사용 가능한 문자:",
     "hintButton": "힌트",
-    "skipButton": "건너뛰다"
+    "skipButton": "건너뛰다",
+    "chooseLevel": "레벨 선택",
+    "roundDescription": "글자 순서를 바꿔 영어 단어 {count}개를 완성하세요.",
+    "startButton": "시작",
+    "continueButton": "계속",
+    "skippedTitle": "건너뜀",
+    "tryAgain": "글자 순서를 확인하고 다시 시도하세요.",
+    "clearLetters": "글자 초기화",
+    "reviewButton": "정답 및 평가 보기",
+    "reviewTitle": "라운드 요약",
+    "reviewScore": "{level} · {total}개 중 {correct}개 정답",
+    "reviewSkipped": "건너뜀 {count}개",
+    "reviewTimeout": "시간 초과 {count}개",
+    "reviewHinted": "힌트 사용 {count}개",
+    "reviewWords": "이번 라운드의 단어",
+    "assessmentAdvance": "대부분의 단어를 힌트 없이 풀었어요. 더 어려운 문제를 원한다면 다음 레벨에 도전하세요.",
+    "assessmentPractice": "이 레벨에서 다시 연습하며 힌트 없이 몇 개의 단어를 풀 수 있는지 확인하세요.",
+    "assessmentReview": "풀지 못한 단어를 복습하고 이 레벨을 다시 시도하거나 더 쉬운 레벨을 선택하세요.",
+    "addToReview": "단어 {count}개를 복습 목록에 추가",
+    "addedToReview": "복습할 단어 {count}개를 추가했어요",
+    "addReviewFailed": "일부 단어를 추가하지 못했어요. 나중에 다시 시도하세요."
   },
   "fillBlank": {
     "questionProgress": "질문 {current}/{total}",
@@ -1867,6 +1906,12 @@
     "nowPlaying": "재생 중"
   },
   "games": {
+    "powerUps": "아이템",
+    "retryPowerUps": "아이템 다시 불러오기",
+    "powerUpFailed": "아이템을 사용할 수 없어요. 다시 시도하세요.",
+    "listenToWord": "발음 듣기",
+    "wordAudioUnavailable": "오디오를 재생할 수 없어요. 다시 시도하세요.",
+    "powerUpUnavailable": "이 문제에서는 사용할 수 없어요",
     "levelUpTitle": "레벨 업!",
     "youReachedLevel": "레벨 {level}에 도달하셨습니다!",
     "keepItUp": "계속하세요!",

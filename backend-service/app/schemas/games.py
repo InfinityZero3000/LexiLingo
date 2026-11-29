@@ -20,6 +20,7 @@ class GameSessionCompleteRequest(BaseModel):
 class GameSessionCompleteResponse(BaseModel):
     session_id: str
     game_type: str
+    score: int
     correct_count: int
     total_count: int
     raw_xp: int

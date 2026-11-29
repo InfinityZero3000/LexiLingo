@@ -150,6 +150,7 @@ class ScrambleWord {
 
   /// IPA pronunciation (field: ipa_pronunciation | ipa).
   final String? ipaPronunciation;
+  final String? exampleSentence;
   final int xpValue;
   final int letterCount;
   final String cefrLevel;
@@ -163,6 +164,7 @@ class ScrambleWord {
     this.hint = '',
     this.definition = '',
     this.ipaPronunciation,
+    this.exampleSentence,
     this.xpValue = 10,
     this.letterCount = 0,
     this.cefrLevel = 'A1',
@@ -189,6 +191,7 @@ class ScrambleWord {
       definition: json['definition'] as String? ?? '',
       ipaPronunciation:
           json['ipa_pronunciation'] as String? ?? json['ipa'] as String?,
+      exampleSentence: json['example_sentence'] as String?,
       xpValue: json['xp_value'] as int? ?? 10,
       letterCount: json['letter_count'] as int? ?? word.length,
       cefrLevel: json['cefr_level'] as String? ?? 'A1',
@@ -204,6 +207,7 @@ class ScrambleWord {
     'hint': hint,
     'definition': definition,
     if (ipaPronunciation != null) 'ipa_pronunciation': ipaPronunciation,
+    if (exampleSentence != null) 'example_sentence': exampleSentence,
     'xp_value': xpValue,
     'letter_count': letterCount,
     'cefr_level': cefrLevel,
@@ -219,6 +223,7 @@ class ScrambleWord {
     String? hint,
     String? definition,
     String? ipaPronunciation,
+    String? exampleSentence,
     int? xpValue,
     int? letterCount,
     String? cefrLevel,
@@ -232,6 +237,7 @@ class ScrambleWord {
       hint: hint ?? this.hint,
       definition: definition ?? this.definition,
       ipaPronunciation: ipaPronunciation ?? this.ipaPronunciation,
+      exampleSentence: exampleSentence ?? this.exampleSentence,
       xpValue: xpValue ?? this.xpValue,
       letterCount: letterCount ?? this.letterCount,
       cefrLevel: cefrLevel ?? this.cefrLevel,
@@ -1465,6 +1471,7 @@ class XPProfile {
 /// Result returned from POST /xp/award.
 class XPAwardResult {
   final int xpAwarded;
+  final int? gameScore;
   final int baseXp;
   final double multiplier;
   final int newTotalXp;
@@ -1481,6 +1488,7 @@ class XPAwardResult {
 
   const XPAwardResult({
     required this.xpAwarded,
+    this.gameScore,
     required this.baseXp,
     this.multiplier = 1.0,
     required this.newTotalXp,
@@ -1499,6 +1507,7 @@ class XPAwardResult {
   factory XPAwardResult.fromJson(Map<String, dynamic> json) {
     return XPAwardResult(
       xpAwarded: json['xp_awarded'] as int? ?? 0,
+      gameScore: json['game_score'] as int?,
       baseXp: json['base_xp'] as int? ?? 0,
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
       newTotalXp: json['new_total_xp'] as int? ?? 0,
@@ -1518,6 +1527,7 @@ class XPAwardResult {
 
   Map<String, dynamic> toJson() => {
     'xp_awarded': xpAwarded,
+    if (gameScore != null) 'game_score': gameScore,
     'base_xp': baseXp,
     'multiplier': multiplier,
     'new_total_xp': newTotalXp,
@@ -1535,6 +1545,7 @@ class XPAwardResult {
 
   XPAwardResult copyWith({
     int? xpAwarded,
+    int? gameScore,
     int? baseXp,
     double? multiplier,
     int? newTotalXp,
@@ -1551,6 +1562,7 @@ class XPAwardResult {
   }) {
     return XPAwardResult(
       xpAwarded: xpAwarded ?? this.xpAwarded,
+      gameScore: gameScore ?? this.gameScore,
       baseXp: baseXp ?? this.baseXp,
       multiplier: multiplier ?? this.multiplier,
       newTotalXp: newTotalXp ?? this.newTotalXp,

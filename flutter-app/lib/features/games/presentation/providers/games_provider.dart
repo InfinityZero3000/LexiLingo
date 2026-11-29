@@ -133,7 +133,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
 
   // ── Game Loading ──────────────────────────────────────────────────────────
 
-  Future<void> loadWordScramble({int count = 10}) async {
+  Future<void> loadWordScramble({int count = 10, String? level}) async {
     _resetAwardState();
     _wordScramble = null;
     final epoch = resetEpoch;
@@ -141,7 +141,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     _currentGame = GameType.wordScramble;
     try {
       final loaded = await _repository.getWordScramble(
-        level: _selectedLevel,
+        level: level ?? _selectedLevel,
         count: count,
       );
       if (isStale(epoch)) return;
@@ -282,6 +282,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     required int correctAnswers,
     required List<Map<String, String>> answers,
     String? sessionId,
+    String? cefrLevel,
     int hintsUsed = 0,
     List<String> rescuedIds = const [],
   }) async {
@@ -299,7 +300,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     // Record local result
     _lastGameResult = GameResult(
       gameType: gameType,
-      cefrLevel: _selectedLevel,
+      cefrLevel: cefrLevel ?? _selectedLevel,
       score: score,
       totalQuestions: totalQuestions,
       correctAnswers: correctAnswers,
@@ -356,7 +357,10 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _lastXPResult = result;
       _awardStatus = GameAwardStatus.awarded;
       if (_lastGameResult != null) {
-        _lastGameResult = _lastGameResult!.copyWith(xpEarned: result.xpAwarded);
+        _lastGameResult = _lastGameResult!.copyWith(
+          score: result.gameScore,
+          xpEarned: result.xpAwarded,
+        );
       }
       if (_xpProfile != null) {
         _xpProfile = _xpProfile!.copyWith(

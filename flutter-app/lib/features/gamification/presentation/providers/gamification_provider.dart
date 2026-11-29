@@ -65,6 +65,8 @@ class GamificationProvider extends ChangeNotifier {
   // ============== Inventory State ==============
   List<InventoryItemEntity> _inventory = [];
   bool _isLoadingInventory = false;
+  bool _hasLoadedInventory = false;
+  int _inventoryRequest = 0;
   String? _inventoryError;
 
   List<InventoryItemEntity> get inventory => _inventory;
@@ -145,6 +147,7 @@ class GamificationProvider extends ChangeNotifier {
     _selectedCategory = 'all';
     _inventory = [];
     _isLoadingInventory = false;
+    _hasLoadedInventory = false;
     _inventoryError = null;
     _leaderboards.clear();
     _loadingLeaderboardLeagues.clear();
@@ -316,19 +319,30 @@ class GamificationProvider extends ChangeNotifier {
   }
 
   // ============== Inventory Methods ==============
+  Future<void> ensureInventoryLoaded() async {
+    if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
+  }
+
   Future<void> loadInventory() async {
     final epoch = _epoch;
+    final request = ++_inventoryRequest;
     _isLoadingInventory = true;
     _inventoryError = null;
     notifyListeners();
     try {
       final inventory = await _repository.getInventory();
-      if (epoch == _epoch) _inventory = inventory;
+      if (epoch == _epoch && request == _inventoryRequest) {
+        _inventory = inventory;
+        _hasLoadedInventory = true;
+      }
     } catch (e) {
-      if (epoch == _epoch) _inventoryError = e.toString();
+      if (epoch == _epoch && request == _inventoryRequest) {
+        _inventoryError = e.toString();
+        _hasLoadedInventory = false;
+      }
       debugPrint('Error loading inventory: $e');
     } finally {
-      if (epoch == _epoch) {
+      if (epoch == _epoch && request == _inventoryRequest) {
         _isLoadingInventory = false;
         notifyListeners();
       }
@@ -348,13 +362,14 @@ class GamificationProvider extends ChangeNotifier {
     String inventoryId, {
     String? gameSessionId,
   }) async {
+    final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
         inventoryId,
         gameSessionId: gameSessionId,
       );
-      if (effects != null) await loadInventory();
-      return effects;
+      if (effects != null && epoch == _epoch) await loadInventory();
+      return epoch == _epoch ? effects : null;
     } catch (e) {
       debugPrint('Error using item: $e');
       return null;

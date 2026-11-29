@@ -1385,6 +1385,18 @@
     "hoursLeft": "Quedan {count} h"
   },
   "shop": {
+    "scoreMultiplierDescription": "Multiplica la puntuación final del juego.",
+    "skipTokenDescription": "Omite una palabra o pregunta y conserva su XP.",
+    "luckyCloverDescription": "{chance}% de probabilidad de conservar la XP del próximo error.",
+    "pairSwapDescription": "Completa una pareja restante en Emparejar.",
+    "inventoryTitle": "Inventario",
+    "inventoryEmpty": "Tu inventario está vacío.",
+    "activateInventoryItem": "Activar",
+    "inventoryUsed": "Activado",
+    "usedInGames": "Úsalo en {games}",
+    "useInLesson": "Úsalo en las lecciones",
+    "useInProfile": "Equípalo en tu perfil",
+    "openGames": "Abrir juegos",
     "title": "Comercio",
     "confirmPurchase": "Confirmar compra",
     "confirmPurchaseQuestion": "¿Estás seguro de que quieres comprar este artículo?",
@@ -1519,6 +1531,7 @@
     "retryXp": "Reintentar otorgar XP"
   },
   "spellingBee": {
+    "shieldRetry": "Escudo usado. Intenta deletrear esta palabra de nuevo.",
     "wordProgress": "Palabra {current}/{total}",
     "playsLeftLabel": "Reproducciones restantes: {plays}/{max}",
     "inputHint": "Escribe la palabra...",
@@ -1537,11 +1550,37 @@
     "quit": "Salir"
   },
   "wordScramble": {
+    "practiceMissed": "Practicar las palabras falladas",
+    "practiceUntimed": "Practicar sin límite de tiempo",
+    "practiceTimed": "Practicar con límite de tiempo",
+    "practiceResult": "Acertaste {correct}/{total} palabras en la práctica.",
+    "finishPractice": "Terminar práctica",
+    "skipTokenApplied": "El vale para saltar conserva la XP de esta palabra.",
     "wordProgress": "Palabra {current} de {total}",
     "yourAnswerLabel": "Tu respuesta:",
     "availableLettersLabel": "Letras disponibles:",
     "hintButton": "Pista",
-    "skipButton": "Saltar"
+    "skipButton": "Saltar",
+    "chooseLevel": "Elige tu nivel",
+    "roundDescription": "Ordena las letras para formar {count} palabras en inglés.",
+    "startButton": "Empezar",
+    "continueButton": "Continuar",
+    "skippedTitle": "Omitida",
+    "tryAgain": "Revisa el orden de las letras e inténtalo de nuevo.",
+    "clearLetters": "Restablecer letras",
+    "reviewButton": "Ver respuestas y evaluación",
+    "reviewTitle": "Resumen de la ronda",
+    "reviewScore": "{level} · {correct}/{total} correctas",
+    "reviewSkipped": "Omitidas: {count}",
+    "reviewTimeout": "Sin tiempo: {count}",
+    "reviewHinted": "Con pistas: {count}",
+    "reviewWords": "Palabras de esta ronda",
+    "assessmentAdvance": "Resolviste casi todas las palabras sin pistas. Si quieres un reto, prueba el siguiente nivel.",
+    "assessmentPractice": "Practica otra vez en este nivel y comprueba cuántas palabras puedes resolver sin pistas.",
+    "assessmentReview": "Repasa las palabras que no acertaste y vuelve a intentar este nivel o elige uno más fácil.",
+    "addToReview": "Añadir {count} palabras al repaso",
+    "addedToReview": "{count} palabras listas para repasar",
+    "addReviewFailed": "Algunas palabras no se pudieron programar. Inténtalo más tarde."
   },
   "fillBlank": {
     "questionProgress": "Pregunta {current}/{total}",
@@ -1867,6 +1906,12 @@
     "nowPlaying": "Reproduciendo"
   },
   "games": {
+    "powerUps": "Potenciadores",
+    "retryPowerUps": "Recargar potenciadores",
+    "powerUpFailed": "No se pudo usar el objeto. Inténtalo de nuevo.",
+    "listenToWord": "Escuchar la pronunciación",
+    "wordAudioUnavailable": "No se pudo reproducir el audio. Inténtalo de nuevo.",
+    "powerUpUnavailable": "No disponible para esta pregunta",
     "levelUpTitle": "¡Elevar a mismo nivel!",
     "youReachedLevel": "¡Has alcanzado el nivel {level}!",
     "keepItUp": "¡Avanza!",

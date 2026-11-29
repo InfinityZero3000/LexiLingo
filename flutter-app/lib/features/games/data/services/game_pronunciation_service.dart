@@ -50,7 +50,7 @@ class JustAudioPlayerAdapter implements AudioPlayerAdapter {
   Future<void> dispose() async => _player.dispose();
 }
 
-/// Pronunciation service for the Spelling Bee game.
+/// Pronunciation playback for word games.
 ///
 /// Priority:
 ///   1. Play `audio_url` directly if present.
@@ -69,6 +69,7 @@ class GamePronunciationService {
        _player = player ?? JustAudioPlayerAdapter();
 
   bool _isPlaying = false;
+  bool _disposed = false;
   AudioError? _lastError;
 
   bool get isPlaying => _isPlaying;
@@ -84,7 +85,7 @@ class GamePronunciationService {
     String? audioUrl,
     required VoidCallback onPlayingChanged,
   }) async {
-    if (playsLeft <= 0 || _isPlaying) return playsLeft;
+    if (playsLeft <= 0 || _isPlaying || _disposed) return playsLeft;
 
     _isPlaying = true;
     _lastError = null;
@@ -97,7 +98,7 @@ class GamePronunciationService {
         return await _playFromTts(text, playsLeft);
       }
     } catch (e) {
-      _lastError = AudioError(message: e.toString());
+      if (!_disposed) _lastError = AudioError(message: e.toString());
       return playsLeft;
     } finally {
       _isPlaying = false;
@@ -106,15 +107,7 @@ class GamePronunciationService {
   }
 
   Future<int> _playFromUrl(String url, int playsLeft) async {
-    // Start playing — the adapter handles setUrl + play atomically.
-    // We monitor the stream to know when audio actually starts before
-    // decrementing so the count only drops on confirmed playback.
-    final startFuture = _player.playerStateStream
-        .firstWhere((state) => state.playing)
-        .timeout(const Duration(seconds: 5));
-
-    await _player.playUrl(url);
-    await startFuture;
+    await _observePlayback(() => _player.playUrl(url));
     return playsLeft - 1;
   }
 
@@ -123,13 +116,20 @@ class GamePronunciationService {
       text: text,
     );
 
-    final startFuture = _player.playerStateStream
-        .firstWhere((state) => state.playing)
-        .timeout(const Duration(seconds: 5));
-
-    await _player.playBytes(audioBytes);
-    await startFuture;
+    if (_disposed) return playsLeft;
+    await _observePlayback(() => _player.playBytes(audioBytes));
     return playsLeft - 1;
+  }
+
+  Future<void> _observePlayback(Future<void> Function() start) async {
+    // Observe both futures immediately so stopping playback cannot leave an
+    // unhandled stream close or timeout while the adapter is starting.
+    await Future.wait([
+      _player.playerStateStream
+          .firstWhere((state) => state.playing)
+          .timeout(const Duration(seconds: 5)),
+      Future<void>.sync(start),
+    ], eagerError: true);
   }
 
   void clearError() {
@@ -137,6 +137,8 @@ class GamePronunciationService {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await _player.dispose();
   }
 }

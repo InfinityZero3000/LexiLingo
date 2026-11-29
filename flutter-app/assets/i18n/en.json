@@ -1521,6 +1521,18 @@
     "hoursLeft": "{count} hours left"
   },
   "shop": {
+    "scoreMultiplierDescription": "Multiply the final game score.",
+    "skipTokenDescription": "Skip a word or question and keep its XP.",
+    "luckyCloverDescription": "{chance}% chance to keep the XP for your next wrong answer.",
+    "pairSwapDescription": "Complete one remaining pair in Matching.",
+    "inventoryTitle": "Inventory",
+    "inventoryEmpty": "Your inventory is empty.",
+    "activateInventoryItem": "Activate",
+    "inventoryUsed": "Activated",
+    "usedInGames": "Use in {games}",
+    "useInLesson": "Use in lessons",
+    "useInProfile": "Equip in your profile",
+    "openGames": "Open games",
     "title": "Shop",
     "confirmPurchase": "Confirm Purchase",
     "confirmPurchaseQuestion": "Are you sure you want to purchase this item?",
@@ -1655,6 +1667,7 @@
     "backToGamesButton": "Back to Games"
   },
   "spellingBee": {
+    "shieldRetry": "Shield used. Try spelling this word again.",
     "wordProgress": "Word {current}/{total}",
     "playsLeftLabel": "Plays left: {plays}/{max}",
     "inputHint": "Type the word...",
@@ -1673,11 +1686,37 @@
     "quit": "Quit"
   },
   "wordScramble": {
+    "practiceMissed": "Practise missed words",
+    "practiceUntimed": "Practise without a timer",
+    "practiceTimed": "Practise with a timer",
+    "practiceResult": "You got {correct}/{total} words right in practice.",
+    "finishPractice": "Finish practice",
+    "skipTokenApplied": "Your Skip Token preserves this word’s XP.",
     "wordProgress": "Word {current} of {total}",
     "yourAnswerLabel": "Your answer:",
     "availableLettersLabel": "Available letters:",
     "hintButton": "Hint",
-    "skipButton": "Skip"
+    "skipButton": "Skip",
+    "chooseLevel": "Choose your level",
+    "roundDescription": "Arrange the letters to make {count} English words.",
+    "startButton": "Start round",
+    "continueButton": "Continue",
+    "skippedTitle": "Skipped",
+    "tryAgain": "Check the letter order and try again.",
+    "clearLetters": "Reset letters",
+    "reviewButton": "Review answers and feedback",
+    "reviewTitle": "Round review",
+    "reviewScore": "{level} · {correct}/{total} correct",
+    "reviewSkipped": "{count} skipped",
+    "reviewTimeout": "{count} timed out",
+    "reviewHinted": "{count} with hints",
+    "reviewWords": "Words from this round",
+    "assessmentAdvance": "You solved almost every word without hints. Try the next level if you want a challenge.",
+    "assessmentPractice": "Practise at this level again and see how many words you can solve without hints.",
+    "assessmentReview": "Review the words you missed, then try this level again or choose an easier one.",
+    "addToReview": "Add {count} words to review",
+    "addedToReview": "{count} words ready to review",
+    "addReviewFailed": "Some words could not be queued. Try again later."
   },
   "fillBlank": {
     "questionProgress": "Question {current}/{total}",
@@ -2003,6 +2042,12 @@
     "nowPlaying": "Now playing"
   },
   "games": {
+    "powerUps": "Power-ups",
+    "retryPowerUps": "Reload power-ups",
+    "powerUpFailed": "The item could not be used. Try again.",
+    "listenToWord": "Hear pronunciation",
+    "wordAudioUnavailable": "Audio could not be played. Try again.",
+    "powerUpUnavailable": "Unavailable for this question",
     "loadFailed": "Unable to load this game. Please try again.",
     "emptyGame": "This game has no playable content right now.",
     "retryLoad": "Try again",

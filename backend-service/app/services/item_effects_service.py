@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, update
 from sqlalchemy.exc import IntegrityError
 
-from app.core.shop_catalog import GAME_POWERUP_ITEM_TYPES
+from app.core.shop_catalog import GAME_POWERUP_ITEM_TYPES, GAME_POWERUPS_BY_GAME
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
 from app.models.progress import LessonAttempt, Streak
 
@@ -101,8 +101,8 @@ class ItemEffectsService:
             return False, "Item handler not implemented", None
         
         # Execute the handler
-        if shop_item.item_type == "lucky_clover" and game_session_id is not None:
-            success, message, effects = await self._handle_lucky_clover(
+        if game_session_id is not None and shop_item.item_type in GAME_POWERUP_ITEM_TYPES:
+            success, message, effects = await self._handle_session_game_powerup(
                 user_id=user_id,
                 shop_item=shop_item,
                 game_session_id=game_session_id,
@@ -241,47 +241,61 @@ class ItemEffectsService:
     ) -> Tuple[bool, str, Optional[Dict]]:
         """Handle one-shot in-game power-ups (time freeze, skip, reveal, shield, etc.).
 
-        These have no server-tracked state — the mini-games apply the effect
-        client-side. The handler just validates and echoes the item's effects
-        payload back so the client knows what to do.
+        Older clients that provide no session ID receive only the local effect.
         """
         return True, f"{shop_item.name} ready!", {
-            "item_type": shop_item.item_type,
             **(shop_item.effects or {}),
+            "item_type": shop_item.item_type,
         }
     
-    async def _handle_lucky_clover(
+    async def _handle_session_game_powerup(
         self,
         user_id: UUID,
         shop_item: ShopItem,
         game_session_id: UUID,
     ) -> Tuple[bool, str, Optional[Dict]]:
-        """Roll the clover on the server and record the outcome on the session.
-
-        The roll is stored in the same transaction that consumes the item, so a
-        refusal here leaves the item untouched. Completion reads the stored
-        count to cap how many wrong answers may be rescued.
-        """
-        from app.crud.games import get_game_session_for_update
+        """Validate and apply a power-up in the inventory-consumption transaction."""
+        from app.crud.games import GAME_SESSION_TTL_SECONDS, get_game_session_for_update
 
         session = await get_game_session_for_update(
-            self.db, session_id=game_session_id
+            self.db, session_id=game_session_id, user_id=user_id
         )
         if session is None or session.user_id != user_id:
             return False, "Game session not found", None
-        if session.completed_at is not None:
+        if session.completed_at is not None or session.xp_awarded:
             return False, "Game session is already completed", None
+        item_type = shop_item.item_type
+        if item_type not in GAME_POWERUPS_BY_GAME.get(session.game_type, ()):
+            return False, "This power-up is unavailable for this game", None
+        started_at = session.started_at or session.created_at
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        elapsed = datetime.now(timezone.utc) - started_at
+        if int(elapsed.total_seconds()) > GAME_SESSION_TTL_SECONDS:
+            return False, "Game session has expired", None
 
-        chance = float((shop_item.effects or {}).get("chance", 0.3))
-        rescue = secrets.SystemRandom().random() < chance
+        effects = {**(shop_item.effects or {}), "item_type": item_type}
+        if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
+            return True, f"{shop_item.name} ready!", effects
+
         data = dict(session.session_data or {})
-        data["lucky_clovers"] = [*(data.get("lucky_clovers") or []), rescue]
+        if item_type == "lucky_clover":
+            chance = float(effects.get("chance", 0.3))
+            rescue = secrets.SystemRandom().random() < chance
+            data["lucky_clovers"] = [*(data.get("lucky_clovers") or []), rescue]
+            effects["rescue"] = rescue
+        elif item_type == "skip_token":
+            data["skip_tokens"] = data.get("skip_tokens", 0) + 1
+        else:
+            multiplier = effects.get("multiplier", 2)
+            if type(multiplier) is not int or multiplier < 2:
+                return False, "Invalid score multiplier", None
+            if multiplier <= data.get("score_multiplier", 1):
+                return False, "A score multiplier is already active", None
+            data["score_multiplier"] = multiplier
+            effects["multiplier"] = multiplier
         session.session_data = data
-        return True, f"{shop_item.name} ready!", {
-            "item_type": shop_item.item_type,
-            **(shop_item.effects or {}),
-            "rescue": rescue,
-        }
+        return True, f"{shop_item.name} ready!", effects
 
     async def get_active_boosts(self, user_id: UUID) -> List[Dict[str, Any]]:
         """

@@ -107,7 +107,7 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
     {
         "name": "Skip Token",
-        "description": "Skip the current word or question with no penalty",
+        "description": "Skip the current word or question and keep its XP",
         "item_type": "skip_token",
         "price_gems": 12,
         "effects": {},
@@ -147,7 +147,7 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
     {
         "name": "Lucky Clover",
-        "description": "30% chance to auto-correct your next wrong answer",
+        "description": "30% chance to keep the XP for your next wrong answer",
         "item_type": "lucky_clover",
         "price_gems": 20,
         "effects": {"chance": 0.3},
@@ -155,7 +155,7 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
     {
         "name": "Score Multiplier",
-        "description": "Double your in-game score for the rest of this session",
+        "description": "Double the final score for this game",
         "item_type": "score_multiplier",
         "price_gems": 22,
         "effects": {"multiplier": 2},
@@ -163,7 +163,7 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
     {
         "name": "Pair Swap",
-        "description": "Undo one wrong match in Matching Game for a free retry",
+        "description": "Complete one remaining pair in Matching Game",
         "item_type": "pair_swap",
         "price_gems": 10,
         "effects": {},
@@ -183,6 +183,33 @@ GAME_POWERUP_ITEM_TYPES: list[str] = [
     "score_multiplier",
     "pair_swap",
 ]
+
+
+GAME_POWERUPS_BY_GAME = {
+    "word_scramble": frozenset({
+        "time_freeze", "extra_time", "skip_token", "reveal_hint",
+        "translate_hint", "score_multiplier",
+    }),
+    "fill_blank": frozenset({
+        "time_freeze", "extra_time", "skip_token", "reveal_hint",
+        "lucky_clover", "score_multiplier",
+    }),
+    "grammar_quiz": frozenset({
+        "time_freeze", "extra_time", "skip_token", "reveal_hint",
+        "lucky_clover", "score_multiplier",
+    }),
+    "matching": frozenset({
+        "time_freeze", "extra_time", "pair_swap", "lucky_clover",
+        "score_multiplier",
+    }),
+    "spelling_bee": frozenset({
+        "mistake_shield", "translate_hint", "skip_token", "score_multiplier",
+    }),
+    "hangman": frozenset({
+        "reveal_hint", "translate_hint", "mistake_shield", "extra_heart",
+        "skip_token",
+    }),
+}
 
 _AVATAR_SEEDS_BY_TIER = {
     10: [

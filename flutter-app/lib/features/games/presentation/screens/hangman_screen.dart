@@ -10,19 +10,12 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/hangman_figure.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
-
-const _hangmanPowerUps = [
-  ShopItemEntity.effectRevealHint,
-  ShopItemEntity.effectTranslateHint,
-  ShopItemEntity.effectMistakeShield,
-  ShopItemEntity.effectExtraHeart,
-  ShopItemEntity.effectSkipToken,
-];
 
 /// Classic Hangman game screen.
 ///
@@ -50,7 +43,9 @@ class _HangmanScreenState extends State<HangmanScreen>
   String? _revealedHint;
   String? _translationReveal;
   bool _isFinishing = false;
+  bool _powerUpPending = false;
   bool _shieldActive = false;
+  bool _usedSkipToken = false;
   int _extraLives = 0;
 
   @override
@@ -82,16 +77,21 @@ class _HangmanScreenState extends State<HangmanScreen>
   List<String> _wordLetters(HangmanGame game) =>
       game.word.toUpperCase().split('');
 
+  List<String> _unguessedLetters(HangmanGame game) => _wordLetters(game)
+      .where((letter) => letter != ' ' && !_guessedLetters.contains(letter))
+      .toList();
+
   int _effectiveMaxLives(HangmanGame game) => game.maxLives + _extraLives;
 
-  bool _isWordGuessed(HangmanGame game) {
-    return _wordLetters(
-      game,
-    ).where((l) => l != ' ').every((l) => _guessedLetters.contains(l));
-  }
+  bool _isWordGuessed(HangmanGame game) => _unguessedLetters(game).isEmpty;
 
   void _guessLetter(String letter, HangmanGame game) {
-    if (_gameOver || _guessedLetters.contains(letter)) return;
+    if (_gameOver ||
+        _isFinishing ||
+        _powerUpPending ||
+        _guessedLetters.contains(letter)) {
+      return;
+    }
     final word = _wordLetters(game);
     setState(() {
       _guessedLetters.add(letter);
@@ -124,13 +124,10 @@ class _HangmanScreenState extends State<HangmanScreen>
     Map<String, dynamic> effects,
     HangmanGame game,
   ) {
-    if (_gameOver) return;
+    if (_gameOver || _isFinishing) return;
     switch (itemType) {
       case ShopItemEntity.effectRevealHint:
-        final word = _wordLetters(game);
-        final unguessed = word
-            .where((l) => l != ' ' && !_guessedLetters.contains(l))
-            .toList();
+        final unguessed = _unguessedLetters(game);
         if (unguessed.isEmpty) return;
         unguessed.shuffle();
         setState(() => _guessedLetters.add(unguessed.first));
@@ -156,19 +153,16 @@ class _HangmanScreenState extends State<HangmanScreen>
       case ShopItemEntity.effectSkipToken:
         setState(() {
           _gameOver = true;
-          _gameWon = true;
-          for (final l in _wordLetters(game)) {
-            _guessedLetters.add(l);
-          }
+          _usedSkipToken = true;
+          _guessedLetters.addAll(_wordLetters(game));
         });
-        _confettiController.play();
         _finishGame(game);
         break;
     }
   }
 
   void _useHint1(HangmanGame game) {
-    if (_hint1Used) return;
+    if (_gameOver || _isFinishing || _powerUpPending || _hint1Used) return;
     setState(() {
       _hint1Used = true;
       _revealedHint = game.hints.hint1Free;
@@ -176,7 +170,7 @@ class _HangmanScreenState extends State<HangmanScreen>
   }
 
   void _useHint2(HangmanGame game) {
-    if (_hint2Used) return;
+    if (_gameOver || _isFinishing || _powerUpPending || _hint2Used) return;
     setState(() {
       _hint2Used = true;
       _revealedHint = game.hints.hint2Definition;
@@ -184,12 +178,8 @@ class _HangmanScreenState extends State<HangmanScreen>
   }
 
   void _useHint3(HangmanGame game) {
-    if (_hint3Used) return;
-    // Reveal a random unguessed letter
-    final word = _wordLetters(game);
-    final unguessed = word
-        .where((l) => l != ' ' && !_guessedLetters.contains(l))
-        .toList();
+    if (_gameOver || _isFinishing || _powerUpPending || _hint3Used) return;
+    final unguessed = _unguessedLetters(game);
     if (unguessed.isEmpty) return;
     unguessed.shuffle();
     setState(() {
@@ -207,7 +197,7 @@ class _HangmanScreenState extends State<HangmanScreen>
   }
 
   Future<void> _abandonGame() async {
-    if (_isFinishing) return;
+    if (_isFinishing || _powerUpPending) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -225,13 +215,16 @@ class _HangmanScreenState extends State<HangmanScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted || _isFinishing) return;
+    if (confirmed != true || !mounted || _isFinishing || _powerUpPending) {
+      return;
+    }
     _isFinishing = true;
     final provider = context.read<GamesProvider>();
     final game = provider.hangman;
     if (game != null) {
       await provider.completeGame(
         gameType: GameType.hangman,
+        sessionId: game.sessionId,
         score: 0,
         totalQuestions: 1,
         correctAnswers: 0,
@@ -252,6 +245,7 @@ class _HangmanScreenState extends State<HangmanScreen>
     final correctAnswers = _gameWon ? 1 : 0;
     final xpResult = await provider.completeGame(
       gameType: GameType.hangman,
+      sessionId: game.sessionId,
       score: correctAnswers,
       totalQuestions: 1,
       correctAnswers: correctAnswers,
@@ -259,6 +253,7 @@ class _HangmanScreenState extends State<HangmanScreen>
         {'id': game.wordId, 'answer': _gameWon ? game.word : ''},
       ],
       hintsUsed: (_hint2Used ? 1 : 0) + (_hint3Used ? 1 : 0),
+      rescuedIds: [if (_usedSkipToken) game.wordId],
     );
     if (!mounted) return;
     Navigator.pushReplacement(
@@ -374,8 +369,25 @@ class _HangmanScreenState extends State<HangmanScreen>
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
-                          availableTypes: _hangmanPowerUps,
-                          enabled: !_gameOver,
+                          availableTypes: gamePowerUpsFor(GameType.hangman),
+                          gameSessionId: game.sessionId,
+                          enabled:
+                              !_gameOver && !_isFinishing && !_powerUpPending,
+                          disabledTypes: {
+                            if (_unguessedLetters(game).isEmpty)
+                              ShopItemEntity.effectRevealHint,
+                            if (_translationReveal != null ||
+                                (game.vietnameseTranslation?.trim().isEmpty ??
+                                    true))
+                              ShopItemEntity.effectTranslateHint,
+                            if (_shieldActive)
+                              ShopItemEntity.effectMistakeShield,
+                          },
+                          onUsePendingChanged: (pending) {
+                            if (mounted) {
+                              setState(() => _powerUpPending = pending);
+                            }
+                          },
                           onUse: (type, effects) =>
                               _onPowerUpUsed(type, effects, game),
                         ),
@@ -561,12 +573,18 @@ class _HangmanScreenState extends State<HangmanScreen>
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            'hangman.wordRevealLabel'.tr(
-                              namedArgs: {'word': game.word},
-                            ),
+                            _usedSkipToken
+                                ? 'wordScramble.skippedTitle'.tr()
+                                : 'hangman.wordRevealLabel'.tr(
+                                    namedArgs: {'word': game.word},
+                                  ),
                             style: Theme.of(context).textTheme.bodyLarge
                                 ?.copyWith(
-                                  color: AppColors.errorBright,
+                                  color: _usedSkipToken
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant
+                                      : AppColors.errorBright,
                                   fontWeight: FontWeight.bold,
                                 ),
                             textAlign: TextAlign.center,
@@ -585,7 +603,8 @@ class _HangmanScreenState extends State<HangmanScreen>
                               label: 'hangman.hint1Label'.tr(),
                               detail: 'hangman.hintFreeLabel'.tr(),
                               used: _hint1Used,
-                              disabled: _gameOver,
+                              disabled:
+                                  _gameOver || _isFinishing || _powerUpPending,
                               onTap: () => _useHint1(game),
                               color: AppColors.greenSuccess,
                             ),
@@ -594,7 +613,8 @@ class _HangmanScreenState extends State<HangmanScreen>
                               label: 'hangman.hint2Label'.tr(),
                               detail: '-${game.hints.hint2XpCost}XP',
                               used: _hint2Used,
-                              disabled: _gameOver,
+                              disabled:
+                                  _gameOver || _isFinishing || _powerUpPending,
                               onTap: () => _useHint2(game),
                               color: AppColors.orange,
                             ),
@@ -603,7 +623,8 @@ class _HangmanScreenState extends State<HangmanScreen>
                               label: 'hangman.hint3Label'.tr(),
                               detail: '-${game.hints.hint3XpCost}XP',
                               used: _hint3Used,
-                              disabled: _gameOver,
+                              disabled:
+                                  _gameOver || _isFinishing || _powerUpPending,
                               onTap: () => _useHint3(game),
                               color: AppColors.purple,
                             ),
@@ -619,7 +640,8 @@ class _HangmanScreenState extends State<HangmanScreen>
                           child: _Keyboard(
                             guessedLetters: _guessedLetters,
                             wordLetters: word.toSet(),
-                            gameOver: _gameOver,
+                            gameOver:
+                                _gameOver || _isFinishing || _powerUpPending,
                             onTap: (l) => _guessLetter(l, game),
                           ),
                         ),

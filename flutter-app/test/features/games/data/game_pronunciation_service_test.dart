@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/voice/data/datasources/voice_remote_datas
 class _FakeVoiceDataSource implements VoiceRemoteDataSource {
   int synthesizeCalls = 0;
   Object? synthesizeError;
+  Completer<Uint8List>? pendingSynthesis;
   Uint8List synthesizeResult = Uint8List.fromList([0x00, 0x01]);
 
   @override
@@ -17,13 +18,13 @@ class _FakeVoiceDataSource implements VoiceRemoteDataSource {
     required Uint8List audioData,
     required String filename,
     String? language,
-  }) async =>
-      {};
+  }) async => {};
 
   @override
   Future<Uint8List> synthesizeSpeech({required String text}) async {
     synthesizeCalls++;
     if (synthesizeError != null) throw synthesizeError!;
+    if (pendingSynthesis case final pending?) return pending.future;
     return synthesizeResult;
   }
 }
@@ -94,6 +95,20 @@ void main() {
       await fakePlayer.dispose();
     });
 
+    test('does not start playback after disposal during synthesis', () async {
+      final pending = fakeVoice.pendingSynthesis = Completer<Uint8List>();
+      final playback = service.play(
+        text: 'word',
+        playsLeft: 1,
+        onPlayingChanged: () {},
+      );
+      await service.dispose();
+      pending.complete(Uint8List.fromList([0, 1]));
+
+      expect(await playback, 1);
+      expect(fakePlayer.playBytesCalls, 0);
+    });
+
     test('plays from backend audio URL when audio_url is present', () async {
       int playingChanges = 0;
 
@@ -139,50 +154,55 @@ void main() {
       expect(newPlaysLeft, 1);
     });
 
-    test('synthesis failure exposes AudioError without blocking game', () async {
-      fakeVoice.synthesizeError = Exception('TTS offline');
+    test(
+      'synthesis failure exposes AudioError without blocking game',
+      () async {
+        fakeVoice.synthesizeError = Exception('TTS offline');
 
-      final newPlaysLeft = await service.play(
-        text: 'apple',
-        playsLeft: 3,
-        audioUrl: null,
-        onPlayingChanged: () {},
-      );
+        final newPlaysLeft = await service.play(
+          text: 'apple',
+          playsLeft: 3,
+          audioUrl: null,
+          onPlayingChanged: () {},
+        );
 
-      // Play count unchanged on failure
-      expect(newPlaysLeft, 3);
-      expect(service.lastError, isNotNull);
-      expect(service.lastError!.retryable, isTrue);
-      expect(service.lastError!.message, contains('TTS offline'));
-    });
+        // Play count unchanged on failure
+        expect(newPlaysLeft, 3);
+        expect(service.lastError, isNotNull);
+        expect(service.lastError!.retryable, isTrue);
+        expect(service.lastError!.message, contains('TTS offline'));
+      },
+    );
 
-    test('play count does not decrement when playback start times out',
-        () async {
-      // Player does not emit playing state, so the timeout fires first
-      fakePlayer = _FakeAudioPlayerAdapter(simulatePlayStart: false);
-      service = GamePronunciationService(
-        voiceDataSource: fakeVoice,
-        player: fakePlayer,
-      );
+    test(
+      'play count does not decrement when playback start times out',
+      () async {
+        // Player does not emit playing state, so the timeout fires first
+        fakePlayer = _FakeAudioPlayerAdapter(simulatePlayStart: false);
+        service = GamePronunciationService(
+          voiceDataSource: fakeVoice,
+          player: fakePlayer,
+        );
 
-      int result = 3;
-      // The service's internal timeout is 5 s; we give it 6 s here
-      try {
-        result = await service
-            .play(
-              text: 'apple',
-              playsLeft: 3,
-              audioUrl: 'https://example.com/apple.mp3',
-              onPlayingChanged: () {},
-            )
-            .timeout(const Duration(seconds: 6));
-      } catch (_) {
-        // timeout exception — play count should not have changed
-      }
+        int result = 3;
+        // The service's internal timeout is 5 s; we give it 6 s here
+        try {
+          result = await service
+              .play(
+                text: 'apple',
+                playsLeft: 3,
+                audioUrl: 'https://example.com/apple.mp3',
+                onPlayingChanged: () {},
+              )
+              .timeout(const Duration(seconds: 6));
+        } catch (_) {
+          // timeout exception — play count should not have changed
+        }
 
-      // Either a timeout-based AudioError was set or count stayed at 3
-      expect(result, 3);
-    });
+        // Either a timeout-based AudioError was set or count stayed at 3
+        expect(result, 3);
+      },
+    );
 
     test('does not play when playsLeft is 0', () async {
       final newPlaysLeft = await service.play(
