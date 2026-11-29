@@ -27,16 +27,10 @@ import { assignRole } from '../../lib/roleGrant';
 import { UserWalletPanel } from './UserWalletPanel';
 import { UserPremiumPanel } from './UserPremiumPanel';
 import { useI18n } from '../../lib/i18n';
+import { useAuth } from '../AuthProvider';
 
-type UserUpdateData = ApiUserUpdateData & {
-  bio?: string;
-};
-
-type UserDetailView = Awaited<ReturnType<typeof getUserDetail>> & {
-  bio?: string | null;
-  language_preference?: string | null;
-  notification_enabled?: boolean;
-};
+type UserUpdateData = ApiUserUpdateData;
+type UserDetailView = Awaited<ReturnType<typeof getUserDetail>>;
 
 interface UserDetailModalProps {
   userId: string;
@@ -48,6 +42,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const confirm = useConfirm();
   const { can } = usePermissions();
+  const { role } = useAuth();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState<'info' | 'activity' | 'gift' | 'wallet' | 'premium'>('info');
@@ -114,7 +109,7 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   });
   
   // Custom roles join the built-in ones. If the list cannot be read, the built-ins still work.
-  const { data: roles } = useQuery({ queryKey: ['rbac-roles'], queryFn: getRoles, retry: false });
+  const { data: roles } = useQuery({ queryKey: ['rbac-roles'], queryFn: getRoles, retry: false, enabled: role === 'super_admin' });
   const roleOptions: [RoleSlug, string][] = [
     ...Object.entries(ROLE_LABELS),
     ...(Array.isArray(roles) ? roles : [])
@@ -127,7 +122,6 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
     if (user) {
       setFormData({
         display_name: user.display_name || '',
-        bio: user.bio || '',
       });
       setIsEditing(true);
     }
@@ -398,14 +392,6 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                       onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
                     />
                   </label>
-                  <label>
-                    {t.userDetail.bio}
-                    <textarea
-                      value={formData.bio || ''}
-                      onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                      rows={3}
-                    />
-                  </label>
                   <div className="inline-actions inline-actions--end">
                     <button
                       onClick={() => setIsEditing(false)}
@@ -423,26 +409,15 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                       {updateMutation.isPending ? t.userDetail.saving : t.userDetail.saveChanges}
                     </button>
                   </div>
+                  {updateMutation.error && (
+                    <div className="form-error" role="alert">{(updateMutation.error as Error).message}</div>
+                  )}
                 </div>
               ) : (
                 <div className="mini-list">
                   <div className="pill-item">
                     <span className="table-sub">{t.userDetail.displayName}</span>
                     <span className="pill-title ud-value">{user.display_name || notSet}</span>
-                  </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.bio}</span>
-                    <span className="pill-title ud-value">{user.bio || notSet}</span>
-                  </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.language}</span>
-                    <span className="pill-title ud-value">{user.language_preference || notSet}</span>
-                  </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.notifications}</span>
-                    <span className={`status-pill ${user.notification_enabled ? 'success' : 'neutral'}`}>
-                      {user.notification_enabled ? t.userDetail.on : t.userDetail.off}
-                    </span>
                   </div>
                 </div>
               )}
@@ -473,25 +448,27 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                 </div>
               </div>
 
-              <div className="ud-role-change">
-                <p className="ud-role-label">{t.userDetail.changeRole}</p>
-                <div className="action-group">
-                  {roleOptions.map(([slug, label]) => (
-                    <button
-                      key={slug}
-                      onClick={() => handleRoleChange(slug, label)}
-                      disabled={user.role_slug === slug || roleChangeMutation.isPending}
-                      className="mini-btn"
-                      style={{ borderRadius: '9999px' }}
-                    >
-                      {label}
-                    </button>
-                  ))}
+              {role === 'super_admin' && (
+                <div className="ud-role-change">
+                  <p className="ud-role-label">{t.userDetail.changeRole}</p>
+                  <div className="action-group">
+                    {roleOptions.map(([slug, label]) => (
+                      <button
+                        key={slug}
+                        onClick={() => handleRoleChange(slug, label)}
+                        disabled={user.role_slug === slug || roleChangeMutation.isPending}
+                        className="mini-btn"
+                        style={{ borderRadius: '9999px' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {roleChangeMutation.error && (
+                    <div className="form-error" role="alert">{(roleChangeMutation.error as Error).message}</div>
+                  )}
                 </div>
-                {roleChangeMutation.error && (
-                  <div className="form-error" role="alert">{(roleChangeMutation.error as Error).message}</div>
-                )}
-              </div>
+              )}
             </div>
           </div>
         )}

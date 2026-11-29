@@ -119,6 +119,29 @@ describe("RolesPermissionsPage", () => {
     expect(await screen.findByText("Permissions saved")).toBeTruthy();
   });
 
+  it("reloads the roles after a partial save so the saved ones are not shown as pending", async () => {
+    auth.role = "super_admin";
+    const users = permission("users:read", "users");
+    const roles = [role("admin", 1), role("editor", 1)];
+    api.getRoles.mockResolvedValue(roles);
+    api.getPermissions.mockResolvedValue([users]);
+    api.getRoleWithPermissions.mockImplementation(async (slug: string) => ({
+      ...roles.find((r) => r.slug === slug)!,
+      permissions: [users],
+    }));
+    api.setRolePermissions.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("editor is locked"));
+
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("admin: users:read"));
+    fireEvent.click(screen.getByLabelText("editor: users:read"));
+    await waitFor(() => expect(api.getRoleWithPermissions).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("editor is locked")).toBeTruthy();
+    await waitFor(() => expect(api.getRoleWithPermissions.mock.calls.length).toBeGreaterThan(2));
+  });
+
   const asSuperAdminWith = (...roles: Array<ReturnType<typeof role>>) => {
     auth.role = "super_admin";
     api.getRoles.mockResolvedValue(roles);

@@ -19,6 +19,8 @@ vi.mock("../../lib/userManagementApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/userManagementApi")>()),
   ...api,
 }));
+const auth = vi.hoisted(() => ({ role: "super_admin" }));
+vi.mock("../AuthProvider", () => ({ useAuth: () => ({ user: { id: "operator-1" }, role: auth.role }) }));
 const { getMyPermissions, getRoles } = vi.hoisted(() => ({ getMyPermissions: vi.fn(), getRoles: vi.fn() }));
 vi.mock("../../lib/rbacApi", () => ({ getMyPermissions, getRoles }));
 vi.mock("../../lib/gemLimitsApi", () => ({
@@ -44,9 +46,6 @@ const detail = {
   lessons_completed: 12,
   created_at: "2026-01-02T00:00:00Z",
   last_login: null,
-  bio: null,
-  language_preference: null,
-  notification_enabled: true,
 };
 
 const mount = (onClose = vi.fn()) =>
@@ -65,6 +64,7 @@ beforeEach(() => {
     ["lexi_admin_locale", "en"], ["lexi_admin_access", "test-token"],
     ["lexi_admin_user", JSON.stringify({ id: "operator-1", email: "operator@example.com", username: "operator" })],
   ]);
+  auth.role = "super_admin";
   getMyPermissions.mockReset();
   getMyPermissions.mockResolvedValue({ all: false, permissions: ["gifts:grant"] });
   getRoles.mockReset();
@@ -266,5 +266,31 @@ describe("UserDetailModal", () => {
     expect(confirmBtn.disabled).toBe(false);
     fireEvent.click(confirmBtn);
     await waitFor(() => expect(api.updateUserRole.mock.calls[0].slice(0, 2)).toEqual(["u1", { slug: "super_admin" }]));
+  });
+
+  it("hides the role buttons from a plain admin, who cannot call the route", async () => {
+    auth.role = "admin";
+    mount();
+    await screen.findByText("Personal info");
+    expect(screen.queryByRole("button", { name: "Super Admin" })).toBeNull();
+    expect(screen.queryByText("Change role")).toBeNull();
+  });
+
+  it("shows why saving the profile failed", async () => {
+    api.updateUser.mockRejectedValue(new Error("Display name is too long"));
+    mount();
+    await screen.findByText("Personal info");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Display name is too long");
+  });
+
+  it("edits the display name only", async () => {
+    api.updateUser.mockResolvedValue({});
+    mount();
+    await screen.findByText("Personal info");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.updateUser).toHaveBeenCalledWith("u1", { display_name: "Ann" }));
   });
 });

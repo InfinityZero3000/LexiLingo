@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { authStore, resolveRole, Role, UserProfile } from "../lib/auth";
 import { getCurrentUser, googleLoginRequest, logoutRequest } from "../lib/authApi";
@@ -26,9 +27,13 @@ const endServerSession = () => {
 };
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserProfile | null>(authStore.user);
   const [role, setRole] = useState<Role | null>(authStore.role);
   const [loading, setLoading] = useState(hasStoredSession);
+
+  // Permissions and lists are per admin: a second admin on this browser must not read the first one's cache.
+  const dropCachedData = () => queryClient.clear();
 
   const processLogin = async (accessToken: string, refreshToken: string) => {
     authStore.saveSession(accessToken, refreshToken);
@@ -37,6 +42,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     if (!resolvedRole) {
       endServerSession();
+      dropCachedData();
       throw new Error("Tài khoản không có quyền truy cập Admin Dashboard.");
     }
 
@@ -49,6 +55,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const signInWithGoogle = async (idToken: string) => {
     setLoading(true);
+    dropCachedData();
     try {
       const login = await googleLoginRequest(idToken);
       return await processLogin(login.access_token, login.refresh_token);
@@ -59,6 +66,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const signOut = () => {
     endServerSession();
+    dropCachedData();
     setUser(null);
     setRole(null);
     // Revoke Google session so user can pick account again
@@ -75,6 +83,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const resolvedRole = resolveRole(profile);
       if (!resolvedRole) {
         endServerSession();
+        dropCachedData();
         setUser(null);
         setRole(null);
         throw new Error("Tài khoản không có quyền truy cập Admin Dashboard.");
@@ -117,8 +126,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // A restart or a dropped connection says nothing about the session:
         // keep the tokens so a reload picks it up again.
         // Signed in but no longer an admin: end it on the server too.
-        if (error instanceof NoAdminRoleError) endServerSession();
-        else if (endsSession(error)) authStore.clear();
+        if (error instanceof NoAdminRoleError) {
+          endServerSession();
+          dropCachedData();
+        } else if (endsSession(error)) {
+          authStore.clear();
+          dropCachedData();
+        }
         if (!cancelled) {
           setUser(null);
           setRole(null);

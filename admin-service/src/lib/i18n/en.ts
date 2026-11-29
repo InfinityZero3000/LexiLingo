@@ -1095,6 +1095,7 @@ const en: Translations = {
     title: "User Management",
     description: "Manage users, roles and permissions",
     actionFailed: "The action could not be completed. Please try again.",
+    bulkResult: "Updated {updated} of {requested} users.",
     selected: "{n} selected",
     activate: "Activate",
     deactivate: "Deactivate",

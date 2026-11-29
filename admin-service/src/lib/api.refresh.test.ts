@@ -86,6 +86,10 @@ describe("apiFetch token refresh", () => {
 
   it("ends the session when refresh answers 401", async () => {
     authStore.accessToken = token(-10);
+    authStore.clear.mockImplementationOnce(() => {
+      authStore.accessToken = null;
+      authStore.refreshToken = null;
+    });
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(401, { detail: "invalid token" }))
@@ -164,10 +168,7 @@ describe("apiFetch token refresh", () => {
     expect(refreshCalls).toBe(1);
   });
 
-  it("still ends the session when the token is expired AND refresh is down", async () => {
-    // The boundary of the fix above: keeping the session only helps while the
-    // access token still works. Once the server rejects it and refresh cannot
-    // answer, there is nothing left to make a request with.
+  it("keeps the session and reports a retryable error when the token is rejected and refresh is down", async () => {
     authStore.accessToken = token(-10);
     vi.stubGlobal(
       "fetch",
@@ -178,9 +179,26 @@ describe("apiFetch token refresh", () => {
       )
     );
 
+    const error = await apiFetch(`${ENV.backendUrl}/admin/courses`).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(endsSession(error)).toBe(false);
+    expect(authStore.clear).not.toHaveBeenCalled();
+    expect(location.href).toBe("");
+  });
+
+  it("keeps the session when refresh is rate limited", async () => {
+    authStore.accessToken = token(-10);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/auth/refresh")
+          ? jsonResponse(429, { detail: "slow down" })
+          : jsonResponse(401, { detail: "unauthorized" })
+      )
+    );
+
     await expect(apiFetch(`${ENV.backendUrl}/admin/courses`)).rejects.toThrow(ApiError);
-    expect(authStore.clear).toHaveBeenCalled();
-    expect(location.href).toBe("/login");
+    expect(authStore.clear).not.toHaveBeenCalled();
   });
 
   it("sends no Authorization header when skipAuth is set", async () => {
