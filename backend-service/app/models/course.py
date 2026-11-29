@@ -119,6 +119,12 @@ _OPTION_PICK_UI_TYPES = _SINGLE_CHOICE_UI_TYPES | {
 }
 
 
+# Nothing attaches an image to generated content, so such a question cannot be answered.
+_PICTURE_REFERENCE = re.compile(
+    r"\b(?:look at|see|in|from|describe|shown in) the (?:picture|image|photo)\b", re.I
+)
+
+
 def _same_choice(text: str) -> str:
     # A learner cannot tell "Cat" from "cat." apart, and the grader would accept either.
     return " ".join(text.lower().split()).rstrip(".,!?;:")
@@ -186,6 +192,10 @@ def exercise_shape_problems(exercise) -> list[str]:
     options = [option_text(o).strip() for o in exercise.get("options") or []]
     if not question:
         problems.append("question is empty")
+    if "{blank}" in answer:
+        problems.append("correct_answer holds the {blank}: question and answer are swapped")
+    if _PICTURE_REFERENCE.search(question) and not exercise.get("image_url"):
+        problems.append("refers to a picture the exercise does not have")
     if ui_type == "short_writing_answer":
         # A translation prompt has one meaning to grade against; without an
         # English model answer anything typed would pass.

@@ -1436,7 +1436,7 @@
               "Two cats are sleeping on a sofa.",
               "A man is cooking in the kitchen."
             ],
-            "question": "Look at the picture of a park. Which sentence correctly describes it in 2–3 simple sentences?",
+            "question": "Imagine a sunny park. Which sentence could describe what is happening there?",
             "type": "multiple_choice",
             "ui_type": "multiple_choice"
           },

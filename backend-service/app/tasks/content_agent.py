@@ -26,7 +26,11 @@ from app.services.content_agent_sources import (
     get_source_catalog,
     resolve_snapshots,
 )
-from app.services.content_agent_validation import gate_error_lines, validate_artifact
+from app.services.content_agent_validation import (
+    drop_unplayable_exercises,
+    gate_error_lines,
+    validate_artifact,
+)
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -288,6 +292,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
 
             artifact = ContentAgentArtifact.model_validate(artifact_payload)
             artifact_json = artifact.model_dump(mode="json")
+            dropped = drop_unplayable_exercises(artifact_json)
             # The gates apply runs, run now: a preview that apply would refuse used to
             # show no blocking error, and Apply answered with a bare gate code.
             gate_errors = gate_error_lines(
@@ -306,7 +311,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                     item.model_dump(mode="json")
                     for item in artifact.source_manifest
                 ],
-                warnings=artifact.quality.warnings,
+                warnings=[*artifact.quality.warnings, *dropped],
                 blocking_errors=[*artifact.quality.blocking_errors, *gate_errors],
             )
             await db.commit()
