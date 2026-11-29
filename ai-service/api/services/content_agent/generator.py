@@ -574,11 +574,16 @@ def _mission_prompt(
          first and then every value in the same order, and "correct_answer" is
          "key1:value1, key2:value2" (comma-separated, never any other separator).
        - arrange_the_sentence: "options" is the words of the sentence in shuffled order (one word
-         per item) and "correct_answer" is the full sentence made of exactly those words.
-       - true_or_false: "options" is exactly ["True", "False"], "correct_answer" is "True" or "False".
+         per item, each word exactly once, same capitalisation, no extra words) and
+         "correct_answer" is the full sentence made of exactly those words.
+       - true_or_false: "options" is exactly ["True", "False"], "correct_answer" is "True" or "False",
+         and the question is a complete statement (no '{{blank}}').
        - fill_in_the_blank / dialogue_completion / dictation: the question contains '{{blank}}' and
-         "correct_answer" is the text that replaces it.
+         "correct_answer" is the text that replaces it; never put '{{blank}}' in "correct_answer".
+       - multiple_choice / reading_comprehension / vocabulary_flashcard / collocation_choice /
+         listen_and_choose / translation_choice: "options" has 3 or 4 items.
        - every other type with "options": "correct_answer" must repeat one option verbatim.
+       - There are no pictures: never ask the learner to look at a picture, image or photo.
     9. Write each "question" around this mission's own content. Never reuse a generic
        instruction such as "Match the words with their meanings" — name what is being
        matched, completed or said.

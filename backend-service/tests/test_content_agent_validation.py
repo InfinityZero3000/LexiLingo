@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import copy
 
-from app.services.content_agent_validation import gate_error_lines, validate_artifact
+from app.services.content_agent_validation import (
+    drop_unplayable_exercises,
+    gate_error_lines,
+    validate_artifact,
+)
 
 
 def _base_artifact() -> dict:
@@ -633,3 +637,52 @@ def test_a_shape_problem_names_the_exercise_and_the_reason() -> None:
         and line.endswith(": correct_answer pairs do not match the options")
         for line in lines
     ), lines
+
+
+def _lesson_with(exercises: list[dict]) -> dict:
+    art = _base_artifact()
+    art["courses"][0]["units"][0]["lessons"][0]["exercises"] = exercises
+    return art
+
+
+def _mc(n: int) -> dict:
+    return {"id": f"e{n}", "type": "multiple_choice", "ui_type": "multiple_choice",
+            "question": f"Q{n}?", "options": ["a", "b"], "correct_answer": "a"}
+
+
+def test_unplayable_generated_exercises_are_dropped_before_the_gates_run() -> None:
+    # Production preview: four model-written items, each wrong in its own way,
+    # blocked the whole course at apply.
+    no_options = {"id": "x1", "type": "multiple_choice", "ui_type": "reading_comprehension",
+                  "question": "Did you wait because the bus was early?", "options": [], "correct_answer": "No"}
+    bad_bank = {"id": "x2", "type": "reorder", "ui_type": "arrange_the_sentence", "question": "Order it.",
+                "options": ["my", "I", "am", "carrying", "umbrella", "the", "my"],
+                "correct_answer": "I am carrying my umbrella"}
+    art = _lesson_with([_mc(1), no_options, _mc(2), bad_bank, _mc(3)])
+
+    notes = drop_unplayable_exercises(art)
+
+    kept = art["courses"][0]["units"][0]["lessons"][0]["exercises"]
+    assert [e["id"] for e in kept] == ["e1", "e2", "e3"]
+    assert len(notes) == 2
+    assert notes[0].startswith("dropped courses[0].units[0].lessons[0].exercises[1] (reading_comprehension)")
+    assert not validate_artifact(art, pinned_snapshots=_pins(art)).is_blocking
+
+
+def test_a_lesson_that_would_keep_too_little_is_left_for_the_gate_to_block() -> None:
+    broken = {"id": "x1", "type": "multiple_choice", "ui_type": "multiple_choice",
+              "question": "Q?", "options": [], "correct_answer": "a"}
+    art = _lesson_with([_mc(1), _mc(2), broken])
+
+    assert drop_unplayable_exercises(art) == []
+    assert len(art["courses"][0]["units"][0]["lessons"][0]["exercises"]) == 3
+    assert validate_artifact(art, pinned_snapshots=_pins(art)).is_blocking
+
+
+def test_a_drop_never_takes_a_lesson_s_last_production_task() -> None:
+    gap_without_blank = {"id": "x1", "type": "fill_blank", "ui_type": "dialogue_completion",
+                         "question": "Reply politely.", "options": [], "correct_answer": "Yes, please."}
+    art = _lesson_with([_mc(1), _mc(2), _mc(3), gap_without_blank])
+
+    assert drop_unplayable_exercises(art) == []
+    assert validate_artifact(art, pinned_snapshots=_pins(art)).is_blocking

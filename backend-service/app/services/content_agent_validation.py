@@ -98,6 +98,59 @@ def gate_error_lines(report: ValidationReport) -> list[str]:
     return [f"{e.code} at {e.path}: {e.message}" for e in report.blocking_errors]
 
 
+MIN_EXERCISES_LEFT = 3
+# Mirrors PRODUCTION_UI_TYPES in ai-service content_agent/generator.py: every
+# generated lesson keeps at least one task where the learner produces language.
+_PRODUCTION_UI_TYPES = frozenset({
+    "fill_in_the_blank", "dictation", "grammar_correction", "short_writing_answer",
+    "dialogue_completion", "speaking_repeat", "pronunciation_practice",
+})
+
+
+def _has_production(exercises: list) -> bool:
+    return any(isinstance(e, dict) and e.get("ui_type") in _PRODUCTION_UI_TYPES for e in exercises)
+
+
+def drop_unplayable_exercises(artifact: dict[str, Any]) -> list[str]:
+    """Remove generated exercises the app cannot render or grade; one note per removal."""
+    # Each shape the model can get wrong used to block the whole preview at apply,
+    # and patching the generator one shape at a time never caught up. The rules
+    # live here (repaired_shape_problems), so this is where they are enforced.
+    # A lesson that would keep fewer than MIN_EXERCISES_LEFT, or would lose its
+    # last production task, is left as it is, and the gate then blocks it.
+    from app.models.course import repaired_shape_problems
+
+    notes: list[str] = []
+    courses = artifact.get("courses")
+    for c, course in enumerate(courses if isinstance(courses, list) else []):
+        units = course.get("units") if isinstance(course, dict) else None
+        for u, unit in enumerate(units if isinstance(units, list) else []):
+            lessons = unit.get("lessons") if isinstance(unit, dict) else None
+            for le, lesson in enumerate(lessons if isinstance(lessons, list) else []):
+                exercises = lesson.get("exercises") if isinstance(lesson, dict) else None
+                if not isinstance(exercises, list):
+                    continue
+                bad = {
+                    i: problems
+                    for i, exercise in enumerate(exercises)
+                    if (problems := repaired_shape_problems(exercise))
+                }
+                kept = [e for i, e in enumerate(exercises) if i not in bad]
+                if not bad or len(kept) < MIN_EXERCISES_LEFT:
+                    continue
+                if _has_production(exercises) and not _has_production(kept):
+                    continue
+                lesson["exercises"] = kept
+                for i, problems in bad.items():
+                    exercise = exercises[i] if isinstance(exercises[i], dict) else {}
+                    question = " ".join(str(exercise.get("question") or "").split())[:70]
+                    notes.append(
+                        f"dropped courses[{c}].units[{u}].lessons[{le}].exercises[{i}] "
+                        f"({exercise.get('ui_type')}) \"{question}\": {'; '.join(problems)}"
+                    )
+    return notes
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------

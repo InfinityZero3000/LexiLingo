@@ -38,6 +38,10 @@ def _ex(ui_type, **fields):
             options=[{"id": "0", "text": "a"}, {"id": "1", "text": "b"}],
             correct_answer="a",
         ),
+        _ex(
+            "multiple_choice", question="Look at the picture. What is it?",
+            options=["a cat", "a dog"], correct_answer="a cat", image_url="https://cdn.test/cat.webp",
+        ),
     ],
 )
 def test_playable_shapes_pass(exercise):
@@ -70,6 +74,18 @@ def test_playable_shapes_pass(exercise):
         (_ex("image_based_choice", options=["a", "b"], correct_answer="a"), "image_url"),
         (_ex("dialogue_completion", question="A: Hi! B: Hello", correct_answer="Hello"), "{blank}"),
         (_ex("fill_in_the_blank", correct_answer=""), "correct_answer is empty"),
+        # Generated with question and answer swapped: nothing to fill in.
+        (
+            _ex("fill_in_the_blank", question="Use the word that means 'not expensive'.",
+                correct_answer="The vegetables are {blank} this week."),
+            "question and answer are swapped",
+        ),
+        # Generated content has no images; the learner was asked about one anyway.
+        (
+            _ex("vocabulary_flashcard", question="Look at the picture of the room. What is it called?",
+                options=["kitchen", "garden"], correct_answer="kitchen"),
+            "refers to a picture",
+        ),
     ],
 )
 def test_unplayable_shapes_are_named(exercise, expected):
