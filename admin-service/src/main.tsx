@@ -6,6 +6,9 @@ import { Analytics } from "@vercel/analytics/react";
 import App from "./App";
 import "./tailwind-utilities.generated.css";
 import "./styles.css";
+import { installChunkReloadGuard } from "./lib/chunkReload";
+
+installChunkReloadGuard();
 
 // Create QueryClient with sensible defaults
 const queryClient = new QueryClient({

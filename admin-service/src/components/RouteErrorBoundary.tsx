@@ -1,6 +1,7 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
+import { isChunkLoadError } from "../lib/chunkReload";
 import { EmptyState } from "./EmptyState";
 
 type Labels = { title: string; description: string; retry: string };
@@ -29,7 +30,7 @@ class Boundary extends React.Component<Props, State> {
           title={labels.title}
           description={`${labels.description} (${error.message})`}
           action={
-            <button className="primary-button" onClick={() => this.setState({ error: null })}>
+            <button className="primary-button" onClick={() => (isChunkLoadError(error) ? window.location.reload() : this.setState({ error: null }))}>
               {labels.retry}
             </button>
           }
