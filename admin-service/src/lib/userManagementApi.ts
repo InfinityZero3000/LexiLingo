@@ -66,7 +66,6 @@ export interface UserFilters {
 export interface UserUpdateData {
   display_name?: string;
   is_active?: boolean;
-  bio?: string;
 }
 
 export type RoleUpdateData = ({ slug: RoleSlug } | { level: number }) & {

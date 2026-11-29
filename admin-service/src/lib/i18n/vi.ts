@@ -1093,6 +1093,7 @@ const vi = {
     title: "Quản lý Người dùng",
     description: "Quản lý người dùng, vai trò và quyền hạn",
     actionFailed: "Thao tác không thực hiện được. Vui lòng thử lại.",
+    bulkResult: "Đã cập nhật {updated}/{requested} người dùng.",
     selected: "{n} đã chọn",
     activate: "Kích hoạt",
     deactivate: "Hủy kích hoạt",

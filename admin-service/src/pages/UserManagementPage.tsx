@@ -49,6 +49,7 @@ export default function UserManagementPage() {
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
   const [detailModalUserId, setDetailModalUserId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<{ text: string; partial: boolean } | null>(null);
   const reportFailure = (err: unknown) =>
     setActionError(err instanceof Error && err.message ? err.message : t.userList.actionFailed);
   
@@ -79,10 +80,18 @@ export default function UserManagementPage() {
   
   const bulkActionMutation = useMutation({
     mutationFn: bulkUserAction,
-    onMutate: () => setActionError(null),
-    onSuccess: () => {
+    onMutate: () => {
+      setActionError(null);
+      setBulkNotice(null);
+    },
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['users-dashboard-stats'] });
       setSelectedUsers(new Set());
+      setBulkNotice({
+        text: fill(t.userList.bulkResult, { updated: result.updated_count, requested: result.requested_count }),
+        partial: result.updated_count < result.requested_count,
+      });
     },
     onError: reportFailure,
   });
@@ -98,10 +107,12 @@ export default function UserManagementPage() {
 
   // Handlers
   const handleFilterChange = (newFilters: Partial<UserFilters>) => {
+    setSelectedUsers(new Set());
     setFilters((prev) => ({ ...prev, ...newFilters, page: 1 }));
   };
   
   const handlePageChange = (page: number) => {
+    setSelectedUsers(new Set());
     setFilters((prev) => ({ ...prev, page }));
   };
   
@@ -142,6 +153,7 @@ export default function UserManagementPage() {
 
   const handleSort = (key: string) => {
     const sort_by = key as UserFilters['sort_by'];
+    setSelectedUsers(new Set());
     const order = filters.sort_by === sort_by ? (filters.order === 'asc' ? 'desc' : 'asc') : (sort_by === 'email' || sort_by === 'role' ? 'asc' : 'desc');
     setFilters((prev) => ({ ...prev, sort_by, order, page: 1 }));
   };
@@ -342,6 +354,11 @@ export default function UserManagementPage() {
   return (
     <div className="stack">
       {actionError && <div className="form-error" role="alert">{actionError}</div>}
+      {bulkNotice && (
+        <div className={bulkNotice.partial ? 'form-error' : 'panel'} role={bulkNotice.partial ? 'alert' : 'status'}>
+          {bulkNotice.text}
+        </div>
+      )}
       <div className="cluster cluster--between">
         <SectionHeader title={t.userList.title} description={t.userList.description} />
 
@@ -385,41 +402,45 @@ export default function UserManagementPage() {
             </div>
           </div>
 
-          <div className="stat-card">
-            <div
-              className="stat-icon"
-              style={{ borderRadius: '9999px', background: 'rgba(255, 122, 0, 0.12)', color: 'var(--accent-2, #FF7A00)' }}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                <polyline points="22 4 12 14.01 9 11.01"/>
-              </svg>
+          {dashboardStats && (
+            <>
+            <div className="stat-card">
+              <div
+                className="stat-icon"
+                style={{ borderRadius: '9999px', background: 'rgba(255, 122, 0, 0.12)', color: 'var(--accent-2, #FF7A00)' }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+              </div>
+              <div>
+                <div className="stat-label">{t.userList.statActive}</div>
+                <div className="stat-value">{activeUsers}</div>
+                <div className="stat-meta">{pct(activeUsers)}</div>
+              </div>
             </div>
-            <div>
-              <div className="stat-label">{t.userList.statActive}</div>
-              <div className="stat-value">{activeUsers}</div>
-              <div className="stat-meta">{pct(activeUsers)}</div>
-            </div>
-          </div>
 
-          <div className="stat-card">
-            <div
-              className="stat-icon"
-              style={{ borderRadius: '9999px', background: 'rgba(100, 116, 139, 0.12)', color: 'var(--muted, #64748b)' }}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"/>
-                <line x1="12" y1="8" x2="12" y2="12"/>
-                <line x1="12" y1="16" x2="12.01" y2="16"/>
-              </svg>
+            <div className="stat-card">
+              <div
+                className="stat-icon"
+                style={{ borderRadius: '9999px', background: 'rgba(100, 116, 139, 0.12)', color: 'var(--muted, #64748b)' }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </div>
+              <div>
+                <div className="stat-label">{t.userList.statInactive}</div>
+                <div className="stat-value">{inactiveUsers}</div>
+                <div className="stat-meta">{pct(inactiveUsers)}</div>
+              </div>
             </div>
-            <div>
-              <div className="stat-label">{t.userList.statInactive}</div>
-              <div className="stat-value">{inactiveUsers}</div>
-              <div className="stat-meta">{pct(inactiveUsers)}</div>
-            </div>
-          </div>
 
+            </>
+          )}
           <div className="stat-card">
             <div
               className="stat-icon"

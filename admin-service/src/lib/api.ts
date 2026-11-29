@@ -121,6 +121,9 @@ async function fetchWithFallback(
 // ─────────────────────────────────────────────────────────────────────────────
 const canRefresh = (): boolean => Boolean(authStore.refreshToken) || Boolean(authStore.cookieSession);
 
+// True once the server itself refused the refresh token (401/403), as opposed to being unreachable.
+let lastRefreshRejected = false;
+
 async function tryRefreshToken(): Promise<boolean> {
   const refreshToken = authStore.refreshToken;
   const accessBefore = authStore.accessToken;
@@ -154,7 +157,8 @@ async function tryRefreshToken(): Promise<boolean> {
         // means the server could not answer, not that the refresh token is
         // invalid — clearing on those logged the admin out over a blip and
         // lost whatever they had open.
-        if (response.status === 401 || response.status === 403) {
+        lastRefreshRejected = response.status === 401 || response.status === 403;
+        if (lastRefreshRejected) {
           // Tabs share localStorage. If another one rotated the token while
           // this request was in flight, the rejection is about the old one.
           const stored = authStore.refreshToken;
@@ -166,6 +170,7 @@ async function tryRefreshToken(): Promise<boolean> {
         return false;
       }
 
+      lastRefreshRejected = false;
       const data = await response.json();
       authStore.accessToken = data.access_token;
       if (data.refresh_token) {
@@ -176,6 +181,7 @@ async function tryRefreshToken(): Promise<boolean> {
       }
       return true;
     } catch {
+      lastRefreshRejected = false;
       // Network error: the server never answered, so the token is still as
       // valid as it was. Keep it and let the caller surface the failure.
       return false;
@@ -241,11 +247,13 @@ export const apiFetch = async <T>(
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       response = await makeRequest(authStore.accessToken);
-    } else if (!canRefresh()) {
+    } else if (!lastRefreshRejected && canRefresh()) {
       // tryRefreshToken only clears the store when the server actually
       // rejected the token. Still holding one means the refresh failed for
-      // another reason (network, 503), so keep the session and let the caller
-      // show the error instead of bouncing to /login.
+      // another reason (network, 503, 429): the session is not proven dead, so
+      // surface the failure instead of clearing it and bouncing to /login.
+      throw new ApiError("Could not renew the session right now. Please try again.", 503);
+    } else {
       window.location.href = "/login";
       throw new ApiError("Session expired. Please log in again.", 401);
     }

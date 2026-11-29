@@ -68,6 +68,11 @@ export const RolesPermissionsPage = () => {
     });
   };
 
+  const refetchPermissions = () => {
+    queryClient.invalidateQueries({ queryKey: ["rbac-role"] });
+    queryClient.invalidateQueries({ queryKey: ["my-permissions"] });
+  };
+
   const save = useMutation({
     mutationFn: async () => {
       for (const slug of dirtyRoles) await setRolePermissions(slug, [...draft[slug]]);
@@ -75,10 +80,13 @@ export const RolesPermissionsPage = () => {
     onMutate: () => setSaveError(null),
     onSuccess: () => {
       setNotice(t.rolesPage.saved);
-      queryClient.invalidateQueries({ queryKey: ["rbac-role"] });
-      queryClient.invalidateQueries({ queryKey: ["my-permissions"] });
+      refetchPermissions();
     },
-    onError: (err) => setSaveError(err instanceof Error && err.message ? err.message : t.rolesPage.saveFailed),
+    onError: (err) => {
+      // Roles are saved one by one: the ones before the failure did persist.
+      setSaveError(err instanceof Error && err.message ? err.message : t.rolesPage.saveFailed);
+      refetchPermissions();
+    },
   });
 
   const askSave = async () => {
