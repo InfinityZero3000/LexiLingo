@@ -157,7 +157,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
           if (!isDark)
             Positioned.fill(
               child: Image.asset(
-                'assets/background-course/background-course.png',
+                'assets/background-course/background-course.webp',
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter,
               ),
