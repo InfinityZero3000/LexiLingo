@@ -617,6 +617,11 @@ export const CoursesPage = () => {
             void loadCourses();
           }}
           onClose={() => setShowContentAgentDrawer(false)}
+          onNewJob={() => {
+            setShowContentAgentDrawer(false);
+            setContentAgentJob(null);
+            setShowContentAgent(true);
+          }}
         />
       )}
     </div>

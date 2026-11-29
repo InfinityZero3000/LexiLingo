@@ -4,6 +4,7 @@ import type { ContentAgentJob } from "../../lib/contentAgentApi";
 import {
   applyContentAgentPreview,
   canApplyContentAgentJob,
+  canCancelContentAgentJob,
   isContentAgentJobActive,
   summarizeContentAgentPreview,
   uniqueLines,
@@ -158,5 +159,18 @@ describe("uniqueLines", () => {
     expect(
       uniqueLines(["oewn matched none", "template fallback"], ["template fallback", "new"]),
     ).toEqual(["oewn matched none", "template fallback", "new"]);
+  });
+});
+
+describe("canCancelContentAgentJob", () => {
+  it("lets an admin discard a preview, which otherwise blocks every new job", () => {
+    expect(canCancelContentAgentJob("preview_ready")).toBe(true);
+    expect(canCancelContentAgentJob("queued")).toBe(true);
+  });
+
+  it("never cancels mid-apply or a finished job", () => {
+    for (const status of ["applying", "completed", "failed", "cancelled"] as const) {
+      expect(canCancelContentAgentJob(status)).toBe(false);
+    }
   });
 });

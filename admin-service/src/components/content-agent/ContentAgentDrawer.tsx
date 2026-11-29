@@ -34,6 +34,12 @@ const activeStatuses = new Set<string>(CONTENT_AGENT_ACTIVE_STATUSES);
 export const isContentAgentJobActive = (status: ContentAgentJobStatus) =>
   activeStatuses.has(status);
 
+// A preview is not active, but until it is applied or discarded the page keeps
+// reopening it and no new job can start, so it must be dismissable.
+export const canCancelContentAgentJob = (status: ContentAgentJobStatus) =>
+  (isContentAgentJobActive(status) && status !== "applying") ||
+  status === "preview_ready";
+
 export const canApplyContentAgentJob = (job: ContentAgentJob) =>
   job.status === "preview_ready" && job.blocking_errors.length === 0;
 
@@ -113,6 +119,7 @@ type ContentAgentDrawerProps = {
   initialJob?: ContentAgentJob | null;
   onClose: () => void;
   onApplied: (job: ContentAgentJob) => void;
+  onNewJob?: () => void;
 };
 
 export function ContentAgentDrawer({
@@ -120,6 +127,7 @@ export function ContentAgentDrawer({
   initialJob = null,
   onClose,
   onApplied,
+  onNewJob,
 }: ContentAgentDrawerProps) {
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -271,7 +279,14 @@ export function ContentAgentDrawer({
 
   const handleCancel = async () => {
     if (!job) return;
-    const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
+    const discarding = job.status === "preview_ready";
+    const ok = await confirm({
+      message: discarding ? t.deletion.discardPreview : t.deletion.cancelJob,
+      confirmLabel: discarding
+        ? t.deletion.discardPreviewAction
+        : t.deletion.cancelJobAction,
+      danger: true,
+    });
     if (!ok) return;
     setBusyAction("cancel");
     setError(null);
@@ -590,32 +605,46 @@ export function ContentAgentDrawer({
         {job && (
           <footer className="content-agent-drawer__footer">
             {(job.status === "failed" || job.status === "cancelled") && (
-              <button
-                className="ghost-button"
-                disabled={busyAction !== null}
-                onClick={() => void handleRetry()}
-                type="button"
-              >
-                <RotateCcw size={16} />
-                {busyAction === "retry"
-                  ? t.contentAgent.retrying
-                  : t.contentAgent.retry}
-              </button>
-            )}
-            {isContentAgentJobActive(job.status) &&
-              job.status !== "applying" && (
+              <>
                 <button
-                  className="ghost-button danger"
+                  className="ghost-button"
                   disabled={busyAction !== null}
-                  onClick={() => void handleCancel()}
+                  onClick={() => void handleRetry()}
                   type="button"
                 >
-                  <Ban size={16} />
-                  {busyAction === "cancel"
-                    ? t.contentAgent.cancelling
-                    : t.contentAgent.cancelJob}
+                  <RotateCcw size={16} />
+                  {busyAction === "retry"
+                    ? t.contentAgent.retrying
+                    : t.contentAgent.retry}
                 </button>
-              )}
+                {onNewJob && (
+                  <button
+                    className="primary-button"
+                    disabled={busyAction !== null}
+                    onClick={onNewJob}
+                    type="button"
+                  >
+                    <Sparkles size={16} />
+                    {t.contentAgent.newJob}
+                  </button>
+                )}
+              </>
+            )}
+            {canCancelContentAgentJob(job.status) && (
+              <button
+                className="ghost-button danger"
+                disabled={busyAction !== null}
+                onClick={() => void handleCancel()}
+                type="button"
+              >
+                <Ban size={16} />
+                {busyAction === "cancel"
+                  ? t.contentAgent.cancelling
+                  : job.status === "preview_ready"
+                    ? t.contentAgent.discardPreview
+                    : t.contentAgent.cancelJob}
+              </button>
+            )}
             {job.status === "preview_ready" && (
               <>
                 {blockingErrors.length > 0 && (
