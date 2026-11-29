@@ -2871,13 +2871,13 @@ textarea:focus {
   }
 
   .dashboard-grid-2 {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
 @media (max-width: 480px) {
   .dashboard-card-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
@@ -3731,7 +3731,7 @@ textarea:focus {
 
 @media (max-width: 1024px) {
   .app-shell {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr);
   }
   
   .mobile-menu-btn {
@@ -3765,7 +3765,12 @@ textarea:focus {
   }
   
   .topbar {
-    padding: 12px 16px !important;
+    padding-block: 8px;
+  }
+
+  .mobile-menu-btn,
+  .topbar-actions {
+    flex-shrink: 0;
   }
   
   .user-card {
@@ -3899,6 +3904,23 @@ textarea:focus {
   }
 }
 
+@media (max-width: 768px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .topbar .breadcrumb {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .topbar .breadcrumb ol {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
+
 /* ─── Responsive Section Headers ─────────────── */
 
 @media (max-width: 768px) {
@@ -3906,6 +3928,10 @@ textarea:focus {
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 10px !important;
+  }
+
+  .section-header-main {
+    flex-basis: auto;
   }
   
   .section-header-actions {

@@ -418,21 +418,18 @@ class _PracticeLabSkillCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        item.titleKey.tr(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w900),
+                    Text(
+                      item.titleKey.tr(),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    if (item.recommended) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      _RecommendedPill(color: item.color),
-                    ],
+                    if (item.recommended) _RecommendedPill(color: item.color),
                   ],
                 ),
                 const SizedBox(height: 5),

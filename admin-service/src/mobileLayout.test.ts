@@ -1,4 +1,4 @@
-// jsdom does no layout, so these pin the three rules whose absence broke pages at 390px.
+// jsdom does no layout, so these pin the rules whose absence broke pages at 390px.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error the app tsconfig carries no node types; only this test reads a file
 import { readFileSync } from "node:fs";
@@ -18,5 +18,11 @@ describe("narrow-screen styles", () => {
 
   it("lets a single-column grid shrink below its widest child", () => {
     expect(css).toMatch(/\.grid-2 \{[^}]*minmax\(0, 1fr\) !important/);
+  });
+
+  it("sizes stacked section titles to their content on mobile", () => {
+    expect(css).toMatch(
+      /@media \(max-width: 768px\) \{\s*\.section-header \{[^}]*flex-direction: column[^}]*\}\s*\.section-header-main \{\s*flex-basis: auto;/,
+    );
   });
 });

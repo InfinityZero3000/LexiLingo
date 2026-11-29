@@ -166,6 +166,28 @@ void main() {
     );
   });
 
+  testWidgets('the focus pill sits next to the skill title on a phone', (
+    tester,
+  ) async {
+    await pumpLab(
+      tester,
+      _profile([_score(SkillType.reading, score: 30, exercises: 9)]),
+      height: 1600,
+    );
+
+    final titleGroup = find.widgetWithText(Wrap, 'Reading').first;
+    final title = find.descendant(
+      of: titleGroup,
+      matching: find.text('Reading'),
+    );
+    final pill = find.descendant(of: titleGroup, matching: find.text('Focus'));
+    final titleRect = tester.getRect(title);
+    final pillRect = tester.getRect(pill);
+
+    expect(pillRect.center.dy, closeTo(titleRect.center.dy, 1));
+    expect(pillRect.left - titleRect.right, inInclusiveRange(0, 20));
+  });
+
   group('vocabulary suggestion follows what is actually due', () {
     Future<void> pumpWithDue(WidgetTester tester, int due) async {
       vocab_di.getIt.registerSingleton<VocabularyRepository>(
