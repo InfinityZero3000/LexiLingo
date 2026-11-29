@@ -30,6 +30,12 @@ const open = (options: ConfirmOptions) => {
 };
 
 describe("useConfirm", () => {
+  it("opens above drawers, so a confirmation asked from a drawer can be clicked", () => {
+    setup();
+    void open({ message: "Discard this preview?", confirmLabel: "Discard" });
+    expect(screen.getByRole("dialog").parentElement?.className).toContain("modal-overlay--on-top");
+  });
+
   it("resolves true when confirmed and shows the message", async () => {
     setup();
     const result = open({ message: "Delete this?", confirmLabel: "Delete" });

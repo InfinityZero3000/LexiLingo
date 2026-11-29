@@ -26,6 +26,7 @@ from app.services.content_agent_sources import (
     get_source_catalog,
     resolve_snapshots,
 )
+from app.services.content_agent_validation import gate_error_lines, validate_artifact
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -202,6 +203,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             # Stage: normalizing_upload — ingest admin upload if present
             # -------------------------------------------------------------------
             records: list[dict] = []
+            admin_upload_context: dict | None = None
             if job.upload_id is not None and "admin_upload" in sources:
                 upload = await db.get(ContentAgentUpload, job.upload_id)
                 if upload is None:
@@ -212,6 +214,10 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                     raise ValueError(
                         "Upload rights attestation is required before use in a job"
                     )
+                admin_upload_context = {
+                    "checksum": upload.checksum,
+                    "row_count": upload.row_count,
+                }
                 records = [
                     {
                         **record,
@@ -281,17 +287,27 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             artifact = ContentAgentArtifact.model_validate(artifact_payload)
+            artifact_json = artifact.model_dump(mode="json")
+            # The gates apply runs, run now: a preview that apply would refuse used to
+            # show no blocking error, and Apply answered with a bare gate code.
+            gate_errors = gate_error_lines(
+                validate_artifact(
+                    artifact_json,
+                    pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
+                    admin_upload=admin_upload_context,
+                )
+            )
             job = await _locked_active_job(db, job_id)
             await ContentAgentJobService.set_preview(
                 db,
                 job,
-                artifact=artifact.model_dump(mode="json"),
+                artifact=artifact_json,
                 source_manifest=[
                     item.model_dump(mode="json")
                     for item in artifact.source_manifest
                 ],
                 warnings=artifact.quality.warnings,
-                blocking_errors=artifact.quality.blocking_errors,
+                blocking_errors=[*artifact.quality.blocking_errors, *gate_errors],
             )
             await db.commit()
 

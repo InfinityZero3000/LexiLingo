@@ -42,7 +42,7 @@ export const ConfirmProvider = ({ children }: { children: ReactNode }) => {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {options && (
-        <Dialog onClose={() => settle(false)} maxWidth={440}>
+        <Dialog onClose={() => settle(false)} maxWidth={440} onTop>
           <h3>{options.title ?? t.common.confirm}</h3>
           <p className="confirm-message">{options.message}</p>
           {options.requireText && (

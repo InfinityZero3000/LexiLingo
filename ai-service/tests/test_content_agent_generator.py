@@ -495,6 +495,74 @@ async def test_the_base_type_comes_from_ui_type_not_from_the_model():
     assert not any("template fallback" in w for w in generator.warnings)
 
 
+def _pairs(values: list[str], answer: str) -> dict:
+    return {
+        "ui_type": "match_word_to_meaning", "phase": "pre_task",
+        "question": "Match the market words.", "options": ["market", "bakery", *values],
+        "correct_answer": answer,
+    }
+
+
+@pytest.mark.asyncio
+async def test_one_unusable_item_is_dropped_and_the_lesson_stays_model_written():
+    # Production: one "listening_and_choose" sent the whole lesson to the template.
+    exercises = _llm_lesson() + [
+        {"ui_type": "listening_and_choose", "question": "Pick.", "options": ["a", "b"], "correct_answer": "a"},
+        {"ui_type": "true_or_false", "question": "My chair is very {blank}.", "options": ["True", "False"],
+         "correct_answer": "False"},
+    ]
+
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=6)
+
+    assert lesson.generation_mode == "llm"
+    assert len(lesson.exercises) == 4
+    assert any(
+        w.startswith('dropped 2 unusable exercises') and "'listening_and_choose'" in w and "{blank}" in w
+        for w in generator.warnings
+    )
+    assert not any("template fallback" in w for w in generator.warnings)
+
+
+@pytest.mark.asyncio
+async def test_a_key_repeated_inside_its_value_is_stripped_so_apply_accepts_the_pairs():
+    # Production: values "market: a place..." made apply refuse the whole artifact.
+    pair = _pairs(
+        ["market: a place to buy food", "bakery: a shop that sells bread"],
+        "market: a place to buy food, bakery: a shop that sells bread",
+    )
+    exercises = _llm_lesson() + [pair]
+
+    _, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=5)
+
+    matching = next(e for e in lesson.exercises if e.ui_type == "match_word_to_meaning")
+    assert matching.options == ["market", "bakery", "a place to buy food", "a shop that sells bread"]
+    assert matching.correct_answer == "market:a place to buy food, bakery:a shop that sells bread"
+
+
+@pytest.mark.asyncio
+async def test_pairs_that_cannot_be_graded_are_dropped():
+    broken = _pairs(["a place, with stalls", "a shop"], "market:a place, with stalls, bakery:a shop")
+    exercises = _llm_lesson() + [broken]
+
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=5)
+
+    assert [e.ui_type for e in lesson.exercises].count("match_word_to_meaning") == 0
+    assert any("pair answer" in w for w in generator.warnings)
+
+
+@pytest.mark.asyncio
+async def test_a_lesson_left_too_small_after_dropping_falls_back_to_the_template():
+    exercises = [
+        {"ui_type": "listening_and_choose", "question": "Pick.", "options": ["a", "b"], "correct_answer": "a"},
+        {"ui_type": "fill_in_the_blank", "question": "I {blank} it.", "correct_answer": "like"},
+    ]
+
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {}), exercises_per_lesson=4)
+
+    assert lesson.generation_mode == "template"
+    assert any("only 1 usable exercises" in w for w in generator.warnings)
+
+
 @pytest.mark.asyncio
 async def test_blind_pass_never_shows_the_key_to_the_model():
     seen = []

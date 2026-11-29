@@ -2399,6 +2399,12 @@ textarea:focus {
   animation: modal-fade-in 0.18s ease;
 }
 
+/* Above the drawers (1100): the content-agent drawer's backdrop used to swallow
+   clicks on its own "Discard preview" confirmation. */
+.modal-overlay--on-top {
+  z-index: 1200;
+}
+
 .modal-content {
   background: var(--panel);
   border: 1px solid var(--line);
