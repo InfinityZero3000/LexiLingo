@@ -7,7 +7,7 @@
   "installCommand": "pnpm install --frozen-lockfile --config.allowBuilds.esbuild=true",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],

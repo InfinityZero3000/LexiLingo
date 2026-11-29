@@ -57,3 +57,24 @@ describe("RouteErrorBoundary", () => {
     expect(screen.getByText("Recovered page")).toBeTruthy();
   });
 });
+
+describe("RouteErrorBoundary chunk errors", () => {
+  it("Try again does a hard reload when a lazy chunk failed to load", () => {
+    const reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...window.location, reload } });
+    const Stale = () => {
+      throw new Error("Failed to fetch dynamically imported module: https://x/assets/VocabularyPage-old.js");
+    };
+    render(
+      <I18nProvider>
+        <MemoryRouter>
+          <RouteErrorBoundary>
+            <Stale />
+          </RouteErrorBoundary>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
