@@ -438,6 +438,10 @@ jobs:
       - name: Run full test suite
         run: flutter test --no-pub -r compact
 
+      - name: Web auth popup script
+        working-directory: .
+        run: node --test scripts/tests/auth-popup-loading.test.cjs
+
       - name: Check formatting (non-blocking)
         run: dart format --output=none --set-exit-if-changed lib/
         continue-on-error: true
