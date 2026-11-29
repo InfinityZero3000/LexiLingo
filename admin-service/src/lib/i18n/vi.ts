@@ -23,6 +23,8 @@ const vi = {
     unpublishOne: "Gỡ xuất bản “{name}”? Người học sẽ không còn thấy khoá này. Tiến độ của họ được giữ nguyên.",
     cancelJob: "Huỷ job này? Phần việc chưa xong sẽ không chạy nữa.",
     cancelJobAction: "Huỷ job",
+    discardPreview: "Bỏ bản xem trước này? Chưa có gì được ghi vào cơ sở dữ liệu; sau đó bạn có thể tạo job mới.",
+    discardPreviewAction: "Bỏ bản xem trước",
     removeFilled: "Gỡ “{name}” khỏi biểu mẫu?",
     remove: "Gỡ",
     usage: {
@@ -417,6 +419,8 @@ const vi = {
     cancelJob: "Hủy job",
     cancelling: "Đang hủy...",
     cancelFailed: "Không thể hủy job content agent.",
+    discardPreview: "Bỏ bản xem trước",
+    newJob: "Tạo job mới",
     sourceCatalog: "Nguồn nội dung",
     sourceLoading: "Đang tải nguồn...",
     sourceError: "Không tải được danh sách nguồn",

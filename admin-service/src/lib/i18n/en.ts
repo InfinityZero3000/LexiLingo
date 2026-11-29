@@ -25,6 +25,8 @@ const en: Translations = {
     unpublishOne: "Unpublish “{name}”? Learners no longer see it. Their progress is kept.",
     cancelJob: "Cancel this job? Work not finished yet will not run.",
     cancelJobAction: "Cancel job",
+    discardPreview: "Discard this preview? Nothing has been written to the database; you can start a new job afterwards.",
+    discardPreviewAction: "Discard preview",
     removeFilled: "Remove “{name}” from this form?",
     remove: "Remove",
     usage: {
@@ -419,6 +421,8 @@ const en: Translations = {
     cancelJob: "Cancel job",
     cancelling: "Cancelling...",
     cancelFailed: "Unable to cancel the content agent job.",
+    discardPreview: "Discard preview",
+    newJob: "New job",
     sourceCatalog: "Content Sources",
     sourceLoading: "Loading sources...",
     sourceError: "Failed to load sources",
