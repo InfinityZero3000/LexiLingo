@@ -426,7 +426,6 @@ const vi = {
     snapshotVersion: "Phiên bản",
     snapshotLicense: "Giấy phép",
     snapshotRecords: "bản ghi",
-    snapshotLastSync: "Đồng bộ lần cuối",
     snapshotNotApproved: "Snapshot chưa được phê duyệt",
     validationBlocking: "Không thể áp dụng — có lỗi kiểm tra",
   },

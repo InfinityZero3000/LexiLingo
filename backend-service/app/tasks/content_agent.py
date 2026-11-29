@@ -80,6 +80,14 @@ async def _with_transient_retry(
     raise RuntimeError("unreachable")
 
 
+def _service_detail(response: httpx.Response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        return ""
+    return detail.strip()[:240] if isinstance(detail, str) else ""
+
+
 def _public_error_message(exc: Exception) -> str:
     if isinstance(exc, ValidationError):
         return "Generated content failed schema validation"
@@ -91,7 +99,13 @@ def _public_error_message(exc: Exception) -> str:
             "split the list across several jobs"
         )
     if isinstance(exc, httpx.HTTPStatusError):
-        return f"AI content service request failed with status {exc.response.status_code}"
+        message = f"AI content service request failed with status {exc.response.status_code}"
+        reason = _service_detail(exc.response)
+        # Only admins read this. A 4xx from ai-service says what was wrong with the
+        # input; without it the job just showed a status code and invited a retry.
+        if reason and 400 <= exc.response.status_code < 500:
+            message = f"{message}: {reason}"
+        return message
     if isinstance(exc, SourceResolutionError):
         return "Source resolution failed — check that all requested sources are approved and active"
     if isinstance(exc, ValueError):
