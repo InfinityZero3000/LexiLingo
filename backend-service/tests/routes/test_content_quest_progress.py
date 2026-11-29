@@ -5,7 +5,7 @@ nothing, so a day spent reading looked idle beside one finished lesson.
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -75,7 +75,9 @@ async def _award(
 
 
 def _today():
-    return datetime.now(timezone.utc).date()
+    # The routes pass date.today() and count from the server's local midnight; a UTC
+    # date here failed every run between local midnight and UTC midnight.
+    return date.today()
 
 
 class TestMinuteQuests:

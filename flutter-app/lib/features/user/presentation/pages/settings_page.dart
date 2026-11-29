@@ -889,14 +889,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  Text(
-                    'settings.sign_out'.tr(),
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: Theme.of(context).colorScheme.error,
+                  Expanded(
+                    child: Text(
+                      'settings.sign_out'.tr(),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Spacer(),
                   if (_signingOut)
                     const SizedBox(
                       key: Key('settings.signingOut'),
@@ -945,7 +948,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  Flexible(
+                  Expanded(
                     child: Text(
                       'settings.delete_account'.tr(),
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -956,7 +959,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Spacer(),
                   Icon(
                     Icons.chevron_right,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

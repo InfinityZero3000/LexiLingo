@@ -231,6 +231,9 @@ class _BookOfWeek extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final muted = AppColorRoles.textMuted(isDark);
+    final coverWidth = MediaQuery.sizeOf(context).width < 360
+        ? 68.0
+        : _coverWidth;
 
     return InkWell(
       onTap: onOpen,
@@ -241,8 +244,8 @@ class _BookOfWeek extends StatelessWidget {
           children: [
             BookCover(
               book: book,
-              width: _coverWidth,
-              height: _coverWidth * 3 / 2,
+              width: coverWidth,
+              height: coverWidth * 3 / 2,
             ),
             const SizedBox(width: 16),
             Expanded(

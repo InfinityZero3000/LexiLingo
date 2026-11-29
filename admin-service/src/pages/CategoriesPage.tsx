@@ -11,6 +11,7 @@ import { useConfirm } from "../components/ConfirmDialog";
 import {
   CategoryInput, CourseCategory, createCategory, hideCategory, listCategories, updateCategory,
 } from "../lib/categoriesApi";
+import { ColorField } from "../components/ColorField";
 import { useI18n } from "../lib/i18n";
 
 const slugify = (text: string) =>
@@ -25,6 +26,42 @@ const slugify = (text: string) =>
 const EMPTY: CategoryInput = {
   name: "", slug: "", description: "", icon: "", color: "#FF4D00", order_index: 0, is_active: true,
 };
+
+const CATEGORY_COLOR_PRESETS = [
+  "#16A34A", "#137FEC", "#FF4D00", "#F59E0B", "#7C3AED",
+  "#00897B", "#E91E63", "#EF4444", "#38B2FF", "#1E3A8A",
+];
+
+const CATEGORY_ICON_PRESETS: Array<{ value: string; label: string }> = [
+  { value: "📚", label: "📚 Book" },
+  { value: "🧠", label: "🧠 Vocab" },
+  { value: "💬", label: "💬 Chat" },
+  { value: "💼", label: "💼 Business" },
+  { value: "✈️", label: "✈️ Travel" },
+  { value: "🎙️", label: "🎙️ Speaking" },
+  { value: "🎧", label: "🎧 Listening" },
+  { value: "✍️", label: "✍️ Writing" },
+  { value: "⭐", label: "⭐ Exam" },
+  { value: "🎓", label: "🎓 Academic" },
+];
+
+const STANDARD_CATEGORY_SUGGESTIONS: Array<{
+  name: string;
+  slug: string;
+  icon: string;
+  color: string;
+  description: string;
+}> = [
+  { name: "Grammar", slug: "grammar", icon: "📚", color: "#16A34A", description: "Master English grammar rules and structures" },
+  { name: "Vocabulary", slug: "vocabulary", icon: "🧠", color: "#137FEC", description: "Build practical English vocabulary for daily use" },
+  { name: "Conversation", slug: "conversation", icon: "💬", color: "#F59E0B", description: "Practice practical English for real-world conversations" },
+  { name: "Business English", slug: "business-english", icon: "💼", color: "#00897B", description: "Professional English for the workplace" },
+  { name: "Travel English", slug: "travel-english", icon: "✈️", color: "#38B2FF", description: "Essential English for travelers" },
+  { name: "Pronunciation", slug: "pronunciation", icon: "🎙️", color: "#E91E63", description: "Improve your English pronunciation" },
+  { name: "Listening", slug: "listening", icon: "🎧", color: "#7C3AED", description: "Develop active English listening skills" },
+  { name: "Writing", slug: "writing", icon: "✍️", color: "#FF4D00", description: "Clear and effective English writing skills" },
+  { name: "Test Preparation", slug: "test-preparation", icon: "⭐", color: "#7C3AED", description: "Prepare for IELTS, TOEIC, and TOEFL exams" },
+];
 
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
@@ -184,24 +221,59 @@ export const CategoriesPage = () => {
             <label>
               {t.categoriesPage.name}
               <input
+                list="category-name-suggestions"
                 value={form.name}
                 maxLength={100}
                 required
                 onChange={(e) => {
                   const name = e.target.value;
-                  setForm((f) => ({ ...f, name, slug: slugTouched ? f.slug : slugify(name) }));
+                  const tpl = STANDARD_CATEGORY_SUGGESTIONS.find(
+                    (s) => s.name.toLowerCase() === name.trim().toLowerCase(),
+                  );
+                  setForm((f) => ({
+                    ...f,
+                    name,
+                    slug: slugTouched ? f.slug : (tpl?.slug ?? slugify(name)),
+                    icon: f.icon || tpl?.icon || "",
+                    color: (f.color && f.color !== "#FF4D00") ? f.color : (tpl?.color ?? f.color ?? "#FF4D00"),
+                    description: f.description || tpl?.description || "",
+                  }));
                 }}
               />
+              <datalist id="category-name-suggestions">
+                {Array.from(
+                  new Set([
+                    ...rows.map((r) => r.name),
+                    ...STANDARD_CATEGORY_SUGGESTIONS.map((s) => s.name),
+                  ]),
+                ).map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
             </label>
             <label>
               {t.categoriesPage.slug}
-              <input
-                value={form.slug}
-                maxLength={100}
-                required
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                onChange={(e) => { setSlugTouched(true); setForm({ ...form, slug: e.target.value }); }}
-              />
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  style={{ flex: 1 }}
+                  value={form.slug}
+                  maxLength={100}
+                  required
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  onChange={(e) => { setSlugTouched(true); setForm({ ...form, slug: e.target.value }); }}
+                />
+                <button
+                  type="button"
+                  className="ghost-button small"
+                  title={t.categoriesPage.autoSlugTitle}
+                  onClick={() => {
+                    setSlugTouched(false);
+                    setForm((f) => ({ ...f, slug: slugify(f.name) }));
+                  }}
+                >
+                  {t.categoriesPage.autoSlug}
+                </button>
+              </div>
               <span className="form-hint">{t.categoriesPage.slugHint}</span>
             </label>
             <label>
@@ -215,12 +287,33 @@ export const CategoriesPage = () => {
               </label>
               <label>
                 {t.categoriesPage.color}
-                <input type="color" value={form.color ?? "#FF4D00"} onChange={(e) => setForm({ ...form, color: e.target.value })} />
+                <ColorField
+                  value={form.color ?? ""}
+                  onChange={(hex) => setForm({ ...form, color: hex })}
+                  presets={CATEGORY_COLOR_PRESETS}
+                  fallback="#FF4D00"
+                />
               </label>
               <label>
                 {t.categoriesPage.order}
                 <input type="number" value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label={t.categoriesPage.iconPresets}>
+              {CATEGORY_ICON_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className="ghost-button small"
+                  style={{
+                    borderRadius: 999,
+                    borderColor: form.icon === preset.value ? "var(--accent, #FF4D00)" : undefined,
+                  }}
+                  onClick={() => setForm({ ...form, icon: preset.value })}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
             <label className="checkbox">
               <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />

@@ -17,7 +17,13 @@ import {
   type UnitItem,
   type CourseItem,
 } from "../lib/adminApi";
+import { ColorField } from "../components/ColorField";
 import { useI18n } from "../lib/i18n";
+
+const UNIT_COLOR_PRESETS = [
+  "#1E3A8A", "#0F766E", "#16A34A", "#137FEC", "#FF4D00",
+  "#F59E0B", "#7C3AED", "#00897B", "#E91E63", "#EF4444",
+];
 
 export const UnitsPage = () => {
   const { courseId: paramCourseId } = useParams<{ courseId: string }>();
@@ -291,7 +297,17 @@ export const UnitsPage = () => {
             )}
             <label>
               {t.units.unitTitle}
-              <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+              <input
+                list="unit-title-suggestions"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+              />
+              <datalist id="unit-title-suggestions">
+                {Array.from(new Set(units.map((u) => u.title))).map((title) => (
+                  <option key={title} value={title} />
+                ))}
+              </datalist>
             </label>
             <label>
               {t.common.description}
@@ -304,7 +320,12 @@ export const UnitsPage = () => {
               </label>
               <label>
                 {t.units.bgColorLabel}
-                <input value={form.background_color} onChange={(e) => setForm({ ...form, background_color: e.target.value })} placeholder="#FF4D00" />
+                <ColorField
+                  value={form.background_color}
+                  onChange={(hex) => setForm({ ...form, background_color: hex })}
+                  presets={UNIT_COLOR_PRESETS}
+                  fallback="#1E3A8A"
+                />
               </label>
             </div>
             <label>

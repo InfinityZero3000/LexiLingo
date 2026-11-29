@@ -45,6 +45,19 @@ const levelTone = (level: string): "info" | "success" | "warning" | "danger" => 
 // back to guessing from tags, which is how listening and speaking content
 // ended up scored as vocabulary.
 const SKILLS = ["vocabulary", "grammar", "reading", "listening", "speaking", "writing"];
+const LANGUAGES = [
+  { code: "en", label: "EN · English" },
+  { code: "vi", label: "VI · Tiếng Việt" },
+  { code: "es", label: "ES · Español" },
+  { code: "fr", label: "FR · Français" },
+  { code: "ja", label: "JA · 日本語" },
+  { code: "ko", label: "KO · 한국어" },
+  { code: "zh", label: "ZH · 中文" },
+];
+const DEFAULT_COURSE_TAGS = [
+  "grammar", "vocabulary", "conversation", "speaking",
+  "listening", "reading", "writing", "business", "travel", "ielts",
+];
 
 export const CoursesPage = () => {
   const navigate = useNavigate();
@@ -460,7 +473,17 @@ export const CoursesPage = () => {
           <form className="form" onSubmit={handleSave}>
             <label>
               {t.courses.courseTitle}
-              <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+              <input
+                list="course-title-suggestions"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+              />
+              <datalist id="course-title-suggestions">
+                {Array.from(new Set(courses.map((c) => c.title))).map((title) => (
+                  <option key={title} value={title} />
+                ))}
+              </datalist>
             </label>
             <label>
               {t.common.description}
@@ -469,7 +492,9 @@ export const CoursesPage = () => {
             <div className="form-row">
               <label>
                 {t.courses.language}
-                <input value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} />
+                <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
+                  {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </select>
               </label>
               <label>
                 {t.courses.level}
@@ -487,15 +512,60 @@ export const CoursesPage = () => {
             </div>
             <label>
               {t.courses.category}
-              <select value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
+              <select
+                value={form.category_id}
+                onChange={(e) => {
+                  const categoryId = e.target.value;
+                  const cat = (categories.data ?? []).find((c) => c.id === categoryId);
+                  const currentTags = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+                  const nextTags = cat && !currentTags.some((x) => x.toLowerCase() === cat.slug.toLowerCase())
+                    ? [...currentTags, cat.slug].join(", ")
+                    : form.tags;
+                  setForm({ ...form, category_id: categoryId, tags: nextTags });
+                }}
+              >
                 <option value="">{t.courses.noCategory}</option>
                 {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
               </select>
             </label>
             <label>
               {t.courses.tags}
-              <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
+              <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="grammar, beginner..." />
             </label>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label={t.courses.tagSuggestions}>
+              {Array.from(
+                new Set([
+                  ...DEFAULT_COURSE_TAGS,
+                  ...(categories.data ?? []).map((c) => c.slug),
+                  ...courses.flatMap((c) => c.tags || []),
+                ]),
+              )
+                .slice(0, 14)
+                .map((tag) => {
+                  const current = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+                  const selected = current.some((x) => x.toLowerCase() === tag.toLowerCase());
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className="ghost-button small"
+                      style={{
+                        borderRadius: 999,
+                        borderColor: selected ? "var(--accent, #FF4D00)" : undefined,
+                        color: selected ? "var(--accent, #FF4D00)" : undefined,
+                      }}
+                      onClick={() => {
+                        const next = selected
+                          ? current.filter((x) => x.toLowerCase() !== tag.toLowerCase())
+                          : [...current, tag];
+                        setForm({ ...form, tags: next.join(", ") });
+                      }}
+                    >
+                      {selected ? `✓ ${tag}` : `+ ${tag}`}
+                    </button>
+                  );
+                })}
+            </div>
             <label>
               {t.courses.thumbnailUrl}
               <input value={form.thumbnail_url} onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })} />

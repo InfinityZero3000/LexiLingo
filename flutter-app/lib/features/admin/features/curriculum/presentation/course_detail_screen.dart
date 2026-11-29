@@ -9,6 +9,7 @@ import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
 import '../../../shared/widgets/admin_paged_list.dart';
+import '../../../shared/widgets/admin_smart_fields.dart';
 import '../data/curriculum_repository.dart';
 
 class CourseDetailScreen extends StatefulWidget {
@@ -40,24 +41,40 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 
   Future<void> _edit([Unit? unit]) async {
+    final existingUnits = _pager.controller.items;
     final title = TextEditingController(text: unit?.title);
     final description = TextEditingController(text: unit?.description);
-    final order = TextEditingController(
-      text: '${unit?.orderIndex ?? _pager.controller.items.length}',
+    final color = TextEditingController(
+      text: unit?.backgroundColor ?? '#1E3A8A',
     );
+    final order = TextEditingController(
+      text: '${unit?.orderIndex ?? existingUnits.length}',
+    );
+    final unitTitleSuggestions = <String>{
+      for (final u in existingUnits) u.title,
+    }.toList();
+
     final saved = await showAdminFormSheet(
       context,
-      controllers: [title, description, order],
+      controllers: [title, description, color, order],
       title: unit == null ? 'admin.units.new'.tr() : 'admin.units.edit'.tr(),
       validate: () =>
           title.text.trim().isNotEmpty &&
           int.tryParse(order.text.trim()) != null,
       builder: (_) => [
-        AppTextField(controller: title, label: 'admin.content.title'.tr()),
+        AdminSuggestionTextField(
+          controller: title,
+          label: 'admin.content.title'.tr(),
+          suggestions: unitTitleSuggestions,
+        ),
         AppTextField(
           controller: description,
           label: 'admin.content.description'.tr(),
           maxLines: 2,
+        ),
+        AdminColorPickerField(
+          controller: color,
+          label: 'admin.categories.color'.tr(),
         ),
         AppTextField(
           controller: order,
@@ -69,6 +86,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         final data = {
           'title': title.text.trim(),
           'description': description.text.trim(),
+          'background_color': color.text.trim().isEmpty
+              ? null
+              : color.text.trim(),
           'order_index': int.parse(order.text.trim()),
         };
         return unit == null
@@ -76,7 +96,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
             : _repo.updateUnit(unit.id, data);
       },
     );
-    for (final c in [title, description, order]) {
+    for (final c in [title, description, color, order]) {
       c.dispose();
     }
     if (saved) await _pager.controller.refresh();

@@ -124,7 +124,9 @@ async def _section_pool(db: AsyncSession, level: str) -> tuple[list[QuestionItem
                 )
             )
         ).scalars()
-        if is_gradable(question)
+        # Pre/Post-test items are a held-out instrument; seeing one here first
+        # would inflate the post-test score it exists to measure.
+        if is_gradable(question) and "learning_eval" not in (question.tags or [])
     ]
     if exam is not None and isinstance(exam.question_ids, list):
         curated = {str(question_id) for question_id in exam.question_ids}

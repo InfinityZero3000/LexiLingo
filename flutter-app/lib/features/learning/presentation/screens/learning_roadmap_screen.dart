@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/learning/presentation/screens/learning_se
 import 'package:lexilingo_app/features/learning/presentation/widgets/roadmap_header_widget.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Layout constants
@@ -975,14 +976,7 @@ class _EmptyView extends StatelessWidget {
 // Helpers
 // ─────────────────────────────────────────────────────────────
 
-Color _parseHex(String hex) {
-  try {
-    final clean = hex.replaceFirst('#', '');
-    return Color(int.parse('FF$clean', radix: 16));
-  } catch (_) {
-    return AppColors.primary;
-  }
-}
+Color _parseHex(String hex) => colorFromHex(hex) ?? AppColors.primary;
 
 Color _mixWithWhite(Color color, double amount) {
   final t = amount.clamp(0.0, 1.0);

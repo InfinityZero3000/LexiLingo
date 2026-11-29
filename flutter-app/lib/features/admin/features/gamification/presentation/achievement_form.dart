@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import '../../../core/network/admin_api_error.dart';
+import '../../../shared/widgets/admin_smart_fields.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../data/gamification_repository.dart';
 
@@ -181,9 +182,12 @@ class _AchievementFormState extends State<AchievementForm> {
         controller: _icon,
         label: 'adminGrowth.gamify.badgeIcon'.tr(),
       ),
-      GrowthField(
-        controller: _color,
-        label: 'adminGrowth.gamify.badgeColor'.tr(),
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: AdminColorPickerField(
+          controller: _color,
+          label: 'adminGrowth.gamify.badgeColor'.tr(),
+        ),
       ),
       GrowthDropdown(
         label: 'adminGrowth.gamify.condition'.tr(),

@@ -18,6 +18,11 @@ def cefr_field(*names: str) -> Any:
     return field_validator(*names)(check)
 
 
+# What the apps can draw: "#RRGGBB" or "#AARRGGBB". Empty means "no colour". A value the
+# apps cannot parse used to be stored as typed and break the screen that drew it.
+HEX_COLOR_PATTERN = r"^(?:#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}))?$"
+
+
 def not_null(*names: str) -> Any:
     """For partial updates: a field may be left out, but not cleared when its column is required."""
 

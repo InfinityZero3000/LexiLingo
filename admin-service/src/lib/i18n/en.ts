@@ -302,6 +302,7 @@ const en: Translations = {
 
   // ============== Courses ==============
   courses: {
+    tagSuggestions: "Suggested tags",
     title: "Course Management",
     description: "courses • Create, edit, manage course content",
     searchPlaceholder: "Search courses...",
@@ -1402,7 +1403,15 @@ const en: Translations = {
   },
 
   // ============== Course categories ==============
+  colorField: {
+    picker: "Pick a colour",
+    formatHint: "A hex colour such as #16A34A",
+    presets: "Suggested colours",
+  },
   categoriesPage: {
+    autoSlug: "Auto",
+    autoSlugTitle: "Build the slug from the name",
+    iconPresets: "Suggested icons",
     title: "Course Categories",
     description: "Group courses by topic so learners can find them. Course counts are published courses, counted live.",
     create: "Create category",

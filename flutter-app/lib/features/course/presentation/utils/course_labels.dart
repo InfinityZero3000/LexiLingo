@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 export 'course_tag_label.dart';
 
@@ -93,10 +94,10 @@ String courseCategoryTitle(CourseCategoryEntity category) {
 }
 
 String courseCategoryLabelFromSlug(String slugOrName, {String? fallbackName}) {
-  final normalized = slugOrName
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  final normalized = slugOrName.trim().toLowerCase().replaceAll(
+    RegExp(r'[^a-z0-9]+'),
+    '-',
+  );
   final tagKey = switch (normalized) {
     'grammar' => 'grammar',
     'vocabulary' || 'vocab' => 'vocabulary',
@@ -113,13 +114,13 @@ String courseCategoryLabelFromSlug(String slugOrName, {String? fallbackName}) {
     'toeic' ||
     'toefl' ||
     'test-prep' ||
-    'test-preparation' =>
-      'exam',
+    'test-preparation' => 'exam',
     _ => null,
   };
   final key = switch (normalized) {
-    'general-english' || 'cultural-english' || 'academic-english' =>
-      'course.categoryName.$normalized',
+    'general-english' ||
+    'cultural-english' ||
+    'academic-english' => 'course.categoryName.$normalized',
     _ => tagKey == null ? null : 'course.tag.$tagKey',
   };
   if (key != null) {
@@ -173,10 +174,10 @@ IconData courseCategoryIcon({String? iconName, String? slugOrName}) {
       return Icons.category_rounded;
   }
 
-  final slug = (slugOrName ?? rawIcon)
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  final slug = (slugOrName ?? rawIcon).trim().toLowerCase().replaceAll(
+    RegExp(r'[^a-z0-9]+'),
+    '-',
+  );
   return switch (slug) {
     'grammar' => Icons.auto_stories_rounded,
     'vocabulary' || 'vocab' => Icons.extension_rounded,
@@ -193,8 +194,7 @@ IconData courseCategoryIcon({String? iconName, String? slugOrName}) {
     'toeic' ||
     'toefl' ||
     'test-prep' ||
-    'test-preparation' =>
-      Icons.workspace_premium_rounded,
+    'test-preparation' => Icons.workspace_premium_rounded,
     'cultural-english' || 'culture' => Icons.public_rounded,
     _ => Icons.menu_book_rounded,
   };
@@ -207,20 +207,12 @@ Color courseCategoryColor({
   String? slugOrName,
   required bool isDark,
 }) {
-  if (colorHex != null && colorHex.trim().isNotEmpty) {
-    try {
-      final hex = colorHex.trim().replaceAll('#', '');
-      if (hex.length == 6 || hex.length == 8) {
-        return Color(int.parse(hex.length == 6 ? 'FF$hex' : hex, radix: 16));
-      }
-    } catch (_) {
-      // Fall through to slug-based color
-    }
-  }
-  final slug = (slugOrName ?? '')
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  final stored = colorFromHex(colorHex);
+  if (stored != null) return stored;
+  final slug = (slugOrName ?? '').trim().toLowerCase().replaceAll(
+    RegExp(r'[^a-z0-9]+'),
+    '-',
+  );
   return switch (slug) {
     'grammar' => AppColors.cefrA,
     'vocabulary' || 'vocab' => AppColorRoles.primary(isDark),
@@ -233,8 +225,7 @@ Color courseCategoryColor({
     'toeic' ||
     'toefl' ||
     'test-prep' ||
-    'test-preparation' =>
-      AppColors.cefrC,
+    'test-preparation' => AppColors.cefrC,
     'writing' => AppColors.deepOrange,
     'reading' => AppColors.purple,
     _ => AppColorRoles.primary(isDark),

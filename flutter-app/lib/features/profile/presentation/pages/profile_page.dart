@@ -22,6 +22,7 @@ import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dar
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool isActive;
@@ -231,7 +232,7 @@ class _ProfilePageState extends State<ProfilePage> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            bottom: MainScreen.bottomBarClearance(context),
           ),
           child: Center(
             child: ConstrainedBox(
