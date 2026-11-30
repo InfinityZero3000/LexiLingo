@@ -814,9 +814,12 @@ class _CategorySection extends StatelessWidget {
     final cardWidth = isCompactMobile
         ? 164.0
         : (isWide ? 208.0 : 186.0);
-    final listHeight = isCompactMobile
-        ? 208.0
-        : (isWide ? 240.0 : 224.0);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.4);
+    final baseHeight = isCompactMobile
+        ? 218.0
+        : (isWide ? 252.0 : 238.0);
+    final listHeight = baseHeight + (textScale - 1.0) * 72.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1079,7 +1082,10 @@ class _HorizontalCourseCard extends StatelessWidget {
             // Content
             Expanded(
               child: Padding(
-                padding: EdgeInsets.all(contentPadding),
+                padding: EdgeInsets.symmetric(
+                  horizontal: contentPadding,
+                  vertical: compact ? 9.0 : 10.0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1305,6 +1311,7 @@ class _HorizontalCourseCard extends StatelessWidget {
             '${progress.toStringAsFixed(0)}%',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w600,
+              fontSize: compact ? 10 : 10.5,
               color: _getProgressColor(
                 progress,
                 isDark: Theme.of(context).brightness == Brightness.dark,

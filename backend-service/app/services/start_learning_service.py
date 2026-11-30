@@ -24,7 +24,11 @@ def _level_rank(level: str | None) -> int:
 
 
 async def _first_open_lesson(
-    db: AsyncSession, user_id: uuid.UUID, course_id: uuid.UUID
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    course_id: uuid.UUID,
+    *,
+    allow_replay: bool = False,
 ) -> uuid.UUID | None:
     rows = (
         await db.execute(
@@ -48,7 +52,12 @@ async def _first_open_lesson(
             )
         ).scalars().all()
     )
-    return next((lesson.id for lesson in playable if lesson.id not in done), None)
+    first_uncompleted = next(
+        (lesson.id for lesson in playable if lesson.id not in done), None
+    )
+    if first_uncompleted is not None:
+        return first_uncompleted
+    return playable[0].id if allow_replay else None
 
 
 async def find_start_target(
@@ -62,7 +71,9 @@ async def find_start_target(
         ).scalar_one_or_none()
         if course is None:
             return None
-        lesson_id = await _first_open_lesson(db, user.id, course.id)
+        lesson_id = await _first_open_lesson(
+            db, user.id, course.id, allow_replay=True
+        )
         return StartTarget(course, lesson_id) if lesson_id else None
 
     courses = list(

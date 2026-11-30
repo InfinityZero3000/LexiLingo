@@ -46,7 +46,10 @@ class MainScreen extends StatefulWidget {
     final width = MediaQuery.sizeOf(context).width;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     if (width >= 840) return bottomPadding + 24;
-    return bottomPadding + 88;
+    // Scaffold(extendBody: true) already folds the floating bottom bar's full
+    // height into MediaQuery.padding.bottom; only add a small breathing gap
+    // when that bar inset is present.
+    return bottomPadding >= 72 ? bottomPadding + 12 : bottomPadding + 88;
   }
 
   @override
