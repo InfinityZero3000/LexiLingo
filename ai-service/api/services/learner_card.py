@@ -63,6 +63,12 @@ _COURSE_PATTERNS = (
     "what should i study", "recommend", "suggestion", "learning path",
     "where should i start", "what to learn next",
 )
+# A recall question has nothing to look up in the card, but it is exactly where "never invent" has to be in force.
+_RECALL_PATTERNS = (
+    "what did i tell", "what have i told", "what did i say", "do you remember", "did i mention",
+    "last time i", "remember what i", "remember me",
+    "nhớ không", "có nhớ", "bạn nhớ", "đã kể", "mình đã nói", "tôi đã nói", "tôi đã kể", "mình đã kể",
+)
 
 _SKILL_LABELS = {
     "listening": "listening",
@@ -86,6 +92,8 @@ def detect_learner_intents(text: str) -> set[str]:
         intents.add("progress")
     if any(pattern in haystack for pattern in _COURSE_PATTERNS):
         intents.add("course")
+    if any(pattern in haystack for pattern in _RECALL_PATTERNS):
+        intents.add("recall")
     return intents
 
 
@@ -240,6 +248,12 @@ def render_card_facts(card: dict[str, Any], intents: set[str]) -> str:
                 f"{item['title']} ({item.get('level', '?')})" for item in suggested
             )
             lines.append(f"Courses matching their level: {rendered}")
+
+    if "recall" in intents:
+        lines.append(
+            "Earlier conversations: the only things on record are the memory notes and "
+            "recent messages shown in this prompt; the learner has told you nothing else"
+        )
 
     if not lines:
         return ""

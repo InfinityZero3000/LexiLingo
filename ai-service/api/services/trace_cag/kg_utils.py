@@ -37,6 +37,7 @@ _CEFR_LEVELS = frozenset({"A1", "A2", "B1", "B2", "C1", "C2"})
 _LEVELLED_ID_PREFIXES = (
     "concept:vocab.word.", "concept:phrase.cefr-sp-", "concept:grammar.", "concept:function.", "concept:conversation.",
     "concept:skill.", "concept:phonology.", "concept:pronunciation.", "concept:error.", "concept:wordform.",
+    "phrase:story_", "vocabulary:story_", "collocation:story_",
 )
 _HASHED_ID = re.compile(r"-[0-9a-f]{10}$")   # file 09 (forum Q&A) ids: "concept:grammar.<question-slug>-<10 hex>", no level in source
 
@@ -88,6 +89,11 @@ def kg_concept_text(
 
     Used for both the cost the packer counts and the text the prompt gets, so the two cannot drift apart.
     """
+    if str(concept_id).startswith("phrase:"):
+        # A first-person sentence from a sample story ("I made a revision schedule"). Bare, the model read it as something the
+        # learner had said; labelled, it is a teaching example. The keyword field is just the headword, so it is dropped.
+        tag = f" ({level.upper()})" if str(level).upper() in _CEFR_LEVELS and level_is_reliable(concept_id) else ""
+        return f'Example sentence{tag}: "{title}"'
     if not kg_context_v2():   # the text before 2026-11-11: no level, whole keyword field
         kw = str(keywords or "")
         return f"{label}: {title}. Keywords: {kw}" if (kw or keywords_always) else f"{label}: {title}"
@@ -132,3 +138,11 @@ _CEFR_ORD: Dict[str, int] = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 
 def _cefr_distance(a: str, b: str) -> int:
     """Absolute ordinal distance between two CEFR levels."""
     return abs(_CEFR_ORD.get(a, 3) - _CEFR_ORD.get(b, 3))
+
+
+# Score multiplier by distance from the learner's level: same, one away, two or more away.
+CEFR_DISTANCE_BOOST = (1.0, 0.8, 0.6)
+
+
+def cefr_level_boost(level: str, learner_level: str) -> float:
+    return CEFR_DISTANCE_BOOST[min(_cefr_distance(str(level or "B1").upper(), str(learner_level or "B1").upper()), 2)]
