@@ -225,6 +225,13 @@ wherever the format is known.
   (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget.
   `vocabConceptId` there must stay in sync with `_vocab_concept_id` in
   `backend-service/app/crud/vocabulary.py`.
+- **One concept-id namespace: `canonical_concept_id`** (`app/services/concept_ids.py`).
+  Chat and the KG say `concept:grammar.x` / `concept:vocab.word.x`; lessons, vocab
+  and games say `grammar:x` / `vocab:x`. Rows are stored in the short form, and
+  `batch-get` answers under the id the caller sent, so ai-service keeps its KG ids.
+  Until 2026-11-30 the two never met: chat's overlay read 0 rows for every learner.
+  Content-agent grammar ids must be a KG grammar point (`checked_concept_id`);
+  anything else is withheld, not invented.
 
 ## Schema drift
 

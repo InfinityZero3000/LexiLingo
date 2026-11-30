@@ -30,6 +30,7 @@ from app.services.feature_processor import (
     INSIGHTS_CACHE_TTL_SECONDS,
     compute_insights,
 )
+from app.services.concept_ids import canonical_concept_id
 from app.services.learner_state import get_due_concepts_for_user
 from app.services.lesson_unlock import playable_in_order, sequence_locked_ids
 
@@ -224,6 +225,20 @@ async def _course_candidates(
     ][:CANDIDATES_PER_TYPE]
 
 
+MAX_LESSON_CONCEPTS = 12
+
+
+def lesson_concept_ids(lesson: Lesson) -> list[str]:
+    """Concepts a lesson's exercises test, so mastery and due reviews can rank it."""
+    exercises = (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
+    seen: dict[str, None] = {}
+    for exercise in exercises or []:
+        raw = exercise.get("concept_id") if isinstance(exercise, dict) else None
+        if isinstance(raw, str) and raw.strip():
+            seen.setdefault(canonical_concept_id(raw), None)
+    return list(seen)[:MAX_LESSON_CONCEPTS]
+
+
 async def _lesson_candidates(
     db: AsyncSession, user_id: uuid.UUID
 ) -> list[dict[str, Any]]:
@@ -275,7 +290,7 @@ async def _lesson_candidates(
             "level": None,
             "skill": lesson.skill,
             "tags": [],
-            "concept_ids": [],
+            "concept_ids": lesson_concept_ids(lesson),
             "payload": {"course_id": str(lesson.course_id)},
         }
         for lesson in open_lessons[:CANDIDATES_PER_TYPE]

@@ -532,3 +532,46 @@ async def test_apply_is_noop_when_event_was_already_applied() -> None:
     assert applied is False
     session.execute.assert_not_awaited()
     session.flush.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_batch_read_resolves_kg_ids_to_the_stored_short_form() -> None:
+    vocab = SimpleNamespace(concept_id="vocab:negotiate")
+    grammar = SimpleNamespace(concept_id="grammar:past_simple")
+    scalar_rows = MagicMock()
+    scalar_rows.all.return_value = [grammar, vocab]
+    execute_result = MagicMock()
+    execute_result.first.return_value = SimpleNamespace(state_epoch=3, goal=None, interest=None)
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=execute_result)
+    session.scalars = AsyncMock(return_value=scalar_rows)
+
+    result = await get_states_for_concepts(
+        session,
+        uuid4(),
+        ["concept:vocab.word.negotiate", "concept:grammar.past_simple", "concept:grammar.missing"],
+    )
+
+    assert result.states == (vocab, grammar)
+    assert result.requested_ids == ("concept:vocab.word.negotiate", "concept:grammar.past_simple")
+
+
+@pytest.mark.asyncio
+async def test_ingestion_stores_kg_ids_in_the_short_form() -> None:
+    returned = MagicMock()
+    returned.all.return_value = ["a" * 64]
+    session = MagicMock()
+    session.bind.dialect.name = "postgresql"
+    captured = []
+
+    async def execute_scalars(statement):
+        captured.append(statement)
+        return returned
+
+    session.scalars = AsyncMock(side_effect=execute_scalars)
+
+    await ingest_observations(session, [observation(concept_id="concept:grammar.past_simple")])
+
+    params = captured[0].compile(dialect=postgresql.dialect()).params
+    assert "grammar:past_simple" in params.values()
+    assert "concept:grammar.past_simple" not in params.values()

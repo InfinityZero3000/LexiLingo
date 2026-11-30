@@ -168,7 +168,7 @@ async def test_llm_mission_generator_parses_valid_response_with_phase_and_produc
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank",
             "phase": "language_focus",
-            "concept_id": "grammar:modal_would_like",
+            "concept_id": "grammar:modal_can_could",
             "question": "I would like {blank} a room.",
             "correct_answer": "to book",
         },
@@ -205,7 +205,7 @@ async def test_llm_mission_generator_parses_valid_response_with_phase_and_produc
         "language_focus",
         "language_focus",
     ]
-    assert lesson.exercises[2].concept_id == "grammar:modal_would_like"
+    assert lesson.exercises[2].concept_id == "grammar:modal_can_could"
     assert any(e.ui_type in PRODUCTION_UI_TYPES for e in lesson.exercises)
     assert lesson.generation_mode == "llm"
     assert lesson.verification == {
@@ -634,3 +634,16 @@ async def test_fallback_warnings_reach_the_job_artifact(monkeypatch):
         for w in artifact.quality.warnings
     )
     assert artifact.courses[0].units[0].lessons[0].generation_mode == "template"
+
+
+def test_generated_concept_ids_meet_the_knowledge_graph_or_are_withheld():
+    from api.services.content_agent.generator import checked_concept_id, grammar_concept_slugs
+
+    assert "past_simple" in grammar_concept_slugs()
+    assert checked_concept_id("grammar:past_simple") == "grammar:past_simple"
+    assert checked_concept_id(" Grammar:Present_Perfect ") == "grammar:present_perfect"
+    assert checked_concept_id("grammar:past_simple_tense") is None
+    assert checked_concept_id("vocab:hotel") == "vocab:hotel"
+    assert checked_concept_id("vocab:hotel room") is None
+    assert checked_concept_id("skill:writing") is None
+    assert checked_concept_id(None) is None

@@ -4,6 +4,7 @@ or an LLM-backed mission generator, both producing the same artifact shape."""
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
@@ -53,6 +54,45 @@ def _vocab_concept_id(record: NormalizedSourceRecord) -> str | None:
         return None
     slug = "_".join(record.word.strip().lower().split())
     return f"vocab:{slug}" if slug else None
+
+
+_GRAMMAR_SOURCE_FILES = ("seed_graph.json", "01_grammar_gaps.json")
+_GRAMMAR_ID = re.compile(r"concept:grammar\.([a-z0-9_]+)")
+_SLUG = re.compile(r"[a-z0-9_]+")
+
+
+@functools.lru_cache(maxsize=1)
+def grammar_concept_slugs() -> frozenset[str]:
+    """Grammar points the knowledge graph knows, so lesson ids meet chat diagnoses on one row."""
+    kg_dir = os.getenv("KG_DATA_DIR", "").strip() or os.path.join(
+        os.path.dirname(__file__), "..", "..", "..", "data", "kg"
+    )
+    slugs: set[str] = set()
+    for name in _GRAMMAR_SOURCE_FILES:
+        try:
+            with open(os.path.join(kg_dir, name), encoding="utf-8") as handle:
+                slugs.update(_GRAMMAR_ID.findall(handle.read()))
+        except OSError:
+            continue
+    return frozenset(slugs)
+
+
+def checked_concept_id(raw: object) -> str | None:
+    """A generated concept id, or None when nothing could match it.
+
+    Withheld ids keep the exercise but record no learner evidence for it.
+    """
+    if not isinstance(raw, str):
+        return None
+    kind, _, slug = raw.strip().lower().partition(":")
+    if not _SLUG.fullmatch(slug):
+        return None
+    if kind == "vocab":
+        return f"vocab:{slug}"
+    if kind == "grammar":
+        known = grammar_concept_slugs()
+        return f"grammar:{slug}" if not known or slug in known else None
+    return None
 
 
 def _generated_definition(record: NormalizedSourceRecord) -> str:
@@ -527,6 +567,7 @@ def _mission_prompt(
     situation = planned_lesson.topic.replace("_", " ")
     production_list = ", ".join(sorted(PRODUCTION_UI_TYPES))
     ui_type_list = ", ".join(sorted(GENERATED_UI_TYPES))
+    grammar_list = ", ".join(sorted(grammar_concept_slugs())) or "any snake_case point"
     return f"""
     Design one Task-Based Language Teaching (TBLT) mission lesson for an English learning app.
 
@@ -557,8 +598,9 @@ def _mission_prompt(
          "phase": "pre_task" | "task_cycle" | "language_focus",
          "concept_id": "...", // stable slug for the single grammar point or vocabulary word this
            exercise tests, e.g. "grammar:past_simple", "grammar:present_perfect", "vocab:hotel".
-           Use "grammar:<snake_case_point>" when the exercise is testing a grammar structure, or
-           "vocab:<word_lowercase>" when it is purely testing recall of one target word.
+           Use "grammar:<point>" with a point from this list when the exercise tests a grammar
+           structure: {grammar_list}; or "vocab:<word_lowercase>" when it is purely testing recall
+           of one target word. Any other id is discarded.
          "question": "...", // use the literal string '{{blank}}' for any gap-fill/dictation/dialogue exercise
          "options": [...],  // only for choice/matching-type exercises
          "correct_answer": "...",
@@ -788,7 +830,7 @@ class LLMMissionGenerator:
                     type=UI_TYPE_TO_TYPE[raw_exercise["ui_type"]],
                     ui_type=raw_exercise["ui_type"],
                     phase=raw_exercise.get("phase", "task_cycle"),
-                    concept_id=raw_exercise.get("concept_id"),
+                    concept_id=checked_concept_id(raw_exercise.get("concept_id")),
                     question=raw_exercise["question"],
                     options=raw_exercise.get("options"),
                     correct_answer=raw_exercise["correct_answer"],
