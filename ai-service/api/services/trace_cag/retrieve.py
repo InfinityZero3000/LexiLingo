@@ -177,7 +177,10 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
 
     kg_concepts = state.get("kg_seed_concepts", [])
     kg_expanded = state.get("kg_expanded_nodes", [])
-    session_turn = len(state.get("conversation_history", []))
+    # No item records when it was last shown, so recency is neutral for every item. The
+    # session length used here before penalised retrieved evidence but never diagnosis
+    # evidence, and only by how long the conversation was.
+    session_turn = 0
     benchmark_candidates, relevant_ids = _build_benchmark_candidates(state)
 
     async def _run_vector_stage(max_hits: int, errors: list, confidence: float) -> tuple:

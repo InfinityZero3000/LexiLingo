@@ -852,3 +852,16 @@ async def test_graph_update_survives_the_compiled_graph_and_the_response_format(
     metadata = pipeline._format_response(final)["metadata"]
     assert metadata["graph_update"]["personalised"] is True
     assert metadata["graph_update"]["n_states"] == 2
+
+
+@pytest.mark.asyncio
+async def test_expanded_nodes_carry_their_hop_depth(node_env):
+    """Fusion scores 1/(1+depth); without the field every node scored as one hop (audit D08)."""
+    out = await nodes_v2.kg_expand_node(_state())
+    assert all(isinstance(n["depth"], int) and n["depth"] >= 1 for n in out["kg_expanded_nodes"])
+
+
+def test_hop_two_evidence_scores_below_hop_one():
+    from api.services.trace_cag.retrieve import _fusion_score
+
+    assert _fusion_score(2, 0.0, 0) < _fusion_score(1, 0.0, 0) < _fusion_score(0, 0.0, 0)

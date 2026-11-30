@@ -594,7 +594,13 @@ def _diagnosed_only_observations(
 ) -> list[LearnerObservation]:
     if "diagnosis_errors" in trace_result:
         errors = list(trace_result.get("diagnosis_errors") or [])
-        root_causes = trace_result.get("diagnosis_root_causes")
+        # The formatted graph response carries diagnosis_errors too, but names the
+        # root causes weak_concepts; reading only the raw key dropped every Lexi one.
+        root_causes = (
+            trace_result["diagnosis_root_causes"]
+            if "diagnosis_root_causes" in trace_result
+            else trace_result.get("weak_concepts")
+        )
     elif "corrections" in trace_result:
         errors = list(trace_result.get("corrections") or [])
         root_causes = trace_result.get("weak_concepts")

@@ -481,3 +481,20 @@ def test_a_raising_spool_propagates_the_same_way_with_either_flag(flag):
     with pytest.raises(RuntimeError, match="mongo down"):
         _run(_state(T17, ["concept:g01"], 2), fake=fake, flag=flag)
     fake.persist_many.assert_awaited_once()
+
+
+def test_formatted_graph_response_records_its_weak_concepts():
+    """_format_response returns diagnosis_errors and weak_concepts, never diagnosis_root_causes."""
+    state = {
+        "tutor_response": "t",
+        "diagnosis_errors": [{"span": "go", "type": "subject_verb_agreement"}],
+        "diagnosis_graded": True,
+        "corrections": [{"error": "go"}],
+        "linked_concepts": ["concept:topic"],
+        "weak_concepts": ["concept:grammar.subject_verb_agreement"],
+    }
+    _, sent, _ = _run(state)
+    assert _rows(sent) == [
+        _anchor("writing", "incorrect", 0.8, 1, 75.0, "B1"),
+        _root("concept:grammar.subject_verb_agreement", 1),
+    ]
