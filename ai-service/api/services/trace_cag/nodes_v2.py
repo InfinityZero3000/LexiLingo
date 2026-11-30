@@ -517,6 +517,7 @@ async def kg_expand_node(state: TraceCAGState) -> Dict[str, Any]:
                     "title": n.properties.get("title", ""),
                     "keywords": n.properties.get("keywords", ""),
                     "level": _concept_level(known, n.id),
+                    "depth": int(n.properties.get("depth", 1) or 1),
                 }
                 for n in kg_result.expanded_nodes
             ]
