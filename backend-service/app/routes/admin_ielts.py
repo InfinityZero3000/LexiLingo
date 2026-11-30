@@ -360,6 +360,9 @@ _AUDIO_TYPES = {
 }
 _AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".webm"}
 _MAX_AUDIO_BYTES = 20 * 1024 * 1024
+# Multipart framing on top of the file. The app-wide body cap (10 MB) and the
+# gateway's both defer to this for the upload route; gateway allows 21m.
+MAX_AUDIO_REQUEST_BYTES = _MAX_AUDIO_BYTES + 1024 * 1024
 
 
 @router.post("/upload-audio", response_model=ApiResponse[dict])
