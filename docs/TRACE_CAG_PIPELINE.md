@@ -1223,3 +1223,24 @@ NumPy RAM          → concept/external-doc embeddings
 - Patch path cần benchmark production riêng vì certificate thường không khai báo patchable slots.
 - Embedding cloud/local phải đồng nhất dimension trong cùng process; code có fallback khi dot-product shape mismatch nhưng mismatch làm candidate score về 0.
 - Online ranker là process-local, chưa thấy persistence weights qua restart.
+
+## 29. Một lượt Lexi: thành phần và lỗi đã biết (A/B trên prod, 25–29/11/2026)
+
+```
+Client → Cloudflare → edge nginx → gateway nginx → ai-service (1 worker)
+  [pre_handler_ms] middleware, JWT + Redis kiểm token thu hồi
+  ① /lexi/stream: ownership session → idempotency → quota + is_premium (cache Redis 60 s)
+  ② song song: orchestrator │ recap (Mongo, user_id) │ learner card (≤0,6 s, trừ câu hỏi về dữ liệu) │ memory (Mongo, user_id)
+  ③ TRACE-CAG: input_node → KG (Kuzu, chỉ đọc) → retrieve (dense theo topic, có trọng số cấp) → diagnosis → L0/L1
+  ④ build_generation_prompt → Groq; MISS: ReplyStreamer gửi bản xem trước, done.lexi_response là bản cuối
+  ⑤ sau lượt: memory (allowlist), observation spool, metrics (ttft_ms, first_chunk_ms, pre_handler_ms)
+```
+
+| Lỗi | Nguyên nhân gốc | Đã sửa |
+|---|---|---|
+| Bịa lịch sử ("bạn đã kể về revision schedule / mock exam / mưa cả chiều") | 1.186 node `phrase:story_*` (câu ví dụ ngôi thứ nhất của file KG 06) vào prompt dưới `Knowledge Graph Context` không nhãn; không có quy tắc khi chưa có lịch sử; khối "never invent" chỉ bật theo intent, mà intent bỏ sót câu hỏi nhớ lại | Khối đổi tên thành *Reference material… the learner did NOT say these*; `phrase:` in thành `Example sentence (B2): "…"`; dòng "no record" khi memory/facts/recap/history trống; intent `recall` |
+| Gọi người học bằng tên lạ (Lan, Linh, Mai) | Model tự đặt tên tiếng Việt (request mang `native_language: vi`); **không phải rò dữ liệu**: tên thật của tài khoản khác (Minh, Quang) không lần nào xuất hiện, mọi đường dữ liệu đều khoá theo user hoặc session mới | Quy tắc tên: chỉ dùng tên có trong facts/profile/memory, không tên mặc định |
+| Trả lời giống nhau ở A2/B2/C1 | Cấp độ chỉ là một dòng nhãn; ramp độ khó theo số lượt; retrieval không biết cấp | Dòng hướng dẫn từ `TopicPromptBuilder.DIFFICULTY_GUIDELINES`; retrieval dense nhân `cefr_level_boost` (1,0/0,8/0,6, không áp ở đường benchmark) |
+| ~1,2 s trễ ngoài TTFT server; chunk đầu của lượt miss chờ hết câu trả lời | Miss gom hết token rồi mới gửi; phần trước handler chưa được đo; `is_premium` gọi backend mỗi lượt | `ReplyStreamer`; `pre_handler_ms`; cache premium; log nginx thêm `upstream_connect_time`/`upstream_header_time` (PR riêng) |
+
+`ttft_ms` là token đầu của provider, **không** phải lúc người dùng thấy chữ: đọc `first_chunk_ms`. Câu trả lời cũ đã nằm trong L0/L1 trước bản sửa vẫn có thể được phục vụ đến khi hết hạn.

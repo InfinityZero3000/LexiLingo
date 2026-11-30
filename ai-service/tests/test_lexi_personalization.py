@@ -164,6 +164,29 @@ async def test_unavailable_card_is_silent_for_chat_but_explicit_for_questions(mo
     assert "Never claim the app has no courses" in ctx.facts
 
 
+@pytest.mark.asyncio
+async def test_a_recall_question_keeps_the_short_card_wait_and_still_forbids_inventing(monkeypatch):
+    async def slow(_user_id):
+        await asyncio.sleep(1.0)
+        return CARD
+
+    monkeypatch.setattr(lc, "get_learner_card", slow)
+    monkeypatch.setattr(svc, "_PROFILE_WAIT_SECONDS", 0.05)
+
+    started = asyncio.get_running_loop().time()
+    ctx = await svc._resolve_learner_card("u1", "What did I tell you about my exam?")
+
+    assert asyncio.get_running_loop().time() - started < 0.5
+    assert "never invent a fact" in ctx.facts
+    assert "could not be loaded" not in ctx.facts
+
+
+def test_recall_facts_render_without_a_card_but_data_facts_do_not():
+    assert "never invent a fact" in lc.render_card_facts({}, {"recall"})
+    assert lc.render_card_facts({}, {"identity"}) == ""
+    assert lc.render_card_facts({}, {"identity", "recall"}) == ""
+
+
 async def _profile_sent_to_orchestrator(monkeypatch, mock_store, mock_idempotency, message):
     monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: uid)
     monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))

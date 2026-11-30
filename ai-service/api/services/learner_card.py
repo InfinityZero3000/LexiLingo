@@ -178,8 +178,9 @@ def render_card_facts(card: dict[str, Any], intents: set[str]) -> str:
     learner's streak, and every extra line is prompt the tutor persona has to
     compete with.
     """
-    if not card or not intents:
+    if not intents or (not card and intents != {"recall"}):
         return ""
+    card = card or {}
 
     lines: list[str] = []
 

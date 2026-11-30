@@ -349,10 +349,12 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
 
     try:
         intents = detect_learner_intents(user_text)
+        # A recall question is answered from memory and history, which the card does not hold.
+        data_intents = intents - {"recall"}
         fetch = asyncio.ensure_future(get_learner_card(user_id))
         try:
             card = await asyncio.wait_for(
-                asyncio.shield(fetch), timeout=None if intents else _PROFILE_WAIT_SECONDS
+                asyncio.shield(fetch), timeout=None if data_intents else _PROFILE_WAIT_SECONDS
             )
         except asyncio.TimeoutError:
             card = None
@@ -367,7 +369,9 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
         if not card:
             # Silence here made the tutor improvise "I don't have a list of
             # courses" as if the app had none.
-            return _CardContext(facts=_CARD_UNAVAILABLE_FACTS if intents else "")
+            return _CardContext(
+                facts=_CARD_UNAVAILABLE_FACTS if data_intents else render_card_facts({}, intents)
+            )
 
         profile = dict(profile_defaults(card))
         brief = render_profile_brief(
