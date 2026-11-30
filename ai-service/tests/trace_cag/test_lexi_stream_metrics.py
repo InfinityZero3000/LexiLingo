@@ -114,8 +114,11 @@ async def test_only_a_caller_that_records_the_turn_itself_defers_the_row(monkeyp
     assert len(recorded) == 2
 
 
-async def _stream(raw_state, mock_db, monkeypatch, *, provider_info=None, card_facts="", tokens=("Fresh", " answer")):
-    """Drive stream_lexi_chat to its done event; returns (done metadata, recorded turn metrics)."""
+async def _stream_events(
+    raw_state, mock_db, monkeypatch, recorded, *,
+    provider_info=None, card_facts="", tokens=("Fresh", " answer"), pre_handler_ms=None,
+):
+    """Drive stream_lexi_chat, yielding each SSE event as the service produces it."""
     import api.core.audit_emitter as audit_mod
     import api.services.learner_observation_spool as spool_mod
     import api.services.lexi_chat_service as svc
@@ -135,7 +138,7 @@ async def _stream(raw_state, mock_db, monkeypatch, *, provider_info=None, card_f
 
     async def _tokens(**kwargs):
         kwargs["provider_info"].update(provider_info or {})
-        for token in tokens:
+        async for token in _aiter(tokens):
             yield token
 
     monkeypatch.setattr(nodes_mod, "stream_llm_tokens", _tokens)
@@ -146,22 +149,36 @@ async def _stream(raw_state, mock_db, monkeypatch, *, provider_info=None, card_f
         spool_mod, "persist_trace_observations",
         AsyncMock(return_value={"observation_count": 0, "observation_durability_degraded": False}),
     )
-    recorded: list[dict] = []
     monkeypatch.setattr(metrics_mod, "record_turn_metrics", recorded.append)
 
-    events = [
-        event
-        async for event in svc.stream_lexi_chat(
-            request=lexi_route.LexiChatRequest(user_id="u1", session_id="s1", message="um", enable_tts=False),
-            session_id="s1",
-            prechecked_history=[],
-            quota=MagicMock(rpm_used=1, rpm_limit=30, rpd_used=1, rpd_limit=500),
-            start_time=__import__("time").time(),
-            request_id="req-1",
-            current_user=AuthenticatedUser(user_id="u1", claims={}),
-            db=mock_db,
-        )
-    ]
+    events = svc.stream_lexi_chat(
+        request=lexi_route.LexiChatRequest(user_id="u1", session_id="s1", message="um", enable_tts=False),
+        session_id="s1",
+        prechecked_history=[],
+        quota=MagicMock(rpm_used=1, rpm_limit=30, rpd_used=1, rpd_limit=500),
+        start_time=__import__("time").time(),
+        request_id="req-1",
+        current_user=AuthenticatedUser(user_id="u1", claims={}),
+        db=mock_db,
+        pre_handler_ms=pre_handler_ms,
+    )
+    async for event in events:
+        yield event
+
+
+async def _aiter(tokens):
+    if hasattr(tokens, "__aiter__"):
+        async for token in tokens:
+            yield token
+    else:
+        for token in tokens:
+            yield token
+
+
+async def _stream(raw_state, mock_db, monkeypatch, **kwargs):
+    """Drive stream_lexi_chat to its done event; returns (done metadata, recorded turn metrics)."""
+    recorded: list[dict] = []
+    events = [event async for event in _stream_events(raw_state, mock_db, monkeypatch, recorded, **kwargs)]
     done = next(event for event in events if event.startswith("event: done"))
     return json.loads(done.split("data: ", 1)[1])["metadata"], recorded
 
@@ -286,3 +303,17 @@ async def test_a_reply_whose_provider_reported_no_usage_is_partial(mock_db, monk
     meta, _ = await _stream(_state(), mock_db, monkeypatch, provider_info=info)
 
     assert meta["usage"] == {"prompt_tokens": 200, "completion_tokens": 30, "cached_tokens": 0, "source": "partial"}
+
+
+@pytest.mark.asyncio
+async def test_time_before_the_handler_reaches_done_and_the_metrics_row(mock_db, monkeypatch):
+    meta, recorded = await _stream(_state(), mock_db, monkeypatch, pre_handler_ms=1160)
+
+    assert meta["pre_handler_ms"] == recorded[0]["pre_handler_ms"] == 1160
+    assert meta["first_chunk_ms"] >= 0
+
+
+def test_the_turn_metrics_row_has_the_field_even_when_nothing_measured_it():
+    from api.services.trace_cag import turn_metrics
+
+    assert turn_metrics.build_turn_metrics({})["pre_handler_ms"] is None

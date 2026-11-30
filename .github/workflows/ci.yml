@@ -282,7 +282,11 @@ jobs:
             tests/trace_cag/test_stream_failure_modes.py \
             tests/trace_cag/test_stream_llm_tokens_provider_info.py \
             tests/trace_cag/test_cache_hit_output.py \
+            tests/trace_cag/test_lexi_stream_metrics.py \
+            tests/trace_cag/test_lexi_reply_stream.py \
             tests/trace_cag/test_system_tracecag.py \
+            tests/test_entitlement_client.py \
+            tests/test_request_clock.py \
             tests/test_groq_key_pool.py \
             tests/test_llm_client_pacing.py \
             tests/test_ops_error_reporter.py \

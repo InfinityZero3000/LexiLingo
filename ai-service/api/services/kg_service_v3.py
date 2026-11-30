@@ -31,6 +31,7 @@ from api.services.kg_data_loader import (
 from api.services.trace_cag.dependencies import KG_VERSION_TOKEN
 
 from api.services.trace_cag.env_helpers import kg_context_v2
+from api.services.trace_cag.kg_utils import cefr_level_boost
 
 logger = logging.getLogger(__name__)
 
@@ -1114,17 +1115,12 @@ class KnowledgeGraphServiceV3:
         query_phrase = " " + " ".join(_PHRASE_WORD.findall(normalized)) + " "
         quoted = {" ".join(_PHRASE_WORD.findall(m.lower())) for m in _QUOTED_SPAN.findall(str(query or ""))}
 
-        CEFR_ORD = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6}
-        learner_ord = CEFR_ORD.get(str(learner_level or "B1").upper(), 3)
-
         scored: List[Tuple[float, str, Dict[str, str]]] = []
         for concept_id, weight in matched_weight.items():
             meta = concepts.get(concept_id)
             if not meta:
                 continue
-            level = str(meta.get("level") or "B1").upper()
-            diff = abs(CEFR_ORD.get(level, 3) - learner_ord)
-            level_boost = 1.0 if diff == 0 else (0.8 if diff == 1 else 0.6)
+            level_boost = cefr_level_boost(meta.get("level"), learner_level)
             score = (weight / query_weight) * level_boost
             # A concept whose whole title appears in the query is what the
             # learner named. Without this a topic loses to its own children,

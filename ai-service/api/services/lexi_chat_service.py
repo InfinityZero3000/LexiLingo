@@ -26,6 +26,7 @@ from api.core.auth import AuthenticatedUser, assert_session_owner
 from api.models.schemas import MAX_CHAT_MESSAGE_CHARS
 from api.utils.cursor import to_iso_timestamp
 from api.services.lexi_memory import load_memory_block, save_facts
+from api.services.lexi_reply_stream import ReplyStreamer, chunk_texts
 from api.services.lexi_session_store import LexiSessionStore, get_lexi_store
 from api.services.lexi_idempotency_store import LexiIdempotencyStore, get_lexi_idempotency_store
 from api.services.lexi_pipeline_helpers import (
@@ -44,6 +45,10 @@ SAFE_FIXED_RESPONSE = (
     "Please try again in a moment."
 )
 SAFE_RESPONSE_MODEL = "trace-cag_safe_response"
+
+
+def _chunk_event(text: str) -> str:
+    return f"event: chunk\ndata: {json.dumps({'text': text})}\n\n"
 
 
 def audit_status(model_used: str) -> str:
@@ -344,10 +349,12 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
 
     try:
         intents = detect_learner_intents(user_text)
+        # A recall question is answered from memory and history, which the card does not hold.
+        data_intents = intents - {"recall"}
         fetch = asyncio.ensure_future(get_learner_card(user_id))
         try:
             card = await asyncio.wait_for(
-                asyncio.shield(fetch), timeout=None if intents else _PROFILE_WAIT_SECONDS
+                asyncio.shield(fetch), timeout=None if data_intents else _PROFILE_WAIT_SECONDS
             )
         except asyncio.TimeoutError:
             card = None
@@ -362,7 +369,9 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
         if not card:
             # Silence here made the tutor improvise "I don't have a list of
             # courses" as if the app had none.
-            return _CardContext(facts=_CARD_UNAVAILABLE_FACTS if intents else "")
+            return _CardContext(
+                facts=_CARD_UNAVAILABLE_FACTS if data_intents else render_card_facts({}, intents)
+            )
 
         profile = dict(profile_defaults(card))
         brief = render_profile_brief(
@@ -1025,6 +1034,7 @@ async def stream_lexi_chat(
     db: AsyncIOMotorDatabase,
     idempotency_key: Optional[str] = None,
     request_hash: str = "",
+    pre_handler_ms: Optional[int] = None,
 ) -> AsyncGenerator[str, None]:
     """SSE generator for the streaming Lexi chat pipeline. See lexi_stream_chat
     route docstring for the event sequence (thinking/heartbeat/chunk/done/error).
@@ -1032,7 +1042,7 @@ async def stream_lexi_chat(
     try:
         async for event in _stream_lexi_chat(
             request, session_id, prechecked_history, quota, start_time,
-            request_id, current_user, db, idempotency_key, request_hash,
+            request_id, current_user, db, idempotency_key, request_hash, pre_handler_ms,
         ):
             yield event
     finally:
@@ -1059,6 +1069,7 @@ async def _stream_lexi_chat(
     db: AsyncIOMotorDatabase,
     idempotency_key: Optional[str],
     request_hash: str,
+    pre_handler_ms: Optional[int] = None,
 ) -> AsyncGenerator[str, None]:
     from api.core.audit_emitter import emit_ai_audit_event
     from api.services.orchestrator import get_orchestrator
@@ -1282,16 +1293,16 @@ async def _stream_lexi_chat(
         )
         model_used = "trace-cag_clarify" if clarification else f"cached_{raw_state.get('cache_layer', 'L0')}"
         first_token_at = first_chunk_at = time.time()
-        for word in lexi_response.split(" "):
-            yield f"event: chunk\ndata: {json.dumps({'text': word + ' '})}\n\n"
+        for text in chunk_texts(lexi_response, False):
+            yield _chunk_event(text)
             await asyncio.sleep(0.012)
     else:
-        # Cache miss: buffer provider tokens, sanitize the complete response,
-        # then deliver it as SSE chunks so token-spanning internal markers
-        # can never reach the client.
+        # Cache miss: release the cleaned text of a prefix as soon as the final
+        # cleanup can no longer rewrite it (see lexi_reply_stream). `lexi_response`
+        # is still the cleanup of the whole text, so `done` and storage are unchanged.
         try:
             system_prompt, llm_messages = build_generation_prompt(raw_state)
-            tokens: list[str] = []
+            streamer = ReplyStreamer(expected_language=request.native_language)
             async for token in stream_llm_tokens(
                 system_prompt=system_prompt,
                 messages=llm_messages,
@@ -1299,19 +1310,13 @@ async def _stream_lexi_chat(
                 provider_info=provider_info,
             ):
                 first_token_at = first_token_at or time.time()
-                tokens.append(token)
-            raw_response = "".join(tokens).strip()
-            lexi_response = (
-                _sanitize_lexi_response(
-                    raw_response,
-                    expected_language=request.native_language,
-                )
-                if raw_response
-                else ""
-            )
-            first_chunk_at = time.time() if lexi_response else None
-            for word in lexi_response.split(" ") if lexi_response else []:
-                yield f"event: chunk\ndata: {json.dumps({'text': word + ' '})}\n\n"
+                for text in streamer.feed(token):
+                    first_chunk_at = first_chunk_at or time.time()
+                    yield _chunk_event(text)
+            lexi_response, tail = streamer.finish()
+            for text in tail:
+                first_chunk_at = first_chunk_at or time.time()
+                yield _chunk_event(text)
         except Exception as gen_err:
             logger.error("Lexi /stream LLM generation error: %s", gen_err)
 
@@ -1480,6 +1485,8 @@ async def _stream_lexi_chat(
         "reply_ms": int((reply_done_at - start_time) * 1000),
         "ttft_ms": int((first_token_at - start_time) * 1000) if first_token_at else None,
         "first_chunk_ms": int((first_chunk_at - start_time) * 1000) if first_chunk_at else None,
+        # The handler's clock starts after body parsing, auth and middleware; this is what came before it.
+        "pre_handler_ms": pre_handler_ms,
         "usage": turn_cost,
         "cache_layer": str(raw_state.get("cache_layer") or "L0") if cache_hit else "none",
         "cache_bypass": cache_bypass or str(raw_state.get("cache_bypass") or ""),

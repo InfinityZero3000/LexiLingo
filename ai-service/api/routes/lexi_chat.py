@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import OperationFailure
 from api.clients.entitlement_client import is_premium
+from api.core.request_clock import pre_handler_ms
 from api.core.auth import AuthenticatedUser, assert_session_owner, enforce_user_scope, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import QuotaDecision, default_token_cost_for_endpoint, enforce_user_quota
@@ -375,6 +376,7 @@ async def lexi_stream_chat(
             db=db,
             idempotency_key=idem_key,
             request_hash=request_hash,
+            pre_handler_ms=pre_handler_ms(request_context.scope, start_time),
         ),
         media_type="text/event-stream",
         headers=sse_headers,

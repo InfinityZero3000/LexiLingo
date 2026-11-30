@@ -202,6 +202,9 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
             user_input=user_input,
             session_id=state.get("session_id", ""),
             user_id=state.get("user_id") or "",
+            # A benchmark turn is scored on retrieval order; a learner's level has no place in it.
+            learner_level=None if (benchmark_task or benchmark_context or benchmark_metadata)
+            else str((state.get("learner_profile") or {}).get("level") or "") or None,
         )
         seed_nodes = [
             c if isinstance(c, str) else c.get("id", "")

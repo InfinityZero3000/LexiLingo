@@ -20,6 +20,8 @@ from api.services.trace_cag.evaluation_agent import EvaluationAgent
 from api.services.document_intelligence import get_doc_intel_service
 from api.services.llama_kv_service import get_local_llama_kv_service
 
+from api.models.story_schemas import DifficultyLevel
+from api.services.topic_prompt_builder import TopicPromptBuilder
 from api.services.trace_cag.env_helpers import _env_flag
 from api.services.trace_cag.untrusted import EXTERNAL_RULE, external_message
 from api.services.trace_cag.provider_state import _provider_is_disabled
@@ -208,6 +210,40 @@ def _gemini_contents(
     return contents or [{"role": "user", "parts": [{"text": user_input}]}]
 
 
+_REFERENCE_HEADER = (
+    "--- Reference material (teaching examples and word facts; the learner did NOT say these) ---"
+)
+_REFERENCE_RULE = (
+    "Example sentences here are teaching material. Never present them as the learner's "
+    "own experiences, plans, history or skills."
+)
+_NO_RECORD_RULE = (
+    "You have no record of earlier conversations with this learner. If they ask what "
+    "they told you before, say you don't have that yet.\n"
+)
+
+
+def _reference_block(context: str) -> str:
+    return f"\n{_REFERENCE_HEADER}\n{_REFERENCE_RULE}\n{context}\n"
+
+
+def _has_no_record(state: Dict[str, Any]) -> bool:
+    """Nothing to recall: no memory, learner facts, session recap or earlier turns."""
+    profile = state.get("learner_profile") or {}
+    return not (
+        state.get("conversation_history")
+        or any(str(profile.get(key) or "").strip() for key in ("memory", "learner_facts", "session_recap"))
+    )
+
+
+def _level_guidance(level: str) -> str:
+    try:
+        guide = TopicPromptBuilder.DIFFICULTY_GUIDELINES[DifficultyLevel(str(level).strip().upper())]
+    except (KeyError, ValueError):
+        return ""
+    return f"Level guidance for {str(level).strip().upper()}: {guide['vocab_complexity']} {guide['sentence_length']}\n"
+
+
 def _build_base_system_prompt(state: Dict[str, Any], level: str, difficulty: str) -> str:
     topic_prompt = str(state.get("topic_system_prompt") or "").strip()
     personalization = _personalization_hint(state)
@@ -226,16 +262,21 @@ def _build_base_system_prompt(state: Dict[str, Any], level: str, difficulty: str
         "examiner: react to what the learner actually says, share a short thought of "
         "your own, and often end with one natural question that keeps them talking. "
         "Say \"Squawk!\" only occasionally.\n"
-        "Keep responses concise (2-4 sentences). Use the knowledge context provided.\n"
+        "Keep responses concise (2-4 sentences). Use any reference material below to teach, "
+        "but it is never a fact about the learner.\n"
         "Always answer what the learner actually said or asked before anything else. "
         "Correct at most ONE mistake per reply, and only if it matters; a correction "
         "never replaces the answer.\n"
         "Match the learner's language and never insert words from another writing "
         "system unless the learner explicitly asks for them. Never guess, translate, "
-        "or invent the learner's name; address them by name only when the account "
-        "profile explicitly provides a valid one.\n"
+        "or invent the learner's name. Use a name only if it appears in the learner "
+        "facts, account profile or memory in this prompt; otherwise address the learner "
+        "without any name, and never fall back on a default or placeholder name, "
+        "whatever their native language.\n"
         f"The learner's current CEFR level is: {level}\n"
+        f"{_level_guidance(level)}"
         f"Difficulty setting for this turn: {difficulty}\n"
+        f"{_NO_RECORD_RULE if _has_no_record(state) else ''}"
         f"{personalization}"
         f"{_RICH_FORMATTING_HINT}"
     )
@@ -376,7 +417,7 @@ def build_generation_prompt(
 
     system_prompt = _build_base_system_prompt(state, level, difficulty)
     if context:
-        system_prompt += f"\n--- Knowledge Graph Context ---\n{context}\n"
+        system_prompt += _reference_block(context)
 
     if str(state.get("topic_system_prompt") or "").strip():
         system_prompt += _role_play_errors_directive(bool(errors))
@@ -738,7 +779,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
     system_prompt = _build_base_system_prompt(state, level, difficulty)
 
     if context:
-        system_prompt += f"\n--- Knowledge Graph Context ---\n{context}\n"
+        system_prompt += _reference_block(context)
 
     if str(state.get("topic_system_prompt") or "").strip():
         system_prompt += _role_play_errors_directive(bool(errors))

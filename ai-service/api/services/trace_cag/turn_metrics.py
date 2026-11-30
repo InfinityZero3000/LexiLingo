@@ -32,6 +32,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "latency_ms": state.get("latency_ms"),
         "ttft_ms": state.get("ttft_ms"),
         "first_chunk_ms": state.get("first_chunk_ms"),
+        "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": bool(state.get("learner_state_degraded")),
         "retrieval_policy": state.get("retrieval_policy"),
