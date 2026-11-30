@@ -528,6 +528,22 @@ Với người dùng, khác biệt giữa hai nhánh là cảm nhận được t
 đệm) trả lời gần như ngay lập tức, còn câu hỏi mới — đặc biệt khi cần phân tích ngữ pháp
 phức tạp hoặc đi kèm giọng nói — có thể phải chờ vài giây đến khoảng 20 giây.
 
+\paragraph{Ghi chú về hiện trạng số đo (2026-11-30).}
+Các tiểu mục từ đây đến hết phần đánh giá ghi lại những lần đo \emph{trước} khi có
+giao thức đo công bằng (HotpotQA n=64, mô hình đọc \code{qwen/qwen3.6-27b}, tỉ lệ trúng
+đệm 48,4\%). Chúng được giữ để truy vết, không dùng làm kết quả. Kết quả hiện hành đo trên
+MuSiQue (500 câu, mô hình đọc \code{qwen/qwen3.8-27b}, cùng chính sách đọc giữa các nhánh):
+\begin{itemize}
+  \item Đường dựng lại đạt F1 0,522. So với RAG top-5 cùng chính sách, nó hơn
+        +0,133 (KTC 95\%: 0,099--0,168).
+  \item So với gói HippoRAG~2 chính thức và CAG ngữ cảnh dài, F1 không phân biệt được
+        (+0,038 và +0,029). Đường dựng lại dùng khoảng một phần ba số token mỗi câu.
+\end{itemize}
+Ở bảng trên, dòng ``Trúng đệm L1'' chỉ đúng trên đường benchmark. Trong sản phẩm, tầng L1
+chạy ở chế độ \emph{shadow}: có tính toán và đo nhưng không phục vụ câu trả lời. Ngoài ra,
+người học thật hiếm khi hỏi lại đúng câu cũ (1/53 câu, đo ngày 2026-11-30), nên tầng L0
+cũng hiếm khi trúng.
+
 \subsection{Kết quả benchmark HotpotQA (n=64, \code{qwen/qwen3.6-27b})}
 
 Đường cơ sở HippoRAG trong các lần đo trước là bản \textbf{tự cài lại}
