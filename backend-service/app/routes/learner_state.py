@@ -141,8 +141,10 @@ async def batch_get_learner_state(
     return LearnerStateBatchGetResponse(
         state_epoch=result.state_epoch,
         states=[
-            LearnerConceptStateResponse.model_validate(row, from_attributes=True)
-            for row in result.states
+            LearnerConceptStateResponse.model_validate(row, from_attributes=True).model_copy(
+                update={"concept_id": requested}
+            )
+            for row, requested in zip(result.states, result.requested_ids, strict=True)
         ],
         goal=result.goal,
         interest=result.interest,

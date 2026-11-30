@@ -20,6 +20,7 @@ from app.models.learner_state import (
     LearnerStateProfile,
 )
 from app.models.user import User
+from app.services.concept_ids import canonical_concept_id
 
 # Named for what it is: an FSRS scheduler (power-law forgetting, stability,
 # difficulty) driven by a delta-rule mastery update. It is deliberately *not*
@@ -115,6 +116,9 @@ class BatchStateResult:
     states: tuple[LearnerConceptState, ...]
     goal: str | None = None
     interest: str | None = None
+    # The id the caller asked for, one per entry of ``states``: rows are stored
+    # under the canonical id, callers look them up under their own.
+    requested_ids: tuple[str, ...] = ()
 
 
 def _clamp(lower: float, upper: float, value: float) -> float:
@@ -366,20 +370,23 @@ async def get_states_for_concepts(
             state_epoch=int(epoch or 0), states=(), goal=goal, interest=interest
         )
 
+    canonical = {concept_id: canonical_concept_id(concept_id) for concept_id in ids}
     rows = (
         await session.scalars(
             select(LearnerConceptState).where(
                 LearnerConceptState.user_id == user_id,
-                LearnerConceptState.concept_id.in_(ids),
+                LearnerConceptState.concept_id.in_(set(canonical.values())),
             )
         )
     ).all()
     by_id = {row.concept_id: row for row in rows}
+    found = [concept_id for concept_id in ids if canonical[concept_id] in by_id]
     return BatchStateResult(
         state_epoch=int(epoch or 0),
-        states=tuple(by_id[concept_id] for concept_id in ids if concept_id in by_id),
+        states=tuple(by_id[canonical[concept_id]] for concept_id in found),
         goal=goal,
         interest=interest,
+        requested_ids=tuple(found),
     )
 
 
@@ -434,7 +441,7 @@ async def ingest_observations(
             "event_id": item.event_id,
             "user_id": item.user_id,
             "session_id": item.session_id,
-            "concept_id": item.concept_id,
+            "concept_id": canonical_concept_id(item.concept_id),
             "outcome": item.outcome,
             "confidence": item.confidence,
             "observed_at": item.observed_at,
@@ -582,6 +589,7 @@ async def record_concept_observation(
     Raises on failure — a caller that must not fail because of this (lesson
     answer submission) wraps the call in its own SAVEPOINT.
     """
+    concept_id = canonical_concept_id(concept_id)
     now = observed_at or datetime.now(UTC)
     if question_format:
         confidence *= FORMAT_CONFIDENCE.get(

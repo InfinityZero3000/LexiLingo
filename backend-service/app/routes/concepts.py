@@ -45,6 +45,8 @@ def _describe_concept(concept_id: str) -> tuple[str, str]:
     this endpoint's contract.
     """
     concept_type, _, remainder = concept_id.partition(":")
+    if concept_type == "concept" and "." in remainder:
+        concept_type, _, remainder = remainder.partition(".")
     label = remainder.replace("_", " ").strip().title() or concept_id
     return (concept_type or "unknown"), label
 
