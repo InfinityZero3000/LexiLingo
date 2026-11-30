@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audio_service/audio_service.dart';
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:just_audio/just_audio.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
@@ -9,6 +8,7 @@ import 'package:lexilingo_app/features/podcast/data/repositories/podcast_reposit
     show podcastAudioUri;
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'sleep_timer_countdown.dart';
+import 'spoken_audio_session.dart';
 
 /// Background audio handler for podcast playback.
 ///
@@ -132,10 +132,7 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
   // the next episode to the earpiece.
   @override
   Future<void> play() async {
-    if (!kIsWeb) {
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.speech());
-    }
+    await prepareSpokenAudioSession();
     await _player.play();
   }
 

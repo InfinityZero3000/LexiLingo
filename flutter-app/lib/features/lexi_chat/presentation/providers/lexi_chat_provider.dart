@@ -21,6 +21,7 @@ import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_session.da
 import 'package:lexilingo_app/features/lexi_chat/domain/repositories/lexi_chat_repository.dart';
 import 'package:lexilingo_app/features/voice/domain/entities/pronunciation_score.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/services/spoken_audio_session.dart';
 
 const _tag = 'LexiChatProvider';
 
@@ -1154,6 +1155,8 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _ttsPlayer.setSpeed(_ttsSpeed);
       if (_audioMuted || isStale(epoch)) return;
       PodcastAudioHandler.pauseBackgroundPlayback();
+      await prepareSpokenAudioSession();
+      if (_audioMuted || isStale(epoch)) return;
       await _ttsPlayer.play();
     } catch (e) {
       logWarn(_tag, 'TTS playback failed: $e');
