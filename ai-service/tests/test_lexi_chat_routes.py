@@ -473,6 +473,53 @@ async def test_lexi_stream_rejects_unknown_supplied_session_id(
     assert exc_info.value.status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_lexi_stream_hands_the_service_the_wait_before_the_handler(mock_store, monkeypatch):
+    """`pre_handler_ms` is what the request spent before the handler's own clock started."""
+    import time
+
+    from fastapi import Request
+
+    monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
+    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "is_premium", create_autospec(lexi_route.is_premium, return_value=True))
+    stream = create_autospec(svc.stream_lexi_chat, return_value=iter(()))
+    monkeypatch.setattr(svc, "stream_lexi_chat", stream)
+
+    scope = {
+        "type": "http", "method": "POST", "path": "/api/v1/lexi/stream", "headers": [],
+        "state": {"received_at": time.time() - 0.4},
+    }
+    await lexi_route.lexi_stream_chat(
+        request_context=Request(scope),
+        request=lexi_route.LexiChatRequest(user_id="u1", message="hello"),
+        db=_make_db(session_doc=None),
+        current_user=_user("u1"),
+    )
+
+    assert 390 <= stream.call_args.kwargs["pre_handler_ms"] < 5000
+
+
+@pytest.mark.asyncio
+async def test_lexi_stream_without_a_stamp_reports_no_wait(mock_store, monkeypatch):
+    from fastapi import Request
+
+    monkeypatch.setattr(lexi_route, "enforce_user_scope", lambda cu, uid: cu.user_id)
+    monkeypatch.setattr(lexi_route, "enforce_user_quota", AsyncMock(return_value=_quota()))
+    monkeypatch.setattr(lexi_route, "is_premium", create_autospec(lexi_route.is_premium, return_value=True))
+    stream = create_autospec(svc.stream_lexi_chat, return_value=iter(()))
+    monkeypatch.setattr(svc, "stream_lexi_chat", stream)
+
+    await lexi_route.lexi_stream_chat(
+        request_context=Request({"type": "http", "method": "POST", "path": "/x", "headers": []}),
+        request=lexi_route.LexiChatRequest(user_id="u1", message="hello"),
+        db=_make_db(session_doc=None),
+        current_user=_user("u1"),
+    )
+
+    assert stream.call_args.kwargs["pre_handler_ms"] is None
+
+
 # ─── get_lexi_messages_paged ─────────────────────────────────────────────────
 
 @pytest.mark.asyncio

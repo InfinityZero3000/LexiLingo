@@ -15,6 +15,9 @@ _INTERNAL_CONTEXT_FALLBACK = (
     "Squawk! I couldn't form a safe reply just now. Please try again."
 )
 
+LOST_WORDS_RESPONSE = "Squawk! I lost my words for a second. Could you ask that again?"
+CONCEPT_LEAK = re.compile(r"\bconcept:[a-z0-9_.:-]+", flags=re.IGNORECASE)
+
 _GREETING_NAME_GLITCH = re.compile(
     r"(?P<greeting>\b(?:chào\s+bạn|hello|hi|hey)[.!?]?\s+)"
     r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]+(?=\s*[,،])",
@@ -95,7 +98,7 @@ def sanitize_lexi_response(
     """Remove internal TraceCAG debug payloads from user-facing Lexi output."""
     cleaned = str(text or "").strip()
     if not cleaned:
-        return "Squawk! I lost my words for a second. Could you ask that again?"
+        return LOST_WORDS_RESPONSE
 
     cleaned = re.sub(r"<think\b[^>]*>[\s\S]*?</think>", "", cleaned, flags=re.IGNORECASE)
     # An unpaired closing tag, with no opening tag to match. Qwen3 answers a
@@ -106,7 +109,7 @@ def sanitize_lexi_response(
     # down and the local model answered.
     cleaned = re.sub(r"^\s*</think>\s*", "", cleaned, flags=re.IGNORECASE)
 
-    if re.search(r"\bconcept:[a-z0-9_.:-]+", cleaned, flags=re.IGNORECASE):
+    if CONCEPT_LEAK.search(cleaned):
         return _INTERNAL_CONTEXT_FALLBACK
 
     cleaned = strip_jit_graph_blocks(cleaned)
@@ -128,7 +131,7 @@ def sanitize_lexi_response(
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
     if not cleaned:
-        return "Squawk! I lost my words for a second. Could you ask that again?"
+        return LOST_WORDS_RESPONSE
 
     return cleaned
 
