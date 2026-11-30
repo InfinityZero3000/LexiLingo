@@ -52,7 +52,7 @@ from app.routes import (
 from app.routes.learning import router as learning_router
 from app.routes.admin_courses import router as admin_courses_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
-from app.routes.admin_ielts import router as admin_ielts_router
+from app.routes.admin_ielts import MAX_AUDIO_REQUEST_BYTES, router as admin_ielts_router
 from app.routes.ielts import router as ielts_router
 from app.routes.admin_gamification import router as admin_gamification_router
 from app.routes.admin_system import router as admin_system_router
@@ -331,12 +331,19 @@ async def forward_proto_middleware(request: Request, call_next):
 
 
 # ===== Request Body Size Limit (Phase 4) =====
+def request_body_limit(path: str) -> int:
+    """Largest body a path may send; every other route gets MAX_REQUEST_BODY_BYTES."""
+    if path.startswith(f"{settings.API_V1_PREFIX}/internal/learner-state"):
+        return settings.LEARNER_STATE_MAX_BODY_BYTES
+    if path == f"{settings.API_V1_PREFIX}/admin/ielts/upload-audio":
+        return MAX_AUDIO_REQUEST_BYTES
+    return settings.MAX_REQUEST_BODY_BYTES
+
+
 @app.middleware("http")
 async def limit_request_body(request: Request, call_next):
-    """Reject requests with bodies larger than MAX_REQUEST_BODY_BYTES."""
-    limit = settings.MAX_REQUEST_BODY_BYTES
-    if request.url.path.startswith(f"{settings.API_V1_PREFIX}/internal/learner-state"):
-        limit = settings.LEARNER_STATE_MAX_BODY_BYTES
+    """Reject requests with bodies larger than request_body_limit(path)."""
+    limit = request_body_limit(request.url.path)
     content_length = request.headers.get("content-length")
     try:
         declared_length = int(content_length) if content_length else None
