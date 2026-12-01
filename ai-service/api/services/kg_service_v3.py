@@ -738,7 +738,7 @@ class KnowledgeGraphServiceV3:
 
         Phase 2 optimisation: results are cached in Redis keyed by
         sha1(sorted(seed_nodes) + learner_level + max_hops + max_nodes)
-        with a 30-minute TTL to skip redundant BFS traversals.
+        with KG_SUBGRAPH_CACHE_TTL_SECONDS (the key carries the KG content version) to skip redundant BFS traversals.
         """
         import heapq
         import hashlib
@@ -749,9 +749,9 @@ class KnowledgeGraphServiceV3:
 
         # ── Phase 2: Redis subgraph result cache ──────────────────────────
         _cache_key = (
-            "kg:subgraph:v2:"
+            "kg:subgraph:v3:"
             + hashlib.sha1(
-                f"{sorted(seed_nodes)}:{learner_level}:{max_hops}:{max_nodes}".encode()
+                f"{getattr(self, '_kg_content_version', KG_VERSION_TOKEN)}:{sorted(seed_nodes)}:{learner_level}:{max_hops}:{max_nodes}".encode()
             ).hexdigest()
         )
         # A personalised walk must never be stored or served under the shared key;
@@ -862,7 +862,7 @@ class KnowledgeGraphServiceV3:
 
         hits = KGHits(seed_nodes=seed_nodes, expanded_nodes=expanded_nodes, paths=paths)
 
-        # ── Phase 2: Store result in Redis (TTL 30 min) ───────────────────
+        # ── Phase 2: Store result in Redis ───────────────────
         try:
             if _redis is not None:
                 _payload = _json.dumps({
@@ -876,7 +876,7 @@ class KnowledgeGraphServiceV3:
                         for p in paths
                     ],
                 })
-                await _redis.setex(_cache_key, 1800, _payload)
+                await _redis.setex(_cache_key, settings.KG_SUBGRAPH_CACHE_TTL_SECONDS, _payload)
         except Exception as _exc:
             logger.debug("[kg_service_v3] ignored: %s", _exc)
             pass

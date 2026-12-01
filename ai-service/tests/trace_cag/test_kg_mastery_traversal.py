@@ -76,9 +76,11 @@ def _stub(monkeypatch, owner, name, **kwargs):
     return stub
 
 
-def _shared_key(seeds, level, hops, nodes) -> str:
-    digest = hashlib.sha1(f"{sorted(seeds)}:{level}:{hops}:{nodes}".encode()).hexdigest()
-    return "kg:subgraph:v2:" + digest
+def _shared_key(kg, seeds, level, hops, nodes) -> str:
+    digest = hashlib.sha1(
+        f"{kg._kg_content_version}:{sorted(seeds)}:{level}:{hops}:{nodes}".encode()
+    ).hexdigest()
+    return "kg:subgraph:v3:" + digest
 
 
 def _make_kg(monkeypatch, tmp_path, nodes, edges):
@@ -104,6 +106,7 @@ def _make_kg(monkeypatch, tmp_path, nodes, edges):
     service._db = db
     service._lock = asyncio.Lock()
     service._recovery_attempted = True
+    service._kg_content_version = "kg_content_vtest"
     monkeypatch.setattr(KnowledgeGraphServiceV3, "_recover_and_retry", lambda *_a, **_k: False)
     return service
 
@@ -240,7 +243,7 @@ async def test_opposite_learners_get_different_order_and_no_shared_cache_traffic
 
 @pytest.mark.asyncio
 async def test_empty_mastery_uses_the_shared_cache_like_none(xy, redis):
-    key = _shared_key(["concept:s"], "B1", 1, 10)
+    key = _shared_key(xy, ["concept:s"], "B1", 1, 10)
     await _ids(xy, {})
     assert redis.gets == [key] and redis.sets == [key]
 
@@ -262,8 +265,9 @@ async def test_cefr_weight_off_ignores_level_keeps_low_value_and_bypasses_redis(
 
 @pytest.mark.asyncio
 async def test_default_path_key_and_payload_match_the_old_formula(xy, redis):
-    key = _shared_key(["concept:s"], "B1", 1, 10)
-    assert key == "kg:subgraph:v2:" + hashlib.sha1(b"['concept:s']:B1:1:10").hexdigest()
+    key = _shared_key(xy, ["concept:s"], "B1", 1, 10)
+    raw = f"{xy.get_kg_content_version()}:['concept:s']:B1:1:10".encode()
+    assert key == "kg:subgraph:v3:" + hashlib.sha1(raw).hexdigest()
     hits = await xy.expand_best_first(["concept:s"], "B1", 1, 10)
     assert redis.gets == [key] and redis.sets == [key]
     expected_nodes = [
@@ -535,9 +539,9 @@ async def test_fail_open_equals_flag_off(node_env, redis, monkeypatch, case):
 
 
 @pytest.mark.asyncio
-async def test_personalised_result_never_touches_the_shared_subgraph_key(node_env, redis, monkeypatch):
-    shared = _shared_key(["concept:s"], "B1", 2, 10)
-    candidate = _shared_key(["concept:s"], "B1", 2, 40)
+async def test_personalised_result_never_touches_the_shared_subgraph_key(node_env, xy, redis, monkeypatch):
+    shared = _shared_key(xy, ["concept:s"], "B1", 2, 10)
+    candidate = _shared_key(xy, ["concept:s"], "B1", 2, 40)
     _on(monkeypatch)
 
     node_env.client.batch_get.return_value = LearnerStateResult(
@@ -865,3 +869,23 @@ def test_hop_two_evidence_scores_below_hop_one():
     from api.services.trace_cag.retrieve import _fusion_score
 
     assert _fusion_score(2, 0.0, 0) < _fusion_score(1, 0.0, 0) < _fusion_score(0, 0.0, 0)
+
+
+@pytest.mark.asyncio
+async def test_subgraph_key_carries_kg_version_and_configured_ttl(xy, redis, monkeypatch):
+    ttls: list[int] = []
+    orig = redis.setex
+
+    async def spy(key, ttl, value):
+        ttls.append(ttl)
+        await orig(key, ttl, value)
+
+    monkeypatch.setattr(redis, "setex", spy)
+    monkeypatch.setattr(settings, "KG_SUBGRAPH_CACHE_TTL_SECONDS", 12345)
+    xy._kg_content_version = "kg_content_vA"
+    await _ids(xy)
+    xy._kg_content_version = "kg_content_vB"
+    await _ids(xy)
+    assert len(redis.sets) == 2 and redis.sets[0] != redis.sets[1]
+    assert all(k.startswith("kg:subgraph:v3:") for k in redis.sets)
+    assert ttls == [12345, 12345]

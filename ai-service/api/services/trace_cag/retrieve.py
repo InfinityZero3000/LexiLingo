@@ -134,6 +134,18 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     start_time = time.time()
     retrieve_start = time.monotonic()
 
+    card_task: "asyncio.Task[Any] | None" = None
+    if (
+        settings.TRACECAG_CONCEPT_CARD_MODE != "off"
+        and state.get("user_id")
+        and not state.get("benchmark_metadata")
+        and not state.get("benchmark_task")
+        and not state.get("benchmark_context")
+    ):
+        from api.services.trace_cag.concept_cards import lookup_for_state
+
+        card_task = asyncio.create_task(lookup_for_state(state))
+
     kg_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_KG_MS", 120.0))
     vector_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_VECTOR_MS", 80.0))
     fusion_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_FUSION_MS", 40.0))
@@ -646,6 +658,24 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         context_parts = [item["text"] for item in top_evidence if not item.get("is_external")]
         retrieved_context = "\n".join(context_parts) if context_parts else ""
 
+    card_lookup: Dict[str, Any] = {}
+    card_served = False
+    if card_task is not None:
+        try:
+            outcome = await card_task
+            if outcome is not None:
+                if settings.TRACECAG_CONCEPT_CARD_MODE == "on" and outcome.hit and outcome.card:
+                    from api.services.trace_cag.concept_cards import render_card_context
+
+                    retrieved_context = render_card_context(
+                        {**outcome.card, "concept_id": outcome.concept_id, "band": outcome.band},
+                        top_evidence,
+                    )
+                    card_served = True
+                card_lookup = outcome.as_state(served=card_served)
+        except Exception as exc:
+            logger.debug("[retrieve_node] concept card skipped: %s", exc)
+
     external_context = list(state.get("external_context") or []) + [
         {"text": item["text"], "source": item.get("source", "")}
         for item in top_evidence
@@ -699,6 +729,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     return {
         "vector_hits": vector_hits,
         "retrieved_context": retrieved_context,
+        "card_lookup": card_lookup,
         "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,
         "jit_graph_meta": jit_graph_meta,
@@ -731,6 +762,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                 "query_cache_size": len(_KG_QUERY_CACHE),
             },
             "jit_graph": jit_graph_meta,
+            **(
+                {"concept_card": {"key": card_lookup["key"], "band": card_lookup["band"], "served": True}}
+                if card_served
+                else {}
+            ),
             "graph_update": {
                 "latency_ms": int(graph_update.get("latency_ms") or 0),
                 "nodes_added": int(graph_update.get("nodes_added") or 0),

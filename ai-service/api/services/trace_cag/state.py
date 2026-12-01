@@ -198,6 +198,7 @@ class TraceCAGState(TypedDict, total=False):
     external_context: List[Dict[str, Any]]  # untrusted {text, source}; never enters the system prompt
     retrieval_trace: List[RetrievalTraceItem]
     retrieval_meta: Dict[str, Any]
+    card_lookup: Dict[str, Any]  # concept-card L1 outcome: ids and flags only
     
     # ============================================
     # Response Generation

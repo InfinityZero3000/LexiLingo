@@ -471,6 +471,17 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   its export format carried no lessons or exercises. Recover from git history if
   it is ever wanted; do not resurrect it as a course source.
 
+## TRACE-CAG concept cards (L1 by concept)
+
+- L0 never hits for real users; what repeats is the *concept*. `retrieve_node` looks up a shared card keyed
+  `(concept_id, level, lang, mastery band, kg_version, card-v1)` in Mongo `tracecag_concept_cards`
+  (`trace_cag/concept_cards.py`); the learner's mastery band picks the card, a card holds no learner data.
+- `TRACECAG_CONCEPT_CARD_MODE` defaults to `shadow`: the lookup (50 ms cap, concurrent with retrieval, misses on any
+  error) is recorded in `tracecag_turn_metrics` (`card_hit`, `card_band`, `seed_concepts`) and never changes a reply.
+  `on` swaps `retrieved_context` for the card, and **only `status == "approved"` is ever served**.
+- Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota; blind-answer
+  gate, then `--approve <key>` by hand). `kg:subgraph:v3:` keys carry the KG content version.
+
 ## ai-service startup — what may and may not kill it
 
 `lifespan` in `ai-service/api/main.py` warms several optional subsystems. Losing
