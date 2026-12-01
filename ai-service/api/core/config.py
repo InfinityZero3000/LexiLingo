@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     KG_DIAGNOSIS_BRIDGE: str = Field(default="off", pattern=r"^(off|map|closed)$")
     # shadow computes the L1 decision and measures it against a fresh answer; only on serves it.
     TRACECAG_L1_MODE: str = Field(default="off", pattern=r"^(off|shadow|on)$")
+    # Shared per-concept cards: shadow only measures the hit rate; on serves approved cards.
+    TRACECAG_CONCEPT_CARD_MODE: str = Field(default="shadow", pattern=r"^(off|shadow|on)$")
+    # The key carries the KG content version, so a long TTL cannot serve a stale walk.
+    KG_SUBGRAPH_CACHE_TTL_SECONDS: int = Field(default=604800, ge=60)
 
     # ============================================================
     # Internal CEFR Content Agent

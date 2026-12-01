@@ -1020,6 +1020,8 @@ IRCoT chỉ dùng benchmark multi-hop, không dùng production chat [S26]. Mỗi
 | `KG_EXPANSION_ENABLED` | true | bật best-first expansion |
 | `KG_MASTERY_TRAVERSAL` | false | mastery-aware traversal |
 | `KG_DIAGNOSIS_BRIDGE` | off | `off | map | closed` |
+| `TRACECAG_CONCEPT_CARD_MODE` | shadow | `off | shadow | on`; thẻ khái niệm dùng chung trong `retrieve_node`. shadow chỉ ghi hit/miss, không đổi `retrieved_context`; on phục vụ thẻ `approved` |
+| `KG_SUBGRAPH_CACHE_TTL_SECONDS` | 604800 | TTL của khoá Redis `kg:subgraph:v3:` (khoá mang `kg_content_version`) |
 | `LEARNER_STATE_MODE` | off | `off | shadow | read | primary` |
 | `LEARNER_STATE_DEADLINE_MS` | 80 | learner-state request budget |
 | `EMBEDDING_MODEL` | MiniLM-L6-v2 | local embedding model |

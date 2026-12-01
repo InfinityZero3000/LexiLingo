@@ -20,6 +20,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
     """Numbers and flags only; None for benchmark runs so they never pollute prod stats."""
     if state.get("benchmark_task") or state.get("benchmark_context"):
         return None
+    card = state.get("card_lookup") or {}
     return {
         "ts": datetime.now(UTC),
         "session_id": state.get("session_id"),
@@ -37,6 +38,14 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "learner_state_degraded": bool(state.get("learner_state_degraded")),
         "retrieval_policy": state.get("retrieval_policy"),
         "generation_policy": state.get("generation_policy"),
+        "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],
+        "root_causes": list(state.get("diagnosis_root_causes") or [])[:3],
+        "intent": state.get("diagnosis_intent"),
+        "card_key": card.get("key"),
+        "card_hit": card.get("hit"),
+        "card_any_status": card.get("would_hit_any_status"),
+        "card_band": card.get("band"),
+        "card_served": bool(card.get("served")),
         "kg_seed": len(state.get("kg_seed_concepts") or []),
         "kg_expanded": len(state.get("kg_expanded_nodes") or []),
         "retrieved": len(state.get("retrieval_trace") or []),
