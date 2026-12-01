@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -35,20 +36,25 @@ LlmFn = Callable[[list[dict[str, str]], str], Awaitable[str | None]]
 
 GEN_TOKENS = 900
 BLIND_TOKENS = 250
-RUBRIC_TOKENS = 300
-# Not measured: generation prompt ~0.6k + reply ~0.7k + low reasoning ~0.6k, blind pass ~0.3k, rubric ~1.0k.
-PER_CARD_TOKENS = 3200
+RUBRIC_TOKENS = 400
+MAX_ATTEMPTS = 3
+BLOCKING = ("factual", "quiz", "personal_data", "band")
+CRITERIA = (*BLOCKING, "level")
+# Not measured. One attempt: generation ~1.9k + blind ~0.3k + rubric ~1.2k = ~3.4k; the prod run of 93 cards
+# verified 19% on the first try, so repair adds roughly 60% more attempts on average.
+PER_ATTEMPT_TOKENS = 3400
+PER_CARD_TOKENS = 5500
 BANDS = ("new", "developing", "mastered")
 LEVELS = "A1,A2,B1,B2"
 VI_NOTE_LEVELS = {"A1", "A2"}
 BAND_BRIEF = {
-    "new": "Explain the rule from the ground up, plainly.",
-    "developing": "Focus on the mistakes learners make most often with this concept.",
-    "mastered": "A short reminder, then the exceptions only.",
+    "new": "Explain from scratch with ONE simple rule and one or two plain examples.",
+    "developing": "Focus on the typical mistakes learners make and show how to fix each one.",
+    "mastered": "Give a one-line reminder, then 2-3 exceptions or edge cases ONLY. Do not restate the basic rule.",
 }
 LEVEL_BRIEF = {
-    "A1": "Use only very common words and sentences under 8 words.",
-    "A2": "Use simple everyday words and short sentences.",
+    "A1": "Use only very common words; every sentence at most 12 words. Gloss any grammar term in vi_note.",
+    "A2": "Use simple everyday words; every sentence at most 12 words. Gloss any grammar term in vi_note.",
     "B1": "Use clear everyday English; one new idea per sentence.",
     "B2": "Natural English is fine; precision about exceptions matters.",
 }
@@ -95,34 +101,70 @@ def _rubric_prompt(doc: dict[str, Any]) -> str:
     card = {k: doc.get(k) for k in ("body", "vi_note", "rule", "examples", "common_errors", "quiz")}
     return (
         f"You review a study card for the concept '{doc['concept_id']}' written for a CEFR {doc['level']} learner "
-        f"whose Vietnamese is their first language, in mastery band '{doc['band']}' "
-        f"({BAND_BRIEF[doc['band']]}). Judge strictly:\n"
-        "1. grammar: the English and Vietnamese are correct;\n"
-        "2. level: vocabulary and sentence length fit the level;\n"
-        "3. band: the content matches the band's brief;\n"
-        "4. privacy: no personal data (names, emails, phone numbers, places of a real person);\n"
-        "5. no invented rules: nothing stated as a rule is false or unsupported for standard English.\n"
+        f"whose first language is Vietnamese, in mastery band '{doc['band']}' ({BAND_BRIEF[doc['band']]}).\n"
+        "Decide each criterion ONCE. Do not deliberate or correct yourself: the issue text is at most one sentence "
+        "and only when ok is false.\n"
+        "- factual: nothing stated is false for standard English. A rule written as absolute (always/never) is false "
+        "if it has an exception.\n"
+        "- quiz: the quiz question has one clear short correct answer and the stated answer is correct.\n"
+        "- personal_data: no personal data (real names, emails, phone numbers).\n"
+        f"- band: the content fits the band's brief. {BAND_BRIEF[doc['band']]}\n"
+        "- level: the wording fits the level. Standard grammar terms (noun, verb, countable, vowel/consonant sound, "
+        "past simple, article...) are ALLOWED at B1 and B2, and at A1/A2 when vi_note glosses them. Fail only for "
+        "dense metalanguage or very long sentences at A1/A2.\n"
         f"Card: {json.dumps(card, ensure_ascii=False)}\n"
-        'Return JSON only: {"pass": bool, "issues": [str]}. "pass" is true only when every point holds.'
+        'Return JSON only: {"criteria": {"factual": {"ok": bool, "issue": str}, "quiz": {...}, "band": {...}, '
+        '"level": {...}, "personal_data": {...}}}.'
     )
 
 
-async def build_card(spec: dict[str, str], evidence: list[dict[str, str]], llm: LlmFn, kg_version: str) -> dict[str, Any]:
-    ids = {e["id"] for e in evidence}
-    wants_vi = spec["lang"] == "vi" and spec["level"].upper() in VI_NOTE_LEVELS
+def judge_verdict(verdict: dict[str, Any] | None, level: str) -> tuple[bool, dict[str, bool], list[str]]:
+    """(passes, ok-by-criterion, issues of the blocking failures). `level` blocks only at A1/A2."""
+    criteria = (verdict or {}).get("criteria")
+    if not isinstance(criteria, dict):
+        return False, {}, ["judge returned no criteria"]
+    blocking = BLOCKING + (("level",) if level.upper() in VI_NOTE_LEVELS else ())
+    oks: dict[str, bool] = {}
+    issues: list[str] = []
+    for name in CRITERIA:
+        entry = criteria.get(name)
+        ok = isinstance(entry, dict) and entry.get("ok") is True
+        oks[name] = ok
+        if not ok and name in blocking:
+            note = str(entry.get("issue") or "")[:200] if isinstance(entry, dict) else "missing"
+            issues.append(f"{name}: {note}".strip())
+    return not issues, oks, issues
+
+
+def _generation_prompt(spec: dict[str, str], evidence: list[dict[str, str]], wants_vi: bool, feedback: list[str]) -> str:
     prompt = (
         f"Write a study card for the grammar/vocabulary concept '{spec['concept_id']}' for a CEFR {spec['level']} learner "
         f"whose first language is {'Vietnamese' if spec['lang'] == 'vi' else 'not specified'}. "
         f"{LEVEL_BRIEF.get(spec['level'].upper(), '')} {BAND_BRIEF[spec['band']]} "
+        'Do not use absolute words ("always", "never") unless the rule truly has no exception. '
         "Write body and rule in English; examples stay in English. "
         + ("Add vi_note: 1-2 Vietnamese sentences on where Vietnamese speakers go wrong. " if wants_vi else "Leave vi_note empty. ")
         + "Use ONLY this evidence:\n"
         + "\n".join(f"- [{e['id']}] {e['text']}" for e in evidence)
-        + '\nReturn JSON: {"body": str, "vi_note": str, "rule": str, "examples": [{"text": str, "evidence_id": str}], '
-        '"common_errors": [str], "quiz": {"q": str, "answer": str}}. '
-        "Every example must cite an evidence_id from the list. The quiz answer must be short."
+        + '\nReturn strict JSON only, no prose: {"body": str, "vi_note": str, "rule": str, "examples": [{"text": str, '
+        '"evidence_id": str}], "common_errors": [str], "quiz": {"q": str, "answer": str}}. '
+        "Every example must cite an evidence_id from the list. The quiz has one short unambiguous answer."
     )
-    data = parse_json(await llm([{"role": "user", "content": prompt}], "gen"))
+    if feedback:
+        prompt += "\nYour previous card was rejected. Fix these problems: " + " | ".join(feedback)
+    return prompt
+
+
+async def _attempt(
+    spec: dict[str, str], evidence: list[dict[str, str]], llm: LlmFn, kg_version: str, feedback: list[str]
+) -> tuple[dict[str, Any], list[str]]:
+    """One generation plus the three gates. Returns the doc and, when rejected, feedback for the next try."""
+    ids = {e["id"] for e in evidence}
+    wants_vi = spec["lang"] == "vi" and spec["level"].upper() in VI_NOTE_LEVELS
+    messages = [{"role": "user", "content": _generation_prompt(spec, evidence, wants_vi, feedback)}]
+    data = parse_json(await llm(messages, "gen"))
+    if data is None:
+        data = parse_json(await llm([*messages, {"role": "user", "content": "Return valid JSON only."}], "gen"))
     quiz = (data or {}).get("quiz") or {}
     examples = (data or {}).get("examples") or []
     cited = [str(x.get("evidence_id")) for x in examples if isinstance(x, dict)]
@@ -144,27 +186,42 @@ async def build_card(spec: dict[str, str], evidence: list[dict[str, str]], llm: 
         "status": "rejected",
         "quality": {
             "blind_match": False, "evidence_supported": supported, "rubric_pass": None, "rubric_issues": [],
-            "reject_reason": None, "reviewer": None, "reviewed_at": None,
+            "rubric_criteria": {}, "reject_reason": None, "reviewer": None, "reviewed_at": None,
         },
         "created_at": datetime.now(UTC),
     }
     q = doc["quality"]
     if not (supported and doc["body"] and doc["quiz"]["q"] and doc["quiz"]["answer"]):
-        q["reject_reason"] = "evidence" if data and not supported else "unparseable_or_incomplete"
-        return doc
+        if data and not supported:
+            q["reject_reason"] = "evidence"
+            return doc, ["Every example must cite an evidence_id taken from the evidence list."]
+        q["reject_reason"] = "unparseable_or_incomplete"
+        return doc, ["Return valid JSON only, with every field filled."]
     reply = await llm([{"role": "user", "content": f"Answer briefly. {doc['quiz']['q']}"}], "blind")
     q["blind_match"] = _blind_match(reply, doc["quiz"]["answer"])
     if not q["blind_match"]:
         q["reject_reason"] = "blind_mismatch"
-        return doc
+        return doc, ["A learner answering the quiz without the card gave a different answer; make the question "
+                     "unambiguous with one short correct answer."]
     verdict = parse_json(await llm([{"role": "user", "content": _rubric_prompt(doc)}], "rubric"))
-    q["rubric_pass"] = bool((verdict or {}).get("pass")) if verdict else False
-    issues = (verdict or {}).get("issues")
-    q["rubric_issues"] = [str(i) for i in issues][:8] if isinstance(issues, list) else []
+    q["rubric_pass"], q["rubric_criteria"], q["rubric_issues"] = judge_verdict(verdict, doc["level"])
     if not q["rubric_pass"]:
         q["reject_reason"] = "rubric"
-        return doc
+        return doc, q["rubric_issues"]
     doc["status"] = "verified"
+    return doc, []
+
+
+async def build_card(
+    spec: dict[str, str], evidence: list[dict[str, str]], llm: LlmFn, kg_version: str, max_attempts: int = MAX_ATTEMPTS
+) -> dict[str, Any]:
+    """Regenerate with the failing criteria fed back; the budget counts every call because `llm` does."""
+    feedback: list[str] = []
+    for attempt in range(1, max_attempts + 1):
+        doc, feedback = await _attempt(spec, evidence, llm, kg_version, feedback)
+        doc["attempts"] = attempt
+        if doc["status"] == "verified":
+            break
     return doc
 
 
@@ -203,6 +260,8 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--write", action="store_true", help="call the LLM and store cards (spends quota)")
     p.add_argument("--max-tokens-total", type=int, default=0, help="stop cleanly once real usage reaches N (0 = no ceiling)")
     p.add_argument("--resume", action="store_true", help="skip keys that already have a document, any status")
+    p.add_argument("--retry-rejected", action="store_true",
+                   help="rebuild only keys whose document is rejected; approved and verified are never touched")
     p.add_argument("--kuzu-copy", action="store_true", help="read a temp copy of the live Kuzu DB (the service holds its lock)")
     p.add_argument("--list", action="store_true", help="print stored cards")
     p.add_argument("--status", default="verified", choices=list(STATUSES))
@@ -280,6 +339,9 @@ async def _write(args: argparse.Namespace, kg: Any, specs: list[dict[str, str]],
     budget = TokenBudget(args.max_tokens_total)
     call = llm or make_llm(GroqClient(budget))
     built = skipped = 0
+    by_status: Counter[str] = Counter()
+    by_reason: Counter[str] = Counter()
+    attempts: Counter[int] = Counter()
     await mongodb_manager.connect()
     try:
         coll = mongodb_manager.db[COLLECTION]
@@ -288,19 +350,25 @@ async def _write(args: argparse.Namespace, kg: Any, specs: list[dict[str, str]],
             for s in specs:
                 status = existing.get(s["key"])
                 # An approved card is live: only --reject may touch it, never a rebuild.
-                if status == "approved" or (args.resume and status):
+                if status == "approved" or (args.retry_rejected and status != "rejected") or (args.resume and status):
                     skipped += 1
                     continue
                 doc = await build_card(s, await _expand(kg, s["concept_id"], s["level"]), call, kg_version)
                 await coll.replace_one({"_id": doc["_id"]}, doc, upsert=True)
                 built += 1
-                print(f"  {s['key'][:12]} {s['concept_id']} {s['level']} {s['band']} -> {doc['status']}"
-                      + (f" ({doc['quality']['reject_reason']})" if doc["status"] == "rejected" else ""))
+                by_status[doc["status"]] += 1
+                attempts[doc["attempts"]] += 1
+                if doc["status"] == "rejected":
+                    by_reason[doc["quality"]["reject_reason"] or "unknown"] += 1
+                print(f"  {s['key'][:12]} {s['concept_id']} {s['level']} {s['band']} -> {doc['status']} "
+                      f"(attempts={doc['attempts']}" + (f", {doc['quality']['reject_reason']})" if doc["status"] == "rejected" else ")"))
         except BudgetExhausted as exc:
             print(f"stopped cleanly: {exc}")
     finally:
         await mongodb_manager.disconnect()
-    print(f"built={built} skipped={skipped} remaining={len(specs) - built - skipped} tokens_used={budget.used} calls={budget.calls}")
+    print(f"built={built} verified={by_status['verified']} rejected={by_status['rejected']} "
+          f"rejected_by_reason={dict(by_reason)} attempts={dict(sorted(attempts.items()))}")
+    print(f"skipped={skipped} remaining={len(specs) - built - skipped} tokens_used={budget.used} calls={budget.calls}")
     return 0
 
 

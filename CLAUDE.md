@@ -487,8 +487,10 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   key and certificate carry no mastery band, so a replay could hand a later band the wrong card.
 - v1 cards: `lang=vi`, levels A1/A2/B1/B2, 3 bands, 20 concepts = 240. C1/C2 miss and fall back to L2.
 - Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota). Three gates must all pass
-  for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (`{pass, issues}`); else `rejected` with
-  `quality.reject_reason`. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
+  for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (per criterion `{ok, issue}`; factual, quiz,
+  personal_data and band block, `level` blocks only at A1/A2). A failing card is regenerated up to 2 more times with the
+  issues fed back (`attempts`); a final failure is `rejected` with `quality.reject_reason`, and `--retry-rejected` rebuilds those only.
+  The first prod run verified 19% (93 cards) with a single-shot rubric that over-blocked B1/B2 on grammar terms. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
   skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
   then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
   Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
