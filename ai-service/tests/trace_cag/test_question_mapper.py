@@ -67,8 +67,9 @@ def test_every_closed_concept_has_a_description_and_only_those():
         assert len(text) > 40 and text.count(";") >= 2
 
 
-def test_defaults_are_conservative():
-    assert (cards.QUESTION_SIM_MIN, cards.QUESTION_MARGIN_MIN) == (0.55, 0.05)
+def test_thresholds_are_the_calibrated_pair():
+    # Changing them needs a new calibration report (scripts/calibrate_question_mapper.py), not a hand edit.
+    assert (cards.QUESTION_SIM_MIN, cards.QUESTION_MARGIN_MIN) == (0.31, 0.11)
 
 
 def test_rank_vector_gives_top_one_and_margin():

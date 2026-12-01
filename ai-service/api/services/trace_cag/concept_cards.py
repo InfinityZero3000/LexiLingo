@@ -21,8 +21,11 @@ CACHE_TTL_S = 600.0
 BAND_NEW_BELOW = 0.40
 BAND_DEVELOPING_BELOW = 0.70
 MAX_SERVED_EVIDENCE = 3
-QUESTION_SIM_MIN = 0.55
-QUESTION_MARGIN_MIN = 0.05
+# Calibrated 2026-12-01 on prod MiniLM (232 generated questions, seeded 50/50 split, precision target 0.90 on
+# the calibration half). Held-out: precision 0.88 [0.74, 0.95], coverage 0.47 [0.37, 0.58]; 3 of 5 errors were
+# neighbouring concepts (tense_confusion→past_simple, article_omission→article_the_specific).
+QUESTION_SIM_MIN = 0.31
+QUESTION_MARGIN_MIN = 0.11
 QUESTION_TIMEOUT_S = 0.04
 QUESTION_INTENTS = frozenset({"ask", "explain"})
 QUESTION_MAX_CHARS = 300
