@@ -289,3 +289,23 @@ async def test_retrieve_node_runs_the_card_after_retrieval_with_its_query_vector
     lookup = shadow["card_lookup"]
     assert lookup["concept_source"] == "question" and lookup["hit"] is True and lookup["served"] is False
     assert lookup["reason"] == "approved" and "B" not in shadow["retrieved_context"]
+
+
+
+@pytest.mark.asyncio
+async def test_a_fallback_warmup_is_not_cached_forever() -> None:
+    cards.reset_question_cache()
+
+    class Embedder:
+        def __init__(self) -> None:
+            self._fallback_mode = True
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0] for _ in texts]
+
+    embedder = Embedder()
+    assert await cards._description_matrix(embedder) is None
+    embedder._fallback_mode = False
+    result = await cards._description_matrix(embedder)
+    assert result is not None and len(result[0]) == len(cards.CARD_CONCEPT_DESCRIPTIONS)
+    cards.reset_question_cache()
