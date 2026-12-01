@@ -52,7 +52,7 @@ def card_lang(native_language: str | None) -> str:
 
 
 def card_key(concept_id: str, level: str, lang: str, band: str, kg_version: str, policy_version: str) -> str:
-    raw = "\x1f".join([concept_id, level, lang, band, kg_version, policy_version])
+    raw = "\x1f".join([concept_id, level.strip().upper(), lang, band, kg_version, policy_version])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

@@ -219,3 +219,11 @@ def test_turn_metrics_carry_ids_only():
     assert doc["card_band"] == "new" and doc["card_any_status"] is True
     none = build_turn_metrics({})
     assert none["card_hit"] is None and none["card_key"] is None
+
+
+def test_card_key_ignores_level_case() -> None:
+    from api.services.trace_cag.concept_cards import card_key
+
+    assert card_key("concept:grammar.x", "b1", "en", "new", "kg1", "card-v1") == card_key(
+        "concept:grammar.x", "B1", "en", "new", "kg1", "card-v1"
+    )
