@@ -185,7 +185,19 @@ async def _description_matrix(embedder: Any) -> "tuple[list[str], Any] | None":
         return _desc_matrix
     if _desc_task is None:
         _desc_task = asyncio.ensure_future(asyncio.to_thread(_embed_descriptions, embedder))
-    result = await asyncio.shield(_desc_task)
+    task = _desc_task
+    try:
+        result = await asyncio.shield(task)
+    except Exception:
+        if _desc_task is task:
+            _desc_task = None
+        raise
+    if result is None:
+        # A warm-up that ran while the model was still loading saw the hash fallback; caching that None
+        # disabled the mapper for the life of the process, so let the next turn try again.
+        if _desc_task is task:
+            _desc_task = None
+        return None
     _desc_matrix = result
     return result
 
