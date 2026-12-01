@@ -1021,7 +1021,7 @@ IRCoT chỉ dùng benchmark multi-hop, không dùng production chat [S26]. Mỗi
 | `KG_MASTERY_TRAVERSAL` | false | mastery-aware traversal |
 | `KG_DIAGNOSIS_BRIDGE` | off | `off | map | closed` |
 | `LEARNER_STATE_MODE` | off | `off | shadow | read | primary` |
-| `LEARNER_STATE_DEADLINE_MS` | 40 | learner-state request budget |
+| `LEARNER_STATE_DEADLINE_MS` | 80 | learner-state request budget |
 | `EMBEDDING_MODEL` | MiniLM-L6-v2 | local embedding model |
 | `TRACECAG_ENABLE_JIT_MINIGRAPH` | env | bật JIT graph |
 | `TRACECAG_ENABLE_LOCAL_LLAMA_KV` | false | local KV generation path |

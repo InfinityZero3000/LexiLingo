@@ -94,7 +94,10 @@ class Settings(BaseSettings):
     LEARNER_STATE_API_URL: str = "http://backend-service:8000/api/v1/internal"
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_AUDIENCE: str = "lexilingo-backend"
-    LEARNER_STATE_DEADLINE_MS: int = Field(default=40, ge=5, le=500)
+    # Prod 2026-11-30: a read takes ~20 ms, ~5 of it SQL; the rest is backend middleware and
+    # routing, and an idle keep-alive connection adds more. At 40 ms, 3% of turns (a third of the
+    # first turns after the KG bridge went live) fell back to the prior, silently unpersonalised.
+    LEARNER_STATE_DEADLINE_MS: int = Field(default=80, ge=5, le=500)
     LEARNER_STATE_CONNECT_TIMEOUT_MS: int = Field(default=10, ge=1, le=100)
     LEARNER_STATE_POOL_TIMEOUT_MS: int = Field(default=5, ge=1, le=100)
     LEARNER_STATE_MAX_INFLIGHT: int = Field(default=100, ge=1, le=1000)
