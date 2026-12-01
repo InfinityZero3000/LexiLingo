@@ -82,6 +82,12 @@ async def _get_retrieval_v3():
             from api.services.kg_service_v3 import get_kg_service
             from api.services.retrieval_service_v3 import RetrievalServiceV3
             _retrieval_v3_instance = await asyncio.to_thread(RetrievalServiceV3, get_kg_service())
+            try:
+                from api.services.trace_cag.concept_cards import schedule_description_warmup
+
+                schedule_description_warmup(_retrieval_v3_instance.embedder)
+            except Exception as exc:
+                logger.debug("[retrieve] card warm-up skipped: %s", exc)
     return _retrieval_v3_instance
 
 
@@ -134,17 +140,15 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     start_time = time.time()
     retrieve_start = time.monotonic()
 
-    card_task: "asyncio.Task[Any] | None" = None
-    if (
+    card_enabled = bool(
         settings.TRACECAG_CONCEPT_CARD_MODE != "off"
         and state.get("user_id")
         and not state.get("benchmark_metadata")
         and not state.get("benchmark_task")
         and not state.get("benchmark_context")
-    ):
-        from api.services.trace_cag.concept_cards import lookup_for_state
-
-        card_task = asyncio.create_task(lookup_for_state(state))
+    )
+    # The vector stage runs as its own task, so it hands the query embedding back through this box.
+    query_vec_box: List[Any] = []
 
     kg_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_KG_MS", 120.0))
     vector_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_VECTOR_MS", 80.0))
@@ -228,6 +232,8 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         try:
             retrieval_v3 = await _get_retrieval_v3()
             bundle = await retrieval_v3.retrieve(user_input, seed_nodes, ctx)
+            if getattr(ctx, "query_vec", None) is not None:
+                query_vec_box.append(ctx.query_vec)
             routed_topics = list(bundle.routed_topics)
             # A routed turn draws its whole prompt from one topic subgraph, so
             # it needs enough hits to fill the evidence budget on its own.
@@ -660,10 +666,14 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
 
     card_lookup: Dict[str, Any] = {}
     card_served = False
-    if card_task is not None:
+    if card_enabled:
         try:
-            outcome = await card_task
-            if outcome is not None:
+            from api.services.trace_cag.concept_cards import lookup_for_state
+
+            outcome = await lookup_for_state(state, query_vec_box[0] if query_vec_box else None)
+            if outcome is None:
+                card_lookup = {"reason": "error", "served": False}
+            else:
                 if settings.TRACECAG_CONCEPT_CARD_MODE == "on" and outcome.hit and outcome.card:
                     from api.services.trace_cag.concept_cards import render_card_context
 
@@ -674,6 +684,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                     card_served = True
                 card_lookup = outcome.as_state(served=card_served)
         except Exception as exc:
+            card_lookup = {"reason": "error", "served": False}
             logger.debug("[retrieve_node] concept card skipped: %s", exc)
 
     external_context = list(state.get("external_context") or []) + [

@@ -148,7 +148,7 @@ async def test_slow_or_failing_embedding_falls_back_inside_the_budget(embedder, 
         out = await cards.lookup_for_state(seed)
     assert time.monotonic() - start < 0.25
     assert (out.concept_id, out.concept_source) == (SEED_CONCEPT, "seed") and out.question_sim is None
-    with mock.patch.object(cards, "question_concept", autospec=True, side_effect=RuntimeError("boom")), \
+    with mock.patch.object(cards, "rank_question", autospec=True, side_effect=RuntimeError("boom")), \
          mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"), \
          mock.patch.object(cards, "_fetch", autospec=True, return_value=None):
         out2 = await cards.lookup_for_state(seed)
@@ -211,3 +211,81 @@ async def test_dry_run_calls_nothing_and_write_runs_with_fakes(tmp_path, capsys)
     again = await cal.main(["--from-data", str(tmp_path / "d.jsonl"), "--report", str(tmp_path / "r2.json")],
                            chat=mock.Mock(), embedder=FakeEmbedder())
     assert again == 0
+
+
+@pytest.mark.asyncio
+async def test_lookup_reuses_the_retrieval_query_vector_and_never_embeds(embedder):
+    vec = embedder._vec("Can you explain when to use a and an?")
+    embedder.embed_text = mock.Mock(side_effect=AssertionError("must not encode again"))
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"), \
+         mock.patch.object(cards, "_fetch", autospec=True, return_value=None):
+        out = await cards.lookup_for_state(_state(), vec)
+    assert out.concept_id == A_AN and out.concept_source == "question" and out.reason == "no_card"
+    assert embedder.embed_text.call_count == 0 and out.lookup_ms is not None
+
+
+@pytest.mark.asyncio
+async def test_without_a_vector_a_slow_embedder_falls_back_within_the_bound_with_a_reason(embedder, monkeypatch):
+    monkeypatch.setattr(cards, "QUESTION_TIMEOUT_S", 0.05)
+    embedder.delay = 0.5
+    start = time.monotonic()
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        out = await cards.lookup_for_state(_state(kg_seed_concepts=[]), None)
+    assert time.monotonic() - start < 0.3
+    assert out.concept_source == "none" and out.reason == "mapper_timeout" and out.question_sim is None
+
+
+@pytest.mark.asyncio
+async def test_reasons_are_recorded_for_each_outcome(embedder, monkeypatch):
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        below = await cards.lookup_for_state(_state(kg_seed_concepts=[], user_input="hello how are you"),
+                                             embedder._vec("hello how are you"))
+        assert below.reason == "no_concept"
+        monkeypatch.setattr(retrieve_mod, "_retrieval_v3_instance", None)
+        none = await cards.lookup_for_state(_state(kg_seed_concepts=[]), embedder._vec("a and an"))
+        assert none.reason == "mapper_unavailable"
+        with mock.patch.object(cards, "_fetch", autospec=True, return_value={"status": "draft"}):
+            cards.clear_cache()
+            draft = await cards.lookup_for_state(_state(diagnosis_root_causes=[PAST]))
+        assert draft.reason == "status_draft"
+        with mock.patch.object(cards, "_fetch", autospec=True, side_effect=RuntimeError("x")):
+            cards.clear_cache()
+            err = await cards.lookup_for_state(_state(diagnosis_root_causes=[PAST]))
+        assert err.reason == "error"
+    metrics = build_turn_metrics({"card_lookup": err.as_state()})
+    assert metrics["card_reason"] == "error" and metrics["card_lookup_ms"] is not None
+
+
+@pytest.mark.asyncio
+async def test_warmup_never_raises_and_fills_the_cache(embedder):
+    cards.schedule_description_warmup(embedder)
+    await asyncio.sleep(0.05)
+    assert cards._desc_matrix is not None and embedder.calls == 1
+    cards.schedule_description_warmup(mock.Mock(embed_texts=mock.Mock(side_effect=RuntimeError("x"))))
+    cards.reset_question_cache()
+    cards.schedule_description_warmup(mock.Mock(embed_texts=mock.Mock(side_effect=RuntimeError("x"))))
+    await asyncio.sleep(0.05)
+
+
+@pytest.mark.asyncio
+async def test_retrieve_node_runs_the_card_after_retrieval_with_its_query_vector(embedder, monkeypatch):
+    from api.core.config import settings
+
+    vec = embedder._vec("when to use a and an")
+    monkeypatch.setattr(retrieve_mod, "_get_retrieval_v3", mock.AsyncMock(return_value=mock.Mock(
+        retrieve=mock.AsyncMock(side_effect=lambda q, seeds, ctx: (setattr(ctx, "query_vec", vec), mock.Mock(
+            vector_hits=[], routed_topics=[]))[1]))))
+    monkeypatch.setattr(retrieve_mod, "_kg_cache_get", lambda key: None)
+    monkeypatch.setattr(retrieve_mod, "_kg_cache_set", lambda key, data: None)
+    monkeypatch.setattr(retrieve_mod, "publish_dependency_version", mock.AsyncMock())
+    monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: mock.Mock(
+        get_kg_content_version=lambda: "kg_v1", query_concepts=lambda *a, **k: []))
+    monkeypatch.setattr(settings, "TRACECAG_CONCEPT_CARD_MODE", "shadow")
+    embedder.embed_text = mock.Mock(side_effect=AssertionError("retrieval's vector must be reused"))
+    state = {**_state(user_id="u1", retrieval_policy="full", conversation_history=[], diagnosis_errors=[],
+                      diagnosis_confidence=0.5, kg_expanded_nodes=[]), "user_input": "when to use a and an"}
+    with mock.patch.object(cards, "_fetch", autospec=True, return_value={"status": "approved", "body": "B"}):
+        shadow = await retrieve_mod.retrieve_node(state)
+    lookup = shadow["card_lookup"]
+    assert lookup["concept_source"] == "question" and lookup["hit"] is True and lookup["served"] is False
+    assert lookup["reason"] == "approved" and "B" not in shadow["retrieved_context"]

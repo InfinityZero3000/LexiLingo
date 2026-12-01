@@ -160,6 +160,8 @@ class RetrievalServiceV3:
         # own to push the stage past its deadline and drop it entirely.
         # Off the event loop: the encode is the rest of this stage's cost, and wait_for cannot interrupt it here.
         query_vec = await asyncio.to_thread(self.embedder.embed_text, (query or "").strip())
+        # Handed to the caller on the per-request context so concept cards reuse it instead of encoding again.
+        ctx.query_vec = query_vec
         routed_topics, topic_similarity = self.route_to_topics(query, query_vec=query_vec)
         if routed_topics:
             members = self.kg.get_topic_members()
