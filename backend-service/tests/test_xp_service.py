@@ -104,6 +104,9 @@ async def test_award_locks_user_and_updates_weekly_leaderboard():
         source_id="lesson-uuid-001",
         daily_xp_loader=AsyncMock(return_value=5),
         streak_loader=AsyncMock(return_value=0),
+        # The scripted db.execute order has no slot for the Double XP
+        # lookup; boosts are covered by test_double_xp_everywhere.py.
+        item_multiplier=1.0,
     )
 
     assert result.xp_awarded == 10
@@ -150,6 +153,9 @@ async def test_award_creates_current_week_leaderboard_entry():
         source_id="lesson-uuid-002",
         daily_xp_loader=AsyncMock(return_value=0),
         streak_loader=AsyncMock(return_value=0),
+        # The scripted db.execute order has no slot for the Double XP
+        # lookup; boosts are covered by test_double_xp_everywhere.py.
+        item_multiplier=1.0,
     )
 
     leaderboard_entries = [
@@ -300,6 +306,9 @@ async def test_non_repeat_sensitive_source_allows_missing_source_id() -> None:
         source_id=None,
         daily_xp_loader=AsyncMock(return_value=0),
         streak_loader=AsyncMock(return_value=0),
+        # The scripted db.execute order has no slot for the Double XP
+        # lookup; boosts are covered by test_double_xp_everywhere.py.
+        item_multiplier=1.0,
     )
 
     assert result.xp_awarded == 10
@@ -326,6 +335,9 @@ async def test_repeat_sensitive_source_with_source_id_proceeds() -> None:
         source_id="lesson-uuid-003",
         daily_xp_loader=AsyncMock(return_value=0),
         streak_loader=AsyncMock(return_value=0),
+        # The scripted db.execute order has no slot for the Double XP
+        # lookup; boosts are covered by test_double_xp_everywhere.py.
+        item_multiplier=1.0,
     )
 
     assert result.xp_awarded == 10

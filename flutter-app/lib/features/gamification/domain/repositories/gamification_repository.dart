@@ -6,7 +6,10 @@ import 'package:lexilingo_app/features/gamification/domain/entities/starter_rewa
 
 abstract class GamificationRepository {
   Future<WalletEntity> getWallet();
-  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50});
+  Future<List<WalletTransactionEntity>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  });
   Future<StarterRewardEntity?> getPendingStarterReward();
   Future<bool> acknowledgeStarterReward();
   Future<List<ShopItemEntity>> getShopItems();

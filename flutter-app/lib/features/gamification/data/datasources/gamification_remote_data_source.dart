@@ -2,7 +2,7 @@ import 'package:lexilingo_app/core/network/api_client.dart';
 
 abstract class GamificationRemoteDataSource {
   Future<Map<String, dynamic>> getWallet();
-  Future<List<dynamic>> getTransactions({int limit = 50});
+  Future<List<dynamic>> getTransactions({int limit = 50, int offset = 0});
   Future<Map<String, dynamic>?> getPendingStarterReward();
   Future<bool> acknowledgeStarterReward();
   Future<List<dynamic>> getShopItems();
@@ -41,8 +41,13 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
   }
 
   @override
-  Future<List<dynamic>> getTransactions({int limit = 50}) async {
-    final r = await _apiClient.get('/gamification/wallet/history?limit=$limit');
+  Future<List<dynamic>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final r = await _apiClient.get(
+      '/gamification/wallet/history?limit=$limit&offset=$offset',
+    );
     if (!_ok(r)) return [];
     return _data(r) as List<dynamic>;
   }

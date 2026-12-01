@@ -121,6 +121,18 @@ wherever the format is known.
   practises. Read history from here, not from the attempts table.
 - `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, which nothing
   wrote until `snapshot_skill_scores` ran weekly. Two columns, no history table.
+- **Shop item types live in one list, `ITEM_TYPE_REGISTRY`** (`app/core/shop_catalog.py`).
+  Admin create/update is refused (422) for a type or effect it does not know, the admin
+  forms build from `GET /gamification/item-types`, and the app hides a type it has no code
+  for (`ShopItemEntity.appSupportedTypes`). Double XP scales every capped XP source
+  (`award_xp_transaction` looks it up; `apply_xp_boost` for lessons and reviews). Lesson
+  hints are bought server-side (`POST /learning/attempts/{id}/hint`). How to add a variant
+  or a new type: `docs/SHOP_ITEMS.md`.
+- `WalletTransaction` is gem *history*, pruned after 365 days
+  (`wallet_retention_service`, beat `prune-wallet-transactions`). The balance and
+  lifetime totals live on `UserWallet`, so pruning changes no number. The only
+  backward read is the referral daily cap (today's rows). Before a new feature
+  dedups on old wallet rows, move that dedup to its own table.
 
 - **One entry point per engine.** Never re-implement the "ingest → look up event
   id → apply" sequence; three copies of it had already drifted before they were

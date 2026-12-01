@@ -1,5 +1,6 @@
 """Canonical shop catalog used by migrations and development seeding."""
 
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -155,7 +156,7 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
     {
         "name": "Score Multiplier",
-        "description": "Double the final score for this game",
+        "description": "Double the XP of this game",
         "item_type": "score_multiplier",
         "price_gems": 22,
         "effects": {"multiplier": 2},
@@ -171,45 +172,116 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
 ]
 
-GAME_POWERUP_ITEM_TYPES: list[str] = [
-    "time_freeze",
-    "extra_time",
-    "skip_token",
-    "reveal_hint",
-    "translate_hint",
-    "mistake_shield",
-    "extra_heart",
-    "lucky_clover",
-    "score_multiplier",
-    "pair_swap",
-]
+@dataclass(frozen=True, slots=True)
+class EffectParam:
+    """One key an item's ``effects`` may carry, and the range it must stay in."""
+
+    kind: str  # "int" | "float" | "str"
+    default: Any
+    min: float | None = None
+    max: float | None = None
+    choices: tuple[str, ...] | None = None
 
 
-GAME_POWERUPS_BY_GAME = {
-    "word_scramble": frozenset({
-        "time_freeze", "extra_time", "skip_token", "reveal_hint",
-        "translate_hint", "score_multiplier",
-    }),
-    "fill_blank": frozenset({
-        "time_freeze", "extra_time", "skip_token", "reveal_hint",
-        "lucky_clover", "score_multiplier",
-    }),
-    "grammar_quiz": frozenset({
-        "time_freeze", "extra_time", "skip_token", "reveal_hint",
-        "lucky_clover", "score_multiplier",
-    }),
-    "matching": frozenset({
-        "time_freeze", "extra_time", "pair_swap", "lucky_clover",
-        "score_multiplier",
-    }),
-    "spelling_bee": frozenset({
-        "mistake_shield", "translate_hint", "skip_token", "score_multiplier",
-    }),
-    "hangman": frozenset({
-        "reveal_hint", "translate_hint", "mistake_shield", "extra_heart",
-        "skip_token",
-    }),
+@dataclass(frozen=True, slots=True)
+class ItemTypeSpec:
+    """What an ``item_type`` does and where a learner can use it.
+
+    This is the single list of item types. Admin create/update is validated
+    against it (``shop_item_validation``), the admin forms build their type
+    picker and parameter fields from ``GET /gamification/item-types``, and the
+    app hides a type it has no code for. A *variant* of a type (Time Freeze
+    20 s, Hint Pack 15) needs only an admin; a *new* type needs code — see
+    docs/SHOP_ITEMS.md.
+    """
+
+    category: str  # "boost" | "power_up" | "cosmetic"
+    usable_in: tuple[str, ...]  # "lesson" | "streak" | "profile" | "game:<game_type>"
+    consumable: bool
+    params: dict[str, EffectParam] = field(default_factory=dict)
+
+
+_GAMES_BY_POWERUP: dict[str, tuple[str, ...]] = {
+    "time_freeze": ("word_scramble", "fill_blank", "grammar_quiz", "matching"),
+    "extra_time": ("word_scramble", "fill_blank", "grammar_quiz", "matching"),
+    "skip_token": ("word_scramble", "fill_blank", "grammar_quiz", "spelling_bee", "hangman"),
+    "reveal_hint": ("word_scramble", "fill_blank", "grammar_quiz", "hangman"),
+    "translate_hint": ("word_scramble", "spelling_bee", "hangman"),
+    "mistake_shield": ("spelling_bee", "hangman"),
+    "extra_heart": ("hangman",),
+    "lucky_clover": ("fill_blank", "grammar_quiz", "matching"),
+    "score_multiplier": (
+        "word_scramble", "fill_blank", "grammar_quiz", "matching", "spelling_bee",
+    ),
+    "pair_swap": ("matching",),
 }
+
+
+def _power_up(item_type: str, **params: EffectParam) -> ItemTypeSpec:
+    return ItemTypeSpec(
+        category="power_up",
+        usable_in=tuple(f"game:{g}" for g in _GAMES_BY_POWERUP[item_type]),
+        consumable=True,
+        params=params,
+    )
+
+
+ITEM_TYPE_REGISTRY: dict[str, ItemTypeSpec] = {
+    "streak_freeze": ItemTypeSpec(
+        "boost", ("streak",), True,
+        {"quantity": EffectParam("int", 1, 1, 10)},
+    ),
+    "double_xp": ItemTypeSpec(
+        "boost", ("lesson", "game:*"), True,
+        {
+            "multiplier": EffectParam("int", 2, 2, 3),
+            "duration_hours": EffectParam("int", 1, 1, 24),
+        },
+    ),
+    "hint_pack": ItemTypeSpec(
+        "boost", ("lesson",), True,
+        {"quantity": EffectParam("int", 5, 1, 20)},
+    ),
+    "heart_refill": ItemTypeSpec(
+        "boost", ("lesson",), True,
+        {"hearts": EffectParam("int", 3, 1, 5)},
+    ),
+    "avatar": ItemTypeSpec(
+        "cosmetic", ("profile",), False,
+        {"avatar_url": EffectParam("str", "")},
+    ),
+    "time_freeze": _power_up("time_freeze", seconds=EffectParam("int", 10, 5, 30)),
+    "extra_time": _power_up("extra_time", seconds=EffectParam("int", 20, 5, 60)),
+    "skip_token": _power_up("skip_token"),
+    "reveal_hint": _power_up(
+        "reveal_hint", mode=EffectParam("str", "letter", choices=("letter",))
+    ),
+    "translate_hint": _power_up(
+        "translate_hint",
+        mode=EffectParam("str", "translation", choices=("translation",)),
+    ),
+    "mistake_shield": _power_up("mistake_shield"),
+    "extra_heart": _power_up("extra_heart", lives=EffectParam("int", 1, 1, 3)),
+    "lucky_clover": _power_up(
+        "lucky_clover", chance=EffectParam("float", 0.3, 0.05, 0.9)
+    ),
+    "score_multiplier": _power_up(
+        "score_multiplier", multiplier=EffectParam("int", 2, 2, 3)
+    ),
+    "pair_swap": _power_up("pair_swap"),
+}
+
+GAME_POWERUP_ITEM_TYPES: list[str] = list(_GAMES_BY_POWERUP)
+
+GAME_POWERUPS_BY_GAME: dict[str, frozenset[str]] = {
+    game: frozenset(t for t, games in _GAMES_BY_POWERUP.items() if game in games)
+    for game in sorted({g for games in _GAMES_BY_POWERUP.values() for g in games})
+}
+
+COSMETIC_ITEM_TYPES: frozenset[str] = frozenset(
+    t for t, spec in ITEM_TYPE_REGISTRY.items() if spec.category == "cosmetic"
+)
+
 
 _AVATAR_SEEDS_BY_TIER = {
     10: [

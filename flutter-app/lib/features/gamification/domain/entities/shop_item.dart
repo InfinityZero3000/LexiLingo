@@ -70,6 +70,20 @@ class ShopItemEntity extends Equatable {
     effectPairSwap,
   ];
 
+  /// Every type this build of the app can actually use. The backend's
+  /// ITEM_TYPE_REGISTRY can grow ahead of an installed app; selling a type the
+  /// app has no code for would take gems for nothing, so the shop hides it.
+  static const Set<String> appSupportedTypes = {
+    effectStreakFreeze,
+    effectDoubleXP,
+    effectHintRefill,
+    effectHeartRefill,
+    effectAvatar,
+    ...gamePowerUpEffectTypes,
+  };
+
+  bool get isSupportedByApp => appSupportedTypes.contains(effectType);
+
   bool get isPowerUp => category == categoryPowerUps;
   bool get isCosmetic => category == categoryCosmetics;
   bool get isBoost => category == categoryBoosts;

@@ -19,6 +19,7 @@ from app.core.dependencies import get_current_user
 from app.core.free_form_writing import grade_free_form
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
+from app.services.xp_service import apply_xp_boost
 from app.models.user import User
 from app.models.course import Course, Unit, Lesson
 from app.models.progress import (
@@ -35,6 +36,8 @@ from app.schemas.progress import (
     LessonStartResponse,
     AnswerSubmitRequest,
     AnswerSubmitResponse,
+    LessonHintRequest,
+    LessonHintResponse,
     LessonCompleteRequest,
     LessonCompleteResponse,
     CourseRoadmapResponse,
@@ -42,6 +45,7 @@ from app.schemas.progress import (
     LessonProgressItem,
 )
 from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
+from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
 from app.schemas.response import ApiResponse
 from app.services import check_achievements_for_user
 from app.services.proficiency_service import ProficiencyService
@@ -130,7 +134,7 @@ async def start_lesson(
                 lives_remaining=existing.lives_remaining,
                 hints_available=max(
                     0,
-                    3 + existing.bonus_hints - existing.hints_used,
+                    hints_remaining(existing.bonus_hints, existing.hints_used),
                 )
             )
         )
@@ -226,6 +230,7 @@ async def get_lesson_content(
                 correct_answer=str(ex.get('correct_answer', '')),
                 explanation=ex.get('explanation'),
                 hint=ex.get('hint'),
+                hint_kind=hint_kind(ex),
                 audio_url=ex.get('audio_url'),
                 image_url=ex.get('image_url'),
                 difficulty=ex.get('difficulty', 1),
@@ -621,7 +626,7 @@ async def submit_answer(
                 explanation=None,
                 xp_earned=0,
                 lives_remaining=attempt.lives_remaining,
-                hints_remaining=max(0, 3 + attempt.bonus_hints - attempt.hints_used),
+                hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
                 current_score=float(attempt.score),
             ),
         )
@@ -643,9 +648,11 @@ async def submit_answer(
             question_format=request.question_type.value,
         )
 
-    # Calculate XP based on correctness, hint usage, and time
+    # Calculate XP based on correctness, hint usage, and time. Whether a hint
+    # was used is the server's record, not the client's hint_used claim.
+    hinted = str(request.question_id) in (attempt.hinted_question_ids or [])
     xp = 10 if is_correct else 0
-    if request.hint_used:
+    if hinted:
         xp = max(0, xp - 3)
     # Bonus XP for fast answers (under 10 seconds)
     if is_correct and request.time_spent_ms < 10000:
@@ -660,7 +667,7 @@ async def submit_answer(
         user_answer=json.dumps(request.user_answer) if isinstance(request.user_answer, dict) else str(request.user_answer),
         is_correct=is_correct,
         time_spent_ms=request.time_spent_ms,
-        hint_used=request.hint_used,
+        hint_used=hinted,
         confidence_score=request.confidence_score
     )
     db.add(qa)
@@ -671,9 +678,7 @@ async def submit_answer(
     else:
         attempt.lives_remaining = max(0, attempt.lives_remaining - 1)
     
-    if request.hint_used:
-        attempt.hints_used += 1
-    
+    # hints_used is counted when the hint is bought (request_hint), not here.
     attempt.score = int((attempt.correct_answers / attempt.total_questions) * 100)
     attempt.xp_earned += xp
     attempt.time_spent_ms += request.time_spent_ms
@@ -691,12 +696,71 @@ async def submit_answer(
             explanation=explanation,
             xp_earned=xp,
             lives_remaining=attempt.lives_remaining,
-            hints_remaining=max(
-                0,
-                3 + attempt.bonus_hints - attempt.hints_used,
-            ),
+            hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
             current_score=float(attempt.score)
         )
+    )
+
+
+@router.post("/attempts/{attempt_id}/hint", response_model=ApiResponse[LessonHintResponse])
+async def request_hint(
+    attempt_id: UUID,
+    request: LessonHintRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Spend one hint on a question (3 free per attempt, plus Hint Pack bonus).
+
+    Asking again for the same question returns the same hint for free. The
+    answer to it then earns 3 XP less, decided from this record at submit time.
+    """
+    attempt = (
+        await db.execute(
+            select(LessonAttempt)
+            .where(
+                LessonAttempt.id == attempt_id,
+                LessonAttempt.user_id == current_user.id,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if not attempt:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    if attempt.finished_at is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
+
+    lesson = await db.get(Lesson, attempt.lesson_id)
+    exercises = (lesson.content or {}).get("exercises", []) if lesson else []
+    exercise = next(
+        (ex for ex in exercises if str(ex.get("id", "")) == request.question_id),
+        None,
+    )
+    if exercise is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    hint = build_hint(exercise)
+    if hint is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "This question has no hint"
+        )
+
+    hinted = list(attempt.hinted_question_ids or [])
+    if request.question_id not in hinted:
+        if hints_remaining(attempt.bonus_hints, attempt.hints_used) <= 0:
+            raise HTTPException(status.HTTP_409_CONFLICT, "no_hints_left")
+        attempt.hints_used += 1
+        # Reassigned, not appended: a JSON column only saves on assignment.
+        attempt.hinted_question_ids = [*hinted, request.question_id]
+        await db.commit()
+
+    return ApiResponse(
+        success=True,
+        message="Hint",
+        data=LessonHintResponse(
+            kind=hint.kind,
+            eliminated=hint.eliminated,
+            text=hint.text,
+            hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
+        ),
     )
 
 
@@ -1113,6 +1177,8 @@ async def complete_lesson(
     xp_to_award = 0
     if attempt.passed and xp_earned_first_time > 0:
         xp_to_award = attempt.xp_earned or lesson.xp_reward or 0
+    # An active Double XP boost scales the lesson's reward like every source.
+    xp_to_award, _ = await apply_xp_boost(db, current_user.id, xp_to_award)
     # Until now this was the running per-answer tally. A failed or repeated
     # lesson pays nothing, so the result screen must not show that tally.
     attempt.xp_earned = xp_to_award

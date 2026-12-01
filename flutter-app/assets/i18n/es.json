@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Respuesta correcta",
       "correctLabel": "Correcto",
       "incorrectLabel": "Casi"
-    }
+    },
+    "hintsLeft": "Quedan {count} pistas",
+    "hintFailed": "No se pudo obtener una pista. Revisa tu conexión e inténtalo de nuevo.",
+    "noHintsTitle": "Sin pistas",
+    "noHintsMessage": "Cada lección incluye 3 pistas gratis. Un paquete de pistas añade más a esta lección.",
+    "useHintPack": "Usar un paquete de pistas (tienes {count})",
+    "buyHintPack": "Comprar paquete de pistas · {price} gemas",
+    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo."
   },
   "flashcard": {
     "reviewSessionTitle": "Sesión de revisión",
@@ -1186,6 +1193,31 @@
       "claimed": "reclamado",
       "locked": "bloqueado",
       "gemsReceived": "Gemas recibidas"
+    },
+    "walletGuide": "Guía de gemas",
+    "allTransactions": "Todas las transacciones",
+    "recentTransactions": "Tus últimas {count} transacciones",
+    "retentionNote": "Las entradas de más de 12 meses se eliminan automáticamente. Tu saldo y tus totales no cambian.",
+    "openShop": "Gasta gemas en la Tienda",
+    "spendTitle": "Gasta tus gemas",
+    "spendSubtitle": "Protector de racha, XP doble, pistas, corazones y potenciadores de juego.",
+    "earnTipDailyReward": "Recompensa diaria de racha",
+    "earnTipAllChallenges": "Completa todos los retos del día",
+    "earnTipReferral": "Invita a un amigo (los dos ganan)",
+    "earnVaries": "Variable",
+    "faq": {
+      "whatQ": "¿Qué son las gemas?",
+      "whatA": "Las gemas son la moneda de LexiLingo. Se ganan aprendiendo; no se pueden comprar con dinero ni tienen valor monetario.",
+      "earnQ": "¿Cómo gano gemas?",
+      "earnA": "Reclama la recompensa diaria de racha (5, 10, 15, 20, 25, 30 y 50 gemas el día 7; luego se repite), completa todos los retos del día y reclama el bono (+10), desbloquea logros e invita a amigos (+50 cada uno). Las cuentas nuevas reciben además un regalo de bienvenida.",
+      "spendQ": "¿Dónde uso las gemas?",
+      "spendA": "Solo en la Tienda: Protector de racha, XP doble, paquetes de pistas, recarga de corazones, potenciadores de juego y avatares.",
+      "useQ": "¿Cómo uso lo que compro?",
+      "useA": "Pistas: toca el 💡 junto a tus corazones durante una lección — cada lección trae 3 gratis y un paquete de pistas añade más (puedes usarlo ahí mismo al quedarte sin ellas). Corazones: se ofrece una recarga si te quedas sin ellos. Potenciadores: tócalos en la bandeja de arriba en un juego. XP doble se activa en Tienda → Inventario y duplica la XP de todo mientras dura. El Protector de racha la protege el día que no estudies.",
+      "verifyQ": "¿Por qué no puedo comprar?",
+      "verifyA": "La Tienda requiere un correo verificado. Verifícalo en tu perfil e inténtalo de nuevo.",
+      "historyQ": "¿Por qué falta historial antiguo?",
+      "historyA": "El historial de más de 12 meses se elimina automáticamente para mantener tus datos ligeros. Tu saldo y tus totales ganados y gastados nunca cambian por ello."
     }
   },
   "social": {
@@ -1424,7 +1456,9 @@
     "verifyEmailAction": "Reenviar correo",
     "soldOut": "AGOTADO",
     "stockLeft": "QUEDAN {count}",
-    "boost": "Potenciador"
+    "boost": "Potenciador",
+    "useEverywhere": "Duplica la XP de lecciones, repasos, juegos y lectura",
+    "useForStreak": "Protege tu racha el día que no estudies"
   },
   "leaderboard": {
     "title": "Tabla de clasificación",
@@ -1990,6 +2024,18 @@
         "name": "El ahorcado",
         "description": "Adivina la palabra letra a letra"
       }
+    },
+    "fx": {
+      "timeFreeze": "Tiempo congelado · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} vida",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Saltado, XP conservada",
+      "reveal_hint": "Revelado",
+      "translate_hint": "Traducido",
+      "mistake_shield": "Escudo activo",
+      "lucky_clover": "Trébol activo",
+      "pair_swap": "Pareja emparejada"
     }
   },
   "learning": {

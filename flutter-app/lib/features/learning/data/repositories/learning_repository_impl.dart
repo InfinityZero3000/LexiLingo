@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
+import 'package:lexilingo_app/features/learning/domain/repositories/lesson_hint_repository.dart';
 import 'package:dartz/dartz.dart';
 import 'package:lexilingo_app/core/error/failure_mapper.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
@@ -10,7 +12,8 @@ import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.da
 import 'package:lexilingo_app/features/learning/domain/repositories/learning_repository.dart';
 
 /// Implementation of LearningRepository
-class LearningRepositoryImpl implements LearningRepository {
+class LearningRepositoryImpl
+    implements LearningRepository, LessonHintRepository {
   final LearningRemoteDataSource _remoteDataSource;
 
   LearningRepositoryImpl({required LearningRemoteDataSource remoteDataSource})
@@ -47,6 +50,22 @@ class LearningRepositoryImpl implements LearningRepository {
         confidenceScore: confidenceScore,
       );
       return Right(response.data);
+    } catch (e) {
+      return Left(mapFailure(e));
+    }
+  }
+
+  @override
+  Future<Either<Failure, LessonHint>> requestHint({
+    required String attemptId,
+    required String questionId,
+  }) async {
+    try {
+      final data = await _remoteDataSource.requestHint(
+        attemptId: attemptId,
+        questionId: questionId,
+      );
+      return Right(LessonHint.fromJson(data));
     } catch (e) {
       return Left(mapFailure(e));
     }

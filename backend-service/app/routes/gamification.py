@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.shop_item_validation import registry_payload
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_current_user_optional, get_current_verified_user
 from app.core.cache import (
@@ -315,15 +316,19 @@ async def get_my_wallet(
 @router.get("/wallet/history", response_model=ApiResponse[List[WalletTransactionResponse]])
 async def get_wallet_history(
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """
-    Get wallet transaction history.
-    
-    Returns recent transactions (earn, spend, rewards).
+    Get wallet transaction history, newest first, one page at a time.
+
+    Rows older than a year are pruned (``wallet_retention_service``); the
+    balance and lifetime totals live on the wallet and are unaffected.
     """
-    transactions = await WalletCRUD.get_transactions(db, current_user.id, limit)
+    transactions = await WalletCRUD.get_transactions(
+        db, current_user.id, limit, offset
+    )
     
     response_data = [
         WalletTransactionResponse.model_validate(t) for t in transactions
@@ -544,6 +549,17 @@ async def get_my_league_status(
 # ============================================================================
 # Shop Endpoints
 # ============================================================================
+
+@router.get("/item-types", response_model=ApiResponse[List[dict]])
+async def get_item_types(current_user: User = Depends(get_current_user)):
+    """Every item type the shop can sell: where it is used and the effect
+    parameters an admin may set. The admin forms build from this list."""
+    return ApiResponse(
+        success=True,
+        message="Item types retrieved",
+        data=registry_payload(),
+    )
+
 
 @router.get("/shop", response_model=ApiResponse[List[ShopItemResponse]])
 async def get_shop_items(

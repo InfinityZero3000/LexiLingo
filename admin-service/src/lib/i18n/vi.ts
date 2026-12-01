@@ -624,6 +624,10 @@ const vi = {
     effectsLabel: "Hiệu ứng (JSON)",
     effectsHint: "VD: {\"seconds\": 10} — quyết định cách item này hoạt động trong game.",
     effectsInvalidJson: "Hiệu ứng phải là JSON hợp lệ, ví dụ {\"seconds\": 10}",
+    usableIn: "Dùng ở",
+    effectSettings: "Thiết lập hiệu ứng",
+    noEffectSettings: "Vật phẩm này không có thiết lập.",
+    allowedRange: "Cho phép",
   },
 
   // ============== Ads/Banner ==============

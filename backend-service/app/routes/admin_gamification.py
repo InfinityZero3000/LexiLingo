@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.shop_item_validation import validate_item
 from app.services import content_deletion
 from app.core.database import get_db
 from app.core.dependencies import require_resource
@@ -252,6 +253,15 @@ async def list_shop_items_admin(
     )
 
 
+def _refuse_unusable(item_type: str, effects: dict | None) -> None:
+    problems = validate_item(item_type, effects)
+    if problems:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid shop item: " + "; ".join(problems),
+        )
+
+
 @router.post("/shop", response_model=ApiResponse[dict])
 async def create_shop_item(
     payload: ShopItemAdminCreate,
@@ -261,8 +271,10 @@ async def create_shop_item(
     """
     Create a new shop item.
 
-    Admin only endpoint.
+    Admin only endpoint. Refused (422) when the item could be bought but not
+    used: an unknown item_type, or effects outside what its type reads.
     """
+    _refuse_unusable(payload.item_type, payload.effects)
     item = ShopItem(
         name=payload.name,
         description=payload.description,
@@ -310,6 +322,13 @@ async def update_shop_item(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Shop item not found"
         )
+
+    # Validate the item as it will be after this update, not the patch alone:
+    # changing only the type must still fit the effects already stored.
+    _refuse_unusable(
+        payload.item_type if payload.item_type is not None else item.item_type,
+        payload.effects if payload.effects is not None else item.effects,
+    )
 
     if payload.name is not None:
         item.name = payload.name

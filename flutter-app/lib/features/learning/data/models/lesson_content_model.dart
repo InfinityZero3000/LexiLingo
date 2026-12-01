@@ -75,6 +75,7 @@ class ExerciseModel {
   final String correctAnswer;
   final String? explanation;
   final String? hint;
+  final String? hintKind;
   final String? audioUrl;
   final String? imageUrl;
   final int difficulty;
@@ -90,6 +91,7 @@ class ExerciseModel {
     required this.correctAnswer,
     this.explanation,
     this.hint,
+    this.hintKind,
     this.audioUrl,
     this.imageUrl,
     this.difficulty = 1,
@@ -109,6 +111,7 @@ class ExerciseModel {
       correctAnswer: json['correct_answer']?.toString() ?? '',
       explanation: json['explanation'] as String?,
       hint: json['hint'] as String?,
+      hintKind: json['hint_kind'] as String?,
       audioUrl: json['audio_url'] as String?,
       imageUrl: json['image_url'] as String?,
       difficulty: json['difficulty'] as int? ?? 1,
@@ -128,6 +131,7 @@ class ExerciseModel {
       correctAnswer: correctAnswer,
       explanation: explanation,
       hint: hint,
+      hintKind: hintKind,
       audioUrl: audioUrl,
       metadata: {
         'difficulty': difficulty,

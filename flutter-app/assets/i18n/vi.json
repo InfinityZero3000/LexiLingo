@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Đáp án đúng",
       "correctLabel": "Chính xác",
       "incorrectLabel": "Chưa đúng"
-    }
+    },
+    "hintsLeft": "Còn {count} gợi ý",
+    "hintFailed": "Không lấy được gợi ý. Kiểm tra kết nối rồi thử lại.",
+    "noHintsTitle": "Hết gợi ý",
+    "noHintsMessage": "Mỗi bài học có 3 gợi ý miễn phí. Gói gợi ý (Hint Pack) cộng thêm lượt cho bài này.",
+    "useHintPack": "Dùng Hint Pack (đang có {count})",
+    "buyHintPack": "Mua Hint Pack · {price} gem",
+    "hintPackFailed": "Không thêm được gợi ý. Vui lòng thử lại."
   },
   "flashcard": {
     "reviewSessionTitle": "Phiên ôn tập",
@@ -1186,6 +1193,31 @@
       "claimed": "đã nhận",
       "locked": "chưa mở",
       "gemsReceived": "Đã nhận đá quý"
+    },
+    "walletGuide": "Hướng dẫn về gem",
+    "allTransactions": "Tất cả giao dịch",
+    "recentTransactions": "{count} giao dịch gần nhất",
+    "retentionNote": "Giao dịch cũ hơn 12 tháng được tự động xóa. Số dư và các tổng không thay đổi.",
+    "openShop": "Dùng gem trong Cửa hàng",
+    "spendTitle": "Dùng gem của bạn",
+    "spendSubtitle": "Giữ chuỗi, nhân đôi XP, gợi ý, tim và vật phẩm trò chơi.",
+    "earnTipDailyReward": "Thưởng chuỗi ngày",
+    "earnTipAllChallenges": "Hoàn thành mọi thử thách trong ngày",
+    "earnTipReferral": "Mời bạn bè (cả hai cùng nhận)",
+    "earnVaries": "Tùy thành tích",
+    "faq": {
+      "whatQ": "Gem là gì?",
+      "whatA": "Gem là đơn vị tiền trong ứng dụng LexiLingo. Bạn nhận gem bằng cách học; gem không mua được bằng tiền và không có giá trị quy đổi.",
+      "earnQ": "Làm sao để nhận gem?",
+      "earnA": "Nhận thưởng chuỗi ngày (5, 10, 15, 20, 25, 30, rồi 50 gem vào ngày thứ 7, sau đó lặp lại), hoàn thành mọi thử thách trong ngày và nhận thưởng (+10), mở khóa thành tích, và mời bạn bè (+50 mỗi người). Tài khoản mới còn nhận quà khởi đầu một lần.",
+      "spendQ": "Gem dùng ở đâu?",
+      "spendA": "Chỉ trong Cửa hàng: Giữ chuỗi (Streak Freeze), nhân đôi XP, gói gợi ý, hồi tim, vật phẩm trò chơi và ảnh đại diện.",
+      "useQ": "Dùng vật phẩm đã mua thế nào?",
+      "useA": "Gợi ý: bấm 💡 cạnh hàng tim trong bài học — mỗi bài có 3 lượt miễn phí, Hint Pack cộng thêm lượt (hết lượt là dùng được ngay tại chỗ). Tim: hết tim giữa bài sẽ có lựa chọn Heart Refill. Vật phẩm trò chơi: bấm trên khay ở đầu màn chơi. Double XP bật từ Cửa hàng → Kho đồ và nhân XP của mọi hoạt động trong thời gian hiệu lực. Giữ chuỗi bảo vệ chuỗi ngày vào hôm bạn lỡ học.",
+      "verifyQ": "Vì sao tôi không mua được?",
+      "verifyA": "Cửa hàng yêu cầu email đã xác minh. Hãy xác minh email trong trang cá nhân rồi thử lại.",
+      "historyQ": "Vì sao lịch sử cũ bị mất?",
+      "historyA": "Lịch sử cũ hơn 12 tháng được tự động xóa để dữ liệu gọn nhẹ. Số dư và tổng gem đã nhận, đã dùng không bao giờ bị thay đổi."
     }
   },
   "social": {
@@ -1560,7 +1592,9 @@
     "verifyEmailAction": "Gửi lại email",
     "soldOut": "HẾT HÀNG",
     "stockLeft": "CÒN {count}",
-    "boost": "Tăng tốc"
+    "boost": "Tăng tốc",
+    "useEverywhere": "Nhân XP từ bài học, ôn từ, trò chơi và đọc/nghe",
+    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học"
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",
@@ -2126,6 +2160,18 @@
         "name": "Đoán chữ",
         "description": "Đoán từ qua từng chữ cái"
       }
+    },
+    "fx": {
+      "timeFreeze": "Đóng băng · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} mạng",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Đã bỏ qua, giữ XP",
+      "reveal_hint": "Đã gợi ý",
+      "translate_hint": "Đã dịch",
+      "mistake_shield": "Khiên đã bật",
+      "lucky_clover": "Cỏ 4 lá đã bật",
+      "pair_swap": "Đã ghép một cặp"
     }
   },
   "learning": {

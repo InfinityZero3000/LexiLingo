@@ -361,6 +361,20 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                       child: Column(
                         children: [
                           const SizedBox(height: 20),
+                          if (_scoreMultiplier > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: ActivePowerUpBadge(
+                                itemType: ShopItemEntity.effectScoreMultiplier,
+                                label: 'games.fx.xpMultiplier'.tr(
+                                  namedArgs: {
+                                    'multiplier': '$_scoreMultiplier',
+                                  },
+                                ),
+                              ),
+                            ),
                           if (_shieldActive)
                             Padding(
                               padding: const EdgeInsets.only(

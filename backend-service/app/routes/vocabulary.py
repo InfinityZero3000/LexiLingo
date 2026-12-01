@@ -31,6 +31,7 @@ from app.models.user import User
 from app.models.vocabulary import VocabularyStatus
 from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
 from app.services.streak_service import record_daily_activity, update_user_streak
+from app.services.xp_service import apply_xp_boost
 from app.services.vocabulary_translation import schedule_enrichment
 from app.schemas.common import MessageResponse
 from app.services.rank_service import rank_proficiency_level
@@ -693,7 +694,8 @@ async def submit_review(
     )
     
     # Calculate XP awarded (base + quality + streak bonus)
-    xp_awarded = 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    base_xp = 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    xp_awarded, xp_boost = await apply_xp_boost(db, current_user.id, base_xp)
     streak_bonus = updated_vocab.streak >= 5
     
     # Update User XP, level, and rank
@@ -721,8 +723,8 @@ async def submit_review(
     tx = XPTransaction(
         user_id=user_id,
         amount=xp_awarded,
-        base_amount=xp_awarded,
-        multiplier=1.0,
+        base_amount=base_xp,
+        multiplier=xp_boost,
         source="vocab_review",
         source_id=str(user_vocabulary_id),
         source_detail="vocabulary_review",

@@ -34,6 +34,8 @@ String? shopItemUsage(ShopItemEntity item) {
     ShopItemEntity.effectHintRefill ||
     ShopItemEntity.effectHeartRefill => 'shop.useInLesson'.tr(),
     ShopItemEntity.effectAvatar => 'shop.useInProfile'.tr(),
+    ShopItemEntity.effectDoubleXP => 'shop.useEverywhere'.tr(),
+    ShopItemEntity.effectStreakFreeze => 'shop.useForStreak'.tr(),
     _ => null,
   };
 }

@@ -76,6 +76,9 @@ class Exercise {
   final String correctAnswer;
   final String? explanation;
   final String? hint;
+
+  /// `eliminate` / `text` when a lesson hint can be bought here, else null.
+  final String? hintKind;
   final String? audioUrl; // For listening exercises
   final Map<String, dynamic>? metadata;
 
@@ -89,6 +92,7 @@ class Exercise {
     required this.correctAnswer,
     this.explanation,
     this.hint,
+    this.hintKind,
     this.audioUrl,
     this.metadata,
   });
@@ -104,6 +108,7 @@ class Exercise {
       correctAnswer: json['correct_answer'] as String,
       explanation: json['explanation'] as String?,
       hint: json['hint'] as String?,
+      hintKind: json['hint_kind'] as String?,
       audioUrl: json['audio_url'] as String?,
       metadata: json['metadata'] as Map<String, dynamic>?,
     );

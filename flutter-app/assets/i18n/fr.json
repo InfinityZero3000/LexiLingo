@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Bonne réponse",
       "correctLabel": "Correct",
       "incorrectLabel": "Pas tout à fait"
-    }
+    },
+    "hintsLeft": "{count} indices restants",
+    "hintFailed": "Impossible d'obtenir un indice. Vérifiez votre connexion et réessayez.",
+    "noHintsTitle": "Plus d'indices",
+    "noHintsMessage": "Chaque leçon offre 3 indices gratuits. Un pack d'indices en ajoute pour cette leçon.",
+    "useHintPack": "Utiliser un pack d'indices ({count} possédés)",
+    "buyHintPack": "Acheter un pack d'indices · {price} gemmes",
+    "hintPackFailed": "Impossible d'ajouter des indices. Réessayez."
   },
   "flashcard": {
     "reviewSessionTitle": "Séance de révision",
@@ -1186,6 +1193,31 @@
       "claimed": "récupéré",
       "locked": "verrouillé",
       "gemsReceived": "Gemmes reçues"
+    },
+    "walletGuide": "Guide des gemmes",
+    "allTransactions": "Toutes les transactions",
+    "recentTransactions": "Vos {count} dernières transactions",
+    "retentionNote": "Les entrées de plus de 12 mois sont supprimées automatiquement. Votre solde et vos totaux ne changent pas.",
+    "openShop": "Dépenser des gemmes dans la Boutique",
+    "spendTitle": "Dépensez vos gemmes",
+    "spendSubtitle": "Gel de série, XP double, indices, cœurs et bonus de jeu.",
+    "earnTipDailyReward": "Récompense de série quotidienne",
+    "earnTipAllChallenges": "Terminer tous les défis du jour",
+    "earnTipReferral": "Inviter un ami (vous recevez tous les deux)",
+    "earnVaries": "Variable",
+    "faq": {
+      "whatQ": "Que sont les gemmes ?",
+      "whatA": "Les gemmes sont la monnaie de LexiLingo. On les gagne en apprenant ; elles ne s'achètent pas avec de l'argent et n'ont aucune valeur monétaire.",
+      "earnQ": "Comment gagner des gemmes ?",
+      "earnA": "Réclamez la récompense de série quotidienne (5, 10, 15, 20, 25, 30, puis 50 gemmes le 7e jour, et le cycle recommence), terminez tous les défis du jour et réclamez le bonus (+10), débloquez des succès et invitez des amis (+50 chacun). Les nouveaux comptes reçoivent aussi un cadeau de bienvenue unique.",
+      "spendQ": "Où utiliser les gemmes ?",
+      "spendA": "Uniquement dans la Boutique : Gel de série, XP double, packs d'indices, recharges de cœurs, bonus de jeu et avatars.",
+      "useQ": "Comment utiliser mes achats ?",
+      "useA": "Indices : touchez le 💡 près de vos cœurs pendant une leçon — 3 sont gratuits par leçon et un pack d'indices en ajoute (utilisable sur place quand vous n'en avez plus). Cœurs : une recharge est proposée si vous n'en avez plus. Bonus : touchez-les dans la barre en haut d'un jeu. L'XP double s'active dans Boutique → Inventaire et double toute l'XP pendant sa durée. Le Gel de série protège votre série un jour manqué.",
+      "verifyQ": "Pourquoi je ne peux rien acheter ?",
+      "verifyA": "La Boutique exige une adresse e-mail vérifiée. Vérifiez-la dans votre profil, puis réessayez.",
+      "historyQ": "Pourquoi l'ancien historique a-t-il disparu ?",
+      "historyA": "L'historique de plus de 12 mois est supprimé automatiquement pour alléger vos données. Votre solde et vos totaux gagnés et dépensés ne changent jamais."
     }
   },
   "social": {
@@ -1424,7 +1456,9 @@
     "verifyEmailAction": "Renvoyer l'e-mail",
     "soldOut": "ÉPUISÉ",
     "stockLeft": "ENCORE {count}",
-    "boost": "Boost"
+    "boost": "Boost",
+    "useEverywhere": "Double l'XP des leçons, révisions, jeux et lectures",
+    "useForStreak": "Protège votre série un jour manqué"
   },
   "leaderboard": {
     "title": "Classement",
@@ -1990,6 +2024,18 @@
         "name": "Le pendu",
         "description": "Devinez le mot lettre par lettre"
       }
+    },
+    "fx": {
+      "timeFreeze": "Temps gelé · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} vie",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Passé, XP conservée",
+      "reveal_hint": "Révélé",
+      "translate_hint": "Traduit",
+      "mistake_shield": "Bouclier actif",
+      "lucky_clover": "Trèfle actif",
+      "pair_swap": "Paire associée"
     }
   },
   "learning": {

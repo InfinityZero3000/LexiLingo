@@ -16,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, update
 from sqlalchemy.exc import IntegrityError
 
-from app.core.shop_catalog import GAME_POWERUP_ITEM_TYPES, GAME_POWERUPS_BY_GAME
+from app.core.shop_catalog import (
+    COSMETIC_ITEM_TYPES,
+    GAME_POWERUP_ITEM_TYPES,
+    GAME_POWERUPS_BY_GAME,
+)
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
 from app.models.progress import LessonAttempt, Streak
 
@@ -24,7 +28,7 @@ from app.models.progress import LessonAttempt, Streak
 class ItemEffectsService:
     """Service for managing item usage and effects."""
 
-    COSMETIC_ITEM_TYPES = frozenset({"avatar", "theme"})
+    COSMETIC_ITEM_TYPES = COSMETIC_ITEM_TYPES
 
     # Item type handlers
     ITEM_HANDLERS = {

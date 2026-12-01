@@ -127,9 +127,7 @@ class _ShopRepo implements GamificationRepository {
   @override
   Future<List<InventoryItemEntity>> getInventory() async => [];
   @override
-  Future<List<WalletTransactionEntity>> getTransactions({
-    int limit = 50,
-  }) async => [];
+  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50, int offset = 0}) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
   @override

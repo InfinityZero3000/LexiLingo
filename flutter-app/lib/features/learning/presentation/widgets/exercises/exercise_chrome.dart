@@ -6,6 +6,7 @@ import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.da
 import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_palette.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/lesson_hint.dart';
 
 /// Small pill label (e.g. "MULTIPLE CHOICE")
 class ExerciseBadge extends StatelessWidget {
@@ -79,6 +80,10 @@ class ExerciseOptionCard extends StatelessWidget {
 
     final status = context.status;
     final scheme = Theme.of(context).colorScheme;
+    // A lesson hint struck this option out: dimmed, crossed and untappable
+    // until the answer is revealed.
+    final struck = !isAnswered && LessonHintScope.isStruck(context, text);
+    final tap = isAnswered || struck ? null : onTap;
     final revealCorrect = isAnswered && isCorrect;
     final revealWrong = isAnswered && isSelected && !isCorrect;
     if (revealCorrect) {
@@ -116,71 +121,76 @@ class ExerciseOptionCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      enabled: !isAnswered,
+      enabled: tap != null,
       selected: isSelected,
       label: text,
       excludeSemantics: true,
-      onTap: isAnswered ? null : onTap,
+      onTap: tap,
       child: GestureDetector(
-        onTap: isAnswered ? null : onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(radius),
-            boxShadow: isAnswered
-                ? []
-                : [
-                    BoxShadow(
-                      color: colors.shadow,
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+        onTap: tap,
+        child: AnimatedOpacity(
+          opacity: struck ? 0.38 : 1,
+          duration: const Duration(milliseconds: 250),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: isAnswered
+                  ? []
+                  : [
+                      BoxShadow(
+                        color: colors.shadow,
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+            ),
+            child: Row(
+              children: [
+                if (!labelOnRight && labelWidget != null) ...[
+                  labelWidget,
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                      decoration: struck ? TextDecoration.lineThrough : null,
                     ),
-                  ],
-          ),
-          child: Row(
-            children: [
-              if (!labelOnRight && labelWidget != null) ...[
-                labelWidget,
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: Text(
-                  text,
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: fg,
                   ),
                 ),
-              ),
-              if (labelOnRight && labelWidget != null) ...[
-                const SizedBox(width: 14),
-                labelWidget,
-              ],
-              if (showRadio) ...[
-                const SizedBox(width: 10),
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  size: 22,
-                  color: isSelected ? fg : colors.border,
-                ),
-              ],
-              if (revealCorrect || revealWrong)
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: Icon(
-                    isCorrect
-                        ? Icons.check_circle_outline
-                        : Icons.cancel_outlined,
-                    size: 20,
-                    color: fg,
+                if (labelOnRight && labelWidget != null) ...[
+                  const SizedBox(width: 14),
+                  labelWidget,
+                ],
+                if (showRadio) ...[
+                  const SizedBox(width: 10),
+                  Icon(
+                    isSelected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    size: 22,
+                    color: isSelected ? fg : colors.border,
                   ),
-                ),
-            ],
+                ],
+                if (revealCorrect || revealWrong)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.sm),
+                    child: Icon(
+                      isCorrect
+                          ? Icons.check_circle_outline
+                          : Icons.cancel_outlined,
+                      size: 20,
+                      color: fg,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

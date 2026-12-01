@@ -575,7 +575,14 @@
       "correctAnswerLabel": "正确答案",
       "correctLabel": "正确",
       "incorrectLabel": "不太对"
-    }
+    },
+    "hintsLeft": "剩余 {count} 次提示",
+    "hintFailed": "无法获取提示，请检查网络后重试。",
+    "noHintsTitle": "提示已用完",
+    "noHintsMessage": "每节课有 3 次免费提示。提示包可为本节课增加次数。",
+    "useHintPack": "使用提示包（拥有 {count} 个）",
+    "buyHintPack": "购买提示包 · {price} 宝石",
+    "hintPackFailed": "无法添加提示，请重试。"
   },
   "flashcard": {
     "reviewSessionTitle": "审查会议",
@@ -1186,6 +1193,31 @@
       "claimed": "已领取",
       "locked": "未解锁",
       "gemsReceived": "已获得宝石"
+    },
+    "walletGuide": "宝石指南",
+    "allTransactions": "全部交易",
+    "recentTransactions": "最近 {count} 笔交易",
+    "retentionNote": "超过 12 个月的记录会自动删除。你的余额和总计不会改变。",
+    "openShop": "去商店使用宝石",
+    "spendTitle": "使用你的宝石",
+    "spendSubtitle": "连胜保护、双倍经验、提示、红心和游戏道具。",
+    "earnTipDailyReward": "每日连胜奖励",
+    "earnTipAllChallenges": "完成当天全部挑战",
+    "earnTipReferral": "邀请好友（双方都能获得）",
+    "earnVaries": "视成就而定",
+    "faq": {
+      "whatQ": "宝石是什么？",
+      "whatA": "宝石是 LexiLingo 的应用内货币。通过学习获得，无法用钱购买，也没有现金价值。",
+      "earnQ": "如何获得宝石？",
+      "earnA": "领取每日连胜奖励（5、10、15、20、25、30，第 7 天 50 颗，然后循环），完成当天全部挑战并领取奖励（+10），解锁成就，以及邀请好友（每人 +50）。新账号还会获得一次性新手礼物。",
+      "spendQ": "宝石可以用在哪里？",
+      "spendA": "仅限商店：连胜保护、双倍经验加成、提示包、红心补充、游戏道具和头像。",
+      "useQ": "买到的物品怎么用？",
+      "useA": "提示：课程中点红心旁的💡——每节课有 3 次免费提示，提示包可以增加次数（用完时可当场使用）。红心：课程中用完会提供红心补充。道具：在游戏上方的道具栏点击。双倍经验在商店 → 背包中开启，有效期内所有经验翻倍。连胜保护会在你漏学的那天保住连胜。",
+      "verifyQ": "为什么无法购买？",
+      "verifyA": "使用商店需要已验证的邮箱。请在个人资料中完成验证后再试。",
+      "historyQ": "为什么旧记录不见了？",
+      "historyA": "为保持数据精简，超过 12 个月的记录会自动删除。你的余额以及获得和花费的总计不会因此改变。"
     }
   },
   "social": {
@@ -1424,7 +1456,9 @@
     "verifyEmailAction": "重新发送邮件",
     "soldOut": "已售罄",
     "stockLeft": "剩余 {count}",
-    "boost": "加速道具"
+    "boost": "加速道具",
+    "useEverywhere": "课程、复习、游戏和阅读的经验翻倍",
+    "useForStreak": "在漏学的那天保住连胜"
   },
   "leaderboard": {
     "title": "排行榜",
@@ -1990,6 +2024,18 @@
         "name": "猜词游戏",
         "description": "逐个字母猜出单词"
       }
+    },
+    "fx": {
+      "timeFreeze": "时间冻结 · {seconds}秒",
+      "extraTime": "+{seconds}秒",
+      "extraHeart": "+{lives} 条命",
+      "xpMultiplier": "经验 x{multiplier}",
+      "skip_token": "已跳过，保留经验",
+      "reveal_hint": "已提示",
+      "translate_hint": "已翻译",
+      "mistake_shield": "护盾已开启",
+      "lucky_clover": "幸运草已开启",
+      "pair_swap": "已配对一组"
     }
   },
   "learning": {

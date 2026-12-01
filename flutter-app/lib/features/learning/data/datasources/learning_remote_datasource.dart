@@ -9,6 +9,12 @@ import 'package:lexilingo_app/features/learning/data/models/lesson_complete_mode
 /// Learning Remote Data Source
 /// Handles API communication for learning session endpoints
 abstract class LearningRemoteDataSource {
+  /// POST /learning/attempts/{id}/hint — the raw `data` of the envelope.
+  Future<Map<String, dynamic>> requestHint({
+    required String attemptId,
+    required String questionId,
+  });
+
   /// POST /learning/lessons/{lesson_id}/start - Start or resume a lesson
   Future<ApiResponseEnvelope<LessonAttemptModel>> startLesson(String lessonId);
 
@@ -100,6 +106,19 @@ class LearningRemoteDataSourceImpl implements LearningRemoteDataSource {
       response,
       (data) => AnswerResponseModel.fromJson(data as Map<String, dynamic>),
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>> requestHint({
+    required String attemptId,
+    required String questionId,
+  }) async {
+    final response = await _apiClient.post(
+      '/learning/attempts/$attemptId/hint',
+      body: {'question_id': questionId},
+    );
+    final data = response['data'];
+    return data is Map<String, dynamic> ? data : const {};
   }
 
   @override
