@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -333,15 +334,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 )
               else
                 const SizedBox(width: 14),
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: iconColor, size: 24),
-              ),
+              AppIconTile(icon: icon, color: iconColor, size: 48),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Column(

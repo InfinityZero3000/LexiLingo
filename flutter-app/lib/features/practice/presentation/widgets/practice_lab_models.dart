@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
@@ -143,7 +144,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.speaking.subtitle',
     actionKey: 'practiceLab.skills.speaking.action',
     estimateKey: 'practiceLab.skills.speaking.estimate',
-    icon: Icons.mic_rounded,
+    icon: PhosphorIconsFill.microphone,
     color: AppColors.greenSuccessBright,
     destination: PracticeLabDestination.voicePractice,
   ),
@@ -153,7 +154,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.listening.subtitle',
     actionKey: 'practiceLab.skills.listening.action',
     estimateKey: 'practiceLab.skills.listening.estimate',
-    icon: Icons.headphones_rounded,
+    icon: PhosphorIconsFill.headphones,
     color: AppColors.teal,
     destination: PracticeLabDestination.podcast,
   ),
@@ -163,7 +164,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.reading.subtitle',
     actionKey: 'practiceLab.skills.reading.action',
     estimateKey: 'practiceLab.skills.reading.estimate',
-    icon: Icons.menu_book_rounded,
+    icon: PhosphorIconsFill.bookOpenText,
     color: AppColors.primary,
     destination: PracticeLabDestination.news,
   ),
@@ -173,7 +174,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.grammar.subtitle',
     actionKey: 'practiceLab.skills.grammar.action',
     estimateKey: 'practiceLab.skills.grammar.estimate',
-    icon: Icons.edit_note_rounded,
+    icon: PhosphorIconsFill.notePencil,
     color: AppColors.purple,
     destination: PracticeLabDestination.games,
   ),
@@ -183,7 +184,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.mistakes.subtitle',
     actionKey: 'practiceLab.skills.mistakes.action',
     estimateKey: 'practiceLab.skills.mistakes.estimate',
-    icon: Icons.rule_folder_rounded,
+    icon: PhosphorIconsFill.notebook,
     color: AppColors.errorBright,
     destination: PracticeLabDestination.mistakeNotebook,
   ),
@@ -193,7 +194,7 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     subtitleKey: 'practiceLab.skills.writing.subtitle',
     actionKey: 'practiceLab.skills.writing.action',
     estimateKey: 'practiceLab.skills.writing.estimate',
-    icon: Icons.drive_file_rename_outline_rounded,
+    icon: PhosphorIconsFill.penNib,
     color: AppColors.deepOrange,
     destination: PracticeLabDestination.lexi,
     // Not premiumOnly: Lexi chat is reachable free from its own tab too, so

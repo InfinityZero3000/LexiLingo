@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -38,15 +39,7 @@ class TodayPlanTaskTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: task.color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
-                child: Icon(task.icon, color: task.color, size: 25),
-              ),
+              AppIconTile(icon: task.icon, color: task.color),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

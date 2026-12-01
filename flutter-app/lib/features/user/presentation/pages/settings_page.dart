@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -1061,18 +1063,10 @@ class _SettingsPageState extends State<SettingsPage> {
           horizontal: 20,
           vertical: AppSpacing.xs,
         ),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: context.status.success.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Icon(
-            Icons.card_giftcard_rounded,
-            color: context.status.success,
-            size: 20,
-          ),
+        leading: AppIconTile(
+          icon: PhosphorIconsFill.gift,
+          color: context.status.success,
+          size: 40,
         ),
         title: Text(
           'settings.invite_friends'.tr(),
