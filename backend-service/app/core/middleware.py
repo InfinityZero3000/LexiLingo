@@ -283,7 +283,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         "/docs", "/redoc", "/openapi.json",
         "/",
     }
-    _EXEMPT_PREFIXES = ("/email-assets/",)
+    # Learner state is ai-service's per-turn read: one container IP for every learner, so a
+    # per-IP budget throttled all of chat at once. The gateway 404s /api/v1/internal/ and the
+    # route checks a service token, so nothing outside the compose network can reach it.
+    _EXEMPT_PREFIXES = ("/email-assets/", "/api/v1/internal/learner-state/")
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """Rate limit based on client IP with Redis → memory fallback."""

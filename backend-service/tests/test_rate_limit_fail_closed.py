@@ -111,3 +111,27 @@ async def test_email_images_are_never_rate_limited(monkeypatch):
         response = await middleware.dispatch(_make_request("GET", "/email-assets/hero.jpg"), _call_next)
         assert response.status_code == 200
     check.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_learner_state_reads_from_ai_service_are_not_rate_limited(monkeypatch):
+    """Every learner's chat turn arrives from the one ai-service IP."""
+    monkeypatch.setattr(RateLimitMiddleware, "_testing", False)
+    middleware = RateLimitMiddleware(app=AsyncMock(), requests_per_minute=1, requests_per_hour=1)
+    check = AsyncMock(return_value=(False, 0, 0))
+    monkeypatch.setattr(middleware, "_check_redis", check)
+
+    for path in ("/api/v1/internal/learner-state/batch-get", "/api/v1/internal/learner-state/observations:batch"):
+        response = await middleware.dispatch(_make_request("POST", path), _call_next)
+        assert response.status_code == 200
+    check.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_other_internal_routes_stay_rate_limited(monkeypatch):
+    monkeypatch.setattr(RateLimitMiddleware, "_testing", False)
+    middleware = RateLimitMiddleware(app=AsyncMock(), requests_per_minute=1, requests_per_hour=1)
+    monkeypatch.setattr(middleware, "_check_redis", AsyncMock(return_value=(False, 0, 0)))
+
+    response = await middleware.dispatch(_make_request("POST", "/api/v1/internal/other"), _call_next)
+    assert response.status_code == 429
