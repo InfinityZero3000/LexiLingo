@@ -1246,3 +1246,13 @@ Client → Cloudflare → edge nginx → gateway nginx → ai-service (1 worker)
 | ~1,2 s trễ ngoài TTFT server; chunk đầu của lượt miss chờ hết câu trả lời | Miss gom hết token rồi mới gửi; phần trước handler chưa được đo; `is_premium` gọi backend mỗi lượt | `ReplyStreamer`; `pre_handler_ms`; cache premium; log nginx thêm `upstream_connect_time`/`upstream_header_time` (PR riêng) |
 
 `ttft_ms` là token đầu của provider, **không** phải lúc người dùng thấy chữ: đọc `first_chunk_ms`. Câu trả lời cũ đã nằm trong L0/L1 trước bản sửa vẫn có thể được phục vụ đến khi hết hạn.
+
+
+## 30. Thẻ khái niệm (L1) v1: tập đóng, ngữ cảnh bổ sung, bộ đánh giá
+
+- **Khoá thẻ chỉ lấy từ tập đóng 20 khái niệm** (`concept_cards.card_concepts()` = các giá trị khác `None` của `DIAGNOSIS_LABELS`). Thứ tự: root cause đầu tiên thuộc tập, rồi hạt giống KG đầu tiên thuộc tập, rồi không có (lượt đó vẫn được ghi là trượt, `card_concept_source=none`). `kg_seed_concepts[0]` thường là nút hỏi-đáp cụ thể nên không bao giờ làm khoá.
+- **Thẻ là phần bổ sung**: ngữ cảnh khi phục vụ = thẻ + tối đa 3 đoạn bằng chứng nội bộ đứng đầu. Câu hỏi của người học có thể không thuộc khái niệm của thẻ.
+- **Lượt đã phục vụ thẻ không ghi L0** (`cache_write_allowed` trả `False`): khoá và chứng chỉ L0 không chứa dải mastery.
+- **Sinh thẻ** (`scripts/build_concept_cards.py`): 20 khái niệm × A1/A2/B1/B2 × 3 dải = 240, `lang=vi`. Ba cổng cùng qua mới `verified`: trả lời mù, `evidence_id` có trong bằng chứng KG, rubric LLM. Duyệt: `--list`, `--approve-file`, `--reject --reason`.
+- **Đánh giá RQ6** (`scripts/eval_concept_cards.py`): hai cấu hình chỉ khác `retrieved_context`; mẫu tổng hợp; giám khảo mù, đảo thứ tự, hai lần; CI bootstrap ghép cặp. Ngưỡng đặt trước: cận dưới > -0,05. Giám khảo cùng họ model với bên trả lời nên có thể thiên vị.
+- Mặc định vẫn `TRACECAG_CONCEPT_CARD_MODE=shadow`.

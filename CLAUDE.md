@@ -479,8 +479,24 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
 - `TRACECAG_CONCEPT_CARD_MODE` defaults to `shadow`: the lookup (50 ms cap, concurrent with retrieval, misses on any
   error) is recorded in `tracecag_turn_metrics` (`card_hit`, `card_band`, `seed_concepts`) and never changes a reply.
   `on` swaps `retrieved_context` for the card, and **only `status == "approved"` is ever served**.
-- Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota; blind-answer
-  gate, then `--approve <key>` by hand). `kg:subgraph:v3:` keys carry the KG content version.
+- **The card key comes from a closed set**: `card_concepts()` = non-None values of `DIAGNOSIS_LABELS` (20 ids). `pick_concept_with_source`
+  takes the first closed-set root cause, else the first closed-set KG seed, else none (a counted miss, `card_concept_source`
+  `root_cause|seed|none` in `tracecag_turn_metrics`). `kg_seed_concepts[0]` is often a one-off Q&A node and never keys a card.
+- **A served card is additive**: `render_card_context` = card + at most 3 internal evidence passages, because the learner's
+  question may not be about the card's concept. **A turn that served a card never writes L0** (`cache_write_allowed`): the L0
+  key and certificate carry no mastery band, so a replay could hand a later band the wrong card.
+- v1 cards: `lang=vi`, levels A1/A2/B1/B2, 3 bands, 20 concepts = 240. C1/C2 miss and fall back to L2.
+- Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota). Three gates must all pass
+  for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (`{pass, issues}`); else `rejected` with
+  `quality.reject_reason`. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
+  skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
+  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
+  Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
+  `kg_version` hashes) and prints `kg_version` to compare with the service. `kg:subgraph:v3:` keys carry the KG content version.
+- `scripts/eval_concept_cards.py` (RQ6): same pipeline state, same model, only `retrieved_context` differs; synthetic learner
+  messages (seed 42); blind A/B judge, order randomised and swapped, disagreement = tie; paired bootstrap CI (10,000, seed 42);
+  pre-registered pass = lower bound of (win rate on - win rate off) > -0.05. The judge shares a model family with the
+  answerer, so read it as a regression guard, not as proof of better teaching.
 
 ## ai-service startup — what may and may not kill it
 

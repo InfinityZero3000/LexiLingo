@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import logging
 import time
@@ -19,7 +20,7 @@ CACHE_MAX_ENTRIES = 2000
 CACHE_TTL_S = 600.0
 BAND_NEW_BELOW = 0.40
 BAND_DEVELOPING_BELOW = 0.70
-MAX_SERVED_EVIDENCE = 2
+MAX_SERVED_EVIDENCE = 3
 STATUSES = ("draft", "verified", "approved", "rejected")
 
 _cache: "OrderedDict[str, tuple[float, dict[str, Any] | None]]" = OrderedDict()
@@ -34,6 +35,7 @@ class CardLookup:
     reason: str
     concept_id: str = ""
     would_hit_any_status: bool = False
+    concept_source: str = "none"
 
     def as_state(self, served: bool = False) -> dict[str, Any]:
         return {
@@ -43,6 +45,7 @@ class CardLookup:
             "would_hit_any_status": self.would_hit_any_status,
             "reason": self.reason,
             "concept_id": self.concept_id,
+            "concept_source": self.concept_source,
             "served": served,
         }
 
@@ -71,12 +74,25 @@ def card_dependencies(kg_version: str, policy_version: str = CARD_POLICY_VERSION
     return [f"kg:tracecag:main@{kg_version}", f"policy:tracecag:card@{policy_version}"]
 
 
+@functools.cache
+def card_concepts() -> frozenset[str]:
+    from api.services.trace_cag.nodes_v2 import DIAGNOSIS_LABELS
+
+    return frozenset(v for v in DIAGNOSIS_LABELS.values() if v)
+
+
+def pick_concept_with_source(state: Mapping[str, Any]) -> tuple[str, str]:
+    """Only the closed set may key a card: the first KG seed is often a one-off Q&A node."""
+    closed = card_concepts()
+    for source, field in (("root_cause", "diagnosis_root_causes"), ("seed", "kg_seed_concepts")):
+        for cid in state.get(field) or []:
+            if isinstance(cid, str) and cid in closed:
+                return cid, source
+    return "", "none"
+
+
 def pick_concept(state: Mapping[str, Any]) -> str:
-    for source in ("diagnosis_root_causes", "kg_seed_concepts"):
-        for cid in state.get(source) or []:
-            if isinstance(cid, str) and cid:
-                return cid
-    return ""
+    return pick_concept_with_source(state)[0]
 
 
 def _kg_version() -> str:
@@ -118,6 +134,7 @@ async def lookup_card(
     state_row: Mapping[str, Any] | None,
     kg_version: str,
     policy_version: str = CARD_POLICY_VERSION,
+    concept_source: str = "root_cause",
 ) -> CardLookup:
     """Never raises; a store error or a 50 ms overrun is a miss."""
     band = mastery_band(state_row)
@@ -134,6 +151,7 @@ async def lookup_card(
             reason="approved" if approved else (f"status_{doc.get('status')}" if exists else reason),
             concept_id=concept_id,
             would_hit_any_status=exists,
+            concept_source=concept_source,
         )
 
     try:
@@ -150,11 +168,11 @@ async def lookup_card(
 
 
 async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
-    """None when the turn is not eligible (no concept) or the lookup could not even start."""
+    """None only when the lookup could not even start; a turn with no closed-set concept is a counted miss."""
     try:
-        concept_id = pick_concept(state)
+        concept_id, source = pick_concept_with_source(state)
         if not concept_id:
-            return None
+            return CardLookup(hit=False, card=None, key="", band="", reason="no_concept", concept_source="none")
         profile = state.get("learner_profile") or {}
         rows = state.get("learner_concept_states") or {}
         return await lookup_card(
@@ -163,6 +181,7 @@ async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
             profile.get("native_language"),
             rows.get(concept_id),
             _kg_version(),
+            concept_source=source,
         )
     except Exception as exc:
         logger.debug("[concept_cards] state lookup failed: %s", exc)
@@ -170,7 +189,17 @@ async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
 
 
 def render_card_context(card: Mapping[str, Any], top_evidence: list[Mapping[str, Any]] | None = None) -> str:
+    """The card, then up to MAX_SERVED_EVIDENCE internal passages: the learner's question may not be about the card's concept."""
     parts = [f"[CONCEPT_CARD:{card.get('concept_id', '')}:{card.get('band', '')}]", str(card.get("body") or "").strip()]
+    rule = str(card.get("rule") or "").strip()
+    if rule:
+        parts.append(f"Rule: {rule}")
+    note = str(card.get("vi_note") or "").strip()
+    if note:
+        parts.append(f"Note for Vietnamese speakers: {note}")
+    errors = [str(e).strip() for e in (card.get("common_errors") or []) if str(e).strip()][:3]
+    if errors:
+        parts.append("Common errors: " + "; ".join(errors))
     quiz = card.get("quiz") or {}
     if quiz.get("q"):
         parts.append(f"Check question: {quiz['q']}")
