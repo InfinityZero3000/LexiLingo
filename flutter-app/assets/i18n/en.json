@@ -1186,6 +1186,31 @@
       "claimed": "claimed",
       "locked": "locked",
       "gemsReceived": "Gems received"
+    },
+    "walletGuide": "Gems guide",
+    "allTransactions": "All transactions",
+    "recentTransactions": "Your latest {count} transactions",
+    "retentionNote": "Entries older than 12 months are removed automatically. Your balance and totals stay the same.",
+    "openShop": "Spend gems in the Shop",
+    "spendTitle": "Spend your gems",
+    "spendSubtitle": "Streak Freeze, Double XP, hints, hearts and game power-ups.",
+    "earnTipDailyReward": "Daily streak reward",
+    "earnTipAllChallenges": "Finish all daily challenges",
+    "earnTipReferral": "Invite a friend (you both get it)",
+    "earnVaries": "Varies",
+    "faq": {
+      "whatQ": "What are gems?",
+      "whatA": "Gems are LexiLingo's in-app currency. You earn them by learning; they can't be bought with money and have no cash value.",
+      "earnQ": "How do I earn gems?",
+      "earnA": "Claim your daily streak reward (5, 10, 15, 20, 25, 30, then 50 gems on day 7, and the cycle repeats), finish all of today's challenges and claim the bonus (+10), unlock achievements, and invite friends (+50 each). New accounts also get a one-time starter gift.",
+      "spendQ": "Where can I use gems?",
+      "spendA": "Only in the Shop: Streak Freeze, Double XP boosts, hint packs, heart refills, game power-ups and avatars.",
+      "useQ": "How do I use what I buy?",
+      "useA": "Purchases go to your inventory (Shop → Inventory). Hints and hearts are used during a lesson you have started, power-ups inside a game, and a Streak Freeze protects your streak on a day you miss.",
+      "verifyQ": "Why can't I buy anything?",
+      "verifyA": "The Shop needs a verified email address. Verify it in your profile, then try again.",
+      "historyQ": "Why is some old history missing?",
+      "historyA": "History older than 12 months is removed automatically to keep your data small. Your balance and your earned and spent totals are never changed by this."
     }
   },
   "social": {

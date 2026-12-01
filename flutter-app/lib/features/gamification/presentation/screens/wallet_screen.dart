@@ -1,17 +1,25 @@
-import 'package:lexilingo_app/core/l10n/relative_time.dart';
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/features/gamification/presentation/theme/reward_palette.dart';
-import 'package:provider/provider.dart';
-import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
-import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
+import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/widgets/app_surface.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/error_widget.dart';
+import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
+import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/screens/wallet_history_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/theme/reward_palette.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_guide_sheet.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_transaction_row.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:provider/provider.dart';
 
-/// Wallet Screen
-/// Displays gem balance and transaction history
+/// Gem balance, where to spend it, how to earn it and the latest history.
+///
+/// Every block sizes to its content (no fixed-height header), so a large
+/// text scale grows the page instead of clipping it.
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
 
@@ -23,389 +31,224 @@ class _WalletScreenState extends State<WalletScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = context.read<GamificationProvider>();
-      provider.loadWallet();
-      provider.loadTransactions();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() {
+    final provider = context.read<GamificationProvider>();
+    return Future.wait([provider.loadWallet(), provider.loadTransactions()]);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: Text('gamification.gems'.tr()),
+        actions: [
+          IconButton(
+            tooltip: 'gamification.walletGuide'.tr(),
+            icon: const Icon(PhosphorIconsBold.question),
+            onPressed: () => showWalletGuide(context),
+          ),
+        ],
+      ),
       body: ContentWidth(
         maxWidth: ContentWidth.reading,
         child: Consumer<GamificationProvider>(
-          builder: (context, provider, child) {
-            return CustomScrollView(
-              slivers: [
-                // App Bar with balance
-                SliverAppBar(
-                  expandedHeight: 200,
-                  pinned: true,
-                  flexibleSpace: FlexibleSpaceBar(
-                    background: Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: RewardPalette.walletGradient,
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                      child: SafeArea(
-                        bottom: false,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 40),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Gem icon
-                              Container(
-                                width: 64,
-                                height: 64,
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceLight.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.surfaceLight.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.diamond_rounded,
-                                  color: AppColors.surfaceLight,
-                                  size: 34,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              // Balance — animates to the new total on change.
-                              if (provider.wallet == null)
-                                Semantics(
-                                  label:
-                                      (provider.walletUnavailable
-                                              ? 'errors.loadFailed'
-                                              : 'common.loading')
-                                          .tr(),
-                                  child: Text(
-                                    '—',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .displaySmall
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.surfaceLight,
-                                        ),
-                                  ),
-                                )
-                              else
-                                // No begin: the first build shows the balance
-                                // as is, later changes tween from the old one.
-                                TweenAnimationBuilder<int>(
-                                  tween: IntTween(end: provider.gems),
-                                  duration: const Duration(milliseconds: 600),
-                                  curve: Curves.easeOutCubic,
-                                  builder: (_, value, __) => Text(
-                                    '$value',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .displaySmall
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.surfaceLight,
-                                        ),
-                                  ),
-                                ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'gamification.gems'.tr(),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: AppColors.surfaceLight.withValues(
-                                        alpha: 0.75,
-                                      ),
-                                      fontWeight: FontWeight.w500,
-                                      letterSpacing: 1.2,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Stats Row
-                SliverToBoxAdapter(
-                  child: Container(
+          builder: (context, provider, _) {
+            final recent = provider.transactions
+                .take(GamificationProvider.recentTransactionLimit)
+                .toList();
+            return RefreshIndicator(
+              onRefresh: _load,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
                     padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: provider.walletUnavailable
-                        ? ErrorDisplayWidget.fromMessage(
+                    sliver: SliverList.list(
+                      children: [
+                        _BalancePanel(provider: provider),
+                        if (provider.walletUnavailable) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          ErrorDisplayWidget.fromMessage(
                             message: 'errors.loadFailed'.tr(),
                             onRetry: provider.loadWallet,
                             compact: true,
-                          )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: _buildStatCard(
-                                  icon: Icons.arrow_upward,
-                                  color: AppColors.greenSuccessBright,
-                                  label: 'gamification.earned'.tr(),
-                                  value:
-                                      provider.wallet?.totalEarned.toString() ??
-                                      '—',
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: _buildStatCard(
-                                  icon: Icons.arrow_downward,
-                                  color: AppColors.orange,
-                                  label: 'gamification.spent'.tr(),
-                                  value:
-                                      provider.wallet?.totalSpent.toString() ??
-                                      '—',
-                                ),
-                              ),
-                            ],
                           ),
-                  ),
-                ),
-
-                // How to earn section
-                SliverToBoxAdapter(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                    ),
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppColors.purpleGradient[0].withValues(alpha: 0.10),
-                          AppColors.purpleGradient[1].withValues(alpha: 0.05),
                         ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      border: Border.all(
-                        color: AppColors.purpleGradient[0].withValues(
-                          alpha: 0.25,
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              decoration: BoxDecoration(
-                                color: AppColors.purpleGradient[0].withValues(
-                                  alpha: 0.18,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.sm,
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.diamond_rounded,
-                                color: AppColors.purpleGradient[0],
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Flexible(
-                              child: Text(
-                                'gamification.howToEarnGems'.tr(),
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildEarnTip(
-                          'gamification.earnTipCompleteLessons'.tr(),
-                          '+5 gems',
-                        ),
-                        _buildEarnTip(
-                          'gamification.earnTipFinishCourse'.tr(),
-                          '+50 gems',
-                        ),
-                        _buildEarnTip(
-                          'gamification.earnTipStreakBonus'.tr(),
-                          '+3 gems',
-                        ),
-                        _buildEarnTip(
-                          'gamification.earnTipAchievements'.tr(),
-                          '+10-100 gems',
-                        ),
-                        _buildEarnTip(
-                          'gamification.earnTipChallenges'.tr(),
-                          '+20 gems',
-                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const _SpendPanel(),
+                        const SizedBox(height: AppSpacing.lg),
+                        const _EarnPanel(),
+                        const SizedBox(height: AppSpacing.xl),
+                        _HistoryHeader(showSeeAll: recent.isNotEmpty),
                       ],
                     ),
                   ),
-                ),
-
-                // Transaction History Header
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'gamification.transactionHistory'.tr(),
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              provider.loadTransactions(limit: 100),
-                          child: Text('common.seeAll'.tr()),
-                        ),
-                      ],
+                  if (recent.isEmpty)
+                    const SliverToBoxAdapter(child: _EmptyHistory())
+                  else
+                    SliverList.separated(
+                      itemCount: recent.length,
+                      itemBuilder: (_, i) =>
+                          WalletTransactionRow(transaction: recent[i]),
+                      separatorBuilder: (_, __) =>
+                          const Divider(height: 1, indent: 72),
                     ),
-                  ),
-                ),
-
-                // Transaction List
-                if (provider.transactions.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xxl),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.receipt_long_outlined,
-                              size: 48,
-                              color: AppColors.grey400,
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            Text(
-                              'gamification.noTransactions'.tr(),
-                              style: TextStyle(color: AppColors.grey600),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final transaction = provider.transactions[index];
-                      return _TransactionRow(transaction: transaction);
-                    }, childCount: provider.transactions.length),
-                  ),
-
-                // Bottom padding
-                const SliverToBoxAdapter(child: SizedBox(height: 80)),
-              ],
+                  const SliverToBoxAdapter(child: _RetentionNote()),
+                ],
+              ),
             );
           },
         ),
       ),
     );
   }
+}
 
-  Widget _buildStatCard({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required String value,
-  }) {
+class _BalancePanel extends StatelessWidget {
+  const _BalancePanel({required this.provider});
+
+  final GamificationProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onCard = AppColors.surfaceLight;
+    final wallet = provider.wallet;
+    final balanceStyle = theme.textTheme.displaySmall?.copyWith(
+      fontWeight: FontWeight.w800,
+      color: onCard,
+    );
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-            blurRadius: 8,
-          ), // scrim, not brand color
-        ],
+        gradient: const LinearGradient(
+          colors: RewardPalette.walletGradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: AppRadius.xlAll,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Icon(icon, color: color, size: 20),
+          Row(
+            children: [
+              Icon(PhosphorIconsFill.diamond, color: onCard, size: 36),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (wallet == null)
+                      Semantics(
+                        label:
+                            (provider.walletUnavailable
+                                    ? 'errors.loadFailed'
+                                    : 'common.loading')
+                                .tr(),
+                        child: Text('—', style: balanceStyle),
+                      )
+                    else
+                      // No begin: the first build shows the balance as is,
+                      // later changes tween from the old one.
+                      TweenAnimationBuilder<int>(
+                        tween: IntTween(end: provider.gems),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, value, __) =>
+                            Text('$value', style: balanceStyle),
+                      ),
+                    Text(
+                      'gamification.gems'.tr(),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: onCard.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppSpacing.md),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  value,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: _BalanceStat(
+                  icon: PhosphorIconsBold.arrowUp,
+                  label: 'gamification.earned'.tr(),
+                  value: wallet?.totalEarned.toString() ?? '—',
                 ),
-                Text(
-                  label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.grey600),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _BalanceStat(
+                  icon: PhosphorIconsBold.arrowDown,
+                  label: 'gamification.spent'.tr(),
+                  value: wallet?.totalSpent.toString() ?? '—',
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildEarnTip(String label, String reward) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+class _BalanceStat extends StatelessWidget {
+  const _BalanceStat({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const onCard = AppColors.surfaceLight;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: onCard.withValues(alpha: 0.16),
+        borderRadius: AppRadius.mdAll,
+      ),
       child: Row(
         children: [
-          Icon(
-            Icons.check_circle_rounded,
-            color: AppColors.purpleGradient[0],
-            size: 16,
-          ),
+          Icon(icon, size: 16, color: onCard),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.grey700),
-            ),
-          ),
-          Text(
-            reward,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: AppColors.purpleGradient[1],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: onCard,
+                  ),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: onCard.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -414,116 +257,218 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 }
 
-/// Transaction Row Widget
-class _TransactionRow extends StatelessWidget {
-  final WalletTransactionEntity transaction;
-
-  const _TransactionRow({required this.transaction});
+/// The one primary action: gems are only worth something in the Shop.
+class _SpendPanel extends StatelessWidget {
+  const _SpendPanel();
 
   @override
   Widget build(BuildContext context) {
-    final isEarning = transaction.isEarning;
-    final color = isEarning ? AppColors.greenSuccessBright : AppColors.orange;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppColors.grey500.withValues(alpha: 0.1)),
-        ),
-      ),
+    final theme = Theme.of(context);
+    final muted = AppColorRoles.textMuted(theme.brightness == Brightness.dark);
+    return AppSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      onTap: () => LearnerRoute.push(context, (_) => const ShopScreen()),
       child: Row(
         children: [
-          // Icon
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Icon(_getTransactionIcon(), color: color, size: 20),
+          const AppIconTile(
+            icon: PhosphorIconsFill.storefront,
+            color: AppColors.purple,
+            size: 48,
           ),
           const SizedBox(width: AppSpacing.md),
-
-          // Details
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  transaction.description,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  'gamification.spendTitle'.tr(),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _formatDate(transaction.createdAt),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: AppColors.grey500),
+                  'gamification.spendSubtitle'.tr(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: muted,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
           ),
+          Icon(PhosphorIconsBold.caretRight, color: muted, size: 18),
+        ],
+      ),
+    );
+  }
+}
 
-          // Amount
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
+class _EarnPanel extends StatelessWidget {
+  const _EarnPanel();
+
+  // Amounts mirror the backend: progress.claim_daily_reward's 7-day cycle,
+  // challenges' daily bonus and referral's _REFERRAL_REWARD_GEMS.
+  static const _rows = [
+    (PhosphorIconsFill.fire, AppColors.orange, 'earnTipDailyReward', '+5–50'),
+    (PhosphorIconsFill.target, AppColors.teal, 'earnTipAllChallenges', '+10'),
+    (PhosphorIconsFill.trophy, AppColors.purple, 'earnTipAchievements', null),
+    (PhosphorIconsFill.users, AppColors.primary, 'earnTipReferral', '+50'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final reward = AppColorRoles.accent(AppColors.purple, isDark);
+    return AppSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'gamification.howToEarnGems'.tr(),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
             ),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          for (final (icon, color, key, amount) in _rows)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: Row(
+                children: [
+                  AppIconTile(icon: icon, color: color, size: 36),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      'gamification.$key'.tr(),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  // "Varies" is a word, not a number: it may wrap at 2x text.
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      amount ?? 'gamification.earnVaries'.tr(),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: reward,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  isEarning ? Icons.add : Icons.remove,
-                  size: 14,
-                  color: color,
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryHeader extends StatelessWidget {
+  const _HistoryHeader({required this.showSeeAll});
+
+  final bool showSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'gamification.transactionHistory'.tr(),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(width: 2),
-                Text(
-                  '${transaction.amount}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: color,
+              ),
+              Text(
+                'gamification.recentTransactions'.tr(
+                  namedArgs: {
+                    'count': '${GamificationProvider.recentTransactionLimit}',
+                  },
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColorRoles.textMuted(
+                    theme.brightness == Brightness.dark,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Icon(Icons.diamond, size: 12, color: color),
-              ],
+              ),
+            ],
+          ),
+        ),
+        if (showSeeAll)
+          TextButton(
+            onPressed: () =>
+                LearnerRoute.push(context, (_) => const WalletHistoryScreen()),
+            child: Text('common.seeAll'.tr()),
+          ),
+      ],
+    );
+  }
+}
+
+class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory();
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColorRoles.textMuted(
+      Theme.of(context).brightness == Brightness.dark,
+    );
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      child: Column(
+        children: [
+          Icon(PhosphorIconsFill.receipt, size: 44, color: muted),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'gamification.noTransactions'.tr(),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RetentionNote extends StatelessWidget {
+  const _RetentionNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = AppColorRoles.textMuted(theme.brightness == Brightness.dark);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.xxl,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(PhosphorIconsFill.info, size: 16, color: muted),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'gamification.retentionNote'.tr(),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: muted,
+                height: 1.4,
+              ),
             ),
           ),
         ],
       ),
     );
   }
-
-  IconData _getTransactionIcon() {
-    switch (transaction.referenceType) {
-      case 'achievement':
-        return Icons.emoji_events;
-      case 'purchase':
-        return Icons.shopping_bag;
-      case 'challenge':
-        return Icons.flag;
-      case 'lesson':
-        return Icons.menu_book;
-      case 'streak':
-        return Icons.local_fire_department;
-      default:
-        return transaction.isEarning ? Icons.add_circle : Icons.remove_circle;
-    }
-  }
-
-  String _formatDate(DateTime date) => relativeTime(date);
 }

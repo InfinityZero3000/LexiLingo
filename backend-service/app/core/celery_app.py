@@ -38,6 +38,7 @@ if Celery is not None:
             "app.tasks.skill_history",
             "app.tasks.streak_reminders",
             "app.tasks.vocabulary_enrichment",
+            "app.tasks.wallet_history",
             "app.tasks.word_of_day",
         ],
     )
@@ -123,6 +124,11 @@ if Celery is not None:
         "prune-exercise-attempts": {
             "task": "app.tasks.skill_history.prune_exercise_attempts",
             "schedule": crontab(hour=2, minute=45),
+        },
+        # Gem history older than a year; balance and totals live on the wallet.
+        "prune-wallet-transactions": {
+            "task": "app.tasks.wallet_history.prune_wallet_transactions",
+            "schedule": crontab(hour=3, minute=5),
         },
         # Append-only and the highest-volume table here; the recommender only
         # ever reads its newest 60 days.

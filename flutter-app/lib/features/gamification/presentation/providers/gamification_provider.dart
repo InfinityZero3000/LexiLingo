@@ -182,7 +182,10 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadTransactions({int limit = 50}) async {
+  /// How many rows the wallet screen shows; "See all" pages the rest.
+  static const recentTransactionLimit = 10;
+
+  Future<void> loadTransactions({int limit = recentTransactionLimit}) async {
     final epoch = _epoch;
     try {
       final transactions = await _repository.getTransactions(limit: limit);
@@ -193,6 +196,13 @@ class GamificationProvider extends ChangeNotifier {
       debugPrint('Error loading transactions: $e');
     }
   }
+
+  /// One page of the full history, for the "See all" screen. Not stored here:
+  /// the page owns its list, so the wallet's ten rows stay as they are.
+  Future<List<WalletTransactionEntity>> fetchTransactionsPage({
+    required int limit,
+    required int offset,
+  }) => _repository.getTransactions(limit: limit, offset: offset);
 
   Future<StarterRewardEntity?> loadPendingStarterReward() async {
     if (!_enableStarterReward) return null;

@@ -49,7 +49,8 @@ class WalletTransactionEntity extends Equatable {
   final String type; // 'earn', 'spend', 'reward'
   final int amount;
   final String description;
-  final String? referenceType; // 'achievement', 'purchase', 'challenge'
+  final String?
+  referenceType; // the API's `source`: 'achievement', 'shop_purchase', …
   final String? referenceId;
   final DateTime createdAt;
 
@@ -72,7 +73,9 @@ class WalletTransactionEntity extends Equatable {
       type: json['transaction_type'] ?? json['type'] ?? 'earn',
       amount: json['amount'] ?? 0,
       description: json['description'] ?? '',
-      referenceType: json['reference_type'] ?? json['referenceType'],
+      // The API names it `source` (daily_streak_reward, achievement, …).
+      referenceType:
+          json['source'] ?? json['reference_type'] ?? json['referenceType'],
       referenceId: json['reference_id'] ?? json['referenceId'],
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'])

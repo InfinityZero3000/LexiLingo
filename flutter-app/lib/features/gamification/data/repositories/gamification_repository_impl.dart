@@ -20,8 +20,9 @@ class GamificationRepositoryImpl implements GamificationRepository {
   @override
   Future<List<WalletTransactionEntity>> getTransactions({
     int limit = 50,
+    int offset = 0,
   }) async {
-    final list = await _remote.getTransactions(limit: limit);
+    final list = await _remote.getTransactions(limit: limit, offset: offset);
     return list.map((e) => WalletTransactionEntity.fromJson(e)).toList();
   }
 

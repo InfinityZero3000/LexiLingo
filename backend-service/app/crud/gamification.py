@@ -286,13 +286,16 @@ class WalletCRUD:
     async def get_transactions(
         db: AsyncSession,
         user_id: UUID,
-        limit: int = 50
+        limit: int = 50,
+        offset: int = 0,
     ) -> List[WalletTransaction]:
-        """Get user's transaction history"""
+        """Get user's transaction history, newest first."""
         result = await db.execute(
             select(WalletTransaction)
             .where(WalletTransaction.user_id == user_id)
-            .order_by(desc(WalletTransaction.created_at))
+            # id breaks created_at ties so pages never repeat or skip a row.
+            .order_by(desc(WalletTransaction.created_at), desc(WalletTransaction.id))
+            .offset(offset)
             .limit(limit)
         )
         return list(result.scalars().all())

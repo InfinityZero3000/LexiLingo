@@ -121,6 +121,11 @@ wherever the format is known.
   practises. Read history from here, not from the attempts table.
 - `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, which nothing
   wrote until `snapshot_skill_scores` ran weekly. Two columns, no history table.
+- `WalletTransaction` is gem *history*, pruned after 365 days
+  (`wallet_retention_service`, beat `prune-wallet-transactions`). The balance and
+  lifetime totals live on `UserWallet`, so pruning changes no number. The only
+  backward read is the referral daily cap (today's rows). Before a new feature
+  dedups on old wallet rows, move that dedup to its own table.
 
 - **One entry point per engine.** Never re-implement the "ingest → look up event
   id → apply" sequence; three copies of it had already drifted before they were

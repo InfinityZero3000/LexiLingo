@@ -1186,6 +1186,31 @@
       "claimed": "reclamado",
       "locked": "bloqueado",
       "gemsReceived": "Gemas recibidas"
+    },
+    "walletGuide": "Guía de gemas",
+    "allTransactions": "Todas las transacciones",
+    "recentTransactions": "Tus últimas {count} transacciones",
+    "retentionNote": "Las entradas de más de 12 meses se eliminan automáticamente. Tu saldo y tus totales no cambian.",
+    "openShop": "Gasta gemas en la Tienda",
+    "spendTitle": "Gasta tus gemas",
+    "spendSubtitle": "Protector de racha, XP doble, pistas, corazones y potenciadores de juego.",
+    "earnTipDailyReward": "Recompensa diaria de racha",
+    "earnTipAllChallenges": "Completa todos los retos del día",
+    "earnTipReferral": "Invita a un amigo (los dos ganan)",
+    "earnVaries": "Variable",
+    "faq": {
+      "whatQ": "¿Qué son las gemas?",
+      "whatA": "Las gemas son la moneda de LexiLingo. Se ganan aprendiendo; no se pueden comprar con dinero ni tienen valor monetario.",
+      "earnQ": "¿Cómo gano gemas?",
+      "earnA": "Reclama la recompensa diaria de racha (5, 10, 15, 20, 25, 30 y 50 gemas el día 7; luego se repite), completa todos los retos del día y reclama el bono (+10), desbloquea logros e invita a amigos (+50 cada uno). Las cuentas nuevas reciben además un regalo de bienvenida.",
+      "spendQ": "¿Dónde uso las gemas?",
+      "spendA": "Solo en la Tienda: Protector de racha, XP doble, paquetes de pistas, recarga de corazones, potenciadores de juego y avatares.",
+      "useQ": "¿Cómo uso lo que compro?",
+      "useA": "Las compras van a tu inventario (Tienda → Inventario). Las pistas y los corazones se usan en una lección empezada, los potenciadores dentro de un juego, y el Protector de racha protege tu racha el día que no estudies.",
+      "verifyQ": "¿Por qué no puedo comprar?",
+      "verifyA": "La Tienda requiere un correo verificado. Verifícalo en tu perfil e inténtalo de nuevo.",
+      "historyQ": "¿Por qué falta historial antiguo?",
+      "historyA": "El historial de más de 12 meses se elimina automáticamente para mantener tus datos ligeros. Tu saldo y tus totales ganados y gastados nunca cambian por ello."
     }
   },
   "social": {

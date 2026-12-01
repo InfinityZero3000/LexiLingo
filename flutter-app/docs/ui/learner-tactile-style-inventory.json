@@ -32043,6 +32043,70 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/gamification/presentation/screens/wallet_screen.dart::_BalancePanel::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/screens/wallet_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_BalancePanel",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 126,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/screens/wallet_screen.dart::_BalanceStat::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/screens/wallet_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_BalanceStat",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 222,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/wallet_guide_sheet.dart::<top-level>::showModalBottomSheet::0",
+      "path": "lib/features/gamification/presentation/widgets/wallet_guide_sheet.dart",
+      "entryPoint": "overlay",
+      "symbol": "<top-level>",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 13,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
     }
   ],
   "boundaries": [

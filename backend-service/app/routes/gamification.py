@@ -315,15 +315,19 @@ async def get_my_wallet(
 @router.get("/wallet/history", response_model=ApiResponse[List[WalletTransactionResponse]])
 async def get_wallet_history(
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """
-    Get wallet transaction history.
-    
-    Returns recent transactions (earn, spend, rewards).
+    Get wallet transaction history, newest first, one page at a time.
+
+    Rows older than a year are pruned (``wallet_retention_service``); the
+    balance and lifetime totals live on the wallet and are unaffected.
     """
-    transactions = await WalletCRUD.get_transactions(db, current_user.id, limit)
+    transactions = await WalletCRUD.get_transactions(
+        db, current_user.id, limit, offset
+    )
     
     response_data = [
         WalletTransactionResponse.model_validate(t) for t in transactions
