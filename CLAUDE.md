@@ -492,6 +492,11 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   40 ms bound and falls back to the old behaviour on error/timeout; `card_question_sim` is in turn metrics. Thresholds come
   from `scripts/calibrate_question_mapper.py` (precision >= 0.90 on the calibration half, reported with Wilson CIs on the
   held-out half). Hash-fallback embeddings disable mapping.
+- **The card step runs after retrieval, not beside it** (2026-12-01): as a concurrent task its 50 ms Mongo bound and the
+  mapper's bound expired while retrieval's MiniLM encode held the loop, so approved cards read as misses. It now reuses the query
+  vector retrieval already made (`ctx.query_vec`, no second encode); only without one does it embed in a thread (150 ms). Every
+  outcome has a `card_reason` (approved, status_*, no_card, no_concept, mapper_timeout, mapper_unavailable, mapper_error,
+  timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
 - **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
   family name (diacritic-insensitive list in `learner_card.py`, no "Văn") as the first token means Vietnamese order, so X is the
   last token; as the last token it means Western order, so X is the first; otherwise the last token for vi-native or Vietnamese

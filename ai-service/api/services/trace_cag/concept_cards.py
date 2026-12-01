@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import functools
 import hashlib
 import logging
@@ -26,7 +27,7 @@ MAX_SERVED_EVIDENCE = 3
 # neighbouring concepts (tense_confusion→past_simple, article_omission→article_the_specific).
 QUESTION_SIM_MIN = 0.31
 QUESTION_MARGIN_MIN = 0.11
-QUESTION_TIMEOUT_S = 0.04
+QUESTION_TIMEOUT_S = 0.15
 QUESTION_INTENTS = frozenset({"ask", "explain"})
 QUESTION_MAX_CHARS = 300
 STATUSES = ("draft", "verified", "approved", "rejected")
@@ -45,6 +46,7 @@ class CardLookup:
     would_hit_any_status: bool = False
     concept_source: str = "none"
     question_sim: float | None = None
+    lookup_ms: float | None = None
 
     def as_state(self, served: bool = False) -> dict[str, Any]:
         return {
@@ -56,6 +58,7 @@ class CardLookup:
             "concept_id": self.concept_id,
             "concept_source": self.concept_source,
             "question_sim": self.question_sim,
+            "lookup_ms": self.lookup_ms,
             "served": served,
         }
 
@@ -192,7 +195,8 @@ def reset_question_cache() -> None:
     _desc_matrix, _desc_task = None, None
 
 
-async def rank_question(user_input: str) -> tuple[str, float, float] | None:
+async def rank_question(user_input: str, query_vec: Any = None) -> tuple[str, float, float] | None:
+    """Rank the closed concepts for a question; reuses `query_vec` when retrieval already embedded it."""
     text = " ".join(str(user_input or "").split())[:QUESTION_MAX_CHARS]
     embedder = _live_embedder()
     if len(text) < 3 or embedder is None:
@@ -200,18 +204,47 @@ async def rank_question(user_input: str) -> tuple[str, float, float] | None:
     cached = await _description_matrix(embedder)
     if cached is None:
         return None
-    vec = await asyncio.to_thread(embedder.embed_text, text)
+    vec = query_vec if query_vec is not None else await asyncio.to_thread(embedder.embed_text, text)
     if getattr(embedder, "_fallback_mode", False):
         return None
     return rank_vector(vec, cached[1], cached[0])
 
 
-async def question_concept(user_input: str) -> tuple[str, float, float] | None:
+async def question_concept(user_input: str, query_vec: Any = None) -> tuple[str, float, float] | None:
     """Map a learner's question to a closed-set concept, only when clearly nearest."""
-    ranked = await rank_question(user_input)
+    ranked = await rank_question(user_input, query_vec)
     if ranked and ranked[1] >= QUESTION_SIM_MIN and ranked[2] >= QUESTION_MARGIN_MIN:
         return ranked
     return None
+
+
+async def _map_question(user_input: str, query_vec: Any) -> tuple[tuple[str, float, float] | None, str]:
+    try:
+        ranked = await asyncio.wait_for(rank_question(user_input, query_vec), QUESTION_TIMEOUT_S)
+    except (asyncio.TimeoutError, TimeoutError):
+        return None, "mapper_timeout"
+    except Exception as exc:
+        logger.debug("[concept_cards] question mapping failed: %s", exc)
+        return None, "mapper_error"
+    if ranked is None:
+        return None, "mapper_unavailable"
+    if ranked[1] >= QUESTION_SIM_MIN and ranked[2] >= QUESTION_MARGIN_MIN:
+        return ranked, "ok"
+    return None, "no_concept"
+
+
+def schedule_description_warmup(embedder: Any) -> None:
+    """Fire and forget when the retrieval singleton appears; can never fail startup or a turn."""
+    try:
+        async def warm() -> None:
+            try:
+                await _description_matrix(embedder)
+            except Exception as exc:
+                logger.debug("[concept_cards] description warm-up failed: %s", exc)
+
+        asyncio.ensure_future(warm())
+    except Exception as exc:
+        logger.debug("[concept_cards] warm-up not scheduled: %s", exc)
 
 
 def _kg_version() -> str:
@@ -288,21 +321,27 @@ async def lookup_card(
         return result(None, "error")
 
 
-async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
-    """None only when the lookup could not even start; a turn with no closed-set concept is a counted miss."""
+async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> CardLookup | None:
+    """None only when the lookup could not even start; a turn with no closed-set concept is a counted miss.
+
+    Runs after retrieval, so the loop is free and `query_vec` is the embedding retrieval already made.
+    """
+    started = time.monotonic()
+
+    def timed(result: CardLookup) -> CardLookup:
+        return dataclasses.replace(result, lookup_ms=round((time.monotonic() - started) * 1000, 1))
+
     try:
         hit = None
+        mapper_reason = "no_concept"
         if question_wanted(state) and not any(c in card_concepts() for c in state.get("diagnosis_root_causes") or []):
-            try:
-                hit = await asyncio.wait_for(question_concept(str(state.get("user_input") or "")), QUESTION_TIMEOUT_S)
-            except Exception as exc:
-                logger.debug("[concept_cards] question mapping skipped: %s", exc)
+            hit, mapper_reason = await _map_question(str(state.get("user_input") or ""), query_vec)
         concept_id, source = pick_concept_with_source(state, hit)
         if not concept_id:
-            return CardLookup(hit=False, card=None, key="", band="", reason="no_concept", concept_source="none")
+            return timed(CardLookup(hit=False, card=None, key="", band="", reason=mapper_reason, concept_source="none"))
         profile = state.get("learner_profile") or {}
         rows = state.get("learner_concept_states") or {}
-        return await lookup_card(
+        return timed(await lookup_card(
             concept_id,
             str(profile.get("level") or "B1"),
             profile.get("native_language"),
@@ -310,7 +349,7 @@ async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
             _kg_version(),
             concept_source=source,
             question_sim=round(hit[1], 4) if hit and source == "question" else None,
-        )
+        ))
     except Exception as exc:
         logger.debug("[concept_cards] state lookup failed: %s", exc)
         return None
