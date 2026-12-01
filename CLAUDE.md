@@ -716,6 +716,12 @@ Rules that exist because they were violated:
 
 - Backend: `pytest` from `backend-service/`
 - Flutter: `flutter test` from `flutter-app/`
+- **A package change is built before it merges.** The required "Flutter Analyze & Test" job
+  runs `pub get --enforce-lockfile`, and on PRs `flutter build web --release` when
+  `flutter-app/` changed and `flutter build apk --debug` when `pubspec.*` or `android/`
+  changed. Unit tests run on the VM with mocks, so a broken web compile, plugin JS interop
+  or Gradle/minSdk requirement used to surface only when CD built production. iOS is not
+  built in CI.
 - AI service integration tests: `pytest tests/trace_cag/`
 - Mocks must not be more permissive than the real callee: patch with
   `autospec=True`. A bare `AsyncMock` accepted a stale `httpx_module=` kwarg
