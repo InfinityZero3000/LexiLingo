@@ -46,7 +46,6 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   final AudioPlayer _player = AudioPlayer();
 
   Timer? _recordingTimer;
-  StreamSubscription<PlayerState>? _playerStateSub;
   Duration _recordingDuration = Duration.zero;
   bool _isRecording = false;
   bool _isPlaying = false;
@@ -56,7 +55,8 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   Uint8List? _lastRecordingAudioData;
   String _lastRecordingFilename = 'recording.wav';
 
-  bool get _isBusy => _isProcessing || _isPreparingExample;
+  bool get _isBusy =>
+      _isProcessing || _isPreparingExample || _isStartingRecording;
 
   // Sample phrases for practice
   final List<String> _samplePhrases = [
@@ -75,14 +75,6 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
     super.initState();
     _phraseController.text = widget.initialPhrase ?? _samplePhrases.first;
     _checkPermission();
-
-    _playerStateSub = _player.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
-        if (!mounted) return;
-        setState(() => _isPlaying = false);
-        context.read<VoiceProvider>().onPlaybackComplete();
-      }
-    });
   }
 
   Future<void> _checkPermission() async {
@@ -99,7 +91,6 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   @override
   void dispose() {
     _phraseController.dispose();
-    _playerStateSub?.cancel();
     _recorder.dispose();
     _player.dispose();
     _recordingTimer?.cancel();
@@ -112,21 +103,23 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
       return;
     }
 
-    if (_isBusy || _isStartingRecording || _isRecording) return;
-    if (_isPlaying) _stopPlaying();
-
-    if (!_hasRecorderPermission) {
-      await _checkPermission();
-      if (!mounted) return;
-      if (!_hasRecorderPermission) {
-        _showError('voice.microphonePermissionDenied'.tr());
-        return;
-      }
-    }
-
-    _isStartingRecording = true;
+    if (_isBusy || _isRecording) return;
+    setState(() => _isStartingRecording = true);
     String? recordingPath;
     try {
+      if (_isPlaying) {
+        await _stopPlaying();
+        if (!mounted) return;
+      }
+      if (!_hasRecorderPermission) {
+        await _checkPermission();
+        if (!mounted) return;
+        if (!_hasRecorderPermission) {
+          _showError('voice.microphonePermissionDenied'.tr());
+          return;
+        }
+      }
+
       if (!kIsWeb) {
         final directory = await getTemporaryDirectory();
         recordingPath =
@@ -169,7 +162,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
       debugPrint('voice.failedToStartRecording: $e');
       _showError('voice.failedToStartRecording'.tr());
     } finally {
-      _isStartingRecording = false;
+      if (mounted) setState(() => _isStartingRecording = false);
     }
   }
 
@@ -233,6 +226,8 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   ) async {
     final targetText = _phraseController.text.trim();
     if (targetText.isEmpty) {
+      setState(() => _isProcessing = false);
+      context.read<VoiceProvider>().resetState();
       _showError('voice.enterPhraseFirst'.tr());
       return;
     }
@@ -255,63 +250,66 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   }
 
   Future<void> _playExample() async {
-    if (_phraseController.text.trim().isEmpty) {
+    final text = _phraseController.text.trim();
+    if (text.isEmpty) {
       _showError('voice.enterPhraseFirst'.tr());
       return;
     }
-
-    if (_isPlaying) {
-      _stopPlaying();
-      return;
-    }
+    if (_isBusy || _isPlaying || _isRecording) return;
 
     setState(() => _isPreparingExample = true);
 
     final provider = context.read<VoiceProvider>();
-    final result = await provider.synthesizeAndPlay(
-      text: _phraseController.text.trim(),
-    );
-    if (!mounted) return;
-
-    if (result != null && result.audioData.isNotEmpty) {
-      try {
-        if (kIsWeb) {
-          final audioUri = Uri.dataFromBytes(
-            result.audioData,
-            mimeType: 'audio/wav',
-          ).toString();
-          await _player.setUrl(audioUri);
-        } else {
-          final directory = await getTemporaryDirectory();
-          final file = File('${directory.path}/tts_audio.wav');
-          await file.writeAsBytes(result.audioData);
-          await _player.setFilePath(file.path);
-        }
-        await _player.play();
-
-        if (!mounted) return;
-        setState(() {
-          _isPlaying = true;
-          _isPreparingExample = false;
-        });
-      } catch (e) {
-        if (!mounted) return;
+    try {
+      final result = await provider.synthesizeAndPlay(text: text);
+      if (!mounted) return;
+      if (result == null) {
+        _showError(provider.errorMessage ?? 'voice.failedToPlayAudio'.tr());
         provider.resetState();
-        setState(() => _isPreparingExample = false);
-        debugPrint('voice.failedToPlayAudio: $e');
-        _showError('voice.failedToPlayAudio'.tr());
+        return;
       }
-    } else {
-      provider.resetState();
-      setState(() => _isPreparingExample = false);
+      if (result.isEmpty) {
+        _showError('voice.failedToPlayAudio'.tr());
+        return;
+      }
+
+      if (kIsWeb) {
+        final audioUri = Uri.dataFromBytes(
+          result.audioData,
+          mimeType: result.mimeType,
+        ).toString();
+        await _player.setUrl(audioUri);
+      } else {
+        final directory = await getTemporaryDirectory();
+        final file = File('${directory.path}/tts_audio.wav');
+        await file.writeAsBytes(result.audioData);
+        await _player.setFilePath(file.path);
+      }
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = true;
+        _isPreparingExample = false;
+      });
+      await _player.play();
+    } catch (error) {
+      debugPrint('voice.failedToPlayAudio: $error');
+      _showError('voice.failedToPlayAudio'.tr());
+    } finally {
+      if (mounted) {
+        if (_player.playing) await _player.stop();
+        if (mounted) {
+          if (provider.isPlaying) provider.onPlaybackComplete();
+          setState(() {
+            _isPlaying = false;
+            _isPreparingExample = false;
+          });
+        }
+      }
     }
   }
 
-  void _stopPlaying() {
-    _player.stop();
-    setState(() => _isPlaying = false);
-    context.read<VoiceProvider>().onPlaybackComplete();
-  }
+  Future<void> _stopPlaying() => _player.stop();
 
   void _selectRandomPhrase() {
     if (_isBusy || _isRecording) return;
@@ -569,7 +567,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
       children: [
         Expanded(
           child: FilledButton.icon(
-            onPressed: _isRecording || _isProcessing || _isPreparingExample
+            onPressed: _isRecording || _isBusy
                 ? null
                 : (_isPlaying ? _stopPlaying : _playExample),
             icon: _isPreparingExample
@@ -752,7 +750,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
           if (canRetry)
             TextButton(
               onPressed: _retryAssessment,
-              child: Text('voice.tryAgain'.tr()),
+              child: Text('common.tryAgain'.tr()),
             ),
           IconButton(
             onPressed: voiceProvider.resetState,

@@ -418,8 +418,8 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/youtube/player': LearnerRoute.builder((context) {
-              final video =
-                  ModalRoute.of(context)!.settings.arguments as YouTubeVideo;
+              final video = ModalRoute.of(context)?.settings.arguments;
+              if (video is! YouTubeVideo) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: yt_player.loadLibrary,
                 builder: (_) => yt_player.YouTubePlayerScreen(video: video),
@@ -432,16 +432,16 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/news/detail': LearnerRoute.builder((context) {
-              final article =
-                  ModalRoute.of(context)!.settings.arguments as NewsArticle;
+              final article = ModalRoute.of(context)?.settings.arguments;
+              if (article is! NewsArticle) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: news_detail.loadLibrary,
                 builder: (_) => news_detail.NewsDetailScreen(article: article),
               );
             }),
             '/news/quiz': LearnerRoute.builder((context) {
-              final article =
-                  ModalRoute.of(context)!.settings.arguments as NewsArticle;
+              final article = ModalRoute.of(context)?.settings.arguments;
+              if (article is! NewsArticle) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: news_quiz.loadLibrary,
                 builder: (_) => news_quiz.NewsQuizScreen(article: article),
@@ -625,11 +625,9 @@ class _MissingRouteArgs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: ErrorDisplayWidget(
-          errorType: ErrorType.notFound,
-          onRetry: () => Navigator.of(context).pop(),
-        ),
+      appBar: AppBar(),
+      body: const SafeArea(
+        child: ErrorDisplayWidget(errorType: ErrorType.notFound),
       ),
     );
   }
