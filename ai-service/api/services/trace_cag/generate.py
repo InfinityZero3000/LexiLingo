@@ -75,6 +75,8 @@ def cache_write_allowed(state: Dict[str, Any]) -> bool:
     """A web-grounded answer goes stale fast: cache it only once its chunk has earned promotion."""
     if state.get("diagnosis_graded") is False:
         return False  # replaying it would serve "no mistakes" for a message nothing checked
+    if (state.get("card_lookup") or {}).get("served"):
+        return False  # the L0 key and certificate carry no mastery band, so a replay could hand a later band the wrong card
     top_ids = [str(item.get("item_id") or "") for item in (state.get("retrieval_trace") or [])[:3]]
     external = [item_id.removeprefix("ext_") for item_id in top_ids if item_id.startswith("ext_")]
     if not external:

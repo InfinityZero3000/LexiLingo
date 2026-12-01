@@ -45,10 +45,17 @@ def test_bands_and_lang():
     assert cards.card_lang("French") == "en" and cards.card_lang(None) == "en"
 
 
-def test_pick_concept_prefers_root_cause():
-    assert cards.pick_concept({"diagnosis_root_causes": ["c:a"], "kg_seed_concepts": ["c:b"]}) == "c:a"
-    assert cards.pick_concept({"kg_seed_concepts": ["c:b"]}) == "c:b"
+def test_pick_concept_is_closed_and_reports_its_source():
+    a, b = "concept:grammar.past_simple", "concept:grammar.passive_voice"
+    qa = "concept:grammar.to-go-to-buy-or-to-go-buy-575dcc05a3"
+    assert cards.pick_concept_with_source({"diagnosis_root_causes": [a], "kg_seed_concepts": [b]}) == (a, "root_cause")
+    assert cards.pick_concept_with_source({"diagnosis_root_causes": [qa, a], "kg_seed_concepts": [b]}) == (a, "root_cause")
+    assert cards.pick_concept_with_source({"diagnosis_root_causes": [qa], "kg_seed_concepts": [qa, b]}) == (b, "seed")
+    assert cards.pick_concept_with_source({"kg_seed_concepts": [qa]}) == ("", "none")
     assert cards.pick_concept({}) == ""
+    from api.services.trace_cag.nodes_v2 import DIAGNOSIS_LABELS
+
+    assert cards.card_concepts() == {v for v in DIAGNOSIS_LABELS.values() if v} and len(cards.card_concepts()) == 20
 
 
 @pytest.mark.asyncio
@@ -110,12 +117,15 @@ def test_cache_is_bounded(monkeypatch):
     assert len(cards._cache) == 3
 
 
-def test_render_includes_at_most_two_internal_evidence_items():
+def test_render_keeps_the_card_plus_at_most_three_internal_evidence_items():
     out = cards.render_card_context(
         {"concept_id": "c:a", "band": "new", "body": "BODY", "quiz": {"q": "Q?"}},
-        [{"text": "e1"}, {"text": "ext", "is_external": True}, {"text": "e2"}, {"text": "e3"}],
+        [{"text": "e1"}, {"text": "ext", "is_external": True}, {"text": "e2"}, {"text": "e3"}, {"text": "e4"}],
     )
-    assert "BODY" in out and "e1" in out and "e2" in out and "e3" not in out and "ext" not in out
+    assert "BODY" in out and "e1" in out and "e2" in out and "e3" in out and "e4" not in out and "ext" not in out
+    full = cards.render_card_context(
+        {"concept_id": "c:a", "band": "new", "body": "B", "rule": "R", "vi_note": "VN", "common_errors": ["x", "y"]}, [])
+    assert "Rule: R" in full and "VN" in full and "Common errors: x; y" in full
 
 
 def test_dependencies_name_kg_and_policy():
@@ -168,6 +178,7 @@ async def test_shadow_never_changes_retrieved_context(pipeline, monkeypatch):
     assert fetch.call_count == 1
     assert shadow["card_lookup"]["hit"] is True and shadow["card_lookup"]["served"] is False
     assert shadow["card_lookup"]["band"] == "developing"
+    assert shadow["card_lookup"]["concept_source"] == "root_cause"
     assert "concept_card" not in shadow["retrieval_meta"]
     assert off["card_lookup"] == {}
 
@@ -189,6 +200,15 @@ async def test_lookup_skipped_for_benchmark_and_anonymous(pipeline, monkeypatch)
     assert fetch.call_count == 0
     _, fetch = await _run("on", _doc("approved"), monkeypatch, user_id=None)
     assert fetch.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_hyper_specific_seed_is_a_counted_miss_not_a_card_key(pipeline, monkeypatch):
+    out, fetch = await _run("on", _doc("approved"), monkeypatch, diagnosis_root_causes=[],
+                            kg_seed_concepts=["concept:grammar.to-go-to-buy-or-to-go-buy-575dcc05a3"])
+    assert fetch.call_count == 0
+    assert out["card_lookup"]["concept_source"] == "none" and out["card_lookup"]["served"] is False
+    assert build_turn_metrics({"card_lookup": out["card_lookup"]})["card_concept_source"] == "none"
 
 
 @pytest.mark.asyncio
@@ -227,3 +247,12 @@ def test_card_key_ignores_level_case() -> None:
     assert card_key("concept:grammar.x", "b1", "en", "new", "kg1", "card-v1") == card_key(
         "concept:grammar.x", "B1", "en", "new", "kg1", "card-v1"
     )
+
+
+def test_cache_write_blocked_when_a_card_was_served():
+    from api.services.trace_cag.generate import cache_write_allowed
+
+    base = {"retrieval_trace": []}
+    assert cache_write_allowed(base) is True
+    assert cache_write_allowed({**base, "card_lookup": {"hit": True, "served": False}}) is True
+    assert cache_write_allowed({**base, "card_lookup": {"hit": True, "served": True}}) is False
