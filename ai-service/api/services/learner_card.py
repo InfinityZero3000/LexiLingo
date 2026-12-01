@@ -185,7 +185,7 @@ def render_card_facts(card: dict[str, Any], intents: set[str]) -> str:
     lines: list[str] = []
 
     if "identity" in intents or "progress" in intents:
-        name = _first_name(card)
+        name = _preferred_name(card)
         if name:
             lines.append(f"Name: {name}")
         if card.get("native_language"):
@@ -287,15 +287,45 @@ def card_level(card: dict[str, Any] | None) -> str | None:
     return None
 
 
-def _first_name(card: dict[str, Any]) -> str | None:
+_VI_ONLY_CHARS = frozenset("ăâêôơưđĂÂÊÔƠƯĐ")
+# "Văn" is left out on purpose: it is a common middle name, not a family name.
+_VI_FAMILY_NAMES = frozenset(
+    "nguyen tran le pham hoang huynh phan vu vo dang bui do ho ngo duong ly dinh truong lam mai trinh dao cao "
+    "luong ta ha to chau quach thai kieu tu".split()
+)
+
+
+def _fold(token: str) -> str:
+    plain = unicodedata.normalize("NFD", token.lower().replace("đ", "d"))
+    return "".join(c for c in plain if not unicodedata.category(c).startswith("M"))
+
+
+def _is_vietnamese_name(tokens: list[str], language: str) -> bool:
+    return language == "vi" or any(c in _VI_ONLY_CHARS or 0x1EA0 <= ord(c) <= 0x1EF9 for t in tokens for c in t)
+
+
+def _given_name(tokens: list[str], language: str) -> str:
+    """Family name first means Vietnamese order (given name last); family name last means Western order."""
+    if len(tokens) == 1:
+        return tokens[0]
+    if _fold(tokens[0]) in _VI_FAMILY_NAMES:
+        return tokens[-1]
+    if _fold(tokens[-1]) in _VI_FAMILY_NAMES:
+        return tokens[0]
+    return tokens[-1] if _is_vietnamese_name(tokens, language) else tokens[0]
+
+
+def _preferred_name(card: dict[str, Any]) -> str | None:
+    """The token to address the learner by."""
     name = unicodedata.normalize("NFC", str(card.get("display_name") or "").strip())
     if not name or "@" in name:
         return None
-    first = name.split()[0]
-    if not 1 < len(first) <= 30:
-        return None
+    tokens = name.split()
     language = str(card.get("native_language") or "").lower().split("-", 1)[0]
-    for char in first:
+    chosen = _given_name(tokens, language)
+    if not 1 < len(chosen) <= 30:
+        return None
+    for char in chosen:
         if char in {"-", "'", "’"}:
             continue
         category = unicodedata.category(char)
@@ -303,7 +333,7 @@ def _first_name(card: dict[str, Any]) -> str | None:
             continue
         if not category.startswith("L") or not _name_script_matches(char, language):
             return None
-    return first
+    return chosen
 
 
 def _name_script_matches(char: str, language: str) -> bool:
@@ -341,9 +371,12 @@ def render_profile_brief(card: dict[str, Any] | None, native_language_name: str)
     if not card:
         return ""
     lines: list[str] = []
-    name = _first_name(card)
+    name = _preferred_name(card)
     if name:
-        lines.append(f"First name: {name}")
+        lines.append(
+            f"Preferred name: {name} (address the learner as exactly \"{name}\", never by another part of their "
+            "full name, unless they ask to be called something else)"
+        )
     # Background only. The reply language is the request's native_language,
     # which the learner may point at the app language instead of this one;
     # labelling both "native language" left the model two answers to follow.
