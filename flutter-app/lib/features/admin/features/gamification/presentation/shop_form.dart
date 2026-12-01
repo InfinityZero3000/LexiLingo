@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -7,13 +8,13 @@ import '../../../core/network/admin_api_error.dart';
 import '../../../shared/widgets/growth_form.dart';
 import '../data/gamification_repository.dart';
 
-const _types = [
+/// Used until `/gamification/item-types` answers, or if it cannot.
+const _fallbackTypes = [
   'streak_freeze',
   'double_xp',
   'hint_pack',
   'heart_refill',
   'avatar',
-  'theme',
   'time_freeze',
   'extra_time',
   'skip_token',
@@ -44,6 +45,7 @@ class _ShopFormState extends State<ShopForm> {
       _icon,
       _effects;
   late String _type;
+  List<String> _types = _fallbackTypes;
   late bool _available;
   bool _saving = false, _submitted = false;
   String? _error;
@@ -61,9 +63,12 @@ class _ShopFormState extends State<ShopForm> {
     _effects = TextEditingController(
       text: const JsonEncoder.withIndent('  ').convert(i?.effects ?? {}),
     );
-    _type = i != null && _types.contains(i.itemType)
-        ? i.itemType
-        : _types.first;
+    // An item keeps its own type even when this list does not know it;
+    // falling back to the first entry silently retyped the item on save.
+    _type = i?.itemType ?? _fallbackTypes.first;
+    widget.repository.listItemTypes().then((types) {
+      if (mounted && types.isNotEmpty) setState(() => _types = types);
+    }, onError: (_) {});
     _available = i == null || i.isAvailable;
   }
 
@@ -124,9 +129,19 @@ class _ShopFormState extends State<ShopForm> {
         _saving = false;
         _error = api.isForbidden
             ? api.message.resolve()
-            : 'adminGrowth.common.saveFailed'.tr();
+            // 422 names what makes the item unusable (unknown type, an
+            // effect out of range): show the server's words.
+            : _serverMessage(e) ?? 'adminGrowth.common.saveFailed'.tr();
       });
     }
+  }
+
+  static String? _serverMessage(Object e) {
+    if (e is! DioException || e.response?.statusCode != 422) return null;
+    final body = e.response?.data;
+    final error = body is Map ? body['error'] : null;
+    final message = error is Map ? error['message'] : null;
+    return message is String && message.isNotEmpty ? message : null;
   }
 
   @override
@@ -145,7 +160,7 @@ class _ShopFormState extends State<ShopForm> {
           child: GrowthDropdown(
             label: 'adminGrowth.gamify.itemType'.tr(),
             value: _type,
-            options: _types,
+            options: [..._types, if (!_types.contains(_type)) _type],
             onChanged: (v) => setState(() => _type = v),
           ),
         ),

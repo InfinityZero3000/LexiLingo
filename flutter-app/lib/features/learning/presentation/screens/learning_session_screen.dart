@@ -1,8 +1,10 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:lottie/lottie.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
@@ -13,6 +15,7 @@ import '../providers/learning_provider.dart';
 import '../widgets/quiz_widget.dart';
 import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
+import '../widgets/lesson_hint.dart';
 import '../../../gamification/presentation/providers/gamification_provider.dart';
 import '../widgets/lesson_content_widget.dart';
 import '../widgets/premium_exercise_widgets.dart';
@@ -97,6 +100,46 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     } finally {
       _heartsSheetOpen = false;
     }
+  }
+
+  Future<void> _onHintTap() async {
+    final learning = context.read<LearningProvider>();
+    final outcome = await learning.requestHint();
+    if (!mounted) return;
+    switch (outcome) {
+      case HintOutcome.shown:
+        HapticFeedback.lightImpact();
+      case HintOutcome.noHintsLeft:
+        await _showHintsSheet();
+      case HintOutcome.failed:
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text('lesson.hintFailed'.tr())));
+    }
+  }
+
+  /// Out of hints: offer an owned Hint Pack, or buying one, then show the
+  /// hint the learner asked for.
+  Future<void> _showHintsSheet() async {
+    final learning = context.read<LearningProvider>();
+    final gamification = context.read<GamificationProvider>();
+    try {
+      await gamification.prepareHeartRefill(); // shop, wallet and inventory
+    } catch (_) {}
+    if (!mounted) return;
+    final added = await showOutOfHintsSheet(
+      context,
+      ownedPacks: gamification.ownedHintPacks,
+      packPrice: gamification.hintPackItem?.priceGems,
+      gems: gamification.gems,
+      onRefill: () async {
+        final left = await gamification.refillLessonHints();
+        if (left == null) return false;
+        learning.hintsRefilled(left);
+        return true;
+      },
+    );
+    if (added && mounted) await _onHintTap();
   }
 
   bool _blockedByHearts(LearningProvider provider) {
@@ -243,9 +286,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         ),
                         const SizedBox(width: 12),
                         LessonHeartsRow(lives: provider.livesRemaining),
+                        if (provider.canRequestHint) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          LessonHintButton(
+                            remaining: provider.hintsRemaining,
+                            loading: provider.isRequestingHint,
+                            used: provider.currentHint != null,
+                            onPressed: _onHintTap,
+                          ),
+                        ],
                       ],
                     ),
                   ),
+
+                  const XpBoostChip(),
 
                   _buildPhaseIndicator(
                     context,
@@ -261,8 +315,24 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       provider.currentLesson?.outcome,
                     ),
 
+                  // A text hint sits above the task; a struck-option hint
+                  // reaches the option cards through LessonHintScope.
+                  if (provider.currentHint?.text case final text?
+                      when !provider.isCurrentAnswered)
+                    LessonHintBanner(
+                      key: ValueKey('hint-${provider.currentExercise?.id}'),
+                      text: text,
+                    ),
+
                   // Content
-                  Expanded(child: _buildExerciseContent(context, provider)),
+                  Expanded(
+                    child: LessonHintScope(
+                      struck: provider.currentHint?.strikesOptions == true
+                          ? provider.currentHint!.eliminated.toSet()
+                          : const {},
+                      child: _buildExerciseContent(context, provider),
+                    ),
+                  ),
 
                   // Action buttons
                   _buildActionButtons(context, provider),

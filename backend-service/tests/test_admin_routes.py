@@ -768,7 +768,7 @@ class TestAdminShop:
             json={
                 "name": "Test Shop Item",
                 "description": "Test item",
-                "item_type": "test",
+                "item_type": "streak_freeze",
                 "price_gems": 100
             }
         )
@@ -776,6 +776,26 @@ class TestAdminShop:
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_an_item_nobody_can_use_is_refused(
+        self,
+        async_client: AsyncClient,
+        admin_headers: dict
+    ):
+        """An unknown type sold fine and then failed on use, after the gems were spent."""
+        response = await async_client.post(
+            "/api/v1/admin/shop",
+            headers=admin_headers,
+            json={
+                "name": "Mystery",
+                "description": "Does nothing",
+                "item_type": "test",
+                "price_gems": 100,
+            }
+        )
+        assert response.status_code == 422
+        assert "item_type 'test' has no effect" in response.text
 
     @pytest.mark.asyncio
     async def test_create_shop_item_persists_effects_and_icon_url(

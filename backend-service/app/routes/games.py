@@ -49,6 +49,18 @@ from app.routes.proficiency import record_exercise_results_for_user
 
 logger = logging.getLogger(__name__)
 
+
+
+# Ceiling for Double XP x Score Multiplier on one game.
+MAX_COMBINED_ITEM_MULTIPLIER = 3.0
+
+
+def combined_item_multiplier(xp_boost: float, session_data: dict) -> float:
+    """Double XP and this session's Score Multiplier stack, up to a ceiling,
+    so two 2x items cannot quadruple a game."""
+    score_multiplier = max(1, session_data.get("score_multiplier", 1) or 1)
+    return min(MAX_COMBINED_ITEM_MULTIPLIER, max(1.0, xp_boost) * score_multiplier)
+
 router = APIRouter(prefix="/games", tags=["Games"])
 
 def _session_id(session) -> str:
@@ -1778,7 +1790,10 @@ async def complete_game_session(
     rescued_xp = sum(xp_by_id[rescued_id] for rescued_id in rescued_ids)
     base_xp = score.final_base_xp + rescued_xp
 
-    item_multiplier = await ItemEffectsService(db).get_xp_multiplier(current_user.id)
+    item_multiplier = combined_item_multiplier(
+        await ItemEffectsService(db).get_xp_multiplier(current_user.id),
+        session_data,
+    )
     xp_result = await award_xp_transaction(
         db=db,
         user=current_user,

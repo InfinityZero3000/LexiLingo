@@ -385,6 +385,8 @@ class Exercise(BaseModel):
     correct_answer: str
     explanation: Optional[str] = None
     hint: Optional[str] = None
+    # "eliminate" | "text" | None: whether the hint button is offered here.
+    hint_kind: Optional[str] = None
     audio_url: Optional[str] = None
     image_url: Optional[str] = None
     difficulty: int = Field(default=1, ge=1, le=5)

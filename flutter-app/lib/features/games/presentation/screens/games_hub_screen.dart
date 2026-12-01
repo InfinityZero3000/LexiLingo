@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -107,6 +108,8 @@ class _GamesHubScreenState extends State<GamesHubScreen>
                         children: [
                           const SizedBox(height: AppSpacing.lg),
                           _buildXpHeader(provider),
+                          const SizedBox(height: AppSpacing.sm),
+                          const XpBoostChip(),
                           const SizedBox(height: AppSpacing.lg),
                           _buildDailyChallenge(context, challengesProvider),
                           const SizedBox(height: 20),

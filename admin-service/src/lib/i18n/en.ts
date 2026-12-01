@@ -626,6 +626,10 @@ const en: Translations = {
     effectsLabel: "Effects (JSON)",
     effectsHint: "e.g. {\"seconds\": 10} — determines how this item behaves in-game.",
     effectsInvalidJson: "Effects must be valid JSON, e.g. {\"seconds\": 10}",
+    usableIn: "Used in",
+    effectSettings: "Effect settings",
+    noEffectSettings: "This item has no settings.",
+    allowedRange: "Allowed",
   },
 
   // ============== Ads/Banner ==============

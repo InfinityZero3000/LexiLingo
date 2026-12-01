@@ -8,6 +8,8 @@ import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_us
 import 'package:lexilingo_app/features/learning/domain/usecases/complete_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_course_roadmap_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_lesson_content_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/repositories/lesson_hint_repository.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
 
 /// Register Learning module dependencies
@@ -37,6 +39,11 @@ void registerLearningModule() {
   sl.registerLazySingleton<GetCourseRoadmapUseCase>(
     () => GetCourseRoadmapUseCase(repository: sl<LearningRepository>()),
   );
+  sl.registerLazySingleton<RequestHintUseCase>(
+    () => RequestHintUseCase(
+      repository: sl<LearningRepository>() as LessonHintRepository,
+    ),
+  );
   sl.registerLazySingleton<GetLessonContentUseCase>(
     () => GetLessonContentUseCase(repository: sl<LearningRepository>()),
   );
@@ -49,6 +56,7 @@ void registerLearningModule() {
       completeLessonUseCase: sl<CompleteLessonUseCase>(),
       getCourseRoadmapUseCase: sl<GetCourseRoadmapUseCase>(),
       getLessonContentUseCase: sl<GetLessonContentUseCase>(),
+      requestHintUseCase: sl<RequestHintUseCase>(),
     ),
   );
 }

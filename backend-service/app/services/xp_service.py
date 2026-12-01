@@ -146,6 +146,29 @@ def _clamped_study_minutes(duration_seconds: int | None) -> int:
     return min(duration_seconds // 60, MAX_STUDY_MINUTES_PER_AWARD)
 
 
+async def _active_xp_boost(db: AsyncSession, user_id: uuid.UUID) -> float:
+    from app.services.item_effects_service import ItemEffectsService
+
+    return await ItemEffectsService(db).get_xp_multiplier(user_id)
+
+
+async def apply_xp_boost(
+    db: AsyncSession, user_id: uuid.UUID, amount: int
+) -> tuple[int, float]:
+    """Scale XP a caller already calculated by an active Double XP boost.
+
+    For the paths that compute their own amount (lessons, vocabulary review).
+    Returns the boosted amount and the multiplier, so an XPTransaction can
+    record both.
+    """
+    if amount <= 0:
+        return amount, 1.0
+    multiplier = await _active_xp_boost(db, user_id)
+    if multiplier <= 1.0:
+        return amount, 1.0
+    return int(round(amount * multiplier)), multiplier
+
+
 async def award_xp_transaction(
     *,
     db: AsyncSession,
@@ -156,7 +179,7 @@ async def award_xp_transaction(
     source_detail: str | None = None,
     duration_seconds: int | None = None,
     commit: bool = True,
-    item_multiplier: float = 1.0,
+    item_multiplier: float | None = None,
     daily_xp_loader: Callable[
         [uuid.UUID, AsyncSession], Awaitable[int]
     ] = get_daily_xp,
@@ -209,6 +232,13 @@ async def award_xp_transaction(
         xp_awarded = base_xp
     else:
         capped_base_xp = min(base_xp, XP_SOURCE_CAPS[source])
+        if item_multiplier is None:
+            # Double XP covers every capped source; callers that compute their
+            # own (games combine it with Score Multiplier) pass it explicitly.
+            # Nothing to scale at 0 XP, so no lookup either.
+            item_multiplier = (
+                await _active_xp_boost(db, user.id) if capped_base_xp > 0 else 1.0
+            )
         multiplier = calculate_streak_multiplier(streak_days) * max(1.0, item_multiplier)
         xp_awarded = min(int(capped_base_xp * multiplier), cap_remaining)
 

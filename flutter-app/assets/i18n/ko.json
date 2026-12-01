@@ -575,7 +575,14 @@
       "correctAnswerLabel": "정답",
       "correctLabel": "정답이에요",
       "incorrectLabel": "아쉬워요"
-    }
+    },
+    "hintsLeft": "힌트 {count}개 남음",
+    "hintFailed": "힌트를 받지 못했어요. 연결을 확인하고 다시 시도하세요.",
+    "noHintsTitle": "힌트가 없어요",
+    "noHintsMessage": "모든 레슨에는 무료 힌트 3개가 있어요. 힌트 팩으로 이 레슨의 힌트를 늘릴 수 있어요.",
+    "useHintPack": "힌트 팩 사용 ({count}개 보유)",
+    "buyHintPack": "힌트 팩 구매 · {price}젬",
+    "hintPackFailed": "힌트를 추가하지 못했어요. 다시 시도하세요."
   },
   "flashcard": {
     "reviewSessionTitle": "검토 세션",
@@ -1206,7 +1213,7 @@
       "spendQ": "젬은 어디에 쓰나요?",
       "spendA": "상점에서만 사용합니다: 연속 기록 보호, XP 2배 부스트, 힌트 팩, 하트 충전, 게임 파워업, 아바타.",
       "useQ": "구매한 아이템은 어떻게 쓰나요?",
-      "useA": "구매한 아이템은 인벤토리에 들어갑니다(상점 → 인벤토리). 힌트와 하트는 시작한 레슨에서, 파워업은 게임 안에서 사용하며, 연속 기록 보호는 학습하지 못한 날 기록을 지켜 줍니다.",
+      "useA": "힌트: 레슨 중 하트 옆 💡을 누르세요. 레슨마다 3개는 무료이고 힌트 팩으로 더 추가할 수 있어요(떨어지면 그 자리에서 사용 가능). 하트: 레슨 중 다 떨어지면 하트 충전을 고를 수 있어요. 파워업: 게임 위쪽 트레이에서 누르세요. XP 2배는 상점 → 인벤토리에서 시작하며 지속 시간 동안 모든 XP가 2배가 돼요. 연속 기록 보호는 학습을 놓친 날 기록을 지켜 줘요.",
       "verifyQ": "왜 구매할 수 없나요?",
       "verifyA": "상점을 이용하려면 인증된 이메일이 필요합니다. 프로필에서 인증한 뒤 다시 시도하세요.",
       "historyQ": "오래된 내역이 왜 없나요?",
@@ -1449,7 +1456,9 @@
     "verifyEmailAction": "이메일 다시 보내기",
     "soldOut": "품절",
     "stockLeft": "{count}개 남음",
-    "boost": "부스트"
+    "boost": "부스트",
+    "useEverywhere": "레슨, 복습, 게임, 읽기의 XP 2배",
+    "useForStreak": "학습을 놓친 날 연속 기록 보호"
   },
   "leaderboard": {
     "title": "리더보드",
@@ -2015,6 +2024,18 @@
         "name": "행맨",
         "description": "한 글자씩 단어를 맞혀 보세요"
       }
+    },
+    "fx": {
+      "timeFreeze": "시간 정지 · {seconds}초",
+      "extraTime": "+{seconds}초",
+      "extraHeart": "+{lives} 생명",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "건너뜀, XP 유지",
+      "reveal_hint": "공개됨",
+      "translate_hint": "번역됨",
+      "mistake_shield": "방패 활성",
+      "lucky_clover": "네잎클로버 활성",
+      "pair_swap": "한 쌍 연결"
     }
   },
   "learning": {

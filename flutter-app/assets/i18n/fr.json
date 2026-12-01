@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Bonne réponse",
       "correctLabel": "Correct",
       "incorrectLabel": "Pas tout à fait"
-    }
+    },
+    "hintsLeft": "{count} indices restants",
+    "hintFailed": "Impossible d'obtenir un indice. Vérifiez votre connexion et réessayez.",
+    "noHintsTitle": "Plus d'indices",
+    "noHintsMessage": "Chaque leçon offre 3 indices gratuits. Un pack d'indices en ajoute pour cette leçon.",
+    "useHintPack": "Utiliser un pack d'indices ({count} possédés)",
+    "buyHintPack": "Acheter un pack d'indices · {price} gemmes",
+    "hintPackFailed": "Impossible d'ajouter des indices. Réessayez."
   },
   "flashcard": {
     "reviewSessionTitle": "Séance de révision",
@@ -1206,7 +1213,7 @@
       "spendQ": "Où utiliser les gemmes ?",
       "spendA": "Uniquement dans la Boutique : Gel de série, XP double, packs d'indices, recharges de cœurs, bonus de jeu et avatars.",
       "useQ": "Comment utiliser mes achats ?",
-      "useA": "Vos achats vont dans votre inventaire (Boutique → Inventaire). Les indices et les cœurs s'utilisent pendant une leçon commencée, les bonus dans un jeu, et le Gel de série protège votre série un jour où vous ne jouez pas.",
+      "useA": "Indices : touchez le 💡 près de vos cœurs pendant une leçon — 3 sont gratuits par leçon et un pack d'indices en ajoute (utilisable sur place quand vous n'en avez plus). Cœurs : une recharge est proposée si vous n'en avez plus. Bonus : touchez-les dans la barre en haut d'un jeu. L'XP double s'active dans Boutique → Inventaire et double toute l'XP pendant sa durée. Le Gel de série protège votre série un jour manqué.",
       "verifyQ": "Pourquoi je ne peux rien acheter ?",
       "verifyA": "La Boutique exige une adresse e-mail vérifiée. Vérifiez-la dans votre profil, puis réessayez.",
       "historyQ": "Pourquoi l'ancien historique a-t-il disparu ?",
@@ -1449,7 +1456,9 @@
     "verifyEmailAction": "Renvoyer l'e-mail",
     "soldOut": "ÉPUISÉ",
     "stockLeft": "ENCORE {count}",
-    "boost": "Boost"
+    "boost": "Boost",
+    "useEverywhere": "Double l'XP des leçons, révisions, jeux et lectures",
+    "useForStreak": "Protège votre série un jour manqué"
   },
   "leaderboard": {
     "title": "Classement",
@@ -2015,6 +2024,18 @@
         "name": "Le pendu",
         "description": "Devinez le mot lettre par lettre"
       }
+    },
+    "fx": {
+      "timeFreeze": "Temps gelé · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} vie",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Passé, XP conservée",
+      "reveal_hint": "Révélé",
+      "translate_hint": "Traduit",
+      "mistake_shield": "Bouclier actif",
+      "lucky_clover": "Trèfle actif",
+      "pair_swap": "Paire associée"
     }
   },
   "learning": {

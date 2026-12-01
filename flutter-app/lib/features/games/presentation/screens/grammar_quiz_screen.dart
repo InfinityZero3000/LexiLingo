@@ -467,6 +467,21 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                 },
                                 onUse: _onPowerUpUsed,
                               ),
+                              if (_scoreMultiplier > 1)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: ActivePowerUpBadge(
+                                    itemType:
+                                        ShopItemEntity.effectScoreMultiplier,
+                                    label: 'games.fx.xpMultiplier'.tr(
+                                      namedArgs: {
+                                        'multiplier': '$_scoreMultiplier',
+                                      },
+                                    ),
+                                  ),
+                                ),
                               if (_luckyCloverActive)
                                 Padding(
                                   padding: EdgeInsets.only(top: AppSpacing.sm),
@@ -694,7 +709,10 @@ class _TimerWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = total > 0 ? timeLeft / total : 0.0;
-    final color = ratio > 0.5
+    // Frozen time reads as ice, not as the urgency colour of the seconds left.
+    final color = frozen
+        ? AppColors.skyBlue
+        : ratio > 0.5
         ? AppColors.greenSuccess
         : ratio > 0.25
         ? AppColors.orange

@@ -195,6 +195,12 @@ class LessonAttempt(Base):
     correct_answers: Mapped[int] = mapped_column(Integer, default=0)
     hints_used: Mapped[int] = mapped_column(Integer, default=0)
     bonus_hints: Mapped[int] = mapped_column(Integer, default=0)
+    # Questions a hint was bought for in this attempt: makes a repeated hint
+    # request free, and lets the -3 XP penalty follow the server's record
+    # rather than the client's hint_used claim.
+    hinted_question_ids: Mapped[list] = mapped_column(
+        PortableJSON, default=list, server_default="[]", nullable=False
+    )
     lives_remaining: Mapped[int] = mapped_column(Integer, default=5)
     
     # Performance metrics

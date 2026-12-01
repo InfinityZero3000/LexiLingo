@@ -13,56 +13,45 @@ import {
   createShopItem,
   updateShopItem,
   deleteShopItem,
+  listItemTypes,
+  type ItemTypeSpec,
   type ShopItemType,
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
 
-// Mirrors the item_type values actually seeded in backend-service/app/core/shop_catalog.py.
-const ITEM_TYPES = [
-  // Boosts
-  "streak_freeze",
-  "double_xp",
-  "hint_pack",
-  "heart_refill",
-  // Cosmetics
-  "avatar",
-  "theme",
-  // In-game power-ups
-  "time_freeze",
-  "extra_time",
-  "skip_token",
-  "reveal_hint",
-  "translate_hint",
-  "mistake_shield",
-  "extra_heart",
-  "lucky_clover",
-  "score_multiplier",
-  "pair_swap",
+// Used until GET /gamification/item-types answers. The backend refuses any
+// type outside its ITEM_TYPE_REGISTRY, so this list is a convenience only.
+const FALLBACK_ITEM_TYPES = [
+  "streak_freeze", "double_xp", "hint_pack", "heart_refill", "avatar",
+  "time_freeze", "extra_time", "skip_token", "reveal_hint", "translate_hint",
+  "mistake_shield", "extra_heart", "lucky_clover", "score_multiplier", "pair_swap",
 ];
+
+/** "game:hangman" → "hangman", "lesson" → "lesson". */
+const describePlace = (place: string) => place.replace(/^game:/, "").replace(/_/g, " ");
+
+const defaultsFor = (spec: ItemTypeSpec): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(spec.params).map(([key, p]) => [key, p.default]));
 
 // Quick-create templates mirroring backend-service/app/core/shop_catalog.py, so
 // picking an item_type fills in a sensible, already-working default instead of
 // the admin having to know each item's expected effects payload shape by heart.
-const ITEM_TYPE_TEMPLATES: Record<
-  string,
-  { name: string; description: string; price_gems: number; effects: Record<string, unknown> }
-> = {
-  streak_freeze: { name: "Streak Freeze", description: "Add one streak freeze", price_gems: 25, effects: { quantity: 1 } },
-  double_xp: { name: "Double XP (1 hour)", description: "Earn double XP for 1 hour", price_gems: 25, effects: { duration_hours: 1, multiplier: 2 } },
-  hint_pack: { name: "Hint Pack (5)", description: "Add 5 hints to your active lesson", price_gems: 12, effects: { quantity: 5 } },
-  heart_refill: { name: "Heart Refill", description: "Restore your active lesson to 3 hearts", price_gems: 15, effects: { hearts: 3 } },
-  avatar: { name: "New Avatar", description: "Exclusive profile avatar", price_gems: 50, effects: { avatar_url: "" } },
-  theme: { name: "New Theme", description: "Unlockable app theme", price_gems: 50, effects: {} },
-  time_freeze: { name: "Time Freeze", description: "Pause the countdown timer for 10 seconds in any timed game", price_gems: 10, effects: { seconds: 10 } },
-  extra_time: { name: "Extra Time", description: "Add 20 seconds straight to the clock in any timed game", price_gems: 15, effects: { seconds: 20 } },
-  skip_token: { name: "Skip Token", description: "Skip the current word or question with no penalty", price_gems: 12, effects: {} },
-  reveal_hint: { name: "Magnifying Glass", description: "Free reveal: the next letter, or eliminate 2 wrong options", price_gems: 8, effects: { mode: "letter" } },
-  translate_hint: { name: "Quick Translate", description: "Reveal the Vietnamese translation of the current word", price_gems: 8, effects: { mode: "translation" } },
-  mistake_shield: { name: "Shield", description: "Negate the next wrong answer or life loss", price_gems: 18, effects: {} },
-  extra_heart: { name: "Extra Heart", description: "Start Hangman with one extra life", price_gems: 15, effects: { lives: 1 } },
-  lucky_clover: { name: "Lucky Clover", description: "30% chance to auto-correct your next wrong answer", price_gems: 20, effects: { chance: 0.3 } },
-  score_multiplier: { name: "Score Multiplier", description: "Double your in-game score for the rest of this session", price_gems: 22, effects: { multiplier: 2 } },
-  pair_swap: { name: "Pair Swap", description: "Undo one wrong match in Matching Game for a free retry", price_gems: 10, effects: {} },
+const ITEM_TYPE_TEMPLATES: Record<string, { name: string; description: string; price_gems: number }> = {
+  streak_freeze: { name: "Streak Freeze", description: "Add one streak freeze", price_gems: 25 },
+  double_xp: { name: "Double XP (1 hour)", description: "Earn double XP on everything for 1 hour", price_gems: 25 },
+  hint_pack: { name: "Hint Pack (5)", description: "Add 5 hints to your active lesson", price_gems: 12 },
+  heart_refill: { name: "Heart Refill", description: "Restore your active lesson to 3 hearts", price_gems: 15 },
+  avatar: { name: "New Avatar", description: "Exclusive profile avatar", price_gems: 50 },
+  time_freeze: { name: "Time Freeze", description: "Pause the countdown timer for 10 seconds in any timed game", price_gems: 10 },
+  extra_time: { name: "Extra Time", description: "Add 20 seconds straight to the clock in any timed game", price_gems: 15 },
+  skip_token: { name: "Skip Token", description: "Skip the current word or question and keep its XP", price_gems: 12 },
+  reveal_hint: { name: "Magnifying Glass", description: "Free reveal: the next letter, or eliminate 2 wrong options", price_gems: 8 },
+  translate_hint: { name: "Quick Translate", description: "Reveal the Vietnamese translation of the current word", price_gems: 8 },
+  mistake_shield: { name: "Shield", description: "Negate the next wrong answer or life loss", price_gems: 18 },
+  extra_heart: { name: "Extra Heart", description: "Add one extra life in Hangman", price_gems: 15 },
+  lucky_clover: { name: "Lucky Clover", description: "30% chance to keep the XP for your next wrong answer", price_gems: 20 },
+  score_multiplier: { name: "Score Multiplier", description: "Double the XP of this game", price_gems: 22 },
+  pair_swap: { name: "Pair Swap", description: "Complete one remaining pair in Matching Game", price_gems: 10 },
 };
 
 type ShopItemForm = {
@@ -73,6 +62,9 @@ type ShopItemForm = {
   is_available: boolean;
   stock_quantity: number | undefined;
   icon_url: string;
+  /** Edited field by field when the registry knows the type. */
+  effects: Record<string, unknown>;
+  /** Raw JSON, only for a legacy type the registry does not list. */
   effectsText: string;
 };
 
@@ -84,6 +76,7 @@ const EMPTY_FORM: ShopItemForm = {
   is_available: true,
   stock_quantity: undefined,
   icon_url: "",
+  effects: { quantity: 1 },
   effectsText: "{}",
 };
 
@@ -100,6 +93,27 @@ export const ShopPage = () => {
   const [saving, setSaving] = useState(false);
   const [effectsError, setEffectsError] = useState<string | null>(null);
   const [form, setForm] = useState<ShopItemForm>(EMPTY_FORM);
+  const [itemTypes, setItemTypes] = useState<ItemTypeSpec[]>([]);
+  const specFor = (type: string) => itemTypes.find((spec) => spec.item_type === type);
+  const spec = specFor(form.item_type);
+  const typeOptions = itemTypes.length
+    ? itemTypes.map((it) => it.item_type)
+    : FALLBACK_ITEM_TYPES;
+
+  useEffect(() => {
+    listItemTypes()
+      .then((res) => setItemTypes(res.data || []))
+      .catch(() => {});
+  }, []);
+
+  const selectType = (itemType: string) => {
+    const next = specFor(itemType);
+    setForm((prev) => ({
+      ...prev,
+      item_type: itemType,
+      effects: next ? defaultsFor(next) : prev.effects,
+    }));
+  };
 
   const resetForm = () => {
     setForm(EMPTY_FORM);
@@ -110,13 +124,14 @@ export const ShopPage = () => {
   const applyTemplate = (itemType: string) => {
     const template = ITEM_TYPE_TEMPLATES[itemType];
     if (!template) return;
+    const typeSpec = specFor(itemType);
     setForm((prev) => ({
       ...prev,
       item_type: itemType,
       name: template.name,
       description: template.description,
       price_gems: template.price_gems,
-      effectsText: JSON.stringify(template.effects, null, 2),
+      effects: typeSpec ? defaultsFor(typeSpec) : prev.effects,
     }));
     setEffectsError(null);
   };
@@ -146,6 +161,7 @@ export const ShopPage = () => {
       is_available: item.is_available,
       stock_quantity: item.stock_quantity ?? undefined,
       icon_url: item.icon_url ?? "",
+      effects: { ...(item.effects ?? {}) },
       effectsText: JSON.stringify(item.effects ?? {}, null, 2),
     });
     setEffectsError(null);
@@ -155,12 +171,14 @@ export const ShopPage = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    let effects: Record<string, unknown> | undefined;
-    try {
-      effects = form.effectsText.trim() ? JSON.parse(form.effectsText) : {};
-    } catch {
-      setEffectsError(t.shop.effectsInvalidJson);
-      return;
+    let effects: Record<string, unknown> | undefined = form.effects;
+    if (!spec) {
+      try {
+        effects = form.effectsText.trim() ? JSON.parse(form.effectsText) : {};
+      } catch {
+        setEffectsError(t.shop.effectsInvalidJson);
+        return;
+      }
     }
     setEffectsError(null);
 
@@ -385,9 +403,11 @@ export const ShopPage = () => {
                 <select
                   value={form.item_type}
                   disabled={!!editingId}
-                  onChange={(e) => setForm({ ...form, item_type: e.target.value })}
+                  onChange={(e) => selectType(e.target.value)}
                 >
-                  {ITEM_TYPES.map((it) => <option key={it} value={it}>{it}</option>)}
+                  {[...typeOptions, ...(typeOptions.includes(form.item_type) ? [] : [form.item_type])].map(
+                    (it) => <option key={it} value={it}>{it}</option>,
+                  )}
                 </select>
               </label>
               {!editingId && (
@@ -401,6 +421,11 @@ export const ShopPage = () => {
                 </button>
               )}
             </div>
+            {spec && (
+              <div className="table-sub">
+                {t.shop.usableIn}: {spec.usable_in.map(describePlace).join(", ")}
+              </div>
+            )}
             <label>
               {t.shop.nameRequired}
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -433,19 +458,61 @@ export const ShopPage = () => {
                 onChange={(e) => setForm({ ...form, icon_url: e.target.value })}
               />
             </label>
-            <label>
-              {t.shop.effectsLabel}
-              <textarea
-                rows={3}
-                style={{ fontFamily: "monospace" }}
-                value={form.effectsText}
-                onChange={(e) => { setForm({ ...form, effectsText: e.target.value }); setEffectsError(null); }}
-              />
-            </label>
-            {effectsError ? (
-              <div className="form-error">{effectsError}</div>
+            {spec ? (
+              <fieldset className="form">
+                <legend>{t.shop.effectSettings}</legend>
+                {Object.keys(spec.params).length === 0 && (
+                  <div className="table-sub">{t.shop.noEffectSettings}</div>
+                )}
+                {Object.entries(spec.params).map(([key, param]) => {
+                  const value = form.effects[key] ?? param.default;
+                  const setValue = (next: unknown) =>
+                    setForm({ ...form, effects: { ...form.effects, [key]: next } });
+                  return (
+                    <label key={key}>
+                      {key}
+                      {param.choices ? (
+                        <select value={String(value)} onChange={(e) => setValue(e.target.value)}>
+                          {param.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      ) : param.kind === "str" ? (
+                        <input value={String(value ?? "")} onChange={(e) => setValue(e.target.value)} />
+                      ) : (
+                        <input
+                          type="number"
+                          min={param.min ?? undefined}
+                          max={param.max ?? undefined}
+                          step={param.kind === "int" ? 1 : 0.05}
+                          value={Number(value)}
+                          onChange={(e) => setValue(Number(e.target.value))}
+                        />
+                      )}
+                      {param.min !== null && param.max !== null && (
+                        <span className="table-sub">
+                          {t.shop.allowedRange}: {param.min}–{param.max}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </fieldset>
             ) : (
-              <div className="table-sub">{t.shop.effectsHint}</div>
+              <>
+                <label>
+                  {t.shop.effectsLabel}
+                  <textarea
+                    rows={3}
+                    style={{ fontFamily: "monospace" }}
+                    value={form.effectsText}
+                    onChange={(e) => { setForm({ ...form, effectsText: e.target.value }); setEffectsError(null); }}
+                  />
+                </label>
+                {effectsError ? (
+                  <div className="form-error">{effectsError}</div>
+                ) : (
+                  <div className="table-sub">{t.shop.effectsHint}</div>
+                )}
+              </>
             )}
             <label className="checkbox">
               <input

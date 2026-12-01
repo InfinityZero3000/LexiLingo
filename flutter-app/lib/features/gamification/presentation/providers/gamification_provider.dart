@@ -250,7 +250,9 @@ class GamificationProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final items = await _repository.getShopItems();
-      if (epoch == _epoch) _shopItems = items;
+      if (epoch == _epoch) {
+        _shopItems = items.where((item) => item.isSupportedByApp).toList();
+      }
     } catch (e) {
       if (epoch == _epoch) _shopError = e.toString();
       debugPrint('Error loading shop items: $e');
@@ -322,6 +324,52 @@ class GamificationProvider extends ChangeNotifier {
     for (final entry in _inventory) {
       if (entry.item.effectType == ShopItemEntity.effectHeartRefill &&
           entry.quantity > 0) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /// The cheapest Hint Pack on sale, for the out-of-hints sheet.
+  ShopItemEntity? get hintPackItem {
+    ShopItemEntity? cheapest;
+    for (final item in _shopItems) {
+      if (item.effectType == ShopItemEntity.effectHintRefill &&
+          (cheapest == null || item.priceGems < cheapest.priceGems)) {
+        cheapest = item;
+      }
+    }
+    return cheapest;
+  }
+
+  /// Hint Packs already in the inventory, across stacks.
+  int get ownedHintPacks => _inventory
+      .where(
+        (entry) =>
+            entry.item.effectType == ShopItemEntity.effectHintRefill &&
+            entry.quantity > 0,
+      )
+      .fold(0, (sum, entry) => sum + entry.quantity);
+
+  /// Adds a Hint Pack to the learner's unfinished lesson, buying one first
+  /// unless one is owned. Returns the hints now left, or null on failure.
+  Future<int?> refillLessonHints() async {
+    InventoryItemEntity? owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    if (owned == null) {
+      final pack = hintPackItem;
+      if (pack == null || gems < pack.priceGems) return null;
+      if (!await purchaseItem(pack.id)) return null;
+      owned = _ownedOf(ShopItemEntity.effectHintRefill);
+      if (owned == null) return null;
+    }
+    final effects = await useItemWithEffects(owned.id);
+    final left = effects?['hints_remaining'];
+    return left is num ? left.toInt() : null;
+  }
+
+  InventoryItemEntity? _ownedOf(String effectType) {
+    for (final entry in _inventory) {
+      if (entry.item.effectType == effectType && entry.quantity > 0) {
         return entry;
       }
     }

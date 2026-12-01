@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Respuesta correcta",
       "correctLabel": "Correcto",
       "incorrectLabel": "Casi"
-    }
+    },
+    "hintsLeft": "Quedan {count} pistas",
+    "hintFailed": "No se pudo obtener una pista. Revisa tu conexión e inténtalo de nuevo.",
+    "noHintsTitle": "Sin pistas",
+    "noHintsMessage": "Cada lección incluye 3 pistas gratis. Un paquete de pistas añade más a esta lección.",
+    "useHintPack": "Usar un paquete de pistas (tienes {count})",
+    "buyHintPack": "Comprar paquete de pistas · {price} gemas",
+    "hintPackFailed": "No se pudieron añadir pistas. Inténtalo de nuevo."
   },
   "flashcard": {
     "reviewSessionTitle": "Sesión de revisión",
@@ -1206,7 +1213,7 @@
       "spendQ": "¿Dónde uso las gemas?",
       "spendA": "Solo en la Tienda: Protector de racha, XP doble, paquetes de pistas, recarga de corazones, potenciadores de juego y avatares.",
       "useQ": "¿Cómo uso lo que compro?",
-      "useA": "Las compras van a tu inventario (Tienda → Inventario). Las pistas y los corazones se usan en una lección empezada, los potenciadores dentro de un juego, y el Protector de racha protege tu racha el día que no estudies.",
+      "useA": "Pistas: toca el 💡 junto a tus corazones durante una lección — cada lección trae 3 gratis y un paquete de pistas añade más (puedes usarlo ahí mismo al quedarte sin ellas). Corazones: se ofrece una recarga si te quedas sin ellos. Potenciadores: tócalos en la bandeja de arriba en un juego. XP doble se activa en Tienda → Inventario y duplica la XP de todo mientras dura. El Protector de racha la protege el día que no estudies.",
       "verifyQ": "¿Por qué no puedo comprar?",
       "verifyA": "La Tienda requiere un correo verificado. Verifícalo en tu perfil e inténtalo de nuevo.",
       "historyQ": "¿Por qué falta historial antiguo?",
@@ -1449,7 +1456,9 @@
     "verifyEmailAction": "Reenviar correo",
     "soldOut": "AGOTADO",
     "stockLeft": "QUEDAN {count}",
-    "boost": "Potenciador"
+    "boost": "Potenciador",
+    "useEverywhere": "Duplica la XP de lecciones, repasos, juegos y lectura",
+    "useForStreak": "Protege tu racha el día que no estudies"
   },
   "leaderboard": {
     "title": "Tabla de clasificación",
@@ -2015,6 +2024,18 @@
         "name": "El ahorcado",
         "description": "Adivina la palabra letra a letra"
       }
+    },
+    "fx": {
+      "timeFreeze": "Tiempo congelado · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} vida",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Saltado, XP conservada",
+      "reveal_hint": "Revelado",
+      "translate_hint": "Traducido",
+      "mistake_shield": "Escudo activo",
+      "lucky_clover": "Trébol activo",
+      "pair_swap": "Pareja emparejada"
     }
   },
   "learning": {

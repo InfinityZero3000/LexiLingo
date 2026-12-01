@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 
 /// Horizontal tray of owned in-game power-ups (Time Freeze, Skip Token,
 /// Magnifying Glass, Shield, ...) for a mini-game screen to consume mid-play.
@@ -125,7 +126,9 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                     gameSessionId: widget.gameSessionId,
                     tryBeginUse: _beginUse,
                     onUsed: (type, effects) {
-                      if (context.mounted) onUse(type, effects);
+                      if (!context.mounted) return;
+                      showPowerUpActivation(context, type, effects);
+                      onUse(type, effects);
                     },
                     onUsePendingChanged: (pending) {
                       if (mounted && !pending) setState(() => _using = false);
@@ -288,6 +291,19 @@ class ActivePowerUpBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = gamePowerUpIcons[itemType];
+    final badge = _badge(context, icon);
+    if (MediaQuery.disableAnimationsOf(context)) return badge;
+    // Pops in once when armed; no endless pulse on a screen kept open.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.8, end: 1),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutBack,
+      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      child: badge,
+    );
+  }
+
+  Widget _badge(BuildContext context, GameIcon? icon) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,

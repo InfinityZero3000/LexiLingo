@@ -206,6 +206,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     }
   }
 
+  bool get _hasWrongSlot {
+    final correct = _word.word.toUpperCase();
+    return _answerSlots.indexed.any(
+      (entry) => entry.$1 < correct.length && entry.$2 != correct[entry.$1],
+    );
+  }
+
   void _revealLetter() {
     final correct = _word.word.toUpperCase();
     final slot = _answerSlots.indexed
@@ -629,10 +636,23 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                   (_word.vietnameseTranslation?.trim().isEmpty ?? true))
                 ShopItemEntity.effectTranslateHint,
               if (_scoreMultiplier > 1) ShopItemEntity.effectScoreMultiplier,
+              // Every placed letter already right: a reveal would be spent
+              // on nothing.
+              if (!_hasWrongSlot) ShopItemEntity.effectRevealHint,
             },
             onUsePendingChanged: (pending) {
               if (mounted) setState(() => _pendingPowerUps += pending ? 1 : -1);
             },
+          ),
+        if (_scoreMultiplier > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: ActivePowerUpBadge(
+              itemType: ShopItemEntity.effectScoreMultiplier,
+              label: 'games.fx.xpMultiplier'.tr(
+                namedArgs: {'multiplier': '$_scoreMultiplier'},
+              ),
+            ),
           ),
         const SizedBox(height: AppSpacing.sm),
         _HintCard(word: _word, showHint: _showHint),
@@ -756,7 +776,10 @@ class _TimerDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = total > 0 ? timeLeft / total : 0.0;
-    final color = ratio > 0.5
+    // Frozen time reads as ice, not as the urgency colour of the seconds left.
+    final color = frozen
+        ? AppColors.skyBlue
+        : ratio > 0.5
         ? AppColors.greenSuccess
         : ratio > 0.25
         ? AppColors.orange

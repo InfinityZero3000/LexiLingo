@@ -575,7 +575,14 @@
       "correctAnswerLabel": "正解",
       "correctLabel": "正解です",
       "incorrectLabel": "おしい"
-    }
+    },
+    "hintsLeft": "ヒント残り{count}回",
+    "hintFailed": "ヒントを取得できませんでした。接続を確認してもう一度お試しください。",
+    "noHintsTitle": "ヒントがありません",
+    "noHintsMessage": "各レッスンには無料のヒントが3回あります。ヒントパックでこのレッスンのヒントを追加できます。",
+    "useHintPack": "ヒントパックを使う（所持{count}）",
+    "buyHintPack": "ヒントパックを購入 · {price}ジェム",
+    "hintPackFailed": "ヒントを追加できませんでした。もう一度お試しください。"
   },
   "flashcard": {
     "reviewSessionTitle": "レビューセッション",
@@ -1206,7 +1213,7 @@
       "spendQ": "ジェムはどこで使えますか？",
       "spendA": "ショップのみです：ストリークフリーズ、XP2倍ブースト、ヒントパック、ハート回復、ゲームのパワーアップ、アバター。",
       "useQ": "購入したアイテムの使い方は？",
-      "useA": "購入したものは持ち物に入ります（ショップ → 持ち物）。ヒントとハートは開始中のレッスンで、パワーアップはゲーム内で使います。ストリークフリーズは学習できなかった日のストリークを守ります。",
+      "useA": "ヒント：レッスン中にハートの横の💡をタップ。各レッスン3回無料で、ヒントパックで追加できます（切れたらその場で使えます）。ハート：途中で切れるとハート回復を選べます。パワーアップ：ゲーム上部のトレイでタップ。XP2倍はショップ → 持ち物で開始し、効果中はすべてのXPが2倍。ストリークフリーズは学習できなかった日のストリークを守ります。",
       "verifyQ": "購入できないのはなぜ？",
       "verifyA": "ショップの利用には確認済みのメールアドレスが必要です。プロフィールで確認してから、もう一度お試しください。",
       "historyQ": "古い履歴が消えたのはなぜ？",
@@ -1449,7 +1456,9 @@
     "verifyEmailAction": "メールを再送",
     "soldOut": "売り切れ",
     "stockLeft": "残り {count}",
-    "boost": "ブースト"
+    "boost": "ブースト",
+    "useEverywhere": "レッスン・復習・ゲーム・読書のXPが倍増",
+    "useForStreak": "学習できなかった日のストリークを守る"
   },
   "leaderboard": {
     "title": "リーダーボード",
@@ -2015,6 +2024,18 @@
         "name": "ハングマン",
         "description": "1文字ずつ単語を当てよう"
       }
+    },
+    "fx": {
+      "timeFreeze": "時間停止 · {seconds}秒",
+      "extraTime": "+{seconds}秒",
+      "extraHeart": "+{lives} ライフ",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "スキップ（XPは獲得）",
+      "reveal_hint": "ヒント表示",
+      "translate_hint": "翻訳表示",
+      "mistake_shield": "シールド発動",
+      "lucky_clover": "クローバー発動",
+      "pair_swap": "ペア成立"
     }
   },
   "learning": {

@@ -371,6 +371,27 @@ export type ShopItemType = {
   effects?: ShopItemEffects | null;
 };
 
+/** One entry of the backend's ITEM_TYPE_REGISTRY. */
+export type ItemTypeParam = {
+  kind: "int" | "float" | "str";
+  default: unknown;
+  min: number | null;
+  max: number | null;
+  choices: string[] | null;
+};
+
+export type ItemTypeSpec = {
+  item_type: string;
+  category: "boost" | "power_up" | "cosmetic";
+  usable_in: string[];
+  consumable: boolean;
+  params: Record<string, ItemTypeParam>;
+};
+
+/** Every item type the backend can use; the shop form builds from it. */
+export const listItemTypes = async () =>
+  apiFetch<AdminResponse<ItemTypeSpec[]>>(`${ENV.backendUrl}/gamification/item-types`);
+
 export const listShopItems = async (includeUnavailable = true) =>
   apiFetch<AdminResponse<ShopItemType[]>>(
     `${ENV.backendUrl}/admin/shop?include_unavailable=${includeUnavailable}`

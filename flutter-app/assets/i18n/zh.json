@@ -575,7 +575,14 @@
       "correctAnswerLabel": "正确答案",
       "correctLabel": "正确",
       "incorrectLabel": "不太对"
-    }
+    },
+    "hintsLeft": "剩余 {count} 次提示",
+    "hintFailed": "无法获取提示，请检查网络后重试。",
+    "noHintsTitle": "提示已用完",
+    "noHintsMessage": "每节课有 3 次免费提示。提示包可为本节课增加次数。",
+    "useHintPack": "使用提示包（拥有 {count} 个）",
+    "buyHintPack": "购买提示包 · {price} 宝石",
+    "hintPackFailed": "无法添加提示，请重试。"
   },
   "flashcard": {
     "reviewSessionTitle": "审查会议",
@@ -1206,7 +1213,7 @@
       "spendQ": "宝石可以用在哪里？",
       "spendA": "仅限商店：连胜保护、双倍经验加成、提示包、红心补充、游戏道具和头像。",
       "useQ": "买到的物品怎么用？",
-      "useA": "购买的物品会放进背包（商店 → 背包）。提示和红心在已开始的课程中使用，道具在游戏中使用，连胜保护会在你漏学的那天保住连胜。",
+      "useA": "提示：课程中点红心旁的💡——每节课有 3 次免费提示，提示包可以增加次数（用完时可当场使用）。红心：课程中用完会提供红心补充。道具：在游戏上方的道具栏点击。双倍经验在商店 → 背包中开启，有效期内所有经验翻倍。连胜保护会在你漏学的那天保住连胜。",
       "verifyQ": "为什么无法购买？",
       "verifyA": "使用商店需要已验证的邮箱。请在个人资料中完成验证后再试。",
       "historyQ": "为什么旧记录不见了？",
@@ -1449,7 +1456,9 @@
     "verifyEmailAction": "重新发送邮件",
     "soldOut": "已售罄",
     "stockLeft": "剩余 {count}",
-    "boost": "加速道具"
+    "boost": "加速道具",
+    "useEverywhere": "课程、复习、游戏和阅读的经验翻倍",
+    "useForStreak": "在漏学的那天保住连胜"
   },
   "leaderboard": {
     "title": "排行榜",
@@ -2015,6 +2024,18 @@
         "name": "猜词游戏",
         "description": "逐个字母猜出单词"
       }
+    },
+    "fx": {
+      "timeFreeze": "时间冻结 · {seconds}秒",
+      "extraTime": "+{seconds}秒",
+      "extraHeart": "+{lives} 条命",
+      "xpMultiplier": "经验 x{multiplier}",
+      "skip_token": "已跳过，保留经验",
+      "reveal_hint": "已提示",
+      "translate_hint": "已翻译",
+      "mistake_shield": "护盾已开启",
+      "lucky_clover": "幸运草已开启",
+      "pair_swap": "已配对一组"
     }
   },
   "learning": {

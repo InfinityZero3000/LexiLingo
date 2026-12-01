@@ -405,6 +405,16 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           onUse: _onPowerUpUsed,
                         ),
                       ),
+                      if (_scoreMultiplier > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: ActivePowerUpBadge(
+                            itemType: ShopItemEntity.effectScoreMultiplier,
+                            label: 'games.fx.xpMultiplier'.tr(
+                              namedArgs: {'multiplier': '$_scoreMultiplier'},
+                            ),
+                          ),
+                        ),
                       if (_luckyCloverActive)
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),

@@ -263,7 +263,8 @@ class TestLearningSession:
         auth_headers: dict,
         test_lesson_attempt: LessonAttempt
     ):
-        """Test submitting answer with hint used reduces XP"""
+        """A hint_used claim alone spends no hint: hints are bought through
+        /hint, and the XP penalty follows that record (test_lesson_hints.py)."""
         request_data = {
             "question_id": "33333333-3333-3333-3333-333333333333",
             "question_type": "translation",
@@ -280,8 +281,7 @@ class TestLearningSession:
         
         assert response.status_code == 200
         data = response.json()
-        # XP should be reduced when hint is used
-        assert data["data"]["hints_remaining"] < 3
+        assert data["data"]["hints_remaining"] == 3
     
     async def test_complete_lesson_passed(
         self,

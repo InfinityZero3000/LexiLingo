@@ -16,9 +16,14 @@ import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_us
 import 'package:lexilingo_app/features/learning/domain/usecases/complete_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_course_roadmap_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_lesson_content_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 
 const String outOfHeartsCode = 'out_of_hearts';
+const String noHintsLeftCode = 'no_hints_left';
+
+enum HintOutcome { shown, noHintsLeft, failed }
 
 /// Learning Provider - Manages learning sessions, roadmap, and lesson progress
 class LearningProvider with ChangeNotifier, ResetEpoch {
@@ -27,6 +32,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   final CompleteLessonUseCase _completeLessonUseCase;
   final GetCourseRoadmapUseCase _getCourseRoadmapUseCase;
   final GetLessonContentUseCase _getLessonContentUseCase;
+  final RequestHintUseCase? _requestHintUseCase;
 
   LearningProvider({
     required StartLessonUseCase startLessonUseCase,
@@ -34,7 +40,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     required CompleteLessonUseCase completeLessonUseCase,
     required GetCourseRoadmapUseCase getCourseRoadmapUseCase,
     required GetLessonContentUseCase getLessonContentUseCase,
-  }) : _startLessonUseCase = startLessonUseCase,
+    RequestHintUseCase? requestHintUseCase,
+  }) : _requestHintUseCase = requestHintUseCase,
+       _startLessonUseCase = startLessonUseCase,
        _submitAnswerUseCase = submitAnswerUseCase,
        _completeLessonUseCase = completeLessonUseCase,
        _getCourseRoadmapUseCase = getCourseRoadmapUseCase,
@@ -83,6 +91,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   Map<int, String> _draftAnswers = {};
   Map<int, bool> _answerResults = {};
   Map<int, AnswerResponse> _answerResponses = {};
+  // Keyed by exercise id: a hint stays with its question across Skip/back.
+  Map<String, LessonHint> _hints = {};
+  bool _isRequestingHint = false;
   bool _isLoading = false;
   String? _error;
   bool _isContentUnavailable = false;
@@ -124,6 +135,21 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// can raise the out-of-hearts sheet again even though the count stayed 0.
   int get outOfHeartsPromptCount => _outOfHeartsPromptCount;
   int get hintsRemaining => _hintsRemaining;
+  bool get isRequestingHint => _isRequestingHint;
+
+  /// The hint already bought for the question on screen, if any.
+  LessonHint? get currentHint {
+    final id = currentExercise?.id;
+    return id == null ? null : _hints[id];
+  }
+
+  /// The hint button shows only where the server can build a hint, before
+  /// the question is answered, and when the app can reach the server.
+  bool get canRequestHint =>
+      _requestHintUseCase != null &&
+      _currentAttempt != null &&
+      currentExercise?.hintKind != null &&
+      !isCurrentAnswered;
   LessonComplete? get lessonResult => _lessonResult;
 
   Exercise? get currentExercise {
@@ -222,6 +248,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _draftAnswers = {};
       _answerResults = {};
       _answerResponses = {};
+      _hints = {};
       _xpEarned = 0;
       _exerciseStartTime = DateTime.now();
       _isLoading = false;
@@ -343,11 +370,44 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     notifyListeners();
   }
 
-  void useHint() {
-    if (_hintsRemaining > 0) {
-      _hintsRemaining--;
-      notifyListeners();
+  /// Spends one hint on the question on screen. Asking again is free.
+  Future<HintOutcome> requestHint() async {
+    final useCase = _requestHintUseCase;
+    final attempt = _currentAttempt;
+    final exercise = currentExercise;
+    if (useCase == null || attempt == null || exercise == null) {
+      return HintOutcome.failed;
     }
+    if (_hints.containsKey(exercise.id)) return HintOutcome.shown;
+    if (_isRequestingHint) return HintOutcome.failed;
+    final epoch = resetEpoch;
+    _isRequestingHint = true;
+    notifyListeners();
+    final result = await useCase(
+      RequestHintParams(attemptId: attempt.attemptId, questionId: exercise.id),
+    );
+    if (isStale(epoch)) return HintOutcome.failed;
+    _isRequestingHint = false;
+    final outcome = result.fold(
+      (failure) =>
+          failure is ConflictFailure && failure.message == noHintsLeftCode
+          ? HintOutcome.noHintsLeft
+          : HintOutcome.failed,
+      (hint) {
+        _hints[exercise.id] = hint;
+        _hintsRemaining = hint.hintsRemaining;
+        return HintOutcome.shown;
+      },
+    );
+    if (outcome == HintOutcome.noHintsLeft) _hintsRemaining = 0;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// A Hint Pack was applied server-side to this attempt.
+  void hintsRefilled(int hintsRemaining) {
+    _hintsRemaining = hintsRemaining;
+    notifyListeners();
   }
 
   Future<void> restartLesson() async {
@@ -517,6 +577,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _draftAnswers = {};
     _answerResults = {};
     _answerResponses = {};
+    _hints = {};
     _xpEarned = 0;
     _livesRemaining = maxLives;
     _hintsRemaining = 3;

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
+import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 
 void main() {
   test('maps backend boost fields and duration', () {
@@ -62,6 +64,27 @@ void main() {
         reason: '$type should map to categoryPowerUps',
       );
       expect(item.effectType, type);
+    }
+  });
+
+  test('the shop hides a type this app cannot use', () {
+    ShopItemEntity item(String type) =>
+        ShopItemEntity.fromJson({'id': type, 'name': type, 'item_type': type});
+    expect(item('time_freeze').isSupportedByApp, isTrue);
+    expect(item('hint_pack').isSupportedByApp, isTrue);
+    expect(item('theme').isSupportedByApp, isFalse);
+    expect(item('rocket_boost').isSupportedByApp, isFalse);
+  });
+
+  test('every power-up a game accepts is one the app supports', () {
+    for (final game in GameType.values) {
+      for (final type in gamePowerUpsFor(game)) {
+        expect(
+          ShopItemEntity.appSupportedTypes,
+          contains(type),
+          reason: '$game',
+        );
+      }
     }
   });
 }

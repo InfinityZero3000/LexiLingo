@@ -575,7 +575,14 @@
       "correctAnswerLabel": "Correct answer",
       "correctLabel": "Correct",
       "incorrectLabel": "Not quite"
-    }
+    },
+    "hintsLeft": "{count} hints left",
+    "hintFailed": "Couldn't get a hint. Check your connection and try again.",
+    "noHintsTitle": "Out of hints",
+    "noHintsMessage": "Every lesson comes with 3 free hints. A Hint Pack adds more to this lesson.",
+    "useHintPack": "Use a Hint Pack ({count} owned)",
+    "buyHintPack": "Buy a Hint Pack · {price} gems",
+    "hintPackFailed": "Couldn't add hints. Please try again."
   },
   "flashcard": {
     "reviewSessionTitle": "Review Session",
@@ -1206,7 +1213,7 @@
       "spendQ": "Where can I use gems?",
       "spendA": "Only in the Shop: Streak Freeze, Double XP boosts, hint packs, heart refills, game power-ups and avatars.",
       "useQ": "How do I use what I buy?",
-      "useA": "Purchases go to your inventory (Shop → Inventory). Hints and hearts are used during a lesson you have started, power-ups inside a game, and a Streak Freeze protects your streak on a day you miss.",
+      "useA": "Hints: tap the 💡 next to your hearts during a lesson — 3 are free each lesson, and a Hint Pack adds more (you can use one right there when you run out). Hearts: a Heart Refill is offered when you run out mid-lesson. Power-ups: tap them in the tray at the top of a game. Double XP starts from Shop → Inventory and doubles XP from everything for its duration. A Streak Freeze protects your streak on a day you miss.",
       "verifyQ": "Why can't I buy anything?",
       "verifyA": "The Shop needs a verified email address. Verify it in your profile, then try again.",
       "historyQ": "Why is some old history missing?",
@@ -1585,7 +1592,9 @@
     "verifyEmailAction": "Resend email",
     "soldOut": "SOLD OUT",
     "stockLeft": "{count} LEFT",
-    "boost": "Boost"
+    "boost": "Boost",
+    "useEverywhere": "Doubles XP from lessons, reviews, games and reading",
+    "useForStreak": "Protects your streak on a day you miss"
   },
   "leaderboard": {
     "title": "Leaderboard",
@@ -2151,6 +2160,18 @@
         "name": "Hangman",
         "description": "Guess the word letter by letter"
       }
+    },
+    "fx": {
+      "timeFreeze": "Time frozen · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} life",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Skipped, XP kept",
+      "reveal_hint": "Revealed",
+      "translate_hint": "Translated",
+      "mistake_shield": "Shield on",
+      "lucky_clover": "Lucky Clover on",
+      "pair_swap": "Pair matched"
     }
   },
   "learning": {
