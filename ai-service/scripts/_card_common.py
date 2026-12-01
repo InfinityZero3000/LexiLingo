@@ -136,6 +136,10 @@ class GroqClient:
         if response.status_code == 429 and _is_daily_limit(str(getattr(response, "text", "") or "")):
             raise BudgetExhausted("Groq daily quota exhausted")
         if response.status_code != 200:
+            body = str(getattr(response, "text", "") or "")[:300]
+            print(f"  groq HTTP {response.status_code}: {body}", flush=True)
+            if response.status_code == 400 and "json_validate_failed" in body:
+                return None  # the model broke JSON mode: a content failure the repair loop handles, not a provider fault
             return self._failed(f"HTTP {response.status_code}")
         data = response.json()
         usage = data.get("usage") or {}
