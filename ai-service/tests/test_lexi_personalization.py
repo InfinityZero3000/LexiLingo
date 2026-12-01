@@ -44,7 +44,7 @@ def test_card_level_prefers_assessed_and_rejects_non_cefr():
 
 def test_profile_brief_has_the_person_not_the_stats():
     brief = lc.render_profile_brief(CARD, "Vietnamese")
-    assert "Preferred name: Nguyen" in brief
+    assert "Preferred name: Thang" in brief
     assert "Mother tongue: Vietnamese" in brief
     assert "Currently studying: IELTS Foundation (35% done)" in brief
     assert "Weakest skill so far: listening" in brief
@@ -87,7 +87,7 @@ def test_profile_brief_keeps_a_vietnamese_name_with_diacritics():
         "Vietnamese",
     )
 
-    assert "Preferred name: Nguyễn" in brief
+    assert "Preferred name: Thắng" in brief
 
 
 def test_profile_brief_accepts_name_script_matching_native_language():
@@ -126,7 +126,7 @@ async def test_ordinary_turn_gets_profile_but_not_the_fact_block(monkeypatch):
     assert ctx.facts == "" and ctx.courses == ()
     assert ctx.profile["level"] == "A2"
     assert ctx.profile["goal"] == "ielts"
-    assert "Preferred name: Nguyen" in ctx.profile["profile_brief"]
+    assert "Preferred name: Thang" in ctx.profile["profile_brief"]
 
 
 @pytest.mark.asyncio
@@ -223,7 +223,7 @@ async def test_database_level_beats_the_fixed_level_the_app_sends(
     )
     profile = kwargs["learner_profile"]
     assert profile["level"] == "A2"
-    assert "Preferred name: Nguyen" in profile["profile_brief"]
+    assert "Preferred name: Thang" in profile["profile_brief"]
     assert "learner_facts" not in profile
     # an ordinary turn keeps the response cache; only personal facts age
     assert "cache_policy" not in kwargs
@@ -240,15 +240,20 @@ async def test_personal_question_turns_the_cache_off(
     assert kwargs["cache_policy"] == "off"
 
 
-def test_vietnamese_names_are_addressed_by_the_given_name_the_last_token():
-    for card in (
-        {"display_name": "Hoàng Thiên", "native_language": "vi"},
-        {"display_name": "Hoàng Thiên", "native_language": "en"},
-        {"display_name": "Nguyễn Hữu Thắng"},
-    ):
-        brief = lc.render_profile_brief(card, "Vietnamese")
-        assert 'Preferred name: ' + card["display_name"].split()[-1] + " (" in brief
-        assert "exactly" in brief
-    assert 'Preferred name: Hoàng' not in lc.render_profile_brief({"display_name": "Hoàng Thiên"}, "")
-    western = lc.render_profile_brief({"display_name": "Ken Tanaka", "native_language": "en"}, "")
-    assert "Preferred name: Ken (" in western
+@pytest.mark.parametrize(
+    ("display", "native", "expected"),
+    [
+        ("Hoàng Thiên", "vi", "Thiên"),
+        ("Hoàng Thiên", "en", "Thiên"),
+        ("Nguyễn Hữu Thắng", "vi", "Thắng"),
+        ("Thang Nguyen", "vi", "Thang"),
+        ("Thắng Nguyễn", "vi", "Thắng"),
+        ("John Smith", "en", "John"),
+        ("Linh", "vi", "Linh"),
+        ("Minh Anh Tuấn", "vi", "Tuấn"),
+        ("Anh Tuấn", "vi", "Tuấn"),
+    ],
+)
+def test_preferred_name_follows_name_order(display, native, expected):
+    brief = lc.render_profile_brief({"display_name": display, "native_language": native}, "")
+    assert f"Preferred name: {expected} (" in brief and "exactly" in brief
