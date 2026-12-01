@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
@@ -114,19 +115,6 @@ class _ProfilePageState extends State<ProfilePage> {
         titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(
-                Icons.person_rounded,
-                color: Theme.of(context).colorScheme.surface,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
             // Shrinks rather than truncates: beside four actions a longer
             // translation was cut to a few letters.
             Expanded(
@@ -219,9 +207,14 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           if (_isAdminUser(user))
             IconButton(
-              icon: const Icon(Icons.admin_panel_settings_rounded),
-              color: Theme.of(context).colorScheme.error,
-
+              // The admin panel's own brand orange, so the way in looks
+              // like where it leads.
+              icon: Icon(
+                Icons.admin_panel_settings_rounded,
+                color: isDark
+                    ? AdminBrandColors.orangeDarkMode
+                    : AdminBrandColors.orange,
+              ),
               tooltip: 'profile.adminMobile'.tr(),
               onPressed: _openAdminPanel,
             ),

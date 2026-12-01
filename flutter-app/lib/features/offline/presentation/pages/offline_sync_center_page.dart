@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -476,17 +477,8 @@ class _IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Icon(icon, color: color, size: 23),
-    );
+    return AppIconTile(icon: icon, color: color, size: 44);
   }
 }
 

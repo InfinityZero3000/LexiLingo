@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../../ielts/presentation/pages/ielts_tests_page.dart'
@@ -221,14 +223,10 @@ class _PracticeLabHero extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(Icons.science_rounded, color: accent, size: 26),
+              AppIconTile(
+                icon: PhosphorIconsFill.flask,
+                color: accent,
+                size: 48,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -278,7 +276,7 @@ class _PracticeLabHero extends StatelessWidget {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.lightbulb_outline_rounded,
+                        PhosphorIconsFill.lightbulb,
                         size: 18,
                         color: AppColorRoles.textSecondary(isDark),
                       ),
@@ -449,7 +447,7 @@ class _PracticeLabSkillCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _SmallChip(
-                      icon: Icons.schedule_rounded,
+                      icon: PhosphorIconsFill.clock,
                       label: item.estimateKey.tr(),
                     ),
                     _SmallChip(
@@ -495,7 +493,7 @@ class _LockedPracticeLabCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: const Icon(
-              Icons.workspace_premium_rounded,
+              PhosphorIconsFill.crown,
               color: AppColors.goldDark,
               size: 25,
             ),
@@ -548,7 +546,7 @@ class _LockedPracticeLabCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 _SmallChip(
-                  icon: Icons.lock_open_rounded,
+                  icon: PhosphorIconsFill.lockOpen,
                   label: 'practiceLab.unlockPremium'.tr(),
                 ),
               ],
@@ -653,17 +651,10 @@ class _IeltsEntryCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              Icons.school_outlined,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
+          AppIconTile(
+            icon: PhosphorIconsFill.graduationCap,
+            color: theme.colorScheme.primary,
+            size: 48,
           ),
           const SizedBox(width: AppSpacing.lg),
           Expanded(

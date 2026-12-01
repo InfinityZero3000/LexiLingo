@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -116,7 +117,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
             final rows = [
               if (feed.podcast case final podcast?)
                 _DiscoverRow(
-                  icon: PhosphorIconsBold.headphones,
+                  icon: PhosphorIconsFill.headphones,
                   color: isDark ? AppColors.purpleLight : AppColors.purple,
                   title: podcast.title,
                   subtitle: 'home.discoverPodcastMeta'
@@ -131,7 +132,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                 ),
               if (course != null)
                 _DiscoverRow(
-                  icon: Icons.school_outlined,
+                  icon: PhosphorIconsFill.graduationCap,
                   color: AppColorRoles.primary(isDark),
                   title: course.title,
                   subtitle: 'home.discoverCourseMeta'.tr(
@@ -345,15 +346,7 @@ class _DiscoverRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: isDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
+              AppIconTile(icon: icon, color: color, size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

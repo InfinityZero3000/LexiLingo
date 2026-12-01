@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
 import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_models.dart';
@@ -160,7 +161,7 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
     return TodayPlanTask(
       type: TodayPlanTaskType.course,
       destination: TodayPlanDestination.courseList,
-      icon: Icons.menu_book_rounded,
+      icon: PhosphorIconsFill.bookOpenText,
       color: _TodayPlanColors.course,
       title: 'home.todayPlan.courseFallbackTitle'.tr(),
       subtitle: 'home.todayPlan.courseFallbackSubtitle'.tr(),
@@ -176,7 +177,7 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
   return TodayPlanTask(
     type: TodayPlanTaskType.course,
     destination: TodayPlanDestination.courseList,
-    icon: Icons.menu_book_rounded,
+    icon: PhosphorIconsFill.bookOpenText,
     color: _TodayPlanColors.course,
     title: course.title,
     subtitle: isDone
@@ -203,7 +204,7 @@ TodayPlanTask _buildSkillTask(List<SkillScore> weakestSkills) {
     return TodayPlanTask(
       type: TodayPlanTaskType.skill,
       destination: TodayPlanDestination.voice,
-      icon: Icons.mic_rounded,
+      icon: PhosphorIconsFill.microphone,
       color: _TodayPlanColors.skill,
       title: 'home.todayPlan.skillFallbackTitle'.tr(),
       subtitle: 'home.todayPlan.skillFallbackSubtitle'.tr(),
@@ -272,7 +273,7 @@ TodayPlanTask _buildChallengeTask(List<DailyChallengeEntity> challenges) {
     return TodayPlanTask(
       type: TodayPlanTaskType.challenge,
       destination: TodayPlanDestination.games,
-      icon: Icons.emoji_events_rounded,
+      icon: PhosphorIconsFill.trophy,
       color: _TodayPlanColors.challenge,
       title: 'home.todayPlan.challengeFallbackTitle'.tr(),
       subtitle: 'home.todayPlan.challengeFallbackSubtitle'.tr(),
@@ -285,7 +286,7 @@ TodayPlanTask _buildChallengeTask(List<DailyChallengeEntity> challenges) {
   return TodayPlanTask(
     type: TodayPlanTaskType.challenge,
     destination: _destinationForChallenge(challenge),
-    icon: Icons.emoji_events_rounded,
+    icon: PhosphorIconsFill.trophy,
     color: _TodayPlanColors.challenge,
     title: challenge.title,
     subtitle: challenge.description,
@@ -319,7 +320,7 @@ TodayPlanTask _buildConversationTask() {
   return TodayPlanTask(
     type: TodayPlanTaskType.conversation,
     destination: TodayPlanDestination.lexi,
-    icon: Icons.auto_awesome_rounded,
+    icon: PhosphorIconsFill.sparkle,
     color: _TodayPlanColors.conversation,
     title: 'home.todayPlan.lexiTitle'.tr(),
     subtitle: 'home.todayPlan.lexiSubtitle'.tr(),

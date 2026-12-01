@@ -282,6 +282,18 @@ class AppColorRoles {
 
   static Color textMuted(bool isDark) =>
       isDark ? AppColors.textOnDarkMuted : AppColors.textMuted;
+
+  /// Category accents (orange, teal, purple…) are tuned for white cards and
+  /// read muddy on dark ones; in dark mode push them to full saturation and
+  /// the lightness of the cyan primary so every icon glows the same.
+  static Color accent(Color color, bool isDark) {
+    if (!isDark) return color;
+    final hsl = HSLColor.fromColor(color);
+    return hsl
+        .withSaturation(hsl.saturation < 0.9 ? 0.9 : hsl.saturation)
+        .withLightness(hsl.lightness < 0.64 ? 0.64 : hsl.lightness)
+        .toColor();
+  }
 }
 
 class AppTheme {

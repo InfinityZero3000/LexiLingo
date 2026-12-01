@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
@@ -1033,17 +1035,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                 Expanded(
                   child: Row(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Icon(
-                          Icons.menu_book,
-                          color: colorScheme.primary,
-                        ),
+                      AppIconTile(
+                        icon: PhosphorIconsFill.bookOpenText,
+                        color: colorScheme.primary,
+                        size: 48,
                       ),
                       const SizedBox(width: 16),
                       Expanded(

@@ -299,7 +299,7 @@ class _ContinueCourseContent extends StatelessWidget {
         Row(
           children: [
             _LeadingDisc(
-              icon: PhosphorIconsBold.bookOpenText,
+              icon: PhosphorIconsFill.bookOpenText,
               foreground: foreground,
             ),
             const SizedBox(width: 12),
@@ -414,8 +414,8 @@ class _LearningReminderContent extends StatelessWidget {
           children: [
             _LeadingDisc(
               icon: hasActiveCourse
-                  ? PhosphorIconsBold.bell
-                  : PhosphorIconsBold.sparkle,
+                  ? PhosphorIconsFill.bell
+                  : PhosphorIconsFill.sparkle,
               foreground: foreground,
             ),
             const SizedBox(width: 12),
@@ -472,8 +472,8 @@ class _LeadingDisc extends StatelessWidget {
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
         color: foreground.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Icon(icon, color: foreground, size: 22),
     );
