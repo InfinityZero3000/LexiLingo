@@ -26,8 +26,15 @@ def _gen(examples=None, answer="walked") -> str:
     })
 
 
-RUBRIC_OK = json.dumps({"pass": True, "issues": []})
-RUBRIC_BAD = json.dumps({"pass": False, "issues": ["invents a rule"]})
+def _rubric(**bad: str) -> str:
+    return json.dumps({"criteria": {
+        n: ({"ok": False, "issue": bad[n]} if n in bad else {"ok": True, "issue": ""})
+        for n in ("factual", "quiz", "band", "level", "personal_data")
+    }})
+
+
+RUBRIC_OK = _rubric()
+RUBRIC_BAD = _rubric(factual="invents a rule")
 
 
 class FakeLlm:
@@ -46,12 +53,12 @@ async def test_all_three_gates_must_pass_to_verify():
     assert ok["status"] == "verified" and ok["quality"]["blind_match"] and ok["quality"]["rubric_pass"]
     assert ok["evidence_ids"] == ["c:a"] and ok["rule"] == "verb + ed" and ok["common_errors"] == ["I go yesterday"]
     assert ok["dependencies"][0] == "kg:tracecag:main@kg_v1"
-    blind = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "no idea"), "kg_v1")
+    blind = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "no idea"), "kg_v1", max_attempts=1)
     assert blind["status"] == "rejected" and blind["quality"]["reject_reason"] == "blind_mismatch"
-    rubric = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "walked", RUBRIC_BAD), "kg_v1")
+    rubric = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "walked", RUBRIC_BAD), "kg_v1", max_attempts=1)
     assert rubric["status"] == "rejected" and rubric["quality"]["reject_reason"] == "rubric"
-    assert rubric["quality"]["rubric_issues"] == ["invents a rule"]
-    garbled = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "walked", "not json"), "kg_v1")
+    assert rubric["quality"]["rubric_issues"] == ["factual: invents a rule"]
+    garbled = await bcc.build_card(SPEC, EVIDENCE, FakeLlm(_gen(), "walked", "not json"), "kg_v1", max_attempts=1)
     assert garbled["status"] == "rejected"
 
 
@@ -66,15 +73,17 @@ async def test_vi_note_only_for_a1_a2_vietnamese():
 @pytest.mark.asyncio
 async def test_example_without_evidence_is_rejected_before_the_blind_pass():
     llm = FakeLlm(_gen([{"text": "x", "evidence_id": "c:zzz"}]), "walked")
-    doc = await bcc.build_card(SPEC, EVIDENCE, llm, "kg_v1")
+    doc = await bcc.build_card(SPEC, EVIDENCE, llm, "kg_v1", max_attempts=1)
     assert doc["status"] == "rejected" and not doc["quality"]["evidence_supported"]
-    assert llm.calls == ["gen"]
+    assert doc["quality"]["reject_reason"] == "evidence" and llm.calls == ["gen"]
 
 
 @pytest.mark.asyncio
 async def test_unparseable_generation_is_rejected():
-    doc = await bcc.build_card(SPEC, EVIDENCE, FakeLlm("not json", None), "kg_v1")
-    assert doc["status"] == "rejected"
+    llm = FakeLlm("not json", None)
+    doc = await bcc.build_card(SPEC, EVIDENCE, llm, "kg_v1", max_attempts=1)
+    assert doc["status"] == "rejected" and doc["quality"]["reject_reason"] == "unparseable_or_incomplete"
+    assert llm.calls == ["gen", "gen"]
 
 
 @pytest.mark.asyncio
@@ -241,3 +250,92 @@ async def test_groq_client_counts_real_usage_stops_on_daily_limit_and_ceiling():
         free = common.GroqClient(common.TokenBudget(0))
         with pytest.raises(common.BudgetExhausted, match="daily"):
             await free.chat([{"role": "user", "content": "x"}], max_tokens=10)
+
+
+def test_level_is_blocking_only_at_a1_a2_and_terms_are_fine_at_b1():
+    level_bad = json.loads(_rubric(level='uses "countable noun"'))
+    assert bcc.judge_verdict(level_bad, "B1")[0] is True
+    assert bcc.judge_verdict(level_bad, "B2")[0] is True
+    ok, oks, issues = bcc.judge_verdict(level_bad, "A1")
+    assert ok is False and issues == ['level: uses "countable noun"'] and oks["level"] is False
+    for crit in ("factual", "quiz", "personal_data", "band"):
+        assert bcc.judge_verdict(json.loads(_rubric(**{crit: "x"})), "B2")[0] is False
+    assert bcc.judge_verdict(json.loads(RUBRIC_OK), "A1")[0] is True
+    assert bcc.judge_verdict({"pass": True}, "B1")[0] is False
+    assert bcc.judge_verdict({"criteria": {"factual": {"ok": True}}}, "B1")[0] is False
+
+
+def test_rubric_prompt_allows_grammar_terms_and_asks_for_one_shot_judgements():
+    doc = {"concept_id": "c:a", "level": "B1", "band": "mastered", "body": "b"}
+    prompt = bcc._rubric_prompt(doc)
+    assert "countable" in prompt and "ALLOWED at B1 and B2" in prompt and "at most one sentence" in prompt
+    gen = bcc._generation_prompt({**SPEC, "level": "A1", "band": "mastered"}, EVIDENCE, True, ["factual: x"])
+    assert "12 words" in gen and "Do not restate" in gen and "always" in gen and "Fix these problems: factual: x" in gen
+
+
+class ScriptedLlm:
+    def __init__(self, gens, rubrics, blind="walked"):
+        self.gens, self.rubrics, self.blind = list(gens), list(rubrics), blind
+        self.calls: list[str] = []
+        self.prompts: list[str] = []
+
+    async def __call__(self, messages, kind):
+        self.calls.append(kind)
+        if kind == "gen":
+            self.prompts.append(messages[0]["content"])
+            return self.gens.pop(0)
+        return self.blind if kind == "blind" else self.rubrics.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_repair_feeds_the_issues_back_and_stops_when_it_verifies():
+    llm = ScriptedLlm([_gen(), _gen()], [RUBRIC_BAD, RUBRIC_OK])
+    doc = await bcc.build_card(SPEC, EVIDENCE, llm, "kg_v1")
+    assert doc["status"] == "verified" and doc["attempts"] == 2
+    assert "Fix these problems: factual: invents a rule" in llm.prompts[1] and "Fix these" not in llm.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_repair_gives_up_after_three_attempts_and_budget_counts_every_call():
+    from _card_common import TokenBudget
+
+    budget = TokenBudget(0)
+
+    async def counted(messages, kind):
+        budget.add(100)
+        return await inner(messages, kind)
+
+    inner = ScriptedLlm([_gen()] * 3, [RUBRIC_BAD] * 3)
+    doc = await bcc.build_card(SPEC, EVIDENCE, counted, "kg_v1")
+    assert doc["status"] == "rejected" and doc["attempts"] == 3 and doc["quality"]["reject_reason"] == "rubric"
+    assert inner.calls.count("gen") == 3 and budget.calls == 9
+
+
+@pytest.mark.asyncio
+async def test_parse_failure_retries_once_with_json_only_and_blind_mismatch_is_repaired():
+    llm = ScriptedLlm(["oops", _gen()], [RUBRIC_OK])
+    doc = await bcc.build_card(SPEC, EVIDENCE, llm, "kg_v1")
+    assert doc["status"] == "verified" and doc["attempts"] == 1 and llm.calls[:2] == ["gen", "gen"]
+    llm2 = ScriptedLlm([_gen(), _gen()], [RUBRIC_OK])
+    llm2.blind = "nope"
+    d2 = await bcc.build_card(SPEC, EVIDENCE, llm2, "kg_v1", max_attempts=2)
+    assert d2["attempts"] == 2 and d2["quality"]["reject_reason"] == "blind_mismatch"
+    assert "different answer" in llm2.prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_retry_rejected_touches_only_rejected_and_reports_the_summary(capsys):
+    specs = bcc.plan(["c:a", "c:b", "c:c", "c:d"], ["B1"], ["new"], "vi", "kg_v1")
+    existing = [(specs[0]["key"], "rejected"), (specs[1]["key"], "verified"), (specs[2]["key"], "approved")]
+    coll = mock.Mock()
+    coll.find = mock.Mock(return_value=_Cursor([{"_id": k, "status": st} for k, st in existing]))
+    coll.replace_one = mock.AsyncMock()
+    mgr = mock.Mock(db={bcc.COLLECTION: coll}, connect=mock.AsyncMock(), disconnect=mock.AsyncMock())
+    llm = ScriptedLlm([_gen()], [RUBRIC_OK])
+    args = bcc._args(["--write", "--retry-rejected"])
+    with mock.patch("api.core.database.mongodb_manager", mgr), \
+         mock.patch.object(bcc, "_expand", autospec=True, return_value=EVIDENCE):
+        await bcc._write(args, mock.Mock(), specs, "kg_v1", llm)
+    assert [c.args[0]["_id"] for c in coll.replace_one.await_args_list] == [specs[0]["key"]]
+    out = capsys.readouterr().out
+    assert "built=1 verified=1 rejected=0" in out and "attempts={1: 1}" in out and "tokens_used=" in out
