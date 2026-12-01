@@ -21,6 +21,11 @@ CACHE_TTL_S = 600.0
 BAND_NEW_BELOW = 0.40
 BAND_DEVELOPING_BELOW = 0.70
 MAX_SERVED_EVIDENCE = 3
+QUESTION_SIM_MIN = 0.55
+QUESTION_MARGIN_MIN = 0.05
+QUESTION_TIMEOUT_S = 0.04
+QUESTION_INTENTS = frozenset({"ask", "explain"})
+QUESTION_MAX_CHARS = 300
 STATUSES = ("draft", "verified", "approved", "rejected")
 
 _cache: "OrderedDict[str, tuple[float, dict[str, Any] | None]]" = OrderedDict()
@@ -36,6 +41,7 @@ class CardLookup:
     concept_id: str = ""
     would_hit_any_status: bool = False
     concept_source: str = "none"
+    question_sim: float | None = None
 
     def as_state(self, served: bool = False) -> dict[str, Any]:
         return {
@@ -46,6 +52,7 @@ class CardLookup:
             "reason": self.reason,
             "concept_id": self.concept_id,
             "concept_source": self.concept_source,
+            "question_sim": self.question_sim,
             "served": served,
         }
 
@@ -81,18 +88,127 @@ def card_concepts() -> frozenset[str]:
     return frozenset(v for v in DIAGNOSIS_LABELS.values() if v)
 
 
-def pick_concept_with_source(state: Mapping[str, Any]) -> tuple[str, str]:
+CARD_CONCEPT_DESCRIPTIONS: dict[str, str] = {
+    "concept:error.article_omission": "Leaving out a needed article (a, an, the) before a noun. missing article; forgot the; I have car; need an article; when must I use an article",
+    "concept:error.missing_auxiliary": "Leaving out an auxiliary verb such as do, does, did, have, will. missing do or does in questions; I not like; she not go; forgot the helping verb; negative and question forms",
+    "concept:error.missing_copula": "Leaving out the verb be (am, is, are). missing is or are; she very happy; I student; why do we need to be; sentence without a verb",
+    "concept:error.object_pronoun": "Mixing subject and object pronouns (I/me, he/him, she/her, they/them). me and him went; give it to I; when to use me or I; object pronouns; pronoun case",
+    "concept:error.preposition_confusion": "Choosing the wrong preposition (in, on, at, to, for, of, with). in or on or at; depend of vs depend on; prepositions of time and place; which preposition should I use",
+    "concept:error.subject_pronoun_drop": "Dropping the subject pronoun of a sentence (it, he, she, they, I). missing subject; is raining without it; sentence needs a subject; why can't I leave out the subject",
+    "concept:error.tense_confusion": "Using the wrong verb tense or mixing tenses. which tense should I use; present or past; tense mistakes; mixing tenses in one story; verb tenses",
+    "concept:error.wrong_word_form": "Using the wrong form of a word, such as noun for adjective or adverb. success or successful; adjective vs adverb; word forms; -ly adverbs; wrong part of speech",
+    "concept:grammar.article_the_specific": "Using the definite article the for specific or known things. when to use the; the vs no article; the with names; specific and unique things; the sun, the internet",
+    "concept:grammar.articles_a_an": "Choosing between the indefinite articles a and an. when to use a and an; a or an before a vowel sound; a apple or an apple; a university; an hour",
+    "concept:grammar.comparatives": "Comparative and superlative forms of adjectives. bigger than; more beautiful; the best; as as comparison; er and est endings; good better best",
+    "concept:grammar.conjunctions": "Joining words and clauses with conjunctions such as and, but, because, although, so. how to use because; but vs however; so vs because; linking words; connecting sentences",
+    "concept:grammar.gerund_infinitive": "Choosing between the gerund (-ing) and the infinitive (to + verb) after verbs. enjoy doing or to do; stop to or stopping; want to go; verb patterns; -ing or to",
+    "concept:grammar.passive_voice": "The passive voice with be plus past participle. the book was written by; active vs passive; when to use passive; made by; was done",
+    "concept:grammar.past_simple": "The past simple tense of regular and irregular verbs. went or goed; ed endings; irregular verbs; yesterday I walked; did and didn't; talk about finished past actions",
+    "concept:grammar.phrasal_verbs_common": "Common phrasal verbs, a verb plus a particle such as get up, look for, give up. meaning of look after; phrasal verbs; verb with up or out or off; separable phrasal verbs",
+    "concept:grammar.plural_nouns": "Plural forms of nouns. add s or es; irregular plurals like children and men; countable nouns; one or many; mouse and mice; how to make plural",
+    "concept:grammar.possessive_s": "The possessive 's showing ownership. Tom's book; apostrophe s; its vs it's; the teacher's or teachers'; whose is this; possession with apostrophe",
+    "concept:grammar.subject_verb_agreement": "Agreement between subject and verb. he go or he goes; third person singular s; is or are; singular and plural subjects; does vs do; everyone is or are",
+    "concept:grammar.word_order": "Word order in English sentences and questions. subject verb object; adjective before noun; question word order; where does the adverb go; why is the order wrong; sentence structure",
+}
+
+
+def question_wanted(state: Mapping[str, Any]) -> bool:
+    return state.get("diagnosis_intent") in QUESTION_INTENTS or not state.get("diagnosis_root_causes")
+
+
+def pick_concept_with_source(
+    state: Mapping[str, Any], question_hit: tuple[str, float, float] | None = None
+) -> tuple[str, str]:
     """Only the closed set may key a card: the first KG seed is often a one-off Q&A node."""
     closed = card_concepts()
-    for source, field in (("root_cause", "diagnosis_root_causes"), ("seed", "kg_seed_concepts")):
-        for cid in state.get(field) or []:
-            if isinstance(cid, str) and cid in closed:
-                return cid, source
+    for cid in state.get("diagnosis_root_causes") or []:
+        if isinstance(cid, str) and cid in closed:
+            return cid, "root_cause"
+    if question_hit and question_hit[0] in closed and question_wanted(state):
+        return question_hit[0], "question"
+    for cid in state.get("kg_seed_concepts") or []:
+        if isinstance(cid, str) and cid in closed:
+            return cid, "seed"
     return "", "none"
 
 
 def pick_concept(state: Mapping[str, Any]) -> str:
     return pick_concept_with_source(state)[0]
+
+
+def description_text(concept_id: str) -> str:
+    return CARD_CONCEPT_DESCRIPTIONS[concept_id]
+
+
+def rank_vector(vec: Any, matrix: Any, ids: list[str]) -> tuple[str, float, float]:
+    """(top-1 id, its cosine, margin over the runner-up); both sides are L2-normalised here."""
+    import numpy as np
+
+    q = np.asarray(vec, dtype=np.float32)
+    q = q / (np.linalg.norm(q) or 1.0)
+    m = np.asarray(matrix, dtype=np.float32)
+    m = m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-9, None)
+    sims = m @ q
+    order = np.argsort(-sims)
+    top, second = float(sims[order[0]]), float(sims[order[1]]) if len(order) > 1 else 0.0
+    return ids[int(order[0])], top, top - second
+
+
+_desc_matrix: "tuple[list[str], Any] | None" = None
+_desc_task: "asyncio.Task[tuple[list[str], Any] | None] | None" = None
+
+
+def _live_embedder() -> Any:
+    """The embedder chat retrieval already loaded; None until that singleton exists (never builds it)."""
+    from api.services.trace_cag import retrieve
+
+    service = getattr(retrieve, "_retrieval_v3_instance", None)
+    return getattr(service, "embedder", None)
+
+
+def _embed_descriptions(embedder: Any) -> "tuple[list[str], Any] | None":
+    ids = sorted(CARD_CONCEPT_DESCRIPTIONS)
+    matrix = embedder.embed_texts([description_text(i) for i in ids])
+    return None if getattr(embedder, "_fallback_mode", False) else (ids, matrix)
+
+
+async def _description_matrix(embedder: Any) -> "tuple[list[str], Any] | None":
+    """Computed once off the loop; a caller that times out leaves the shielded task running for the next turn."""
+    global _desc_matrix, _desc_task
+    if _desc_matrix is not None:
+        return _desc_matrix
+    if _desc_task is None:
+        _desc_task = asyncio.ensure_future(asyncio.to_thread(_embed_descriptions, embedder))
+    result = await asyncio.shield(_desc_task)
+    _desc_matrix = result
+    return result
+
+
+def reset_question_cache() -> None:
+    global _desc_matrix, _desc_task
+    _desc_matrix, _desc_task = None, None
+
+
+async def rank_question(user_input: str) -> tuple[str, float, float] | None:
+    text = " ".join(str(user_input or "").split())[:QUESTION_MAX_CHARS]
+    embedder = _live_embedder()
+    if len(text) < 3 or embedder is None:
+        return None
+    cached = await _description_matrix(embedder)
+    if cached is None:
+        return None
+    vec = await asyncio.to_thread(embedder.embed_text, text)
+    if getattr(embedder, "_fallback_mode", False):
+        return None
+    return rank_vector(vec, cached[1], cached[0])
+
+
+async def question_concept(user_input: str) -> tuple[str, float, float] | None:
+    """Map a learner's question to a closed-set concept, only when clearly nearest."""
+    ranked = await rank_question(user_input)
+    if ranked and ranked[1] >= QUESTION_SIM_MIN and ranked[2] >= QUESTION_MARGIN_MIN:
+        return ranked
+    return None
 
 
 def _kg_version() -> str:
@@ -135,6 +251,7 @@ async def lookup_card(
     kg_version: str,
     policy_version: str = CARD_POLICY_VERSION,
     concept_source: str = "root_cause",
+    question_sim: float | None = None,
 ) -> CardLookup:
     """Never raises; a store error or a 50 ms overrun is a miss."""
     band = mastery_band(state_row)
@@ -152,6 +269,7 @@ async def lookup_card(
             concept_id=concept_id,
             would_hit_any_status=exists,
             concept_source=concept_source,
+            question_sim=question_sim,
         )
 
     try:
@@ -170,7 +288,13 @@ async def lookup_card(
 async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
     """None only when the lookup could not even start; a turn with no closed-set concept is a counted miss."""
     try:
-        concept_id, source = pick_concept_with_source(state)
+        hit = None
+        if question_wanted(state) and not any(c in card_concepts() for c in state.get("diagnosis_root_causes") or []):
+            try:
+                hit = await asyncio.wait_for(question_concept(str(state.get("user_input") or "")), QUESTION_TIMEOUT_S)
+            except Exception as exc:
+                logger.debug("[concept_cards] question mapping skipped: %s", exc)
+        concept_id, source = pick_concept_with_source(state, hit)
         if not concept_id:
             return CardLookup(hit=False, card=None, key="", band="", reason="no_concept", concept_source="none")
         profile = state.get("learner_profile") or {}
@@ -182,6 +306,7 @@ async def lookup_for_state(state: Mapping[str, Any]) -> CardLookup | None:
             rows.get(concept_id),
             _kg_version(),
             concept_source=source,
+            question_sim=round(hit[1], 4) if hit and source == "question" else None,
         )
     except Exception as exc:
         logger.debug("[concept_cards] state lookup failed: %s", exc)

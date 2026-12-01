@@ -185,7 +185,7 @@ def render_card_facts(card: dict[str, Any], intents: set[str]) -> str:
     lines: list[str] = []
 
     if "identity" in intents or "progress" in intents:
-        name = _first_name(card)
+        name = _preferred_name(card)
         if name:
             lines.append(f"Name: {name}")
         if card.get("native_language"):
@@ -287,15 +287,24 @@ def card_level(card: dict[str, Any] | None) -> str | None:
     return None
 
 
-def _first_name(card: dict[str, Any]) -> str | None:
+_VI_ONLY_CHARS = frozenset("ăâêôơưđĂÂÊÔƠƯĐ")
+
+
+def _is_vietnamese_name(tokens: list[str], language: str) -> bool:
+    return language == "vi" or any(c in _VI_ONLY_CHARS or 0x1EA0 <= ord(c) <= 0x1EF9 for t in tokens for c in t)
+
+
+def _preferred_name(card: dict[str, Any]) -> str | None:
+    """The token to address the learner by: Vietnamese names are family-name first, so the given name is the last."""
     name = unicodedata.normalize("NFC", str(card.get("display_name") or "").strip())
     if not name or "@" in name:
         return None
-    first = name.split()[0]
-    if not 1 < len(first) <= 30:
-        return None
+    tokens = name.split()
     language = str(card.get("native_language") or "").lower().split("-", 1)[0]
-    for char in first:
+    chosen = tokens[-1] if _is_vietnamese_name(tokens, language) else tokens[0]
+    if not 1 < len(chosen) <= 30:
+        return None
+    for char in chosen:
         if char in {"-", "'", "’"}:
             continue
         category = unicodedata.category(char)
@@ -303,7 +312,7 @@ def _first_name(card: dict[str, Any]) -> str | None:
             continue
         if not category.startswith("L") or not _name_script_matches(char, language):
             return None
-    return first
+    return chosen
 
 
 def _name_script_matches(char: str, language: str) -> bool:
@@ -341,9 +350,12 @@ def render_profile_brief(card: dict[str, Any] | None, native_language_name: str)
     if not card:
         return ""
     lines: list[str] = []
-    name = _first_name(card)
+    name = _preferred_name(card)
     if name:
-        lines.append(f"First name: {name}")
+        lines.append(
+            f"Preferred name: {name} (address the learner as exactly \"{name}\", never by another part of their "
+            "full name, unless they ask to be called something else)"
+        )
     # Background only. The reply language is the request's native_language,
     # which the learner may point at the app language instead of this one;
     # labelling both "native language" left the model two answers to follow.

@@ -485,6 +485,15 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
 - **A served card is additive**: `render_card_context` = card + at most 3 internal evidence passages, because the learner's
   question may not be about the card's concept. **A turn that served a card never writes L0** (`cache_write_allowed`): the L0
   key and certificate carry no mastery band, so a replay could hand a later band the wrong card.
+- **Questions map to a concept by embedding** (`question_concept`): cosine of the learner's text (the MiniLM embedder chat
+  retrieval already loaded, never a second model, and only once that singleton exists) against `CARD_CONCEPT_DESCRIPTIONS`
+  (a test fails if a closed concept has none). Mapped only when `sim >= QUESTION_SIM_MIN` and margin to the runner-up
+  `>= QUESTION_MARGIN_MIN`; order is root cause, question (intent ask/explain, or no root causes), seed, none. It runs under a
+  40 ms bound and falls back to the old behaviour on error/timeout; `card_question_sim` is in turn metrics. Thresholds come
+  from `scripts/calibrate_question_mapper.py` (precision >= 0.90 on the calibration half, reported with Wilson CIs on the
+  held-out half). Hash-fallback embeddings disable mapping.
+- **Name**: the profile brief says `Preferred name: X` where X is the last token for Vietnamese names (native `vi` or
+  Vietnamese letters; family name comes first) and the first token otherwise; the prompt tells the model to use exactly it.
 - v1 cards: `lang=vi`, levels A1/A2/B1/B2, 3 bands, 20 concepts = 240. C1/C2 miss and fall back to L2.
 - Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota). Three gates must all pass
   for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (per criterion `{ok, issue}`; factual, quiz,

@@ -43,6 +43,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "intent": state.get("diagnosis_intent"),
         "card_key": card.get("key") or None,
         "card_concept_source": card.get("concept_source"),
+        "card_question_sim": card.get("question_sim"),
         "card_hit": card.get("hit"),
         "card_any_status": card.get("would_hit_any_status"),
         "card_band": card.get("band"),
