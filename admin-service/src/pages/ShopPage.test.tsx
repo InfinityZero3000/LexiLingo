@@ -5,7 +5,7 @@ import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
 import { ShopPage } from "./ShopPage";
 
-const api = vi.hoisted(() => ({ listShopItems: vi.fn(), listItemTypes: vi.fn(), createShopItem: vi.fn(), updateShopItem: vi.fn(), deleteShopItem: vi.fn() }));
+const api = vi.hoisted(() => ({ listShopItems: vi.fn(), listItemTypes: vi.fn(), createShopItem: vi.fn(), updateShopItem: vi.fn(), deleteShopItem: vi.fn(), shopIconUploader: vi.fn() }));
 vi.mock("../lib/adminApi", () => api);
 
 describe("shop item edit", () => {

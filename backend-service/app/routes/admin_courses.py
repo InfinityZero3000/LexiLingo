@@ -1117,8 +1117,23 @@ async def extract_pdf_text(
 
 
 # ============================================================================
-# Badge Image Upload
+# Admin Image Upload
 # ============================================================================
+
+_IMAGE_SIGNATURES: tuple[tuple[bytes, str], ...] = (
+    (b"\x89PNG\r\n\x1a\n", ".png"),
+    (b"\xff\xd8\xff", ".jpg"),
+)
+
+
+def _sniff_image_extension(contents: bytes) -> str | None:
+    for magic, ext in _IMAGE_SIGNATURES:
+        if contents.startswith(magic):
+            return ext
+    if contents[:4] == b"RIFF" and contents[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
 
 async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]:
     """Validate and store an admin image upload; returns (relative url path, filename)."""
@@ -1136,6 +1151,14 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
             detail="File too large. Maximum 2MB allowed."
         )
 
+    # The content type is whatever the client claimed; the bytes decide what is stored.
+    extension = _sniff_image_extension(contents)
+    if extension is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content is not a PNG, JPEG or WEBP image.",
+        )
+
     if os.path.isdir(_MEDIA_DIR):
         target_dir = _MEDIA_DIR / subdir
         url_prefix = f"/media/{subdir}"
@@ -1145,13 +1168,14 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
     target_dir.mkdir(parents=True, exist_ok=True)
 
     import uuid
-    allowed_extensions = {".png", ".jpg", ".jpeg", ".webp"}
-    original_ext = Path(file.filename or "image.png").suffix.lower()
-    if original_ext not in allowed_extensions:
-        original_ext = ".png"
-    filepath = target_dir / f"{uuid.uuid4().hex}{original_ext}"
+    filepath = target_dir / f"{uuid.uuid4().hex}{extension}"
     filepath.write_bytes(contents)
     return f"{url_prefix}/{filepath.name}", filepath.name
+
+
+def _public_media_url(request: Request, path: str) -> str:
+    origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
+    return f"{origin}{path}"
 
 
 @router.post("/upload/badge", response_model=ApiResponse[dict])
@@ -1176,11 +1200,48 @@ async def upload_banner_image(
 ) -> ApiResponse[dict]:
     """Upload a banner image; the URL is absolute because the app renders it without a base URL."""
     path, filename = await _save_uploaded_image(file, "banners")
-    origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
     return ApiResponse(
         success=True,
         message="Banner image uploaded successfully",
-        data={"url": f"{origin}{path}", "filename": filename},
+        data={"url": _public_media_url(request, path), "filename": filename},
+    )
+
+
+COURSE_IMAGE_SUBDIRS: dict[str, str] = {
+    "thumbnail": "courses",
+    "unit": "units",
+    "exercise": "exercises",
+}
+
+
+@router.post("/upload/course-image", response_model=ApiResponse[dict])
+async def upload_course_image(
+    request: Request,
+    kind: str = Query("thumbnail", pattern="^(thumbnail|unit|exercise)$"),
+    file: UploadFile = File(...),
+    admin_user: User = Depends(require_courses),
+) -> ApiResponse[dict]:
+    """Upload a course thumbnail, unit icon or exercise image; returns an absolute URL."""
+    path, filename = await _save_uploaded_image(file, COURSE_IMAGE_SUBDIRS[kind])
+    return ApiResponse(
+        success=True,
+        message="Image uploaded successfully",
+        data={"url": _public_media_url(request, path), "filename": filename},
+    )
+
+
+@router.post("/upload/shop-icon", response_model=ApiResponse[dict])
+async def upload_shop_icon(
+    request: Request,
+    file: UploadFile = File(...),
+    admin_user: User = Depends(require_resource("shop")),
+) -> ApiResponse[dict]:
+    """Upload a shop item icon; avatar items render it as a network image, so the URL is absolute."""
+    path, filename = await _save_uploaded_image(file, "shop")
+    return ApiResponse(
+        success=True,
+        message="Shop icon uploaded successfully",
+        data={"url": _public_media_url(request, path), "filename": filename},
     )
 
 
