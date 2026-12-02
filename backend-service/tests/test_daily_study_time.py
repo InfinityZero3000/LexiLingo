@@ -33,6 +33,9 @@ class _FakeSession:
         if obj not in self.new:
             self.new.append(obj)
 
+    async def flush(self):
+        return None
+
     async def execute(self, _stmt):
         class _Empty:
             @staticmethod
