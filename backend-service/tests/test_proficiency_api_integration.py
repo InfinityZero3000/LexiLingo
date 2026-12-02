@@ -481,8 +481,8 @@ class TestPlacementSubmit:
         assert "total_questions" in data
         assert "rank" in data
 
-    async def test_partial_answers_accepted(self, auth_client):
-        """Submitting fewer than 20 answers should still work."""
+    async def test_partial_answers_refused(self, auth_client):
+        """The paper is fixed: every question has to be answered."""
         answers = [
             {"question_id": 1, "selected_option": 0},
             {"question_id": 2, "selected_option": 0},
@@ -491,7 +491,7 @@ class TestPlacementSubmit:
             f"{BASE}/placement-test/submit",
             json={"answers": answers},
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 422
 
     async def test_unauthorized_returns_401(self, no_auth_client):
         resp = await no_auth_client.post(

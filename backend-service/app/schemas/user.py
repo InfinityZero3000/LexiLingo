@@ -7,6 +7,8 @@ from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.schemas.onboarding_profile import SLUG_PATTERN, OnboardingProfile
+
 
 LexiReplyLanguage = Literal["app", "native"]
 
@@ -39,8 +41,9 @@ class UserUpdate(BaseModel):
     lexi_reply_language: Optional[LexiReplyLanguage] = None
     level: Optional[str] = None
     cefr_level: Optional[str] = None
-    goal: Optional[str] = None
-    interest: Optional[str] = None
+    goal: Optional[str] = Field(default=None, pattern=SLUG_PATTERN)
+    interest: Optional[str] = Field(default=None, pattern=SLUG_PATTERN)
+    onboarding_profile: Optional[OnboardingProfile] = None
     is_onboarding_completed: Optional[bool] = None
 
 
@@ -63,6 +66,7 @@ class UserResponse(UserBase):
     level_verified: bool = True
     goal: Optional[str] = None
     interest: Optional[str] = None
+    onboarding_profile: Optional[dict] = None
     total_xp: int = 0
     lessons_completed: int = 0
     numeric_level: int = 1
