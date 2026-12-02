@@ -397,10 +397,7 @@ class _Actions extends StatelessWidget {
     );
     return isDownloaded
         ? button
-        : PremiumGate(
-            borderRadius: AppRadius.mdAll,
-            child: button,
-          );
+        : PremiumGate(borderRadius: AppRadius.mdAll, child: button);
   }
 }
 

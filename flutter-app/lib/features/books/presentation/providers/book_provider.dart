@@ -150,6 +150,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   Book? _currentBook;
   String? _bookText; // Loaded plain-text content
   List<String> _pages = []; // Text split into pages
+  List<int> _pageStarts = []; // Offset in [_bookText] where each page starts
   int _currentPage = 0;
 
   List<Bookmark> _bookmarks = [];
@@ -209,6 +210,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   bool _openFailed = false;
   String? get bookText => _bookText;
   List<String> get pages => _pages;
+
+  /// Where each entry of [pages] begins in [bookText]. Progress, bookmarks and
+  /// quiz sections count these pages; the reader lays text out by screen and
+  /// maps back through this list.
+  List<int> get pageStarts => _pageStarts;
   int get currentPage => _currentPage;
   int get totalPages => _pages.length;
 
@@ -380,6 +386,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _currentBook = book;
     _bookText = null;
     _pages = [];
+    _pageStarts = [];
     _currentPage = 0;
     _bookmarks = [];
     _currentProgress = null;
@@ -449,10 +456,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     // Normalize Gutenberg's plain-text ALL CAPS convention to readable case
     text = _normalizeGutenbergFormatting(text);
 
-    final pages = await _paginateText(text, charsPerPage: charsPerPage);
+    final paged = await _paginateText(text, charsPerPage: charsPerPage);
     if (isStale(epoch) || _currentBook?.id != book.id) return;
     _bookText = text;
-    _pages = pages;
+    _pages = paged.pages;
+    _pageStarts = paged.starts;
 
     // Restore reading position
     if (_currentPage >= _pages.length) {
@@ -525,15 +533,16 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     });
   }
 
-  Future<List<String>> _paginateText(
+  Future<({List<String> pages, List<int> starts})> _paginateText(
     String text, {
     required int charsPerPage,
   }) async {
     if (charsPerPage <= 0) {
       throw ArgumentError.value(charsPerPage, 'charsPerPage');
     }
-    if (text.isEmpty) return [''];
+    if (text.isEmpty) return (pages: [''], starts: [0]);
     final pages = <String>[];
+    final starts = <int>[];
     var offset = 0;
     while (offset < text.length) {
       var end = (offset + charsPerPage).clamp(0, text.length);
@@ -554,17 +563,36 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
           end = nextNewline + 2;
         }
       }
+      // A cut inside a word would split it across two pages.
+      if (end < text.length &&
+          !_isSpace(text, end) &&
+          !_isSpace(text, end - 1)) {
+        var back = end;
+        while (back > offset + 1 &&
+            end - back < 60 &&
+            !_isSpace(text, back - 1)) {
+          back--;
+        }
+        if (_isSpace(text, back - 1)) end = back;
+      }
       // Guard: ensure we always advance at least one character
       if (end <= offset) {
         end = (offset + charsPerPage).clamp(offset + 1, text.length);
       }
-      pages.add(text.substring(offset, end).trim());
+      final raw = text.substring(offset, end);
+      pages.add(raw.trim());
+      starts.add(offset + (raw.length - raw.trimLeft().length));
       offset = end;
       // compute() still runs on the UI thread on web. Yield between batches
       // instead so input, back navigation and animation frames can proceed.
       if (pages.length % 32 == 0) await Future<void>.delayed(Duration.zero);
     }
-    return pages;
+    return (pages: pages, starts: starts);
+  }
+
+  static bool _isSpace(String text, int i) {
+    final c = text.codeUnitAt(i);
+    return c == 0x20 || c == 0x0A || c == 0x0D || c == 0x09;
   }
 
   /// Navigate to an absolute [page] and save progress.
@@ -922,6 +950,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _currentBook = null;
     _bookText = null;
     _pages = [];
+    _pageStarts = [];
     _currentPage = 0;
     _bookmarks = [];
     _currentProgress = null;

@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
+import 'package:lexilingo_app/features/books/presentation/layout/reader_typography.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_quiz_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_reader_screen.dart';
@@ -120,8 +121,27 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+final _footer = find.textContaining(RegExp(r'^Page \d+ / \d+$'));
+
+/// The footer counts screens, not the fixed-size pages progress is kept in.
+({int current, int total}) _screens(WidgetTester tester) {
+  final m = RegExp(
+    r'Page (\d+) / (\d+)',
+  ).firstMatch(tester.widget<Text>(_footer).data!)!;
+  return (current: int.parse(m.group(1)!), total: int.parse(m.group(2)!));
+}
+
+Future<void> _toLastScreen(WidgetTester tester) async {
+  final total = _screens(tester).total;
+  for (var i = 0; i < total - 1; i++) {
+    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   setUpAll(() async {
+    ReaderTypography.debugLoaded = false;
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
@@ -140,9 +160,29 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    expect(find.text('Moby Dick'), findsOneWidget);
+    expect(find.text('Moby Dick'), findsWidgets);
     expect(_provider.totalPages, greaterThan(3));
-    expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+    expect(_screens(tester).current, 1);
+    expect(_screens(tester).total, greaterThan(_provider.totalPages));
+  });
+
+  testWidgets('a page is cut to fill the screen and shows its number', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final folio = find.text('1');
+    expect(folio, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bigger screen needs fewer pages than a smaller one', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(320, 568));
+    final small = _screens(tester).total;
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, size: const Size(768, 1024));
+    expect(_screens(tester).total, lessThan(small));
   });
 
   testWidgets(
@@ -154,7 +194,7 @@ void main() {
       expect(catalog.isCompleted, isFalse);
       expect(_provider.isLoading, isTrue);
       expect(_provider.isLoadingText, isFalse);
-      expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+      expect(_screens(tester).current, 1);
       expect(find.text('bookReader.loadingBook'.tr()), findsNothing);
       expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -164,7 +204,7 @@ void main() {
       expect(_provider.isLoading, isFalse);
       expect(_provider.error, isNotNull);
       expect(_provider.textError, isNull);
-      expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+      expect(_screens(tester).current, 1);
       expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -182,12 +222,22 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.navigate_next_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 / ${_provider.totalPages}'), findsOneWidget);
-    expect(_repo.savedProgress.last.currentPage, 1);
+    expect(_screens(tester).current, 2);
 
     await tester.tap(previous);
     await tester.pumpAndSettle();
-    expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+    expect(_screens(tester).current, 1);
+  });
+
+  testWidgets('progress is saved when a turn crosses into the next page', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(_repo.savedProgress, isEmpty);
+
+    await _toLastScreen(tester);
+    expect(_provider.currentPage, _provider.totalPages - 1);
+    expect(_repo.savedProgress.last.currentPage, _provider.totalPages - 1);
   });
 
   testWidgets('reaching the end of a section offers its quiz, dismissibly', (
@@ -196,10 +246,7 @@ void main() {
     await _pump(tester);
     expect(find.text('Section 1 quiz is ready'), findsNothing);
 
-    for (var i = 0; i < _provider.totalPages - 1; i++) {
-      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-      await tester.pumpAndSettle();
-    }
+    await _toLastScreen(tester);
     expect(find.text('Section 1 quiz is ready'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close'));
@@ -209,10 +256,7 @@ void main() {
 
   testWidgets('the quiz offer starts that section\'s quiz', (tester) async {
     await _pump(tester);
-    for (var i = 0; i < _provider.totalPages - 1; i++) {
-      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-      await tester.pumpAndSettle();
-    }
+    await _toLastScreen(tester);
     await tester.tap(find.text('Start quiz'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
