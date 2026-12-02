@@ -8,6 +8,10 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 // ═══════════════════════════════════════════════════════════════
 // 16. Short Writing Answer
 // ═══════════════════════════════════════════════════════════════
+/// Writing prompts sometimes name the word to use as a gap ("…what you usually
+/// eat for {blank}."); the learner saw the literal token, so it reads as a line.
+String writingPrompt(String question) => question.replaceAll('{blank}', '____');
+
 class ShortWritingAnswerWidget extends StatefulWidget {
   final Exercise exercise;
   final Function(String) onAnswer;
@@ -41,7 +45,8 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
-    final parts = splitAroundQuote(widget.exercise.question);
+    final question = writingPrompt(widget.exercise.question);
+    final parts = splitAroundQuote(question);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xl, 20, AppSpacing.lg),
@@ -88,7 +93,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
                 // punctuation: cutting the phrase out and appending a full
                 // stop left the original one behind ("English: . "...".").
                 if (parts == null)
-                  TextSpan(text: widget.exercise.question)
+                  TextSpan(text: question)
                 else ...[
                   TextSpan(text: parts.before),
                   TextSpan(
