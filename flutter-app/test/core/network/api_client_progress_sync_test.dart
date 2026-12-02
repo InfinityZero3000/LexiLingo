@@ -109,6 +109,56 @@ void main() {
   );
 
   test(
+    'a read already loading when the session is first reported still succeeds',
+    () async {
+      // Cold start: Home loads with the stored token before the session gate
+      // reports the user. That is not an account change.
+      final fresh = ProgressRefreshCoordinator();
+      addTearDown(fresh.dispose);
+      final response = Completer<http.Response>();
+      final started = Completer<void>();
+      final api = ApiClient(
+        baseUrl: 'https://example.test/api/v1',
+        networkInfo: _Online(),
+        progressCoordinator: fresh,
+        client: MockClient((_) {
+          // Reporting the session bumps the revision, so the read is sent
+          // again once; only the first call waits.
+          if (started.isCompleted) {
+            return Future.value(http.Response('{"level":"A1"}', 200));
+          }
+          started.complete();
+          return response.future;
+        }),
+      );
+      final read = api.get('/proficiency/me');
+      await started.future;
+      fresh.setSession('learner');
+      response.complete(http.Response('{"level":"A1"}', 200));
+
+      expect(await read, containsPair('level', 'A1'));
+    },
+  );
+
+  test(
+    'signing out while a read is loading still cancels it',
+    () async {
+      final response = Completer<http.Response>();
+      final started = Completer<void>();
+      final api = client((_) {
+        started.complete();
+        return response.future;
+      });
+      final read = api.get('/proficiency/me');
+      final rejected = expectLater(read, throwsException);
+      await started.future;
+      coordinator.setSession(null);
+      response.complete(http.Response('{"level":"A1"}', 200));
+      await rejected;
+    },
+  );
+
+  test(
     'an account change before connectivity resolves never dispatches a write',
     () async {
       final network = _PendingNetwork();

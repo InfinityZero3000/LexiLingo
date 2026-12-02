@@ -23,8 +23,13 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
 
   void setSession(String? userId) {
     if (_userId == userId) return;
+    // Signing in from "no session" is not an account change: whatever was
+    // already loading used the stored token of this same learner (a cold
+    // start loads Home before the session gate reports the user), so it must
+    // not be cancelled. Leaving or switching accounts still starts a new epoch.
+    final firstSignIn = _userId == null && userId != null;
     _userId = userId;
-    _sessionEpoch++;
+    if (!firstSignIn) _sessionEpoch++;
     _revision++;
     _dirty = userId != null;
     _lastError = null;
