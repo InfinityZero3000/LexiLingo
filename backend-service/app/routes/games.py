@@ -26,6 +26,7 @@ from app.crud.games import (
     get_game_session_for_update,
 )
 from app.clients.ai_service_client import AIServiceClient
+from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.models.user import User
 from app.models.games import GameSession, GameWord
 from app.schemas.games import (
@@ -1791,6 +1792,7 @@ async def game_item_audio(
     current_user: User = Depends(get_current_user),
 ):
     """Spelling bee: the word is what is heard, so it is spoken here."""
+    await enforce_tts_rate_limit(current_user.id)
     session = await _open_session(db, session_id, current_user)
     if session.game_type != "spelling_bee":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this game.")

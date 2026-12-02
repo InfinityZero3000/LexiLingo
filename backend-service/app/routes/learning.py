@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.core.free_form_writing import grade_free_form
 from app.clients.ai_service_client import AIServiceClient
+from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
 from app.services.xp_service import (
@@ -125,6 +126,7 @@ async def get_exercise_audio(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
     if await is_lesson_locked(db, current_user.id, lesson):
         raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    await enforce_tts_rate_limit(current_user.id)
     raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
     ex = next((e for e in raw if str(e.get("id", "")) == exercise_id), None)
     text = str((ex or {}).get("correct_answer") or "").strip()
