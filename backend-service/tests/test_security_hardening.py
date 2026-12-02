@@ -117,7 +117,7 @@ async def test_verification_email_logs_never_expose_token_or_recipient(
     )
 
     assert not (sent)
-    assert "SMTP_HOST not configured" in caplog.text
+    assert "not sent (skipped_not_configured)" in caplog.text
     assert token not in caplog.text
     assert recipient not in caplog.text
 

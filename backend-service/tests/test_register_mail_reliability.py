@@ -116,6 +116,6 @@ async def test_mailed_link_verifies_once_and_queues_the_welcome_after(async_clie
 async def test_precheck_names_the_missing_setting(monkeypatch):
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test.invalid")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
-    outcome = EmailService.precheck("a@gmail.com")
+    outcome = EmailService.precheck("a@gmail.com", credentials=True)
     assert outcome.status is SendStatus.SKIPPED_NOT_CONFIGURED
     assert "SMTP_PASSWORD" in outcome.reason and not outcome
