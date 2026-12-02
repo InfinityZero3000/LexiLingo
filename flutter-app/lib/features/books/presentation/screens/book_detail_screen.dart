@@ -40,7 +40,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    // Provider.openBook() was already called in the library screen
+    // BookOpenScreen restores progress before showing the detail screen.
     // Load reader settings so they're ready when we enter the reader
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<BookProvider>();
@@ -398,7 +398,7 @@ class _Actions extends StatelessWidget {
     return isDownloaded
         ? button
         : PremiumGate(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: AppRadius.mdAll,
             child: button,
           );
   }

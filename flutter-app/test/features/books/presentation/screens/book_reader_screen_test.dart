@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,11 +27,16 @@ class _DiskAssetLoader extends AssetLoader {
 }
 
 class _FakeRepo extends BookRepository {
-  _FakeRepo({this.fail = false});
+  _FakeRepo({this.fail = false, this.catalog});
 
   final bool fail;
+  final Completer<List<Book>>? catalog;
   int fetches = 0;
   final savedProgress = <UserBook>[];
+
+  @override
+  Future<List<Book>> getRecommendedBooks({String? cefrLevel}) =>
+      catalog?.future ?? Future.value(const []);
 
   @override
   Future<String> fetchBookText(Book book) async {
@@ -69,6 +75,7 @@ late _FakeRepo _repo;
 Future<void> _pump(
   WidgetTester tester, {
   bool fail = false,
+  Completer<List<Book>>? catalog,
   ThemeData? theme,
   Size size = const Size(375, 812),
   double textScale = 1,
@@ -77,9 +84,10 @@ Future<void> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  _repo = _FakeRepo(fail: fail);
+  _repo = _FakeRepo(fail: fail, catalog: catalog);
   _provider = BookProvider(repository: _repo);
   await _provider.openBook(_book);
+  if (catalog != null) unawaited(_provider.loadRecommendedBooks());
 
   await tester.pumpWidget(
     EasyLocalization(
@@ -136,6 +144,31 @@ void main() {
     expect(_provider.totalPages, greaterThan(3));
     expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
   });
+
+  testWidgets(
+    'ready text stays readable while the library catalog is pending',
+    (tester) async {
+      final catalog = Completer<List<Book>>();
+      await _pump(tester, catalog: catalog);
+
+      expect(catalog.isCompleted, isFalse);
+      expect(_provider.isLoading, isTrue);
+      expect(_provider.isLoadingText, isFalse);
+      expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+      expect(find.text('bookReader.loadingBook'.tr()), findsNothing);
+      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      catalog.completeError(Exception('catalog offline'));
+      await tester.pumpAndSettle();
+      expect(_provider.isLoading, isFalse);
+      expect(_provider.error, isNotNull);
+      expect(_provider.textError, isNull);
+      expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('next and previous turn the page and save the place', (
     tester,

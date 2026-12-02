@@ -10,8 +10,7 @@ import 'package:lexilingo_app/core/theme/app_tactile_theme.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
-import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
-import 'package:lexilingo_app/features/books/presentation/screens/book_detail_screen.dart';
+import 'package:lexilingo_app/features/books/presentation/screens/book_open_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/widgets/book_card.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
@@ -56,16 +55,14 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     _future = widget.loader(level).catchError((_) => const DiscoverFeed());
   }
 
-  Future<void> _openBook(Book book) async {
+  void _openBook(Book book) {
     trackContentInteraction(
       itemType: 'book',
       itemId: book.id,
       action: 'open',
       source: 'home_discover',
     );
-    await context.read<BookProvider>().openBook(book);
-    if (!mounted) return;
-    LearnerRoute.push(context, (_) => BookDetailScreen(book: book));
+    LearnerRoute.push(context, (_) => BookOpenScreen(book: book));
   }
 
   void _openPodcast(Podcast podcast) {

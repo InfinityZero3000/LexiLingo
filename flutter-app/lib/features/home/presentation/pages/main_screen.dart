@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -95,18 +97,8 @@ bool progressRefreshDue({
     authenticated &&
     (last == null || now.difference(last) >= const Duration(seconds: 2));
 
-class _MainScreenState extends State<MainScreen>
-    with RouteAware, SingleTickerProviderStateMixin {
+class _MainScreenState extends State<MainScreen> with RouteAware {
   late int _currentIndex;
-  late final AnimationController _tabSwitch = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 380),
-    value: 1,
-  );
-  late final Animation<double> _tabCurve = CurvedAnimation(
-    parent: _tabSwitch,
-    curve: Curves.easeOutCubic,
-  );
   bool _lexiWarmedUp = false;
   bool _starterRewardChecked = false;
 
@@ -128,7 +120,6 @@ class _MainScreenState extends State<MainScreen>
   @override
   void dispose() {
     AppNavigationService.routeObserver.unsubscribe(this);
-    _tabSwitch.dispose();
     super.dispose();
   }
 
@@ -147,6 +138,13 @@ class _MainScreenState extends State<MainScreen>
       return;
     }
     _lastProgressRefresh = now;
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      final coordinator = sl<ProgressRefreshCoordinator>();
+      // Writes already mark progress dirty and trigger synchronization.
+      // Visiting a read-only page must not invalidate every retained tab.
+      if (coordinator.needsRefresh) coordinator.refresh();
+      return;
+    }
     final maxAge = afterActivity ? null : kPassiveReloadWindow;
     context.read<HomeProvider>().refreshWeeklyProgressSilently(maxAge: maxAge);
     context.read<LevelProvider>().fetchLevelFull(maxAge: maxAge);
@@ -285,18 +283,7 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  Widget _buildPageStack() {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.65, end: 1).animate(_tabCurve),
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.015),
-          end: Offset.zero,
-        ).animate(_tabCurve),
-        child: _buildIndexedPages(),
-      ),
-    );
-  }
+  Widget _buildPageStack() => _buildIndexedPages();
 
   Widget _buildIndexedPages() {
     return IndexedStack(
@@ -311,7 +298,10 @@ class _MainScreenState extends State<MainScreen>
           _profileTab => ProfilePage(isActive: _currentIndex == i),
           _ => _pageCache[i]!,
         };
-        return TickerMode(enabled: _currentIndex == i, child: page);
+        return TickerMode(
+          enabled: _currentIndex == i,
+          child: RepaintBoundary(child: page),
+        );
       }),
     );
   }
@@ -322,9 +312,6 @@ class _MainScreenState extends State<MainScreen>
       _warmupAiModels();
     }
     final changed = index != _currentIndex;
-    if (changed && !MediaQuery.disableAnimationsOf(context)) {
-      _tabSwitch.forward(from: 0);
-    }
     setState(() {
       _getPage(index); // build page lazily on first visit
       _currentIndex = index;

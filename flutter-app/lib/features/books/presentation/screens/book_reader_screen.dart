@@ -212,7 +212,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             child: Stack(
               children: [
                 // ── Content ────────────────────────────────────
-                if (provider.isLoading)
+                if (provider.isLoadingText)
                   Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -228,7 +228,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                       ],
                     ),
                   )
-                else if (provider.error != null)
+                else if (provider.textError != null)
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.xxl),
@@ -243,8 +243,8 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                           const SizedBox(height: AppSpacing.md),
                           Text(
                             'bookReader.couldNotLoad'.tr() +
-                                (provider.error != null
-                                    ? '\n${provider.error}'
+                                (provider.textError != null
+                                    ? '\n${provider.textError}'
                                     : ''),
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -346,7 +346,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   /// The section whose quiz was just unlocked by reaching this page, if the
   /// learner has not finished or dismissed it.
   int? _quizOffer(BookProvider provider) {
-    if (provider.isLoading || provider.pages.isEmpty) return null;
+    if (provider.isLoadingText || provider.pages.isEmpty) return null;
     final access = provider.quizAccess;
     final section = access.section;
     if (access.kind != QuizAccessKind.take || section == null) return null;

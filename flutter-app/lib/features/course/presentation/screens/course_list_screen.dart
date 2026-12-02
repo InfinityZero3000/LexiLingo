@@ -41,7 +41,11 @@ class CourseListScreen extends StatefulWidget {
 
 class _CourseListScreenState extends State<CourseListScreen> {
   final ScrollController _scrollController = ScrollController();
-  bool _isScrolled = false;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  CourseProvider? _courseProvider;
+  Object? _searchPageRequest;
+  bool _searchPageQueued = false;
 
   @override
   void initState() {
@@ -50,7 +54,10 @@ class _CourseListScreenState extends State<CourseListScreen> {
 
     // Load categories and courses
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<CourseProvider>();
+      _courseProvider = provider;
+      provider.addListener(_onCoursesChanged);
       provider.loadCategories();
       provider.loadCourses();
     });
@@ -59,6 +66,8 @@ class _CourseListScreenState extends State<CourseListScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _searchController.dispose();
+    _courseProvider?.removeListener(_onCoursesChanged);
     super.dispose();
   }
 
@@ -135,11 +144,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
   }
 
   void _onScroll() {
-    final scrolled =
-        _scrollController.hasClients && _scrollController.offset > 12;
-    if (scrolled != _isScrolled) {
-      setState(() => _isScrolled = scrolled);
-    }
+    if (!_scrollController.hasClients) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent * 0.8) {
       context.read<CourseProvider>().loadMoreCourses();
@@ -149,19 +154,26 @@ class _CourseListScreenState extends State<CourseListScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryAccent = AppColorRoles.primary(isDark);
+    final scaler = MediaQuery.textScalerOf(context);
+    final searchHeight = (scaler.scale(14) * 1.4 + 24).clamp(
+      48.0,
+      double.infinity,
+    );
+    final headerHeight =
+        scaler.scale(30) * 1.2 + scaler.scale(14) * 1.4 + searchHeight + 40;
 
     return Scaffold(
       body: Stack(
         children: [
-          if (!isDark)
-            Positioned.fill(
-              child: Image.asset(
-                'assets/background-course/background-course.webp',
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-              ),
+          Positioned.fill(
+            child: Image.asset(
+              isDark
+                  ? 'assets/background-course/background-course-dark.webp'
+                  : 'assets/background-course/background-course-light.webp',
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
             ),
+          ),
           SafeArea(
             bottom: false,
             child: Consumer<CourseProvider>(
@@ -179,205 +191,354 @@ class _CourseListScreenState extends State<CourseListScreen> {
                       },
                       child: CustomScrollView(
                         controller: _scrollController,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
                           // Keep the complete course header visible while scrolling.
-                          SliverAppBar(
-                            toolbarHeight: 92,
-                            pinned: true,
-                            backgroundColor: isDark
-                                ? Theme.of(context).scaffoldBackgroundColor
-                                : (_isScrolled
-                                      ? AppColors.surfaceLight.withValues(
-                                          alpha: 0.92,
-                                        )
-                                      : Colors.transparent),
-                            surfaceTintColor: Colors.transparent,
-                            scrolledUnderElevation: 0,
-                            automaticallyImplyLeading: false,
-                      titleSpacing: 0,
-                      title: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          20,
-                          AppSpacing.sm,
-                          20,
-                          0,
-                        ),
-                        child: Row(
-                          children: [
-                            // A tab in MainScreen, but also pushed as a
-                            // route (Today Plan) — only then can it pop.
-                            if (ModalRoute.of(context)?.canPop ?? false)
-                              AppBackButton(
-                                onPressed: () => Navigator.of(context).pop(),
-                              ),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: primaryAccent,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
+                          SliverLayoutBuilder(
+                            builder: (context, constraints) {
+                              final opacity =
+                                  (constraints.scrollOffset / 92).clamp(
+                                    0.0,
+                                    1.0,
+                                  ) *
+                                  0.92;
+                              return SliverAppBar(
+                                toolbarHeight: headerHeight,
+                                pinned: true,
+                                backgroundColor:
+                                    (isDark
+                                            ? AppColors.backgroundDark
+                                            : AppColors.surfaceLight)
+                                        .withValues(alpha: opacity),
+                                surfaceTintColor: Colors.transparent,
+                                scrolledUnderElevation: 0,
+                                automaticallyImplyLeading: false,
+                                titleSpacing: 0,
+                                title: _buildHeader(
+                                  context,
+                                  provider,
+                                  searchHeight,
                                 ),
+                              );
+                            },
+                          ),
+
+                          // Hero banner below heading
+                          if (_searchQuery.isEmpty)
+                            const SliverToBoxAdapter(child: _CourseBanner()),
+
+                          // Quick filter rail (levels, enrolled, clear)
+                          SliverToBoxAdapter(
+                            child: _QuickFilterBar(provider: provider),
+                          ),
+
+                          // Content
+                          if ((provider.isLoadingCourses ||
+                                  provider.isLoadingCategories) &&
+                              provider.courses.isEmpty &&
+                              provider.categories.isEmpty)
+                            const SliverFillRemaining(
+                              child: Center(
+                                child: LottieLoadingWidget.medium(),
                               ),
-                              child: Icon(
-                                Icons.explore,
-                                color: Theme.of(context).colorScheme.surface,
-                                size: 24,
+                            )
+                          else if (provider.coursesError != null &&
+                              provider.courses.isEmpty)
+                            SliverFillRemaining(
+                              child: ErrorDisplayWidget.fromMessage(
+                                message: provider.coursesError!,
+                                onRetry: () {
+                                  provider.refreshCourses();
+                                  provider.loadCategories();
+                                },
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'course.discoverCourses'.tr(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    'course.coursesAvailablePlural'.plural(
-                                      provider.filteredCourses.length,
-                                    ),
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: isDark
-                                              ? Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurfaceVariant
-                                              : AppColors.slate900.withValues(
-                                                  alpha: 0.72,
-                                                ),
-                                        ),
-                                  ),
-                                ],
+                            )
+                          else if (provider.courses.isEmpty &&
+                              !provider.hasActiveFilters &&
+                              _searchQuery.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: EmptyStateWidget.courses(),
+                            )
+                          else
+                            SliverPadding(
+                              padding: EdgeInsets.only(
+                                bottom: MainScreen.bottomBarClearance(context),
                               ),
+                              sliver: _buildCourseContent(context, provider),
                             ),
-                            const SizedBox(width: 8),
-                            Stack(
-                              children: [
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: provider.hasActiveFilters
-                                        ? primaryAccent
-                                        : (isDark
-                                              ? primaryAccent.withValues(
-                                                  alpha: 0.14,
-                                                )
-                                              : AppColors.surfaceLight
-                                                    .withValues(alpha: 0.86)),
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.md,
-                                    ),
-                                  ),
-                                  child: IconButton(
-                                    icon: Icon(
-                                      Icons.tune_rounded,
-                                      color: provider.hasActiveFilters
-                                          ? AppColors.textInverted
-                                          : primaryAccent,
-                                    ),
-                                    onPressed: () => _showFilterSheet(context),
-                                    tooltip: 'common.filter'.tr(),
-                                  ),
-                                ),
-                                if (provider.hasActiveFilters)
-                                  Positioned(
-                                    top: 6,
-                                    right: 6,
-                                    child: Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.warning,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Theme.of(
-                                            context,
-                                          ).scaffoldBackgroundColor,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                    // Hero banner below heading
-                    const SliverToBoxAdapter(child: _CourseBanner()),
-
-                    // Quick filter rail (levels, enrolled, clear)
-                    SliverToBoxAdapter(
-                      child: _QuickFilterBar(provider: provider),
+  Widget _buildHeader(
+    BuildContext context,
+    CourseProvider provider,
+    double searchHeight,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.sm,
+        AppSpacing.xl,
+        AppSpacing.md,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (ModalRoute.of(context)?.canPop ?? false)
+                AppBackButton(onPressed: () => Navigator.of(context).pop()),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'course.exploreCourses'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.headlineLarge
+                          ?.copyWith(
+                            fontSize: 30,
+                            height: 1.2,
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
-
-                    // Content
-                    if ((provider.isLoadingCourses ||
-                            provider.isLoadingCategories) &&
-                        provider.courses.isEmpty &&
-                        provider.categories.isEmpty)
-                      const SliverFillRemaining(
-                        child: Center(child: LottieLoadingWidget.medium()),
-                      )
-                    else if (provider.coursesError != null &&
-                        provider.courses.isEmpty)
-                      SliverFillRemaining(
-                        child: ErrorDisplayWidget.fromMessage(
-                          message: provider.coursesError!,
-                          onRetry: () {
-                            provider.refreshCourses();
-                            provider.loadCategories();
-                          },
-                        ),
-                      )
-                    else if (provider.courses.isEmpty &&
-                        !provider.hasActiveFilters)
-                      SliverFillRemaining(child: EmptyStateWidget.courses())
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.only(
-                          bottom: MainScreen.bottomBarClearance(context),
-                        ),
-                        sliver: _buildCourseContent(context, provider),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'course.exploreSubtitle'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: isDark
+                            ? AppColors.textOnDarkSecondary
+                            : AppColors.slate900.withValues(alpha: 0.72),
                       ),
+                    ),
                   ],
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            height: searchHeight,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('course-search'),
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(fontSize: 14),
+                      onChanged: _onSearchChanged,
+                      onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                      decoration: InputDecoration(
+                        hintText: 'course.searchPlaceholder'.tr(),
+                        hintMaxLines: 1,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 22),
+                        suffixIcon: _searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'common.clear'.tr(),
+                                onPressed: _clearSearch,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                        filled: true,
+                        fillColor:
+                            (isDark
+                                    ? AppColors.surfaceDark
+                                    : AppColors.surfaceLight)
+                                .withValues(alpha: 0.94),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(AppRadius.pill),
+                          ),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(
+                            Radius.circular(AppRadius.pill),
+                          ),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: AppRadius.pillAll,
+                          borderSide: BorderSide(
+                            color: AppColorRoles.primary(isDark),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.4,
+                    ),
+                    child: Tooltip(
+                      message: 'common.filter'.tr(),
+                      child: FilledButton.icon(
+                        key: const ValueKey('course-filter'),
+                        onPressed: () => _showFilterSheet(context),
+                        icon: Icon(
+                          provider.hasActiveFilters
+                              ? Icons.filter_alt_rounded
+                              : Icons.tune_rounded,
+                          size: 20,
+                        ),
+                        label: Text(
+                          'common.filter'.tr(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: FilledButton.styleFrom(
+                          minimumSize: Size(0, searchHeight),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          shape: const StadiumBorder(),
+                          backgroundColor: provider.hasActiveFilters
+                              ? AppColorRoles.primary(isDark)
+                              : (isDark
+                                        ? AppColors.surfaceDark
+                                        : AppColors.surfaceLight)
+                                    .withValues(alpha: 0.94),
+                          foregroundColor: provider.hasActiveFilters
+                              ? (isDark
+                                    ? AppColors.backgroundDark
+                                    : AppColors.textInverted)
+                              : AppColorRoles.primary(isDark),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          );
-        },
+          ),
+        ],
       ),
-    ),
-  ],
-),
-);
+    );
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value.trim().toLowerCase();
+      _searchPageRequest = null;
+    });
+    _onCoursesChanged();
+  }
+
+  void _onCoursesChanged() {
+    final provider = _courseProvider;
+    if (!mounted ||
+        provider == null ||
+        _searchQuery.isEmpty ||
+        provider.isLoadingCourses ||
+        !provider.hasMorePages) {
+      return;
+    }
+    final request = (
+      provider.selectedLanguage,
+      provider.selectedLevel,
+      provider.currentPage,
+      _searchQuery,
+    );
+    // A failed page is retried only after a new user query/filter change.
+    if (_searchPageRequest == request) return;
+    _searchPageRequest = request;
+    _searchPageQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _searchPageQueued = false;
+      if (!mounted ||
+          _searchQuery.isEmpty ||
+          provider.isLoadingCourses ||
+          !provider.hasMorePages) {
+        return;
+      }
+      provider.loadMoreCourses();
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _searchPageRequest = null;
+      _searchPageQueued = false;
+    });
   }
 
   Widget _buildCourseContent(BuildContext context, CourseProvider provider) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final displayCourses = provider.filteredCourses;
+    final displayCourses = _searchQuery.isEmpty
+        ? provider.filteredCourses
+        : provider.filteredCourses
+              .where(
+                (course) =>
+                    course.title.toLowerCase().contains(_searchQuery) ||
+                    (course.description?.toLowerCase().contains(_searchQuery) ??
+                        false),
+              )
+              .toList();
 
     // Show empty-filtered state when server or client-side filters result in nothing
     if (displayCourses.isEmpty) {
+      if (_searchQuery.isNotEmpty &&
+          (provider.isLoadingCourses || _searchPageQueued)) {
+        return const SliverFillRemaining(
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      if (_searchQuery.isNotEmpty && provider.coursesError != null) {
+        return SliverFillRemaining(
+          child: ErrorDisplayWidget.fromMessage(
+            message: provider.coursesError!,
+            onRetry: () {
+              setState(() => _searchPageRequest = null);
+              _onCoursesChanged();
+            },
+          ),
+        );
+      }
       return SliverFillRemaining(
         hasScrollBody: false,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            EmptyStateWidget.searchResults(),
-            if (provider.hasActiveFilters) ...[
+            EmptyStateWidget.searchResults(query: _searchQuery),
+            if (provider.hasActiveFilters || _searchQuery.isNotEmpty) ...[
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
-                onPressed: () => provider.clearFilters(),
+                onPressed: () {
+                  _clearSearch();
+                  if (provider.hasActiveFilters) provider.clearFilters();
+                },
                 icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
                 label: Text('common.clear'.tr()),
               ),
@@ -565,85 +726,87 @@ class _CourseBanner extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.xs,
         AppSpacing.lg,
-        12,
+        AppSpacing.md,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        child: Stack(
-          children: [
-            // Banner image
-            Image.asset(
-              'assets/course/banner_course.webp',
-              width: double.infinity,
-              height: 88,
-              fit: BoxFit.cover,
-            ),
-            // Subtle overlay so text is readable
-            Container(
-              height: 88,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [
-                    (isDark ? AppColors.slate900 : AppColors.primaryDark)
-                        .withValues(alpha: 0.55),
-                    Colors.transparent,
+        borderRadius: AppRadius.xlAll,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 88),
+          child: Stack(
+            alignment: Alignment.centerRight,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/course/banner_course.webp',
+                  fit: BoxFit.cover,
+                ),
+              ),
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                      colors: [
+                        (isDark ? AppColors.slate900 : AppColors.primaryDark)
+                            .withValues(alpha: 0.55),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  AppSpacing.md,
+                  20,
+                  AppSpacing.md,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'course.startLearning'.tr(),
+                      textAlign: TextAlign.right,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: AppColors.textInverted,
+                        fontWeight: FontWeight.bold,
+                        shadows: [
+                          Shadow(
+                            color: AppColors.slate900.withValues(alpha: 0.4),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'course.pickCoursePrompt'.tr(),
+                      textAlign: TextAlign.right,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textInverted.withValues(alpha: 0.9),
+                        height: 1.4,
+                        shadows: [
+                          Shadow(
+                            color: AppColors.slate900.withValues(alpha: 0.3),
+                            blurRadius: 4,
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-            // Text overlay
-            Positioned(
-              right: 20,
-              top: 0,
-              bottom: 0,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'course.startLearning'.tr(),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppColors.textInverted,
-
-                      fontWeight: FontWeight.bold,
-                      shadows: [
-                        Shadow(
-                          color: AppColors.slate900.withValues(alpha: 0.4),
-                          blurRadius: 6,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'course.pickCoursePrompt'.tr(),
-                    textAlign: TextAlign.right,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textInverted.withValues(alpha: 0.9),
-
-                      height: 1.4,
-                      shadows: [
-                        Shadow(
-                          color: AppColors.slate900.withValues(alpha: 0.3),
-                          blurRadius: 4,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Quick horizontal filter bar below the hero banner for 1-tap CEFR level
-/// and enrolled-course filtering without opening the modal sheet.
 class _QuickFilterBar extends StatelessWidget {
   final CourseProvider provider;
 
@@ -653,8 +816,6 @@ class _QuickFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = AppColorRoles.primary(isDark);
     final selectedLevel = provider.selectedLevel;
     final enrolledOnly = provider.showEnrolledOnly;
 
@@ -670,7 +831,7 @@ class _QuickFilterBar extends StatelessWidget {
             _QuickPill(
               label: 'course.langAll'.tr(),
               isSelected: !provider.hasActiveFilters,
-              color: primary,
+              color: AppColors.cyanGlow,
               onTap: () {
                 if (provider.hasActiveFilters) {
                   provider.clearFilters();
@@ -684,7 +845,7 @@ class _QuickFilterBar extends StatelessWidget {
               label: 'course.myEnrollments'.tr(),
               icon: Icons.school_rounded,
               isSelected: enrolledOnly,
-              color: AppColors.warningDark,
+              color: AppColors.orange,
               onTap: () {
                 provider.setClientFilters(enrolledOnly: !enrolledOnly);
               },
@@ -696,7 +857,7 @@ class _QuickFilterBar extends StatelessWidget {
               _QuickPill(
                 label: courseLevelBadgeLabel(lvl),
                 isSelected: selectedLevel?.toUpperCase() == lvl,
-                color: courseLevelColor(lvl, isDark: isDark),
+                color: courseLevelColor(lvl, isDark: true),
                 onTap: () {
                   final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
                   provider.filterByLevel(next);
@@ -728,7 +889,11 @@ class _QuickPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // One look for both themes: the pills sit on the same sky artwork either
+    // way. Each keeps its own hue, lifted to the cyan's lightness so it reads
+    // on the dark pill.
+    final accent = AppColorRoles.accent(color, true);
+    final foreground = isSelected ? AppColors.backgroundDark : accent;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -739,32 +904,24 @@ class _QuickPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: isSelected
-                ? color
-                : (isDark
-                      ? color.withValues(alpha: 0.16)
-                      : AppColors.surfaceLight.withValues(alpha: 0.88)),
+                ? accent
+                : AppColors.backgroundDark.withValues(alpha: 0.88),
             border: isSelected
                 ? null
-                : Border.all(
-                    color: color.withValues(alpha: isDark ? 0.25 : 0.22),
-                  ),
+                : Border.all(color: accent.withValues(alpha: 0.55)),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isSelected ? AppColors.textInverted : color,
-                ),
+                Icon(icon, size: 14, color: foreground),
                 const SizedBox(width: 5),
               ],
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: isSelected ? AppColors.textInverted : color,
+                  color: foreground,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -811,15 +968,12 @@ class _CategorySection extends StatelessWidget {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompactMobile = screenWidth < 390;
     final isWide = screenWidth >= 600;
-    final cardWidth = isCompactMobile
-        ? 164.0
-        : (isWide ? 208.0 : 186.0);
-    final textScale =
-        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.4);
-    final baseHeight = isCompactMobile
-        ? 218.0
-        : (isWide ? 252.0 : 238.0);
-    final listHeight = baseHeight + (textScale - 1.0) * 72.0;
+    final cardWidth = isCompactMobile ? 164.0 : (isWide ? 208.0 : 186.0);
+    final listHeight = _HorizontalCourseCard.heightFor(
+      context,
+      cardWidth: cardWidth,
+      compact: isCompactMobile,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -949,10 +1103,66 @@ class _HorizontalCourseCard extends StatelessWidget {
     required this.onTap,
   });
 
-  String get _fallbackUrl => courseFallbackThumbnailUrl(
-    course,
-    preferredCategorySlug: categorySlug,
-  );
+  String get _fallbackUrl =>
+      courseFallbackThumbnailUrl(course, preferredCategorySlug: categorySlug);
+
+  static const double _barSlot = 5 + 4;
+
+  static TextStyle? _titleStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2);
+
+  static TextStyle? _descStyle(BuildContext context, bool compact) =>
+      Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontSize: compact ? 11 : 11.5,
+        height: 1.25,
+      );
+
+  static TextStyle? _chipStyle(BuildContext context, bool compact) =>
+      Theme.of(context).textTheme.labelSmall?.copyWith(
+        fontWeight: FontWeight.w600,
+        fontSize: compact ? 10 : 10.5,
+      );
+
+  /// Rendered height of [lines] lines of [style] at the current text scale.
+  static double _linesHeight(
+    BuildContext context,
+    TextStyle? style,
+    int lines,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: List.filled(lines, 'Ag').join('\n'), style: style),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: Directionality.of(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  /// Card height measured from the same styles the card draws with, so a
+  /// long title, a large text scale or a narrow phone never overflows it.
+  /// Every card reserves two title lines and the progress-bar slot, which
+  /// keeps the stats rows of neighbouring cards on one line.
+  static double heightFor(
+    BuildContext context, {
+    required double cardWidth,
+    required bool compact,
+  }) {
+    final chipText = _linesHeight(context, _chipStyle(context, compact), 1);
+    return 8 + // card margin
+        cardWidth / (compact ? 16 / 9 : 16 / 10) +
+        2 * (compact ? 9.0 : 10.0) +
+        _linesHeight(context, _titleStyle(context), 2) +
+        3 +
+        _linesHeight(context, _descStyle(context, compact), 1) +
+        8 + // minimum gap above the stats
+        (chipText > 12 ? chipText : 12) +
+        6 + // chip vertical padding
+        _barSlot +
+        2; // surface border
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1089,28 +1299,22 @@ class _HorizontalCourseCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
-                    Text(
-                      course.title,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
+                    // Title always takes two lines so descriptions line up.
+                    SizedBox(
+                      height: _linesHeight(context, _titleStyle(context), 2),
+                      child: Text(
+                        course.title,
+                        style: _titleStyle(context),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
 
                     if (hasDescription) ...[
                       const SizedBox(height: 3),
                       Text(
                         description,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant,
-                          fontSize: compact ? 11 : 11.5,
-                          height: 1.25,
-                        ),
+                        style: _descStyle(context, compact),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1144,8 +1348,11 @@ class _HorizontalCourseCard extends StatelessWidget {
                       ],
                     ),
 
-                    // Progress indicator when enrolled
-                    if (course.isEnrolled == true) ...[
+                    // Progress indicator when enrolled; the slot is kept
+                    // either way so every card's stats sit on one line.
+                    if (course.isEnrolled != true)
+                      const SizedBox(height: _barSlot)
+                    else ...[
                       const SizedBox(height: 5),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(4),
@@ -1270,11 +1477,7 @@ class _HorizontalCourseCard extends StatelessWidget {
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: color,
-                fontSize: compact ? 10 : 10.5,
-              ),
+              style: _chipStyle(context, compact)?.copyWith(color: color),
             ),
           ),
         ],
@@ -1309,9 +1512,7 @@ class _HorizontalCourseCard extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             '${progress.toStringAsFixed(0)}%',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              fontSize: compact ? 10 : 10.5,
+            style: _chipStyle(context, compact)?.copyWith(
               color: _getProgressColor(
                 progress,
                 isDark: Theme.of(context).brightness == Brightness.dark,
