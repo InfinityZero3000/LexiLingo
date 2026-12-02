@@ -297,7 +297,10 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
                         if row is None:
                             if kind == "daily":
                                 row = DailyActivity(
-                                    id=row_id, user_id=user_id, activity_date=key, xp_earned=amount
+                                    id=row_id,
+                                    user_id=user_id,
+                                    activity_date=key,
+                                    xp_earned=amount,
                                 )
                             else:
                                 row = LeaderboardEntry(
