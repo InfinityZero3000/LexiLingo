@@ -1,19 +1,20 @@
 """Transactional XP mutation shared by API and game session completion."""
 
 import uuid
+import logging
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
 from app.models.user import User
-from app.core.cache import invalidate_cache
+from app.core.cache import invalidate_cache, build_cache_key, delete_cached
 from app.services.level_service import (
     check_numeric_level_up,
     get_numeric_level_progress,
@@ -42,7 +43,7 @@ REPEAT_SENSITIVE_SOURCES: frozenset[str] = frozenset(
     {"game", "lesson", "daily_challenge", "achievement"}
 )
 # Sources only the server may grant; /xp/award refuses them.
-SERVER_ONLY_SOURCES: frozenset[str] = frozenset({"game", "achievement"})
+SERVER_ONLY_SOURCES: frozenset[str] = frozenset({"game", "achievement", "lesson", "daily_challenge"})
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,7 @@ async def get_daily_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
             XPTransaction.user_id == user_id,
             XPTransaction.created_at >= today_start,
             XPTransaction.source.not_in(UNCAPPED_SOURCES),
+            XPTransaction.counts_toward_daily_cap.is_(True),
         )
     )
     return int(result.scalar() or 0)
@@ -87,7 +89,7 @@ async def get_daily_activity_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
     """XP earned today from every source, as DailyActivity counts it.
 
     Differs from `get_daily_xp`, which counts only what the daily cap governs:
-    lessons pay XP without an XPTransaction, so that sum under-reports the day.
+    server-computed lesson/challenge rewards keep their separate reward policy.
     """
     result = await db.execute(
         select(DailyActivity.xp_earned).where(
@@ -146,6 +148,35 @@ def _clamped_study_minutes(duration_seconds: int | None) -> int:
     return min(duration_seconds // 60, MAX_STUDY_MINUTES_PER_AWARD)
 
 
+async def lock_reward_user(db: AsyncSession, user: User) -> User:
+    """Serialize reward writers and refresh auth's potentially stale identity map.
+
+    Call before staging changes to the user. Keep this lock until the caller's
+    outer transaction commits; nested helpers must never commit it away.
+    """
+    result = await db.execute(
+        select(User).where(User.id == user.id).with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none() or user
+
+
+async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> None:
+    """Best-effort postcommit invalidation; None covers an admin batch."""
+    for namespace in ("progress_me", "progress_xp", "progress_streak", "vocab_stats", "wallet"):
+        try:
+            if user_id is None:
+                await invalidate_cache(namespace)
+            else:
+                await delete_cached(build_cache_key(namespace, user_id=str(user_id)))
+        except Exception:
+            logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
+    try:
+        await invalidate_cache("leaderboard")
+    except Exception:
+        logging.getLogger(__name__).warning("Leaderboard invalidation failed", exc_info=True)
+
+
 async def _active_xp_boost(db: AsyncSession, user_id: uuid.UUID) -> float:
     from app.services.item_effects_service import ItemEffectsService
 
@@ -157,9 +188,9 @@ async def apply_xp_boost(
 ) -> tuple[int, float]:
     """Scale XP a caller already calculated by an active Double XP boost.
 
-    For the paths that compute their own amount (lessons, vocabulary review).
-    Returns the boosted amount and the multiplier, so an XPTransaction can
-    record both.
+    For the paths that stage their own amount through ``record_xp_reward``
+    (lessons, vocabulary review). Returns the boosted amount and the
+    multiplier, so the XPTransaction can record both.
     """
     if amount <= 0:
         return amount, 1.0
@@ -167,6 +198,58 @@ async def apply_xp_boost(
     if multiplier <= 1.0:
         return amount, 1.0
     return int(round(amount * multiplier)), multiplier
+
+
+async def record_xp_reward(
+    *, db: AsyncSession, user: User, source: str, source_id: str,
+    amount: int, source_detail: str | None = None,
+    base_amount: int | None = None, multiplier: float = 1.0,
+    duration_seconds: int | None = None, study_time_minutes: int = 0,
+    lessons_completed: int = 0, vocabulary_reviewed: int = 0,
+    counts_toward_daily_cap: bool = False,
+) -> XPTransaction:
+    """Stage an already calculated reward, without changing its reward policy.
+
+    The user lock also makes this safe for standalone service callers. Routes
+    acquire it before changing completion/SRS state. The caller owns commit.
+    """
+    if amount < 0 or not source_id:
+        raise ValueError("A reward requires nonnegative XP and a durable source_id")
+    # Flush earlier rewards in this transaction before refreshing the identity
+    # map (achievement evaluation can grant several rewards in one request).
+    await db.flush()
+    user = await lock_reward_user(db, user)
+    existing = await db.scalar(select(XPTransaction.id).where(
+        XPTransaction.user_id == user.id, XPTransaction.source == source,
+        XPTransaction.source_id == source_id,
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="XP already awarded for this activity.")
+    old_xp = user.total_xp or 0
+    new_xp = old_xp + amount
+    leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
+    user.total_xp = new_xp
+    user.numeric_level = new_level
+    rank_info = calculate_rank(new_level, rank_proficiency_level(user))
+    apply_rank_info_to_user(user, rank_info)
+    transaction = XPTransaction(
+        user_id=user.id, amount=amount,
+        base_amount=amount if base_amount is None else base_amount,
+        multiplier=multiplier, source=source, source_id=source_id,
+        counts_toward_daily_cap=counts_toward_daily_cap,
+        source_detail=source_detail, duration_seconds=duration_seconds,
+        level_before=old_level, level_after=new_level, leveled_up=leveled_up,
+    )
+    db.add(transaction)
+    from app.services.streak_service import record_daily_activity
+    await record_daily_activity(
+        db, user.id, xp_earned=amount, lessons_completed=lessons_completed,
+        vocabulary_reviewed=vocabulary_reviewed,
+        study_time_minutes=study_time_minutes, league=rank_info.rank.value,
+        today=datetime.now(timezone.utc).date(),
+    )
+    await db.flush()
+    return transaction
 
 
 async def award_xp_transaction(
@@ -204,10 +287,7 @@ async def award_xp_transaction(
             detail="Invalid base XP amount.",
         )
 
-    locked_user_result = await db.execute(
-        select(User).where(User.id == user.id).with_for_update()
-    )
-    locked_user = locked_user_result.scalar_one_or_none() or user
+    locked_user = await lock_reward_user(db, user)
 
     if source_id:
         existing = await db.execute(
@@ -273,54 +353,18 @@ async def award_xp_transaction(
         old_xp,
         new_xp,
     )
-    rank_info = calculate_rank(new_level, rank_proficiency_level(locked_user))
-
-    locked_user.total_xp = new_xp
-    locked_user.numeric_level = new_level
-    apply_rank_info_to_user(locked_user, rank_info)
-    if locked_user is not user:
-        user.total_xp = new_xp
-        user.numeric_level = new_level
-        apply_rank_info_to_user(user, rank_info)
-    await db.execute(
-        update(User)
-        .where(User.id == user.id)
-        .values(
-            total_xp=new_xp,
-            numeric_level=new_level,
-            rank=rank_info.rank.value,
-            rank_score=rank_info.score,
-            rank_level_score=rank_info.level_score,
-            rank_proficiency_score=rank_info.proficiency_score,
-        )
-    )
-
-    db.add(
-        XPTransaction(
-            user_id=user.id,
-            amount=xp_awarded,
-            base_amount=capped_base_xp,
-            multiplier=multiplier,
-            source=source,
-            source_id=source_id,
-            source_detail=source_detail,
-            duration_seconds=duration_seconds,
-            level_before=calculated_old_level,
-            level_after=new_level,
-            leveled_up=leveled_up,
-        )
-    )
-
-    from app.services.streak_service import record_daily_activity
-
-    daily = await record_daily_activity(
-        db,
-        user.id,
-        xp_earned=xp_awarded,
+    await record_xp_reward(
+        db=db, user=locked_user, source=source,
+        source_id=source_id or str(uuid.uuid4()), amount=xp_awarded,
+        base_amount=capped_base_xp, multiplier=multiplier,
+        source_detail=source_detail, duration_seconds=duration_seconds,
+        counts_toward_daily_cap=not uncapped,
         study_time_minutes=_clamped_study_minutes(duration_seconds),
-        league=rank_info.rank.value,
-        today=datetime.now(timezone.utc).date(),
     )
+    daily = await db.scalar(select(DailyActivity).where(
+        DailyActivity.user_id == user.id,
+        DailyActivity.activity_date == datetime.now(timezone.utc).date(),
+    ))
     if not uncapped:
         from app.services.streak_service import update_user_streak
 
@@ -350,7 +394,7 @@ async def award_xp_transaction(
                         detail="XP already awarded for this activity.",
                     ) from None
             raise
-        await invalidate_cache("leaderboard")
+        await invalidate_reward_caches(user.id)
 
     progress = get_numeric_level_progress(new_xp)
     message = f"+{xp_awarded} XP earned!"

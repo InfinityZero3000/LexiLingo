@@ -9,7 +9,7 @@ Endpoints:
 """
 
 import uuid
-from datetime import datetime, date, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -130,7 +130,7 @@ async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
         return 0
     # Check if streak is still active (last activity was today or yesterday)
     if streak_obj.last_activity_date:
-        delta = date.today() - streak_obj.last_activity_date
+        delta = datetime.now(timezone.utc).date() - streak_obj.last_activity_date
         if delta.days <= 1:
             return streak_obj.current_streak
     return 0

@@ -98,6 +98,8 @@ class GamificationProvider extends ChangeNotifier {
   final Set<String> _loadingLeaderboardLeagues = {};
   LeagueStatusEntity? _leagueStatus;
   bool _isLoadingLeagueStatus = false;
+  String? _leagueStatusError;
+  String? get leagueStatusError => _leagueStatusError;
   String? _leaderboardError;
   String _selectedLeague = 'bronze';
 
@@ -153,6 +155,7 @@ class GamificationProvider extends ChangeNotifier {
     _loadingLeaderboardLeagues.clear();
     _leagueStatus = null;
     _isLoadingLeagueStatus = false;
+    _leagueStatusError = null;
     _leaderboardError = null;
     _selectedLeague = 'bronze';
     _leagueChangedFrom = null;
@@ -452,11 +455,11 @@ class GamificationProvider extends ChangeNotifier {
   }
 
   // ============== Leaderboard Methods ==============
-  Future<void> loadLeaderboard({String? league}) async {
+  Future<void> loadLeaderboard({String? league, bool select = true}) async {
     final targetLeague = league ?? _selectedLeague;
     final targetKey = targetLeague.toLowerCase();
     final epoch = _epoch;
-    _selectedLeague = targetLeague;
+    if (select) _selectedLeague = targetLeague;
     _loadingLeaderboardLeagues.add(targetKey);
     _leaderboardError = null;
     notifyListeners();
@@ -474,11 +477,24 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
+  /// Every retained league must be fresh when the learner returns to it.
+  Future<void> refreshProgress() async {
+    final leagues = _leaderboards.keys.toList();
+    await Future.wait([
+      loadWallet(),
+      loadInventory(),
+      loadLeagueStatus(),
+      for (final league in leagues)
+        loadLeaderboard(league: league, select: false),
+    ]);
+  }
+
   static const _leaguePrefKey = 'lexilingo.last_known_league';
 
   Future<void> loadLeagueStatus() async {
     final epoch = _epoch;
     _isLoadingLeagueStatus = true;
+    _leagueStatusError = null;
     notifyListeners();
     try {
       final status = await _repository.getLeagueStatus();
@@ -486,6 +502,7 @@ class GamificationProvider extends ChangeNotifier {
       _leagueStatus = status;
       await _detectLeagueChange(status.league, epoch);
     } catch (e) {
+      if (epoch == _epoch) _leagueStatusError = e.toString();
       debugPrint('Error loading league status: $e');
     } finally {
       if (epoch == _epoch) {

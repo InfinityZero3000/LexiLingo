@@ -613,7 +613,8 @@ class VocabularyCRUD:
         db: AsyncSession,
         user_vocabulary_id: uuid.UUID,
         quality: int,
-        time_spent_ms: int = 0
+        time_spent_ms: int = 0,
+        *, commit: bool = True, review_id: uuid.UUID | None = None,
     ) -> UserVocabulary:
         """
         Submit a vocabulary review.
@@ -678,6 +679,7 @@ class VocabularyCRUD:
         # Create review record (ease/interval frozen at their last historical
         # value — no longer recomputed here, kept only for audit continuity)
         review = VocabularyReview(
+            id=review_id or uuid.uuid4(),
             user_vocabulary_id=user_vocabulary_id,
             quality=quality,
             time_spent_ms=time_spent_ms,
@@ -686,8 +688,11 @@ class VocabularyCRUD:
         )
 
         db.add(review)
-        await db.commit()
-        await db.refresh(user_vocab)
+        if commit:
+            await db.commit()
+            await db.refresh(user_vocab)
+        else:
+            await db.flush()
 
         return user_vocab
     

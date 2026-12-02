@@ -396,7 +396,9 @@ async def _grant_achievement_rewards(
                 await db.scalars(
                     select(User)
                     .where(User.id.in_(ordered_user_ids[offset : offset + _QUERY_CHUNK_SIZE]))
+                    .order_by(User.id)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).all()
         )

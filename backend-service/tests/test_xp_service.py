@@ -63,148 +63,57 @@ def _make_db(*side_effects) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_award_locks_user_and_updates_weekly_leaderboard():
-    user_id = uuid.uuid4()
-    user = SimpleNamespace(
-        id=user_id,
-        total_xp=90,
-        numeric_level=1,
-        level="A1",
-        rank="bronze",
-        rank_score=0,
-        rank_level_score=0,
-        rank_proficiency_score=0,
-    )
-    daily = _make_daily(5)
-    leaderboard = SimpleNamespace(xp_earned=20, league="bronze")
-    db = MagicMock()
-    # With source_id provided, there are 5 db.execute calls:
-    # 1. SELECT ... FOR UPDATE (lock user row)
-    # 2. SELECT XPTransaction (duplicate check — returns None = no duplicate)
-    # 3. UPDATE users
-    # 4. SELECT DailyActivity
-    # 5. SELECT LeaderboardEntry ... FOR UPDATE
-    db.execute = AsyncMock(
-        side_effect=[
-            _result(scalar_one_or_none=user),
-            _result(scalar_one_or_none=None),
-            MagicMock(),
-            _result(scalar_one_or_none=daily),
-            _result(scalar_one_or_none=leaderboard),
-        ]
-    )
-    db.add = MagicMock()
-    db.commit = AsyncMock()
+async def test_award_locks_user_and_updates_weekly_leaderboard(db_session, test_user):
+    from datetime import datetime, timedelta, timezone
+    from app.models.gamification import LeaderboardEntry
+    today = datetime.now(timezone.utc).date()
+    monday = datetime.combine(today - timedelta(days=today.weekday()), datetime.min.time(), tzinfo=timezone.utc)
+    test_user.total_xp = 90
+    daily = DailyActivity(user_id=test_user.id, activity_date=today, xp_earned=5)
+    board = LeaderboardEntry(user_id=test_user.id, week_start=monday, week_end=monday + timedelta(days=7), xp_earned=20, league='bronze')
+    db_session.add_all([daily, board])
+    await db_session.commit()
 
-    result = await award_xp_transaction(
-        db=db,
-        user=user,
-        source="lesson",
-        base_xp=10,
-        source_id="lesson-uuid-001",
-        daily_xp_loader=AsyncMock(return_value=5),
-        streak_loader=AsyncMock(return_value=0),
-        # The scripted db.execute order has no slot for the Double XP
-        # lookup; boosts are covered by test_double_xp_everywhere.py.
-        item_multiplier=1.0,
-    )
+    result = await award_xp_transaction(db=db_session, user=test_user, source='lesson', base_xp=10, source_id='lesson-001')
 
+    await db_session.refresh(test_user)
+    await db_session.refresh(daily)
+    await db_session.refresh(board)
     assert result.xp_awarded == 10
-    assert user.total_xp == 100
+    assert test_user.total_xp == 100
     assert daily.xp_earned == 15
-    assert leaderboard.xp_earned == 30
-    assert leaderboard.league == user.rank
-    assert db.execute.await_count == 5
-    db.commit.assert_awaited_once()
+    assert board.xp_earned == 30
+    assert board.league == test_user.rank
 
 
 @pytest.mark.asyncio
-async def test_award_creates_current_week_leaderboard_entry():
-    user_id = uuid.uuid4()
-    user = SimpleNamespace(
-        id=user_id,
-        total_xp=0,
-        numeric_level=1,
-        level="A1",
-        rank="bronze",
-        rank_score=0,
-        rank_level_score=0,
-        rank_proficiency_score=0,
-    )
-    db = MagicMock()
-    # 5 execute calls: lock user, duplicate check (None), UPDATE users, daily (None), leaderboard (None)
-    db.execute = AsyncMock(
-        side_effect=[
-            _result(scalar_one_or_none=user),
-            _result(scalar_one_or_none=None),
-            MagicMock(),
-            _result(scalar_one_or_none=None),
-            _result(scalar_one_or_none=None),
-        ]
-    )
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-
-    await award_xp_transaction(
-        db=db,
-        user=user,
-        source="lesson",
-        base_xp=10,
-        source_id="lesson-uuid-002",
-        daily_xp_loader=AsyncMock(return_value=0),
-        streak_loader=AsyncMock(return_value=0),
-        # The scripted db.execute order has no slot for the Double XP
-        # lookup; boosts are covered by test_double_xp_everywhere.py.
-        item_multiplier=1.0,
-    )
-
-    leaderboard_entries = [
-        call.args[0]
-        for call in db.add.call_args_list
-        if call.args[0].__class__.__name__ == "LeaderboardEntry"
-    ]
-    assert len(leaderboard_entries) == 1
-    assert leaderboard_entries[0].xp_earned == 10
-    assert leaderboard_entries[0].league == user.rank
+async def test_award_creates_current_week_leaderboard_entry(db_session, test_user):
+    from datetime import datetime, timedelta, timezone
+    from app.models.gamification import LeaderboardEntry
+    from sqlalchemy import select
+    await award_xp_transaction(db=db_session, user=test_user, source='lesson', base_xp=10, source_id='lesson-002')
+    entries = (await db_session.scalars(select(LeaderboardEntry).where(LeaderboardEntry.user_id == test_user.id))).all()
+    assert len(entries) == 1
+    today = datetime.now(timezone.utc).date()
+    assert entries[0].week_start.date() == today - timedelta(days=today.weekday())
+    assert entries[0].xp_earned == 10
+    assert entries[0].league == test_user.rank
 
 
 # ── Game XP must respect a purchased double_xp/triple_xp shop boost ──────────
 
 @pytest.mark.asyncio
-async def test_game_xp_award_applies_item_multiplier_on_top_of_streak():
-    """A purchased Double XP boost (item_multiplier=2.0) must scale game XP,
-    not just lesson/challenge XP — this was previously a dead purchase for
-    players who only play the mini-games."""
-    user_id = uuid.uuid4()
-    user = _make_user(user_id)
-    daily = _make_daily(0)
-    leaderboard = SimpleNamespace(xp_earned=0, league="bronze")
-    db = MagicMock()
-    db.execute = AsyncMock(
-        side_effect=[
-            _result(scalar_one_or_none=user),
-            _result(scalar_one_or_none=None),
-            MagicMock(),
-            _result(scalar_one_or_none=daily),
-            _result(scalar_one_or_none=leaderboard),
-        ]
-    )
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-
+async def test_game_xp_award_applies_item_multiplier_on_top_of_streak(db_session, test_user):
+    from datetime import datetime, timezone
+    from app.models.progress import Streak
+    db_session.add(Streak(user_id=test_user.id, current_streak=7, longest_streak=7, last_activity_date=datetime.now(timezone.utc).date()))
+    await db_session.commit()
     result = await award_xp_transaction(
-        db=db,
-        user=user,
-        source="game",
-        base_xp=10,
-        source_id="game-session-001",
-        item_multiplier=2.0,
-        daily_xp_loader=AsyncMock(return_value=0),
-        streak_loader=AsyncMock(return_value=0),
+        db=db_session, user=test_user, source='game', base_xp=10,
+        source_id='game-boost', item_multiplier=2.0,
     )
-
-    assert result.multiplier == 2.0
-    assert result.xp_awarded == 20
+    assert result.multiplier == 3.0
+    assert result.xp_awarded == 30
 
 
 @pytest.mark.asyncio
@@ -228,36 +137,11 @@ async def test_a_game_that_earns_nothing_does_not_claim_the_cap_was_reached():
 
 
 @pytest.mark.asyncio
-async def test_item_multiplier_below_one_does_not_reduce_xp():
-    """A missing/invalid boost (item_multiplier < 1.0) must never penalize XP."""
-    user_id = uuid.uuid4()
-    user = _make_user(user_id)
-    daily = _make_daily(0)
-    leaderboard = SimpleNamespace(xp_earned=0, league="bronze")
-    db = MagicMock()
-    db.execute = AsyncMock(
-        side_effect=[
-            _result(scalar_one_or_none=user),
-            _result(scalar_one_or_none=None),
-            MagicMock(),
-            _result(scalar_one_or_none=daily),
-            _result(scalar_one_or_none=leaderboard),
-        ]
-    )
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-
+async def test_item_multiplier_below_one_does_not_reduce_xp(db_session, test_user):
     result = await award_xp_transaction(
-        db=db,
-        user=user,
-        source="game",
-        base_xp=10,
-        source_id="game-session-002",
-        item_multiplier=0.0,
-        daily_xp_loader=AsyncMock(return_value=0),
-        streak_loader=AsyncMock(return_value=0),
+        db=db_session, user=test_user, source='game', base_xp=10,
+        source_id='game-low-multiplier', item_multiplier=0.0,
     )
-
     assert result.multiplier == 1.0
     assert result.xp_awarded == 10
 
@@ -288,59 +172,23 @@ async def test_repeat_sensitive_source_requires_source_id(source: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_non_repeat_sensitive_source_allows_missing_source_id() -> None:
-    """Sources like 'news' do not require source_id."""
-    user = _make_user()
-    db = _make_db(
-        _result(scalar_one_or_none=user),
-        MagicMock(),
-        _result(scalar_one_or_none=None),
-        _result(scalar_one_or_none=None),
-    )
-
-    result = await award_xp_transaction(
-        db=db,
-        user=user,
-        source="news",
-        base_xp=10,
-        source_id=None,
-        daily_xp_loader=AsyncMock(return_value=0),
-        streak_loader=AsyncMock(return_value=0),
-        # The scripted db.execute order has no slot for the Double XP
-        # lookup; boosts are covered by test_double_xp_everywhere.py.
-        item_multiplier=1.0,
-    )
-
-    assert result.xp_awarded == 10
+async def test_non_repeat_sensitive_source_allows_missing_source_id(db_session, test_user):
+    from app.models.games import XPTransaction
+    from sqlalchemy import select
+    result = await award_xp_transaction(db=db_session, user=test_user, source='news', base_xp=10)
+    transaction = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+    assert result.xp_awarded == transaction.amount == 10
+    assert uuid.UUID(transaction.source_id)
 
 
 @pytest.mark.asyncio
-async def test_repeat_sensitive_source_with_source_id_proceeds() -> None:
-    """A repeat-sensitive source with source_id provided is accepted."""
-    user = _make_user()
-    # execute order: lock user, dup-check (None=no dup), UPDATE users, daily (None), leaderboard (None)
-    db = _make_db(
-        _result(scalar_one_or_none=user),
-        _result(scalar_one_or_none=None),
-        MagicMock(),
-        _result(scalar_one_or_none=None),
-        _result(scalar_one_or_none=None),
-    )
-
-    result = await award_xp_transaction(
-        db=db,
-        user=user,
-        source="lesson",
-        base_xp=10,
-        source_id="lesson-uuid-003",
-        daily_xp_loader=AsyncMock(return_value=0),
-        streak_loader=AsyncMock(return_value=0),
-        # The scripted db.execute order has no slot for the Double XP
-        # lookup; boosts are covered by test_double_xp_everywhere.py.
-        item_multiplier=1.0,
-    )
-
-    assert result.xp_awarded == 10
+async def test_repeat_sensitive_source_with_source_id_proceeds(db_session, test_user):
+    from app.models.games import XPTransaction
+    from sqlalchemy import select
+    result = await award_xp_transaction(db=db_session, user=test_user, source='lesson', base_xp=10, source_id='lesson-003')
+    transaction = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+    assert result.xp_awarded == transaction.amount == 10
+    assert transaction.source_id == 'lesson-003'
 
 
 @pytest.mark.asyncio

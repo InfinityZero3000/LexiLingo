@@ -30,6 +30,18 @@ class LearningStatsSection extends StatelessWidget {
           return const _LoadingStats();
         }
 
+        if (stats == null && profileProvider.statsError != null) {
+          return Column(
+            children: [
+              Text(profileProvider.statsError!),
+              TextButton(
+                onPressed: profileProvider.loadStats,
+                child: Text('common.retry'.tr()),
+              ),
+            ],
+          );
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

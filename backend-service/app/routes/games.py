@@ -39,8 +39,7 @@ from app.services.game_fsrs_service import (
     record_game_vocab_lapse,
 )
 from app.services.item_effects_service import ItemEffectsService
-from app.services.xp_service import award_xp_transaction, get_existing_xp_award
-from app.core.cache import invalidate_cache
+from app.services.xp_service import award_xp_transaction, get_existing_xp_award, invalidate_reward_caches
 from app.services import check_achievements_for_user
 from app.services.streak_service import update_user_streak
 from app.services.proficiency_service import ProficiencyService
@@ -1837,7 +1836,7 @@ async def complete_game_session(
     except Exception as e:
         logger.error("Error updating streak on game completion: %s", e, exc_info=True)
     await db.commit()
-    await invalidate_cache("leaderboard")
+    await invalidate_reward_caches(current_user.id)
 
     # CEFR proficiency tracking: one aggregate ExerciseResult per completed
     # game session. Best-effort — must not fail a session the user already

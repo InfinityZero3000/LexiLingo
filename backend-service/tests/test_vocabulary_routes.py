@@ -18,11 +18,10 @@ Covers:
 
 import pytest
 import uuid
-from datetime import UTC, datetime, date
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient, ASGITransport
 
-from app.models.progress import DailyActivity
 
 BASE = "/api/v1/vocabulary"
 VOCAB_ID = "00000000-0000-0000-0000-000000000050"
@@ -726,43 +725,22 @@ class TestSubmitReview:
         assert response.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_submits_review_successfully(self, auth_client):
-        client, mock_session, mock_result, mock_user = auth_client
-        mock_user_vocab = _make_mock_user_vocab()
-        mock_user_vocab.user_id = mock_user.id
-
-        # The route runs two queries: the UserVocabulary it is reviewing, then
-        # today's DailyActivity. Returning one mock for both handed the route a
-        # DailyActivity whose xp_earned was a MagicMock, and the route used to
-        # carry an `isinstance(..., Mock)` branch in production to survive it.
-        # A real DailyActivity keeps the arithmetic honest.
-        # Three queries now: the UserVocabulary, today's DailyActivity, and the
-        # weekly LeaderboardEntry that record_daily_activity credits.
-        mock_result.scalar_one_or_none.side_effect = [
-            mock_user_vocab,
-            DailyActivity(
-                user_id=mock_user.id,
-                activity_date=date.today(),
-                xp_earned=10,
-                daily_goal_xp=20,
-                vocabulary_reviewed=1,
-                daily_goal_met=False,
-            ),
-            None,
-        ]
-
-        updated_vocab = _make_mock_user_vocab()
-        updated_vocab.streak = 1
-        updated_vocab.interval = 3
-
-        with patch("app.crud.vocabulary.vocabulary_crud.get_user_vocabulary", new=AsyncMock(return_value=None)), \
-             patch("app.crud.vocabulary.vocabulary_crud.submit_review", new=AsyncMock(return_value=updated_vocab)), \
-             patch("app.services.check_achievements_for_user", new=AsyncMock(return_value=[])):
-            response = await client.post(
-                f"{BASE}/review/{USER_VOCAB_ID}",
-                json={"quality": 4, "time_spent_ms": 2000},
-            )
-        assert response.status_code == 200
+    async def test_submits_review_successfully(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from sqlalchemy import select
+        from app.models.games import XPTransaction
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/review/{word.id}", headers=auth_headers,
+            json={"quality": 4, "time_spent_ms": 2000, "review_id": str(uuid.uuid4())},
+        )
+        assert response.status_code == 200, response.text
+        await db_session.refresh(word)
+        assert word.total_reviews == 1
+        paid = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+        assert paid.amount == response.json()['xp_awarded'] == 13
 
     @pytest.mark.asyncio
     async def test_missing_quality_returns_422(self, auth_client):

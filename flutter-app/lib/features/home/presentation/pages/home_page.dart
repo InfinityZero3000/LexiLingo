@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/email_verification_sync.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -158,6 +160,8 @@ class _HomePageNewState extends State<HomePageNew> {
                 final streakProvider = context.read<StreakProvider>();
                 final messenger = ScaffoldMessenger.of(context);
                 await Future.wait([
+                  if (sl.isRegistered<ProgressRefreshCoordinator>())
+                    sl<ProgressRefreshCoordinator>().refresh(),
                   homeProvider.refreshData(),
                   streakProvider.loadStreak(),
                 ]);

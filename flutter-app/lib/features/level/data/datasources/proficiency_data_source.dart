@@ -28,12 +28,10 @@ class ProficiencyDataSource {
 
   /// Get user's proficiency profile
   Future<ProficiencyProfile> getProfile() async {
-    final cached = await _cache.getOrFetch(
-      key: _profileCacheKey,
-      type: 'game',
-      fetchFn: () => _apiClient.get('/proficiency/profile'),
-    );
-    final response = cached ?? await _apiClient.get('/proficiency/profile');
+    // Skill events and lessons can change this while the page stays mounted.
+    // Keep offline fallback in the provider instead of serving stale API data
+    // as a successful refresh from the generic content cache.
+    final response = await _apiClient.get('/proficiency/profile');
     return ProficiencyProfile.fromJson(response);
   }
 

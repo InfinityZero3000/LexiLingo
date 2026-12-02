@@ -52,6 +52,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   CourseRoadmap? _courseRoadmap;
   bool _isLoadingRoadmap = false;
   String? _roadmapError;
+  String? _roadmapCourseId;
 
   CourseRoadmap? get courseRoadmap => _courseRoadmap;
   bool get isLoadingRoadmap => _isLoadingRoadmap;
@@ -60,6 +61,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// [refresh] keeps the current roadmap on screen while it reloads, so
   /// coming back from a lesson updates it in place instead of flashing a loader.
   Future<void> loadRoadmap(String courseId, {bool refresh = false}) async {
+    _roadmapCourseId = courseId;
     final epoch = resetEpoch;
     _isLoadingRoadmap = !refresh || _courseRoadmap == null;
     _roadmapError = null;
@@ -72,7 +74,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
     result.fold(
       (failure) {
-        if (!refresh || _courseRoadmap == null) _roadmapError = failure.message;
+        _roadmapError = failure.message;
         _isLoadingRoadmap = false;
       },
       (roadmap) {
@@ -81,6 +83,11 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       },
     );
     notifyListeners();
+  }
+
+  Future<void> refreshRoadmap() async {
+    final courseId = _roadmapCourseId;
+    if (courseId != null) await loadRoadmap(courseId, refresh: true);
   }
 
   // LESSON SESSION STATE
@@ -560,6 +567,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _courseRoadmap = null;
     _isLoadingRoadmap = false;
     _roadmapError = null;
+    _roadmapCourseId = null;
     _courseId = null;
     _lessonId = null;
     _isLoading = false;
