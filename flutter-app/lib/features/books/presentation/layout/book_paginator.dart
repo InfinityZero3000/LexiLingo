@@ -170,6 +170,13 @@ abstract final class BookPaginator {
     return collapsed.split(' ').length <= 8;
   }
 
+  /// Chapter openings in reading order, for the running head.
+  static List<({int start, String title})> chapters(List<BookBlock> blocks) => [
+    for (final b in blocks)
+      if (b.kind == BookBlockKind.heading && _headingWord.hasMatch(b.text))
+        (start: b.start, title: b.text),
+  ];
+
   /// Lays the blocks out page by page. [isCancelled] is checked between
   /// batches so a settings change can abandon a layout in progress.
   static Future<List<BookScreenPage>> paginate(

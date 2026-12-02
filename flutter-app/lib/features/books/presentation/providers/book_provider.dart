@@ -152,6 +152,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   List<String> _pages = []; // Text split into pages
   List<int> _pageStarts = []; // Offset in [_bookText] where each page starts
   int _currentPage = 0;
+  int? _currentOffset; // Exact place in [_bookText]; null until known
 
   List<Bookmark> _bookmarks = [];
   UserBook? _currentProgress;
@@ -217,6 +218,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   List<int> get pageStarts => _pageStarts;
   int get currentPage => _currentPage;
   int get totalPages => _pages.length;
+
+  /// Where the learner is in the text: the saved exact spot, else the start
+  /// of [currentPage]. Null before the text has loaded.
+  int? get currentOffset =>
+      _currentOffset ??
+      (_pageStarts.isEmpty
+          ? null
+          : _pageStarts[_currentPage.clamp(0, _pageStarts.length - 1)]);
 
   /// Pages of the open book: the loaded text, else what progress recorded.
   int get quizTotalPages =>
@@ -388,6 +397,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _pages = [];
     _pageStarts = [];
     _currentPage = 0;
+    _currentOffset = null;
     _bookmarks = [];
     _currentProgress = null;
     _downloadedPath = null;
@@ -465,7 +475,29 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     // Restore reading position
     if (_currentPage >= _pages.length) {
       _currentPage = 0;
+      _currentOffset = null;
+    } else {
+      final saved = _currentProgress?.textOffset;
+      _currentOffset = saved != null && pageIndexAt(saved) == _currentPage
+          ? saved
+          : null;
     }
+  }
+
+  /// The fixed-size page that holds [offset] of the book text.
+  int pageIndexAt(int offset) {
+    if (_pageStarts.isEmpty) return 0;
+    var lo = 0;
+    var hi = _pageStarts.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) ~/ 2;
+      if (_pageStarts[mid] <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
   }
 
   String _stripGutenbergBoilerplate(String text) {
@@ -599,7 +631,20 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   Future<void> goToPage(int page) async {
     if (_pages.isEmpty) return;
     _currentPage = page.clamp(0, _pages.length - 1);
+    _currentOffset = _pageStarts[_currentPage];
     notifyListeners();
+    await _saveProgress();
+  }
+
+  /// Record that the learner is now reading at [offset] of the text. Only a
+  /// move into another fixed-size page notifies; the place is saved every time.
+  Future<void> goToPosition(int offset) async {
+    if (_pages.isEmpty) return;
+    final page = pageIndexAt(offset);
+    final moved = page != _currentPage;
+    _currentPage = page;
+    _currentOffset = offset;
+    if (moved) notifyListeners();
     await _saveProgress();
   }
 
@@ -616,6 +661,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       readingProgress: _currentPage / _pages.length,
       lastReadAt: DateTime.now(),
       furthestPage: furthestPage,
+      textOffset: _currentOffset,
     );
     _currentProgress = progress;
     await _repository.saveProgress(progress);
@@ -643,21 +689,41 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   // ── Bookmarks ──────────────────────────────────────────────
 
-  Future<void> toggleBookmark() async {
+  /// Where [b] sits in the text; a bookmark saved before offsets existed
+  /// points at the start of its fixed-size page.
+  int bookmarkOffset(Bookmark b) =>
+      b.offset ??
+      (_pageStarts.isEmpty
+          ? 0
+          : _pageStarts[b.page.clamp(0, _pageStarts.length - 1)]);
+
+  /// Bookmarks whose spot lies in [start, end) of the text.
+  List<Bookmark> bookmarksBetween(int start, int end) => [
+    for (final b in _bookmarks)
+      if (bookmarkOffset(b) >= start && bookmarkOffset(b) < end) b,
+  ];
+
+  bool isBookmarkedBetween(int start, int end) =>
+      bookmarksBetween(start, end).isNotEmpty;
+
+  /// Bookmark the screen that covers [start, end), or clear it if marked.
+  Future<void> toggleBookmarkAt(int start, int end) async {
     final book = _currentBook;
     if (book == null) return;
 
     final epoch = resetEpoch;
-    final isMarked = await _repository.isBookmarked(book.id, _currentPage);
-    if (isStale(epoch)) return;
-    if (isMarked) {
-      await _repository.removeBookmark(book.id, _currentPage);
+    final marked = bookmarksBetween(start, end);
+    if (marked.isNotEmpty) {
+      await _repository.removeBookmarks(book.id, {
+        for (final b in marked) b.id,
+      });
     } else {
       await _repository.addBookmark(
         Bookmark(
-          id: '${book.id}_page_$_currentPage',
+          id: '${book.id}_at_$start',
           bookId: book.id,
-          page: _currentPage,
+          page: pageIndexAt(start),
+          offset: start,
           createdAt: DateTime.now(),
         ),
       );
@@ -668,10 +734,34 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
   }
 
-  Future<bool> isCurrentPageBookmarked() async {
+  Future<void> removeBookmark(Bookmark bookmark) async {
     final book = _currentBook;
-    if (book == null) return false;
-    return _repository.isBookmarked(book.id, _currentPage);
+    if (book == null) return;
+    final epoch = resetEpoch;
+    await _repository.removeBookmarks(book.id, {bookmark.id});
+    final marks = await _repository.getBookmarks(book.id);
+    if (isStale(epoch)) return;
+    _bookmarks = marks;
+    notifyListeners();
+  }
+
+  /// Bookmark the fixed-size page the learner is on.
+  Future<void> toggleBookmark() {
+    if (_pageStarts.isEmpty) return Future.value();
+    final start = _pageStarts[_currentPage];
+    final end = _currentPage + 1 < _pageStarts.length
+        ? _pageStarts[_currentPage + 1]
+        : (_bookText?.length ?? start + 1);
+    return toggleBookmarkAt(start, end);
+  }
+
+  Future<bool> isCurrentPageBookmarked() async {
+    if (_pageStarts.isEmpty) return false;
+    final start = _pageStarts[_currentPage];
+    final end = _currentPage + 1 < _pageStarts.length
+        ? _pageStarts[_currentPage + 1]
+        : (_bookText?.length ?? start + 1);
+    return isBookmarkedBetween(start, end);
   }
 
   // ── Reader Settings ────────────────────────────────────────
@@ -952,6 +1042,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _pages = [];
     _pageStarts = [];
     _currentPage = 0;
+    _currentOffset = null;
     _bookmarks = [];
     _currentProgress = null;
     _currentQuiz = null;

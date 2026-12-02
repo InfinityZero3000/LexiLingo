@@ -119,6 +119,10 @@ class UserBook {
   /// Quiz sections (1-based) the learner has finished.
   final List<int> quizSectionsDone;
 
+  /// Exact place in the book text where the learner stopped, so a book
+  /// reopens on the same line rather than the start of [currentPage].
+  final int? textOffset;
+
   const UserBook({
     required this.bookId,
     this.currentChapter = 1,
@@ -128,6 +132,7 @@ class UserBook {
     this.lastReadAt,
     this.furthestPage = 0,
     this.quizSectionsDone = const [],
+    this.textOffset,
   });
 
   UserBook copyWith({
@@ -138,6 +143,7 @@ class UserBook {
     DateTime? lastReadAt,
     int? furthestPage,
     List<int>? quizSectionsDone,
+    int? textOffset,
   }) => UserBook(
     bookId: bookId,
     currentChapter: currentChapter ?? this.currentChapter,
@@ -147,6 +153,7 @@ class UserBook {
     lastReadAt: lastReadAt ?? this.lastReadAt,
     furthestPage: furthestPage ?? this.furthestPage,
     quizSectionsDone: quizSectionsDone ?? this.quizSectionsDone,
+    textOffset: textOffset ?? this.textOffset,
   );
 
   Map<String, dynamic> toJson() => {
@@ -158,6 +165,7 @@ class UserBook {
     'last_read_at': lastReadAt?.toIso8601String(),
     'furthest_page': furthestPage,
     'quiz_sections_done': quizSectionsDone,
+    if (textOffset != null) 'text_offset': textOffset,
   };
 
   factory UserBook.fromJson(Map<String, dynamic> json) => UserBook(
@@ -178,6 +186,7 @@ class UserBook {
       for (final v in (json['quiz_sections_done'] as List<dynamic>? ?? []))
         if (v is num) v.toInt(),
     ],
+    textOffset: (json['text_offset'] as num?)?.toInt(),
   );
 }
 
@@ -189,12 +198,17 @@ class Bookmark {
   final String note;
   final DateTime createdAt;
 
+  /// Where in the book text the bookmark sits. Bookmarks saved before the
+  /// reader laid out real pages only know [page].
+  final int? offset;
+
   const Bookmark({
     required this.id,
     required this.bookId,
     required this.page,
     this.note = '',
     required this.createdAt,
+    this.offset,
   });
 
   Map<String, dynamic> toJson() => {
@@ -203,6 +217,7 @@ class Bookmark {
     'page': page,
     'note': note,
     'created_at': createdAt.toIso8601String(),
+    if (offset != null) 'offset': offset,
   };
 
   factory Bookmark.fromJson(Map<String, dynamic> json) => Bookmark(
@@ -213,6 +228,7 @@ class Bookmark {
     createdAt: json['created_at'] != null
         ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
         : DateTime.now(),
+    offset: (json['offset'] as num?)?.toInt(),
   );
 }
 

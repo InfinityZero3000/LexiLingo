@@ -344,15 +344,26 @@ class BookRepository {
 
   Future<void> addBookmark(Bookmark bookmark) async {
     final bookmarks = await getBookmarks(bookmark.bookId);
-    // Prevent duplicates at same page
-    final updated = [
-      ...bookmarks.where((b) => b.page != bookmark.page),
-      bookmark,
-    ]..sort((a, b) => a.page.compareTo(b.page));
+    final updated = [...bookmarks.where((b) => b.id != bookmark.id), bookmark]
+      ..sort(
+        (a, b) => (a.offset ?? 0) != (b.offset ?? 0)
+            ? (a.offset ?? 0).compareTo(b.offset ?? 0)
+            : a.page.compareTo(b.page),
+      );
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       await _k('$_bookmarksKeyPrefix${bookmark.bookId}'),
+      jsonEncode(updated.map((b) => b.toJson()).toList()),
+    );
+  }
+
+  Future<void> removeBookmarks(String bookId, Set<String> ids) async {
+    final bookmarks = await getBookmarks(bookId);
+    final updated = bookmarks.where((b) => !ids.contains(b.id)).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      await _k('$_bookmarksKeyPrefix$bookId'),
       jsonEncode(updated.map((b) => b.toJson()).toList()),
     );
   }
