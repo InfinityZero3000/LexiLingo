@@ -17,10 +17,14 @@ class DatabaseHelper {
 
   /// Get database instance (lazy initialization)
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDatabase();
-    return _database!;
+    final open = _database;
+    if (open != null && open.isOpen) return open;
+    return _opening ??= _initDatabase()
+        .then((db) => _database = db)
+        .whenComplete(() => _opening = null);
   }
+
+  static Future<Database>? _opening;
 
   /// Initialize database
   Future<Database> _initDatabase() async {
@@ -119,9 +123,9 @@ class DatabaseHelper {
 
   /// Close database connection
   Future<void> close() async {
-    final db = await database;
-    await db.close();
+    final db = _database;
     _database = null;
+    if (db != null && db.isOpen) await db.close();
   }
 
   /// Delete database (for testing/reset purposes)
