@@ -30,6 +30,7 @@ import 'package:lexilingo_app/features/level/level.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/level_up_dialog.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/word_of_day_card.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class HomePageNew extends StatefulWidget {
   const HomePageNew({super.key});
@@ -159,7 +160,6 @@ class _HomePageNewState extends State<HomePageNew> {
             return RefreshIndicator(
               onRefresh: () async {
                 final streakProvider = context.read<StreakProvider>();
-                final messenger = ScaffoldMessenger.of(context);
                 await Future.wait([
                   if (sl.isRegistered<ProgressRefreshCoordinator>())
                     sl<ProgressRefreshCoordinator>().refresh(),
@@ -169,9 +169,7 @@ class _HomePageNewState extends State<HomePageNew> {
                 final error =
                     homeProvider.errorMessage ?? homeProvider.enrolledError;
                 if (mounted && error != null) {
-                  messenger
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(content: Text(error)));
+                  AppNotifier.error(error);
                 }
               },
               child: SingleChildScrollView(

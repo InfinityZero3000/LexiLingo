@@ -1,7 +1,7 @@
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Adds a "Save Word" item to text selection context menu.
 class QuickSaveSelectionArea extends StatefulWidget {
@@ -52,17 +52,7 @@ class _QuickSaveSelectionAreaState extends State<QuickSaveSelectionArea> {
               ContextMenuController.removeAny();
 
               if (word == null) {
-                final messenger = ScaffoldMessenger.maybeOf(hostContext);
-                messenger?.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'vocabulary.selectOneWord'.tr(),
-                      style: TextStyle(color: context.status.onWarning),
-                    ),
-                    behavior: SnackBarBehavior.floating,
-                    backgroundColor: context.status.warning,
-                  ),
-                );
+                AppNotifier.warning('vocabulary.selectOneWord'.tr());
                 return;
               }
 

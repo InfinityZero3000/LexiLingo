@@ -23,6 +23,7 @@ import 'package:lexilingo_app/features/user/presentation/widgets/nurture_emails_
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Settings page for user preferences
 class SettingsPage extends StatefulWidget {
@@ -338,12 +339,9 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
 
     Future<void> choose(String value) async {
-      final messenger = ScaffoldMessenger.of(context);
       final saved = await auth.updateLexiReplyLanguage(value);
       if (!saved) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('errors.saveFailed'.tr())),
-        );
+        AppNotifier.error('errors.saveFailed'.tr());
       }
     }
 
@@ -1200,10 +1198,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                 Clipboard.setData(
                                   ClipboardData(text: code ?? ''),
                                 );
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(
-                                    content: Text('settings.code_copied'.tr()),
-                                  ),
+                                AppNotifier.success(
+                                  'settings.code_copied'.tr(),
                                 );
                               },
                             ),
@@ -1439,9 +1435,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return;
       }
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('settings.delete_account_error'.tr())),
-        );
+        AppNotifier.error('settings.delete_account_error'.tr());
       }
     }
   }
@@ -1485,7 +1479,6 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_signingOut) return;
     final auth = context.read<AuthProvider>();
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     final flush = UserSessionSync.beforeSignOut(context);
     setState(() => _signingOut = true);
     try {
@@ -1496,9 +1489,7 @@ class _SettingsPageState extends State<SettingsPage> {
         popToRoot: () => navigator.popUntil((route) => route.isFirst),
       );
       if (!done) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('errors.genericRetry'.tr())),
-        );
+        AppNotifier.error('errors.genericRetry'.tr());
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);

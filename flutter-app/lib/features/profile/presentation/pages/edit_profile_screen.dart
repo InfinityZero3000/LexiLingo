@@ -21,6 +21,7 @@ import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/widgets/cefr_level_picker.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Edit Profile Screen
 /// Allows users to update their display name and avatar.
@@ -135,29 +136,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: AppColors.surfaceLight),
-                SizedBox(width: AppSpacing.sm),
-                Flexible(
-                  child: Text(
-                    'profile.profileUpdatedSuccess'.tr(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: context.status.success,
-
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-          ),
-        );
+        AppNotifier.success('profile.profileUpdatedSuccess'.tr());
         Navigator.of(context).pop(true);
       }
     } catch (e) {
@@ -243,15 +222,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   }
 
   void _showVerificationSnackBar(String message, {required bool isSuccess}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess
-            ? context.status.success
-            : AppColors.warningDark,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    (isSuccess ? AppNotifier.success : AppNotifier.warning)(message);
   }
 
   @override
@@ -1047,15 +1018,13 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     if (!mounted) return;
     if (ok) await LevelSync.afterLevelChange(context);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'profile.levelSaved'.tr(namedArgs: {'level': chosen})
-              : 'errors.saveFailed'.tr(),
-        ),
-      ),
-    );
+    if (ok) {
+      AppNotifier.success(
+        'profile.levelSaved'.tr(namedArgs: {'level': chosen}),
+      );
+    } else {
+      AppNotifier.error('errors.saveFailed'.tr());
+    }
   }
 
   Widget _buildReadOnlyField({

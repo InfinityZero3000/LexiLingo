@@ -90,7 +90,8 @@ abstract final class AppNotifier {
 
     final key = '${kind.name}|$text|${actionLabel ?? ''}';
     final now = DateTime.now();
-    if (_lastKey == key &&
+    if (actionLabel == null &&
+        _lastKey == key &&
         _lastShownAt != null &&
         now.difference(_lastShownAt!) < _repeatWindow) {
       return null;
@@ -109,7 +110,7 @@ abstract final class AppNotifier {
       onAction: hasAction ? onAction : null,
       duration: duration ?? defaultDuration(kind, hasAction: hasAction),
     );
-    messenger.removeCurrentSnackBar(reason: SnackBarClosedReason.remove);
+    messenger.removeCurrentSnackBar(reason: SnackBarClosedReason.hide);
     return messenger.showSnackBar(
       bar,
       snackBarAnimationStyle: animationStyle(context),
