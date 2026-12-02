@@ -126,6 +126,9 @@ from app.models.learner_state import (
     LearnerStateProfile,
 )
 
+# Learning-effectiveness study (consent, concept assignment, Pre/Post sittings)
+from app.models.learning_eval import LearningEvalAttempt, LearningEvalEnrollment
+
 from app.models.app_setting import AdminGemGrant, AppSetting
 from app.models.ops_error import OpsErrorCount, OpsErrorGroup
 from app.models.partner import PartnerApiKey
@@ -229,6 +232,8 @@ __all__ = [
     "LearnerConceptState",
     "LearnerObservationEvent",
     "LearnerStateProfile",
+    "LearningEvalAttempt",
+    "LearningEvalEnrollment",
     # Entitlements
     "UserEntitlement",
 ]
