@@ -233,6 +233,9 @@ class ExerciseResult(BaseModel):
     submitted_answer: Optional[str] = None
     correct_answer: Optional[str] = None
     concept_id: Optional[str] = None
+    # Discounts guessable formats when the answer reaches the FSRS schedule
+    # (FORMAT_CONFIDENCE); omit when unknown.
+    question_format: Optional[str] = None
 
 
 class UpdateProficiencyRequest(BaseModel):

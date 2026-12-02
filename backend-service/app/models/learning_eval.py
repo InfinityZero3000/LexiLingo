@@ -49,7 +49,7 @@ class LearningEvalEnrollment(Base):
     # randomisation test replays it without re-reading editable question rows
     assignment_inputs = Column(PortableJSON, nullable=True)
     assigned_at = Column(TZDateTime, nullable=True)
-    item_bank_version = Column(String(20), nullable=False)
+    item_bank_version = Column(String(40), nullable=False)
     status = Column(String(20), nullable=False, default="consented")
 
     __table_args__ = (

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from app.models.content import QuestionItem
+from app.services.learner_state import STUDY_CONCEPT_PREFIX
 from app.services.learning_effectiveness_eval import ProductionItem, grade_production
 from app.services.learning_eval_practice_bank import PRACTICE_BANK_VERSION
 from app.services.level_exam_service import answer_text, correct_option, normalise_answer
@@ -34,7 +35,7 @@ PRACTICE_STOPS_BEFORE_POST = timedelta(hours=24)
 SECONDS_PER_ITEM = 90
 
 PRACTICE, CONTROL = "practice", "control"
-EVAL_CONCEPT_PREFIX = "eval:"
+EVAL_CONCEPT_PREFIX = STUDY_CONCEPT_PREFIX
 TYPED_TYPES = {"fill_blank"}
 
 
@@ -77,6 +78,31 @@ def public_item(question: QuestionItem) -> dict[str, Any]:
         "prompt": question.prompt,
         "options": [] if typed else [str(o) for o in (question.options or [])],
     }
+
+
+def question_from_snapshot(snapshot: Mapping[str, Any]) -> QuestionItem:
+    """A transient (never added to a session) item rebuilt from what was sat, for grading."""
+    tags = ["learning_eval"]
+    if snapshot.get("concept_id"):
+        tags.append(f"concept_id:{snapshot['concept_id']}")
+    if snapshot.get("skill"):
+        tags.append(f"skill:{snapshot['skill']}")
+    return QuestionItem(
+        id=snapshot["id"],
+        prompt=snapshot["prompt"],
+        question_type="fill_blank" if snapshot.get("type") == "typed" else "mcq",
+        options=snapshot.get("options"),
+        answer=snapshot.get("answer"),
+        explanation=snapshot.get("explanation"),
+        tags=tags,
+    )
+
+
+def display_answer(snapshot: Mapping[str, Any]) -> str | None:
+    if snapshot.get("type") == "typed":
+        accepted = (snapshot.get("answer") or {}).get("accepted") or []
+        return str(accepted[0]) if accepted else None
+    return correct_option(question_from_snapshot(snapshot))
 
 
 def form_hash(question_ids: Iterable[str]) -> str:
@@ -160,6 +186,7 @@ def item_snapshot(question: QuestionItem) -> dict[str, Any]:
         "type": "typed" if is_typed(question) else "multiple_choice",
         "options": question.options,
         "answer": question.answer,
+        "explanation": question.explanation,
         "concept_id": tag_value(question, "concept_id"),
         "skill": tag_value(question, "skill"),
     }

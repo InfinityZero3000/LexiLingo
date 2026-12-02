@@ -40,7 +40,7 @@ def upgrade() -> None:
         sa.Column("assignment_procedure", sa.String(64), nullable=True),
         sa.Column("assignment_inputs", postgresql.JSONB(), nullable=True),
         sa.Column("assigned_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("item_bank_version", sa.String(20), nullable=False),
+        sa.Column("item_bank_version", sa.String(40), nullable=False),
         sa.Column("status", sa.String(20), nullable=False, server_default="consented"),
         sa.UniqueConstraint("user_id", name="uq_learning_eval_enrollments_user"),
         sa.CheckConstraint(
