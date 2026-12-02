@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -710,6 +710,14 @@ async def submit_review(
             message="Review already recorded",
         )
 
+    # One paid review per card per day: the learner grades their own card,
+    # so without this one card could be "reviewed" for XP without end.
+    day_start = datetime.combine(datetime.now(timezone.utc).date(), time.min, tzinfo=timezone.utc)
+    paid_today = await db.scalar(select(VocabularyReview.id).where(
+        VocabularyReview.user_vocabulary_id == user_vocabulary_id,
+        VocabularyReview.reviewed_at >= day_start,
+    ).limit(1))
+
     # Submit review
     updated_vocab = await vocabulary_crud.submit_review(
         db,
@@ -720,11 +728,11 @@ async def submit_review(
     )
     
     # Calculate XP awarded (base + quality + streak bonus)
-    base_xp = 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    base_xp = 0 if paid_today else 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
     xp_awarded, xp_boost = await apply_xp_boost(db, current_user.id, base_xp)
     streak_bonus = updated_vocab.streak >= 5
-    
-    await record_xp_reward(
+
+    paid = await record_xp_reward(
         db=db, user=current_user, source="vocab_review",
         source_id=str(review_id), amount=xp_awarded,
         base_amount=base_xp, multiplier=xp_boost,
@@ -733,6 +741,8 @@ async def submit_review(
         vocabulary_reviewed=1,
         study_time_minutes=(review.time_spent_ms or 0) // 60_000,
     )
+    xp_awarded = paid.amount
+    updated_vocab.total_xp_earned = (updated_vocab.total_xp_earned or 0) + xp_awarded
     await update_user_streak(db, current_user.id)
     await db.commit()
     await invalidate_reward_caches(current_user.id)

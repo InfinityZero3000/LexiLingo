@@ -141,17 +141,40 @@ def levels_above(level: str) -> list[str]:
     return list(CEFR_LEVELS[level_index(level) + 1 :])
 
 
+async def seen_question_ids(db: AsyncSession, user_id: Any) -> set[str]:
+    """Every question this learner was shown in an earlier sitting."""
+    rows = await db.execute(
+        select(LevelExamAttempt.sections).where(LevelExamAttempt.user_id == user_id)
+    )
+    return {
+        str(question_id)
+        for sections in rows.scalars()
+        for section in sections or []
+        for question_id in (section or {}).get("question_ids", [])
+    }
+
+
 async def build_paper(
-    db: AsyncSession, from_level: str, rng: random.Random | None = None
+    db: AsyncSession,
+    from_level: str,
+    rng: random.Random | None = None,
+    seen: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Sections from the next level up, stopping at the first level the bank cannot fill."""
+    # The result page shows the key, so a question in `seen` is a memorised
+    # answer: unseen ones go first.
     rng = rng or random.SystemRandom()
+    seen = seen or set()
     sections: list[dict[str, Any]] = []
     for level in levels_above(from_level):
         pool, pass_percent = await _section_pool(db, level)
         if len(pool) < SECTION_SIZE:
             break
-        picked = rng.sample(pool, SECTION_SIZE)
+        fresh = [question for question in pool if str(question.id) not in seen]
+        repeats = [question for question in pool if str(question.id) in seen]
+        # Every unseen question first; repeats only fill what a small bank lacks.
+        picked = rng.sample(fresh, min(len(fresh), SECTION_SIZE))
+        picked += rng.sample(repeats, SECTION_SIZE - len(picked))
         sections.append(
             {
                 "level": level,

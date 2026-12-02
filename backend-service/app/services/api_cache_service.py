@@ -257,6 +257,19 @@ class APICacheService:
             if have_lease:
                 await self._release_lease(lease_key, lease_token)
     
+    async def peek(self, cache_key: str) -> Optional[dict]:
+        """The cached value whatever its age, or None; never fetches."""
+        redis = await RedisClient.get_instance()
+        if redis is not None:
+            try:
+                cached = await redis.get(f"api:{cache_key}")
+                if cached is not None:
+                    return json.loads(cached)
+            except Exception as e:
+                logger.warning(f"Redis read error for {cache_key}: {e}")
+        entry = await self._get_db_entry(cache_key)
+        return json.loads(entry.data) if entry is not None else None
+
     # ──── Private helpers ────
 
     async def _acquire_lease(self, lease_key: str, token: str) -> bool:

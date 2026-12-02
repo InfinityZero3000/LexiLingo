@@ -36,6 +36,27 @@ class _FakeRepo extends BookRepository {
     String? chapterExcerpt,
   }) async => quiz;
 
+  // The quiz ships without its key: option 0 is right, and only this
+  // "server" knows it.
+  @override
+  Future<Map<String, dynamic>> answerQuizQuestion({
+    required String quizKey,
+    required String questionId,
+    required int selectedIndex,
+  }) async => {
+    'question_id': questionId,
+    'selected_index': selectedIndex,
+    'correct': selectedIndex == 0,
+    'correct_index': 0,
+    'explanation': 'Because of reason ${questionId.substring(1)}.',
+  };
+
+  @override
+  Future<Map<String, dynamic>> completeQuiz({
+    required String quizKey,
+    String? cefrLevel,
+  }) async => const {};
+
   @override
   Future<String> fetchBookText(Book book) async => 'word ' * 4000;
 
@@ -53,14 +74,13 @@ BookQuiz _quiz(int n) => BookQuiz(
   bookId: 'b1',
   chapter: 1,
   xpReward: 40,
+  quizKey: 'books:quiz:v2:b1:ch:1',
   questions: [
     for (var i = 0; i < n; i++)
       BookQuizQuestion(
         id: 'q$i',
         question: 'Question $i?',
         options: const ['Right', 'Wrong one', 'Wrong two'],
-        correctIndex: 0,
-        explanation: 'Because of reason $i.',
       ),
   ],
 );

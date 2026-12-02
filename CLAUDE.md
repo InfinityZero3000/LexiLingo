@@ -92,7 +92,8 @@ wherever the format is known.
   `record_exercise_results_for_user` used to re-derive it from scratch every
   batch (`calculate_overall_level` never read `current_level`), demoting on one
   weak batch. `next_level.qualifies` means *ready for the exam*. A placement retake
-  may only raise (it is the promotion path until the level exam replaces it).
+  only raises the working level; the certified level rises through the level exam alone
+  (the paper is fixed, so retakes that certified made C2 a matter of attempts).
   Nothing writes `demotion`; old rows remain.
 - **The promotion exam** (`/proficiency/level-exam/*`, `level_exam_service`) is
   how the certified level rises after placement. One 5-question section per
@@ -251,6 +252,29 @@ wherever the format is known.
   Until 2026-11-30 the two never met: chat's overlay read 0 rows for every learner.
   Content-agent grammar ids must be a KG grammar point (`checked_concept_id`);
   anything else is withheld, not invented.
+
+## Answers never reach the client before grading
+
+On 2026-12-02 DevTools showed every lesson answer (`is_correct`, `correct_answer`); games,
+News/Book quizzes and placement had the same shape. Encrypting the key does not help: whatever
+the app can decrypt to grade, F12, a proxy or a decompiled APK can read. So the server grades:
+
+- **Lessons**: `_public_exercise` (`routes/learning.py`) blanks `correct_answer`/`explanation`
+  and shuffles options (pair halves separately; a word bank never in sentence order). Speaking
+  types keep their sentence (it is the prompt). Dictation and listen-and-choose get an
+  `audio_url` to `/learning/lessons/{id}/exercises/{id}/audio`, synthesised here. The answer
+  comes back from `POST /attempts/{id}/answer`, and a question is answered once.
+- **Games**: `?protocol=2` sessions ship no key; `POST /games/sessions/{id}/attempt` grades
+  each answer (`services/game_play_service.py`, pure), `/resolve` for a skip or timeout,
+  `/hint` for hangman; power-ups that need the answer (`reveal_hint`, `pair_swap`,
+  `translate_hint`) are worked out in `apply_powerup`. Completion scores `outcomes`, never the
+  client's list. Protocol 1 (the app already installed) still plays but pays no XP and
+  records nothing — remove it once the new app is in the stores.
+- **News/Book quizzes**: sealed before caching (`services/content_quiz.py`); graded by
+  `/content-quiz/answer` and `/complete`, which pay the XP. `/xp/award` refuses
+  `source_detail` `news_quiz`/`chapter_quiz`.
+- `tests/test_no_answer_keys_in_learner_responses.py` fails when a pre-answer route carries an
+  answer key. Add any new route that serves something to be answered.
 
 ## Schema drift
 

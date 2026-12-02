@@ -225,6 +225,9 @@ async def record_xp_reward(
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="XP already awarded for this activity.")
+    if counts_toward_daily_cap:
+        # The row is still written at 0: it is what makes a replay idempotent.
+        amount = min(amount, max(0, DAILY_XP_CAP - await get_daily_xp(user.id, db)))
     old_xp = user.total_xp or 0
     new_xp = old_xp + amount
     leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)

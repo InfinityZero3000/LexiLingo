@@ -127,6 +127,9 @@ class QuizQuestion {
   final String type; // comprehension, vocabulary, grammar
   final String question;
   final List<String> options;
+
+  /// -1 until the server has graded this question: the quiz ships without
+  /// its key, and [revealed] fills it in from the graded result.
   final int correctIndex;
   final String explanation;
 
@@ -135,9 +138,21 @@ class QuizQuestion {
     required this.type,
     required this.question,
     required this.options,
-    required this.correctIndex,
+    this.correctIndex = -1,
     this.explanation = '',
   });
+
+  bool get isGraded => correctIndex >= 0;
+
+  QuizQuestion revealed({required int correctIndex, String? explanation}) =>
+      QuizQuestion(
+        id: id,
+        type: type,
+        question: question,
+        options: options,
+        correctIndex: correctIndex,
+        explanation: explanation ?? this.explanation,
+      );
 
   factory QuizQuestion.fromJson(Map<String, dynamic> json) {
     return QuizQuestion(
@@ -149,7 +164,7 @@ class QuizQuestion {
               ?.map((o) => o as String)
               .toList() ??
           [],
-      correctIndex: json['correct_index'] as int? ?? 0,
+      correctIndex: json['correct_index'] as int? ?? -1,
       explanation: json['explanation'] as String? ?? '',
     );
   }
@@ -161,11 +176,22 @@ class NewsQuiz {
   final int totalQuestions;
   final int xpReward;
 
+  /// Names the quiz to /content-quiz, which holds its answer key.
+  final String quizKey;
+
   const NewsQuiz({
     required this.questions,
     required this.totalQuestions,
     this.xpReward = 15,
+    this.quizKey = '',
   });
+
+  NewsQuiz withQuestions(List<QuizQuestion> questions) => NewsQuiz(
+    questions: questions,
+    totalQuestions: totalQuestions,
+    xpReward: xpReward,
+    quizKey: quizKey,
+  );
 
   factory NewsQuiz.fromJson(Map<String, dynamic> json) {
     final quizData = json['quiz'] as Map<String, dynamic>? ?? json;
@@ -177,6 +203,7 @@ class NewsQuiz {
           [],
       totalQuestions: quizData['total_questions'] as int? ?? 0,
       xpReward: quizData['xp_reward'] as int? ?? 15,
+      quizKey: quizData['quiz_key'] as String? ?? '',
     );
   }
 }

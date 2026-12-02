@@ -1,5 +1,6 @@
 """Read-only API namespace for approved partner integrations."""
 
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -9,7 +10,7 @@ from app.core.partner_auth import require_partner_api_key
 from app.core.database import get_db
 from app.routes.books import (
     browse_books,
-    get_book_quiz,
+    book_quiz,
     get_recommended_books,
     search_books,
 )
@@ -21,8 +22,8 @@ from app.routes.course_categories import (
 )
 from app.routes.courses import get_course, get_courses
 from app.routes.games import get_game_categories
-from app.routes.learning import get_lesson_content, get_lesson_context
-from app.routes.news import get_article_quiz, get_categories as get_news_categories, get_news
+from app.routes.learning import get_lesson_context, lesson_content
+from app.routes.news import article_quiz, get_categories as get_news_categories, get_news
 from app.routes.podcasts import (
     get_curated_podcasts,
     get_podcast_episodes,
@@ -92,7 +93,9 @@ async def _get_lesson_content_for_partner(
     lesson_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    return await get_lesson_content(lesson_id=lesson_id, db=db, current_user=None)  # type: ignore[arg-type]
+    # A partner authenticates with its key and grades on its side, so it gets
+    # the answers; a learner's /learning route never does.
+    return await lesson_content(lesson_id, db, None, public=False)
 
 
 async def _get_lesson_context_for_partner(
@@ -117,17 +120,40 @@ async def _get_game_categories_for_partner(db: AsyncSession = Depends(get_db)):
 
 _add("/games/categories", _get_game_categories_for_partner)
 
+# Quizzes: a partner grades on its side, so it gets the key a learner never does.
+async def _get_article_quiz_for_partner(
+    article_id: str,
+    title: str = Query("", max_length=300),
+    description: str = Query("", max_length=600),
+    content: str = Query("", max_length=1500),
+    db: AsyncSession = Depends(get_db),
+):
+    return await article_quiz(article_id, title, description, content, db, public=False)
+
+
+async def _get_book_quiz_for_partner(
+    book_id: str,
+    chapter: int = Query(1, ge=1),
+    book_title: Optional[str] = Query(None, max_length=160),
+    cefr_level: Optional[str] = Query(None, max_length=2),
+    chapter_text: Optional[str] = Query(None, max_length=4000),
+    db: AsyncSession = Depends(get_db),
+):
+    return await book_quiz(book_id, chapter, book_title, cefr_level, chapter_text, db,
+                           public=False)
+
+
 # Public content catalogs.
 _add("/news", get_news)
 _add("/news/categories", get_news_categories)
-_add("/news/{article_id}/quiz", get_article_quiz)
+_add("/news/{article_id}/quiz", _get_article_quiz_for_partner)
 _add("/podcasts/search", search_podcasts)
 _add("/podcasts/curated", get_curated_podcasts)
 _add("/podcasts/episodes", get_podcast_episodes)
 _add("/books/recommended", get_recommended_books)
 _add("/books/search", search_books)
 _add("/books/browse", browse_books)
-_add("/books/{book_id}/quiz", get_book_quiz)
+_add("/books/{book_id}/quiz", _get_book_quiz_for_partner)
 _add("/youtube/channels", get_curated_channels)
 _add("/youtube/search", search_videos)
 _add("/youtube/captions/{video_id}", get_captions)

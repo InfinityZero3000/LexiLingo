@@ -162,6 +162,8 @@ async def apply_level_change(
             change_type, reason = "self_set", "Chosen by the learner"
         elif initial:
             change_type, reason = "initial", "Placement test"
+        elif source == "placement":
+            change_type, reason = "placement_retake", "Placement retake"
         else:
             change_type, reason = "promotion", "Passed the level exam"
         if score is not None:

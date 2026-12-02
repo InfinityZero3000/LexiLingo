@@ -422,12 +422,14 @@ class GamificationProvider extends ChangeNotifier {
   Future<Map<String, dynamic>?> useItemWithEffects(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) async {
     final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
         inventoryId,
         gameSessionId: gameSessionId,
+        gameItemId: gameItemId,
       );
       if (effects != null && epoch == _epoch) await loadInventory();
       return epoch == _epoch ? effects : null;

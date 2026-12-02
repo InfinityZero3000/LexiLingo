@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
@@ -166,6 +167,14 @@ async def award_xp(
                 if body.source == "game"
                 else f"{body.source.capitalize()} XP is awarded by the server."
             ),
+        )
+
+    if body.source_detail in QUIZ_ONLY_DETAILS:
+        # The quiz is graded on the server now (/content-quiz), which also
+        # pays it; a client claim here would complete the quiz quest unread.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Quiz XP is awarded when the quiz is graded.",
         )
 
     result = await award_xp_transaction(

@@ -185,20 +185,25 @@ class TestAnswerReplay:
         assert test_lesson_attempt.correct_answers == 1
         assert test_lesson_attempt.xp_earned == first.json()["data"]["xp_earned"]
 
-    async def test_a_wrong_answer_can_still_be_retried(
+    async def test_a_wrong_answer_cannot_be_replaced_once_revealed(
         self,
         async_client: AsyncClient,
         db_session: AsyncSession,
         auth_headers: dict,
         test_lesson_attempt: LessonAttempt,
     ):
+        # A wrong answer reveals the right one, so a second submission would
+        # turn every mistake into a free look-up.
         url = f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer"
         with _grade_wrong():
-            await async_client.post(url, json=_answer_body(), headers=auth_headers)
+            first = await async_client.post(url, json=_answer_body(), headers=auth_headers)
         right = (True, "right", None, None)
         with patch("app.routes.learning._validate_answer", AsyncMock(return_value=right)):
             retry = await async_client.post(url, json=_answer_body(), headers=auth_headers)
 
-        assert retry.json()["data"]["xp_earned"] > 0
+        data = retry.json()["data"]
+        assert data["is_correct"] is False
+        assert data["xp_earned"] == 0
+        assert data["question_attempt_id"] == first.json()["data"]["question_attempt_id"]
         await db_session.refresh(test_lesson_attempt)
-        assert test_lesson_attempt.correct_answers == 1
+        assert test_lesson_attempt.correct_answers == 0
