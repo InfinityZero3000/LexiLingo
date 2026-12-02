@@ -472,7 +472,11 @@ async def main(
         await mongodb_manager.disconnect()
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+    from api.core.config import settings
+
+    # The diagnosis bridge decides whether root causes exist at all; a run is only comparable with prod's setting.
     report = build_report(_read_jsonl(ckpt), {"kg_version": kg_version, "card_status": args.card_status,
+                                              "kg_diagnosis_bridge": settings.KG_DIAGNOSIS_BRIDGE,
                                               "stopped": stopped, "tokens_used": budget.used, "seed": args.seed})
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
