@@ -7,6 +7,7 @@ import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.d
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/new_deck_composer.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Full flashcard bottom sheet for a [VocabWord].
 /// Front: word + IPA + part of speech + tap hint.
@@ -227,9 +228,7 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
     final userVocabId = widget.word.userVocabularyId;
 
     if (userVocabId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('vocabulary.addWordFirst'.tr())));
+      AppNotifier.info('vocabulary.addWordFirst'.tr());
       return;
     }
 
@@ -271,17 +270,13 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                         );
                         if (!context.mounted) return;
                         Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              success
-                                  ? 'vocabulary.addToDeckSuccess'.tr(
-                                      args: [deck.name],
-                                    )
-                                  : 'vocabulary.addToDeckFailed'.tr(),
-                            ),
-                          ),
-                        );
+                        if (success) {
+                          AppNotifier.success(
+                            'vocabulary.addToDeckSuccess'.tr(args: [deck.name]),
+                          );
+                        } else {
+                          AppNotifier.error('vocabulary.addToDeckFailed'.tr());
+                        }
                       },
                     )
                   else
@@ -337,17 +332,17 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                                     .addWordToDeck(deck.id, userVocabId);
                                 if (context.mounted) {
                                   Navigator.pop(context);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        success
-                                            ? 'vocabulary.addToDeckSuccess'.tr(
-                                                args: [deck.name],
-                                              )
-                                            : 'vocabulary.addToDeckFailed'.tr(),
+                                  if (success) {
+                                    AppNotifier.success(
+                                      'vocabulary.addToDeckSuccess'.tr(
+                                        args: [deck.name],
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  } else {
+                                    AppNotifier.error(
+                                      'vocabulary.addToDeckFailed'.tr(),
+                                    );
+                                  }
                                 }
                               },
                             ),

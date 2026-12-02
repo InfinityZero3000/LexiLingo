@@ -9,6 +9,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_pr
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 
@@ -130,11 +131,9 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('home.allCaughtUpMessage'.tr()),
-        duration: Duration(seconds: 2),
-      ),
+    AppNotifier.info(
+      'home.allCaughtUpMessage'.tr(),
+      duration: Duration(seconds: 2),
     );
   }
 

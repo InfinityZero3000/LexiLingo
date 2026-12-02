@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/voice/presentation/providers/voice_provid
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Speak Button Widget
 /// A reusable button that uses TTS to speak text
@@ -121,14 +122,9 @@ class _SpeakButtonState extends State<SpeakButton> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'voice.playError'.tr(namedArgs: {'error': e.toString()}),
-            ),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            duration: const Duration(seconds: 2),
-          ),
+        AppNotifier.error(
+          'voice.playError'.tr(namedArgs: {'error': e.toString()}),
+          duration: const Duration(seconds: 2),
         );
       }
     } finally {

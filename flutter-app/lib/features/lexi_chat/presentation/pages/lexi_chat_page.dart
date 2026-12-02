@@ -34,6 +34,7 @@ import 'package:lexilingo_app/features/voice/data/datasources/speech_recognition
 import 'package:lexilingo_app/features/voice/domain/usecases/assess_pronunciation_usecase.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Lexi Chat Page — Minimalist design with clean conversation UI.
 ///
@@ -645,9 +646,7 @@ class _LexiChatPageState extends State<LexiChatPage>
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
-    );
+    AppNotifier.info(msg, duration: const Duration(seconds: 2));
   }
 
   @override
