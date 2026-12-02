@@ -32,10 +32,13 @@ def learner_option_order(exercise_id: str, ui_type: str | None, options: Sequenc
     rng = random.Random(seed)
     if ui_type in PAIR_UI_TYPES and len(ordered) % 2 == 0:
         half = len(ordered) // 2
-        keys, values = ordered[:half], ordered[half:]
-        rng.shuffle(keys)
-        rng.shuffle(values)
-        return keys + values
+        key_order, value_order = list(range(half)), list(range(half))
+        rng.shuffle(key_order)
+        rng.shuffle(value_order)
+        # The same permutation on both halves keeps every pair lined up (1 in 2 with two pairs).
+        if key_order == value_order:
+            value_order = value_order[1:] + value_order[:1]
+        return [ordered[i] for i in key_order] + [ordered[half + i] for i in value_order]
     if ui_type in WORD_BANK_UI_TYPES and len(set(map(str, ordered))) > 1:
         shuffled = ordered[:]
         rng.shuffle(shuffled)

@@ -35,6 +35,17 @@ def test_pair_halves_are_shuffled_separately():
     assert aligned < 5
 
 
+def test_pairs_never_all_line_up():
+    # Two pairs shuffled independently lined up for half of all exercises.
+    for size in (2, 3):
+        options = [f"k{i}" for i in range(size)] + [f"v{i}" for i in range(size)]
+        for n in range(300):
+            out = learner_option_order(f"ex-{n}", "categorization", options)
+            keys = [int(o[1:]) for o in out[:size]]
+            values = [int(o[1:]) for o in out[size:]]
+            assert keys != values, (n, out)
+
+
 def test_a_word_bank_never_arrives_in_sentence_order():
     words = ["she", "reads", "every", "day"]
     for n in range(200):
