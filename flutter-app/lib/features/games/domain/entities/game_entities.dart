@@ -193,7 +193,8 @@ class ScrambleWord {
           json['ipa_pronunciation'] as String? ?? json['ipa'] as String?,
       exampleSentence: json['example_sentence'] as String?,
       xpValue: json['xp_value'] as int? ?? 10,
-      letterCount: json['letter_count'] as int? ?? word.length,
+      // Protocol 2 sends no word; its letters are the length.
+      letterCount: json['letter_count'] as int? ?? rawLetters.length,
       cefrLevel: json['cefr_level'] as String? ?? 'A1',
       vietnameseTranslation: json['vietnamese_translation'] as String?,
     );

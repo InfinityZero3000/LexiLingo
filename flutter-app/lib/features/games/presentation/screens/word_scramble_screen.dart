@@ -69,6 +69,11 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   List<String> _poolLetters = [];
   List<String?> _answerSlots = [];
 
+  /// Slots the server filled with Magnifying Glass; they stay put.
+  final Set<int> _lockedSlots = {};
+  bool _checking = false;
+  bool _resolving = false;
+
   ScrambleWord get _word => _game!.words[_currentWordIndex];
   bool get _usingPowerUp => _pendingPowerUps > 0;
   bool get _isPractice => widget.practiceWords?.isNotEmpty == true;
@@ -170,7 +175,22 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   void _loadLetters() {
     _poolLetters = List<String>.of(_word.shuffledLetters);
     _answerSlots = List<String?>.filled(_poolLetters.length, null);
+    _lockedSlots.clear();
     _wrongArrangement = false;
+  }
+
+  /// The word arrives without its spelling; the server sends it (with IPA,
+  /// example and translation) once the word is solved or given up.
+  void _applyReveal(Map<String, dynamic> reveal) {
+    final words = _game!.words;
+    final current = words[_currentWordIndex];
+    words[_currentWordIndex] = current.copyWith(
+      word: reveal['word'] as String? ?? current.word,
+      ipaPronunciation: reveal['ipa_pronunciation'] as String?,
+      definition: reveal['definition'] as String?,
+      exampleSentence: reveal['example_sentence'] as String?,
+      vietnameseTranslation: reveal['vietnamese_translation'] as String?,
+    );
   }
 
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
@@ -189,10 +209,14 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         _resolveWord(AnswerVerdict.skipped);
         break;
       case ShopItemEntity.effectRevealHint:
-        _revealLetter();
+        final reveal = effects['reveal'] as Map?;
+        final position = (reveal?['position'] as num?)?.toInt();
+        final letter = reveal?['letter'] as String?;
+        if (position != null && letter != null) _placeLetter(position, letter);
         break;
       case ShopItemEntity.effectTranslateHint:
-        final translation = _word.vietnameseTranslation;
+        final translation =
+            effects['translation'] as String? ?? _word.vietnameseTranslation;
         if (translation == null || translation.trim().isEmpty) return;
         setState(() {
           _translationReveal = translation;
@@ -206,32 +230,33 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     }
   }
 
-  bool get _hasWrongSlot {
-    final correct = _word.word.toUpperCase();
-    return _answerSlots.indexed.any(
-      (entry) => entry.$1 < correct.length && entry.$2 != correct[entry.$1],
-    );
-  }
+  /// The server reveals letters left to right, so a reveal is spent on
+  /// nothing only once every slot has been revealed.
+  bool get _canRevealLetter =>
+      _lockedSlots.length < _word.shuffledLetters.length;
 
-  void _revealLetter() {
-    final correct = _word.word.toUpperCase();
-    final slot = _answerSlots.indexed
-        .where((entry) => entry.$2 != correct[entry.$1])
+  /// Put [letter] (revealed by the server) at [index], taking it from the
+  /// pool or from a slot it was wrongly placed in.
+  void _placeLetter(int index, String letter) {
+    if (index < 0 || index >= _answerSlots.length) return;
+    final displaced = _answerSlots[index];
+    final poolIndex = _poolLetters.indexOf(letter);
+    final sourceSlot = _answerSlots.indexed
+        .where(
+          (e) => e.$2 == letter && e.$1 != index && !_lockedSlots.contains(e.$1),
+        )
         .firstOrNull;
-    if (slot == null) return;
-    final (index, displaced) = slot;
-    final neededLetter = correct[index];
-    final poolIndex = _poolLetters.indexOf(neededLetter);
+    if (displaced != letter && poolIndex < 0 && sourceSlot == null) return;
     setState(() {
-      if (poolIndex >= 0) {
-        _poolLetters[poolIndex] = displaced ?? '';
-      } else {
-        final source = _answerSlots.indexed.firstWhere(
-          (entry) => entry.$2 == neededLetter && entry.$2 != correct[entry.$1],
-        );
-        _answerSlots[source.$1] = displaced;
+      if (displaced != letter) {
+        if (poolIndex >= 0) {
+          _poolLetters[poolIndex] = displaced ?? '';
+        } else {
+          _answerSlots[sourceSlot!.$1] = displaced;
+        }
+        _answerSlots[index] = letter;
       }
-      _answerSlots[index] = neededLetter;
+      _lockedSlots.add(index);
       _usedHint = true;
       _wrongArrangement = false;
     });
@@ -239,7 +264,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapPool(int index) {
-    if (_feedback != null || _isFinishing) return;
+    if (_feedback != null || _isFinishing || _checking) return;
     final slotIndex = _answerSlots.indexOf(null);
     final letter = _poolLetters[index];
     if (slotIndex == -1 || letter.isEmpty) return;
@@ -250,11 +275,34 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     _checkArrangement();
   }
 
-  void _checkArrangement() {
-    if (_answerSlots.contains(null)) return;
+  /// A full arrangement is checked on the server (practice rounds replay
+  /// words already revealed, so they check here).
+  Future<void> _checkArrangement() async {
+    if (_answerSlots.contains(null) || _checking) return;
 
     final answer = _answerSlots.join().toLowerCase();
-    if (answer == _word.word.toLowerCase()) {
+    var correct = false;
+    if (_isPractice) {
+      correct = answer == _word.word.toLowerCase();
+    } else {
+      setState(() => _checking = true);
+      final result = await context.read<GamesProvider>().attemptItem(
+        _game!.sessionId,
+        _word.wordId,
+        answer,
+      );
+      if (!mounted) return;
+      setState(() => _checking = false);
+      if (result == null) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+        return;
+      }
+      correct = result.correct;
+      if (correct) _applyReveal(result.reveal);
+    }
+    if (correct) {
       _resolveWord(AnswerVerdict.correct, answer: answer);
       return;
     }
@@ -266,9 +314,9 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapSlot(int index) {
-    if (_feedback != null || _isFinishing) return;
+    if (_feedback != null || _isFinishing || _checking) return;
     final letter = _answerSlots[index];
-    if (letter == null) return;
+    if (letter == null || _lockedSlots.contains(index)) return;
     setState(() {
       _answerSlots[index] = null;
       _poolLetters[_poolLetters.indexOf('')] = letter;
@@ -276,9 +324,21 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     });
   }
 
-  void _resolveWord(AnswerVerdict verdict, {String? answer}) {
-    if (_feedback != null || _isFinishing) return;
+  Future<void> _resolveWord(AnswerVerdict verdict, {String? answer}) async {
+    if (_feedback != null || _isFinishing || _resolving) return;
     _timer?.cancel();
+    if (verdict != AnswerVerdict.correct && !_isPractice) {
+      // Timed out, skipped or given up: the server records the miss and
+      // sends the word to show.
+      _resolving = true;
+      final result = await context.read<GamesProvider>().resolveItem(
+        _game!.sessionId,
+        _word.wordId,
+      );
+      _resolving = false;
+      if (!mounted) return;
+      if (result != null) _applyReveal(result.reveal);
+    }
     final feedback = ScrambleWordReview(
       word: _word,
       verdict: verdict,
@@ -630,15 +690,20 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
             availableTypes: gamePowerUpsFor(GameType.wordScramble),
             onUse: _onPowerUpUsed,
             gameSessionId: game.sessionId,
-            enabled: !_isFinishing && !_usingPowerUp && !_exitDialogOpen,
+            gameItemId: _word.wordId,
+            enabled:
+                !_isFinishing &&
+                !_usingPowerUp &&
+                !_exitDialogOpen &&
+                !_checking,
             disabledTypes: {
-              if (_translationReveal != null ||
-                  (_word.vietnameseTranslation?.trim().isEmpty ?? true))
+              // The translation comes from the server when used.
+              if (_translationReveal != null)
                 ShopItemEntity.effectTranslateHint,
               if (_scoreMultiplier > 1) ShopItemEntity.effectScoreMultiplier,
-              // Every placed letter already right: a reveal would be spent
-              // on nothing.
-              if (!_hasWrongSlot) ShopItemEntity.effectRevealHint,
+              // Every letter already revealed: a reveal would be spent on
+              // nothing.
+              if (!_canRevealLetter) ShopItemEntity.effectRevealHint,
             },
             onUsePendingChanged: (pending) {
               if (mounted) setState(() => _pendingPowerUps += pending ? 1 : -1);
