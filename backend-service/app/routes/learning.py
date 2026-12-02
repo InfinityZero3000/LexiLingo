@@ -4,7 +4,6 @@ Endpoints for lesson attempts and learning sessions (Start/Submit/Complete)
 """
 
 import logging
-import random
 from typing import List, Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -28,7 +27,7 @@ from app.services.xp_service import (
     record_xp_reward,
 )
 from app.models.user import User
-from app.models.course import _PAIR_UI_TYPES, Course, Unit, Lesson
+from app.models.course import Course, Unit, Lesson
 from app.models.progress import (
     UserProgress,
     UserCourseProgress,
@@ -112,34 +111,7 @@ def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
     update: dict = {"correct_answer": "", "explanation": None}
     if (ex.ui_type or "") in _HEARD_ANSWER_UI_TYPES and not ex.audio_url:
         update["audio_url"] = f"/learning/lessons/{lesson_id}/exercises/{ex.id}/audio"
-    if ex.options:
-        texts = _unaligned_options(ex.ui_type or "", [o.text for o in ex.options], f"{lesson_id}:{ex.id}")
-        update["options"] = [ExerciseOption(id=str(i), text=t) for i, t in enumerate(texts)]
     return ex.model_copy(update=update)
-
-
-def _unaligned_options(ui_type: str, texts: list[str], seed: str) -> list[str]:
-    """Options in an order that does not give the answer away.
-
-    Pair types are stored keys-then-values in answer order (options[i] pairs
-    with options[n+i]), a word bank may be stored in sentence order, and a
-    generator may list the right choice first. Seeded, so a reload shows the
-    same order; grading compares text, not position.
-    """
-    rng = random.Random(seed)
-    if ui_type in _PAIR_UI_TYPES and len(texts) % 2 == 0:
-        half = len(texts) // 2
-        keys, values = texts[:half], texts[half:]
-        rng.shuffle(keys)
-        rng.shuffle(values)
-        return keys + values
-    if ui_type == "true_or_false" or len(set(texts)) < 2:
-        return texts
-    shuffled = texts[:]
-    rng.shuffle(shuffled)
-    if ui_type == "arrange_the_sentence" and shuffled == texts:
-        shuffled = shuffled[1:] + shuffled[:1]
-    return shuffled
 
 
 @router.get("/lessons/{lesson_id}/exercises/{exercise_id}/audio")
@@ -368,10 +340,8 @@ async def get_lesson_context(
     content = _sanitize_lesson_context(raw_content)
     for ex in content.get("exercises") or []:
         if isinstance(ex, dict) and isinstance(ex.get("options"), list):
-            ex["options"] = _unaligned_options(
-                str(ex.get("ui_type") or ""),
-                [o if isinstance(o, str) else str((o or {}).get("text", "")) for o in ex["options"]],
-                f"{lesson.id}:{ex.get('id')}",
+            ex["options"] = learner_option_order(
+                str(ex.get("id", "")), ex.get("ui_type"), ex["options"]
             )
     return ApiResponse(
         success=True,
