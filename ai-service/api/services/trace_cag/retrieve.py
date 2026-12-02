@@ -674,7 +674,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
             if outcome is None:
                 card_lookup = {"reason": "error", "served": False}
             else:
-                if settings.TRACECAG_CONCEPT_CARD_MODE == "on" and outcome.hit and outcome.card:
+                if settings.TRACECAG_CONCEPT_CARD_MODE == "on" and outcome.servable and outcome.card:
                     from api.services.trace_cag.concept_cards import render_card_context
 
                     retrieved_context = render_card_context(
