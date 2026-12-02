@@ -260,7 +260,7 @@ async def test_reasons_are_recorded_for_each_outcome(embedder, monkeypatch):
 async def test_warmup_never_raises_and_fills_the_cache(embedder):
     cards.schedule_description_warmup(embedder)
     await asyncio.sleep(0.05)
-    assert cards._desc_matrix is not None and embedder.calls == 1
+    assert cards._desc_matrix is not None and embedder.calls == 2
     cards.schedule_description_warmup(mock.Mock(embed_texts=mock.Mock(side_effect=RuntimeError("x"))))
     cards.reset_question_cache()
     cards.schedule_description_warmup(mock.Mock(embed_texts=mock.Mock(side_effect=RuntimeError("x"))))
@@ -309,3 +309,81 @@ async def test_a_fallback_warmup_is_not_cached_forever() -> None:
     result = await cards._description_matrix(embedder)
     assert result is not None and len(result[0]) == len(cards.CARD_CONCEPT_DESCRIPTIONS)
     cards.reset_question_cache()
+
+
+@pytest.mark.asyncio
+async def test_mapper_diagnostics_are_recorded_even_when_nothing_maps(embedder):
+    vec = embedder._vec("hello how are you")
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        out = await cards.lookup_for_state(_state(kg_seed_concepts=[], user_input="hello how are you"), vec)
+    assert out.reason == "no_concept" and out.concept_source == "none" and out.question_sim is None
+    assert out.map_top in CLOSED and out.map_sim is not None and out.map_margin is not None
+    assert out.map_vec_source == "retrieval" and out.map_flags == ()
+    st = out.as_state()
+    m = build_turn_metrics({"card_lookup": st})
+    assert (m["card_map_top"], m["card_map_sim"], m["card_map_margin"], m["card_map_vec_source"]) == \
+        (out.map_top, out.map_sim, out.map_margin, "retrieval")
+    assert m["card_servable"] is False and m["card_map_flags"] is None
+
+
+@pytest.mark.asyncio
+async def test_thread_embedding_is_labelled_as_such(embedder):
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        out = await cards.lookup_for_state(_state(kg_seed_concepts=[]), None)
+    assert out.map_vec_source == "thread" and out.concept_source == "question"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [np.zeros(5, dtype=np.float32), np.full(len(CLOSED), np.nan, dtype=np.float32),
+                                 np.ones((1, len(CLOSED)), dtype=np.float32), np.zeros(len(CLOSED), dtype=np.float32)])
+async def test_a_bad_retrieval_vector_is_flagged_and_replaced_by_a_thread_embedding(embedder, bad):
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        out = await cards.lookup_for_state(_state(kg_seed_concepts=[]), bad)
+    assert out.map_flags == ("mapper_bad_vector",) and out.map_vec_source == "thread"
+    assert out.concept_source == "question" and out.concept_id == A_AN
+
+
+@pytest.mark.asyncio
+async def test_a_matrix_that_does_not_reproduce_itself_is_discarded_and_rebuilt_next_turn(embedder):
+    good = embedder.embed_texts
+    state = {"n": 0}
+
+    def noisy(texts):
+        state["n"] += 1
+        out = good(texts)
+        if state["n"] == 1:
+            return out[::-1].copy() if len(texts) > 1 else out
+        return out
+
+    embedder.embed_texts = noisy
+    with mock.patch.object(cards, "_kg_version", autospec=True, return_value="kg"):
+        first = await cards.lookup_for_state(_state(kg_seed_concepts=[]), embedder._vec("when to use a and an"))
+        assert first.reason == "mapper_bad_matrix" and cards._desc_matrix is None
+        second = await cards.lookup_for_state(_state(kg_seed_concepts=[]), embedder._vec("when to use a and an"))
+    assert second.concept_source == "question"
+
+
+def test_the_matrix_self_check_accepts_a_consistent_embedder(embedder):
+    ids, matrix = cards._embed_descriptions(embedder)
+    assert ids == sorted(cards.CARD_CONCEPT_DESCRIPTIONS) and len(matrix) == 20
+
+
+@pytest.mark.asyncio
+async def test_probe_script_runs_against_fakes_and_prints_every_comparison(monkeypatch):
+    import types
+
+    import probe_question_mapper as probe
+
+    fake = FakeEmbedder()
+    fresh = mock.Mock()
+    fresh.encode = mock.Mock(side_effect=lambda texts, normalize_embeddings=True: np.stack([fake._vec(t) for t in texts]))
+    monkeypatch.setitem(sys.modules, "sentence_transformers", types.SimpleNamespace(SentenceTransformer=lambda *a, **k: fresh))
+    monkeypatch.setattr("api.services.embedding_service_v3.EmbeddingServiceV3", lambda: fake)
+    cards.reset_question_cache()
+    lines: list[str] = []
+    code = await probe.probe(["Can you explain when to use a and an?", "Hello Lexi!"], False, lines.append)
+    cards.reset_question_cache()
+    text = "\n".join(lines)
+    assert code == 0 and "min cosine=1.0000" in text
+    assert text.count("live matrix + live embedder") == 2 and "fresh matrix + fresh query" in text
+    assert "articles_a_an" in text and "reason=ok" in text

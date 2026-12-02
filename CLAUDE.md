@@ -509,6 +509,12 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   vector retrieval already made (`ctx.query_vec`, no second encode); only without one does it embed in a thread (150 ms). Every
   outcome has a `card_reason` (approved, status_*, no_card, no_concept, mapper_timeout, mapper_unavailable, mapper_error,
   timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
+- **Only `root_cause` and `question` hits are ever served** (`CardLookup.servable`, `card_servable` in metrics); a `seed` hit
+  is only a guess at the topic ("Hello Lexi!" seeded a card) and is measured for RQ5 in shadow and `on` alike.
+- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags` are recorded whenever it ran, not
+  only on a hit. The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
+  (`mapper_bad_matrix`); a retrieval query vector with the wrong shape or non-finite values is replaced by a thread embedding
+  (`mapper_bad_vector`). `scripts/probe_question_mapper.py` compares the live path with a fresh model.
 - **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
   family name (diacritic-insensitive list in `learner_card.py`, no "Văn") as the first token means Vietnamese order, so X is the
   last token; as the last token it means Western order, so X is the first; otherwise the last token for vi-native or Vietnamese

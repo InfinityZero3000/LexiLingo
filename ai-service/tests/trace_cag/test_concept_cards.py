@@ -256,3 +256,30 @@ def test_cache_write_blocked_when_a_card_was_served():
     assert cache_write_allowed(base) is True
     assert cache_write_allowed({**base, "card_lookup": {"hit": True, "served": False}}) is True
     assert cache_write_allowed({**base, "card_lookup": {"hit": True, "served": True}}) is False
+
+
+@pytest.mark.asyncio
+async def test_seed_hits_are_measured_but_never_served_and_never_block_l0(pipeline, monkeypatch):
+    from api.services.trace_cag.generate import cache_write_allowed
+
+    seed_only = {"diagnosis_root_causes": [], "diagnosis_intent": "practice",
+                 "kg_seed_concepts": ["concept:grammar.past_simple"]}
+    out, _ = await _run("on", _doc("approved"), monkeypatch, **seed_only)
+    look = out["card_lookup"]
+    assert look["concept_source"] == "seed" and look["hit"] is True
+    assert look["servable"] is False and look["served"] is False
+    assert "Past simple is for finished actions." not in out["retrieved_context"]
+    assert "concept_card" not in out["retrieval_meta"]
+    assert cache_write_allowed({"retrieval_trace": [], "card_lookup": look}) is True
+    assert build_turn_metrics({"card_lookup": look})["card_servable"] is False
+    cards.clear_cache()
+    served, _ = await _run("on", _doc("approved"), monkeypatch)
+    assert served["card_lookup"]["servable"] is True and served["card_lookup"]["served"] is True
+    assert cache_write_allowed({"retrieval_trace": [], "card_lookup": served["card_lookup"]}) is False
+
+
+def test_only_root_cause_and_question_are_servable():
+    for src, ok in [("root_cause", True), ("question", True), ("seed", False), ("none", False)]:
+        look = cards.CardLookup(hit=True, card={}, key="k", band="new", reason="approved", concept_source=src)
+        assert look.servable is ok
+    assert cards.CardLookup(hit=False, card=None, key="k", band="new", reason="x", concept_source="root_cause").servable is False

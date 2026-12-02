@@ -30,6 +30,8 @@ QUESTION_MARGIN_MIN = 0.11
 QUESTION_TIMEOUT_S = 0.15
 QUESTION_INTENTS = frozenset({"ask", "explain"})
 QUESTION_MAX_CHARS = 300
+MATRIX_SELF_CHECK_MIN_COS = 0.95
+SERVABLE_SOURCES = frozenset({"root_cause", "question"})
 STATUSES = ("draft", "verified", "approved", "rejected")
 
 _cache: "OrderedDict[str, tuple[float, dict[str, Any] | None]]" = OrderedDict()
@@ -47,6 +49,16 @@ class CardLookup:
     concept_source: str = "none"
     question_sim: float | None = None
     lookup_ms: float | None = None
+    map_top: str | None = None
+    map_sim: float | None = None
+    map_margin: float | None = None
+    map_vec_source: str | None = None
+    map_flags: tuple[str, ...] = ()
+
+    @property
+    def servable(self) -> bool:
+        """A seed is only a guess at what the turn is about, so it is measured but never served."""
+        return self.hit and self.concept_source in SERVABLE_SOURCES
 
     def as_state(self, served: bool = False) -> dict[str, Any]:
         return {
@@ -59,6 +71,12 @@ class CardLookup:
             "concept_source": self.concept_source,
             "question_sim": self.question_sim,
             "lookup_ms": self.lookup_ms,
+            "servable": self.servable,
+            "map_top": self.map_top,
+            "map_sim": self.map_sim,
+            "map_margin": self.map_margin,
+            "map_vec_source": self.map_vec_source,
+            "map_flags": list(self.map_flags),
             "served": served,
         }
 
@@ -172,14 +190,31 @@ def _live_embedder() -> Any:
     return getattr(service, "embedder", None)
 
 
+class BadMatrix(RuntimeError):
+    pass
+
+
 def _embed_descriptions(embedder: Any) -> "tuple[list[str], Any] | None":
+    """None when the embedder is in hash-fallback mode; BadMatrix when the matrix does not reproduce itself."""
+    import numpy as np
+
     ids = sorted(CARD_CONCEPT_DESCRIPTIONS)
     matrix = embedder.embed_texts([description_text(i) for i in ids])
-    return None if getattr(embedder, "_fallback_mode", False) else (ids, matrix)
+    if getattr(embedder, "_fallback_mode", False):
+        return None
+    probe = np.asarray(embedder.embed_texts([description_text(ids[0])])[0], dtype=np.float32)
+    row = np.asarray(matrix[0], dtype=np.float32)
+    cos = float(probe @ row / ((np.linalg.norm(probe) * np.linalg.norm(row)) or 1.0))
+    if not np.isfinite(cos) or cos < MATRIX_SELF_CHECK_MIN_COS:
+        raise BadMatrix(f"description row 0 re-embeds with cosine {cos:.3f}")
+    return ids, matrix
 
 
 async def _description_matrix(embedder: Any) -> "tuple[list[str], Any] | None":
-    """Computed once off the loop; a caller that times out leaves the shielded task running for the next turn."""
+    """Computed once off the loop; a caller that times out leaves the shielded task running for the next turn.
+
+    A matrix that fails its self-check is discarded so the next turn rebuilds it.
+    """
     global _desc_matrix, _desc_task
     if _desc_matrix is not None:
         return _desc_matrix
@@ -207,42 +242,82 @@ def reset_question_cache() -> None:
     _desc_matrix, _desc_task = None, None
 
 
-async def rank_question(user_input: str, query_vec: Any = None) -> tuple[str, float, float] | None:
+@dataclasses.dataclass(frozen=True)
+class MapOutcome:
+    hit: tuple[str, float, float] | None
+    reason: str
+    top: str | None = None
+    sim: float | None = None
+    margin: float | None = None
+    vec_source: str | None = None
+    flags: tuple[str, ...] = ()
+
+
+def vector_problem(vec: Any, dim: int) -> str | None:
+    import numpy as np
+
+    try:
+        arr = np.asarray(vec, dtype=np.float32)
+    except (TypeError, ValueError):
+        return "not numeric"
+    if arr.ndim != 1 or arr.shape[0] != dim:
+        return f"shape {arr.shape} vs dim {dim}"
+    return None if bool(np.isfinite(arr).all()) and float(np.linalg.norm(arr)) > 0 else "not finite or zero"
+
+
+async def map_question(user_input: str, query_vec: Any = None) -> MapOutcome:
     """Rank the closed concepts for a question; reuses `query_vec` when retrieval already embedded it."""
     text = " ".join(str(user_input or "").split())[:QUESTION_MAX_CHARS]
     embedder = _live_embedder()
     if len(text) < 3 or embedder is None:
-        return None
-    cached = await _description_matrix(embedder)
+        return MapOutcome(None, "mapper_unavailable")
+    try:
+        cached = await _description_matrix(embedder)
+    except BadMatrix as exc:
+        logger.warning("[concept_cards] %s", exc)
+        return MapOutcome(None, "mapper_bad_matrix")
     if cached is None:
-        return None
-    vec = query_vec if query_vec is not None else await asyncio.to_thread(embedder.embed_text, text)
+        return MapOutcome(None, "mapper_unavailable")
+    flags: list[str] = []
+    source = "retrieval"
+    vec = query_vec
+    if vec is not None:
+        problem = vector_problem(vec, int(cached[1].shape[1]))
+        if problem:
+            logger.warning("[concept_cards] retrieval query vector rejected: %s", problem)
+            flags.append("mapper_bad_vector")
+            vec = None
+    if vec is None:
+        source = "thread"
+        vec = await asyncio.to_thread(embedder.embed_text, text)
+        if vector_problem(vec, int(cached[1].shape[1])):
+            return MapOutcome(None, "mapper_bad_vector", vec_source=source, flags=tuple(flags + ["mapper_bad_vector"]))
     if getattr(embedder, "_fallback_mode", False):
-        return None
-    return rank_vector(vec, cached[1], cached[0])
+        return MapOutcome(None, "mapper_unavailable", vec_source=source, flags=tuple(flags))
+    top, sim, margin = rank_vector(vec, cached[1], cached[0])
+    ok = sim >= QUESTION_SIM_MIN and margin >= QUESTION_MARGIN_MIN
+    return MapOutcome((top, sim, margin) if ok else None, "ok" if ok else "no_concept",
+                      top, round(sim, 4), round(margin, 4), source, tuple(flags))
+
+
+async def rank_question(user_input: str, query_vec: Any = None) -> tuple[str, float, float] | None:
+    out = await map_question(user_input, query_vec)
+    return (out.top, out.sim, out.margin) if out.top is not None else None
 
 
 async def question_concept(user_input: str, query_vec: Any = None) -> tuple[str, float, float] | None:
     """Map a learner's question to a closed-set concept, only when clearly nearest."""
-    ranked = await rank_question(user_input, query_vec)
-    if ranked and ranked[1] >= QUESTION_SIM_MIN and ranked[2] >= QUESTION_MARGIN_MIN:
-        return ranked
-    return None
+    return (await map_question(user_input, query_vec)).hit
 
 
-async def _map_question(user_input: str, query_vec: Any) -> tuple[tuple[str, float, float] | None, str]:
+async def _map_question(user_input: str, query_vec: Any) -> MapOutcome:
     try:
-        ranked = await asyncio.wait_for(rank_question(user_input, query_vec), QUESTION_TIMEOUT_S)
+        return await asyncio.wait_for(map_question(user_input, query_vec), QUESTION_TIMEOUT_S)
     except (asyncio.TimeoutError, TimeoutError):
-        return None, "mapper_timeout"
+        return MapOutcome(None, "mapper_timeout")
     except Exception as exc:
         logger.debug("[concept_cards] question mapping failed: %s", exc)
-        return None, "mapper_error"
-    if ranked is None:
-        return None, "mapper_unavailable"
-    if ranked[1] >= QUESTION_SIM_MIN and ranked[2] >= QUESTION_MARGIN_MIN:
-        return ranked, "ok"
-    return None, "no_concept"
+        return MapOutcome(None, "mapper_error")
 
 
 def schedule_description_warmup(embedder: Any) -> None:
@@ -300,6 +375,7 @@ async def lookup_card(
     policy_version: str = CARD_POLICY_VERSION,
     concept_source: str = "root_cause",
     question_sim: float | None = None,
+    diagnostics: Mapping[str, Any] | None = None,
 ) -> CardLookup:
     """Never raises; a store error or a 50 ms overrun is a miss."""
     band = mastery_band(state_row)
@@ -318,6 +394,7 @@ async def lookup_card(
             would_hit_any_status=exists,
             concept_source=concept_source,
             question_sim=question_sim,
+            **(diagnostics or {}),
         )
 
     try:
@@ -344,13 +421,16 @@ async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> C
         return dataclasses.replace(result, lookup_ms=round((time.monotonic() - started) * 1000, 1))
 
     try:
-        hit = None
-        mapper_reason = "no_concept"
+        mapped = MapOutcome(None, "no_concept")
         if question_wanted(state) and not any(c in card_concepts() for c in state.get("diagnosis_root_causes") or []):
-            hit, mapper_reason = await _map_question(str(state.get("user_input") or ""), query_vec)
+            mapped = await _map_question(str(state.get("user_input") or ""), query_vec)
+        hit = mapped.hit
+        diag = dict(map_top=mapped.top, map_sim=mapped.sim, map_margin=mapped.margin,
+                    map_vec_source=mapped.vec_source, map_flags=mapped.flags)
         concept_id, source = pick_concept_with_source(state, hit)
         if not concept_id:
-            return timed(CardLookup(hit=False, card=None, key="", band="", reason=mapper_reason, concept_source="none"))
+            return timed(CardLookup(hit=False, card=None, key="", band="", reason=mapped.reason,
+                                    concept_source="none", **diag))
         profile = state.get("learner_profile") or {}
         rows = state.get("learner_concept_states") or {}
         return timed(await lookup_card(
@@ -361,6 +441,7 @@ async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> C
             _kg_version(),
             concept_source=source,
             question_sim=round(hit[1], 4) if hit and source == "question" else None,
+            diagnostics=diag,
         ))
     except Exception as exc:
         logger.debug("[concept_cards] state lookup failed: %s", exc)
