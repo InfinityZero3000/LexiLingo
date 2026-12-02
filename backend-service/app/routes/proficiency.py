@@ -46,7 +46,7 @@ from app.services.rank_service import (
     rank_proficiency_level,
 )
 from app.services.learner_error_service import record_learner_error
-from app.services.learner_state import record_concept_observation
+from app.services.learner_state import STUDY_CONCEPT_PREFIX, record_concept_observation
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -732,6 +732,14 @@ async def record_exercise_results(
                 f"got {len(results)}."
             ),
         )
+    # The learning-eval study's concepts move only through its own routes
+    # (practice cap, 24h freeze, control arm never scheduled).
+    results = [
+        result.model_copy(update={"concept_id": None})
+        if (result.concept_id or "").startswith(STUDY_CONCEPT_PREFIX)
+        else result
+        for result in results
+    ]
     return await record_exercise_results_for_user(
         db, current_user, results
     )
