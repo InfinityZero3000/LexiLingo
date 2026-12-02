@@ -76,11 +76,11 @@ class _GemCounterState extends State<GemCounter>
 
   @override
   Widget build(BuildContext context) {
-    final unknown = widget.gems == null;
+    final balance =
+        widget.gems?.toString() ??
+        (widget.failed ? 'errors.loadFailed' : 'common.loading').tr();
     return Semantics(
-      label: unknown
-          ? (widget.failed ? 'errors.loadFailed' : 'common.loading').tr()
-          : null,
+      label: '${'gamification.gems'.tr()}, $balance',
       child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedBuilder(
@@ -117,12 +117,14 @@ class _GemCounterState extends State<GemCounter>
               children: [
                 _buildGemIcon(),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  _formatNumber(_displayedGems),
-                  style: TextStyle(
-                    fontSize: widget.fontSize,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.purple,
+                ExcludeSemantics(
+                  child: Text(
+                    _formatNumber(_displayedGems),
+                    style: TextStyle(
+                      fontSize: widget.fontSize,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.purple,
+                    ),
                   ),
                 ),
               ],
