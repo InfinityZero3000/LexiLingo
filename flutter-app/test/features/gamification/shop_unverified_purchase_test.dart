@@ -29,6 +29,7 @@ import 'package:lexilingo_app/features/gamification/presentation/providers/gamif
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_card.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _AuthRepo implements AuthRepository {
   _AuthRepo(this.user);
@@ -127,7 +128,10 @@ class _ShopRepo implements GamificationRepository {
   @override
   Future<List<InventoryItemEntity>> getInventory() async => [];
   @override
-  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50, int offset = 0}) async => [];
+  Future<List<WalletTransactionEntity>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  }) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
   @override
@@ -174,6 +178,7 @@ Future<void> _buy(
         assetLoader: const _EnglishFromDisk(),
         child: Builder(
           builder: (context) => MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             locale: context.locale,
             supportedLocales: context.supportedLocales,
             localizationsDelegates: context.localizationDelegates,
@@ -247,14 +252,19 @@ void main() {
     expect(find.text('Verify your email to buy from the shop.'), findsNothing);
   });
 
-  test('the unverified-email flag does not survive a reset to the next account', () async {
-    final provider = GamificationProvider(repository: _ShopRepo(_refusal('email_unverified')));
+  test(
+    'the unverified-email flag does not survive a reset to the next account',
+    () async {
+      final provider = GamificationProvider(
+        repository: _ShopRepo(_refusal('email_unverified')),
+      );
 
-    expect(await provider.purchaseItem('i'), isFalse);
-    expect(provider.purchaseNeedsVerifiedEmail, isTrue);
+      expect(await provider.purchaseItem('i'), isFalse);
+      expect(provider.purchaseNeedsVerifiedEmail, isTrue);
 
-    provider.reset();
+      provider.reset();
 
-    expect(provider.purchaseNeedsVerifiedEmail, isFalse);
-  });
+      expect(provider.purchaseNeedsVerifiedEmail, isFalse);
+    },
+  );
 }

@@ -9,6 +9,7 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_mem
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_memory_sheet.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _DiskAssetLoader extends AssetLoader {
   const _DiskAssetLoader();
@@ -64,6 +65,7 @@ Future<LexiMemoryProvider> _pump(WidgetTester tester, _Repo repo) async {
       assetLoader: const _DiskAssetLoader(),
       child: Builder(
         builder: (context) => MaterialApp(
+          scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.localizationDelegates,

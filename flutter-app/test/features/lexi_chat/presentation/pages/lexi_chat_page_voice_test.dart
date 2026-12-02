@@ -20,6 +20,7 @@ import 'package:lexilingo_app/features/user/presentation/providers/settings_prov
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _DiskAssetLoader extends AssetLoader {
   const _DiskAssetLoader();
@@ -204,6 +205,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
+              scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
               locale: context.locale,
               supportedLocales: context.supportedLocales,
               localizationsDelegates: context.localizationDelegates,
