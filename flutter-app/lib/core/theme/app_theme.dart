@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lexilingo_app/core/navigation/app_page_transitions.dart';
 import 'app_tactile_theme.dart';
 import 'app_tokens.dart';
 
@@ -362,6 +363,7 @@ class AppTheme {
   static ThemeData get _lightThemeBase {
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: AppPageTransitions.theme(),
       scaffoldBackgroundColor: AppColors.backgroundLight,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
@@ -433,6 +435,7 @@ class AppTheme {
   static ThemeData get _darkThemeBase {
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: AppPageTransitions.theme(),
       scaffoldBackgroundColor: AppColors.backgroundDark,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primaryDarkMode,

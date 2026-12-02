@@ -394,10 +394,11 @@ class _PracticeLabSkillCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = AppColorRoles.accent(item.color, isDark);
 
     return AppSurface(
       onTap: onTap,
-      accent: item.recommended ? item.color : null,
+      accent: item.recommended ? color : null,
       padding: EdgeInsets.all(compact ? 14 : 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -406,10 +407,10 @@ class _PracticeLabSkillCard extends StatelessWidget {
             width: compact ? 44 : 50,
             height: compact ? 44 : 50,
             decoration: BoxDecoration(
-              color: item.color.withValues(alpha: isDark ? 0.2 : 0.12),
+              color: color.withValues(alpha: isDark ? 0.18 : 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Icon(item.icon, color: item.color, size: compact ? 22 : 25),
+            child: Icon(item.icon, color: color, size: compact ? 22 : 25),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -427,7 +428,7 @@ class _PracticeLabSkillCard extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    if (item.recommended) _RecommendedPill(color: item.color),
+                    if (item.recommended) _RecommendedPill(color: color),
                   ],
                 ),
                 const SizedBox(height: 5),
@@ -492,9 +493,9 @@ class _LockedPracticeLabCard extends StatelessWidget {
               color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: const Icon(
+            child: Icon(
               PhosphorIconsFill.crown,
-              color: AppColors.goldDark,
+              color: isDark ? AppColors.gold : AppColors.goldDark,
               size: 25,
             ),
           ),
@@ -638,6 +639,8 @@ class _IeltsEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = AppColorRoles.primary(isDark);
     return AppSurface(
       accent: theme.colorScheme.primary,
       padding: const EdgeInsets.all(16),
@@ -653,7 +656,7 @@ class _IeltsEntryCard extends StatelessWidget {
         children: [
           AppIconTile(
             icon: PhosphorIconsFill.graduationCap,
-            color: theme.colorScheme.primary,
+            color: accent,
             size: 48,
           ),
           const SizedBox(width: AppSpacing.lg),

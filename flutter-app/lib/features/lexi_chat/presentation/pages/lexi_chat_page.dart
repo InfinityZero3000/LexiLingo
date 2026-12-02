@@ -99,6 +99,8 @@ class _LexiChatPageState extends State<LexiChatPage>
   }
 
   late LexiChatProvider _chat;
+  String? _pendingReplyLanguage;
+  bool _replyLanguageSyncScheduled = false;
 
   /// Bumped when the tab is hidden. A mic or transcription that was still
   /// starting when that happened sees a different value and backs out.
@@ -130,6 +132,7 @@ class _LexiChatPageState extends State<LexiChatPage>
     ]);
     // Restore latest session first; create new only when needed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<LexiChatProvider>();
       unawaited(provider.loadVoicePrefs());
       provider.resumeSpeaking();
@@ -153,7 +156,16 @@ class _LexiChatPageState extends State<LexiChatPage>
     // reply-language choice changes, even while this page stays alive under
     // the bottom-nav IndexedStack.
     _chat = context.read<LexiChatProvider>();
-    _chat.setNativeLanguage(_replyLanguage());
+    _pendingReplyLanguage = _replyLanguage();
+    if (_replyLanguageSyncScheduled) return;
+    _replyLanguageSyncScheduled = true;
+    // Language changes notify provider listeners, which cannot happen while
+    // this page (or an ancestor such as IndexedStack) is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _replyLanguageSyncScheduled = false;
+      if (!mounted) return;
+      _chat.setNativeLanguage(_pendingReplyLanguage!);
+    });
   }
 
   @override

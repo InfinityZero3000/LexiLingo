@@ -12,6 +12,7 @@ import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
+import 'package:lexilingo_app/features/books/presentation/screens/book_detail_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_library_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/widgets/book_card.dart';
 import 'package:lexilingo_app/features/books/presentation/widgets/book_hero.dart';
@@ -54,12 +55,13 @@ class _FakeRepo extends BookRepository {
   });
 
   final List<Book> books;
-  final List<Book> saved;
+  List<Book> saved;
   final List<ReadingEntry> reading;
   final List<Book> search;
   final bool fail;
   final Completer<List<Book>>? hang;
   int loads = 0;
+  int savedLoads = 0;
 
   @override
   Future<List<Book>> getRecommendedBooks({String? cefrLevel}) async {
@@ -70,7 +72,10 @@ class _FakeRepo extends BookRepository {
   }
 
   @override
-  Future<List<Book>> getSavedBooks() async => saved;
+  Future<List<Book>> getSavedBooks() async {
+    savedLoads++;
+    return saved;
+  }
 
   @override
   Future<List<ReadingEntry>> getContinueReading({int limit = 5}) async =>
@@ -268,7 +273,8 @@ void main() {
 
     testWidgets('no saved shelf when nothing is saved', (tester) async {
       await _pump(tester, _FakeRepo(books: _library));
-      expect(find.textContaining('Saved Books'), findsNothing);
+      expect(find.textContaining('Saved Books ·'), findsNothing);
+      expect(find.byTooltip('Saved Books'), findsOneWidget);
     });
 
     testWidgets('a cover-less book gets a typeset jacket, not a blank', (
@@ -278,6 +284,213 @@ void main() {
       expect(find.byType(BookJacket), findsWidgets);
       expect(find.text('Book only'), findsWidgets);
     });
+  });
+
+  group('saved books entry', () {
+    Future<void> openSaved(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Saved Books'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'empty collection is discoverable and the heart returns to the library',
+      (tester) async {
+        await _pump(tester, _FakeRepo(books: _library));
+        expect(find.byTooltip('Saved Books').hitTestable(), findsOneWidget);
+
+        await openSaved(tester);
+
+        expect(find.text('Saved Books'), findsOneWidget);
+        expect(find.text('No saved books yet'), findsOneWidget);
+        expect(
+          find.text('Tap the heart on a book’s detail page to save it here.'),
+          findsOneWidget,
+        );
+        expect(find.byType(BookHero), findsNothing);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton && widget.tooltip == 'Saved Books',
+                ),
+              )
+              .isSelected,
+          isTrue,
+        );
+
+        await openSaved(tester);
+
+        expect(find.text('Book Library'), findsOneWidget);
+        expect(find.text('No saved books yet'), findsNothing);
+        expect(find.byType(BookHero), findsWidgets);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton && widget.tooltip == 'Saved Books',
+                ),
+              )
+              .isSelected,
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('back returns from saved books to the library', (tester) async {
+      await _pump(tester, _FakeRepo(books: _library));
+      await openSaved(tester);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Book Library'), findsOneWidget);
+      expect(find.byType(BookHero), findsWidgets);
+
+      await openSaved(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Book Library'), findsOneWidget);
+      expect(find.byType(BookLibraryScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('saved books remain accessible when the catalog fails', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _FakeRepo(fail: true, saved: [_book('saved', cover: '')]),
+      );
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byTooltip('Saved Books').hitTestable(), findsOneWidget);
+
+      await openSaved(tester);
+
+      expect(find.text('Book saved'), findsNWidgets(2));
+      expect(find.text('Retry'), findsNothing);
+      expect(find.byType(LottieLoadingWidget), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('saved books remain accessible while the catalog is loading', (
+      tester,
+    ) async {
+      final catalog = Completer<List<Book>>();
+      await _pump(
+        tester,
+        _FakeRepo(
+          hang: catalog,
+          saved: [_book('saved', cover: '')],
+        ),
+        settle: false,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(LottieLoadingWidget), findsOneWidget);
+
+      await openSaved(tester);
+
+      expect(find.text('Book saved'), findsNWidgets(2));
+      expect(find.byType(LottieLoadingWidget), findsNothing);
+      expect(_provider.isLoading, isTrue);
+      catalog.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.text('Book saved'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows only saved books and opens the selected detail', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _FakeRepo(
+          books: [_book('catalog-only')],
+          saved: [
+            _book('s1', cover: ''),
+            _book('s2', cover: ''),
+          ],
+        ),
+      );
+      await openSaved(tester);
+      expect(find.text('Book s1'), findsNWidgets(2));
+      expect(find.text('Book s2'), findsNWidgets(2));
+      expect(find.text('Book catalog-only'), findsNothing);
+      expect(find.byType(BookHero), findsNothing);
+
+      await tester.tap(find.text('Book s2').last);
+      await tester.pumpAndSettle();
+
+      expect(_provider.currentBook?.id, 's2');
+      expect(
+        tester.widget<BookDetailScreen>(find.byType(BookDetailScreen)).book.id,
+        's2',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'opening search leaves saved mode and closing it restores the library',
+      (tester) async {
+        await _pump(
+          tester,
+          _FakeRepo(books: _library, saved: [_book('saved')]),
+        );
+        await openSaved(tester);
+        await tester.tap(find.byIcon(PhosphorIconsBold.magnifyingGlass));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('Book saved'), findsNothing);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton && widget.tooltip == 'Saved Books',
+                ),
+              )
+              .isSelected,
+          isFalse,
+        );
+        await tester.tap(find.byIcon(PhosphorIconsBold.x));
+        await tester.pumpAndSettle();
+        expect(find.text('Book Library'), findsOneWidget);
+        expect(find.byType(BookHero), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    for (final savedMode in [false, true]) {
+      testWidgets(
+        'refresh reloads saved books from ${savedMode ? 'saved view' : 'library'}',
+        (tester) async {
+          final repo = _FakeRepo(books: _library);
+          await _pump(tester, repo);
+          if (savedMode) await openSaved(tester);
+          final before = repo.savedLoads;
+          repo.saved = [_book('newly-saved', cover: '')];
+
+          final refresh = tester
+              .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+              .show();
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pumpAndSettle();
+          await refresh;
+
+          expect(repo.savedLoads, before + 1);
+          expect(_provider.savedBooks.single.id, 'newly-saved');
+          if (savedMode) {
+            expect(find.text('Book newly-saved'), findsNWidgets(2));
+            expect(find.text('No saved books yet'), findsNothing);
+          } else {
+            expect(find.text('Saved Books · 1'), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 
   group('topic chips', () {

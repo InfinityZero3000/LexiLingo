@@ -9,6 +9,7 @@ import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
+import 'package:lexilingo_app/features/books/presentation/screens/book_open_screen.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/domain/repositories/course_repository.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_courses_usecase.dart';
@@ -111,11 +112,21 @@ class _Podcasts implements PodcastRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeBookProvider extends BookProvider {
-  final opened = <Book>[];
+class _BookOpenRepository extends BookRepository {
+  final opened = <String>[];
+  final metadata = Completer<UserBook?>();
 
   @override
-  Future<void> openBook(Book book) async => opened.add(book);
+  Future<UserBook?> getProgress(String bookId) {
+    opened.add(bookId);
+    return metadata.future;
+  }
+
+  @override
+  Future<List<Bookmark>> getBookmarks(String bookId) async => const [];
+
+  @override
+  Future<String?> getDownloadedPath(String bookId) async => null;
 }
 
 class _ProficiencyAt implements ProficiencyDataSource {
@@ -130,7 +141,7 @@ class _ProficiencyAt implements ProficiencyDataSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<_FakeBookProvider> _pump(
+Future<_BookOpenRepository> _pump(
   WidgetTester tester, {
   required Future<DiscoverFeed> Function(String level) loader,
   List<CourseEntity> courses = const [],
@@ -148,7 +159,9 @@ Future<_FakeBookProvider> _pump(
     getEnrolledCoursesUseCase: GetEnrolledCoursesUseCase(repo),
   );
   await home.loadFeaturedCourses();
-  final books = _FakeBookProvider();
+  final bookRepository = _BookOpenRepository();
+  final books = BookProvider(repository: bookRepository);
+  addTearDown(books.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -174,7 +187,7 @@ Future<_FakeBookProvider> _pump(
   );
   await tester.pump();
   await tester.pump();
-  return books;
+  return bookRepository;
 }
 
 Future<DiscoverFeed> Function(String) _feed({Book? book, Podcast? podcast}) =>
@@ -365,15 +378,27 @@ void main() {
     expect(find.text('home.bookOfWeek'), findsOneWidget);
   });
 
-  testWidgets('tapping the book opens it', (tester) async {
-    final books = await _pump(tester, loader: _feed(book: _book));
+  testWidgets(
+    'tapping the book opens a responsive route before metadata loads',
+    (tester) async {
+      final books = await _pump(tester, loader: _feed(book: _book));
 
-    await tester.tap(find.text('home.readNow'));
-    await tester.pump();
-    await tester.pump();
+      await tester.tap(find.text('home.readNow'));
+      await tester.pump();
+      await tester.pump();
 
-    expect(books.opened.map((b) => b.id), ['b1']);
-  });
+      expect(books.opened, ['b1']);
+      expect(books.metadata.isCompleted, isFalse);
+      expect(find.byType(BookOpenScreen), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      books.metadata.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.byType(BookOpenScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final width in [360.0, 768.0]) {
     for (final brightness in Brightness.values) {

@@ -1,607 +1,533 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:dartz/dartz.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/network/course_network_image.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
+import 'package:lexilingo_app/features/course/domain/repositories/course_repository.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/enroll_in_course_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_categories_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_course_detail_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_courses_by_category_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_courses_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
+import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
+import 'package:lexilingo_app/features/course/presentation/screens/course_list_screen.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 
-void main() {
-  group('Course List Horizontal Layout Tests', () {
-    group('Category Section UI Tests', () {
-      testWidgets('should render category header with correct icon and color', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: _TestCategoryHeader(title: 'Beginner', courseCount: 5),
-            ),
-          ),
-        );
-
-        // Should display category title
-        expect(find.text('Beginner'), findsOneWidget);
-
-        // Should display course count
-        expect(find.text('5 courses'), findsOneWidget);
-
-        // Should have icon
-        expect(find.byIcon(Icons.school_outlined), findsOneWidget);
-
-        // Should have "See All" button
-        expect(find.text('See All'), findsOneWidget);
-      });
-
-      testWidgets('should render singular course text for single course', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: _TestCategoryHeader(title: 'Advanced', courseCount: 1),
-            ),
-          ),
-        );
-
-        expect(find.text('1 course'), findsOneWidget);
-      });
-
-      testWidgets('should use correct colors for different categories', (
-        tester,
-      ) async {
-        // Test Beginner - Green
-        expect(_getCategoryColor('Beginner'), Colors.green);
-
-        // Test Intermediate - Orange
-        expect(_getCategoryColor('Intermediate'), Colors.orange);
-
-        // Test Advanced - Red
-        expect(_getCategoryColor('Advanced'), Colors.red);
-
-        // Test Unknown - Blue
-        expect(_getCategoryColor('Unknown'), Colors.blue);
-      });
-
-      testWidgets('should use correct icons for different categories', (
-        tester,
-      ) async {
-        // Test Beginner
-        expect(_getCategoryIcon('Beginner'), Icons.school_outlined);
-
-        // Test Intermediate
-        expect(_getCategoryIcon('Intermediate'), Icons.trending_up);
-
-        // Test Advanced
-        expect(_getCategoryIcon('Advanced'), Icons.emoji_events_outlined);
-
-        // Test Unknown
-        expect(_getCategoryIcon('Unknown'), Icons.book_outlined);
-      });
-    });
-
-    group('Horizontal Course Card Tests', () {
-      final testCourse = CourseEntity(
-        id: '1',
-        title: 'English for Beginners - Complete Guide',
-        description: 'Learn English from scratch',
-        language: 'English',
-        level: 'Beginner',
-        tags: ['Grammar', 'Vocabulary'],
-        thumbnailUrl: 'https://example.com/image.jpg',
-        totalXp: 150,
-        estimatedDuration: 60,
-        totalLessons: 12,
-        isPublished: true,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        isEnrolled: false,
-      );
-
-      testWidgets('should render course card with title', (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestCourseCard(course: testCourse)),
-          ),
-        );
-
-        expect(
-          find.text('English for Beginners - Complete Guide'),
-          findsOneWidget,
-        );
-      });
-
-      testWidgets('should render language chip', (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestCourseCard(course: testCourse)),
-          ),
-        );
-
-        expect(find.text('English'), findsOneWidget);
-      });
-
-      testWidgets('should render XP and lesson count', (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestCourseCard(course: testCourse)),
-          ),
-        );
-
-        expect(find.text('150 XP'), findsOneWidget);
-        expect(find.text('12'), findsOneWidget);
-      });
-
-      testWidgets('should show Start Learning button when not enrolled', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestCourseCard(course: testCourse)),
-          ),
-        );
-
-        expect(find.text('Start Learning'), findsOneWidget);
-      });
-
-      testWidgets('should show progress when enrolled', (tester) async {
-        final enrolledCourse = CourseEntity(
-          id: '1',
-          title: 'English Course',
-          language: 'English',
-          level: 'Beginner',
-          tags: [],
-          totalXp: 100,
-          estimatedDuration: 60,
-          totalLessons: 10,
-          isPublished: true,
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-          isEnrolled: true,
-          userProgress: 45.5,
-        );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestCourseCard(course: enrolledCourse)),
-          ),
-        );
-
-        expect(find.text('46% Complete'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      });
-
-      testWidgets('should be tappable', (tester) async {
-        bool tapped = false;
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: _TestCourseCard(
-                course: testCourse,
-                onTap: () => tapped = true,
-              ),
-            ),
-          ),
-        );
-
-        await tester.tap(find.byType(InkWell).first);
-        expect(tapped, true);
-      });
-    });
-
-    group('Horizontal Scroll Layout Tests', () {
-      testWidgets('should render horizontal ListView for courses', (
-        tester,
-      ) async {
-        final courses = List.generate(
-          5,
-          (i) => CourseEntity(
-            id: '$i',
-            title: 'Course $i',
-            language: 'English',
-            level: 'Beginner',
-            tags: [],
-            totalXp: 100,
-            estimatedDuration: 60,
-            totalLessons: 10,
-            isPublished: true,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-        );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestHorizontalCourseList(courses: courses)),
-          ),
-        );
-
-        // Should find horizontal ListView
-        final listViewFinder = find.byType(ListView);
-        expect(listViewFinder, findsOneWidget);
-
-        final ListView listView = tester.widget(listViewFinder);
-        expect(listView.scrollDirection, Axis.horizontal);
-      });
-
-      testWidgets('should have fixed height for horizontal course list', (
-        tester,
-      ) async {
-        final courses = [
-          CourseEntity(
-            id: '1',
-            title: 'Test Course',
-            language: 'English',
-            level: 'Beginner',
-            tags: [],
-            totalXp: 100,
-            estimatedDuration: 60,
-            totalLessons: 10,
-            isPublished: true,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-        ];
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(body: _TestHorizontalCourseList(courses: courses)),
-          ),
-        );
-
-        // The height should be 280 as defined in the implementation
-        final sizedBoxFinder = find.byType(SizedBox).first;
-        final SizedBox sizedBox = tester.widget(sizedBoxFinder);
-        expect(sizedBox.height, 280);
-      });
-
-      testWidgets('should render all courses in horizontal list', (
-        tester,
-      ) async {
-        final courses = [
-          _createTestCourse(id: '1', title: 'Course A'),
-          _createTestCourse(id: '2', title: 'Course B'),
-          _createTestCourse(id: '3', title: 'Course C'),
-        ];
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _TestCourseCard(course: courses[0]),
-                    _TestCourseCard(course: courses[1]),
-                    _TestCourseCard(course: courses[2]),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-
-        expect(find.text('Course A'), findsOneWidget);
-        expect(find.text('Course B'), findsOneWidget);
-        expect(find.text('Course C'), findsOneWidget);
-      });
-    });
-
-    group('Course Grouping Display Tests', () {
-      test('should group courses by category correctly', () {
-        final courses = [
-          _createTestCourse(id: '1', level: 'Beginner'),
-          _createTestCourse(id: '2', level: 'Beginner'),
-          _createTestCourse(id: '3', level: 'Intermediate'),
-          _createTestCourse(id: '4', level: 'Advanced'),
-        ];
-
-        final grouped = _groupCoursesByCategory(courses);
-
-        expect(grouped['Beginner']!.length, 2);
-        expect(grouped['Intermediate']!.length, 1);
-        expect(grouped['Advanced']!.length, 1);
-      });
-
-      test('should maintain category order', () {
-        final courses = [
-          _createTestCourse(id: '1', level: 'Advanced'),
-          _createTestCourse(id: '2', level: 'Beginner'),
-          _createTestCourse(id: '3', level: 'Intermediate'),
-        ];
-
-        final grouped = _groupCoursesByCategory(courses);
-        final keys = grouped.keys.toList();
-
-        // Beginner should come before Intermediate which comes before Advanced
-        expect(keys.indexOf('Beginner') < keys.indexOf('Intermediate'), true);
-        expect(keys.indexOf('Intermediate') < keys.indexOf('Advanced'), true);
-      });
-
-      test('should not include empty categories', () {
-        final courses = [
-          _createTestCourse(id: '1', level: 'Beginner'),
-          _createTestCourse(id: '2', level: 'Advanced'),
-        ];
-
-        final grouped = _groupCoursesByCategory(courses);
-
-        expect(grouped.containsKey('Intermediate'), false);
-        expect(grouped.keys.length, 2);
-      });
-    });
-  });
+class _Strings extends AssetLoader {
+  const _Strings();
+  @override
+  Future<Map<String, dynamic>> load(String path, Locale locale) async =>
+      jsonDecode(File('$path/${locale.languageCode}.json').readAsStringSync())
+          as Map<String, dynamic>;
 }
 
-// Test helper widgets
-class _TestCategoryHeader extends StatelessWidget {
-  final String title;
-  final int courseCount;
+CourseEntity _course(
+  String id,
+  String title,
+  String description, {
+  String level = 'A1',
+  bool enrolled = false,
+}) => CourseEntity(
+  id: id,
+  title: title,
+  description: description,
+  language: 'en',
+  level: level,
+  tags: const [],
+  totalXp: 150,
+  estimatedDuration: 60,
+  totalLessons: 12,
+  isPublished: true,
+  createdAt: DateTime(2026),
+  updatedAt: DateTime(2026),
+  isEnrolled: enrolled,
+);
+final _courses = [
+  _course(
+    'business',
+    'Business English',
+    'Emails and meetings',
+    enrolled: true,
+  ),
+  _course('everyday', 'Everyday English', 'Travel abroad', level: 'B1'),
+  _course('grammar', 'Grammar Lab', 'Sentence practice', level: 'C1'),
+];
 
-  const _TestCategoryHeader({required this.title, required this.courseCount});
+class _Repository extends Fake implements CourseRepository {
+  _Repository({this.pages, this.gates = const {}, this.failSecondPage = false});
+
+  final Map<int, List<CourseEntity>>? pages;
+  final Map<int, Completer<void>> gates;
+  final bool failSecondPage;
+  final requests = <int>[];
 
   @override
-  Widget build(BuildContext context) {
-    final categoryColor = _getCategoryColor(title);
+  Future<Either<Failure, (List<CourseEntity>, int)>> getCourses({
+    int page = 1,
+    int pageSize = 20,
+    String? language,
+    String? level,
+  }) async {
+    requests.add(page);
+    await gates[page]?.future;
+    if (page == 2 && failSecondPage)
+      return const Left(ServerFailure('offline'));
+    final catalog = pages ?? {1: _courses};
+    return Right((
+      (catalog[page] ?? [])
+          .where((course) => level == null || course.level == level)
+          .toList(),
+      catalog.length,
+    ));
+  }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: categoryColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              _getCategoryIcon(title),
-              color: categoryColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  '$courseCount ${courseCount == 1 ? 'course' : 'courses'}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
-                ),
+  @override
+  Future<Either<Failure, List<CourseCategoryEntity>>> getCategories({
+    bool activeOnly = true,
+  }) async => const Right([]);
+}
+
+Future<CourseProvider> _pump(
+  WidgetTester tester, {
+  Brightness brightness = Brightness.light,
+  Size size = const Size(390, 844),
+  double textScale = 1,
+  _Repository? repository,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = repository ?? _Repository();
+  final provider = CourseProvider(
+    getCoursesUseCase: GetCoursesUseCase(repo),
+    getCourseDetailUseCase: GetCourseDetailUseCase(repo),
+    enrollInCourseUseCase: EnrollInCourseUseCase(repo),
+    getCategoriesUseCase: GetCategoriesUseCase(repo),
+    getCoursesByCategoryUseCase: GetCoursesByCategoryUseCase(repo),
+    getEnrolledCoursesUseCase: GetEnrolledCoursesUseCase(repo),
+  );
+  addTearDown(provider.dispose);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    // The native thumbnail cache schedules a one-shot cleanup after ten
+    // seconds; complete it after unmounting so it cannot leak between tests.
+    await tester.pump(const Duration(seconds: 11));
+  });
+  await tester.pumpWidget(
+    EasyLocalization(
+      supportedLocales: const [Locale('en')],
+      startLocale: const Locale('en'),
+      path: 'assets/i18n',
+      saveLocale: false,
+      assetLoader: const _Strings(),
+      child: Builder(
+        builder: (context) => ChangeNotifierProvider.value(
+          value: provider,
+          child: MaterialApp(
+            locale: context.locale,
+            localizationsDelegates: context.localizationDelegates,
+            supportedLocales: context.supportedLocales,
+            // Offline SDK font, with the app's actual color roles.
+            theme: ThemeData(
+              useMaterial3: true,
+              fontFamily: 'Roboto',
+              brightness: brightness,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: AppColors.primary,
+                brightness: brightness,
+                surface: brightness == Brightness.dark
+                    ? AppColors.surfaceDark
+                    : AppColors.surfaceLight,
+              ),
+              extensions: [
+                brightness == Brightness.dark
+                    ? AppStatusColors.dark
+                    : AppStatusColors.light,
               ],
             ),
-          ),
-          TextButton(onPressed: () {}, child: const Text('See All')),
-        ],
-      ),
-    );
-  }
-}
-
-class _TestCourseCard extends StatelessWidget {
-  final CourseEntity course;
-  final VoidCallback? onTap;
-
-  const _TestCourseCard({required this.course, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 200,
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      course.title,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.primaryContainer.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        course.language,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(Icons.star, size: 14, color: Colors.amber[700]),
-                        const SizedBox(width: 2),
-                        Text(
-                          '${course.totalXp} XP',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          Icons.book_outlined,
-                          size: 14,
-                          color: Colors.grey[600],
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          '${course.totalLessons}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (course.isEnrolled == true) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: (course.userProgress ?? 0) / 100,
-                          backgroundColor: Colors.grey[300],
-                          minHeight: 4,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${course.userProgress?.toStringAsFixed(0) ?? '0'}% Complete',
-                        style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-                      ),
-                    ] else ...[
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Start Learning',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: const RepaintBoundary(
+              key: ValueKey('course-header-capture'),
+              child: CourseListScreen(),
+            ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _TestHorizontalCourseList extends StatelessWidget {
-  final List<CourseEntity> courses;
-
-  const _TestHorizontalCourseList({required this.courses});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 280,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        itemCount: courses.length,
-        itemBuilder: (context, index) {
-          return _TestCourseCard(course: courses[index]);
-        },
-      ),
-    );
-  }
-}
-
-// Helper functions
-Color _getCategoryColor(String category) {
-  switch (category.toLowerCase()) {
-    case 'beginner':
-      return Colors.green;
-    case 'intermediate':
-      return Colors.orange;
-    case 'advanced':
-      return Colors.red;
-    default:
-      return Colors.blue;
-  }
-}
-
-IconData _getCategoryIcon(String category) {
-  switch (category.toLowerCase()) {
-    case 'beginner':
-      return Icons.school_outlined;
-    case 'intermediate':
-      return Icons.trending_up;
-    case 'advanced':
-      return Icons.emoji_events_outlined;
-    default:
-      return Icons.book_outlined;
-  }
-}
-
-Map<String, List<CourseEntity>> _groupCoursesByCategory(
-  List<CourseEntity> courses,
-) {
-  final Map<String, List<CourseEntity>> grouped = {};
-  const categoryOrder = ['Beginner', 'Intermediate', 'Advanced'];
-
-  for (final category in categoryOrder) {
-    grouped[category] = [];
-  }
-
-  for (final course in courses) {
-    final category = course.level;
-    if (grouped.containsKey(category)) {
-      grouped[category]!.add(course);
-    } else {
-      grouped[category] = [course];
-    }
-  }
-
-  grouped.removeWhere((key, value) => value.isEmpty);
-  return grouped;
-}
-
-CourseEntity _createTestCourse({
-  required String id,
-  String title = 'Test Course',
-  String language = 'English',
-  String level = 'Beginner',
-}) {
-  return CourseEntity(
-    id: id,
-    title: title,
-    language: language,
-    level: level,
-    tags: [],
-    totalXp: 100,
-    estimatedDuration: 60,
-    totalLessons: 10,
-    isPublished: true,
-    createdAt: DateTime.now(),
-    updatedAt: DateTime.now(),
+    ),
   );
+  await tester.pumpAndSettle();
+  await tester.runAsync(() async {
+    final context = tester.element(find.byType(CourseListScreen));
+    for (final image in tester.widgetList<Image>(find.byType(Image))) {
+      if (image.image is AssetImage) await precacheImage(image.image, context);
+    }
+  });
+  await tester.pumpAndSettle();
+  return provider;
+}
+
+Future<void> _capture(WidgetTester tester, String theme) async {
+  if (!const bool.fromEnvironment('CAPTURE_COURSE_HEADER')) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const ValueKey('course-header-capture')),
+  );
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await File(
+      '/private/tmp/course-header-$theme.png',
+    ).writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory cacheDirectory;
+  setUpAll(() async {
+    SqflitePlugin.registerWith();
+    // Native thumbnail-cache channels are external I/O. Keep them isolated
+    // from the real provider/search behavior exercised by this fixture.
+    cacheDirectory = Directory.systemTemp.createTempSync(
+      'course-header-cache-',
+    );
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => cacheDirectory.path,
+    );
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('com.tekartik.sqflite'),
+      (call) async => switch (call.method) {
+        'getDatabasesPath' => cacheDirectory.path,
+        'openDatabase' => 1,
+        'query' || 'batch' => <Object?>[],
+        'insert' => 1,
+        'update' => 0,
+        'databaseExists' => false,
+        _ => null,
+      },
+    );
+    SharedPreferences.setMockInitialValues({});
+    await EasyLocalization.ensureInitialized();
+    EasyLocalization.logger.enableLevels = [];
+    final sdk =
+        Platform.environment['FLUTTER_ROOT'] ?? '/usr/local/share/flutter';
+    final directory = '$sdk/bin/cache/artifacts/material_fonts';
+    final font = FontLoader('Roboto');
+    for (final weight in ['Regular', 'Bold']) {
+      font.addFont(
+        Future.value(
+          ByteData.sublistView(
+            File('$directory/Roboto-$weight.ttf').readAsBytesSync(),
+          ),
+        ),
+      );
+    }
+    await font.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(
+        Future.value(
+          ByteData.sublistView(
+            File('$directory/MaterialIcons-Regular.otf').readAsBytesSync(),
+          ),
+        ),
+      );
+    await icons.load();
+  });
+  tearDownAll(() async {
+    // flutter_cache_manager's close() does `db!` and the sqflite database
+    // never opens under the test binding, so dispose throws on a null db.
+    try {
+      await CourseImageCache.instance.dispose();
+    } on TypeError catch (_) {}
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      null,
+    );
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('com.tekartik.sqflite'),
+      null,
+    );
+    if (cacheDirectory.existsSync()) cacheDirectory.deleteSync(recursive: true);
+  });
+  for (final brightness in Brightness.values) {
+    testWidgets('header is complete in ${brightness.name}', (tester) async {
+      await _pump(tester, brightness: brightness);
+      expect(find.byIcon(Icons.explore), findsNothing);
+      expect(find.text('Explore Courses'), findsOneWidget);
+      expect(find.text('Learn English, step by step!'), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-search')), findsOneWidget);
+      expect(find.text('Search for courses...'), findsOneWidget);
+      expect(find.text('Filter'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, brightness.name);
+    });
+  }
+  testWidgets(
+    'search matches titles and descriptions without changing catalog',
+    (tester) async {
+      final provider = await _pump(tester);
+      await tester.enterText(find.byType(TextField), 'BUSINESS');
+      await tester.pumpAndSettle();
+      expect(find.text('Business English'), findsOneWidget);
+      expect(find.text('Everyday English'), findsNothing);
+      expect(find.text('Grammar Lab'), findsNothing);
+      expect(provider.courses, hasLength(3));
+      await tester.enterText(find.byType(TextField), ' travel ');
+      await tester.pumpAndSettle();
+      expect(find.text('Everyday English'), findsOneWidget);
+      expect(find.text('Business English'), findsNothing);
+      expect(find.text('Grammar Lab'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('clear restores courses after a no-results query', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.enterText(find.byType(TextField), 'does-not-exist');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No results found for'), findsOneWidget);
+    expect(find.text('Business English'), findsNothing);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    expect(find.textContaining('No results found for'), findsNothing);
+    expect(find.text('Business English'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('search composes with enrollment filters', (tester) async {
+    final provider = await _pump(tester);
+    provider.setClientFilters(enrolledOnly: true);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'english');
+    await tester.pumpAndSettle();
+    expect(find.text('Business English'), findsOneWidget);
+    expect(find.text('Everyday English'), findsNothing);
+    expect(provider.showEnrolledOnly, isTrue);
+    await tester.enterText(find.byType(TextField), 'travel');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No results found for'), findsOneWidget);
+    expect(provider.showEnrolledOnly, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('search finds a course on a later catalog page', (tester) async {
+    final gate = Completer<void>();
+    final repo = _Repository(
+      pages: {
+        1: [_courses.first],
+        2: [_course('ielts', 'IELTS Starter', 'Exam preparation')],
+      },
+      gates: {2: gate},
+    );
+    await _pump(tester, repository: repo);
+    await tester.enterText(find.byType(TextField), 'ielts');
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(repo.requests, [1, 2]);
+    expect(find.textContaining('No results found for'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('IELTS Starter'), findsOneWidget);
+    expect(find.textContaining('No results found for'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no-results message waits until the final catalog page arrives', (
+    tester,
+  ) async {
+    final finalPage = Completer<void>();
+    final repo = _Repository(
+      pages: {
+        1: [_courses[0]],
+        2: [_courses[1]],
+        3: [_courses[2]],
+      },
+      gates: {3: finalPage},
+    );
+    await _pump(tester, repository: repo);
+    await tester.enterText(find.byType(TextField), 'does-not-exist');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(repo.requests, [1, 2, 3]);
+    expect(find.textContaining('No results found for'), findsNothing);
+    finalPage.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No results found for'), findsOneWidget);
+    expect(repo.requests, [1, 2, 3]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('clearing search stops fetching further catalog pages', (
+    tester,
+  ) async {
+    final secondPage = Completer<void>();
+    final repo = _Repository(
+      pages: {
+        1: [_courses[0]],
+        2: [_courses[1]],
+        3: [_courses[2]],
+      },
+      gates: {2: secondPage},
+    );
+    await _pump(tester, repository: repo);
+    await tester.enterText(find.byType(TextField), 'does-not-exist');
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(repo.requests, [1, 2]);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pump();
+    secondPage.complete();
+    await tester.pumpAndSettle();
+    expect(repo.requests, [1, 2]);
+    expect(find.text('Business English'), findsOneWidget);
+    expect(find.textContaining('No results found for'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a failed search page stops automatic retries', (tester) async {
+    final repo = _Repository(
+      pages: {
+        1: [_courses.first],
+        2: [],
+      },
+      failSecondPage: true,
+    );
+    await _pump(tester, repository: repo);
+    await tester.enterText(find.byType(TextField), 'does-not-exist');
+    await tester.pumpAndSettle();
+    expect(repo.requests, [1, 2]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.requests, [1, 2]);
+    expect(find.textContaining('No results found for'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('labeled Filter opens filter sheet', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const ValueKey('course-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter Courses'), findsOneWidget);
+    expect(find.text('Apply Filters'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  for (final brightness in Brightness.values) {
+    testWidgets('opacity changes continuously and caps in ${brightness.name}', (
+      tester,
+    ) async {
+      await _pump(tester, brightness: brightness);
+      final scroll = tester.widget<CustomScrollView>(
+        find.byType(CustomScrollView),
+      );
+      double alpha() => tester
+          .widget<SliverAppBar>(find.byType(SliverAppBar))
+          .backgroundColor!
+          .a;
+      expect(alpha(), 0);
+      scroll.controller!.jumpTo(46);
+      await tester.pump();
+      expect(alpha(), closeTo(0.46, 0.005));
+      scroll.controller!.jumpTo(92);
+      await tester.pump();
+      expect(alpha(), closeTo(0.92, 0.005));
+      scroll.controller!.jumpTo(160);
+      await tester.pump();
+      expect(alpha(), closeTo(0.92, 0.005));
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('header fits 320px and 2x text in ${brightness.name}', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        brightness: brightness,
+        size: const Size(320, 812),
+        textScale: 2,
+      );
+      expect(find.text('Explore Courses'), findsOneWidget);
+      expect(find.text('Learn English, step by step!'), findsOneWidget);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      expect(find.text('Filter').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byType(TextField)).left,
+        greaterThanOrEqualTo(0),
+      );
+      expect(tester.getRect(find.text('Filter')).right, lessThanOrEqualTo(320));
+    });
+  }
+
+  group('course cards', () {
+    // One level, so all four share a row and can be compared.
+    final mixed = _Repository(
+      pages: {
+        1: [
+          _course(
+            'long',
+            'IELTS Foundation: Band 3-4 for complete beginners',
+            'A long description that never fits on one line of a card',
+            enrolled: true,
+          ),
+          _course('short', 'Grammar', ''),
+          _course('mid', 'Upper-Intermediate English', 'Skills'),
+          _course('done', 'Starter', 'Short', enrolled: true),
+        ],
+      },
+    );
+    for (final size in const [
+      Size(320, 640),
+      Size(375, 667),
+      Size(390, 844),
+      Size(768, 1024),
+      Size(1280, 800),
+    ]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets('fit ${size.width.toInt()}px at ${scale}x text', (
+          tester,
+        ) async {
+          await _pump(tester, size: size, textScale: scale, repository: mixed);
+          expect(tester.takeException(), isNull);
+          // Every visible card's stats row sits on one line, enrolled or
+          // not, one-line title or two.
+          final chips = find.textContaining('12 lessons');
+          expect(chips, findsWidgets);
+          final tops = [
+            for (final element in chips.evaluate())
+              tester.getTopLeft(find.byWidget(element.widget)).dy,
+          ];
+          final firstRow = tops.where((top) => (top - tops.first).abs() < 120);
+          for (final top in firstRow) {
+            expect(top, closeTo(tops.first, 0.5));
+          }
+        });
+      }
+    }
+  });
 }

@@ -40,7 +40,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   /// in idempotent chunks, and only while the learner is actually here.
   late final ContentTimeTracker _readingTime;
 
-  double _readingProgress = 0.0;
+  final _readingProgress = ValueNotifier<double>(0);
   bool _showQuizButton = false;
   String? _fullContent;
   bool _isLoadingFullContent = false;
@@ -96,6 +96,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   void dispose() {
     _readingTime.stop();
     _scrollController.dispose();
+    _readingProgress.dispose();
     super.dispose();
   }
 
@@ -114,11 +115,12 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         ? 1.0
         : (_scrollController.offset / maxScroll).clamp(0.0, 1.0);
     final showQuiz = _showQuizButton || progress >= 0.9;
-    if (progress == _readingProgress && showQuiz == _showQuizButton) return;
-    setState(() {
-      _readingProgress = progress;
-      _showQuizButton = showQuiz;
-    });
+    _readingProgress.value = progress;
+    // Only the progress bar changes per scroll tick. Rebuilding the page also
+    // re-tokenizes every article paragraph and recreates its word spans.
+    if (showQuiz != _showQuizButton) {
+      setState(() => _showQuizButton = showQuiz);
+    }
   }
 
   void _onWordTap(String word, {String? contextSentence}) {
@@ -479,11 +481,15 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               child: SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
-                  child: LinearProgressIndicator(
-                    value: _readingProgress,
-                    backgroundColor: Colors.transparent,
-                    color: cefrColor,
-                    minHeight: 3,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _readingProgress,
+                    builder: (context, progress, child) =>
+                        LinearProgressIndicator(
+                          value: progress,
+                          backgroundColor: Colors.transparent,
+                          color: cefrColor,
+                          minHeight: 3,
+                        ),
                   ),
                 ),
               ),

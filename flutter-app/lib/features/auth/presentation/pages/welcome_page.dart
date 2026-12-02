@@ -145,14 +145,25 @@ class _WelcomePageState extends State<WelcomePage>
                           child: Column(
                             children: [
                               Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.xl,
-                                  ),
-                                  child: Image.asset(
-                                    'assets/out-app/banner-start.webp',
-                                    fit: BoxFit.contain,
-                                    width: double.infinity,
+                                // Clip the image itself (not the letterboxed
+                                // box) so all four corners are rounded.
+                                child: Center(
+                                  child: AspectRatio(
+                                    aspectRatio: 1,
+                                    child: Container(
+                                      clipBehavior: Clip.antiAlias,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.xl,
+                                        ),
+                                        image: const DecorationImage(
+                                          image: AssetImage(
+                                            'assets/out-app/banner-start.webp',
+                                          ),
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

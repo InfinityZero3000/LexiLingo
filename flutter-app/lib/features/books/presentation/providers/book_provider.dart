@@ -161,12 +161,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   int _quizScore = 0;
 
   bool _isLoading = false;
+  bool _isLoadingText = false;
   bool _isQuizLoading = false;
   String? _quizError;
   bool _isSearching = false;
   bool _isDownloading = false;
   String? _downloadedPath;
   String? _error;
+  String? _textError;
 
   List<Book> _savedBooks = [];
   List<ReadingEntry> _continueReading = [];
@@ -233,13 +235,15 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   bool get quizCompleted => _quizCompleted;
   int get quizScore => _quizScore;
 
-  bool get isLoading => _isLoading;
+  bool get isLoading => _isLoading || _isLoadingText;
+  bool get isLoadingText => _isLoadingText;
   bool get isQuizLoading => _isQuizLoading;
   String? get quizError => _quizError;
   bool get isSearching => _isSearching;
   bool get isDownloading => _isDownloading;
   String? get downloadedPath => _downloadedPath;
-  String? get error => _error;
+  String? get error => _textError ?? _error;
+  String? get textError => _textError;
   List<Book> get savedBooks => _savedBooks;
   List<ReadingEntry> get continueReading => _continueReading;
 
@@ -371,6 +375,8 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   /// Set the active book and load its progress + bookmarks.
   Future<void> openBook(Book book) async {
+    _isLoadingText = false;
+    _textError = null;
     _currentBook = book;
     _bookText = null;
     _pages = [];
@@ -416,18 +422,18 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     if (book == null) return;
 
     final epoch = resetEpoch;
-    _isLoading = true;
-    _error = null;
+    _isLoadingText = true;
+    _textError = null;
     notifyListeners();
 
     try {
       await _loadText(book, charsPerPage, epoch);
     } catch (e) {
-      if (isStale(epoch)) return;
-      _error = userErrorText(e);
+      if (isStale(epoch) || _currentBook?.id != book.id) return;
+      _textError = userErrorText(e);
     } finally {
-      if (!isStale(epoch)) {
-        _isLoading = false;
+      if (!isStale(epoch) && _currentBook?.id == book.id) {
+        _isLoadingText = false;
         notifyListeners();
       }
     }
@@ -435,7 +441,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   Future<void> _loadText(Book book, int charsPerPage, int epoch) async {
     var text = await _repository.fetchBookText(book);
-    if (isStale(epoch)) return;
+    if (isStale(epoch) || _currentBook?.id != book.id) return;
 
     // Strip Project Gutenberg header/footer boilerplate
     text = _stripGutenbergBoilerplate(text);
@@ -443,8 +449,10 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     // Normalize Gutenberg's plain-text ALL CAPS convention to readable case
     text = _normalizeGutenbergFormatting(text);
 
+    final pages = await _paginateText(text, charsPerPage: charsPerPage);
+    if (isStale(epoch) || _currentBook?.id != book.id) return;
     _bookText = text;
-    _pages = _paginateText(text, charsPerPage: charsPerPage);
+    _pages = pages;
 
     // Restore reading position
     if (_currentPage >= _pages.length) {
@@ -517,7 +525,13 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     });
   }
 
-  List<String> _paginateText(String text, {required int charsPerPage}) {
+  Future<List<String>> _paginateText(
+    String text, {
+    required int charsPerPage,
+  }) async {
+    if (charsPerPage <= 0) {
+      throw ArgumentError.value(charsPerPage, 'charsPerPage');
+    }
     if (text.isEmpty) return [''];
     final pages = <String>[];
     var offset = 0;
@@ -527,7 +541,15 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       // the target end, but never before the current page start.
       if (end < text.length) {
         final searchFrom = (end - 200).clamp(offset + 1, text.length).toInt();
-        final nextNewline = text.indexOf('\n\n', searchFrom);
+        // Bound the scan to the window we actually accept. Scanning to the
+        // end on every page is quadratic for books without blank paragraphs.
+        final searchEnd = (end + 202).clamp(searchFrom, text.length);
+        final relativeNewline = text
+            .substring(searchFrom, searchEnd)
+            .indexOf('\n\n');
+        final nextNewline = relativeNewline < 0
+            ? -1
+            : searchFrom + relativeNewline;
         if (nextNewline != -1 && nextNewline <= end + 200) {
           end = nextNewline + 2;
         }
@@ -538,6 +560,9 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       }
       pages.add(text.substring(offset, end).trim());
       offset = end;
+      // compute() still runs on the UI thread on web. Yield between batches
+      // instead so input, back navigation and animation frames can proceed.
+      if (pages.length % 32 == 0) await Future<void>.delayed(Duration.zero);
     }
     return pages;
   }
@@ -876,10 +901,12 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   void clearError() {
     _error = null;
+    _textError = null;
     notifyListeners();
   }
 
   void reset() {
+    _textError = null;
     bumpResetEpoch();
     _searchDebounce?.cancel();
     _searchToken++;
@@ -902,6 +929,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _quizCompleted = false;
     _quizScore = 0;
     _isLoading = false;
+    _isLoadingText = false;
     _isQuizLoading = false;
     _quizError = null;
     _isSearching = false;

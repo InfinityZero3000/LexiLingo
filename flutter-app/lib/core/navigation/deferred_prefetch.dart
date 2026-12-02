@@ -1,6 +1,7 @@
 // ignore_for_file: unused_import
 // Only loadLibrary() is used, which the analyzer does not count as a use.
 import 'dart:async';
+import 'package:flutter/scheduler.dart';
 
 import 'package:lexilingo_app/features/games/presentation/screens/games_hub_screen.dart'
     deferred as games_hub;
@@ -38,8 +39,24 @@ void prefetchDeferredFeatures({
       return;
     }
     for (final load in loaders ?? _defaultLoaders) {
+      if (!isSignedIn()) {
+        _scheduled = false;
+        return;
+      }
       try {
-        await load();
+        // JS chunk evaluation can block a browser frame. Start speculative
+        // loads only when route/tab animations have released the scheduler.
+        await SchedulerBinding.instance.scheduleTask<void>(
+          () async {
+            if (!isSignedIn()) {
+              _scheduled = false;
+              return;
+            }
+            await load();
+          },
+          Priority.idle,
+          debugLabel: 'prefetch deferred feature',
+        );
       } catch (_) {}
     }
   });

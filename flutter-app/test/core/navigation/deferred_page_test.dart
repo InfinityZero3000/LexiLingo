@@ -82,28 +82,84 @@ void main() {
     expect(calls, 2);
   });
 
-  test(
-    'prefetch loads every chunk, ignores failures, and skips signed out',
-    () async {
+  testWidgets(
+    'prefetch waits for animations, stops at sign-out, and ignores failed chunks',
+    (tester) async {
       final loaded = <String>[];
-      prefetchDeferredFeatures(
-        isSignedIn: () => false,
-        delay: Duration.zero,
-        loaders: [() async => loaded.add('x')],
+      final animation = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 500),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(loaded, isEmpty);
+      addTearDown(animation.dispose);
 
-      prefetchDeferredFeatures(
-        isSignedIn: () => true,
-        delay: Duration.zero,
-        loaders: [
-          () async => throw Exception('offline'),
-          () async => loaded.add('b'),
-        ],
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(loaded, ['b']);
+      await tester.runAsync(() async {
+        prefetchDeferredFeatures(
+          isSignedIn: () => false,
+          delay: Duration.zero,
+          loaders: [() async => loaded.add('signed-out')],
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(loaded, isEmpty);
+
+        animation.repeat();
+        var signedIn = true;
+        prefetchDeferredFeatures(
+          isSignedIn: () => signedIn,
+          delay: Duration.zero,
+          loaders: [() async => loaded.add('signed-out-while-queued')],
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(loaded, isEmpty);
+        signedIn = false;
+        animation.stop();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(
+          loaded,
+          isEmpty,
+          reason: 'sign-out cancels an already queued load',
+        );
+
+        animation.repeat();
+        signedIn = true;
+        final firstLoaded = Completer<void>();
+        prefetchDeferredFeatures(
+          isSignedIn: () => signedIn,
+          delay: Duration.zero,
+          loaders: [
+            () async {
+              loaded.add('first');
+              signedIn = false;
+              firstLoaded.complete();
+            },
+            () async => loaded.add('after-sign-out'),
+          ],
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(animation.isAnimating, isTrue);
+        expect(loaded, isEmpty, reason: 'speculative chunks wait for idle');
+
+        animation.stop();
+        await firstLoaded.future.timeout(const Duration(seconds: 2));
+        await Future<void>.delayed(Duration.zero);
+        expect(loaded, [
+          'first',
+        ], reason: 'sign-out skips the remaining chunks');
+
+        final finished = Completer<void>();
+        prefetchDeferredFeatures(
+          isSignedIn: () => true,
+          delay: Duration.zero,
+          loaders: [
+            () async => throw Exception('offline'),
+            () async {
+              loaded.add('after-failure');
+              finished.complete();
+            },
+          ],
+        );
+        await finished.future.timeout(const Duration(seconds: 2));
+        expect(loaded, ['first', 'after-failure']);
+      });
     },
   );
 }

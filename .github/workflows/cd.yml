@@ -153,6 +153,7 @@ jobs:
           ENABLE_VOICE_FEATURE=true
           ENABLE_GAMIFICATION=true
           ENABLE_STARTER_REWARD=false
+          PROGRESSIVE_UNLOCK=false
           DEBUG_MODE=false
           EOF
           printf 'GOOGLE_SERVER_CLIENT_ID=%s\n' "$GOOGLE_SERVER_CLIENT_ID" >> assets/env/prod_config
