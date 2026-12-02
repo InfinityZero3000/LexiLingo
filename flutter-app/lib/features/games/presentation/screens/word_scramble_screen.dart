@@ -243,7 +243,8 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     final poolIndex = _poolLetters.indexOf(letter);
     final sourceSlot = _answerSlots.indexed
         .where(
-          (e) => e.$2 == letter && e.$1 != index && !_lockedSlots.contains(e.$1),
+          (e) =>
+              e.$2 == letter && e.$1 != index && !_lockedSlots.contains(e.$1),
         )
         .firstOrNull;
     if (displaced != letter && poolIndex < 0 && sourceSlot == null) return;

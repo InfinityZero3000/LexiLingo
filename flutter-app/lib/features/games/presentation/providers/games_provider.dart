@@ -302,7 +302,10 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   /// A skip, timeout or give-up: a miss, and the answer to show for it.
   Future<GameAttempt?> resolveItem(String sessionId, String itemId) async {
     try {
-      return await _repository.resolveItem(sessionId: sessionId, itemId: itemId);
+      return await _repository.resolveItem(
+        sessionId: sessionId,
+        itemId: itemId,
+      );
     } catch (e) {
       debugPrint('GamesProvider.resolveItem: $e');
       return null;

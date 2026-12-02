@@ -763,12 +763,17 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       correctIndex: (graded['correct_index'] as num?)?.toInt() ?? -1,
       explanation: graded['explanation'] as String?,
     );
-    _currentQuiz = quiz.withQuestions([...quiz.questions]..[questionIndex] = revealed);
-    final gradedIndex = (graded['selected_index'] as num?)?.toInt() ?? selectedIndex;
+    _currentQuiz = quiz.withQuestions(
+      [...quiz.questions]..[questionIndex] = revealed,
+    );
+    final gradedIndex =
+        (graded['selected_index'] as num?)?.toInt() ?? selectedIndex;
     if (graded['correct'] == true) {
       _quizScore++;
     } else {
-      unawaited(_saveQuizMistake(_currentQuiz!, revealed, questionIndex, gradedIndex));
+      unawaited(
+        _saveQuizMistake(_currentQuiz!, revealed, questionIndex, gradedIndex),
+      );
     }
     notifyListeners();
     return true;
@@ -822,10 +827,16 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     if (quiz == null || quiz.quizKey.isEmpty) return;
     unawaited(
       _repository
-          .completeQuiz(quizKey: quiz.quizKey, cefrLevel: _currentBook?.cefrLevel)
-          .then<void>((_) {}, onError: (Object e) {
-            debugPrint('BookProvider: could not complete the quiz: $e');
-          }),
+          .completeQuiz(
+            quizKey: quiz.quizKey,
+            cefrLevel: _currentBook?.cefrLevel,
+          )
+          .then<void>(
+            (_) {},
+            onError: (Object e) {
+              debugPrint('BookProvider: could not complete the quiz: $e');
+            },
+          ),
     );
   }
 

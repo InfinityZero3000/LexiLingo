@@ -132,7 +132,11 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     final provider = context.read<GamesProvider>();
     final game = provider.matching!;
     setState(() => _checking = true);
-    final result = await provider.attemptItem(game.sessionId, wordId, matchText);
+    final result = await provider.attemptItem(
+      game.sessionId,
+      wordId,
+      matchText,
+    );
     if (!mounted) return;
     setState(() => _checking = false);
     if (result == null) {
@@ -278,7 +282,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
             {
               'id': pair.wordId,
               'answer':
-                  _rescuedPicks[pair.wordId] ?? _matchedTexts[pair.wordId] ?? '',
+                  _rescuedPicks[pair.wordId] ??
+                  _matchedTexts[pair.wordId] ??
+                  '',
             },
         ],
       );

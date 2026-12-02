@@ -12,14 +12,26 @@ void main() {
 
   const quiz = NewsQuiz(
     questions: [
-      QuizQuestion(id: 1, type: 'comprehension', question: 'Q1', options: ['A', 'B']),
-      QuizQuestion(id: 2, type: 'vocabulary', question: 'Q2', options: ['A', 'B']),
+      QuizQuestion(
+        id: 1,
+        type: 'comprehension',
+        question: 'Q1',
+        options: ['A', 'B'],
+      ),
+      QuizQuestion(
+        id: 2,
+        type: 'vocabulary',
+        question: 'Q2',
+        options: ['A', 'B'],
+      ),
     ],
     totalQuestions: 2,
     quizKey: 'news:quiz:v4:a1:ctx:x',
   );
 
-  Future<(NewsProvider, _GradingRepository)> answered(Map<int, int> answers) async {
+  Future<(NewsProvider, _GradingRepository)> answered(
+    Map<int, int> answers,
+  ) async {
     final repo = _GradingRepository(quiz: quiz, key: {1: 1, 2: 0});
     final provider = NewsProvider(repository: repo);
     await provider.loadQuiz('a1');
@@ -71,7 +83,8 @@ class _GradingRepository extends NewsRepository {
   bool fail = false;
 
   @override
-  Future<NewsQuiz?> getQuiz(String articleId, {NewsArticle? article}) async => quiz;
+  Future<NewsQuiz?> getQuiz(String articleId, {NewsArticle? article}) async =>
+      quiz;
 
   @override
   Future<Map<String, dynamic>> completeQuiz({

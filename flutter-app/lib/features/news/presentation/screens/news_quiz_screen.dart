@@ -191,7 +191,8 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                       !provider.isSubmittingQuiz
                   ? () async {
                       await provider.submitQuiz();
-                      if (!context.mounted || provider.quizError == null) return;
+                      if (!context.mounted || provider.quizError == null)
+                        return;
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                         SnackBar(content: Text('errors.submitFailed'.tr())),
                       );

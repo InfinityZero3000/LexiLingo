@@ -781,7 +781,16 @@ class HangmanGame {
   final List<String> availableCategories;
   final String? vietnameseTranslation;
 
+  /// Protocol 2: `_` for each letter, other characters as they are. The word
+  /// itself stays on the server until the round ends.
+  final String pattern;
+
+  /// The blanks to draw: [pattern], or derived from [word] (protocol 1).
+  String get shape =>
+      pattern.isNotEmpty ? pattern : word.replaceAll(RegExp(r'[A-Za-z]'), '_');
+
   const HangmanGame({
+    this.pattern = '',
     this.sessionId = '',
     required this.wordId,
     required this.word,
@@ -800,6 +809,7 @@ class HangmanGame {
       sessionId: json['session_id'] as String? ?? '',
       wordId: json['word_id'] as String? ?? '',
       word: json['word'] as String? ?? '',
+      pattern: json['pattern'] as String? ?? '',
       letterCount: json['letter_count'] as int? ?? 0,
       category: json['category'] as String? ?? '',
       cefrLevel: json['cefr_level'] as String? ?? 'A2',

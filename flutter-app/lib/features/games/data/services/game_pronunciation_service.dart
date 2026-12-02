@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
-import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart' show isServerAudioPath;
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart'
+    show isServerAudioPath;
 import 'package:just_audio/just_audio.dart';
 import 'package:lexilingo_app/features/voice/data/datasources/voice_remote_datasource.dart';
 

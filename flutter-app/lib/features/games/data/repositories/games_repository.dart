@@ -28,7 +28,6 @@ class GamesRepository {
     return WordScrambleGame.fromJson(data);
   }
 
-
   // ── Fill in the Blank ─────────────────────────────────────────────────────
 
   /// Full session — includes timer config and total XP.
@@ -41,7 +40,6 @@ class GamesRepository {
     );
     return FillBlankGame.fromJson(data);
   }
-
 
   // ── Matching Game ─────────────────────────────────────────────────────────
 
@@ -56,7 +54,6 @@ class GamesRepository {
     return MatchingGame.fromJson(data);
   }
 
-
   // ── Spelling Bee ──────────────────────────────────────────────────────────
 
   /// Full session — includes timer config.
@@ -70,7 +67,6 @@ class GamesRepository {
     return SpellingBeeGame.fromJson(data);
   }
 
-
   // ── Grammar Quiz ──────────────────────────────────────────────────────────
 
   /// Full session — includes timer config and topic info.
@@ -79,12 +75,13 @@ class GamesRepository {
     String? topic,
     int count = 10,
   }) async {
-    final query = StringBuffer('/games/grammar-quiz?protocol=2&level=$level&count=$count');
+    final query = StringBuffer(
+      '/games/grammar-quiz?protocol=2&level=$level&count=$count',
+    );
     if (topic != null) query.write('&topic=$topic');
     final data = await _apiClient.get(query.toString());
     return GrammarQuizGame.fromJson(data);
   }
-
 
   // ── Hangman ───────────────────────────────────────────────────────────────
 
@@ -98,7 +95,6 @@ class GamesRepository {
     final data = await _apiClient.get(query.toString());
     return HangmanGame.fromJson(data);
   }
-
 
   // ── Protocol 2: answers are graded on the server ─────────────────────────
 

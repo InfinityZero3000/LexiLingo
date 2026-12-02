@@ -39,9 +39,7 @@ class NewsRepository {
       '/content-quiz/complete',
       body: {
         'quiz_key': quizKey,
-        'answers': {
-          for (final e in answers.entries) '${e.key}': e.value,
-        },
+        'answers': {for (final e in answers.entries) '${e.key}': e.value},
         if (cefrLevel != null && cefrLevel.isNotEmpty) 'cefr_level': cefrLevel,
       },
     );
