@@ -60,6 +60,36 @@ void main() {
     expect(provider.isCurrentCorrect, isNull);
     expect(provider.score, 1);
   });
+
+  // Lesson content carries no answer (DevTools showed it); the answer
+  // response is where the app learns it.
+  test('the answer shows only once the server has graded', () async {
+    expect(provider.currentExercise?.correctAnswer, isEmpty);
+
+    final pending = provider.submitAnswer('a');
+    repository.respond(
+      isCorrect: false,
+      correctAnswer: 'b',
+      explanation: 'Because b.',
+    );
+    await pending;
+
+    expect(provider.isCurrentCorrect, isFalse);
+    expect(provider.currentExercise?.correctAnswer, 'b');
+    expect(provider.currentExercise?.explanation, 'Because b.');
+  });
+
+  test('a failed send is not graded and can be sent again', () async {
+    provider.updateDraftAnswer('b');
+    final pending = provider.submitCurrentDraftAnswer();
+    repository.fail();
+    await pending;
+
+    expect(provider.isCurrentAnswered, isFalse);
+    expect(provider.isCurrentCorrect, isNull);
+    expect(provider.currentDraftAnswer, 'b');
+    expect(provider.submitFailureCount, 1);
+  });
 }
 
 Exercise _mc(String id) => Exercise(
@@ -68,7 +98,7 @@ Exercise _mc(String id) => Exercise(
   uiType: 'multiple_choice',
   question: 'Pick b',
   options: const ['a', 'b'],
-  correctAnswer: 'b',
+  correctAnswer: '',
 );
 
 class _FakeLearningRepository implements LearningRepository {
@@ -83,11 +113,19 @@ class _FakeLearningRepository implements LearningRepository {
   );
   Completer<Either<Failure, AnswerResponse>>? _pending;
 
-  void respond({required bool isCorrect}) => _pending!.complete(
+  void fail() => _pending!.complete(const Left(NetworkFailure('offline')));
+
+  void respond({
+    required bool isCorrect,
+    String? correctAnswer,
+    String? explanation,
+  }) => _pending!.complete(
     Right(
       AnswerResponse(
         questionAttemptId: 'qa',
         isCorrect: isCorrect,
+        correctAnswer: correctAnswer,
+        explanation: explanation,
         xpEarned: 0,
         livesRemaining: 3,
         hintsRemaining: 3,

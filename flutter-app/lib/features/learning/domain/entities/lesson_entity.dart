@@ -97,6 +97,23 @@ class Exercise {
     this.metadata,
   });
 
+  /// This exercise once answered: lesson content carries no answer, so it
+  /// comes from the answer response.
+  Exercise revealed({String? correctAnswer, String? explanation}) => Exercise(
+    id: id,
+    type: type,
+    uiType: uiType,
+    phase: phase,
+    question: question,
+    options: options,
+    correctAnswer: correctAnswer ?? this.correctAnswer,
+    explanation: explanation ?? this.explanation,
+    hint: hint,
+    hintKind: hintKind,
+    audioUrl: audioUrl,
+    metadata: metadata,
+  );
+
   factory Exercise.fromJson(Map<String, dynamic> json) {
     return Exercise(
       id: json['id'] as String,
@@ -105,7 +122,7 @@ class Exercise {
       phase: json['phase'] as String?,
       question: json['question'] as String,
       options: (json['options'] as List?)?.map((e) => e as String).toList(),
-      correctAnswer: json['correct_answer'] as String,
+      correctAnswer: json['correct_answer'] as String? ?? '',
       explanation: json['explanation'] as String?,
       hint: json['hint'] as String?,
       hintKind: json['hint_kind'] as String?,

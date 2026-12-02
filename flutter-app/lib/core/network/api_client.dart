@@ -79,6 +79,17 @@ class ApiClient {
     return _send('GET', uri, headers: headers, timeout: timeout);
   }
 
+  /// GET returning the raw body, e.g. audio the server synthesises.
+  Future<Uint8List> getBytes(String path, {Duration? timeout}) async {
+    final response = await _client
+        .get(_resolve(path), headers: await _buildHeaders({'Accept': '*/*'}))
+        .timeout(timeout ?? const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw ServerException('GET $path failed (${response.statusCode})');
+    }
+    return response.bodyBytes;
+  }
+
   /// POST request returning unwrapped data
   Future<Map<String, dynamic>> post(
     String path, {

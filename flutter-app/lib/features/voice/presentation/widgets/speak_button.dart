@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 
@@ -207,6 +209,10 @@ class _SpeakButtonState extends State<SpeakButton> {
   }
 }
 
+/// Audio the backend makes for a lesson exercise. Its text is the answer and
+/// never reaches the app, so it is fetched with the learner's session.
+bool isServerAudioPath(String url) => url.startsWith('/learning/');
+
 /// Speak Icon Button
 /// A simpler icon-only variant for inline use
 class SpeakIconButton extends StatefulWidget {
@@ -280,7 +286,9 @@ class _SpeakIconButtonState extends State<SpeakIconButton> {
 
     try {
       final ttsSettings = context.read<TtsSettingsProvider>();
-      if (audioUrl != null && audioUrl.isNotEmpty) {
+      if (audioUrl != null &&
+          audioUrl.isNotEmpty &&
+          !isServerAudioPath(audioUrl)) {
         try {
           await _player.setUrl(audioUrl);
           await _player.setSpeed(ttsSettings.playbackSpeed);
@@ -292,14 +300,21 @@ class _SpeakIconButtonState extends State<SpeakIconButton> {
       }
 
       if (!mounted) return;
-      final voiceProvider = context.read<VoiceProvider>();
-      final result = await voiceProvider.synthesizeAndPlay(text: widget.text);
+      final List<int>? audio;
+      if (audioUrl != null && isServerAudioPath(audioUrl)) {
+        audio = await sl<ApiClient>().getBytes(audioUrl);
+      } else {
+        final result = await context.read<VoiceProvider>().synthesizeAndPlay(
+          text: widget.text,
+        );
+        audio = result?.audioData;
+      }
 
-      if (result != null && result.audioData.isNotEmpty) {
+      if (audio != null && audio.isNotEmpty) {
         File? file;
         if (kIsWeb) {
           final audioUri = Uri.dataFromBytes(
-            result.audioData,
+            audio,
             mimeType: 'audio/wav',
           ).toString();
           await _player.setUrl(audioUri);
@@ -307,7 +322,7 @@ class _SpeakIconButtonState extends State<SpeakIconButton> {
           final directory = await getTemporaryDirectory();
           final timestamp = DateTime.now().millisecondsSinceEpoch;
           file = File('${directory.path}/speak_icon_$timestamp.wav');
-          await file.writeAsBytes(result.audioData);
+          await file.writeAsBytes(audio);
           await _player.setFilePath(file.path);
         }
 
