@@ -672,9 +672,8 @@ class VocabularyCRUD:
             concept_state.stability_days,
         )
 
-        # Award XP (base: 5, bonus for quality and streak)
-        xp_award = 5 + (quality * 2) + min(user_vocab.streak // 5, 10)
-        user_vocab.total_xp_earned += xp_award
+        # total_xp_earned is added by the route, which knows what was paid
+        # (once per card per day, within the daily cap).
 
         # Create review record (ease/interval frozen at their last historical
         # value — no longer recomputed here, kept only for audit continuity)
