@@ -1469,6 +1469,36 @@ class XPProfile {
 }
 
 /// Result returned from POST /xp/award.
+/// The server's verdict on one answer (game protocol 2).
+///
+/// [reveal] (the answer and what explains it) is filled only once the item
+/// is [resolved]: right, or lost. A miss in a retry game reveals nothing.
+class GameAttempt {
+  final bool resolved;
+  final bool correct;
+  final bool shieldUsed;
+  final Map<String, dynamic> reveal;
+
+  /// The whole reply, for game-specific fields (hangman positions, lives).
+  final Map<String, dynamic> raw;
+
+  const GameAttempt({
+    required this.resolved,
+    required this.correct,
+    this.shieldUsed = false,
+    this.reveal = const {},
+    this.raw = const {},
+  });
+
+  factory GameAttempt.fromJson(Map<String, dynamic> json) => GameAttempt(
+    resolved: json['resolved'] == true,
+    correct: json['correct'] == true,
+    shieldUsed: json['shield_used'] == true,
+    reveal: (json['reveal'] as Map?)?.cast<String, dynamic>() ?? const {},
+    raw: json,
+  );
+}
+
 class XPAwardResult {
   final int xpAwarded;
   final int? gameScore;

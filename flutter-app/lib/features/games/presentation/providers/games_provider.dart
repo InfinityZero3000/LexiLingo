@@ -280,6 +280,52 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Game Completion & XP Award ────────────────────────────────────────────
 
   /// Called when a game session ends. Awards XP and records result.
+  /// Grade one answer on the server, which holds the key. Null when it
+  /// could not be reached; the screen then lets the learner try again.
+  Future<GameAttempt?> attemptItem(
+    String sessionId,
+    String itemId,
+    String answer,
+  ) async {
+    try {
+      return await _repository.attempt(
+        sessionId: sessionId,
+        itemId: itemId,
+        answer: answer,
+      );
+    } catch (e) {
+      debugPrint('GamesProvider.attemptItem: $e');
+      return null;
+    }
+  }
+
+  /// A skip, timeout or give-up: a miss, and the answer to show for it.
+  Future<GameAttempt?> resolveItem(String sessionId, String itemId) async {
+    try {
+      return await _repository.resolveItem(sessionId: sessionId, itemId: itemId);
+    } catch (e) {
+      debugPrint('GamesProvider.resolveItem: $e');
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> hangmanHint(
+    String sessionId,
+    String itemId,
+    int level,
+  ) async {
+    try {
+      return await _repository.hangmanHint(
+        sessionId: sessionId,
+        itemId: itemId,
+        level: level,
+      );
+    } catch (e) {
+      debugPrint('GamesProvider.hangmanHint: $e');
+      return null;
+    }
+  }
+
   Future<XPAwardResult?> completeGame({
     required GameType gameType,
     required int score,

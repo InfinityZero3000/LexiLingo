@@ -4,16 +4,8 @@ import '../../domain/entities/game_entities.dart';
 
 /// Repository for the Games feature — word games, XP system, and leaderboard.
 ///
-/// Uses [ApiClient] for authenticated requests. The client handles JWT bearer
-/// tokens, logging, and network error mapping automatically.
-///
-/// Two styles of methods are provided:
-///   • Session methods  — return game container objects (WordScrambleGame,
-///     MatchingGame, etc.) which include timer/XP config from the backend.
-///   • Word-list methods — return plain lists of entity objects
-///     (List{ScrambleWord}, MatchingGameData, etc.) for use when only the
-///     word data is needed.
-///
+/// Sessions are started with `protocol=2`: they arrive without their answers,
+/// and every answer is graded by [attempt] (or [resolveItem]) on the server.
 /// XP methods always bypass the cache (mutate server state).
 class GamesRepository {
   final ApiClient _apiClient;
@@ -31,25 +23,11 @@ class GamesRepository {
     int count = 10,
   }) async {
     final data = await _apiClient.get(
-      '/games/word-scramble?level=$level&count=$count',
+      '/games/word-scramble?protocol=2&level=$level&count=$count',
     );
     return WordScrambleGame.fromJson(data);
   }
 
-  /// Word list only — lightweight alternative to [getWordScramble].
-  ///
-  /// GET /games/scramble?level=A1&count=10
-  Future<List<ScrambleWord>> getScrambleWords({
-    String level = 'A1',
-    int count = 10,
-  }) async {
-    final data = await _apiClient.get(
-      '/games/scramble?level=$level&count=$count',
-    );
-    return (data['words'] as List<dynamic>? ?? [])
-        .map((w) => ScrambleWord.fromJson(w as Map<String, dynamic>))
-        .toList();
-  }
 
   // ── Fill in the Blank ─────────────────────────────────────────────────────
 
@@ -59,25 +37,11 @@ class GamesRepository {
     int count = 8,
   }) async {
     final data = await _apiClient.get(
-      '/games/fill-blank?level=$level&count=$count',
+      '/games/fill-blank?protocol=2&level=$level&count=$count',
     );
     return FillBlankGame.fromJson(data);
   }
 
-  /// Question list only — lightweight alternative to [getFillBlank].
-  ///
-  /// GET /games/fill-blank?level=A1&count=8
-  Future<List<FillBlankQuestion>> getFillBlankQuestions({
-    String level = 'A1',
-    int count = 8,
-  }) async {
-    final data = await _apiClient.get(
-      '/games/fill-blank?level=$level&count=$count',
-    );
-    return (data['questions'] as List<dynamic>? ?? [])
-        .map((q) => FillBlankQuestion.fromJson(q as Map<String, dynamic>))
-        .toList();
-  }
 
   // ── Matching Game ─────────────────────────────────────────────────────────
 
@@ -87,24 +51,11 @@ class GamesRepository {
     String variant = 'definition',
   }) async {
     final data = await _apiClient.get(
-      '/games/matching?level=$level&variant=$variant',
+      '/games/matching?protocol=2&level=$level&variant=$variant',
     );
     return MatchingGame.fromJson(data);
   }
 
-  /// Two-column data only — lightweight alternative to [getMatchingGame].
-  ///
-  /// GET /games/matching?level=A1&count=6&variant=definition
-  Future<MatchingGameData> getMatchingPairs({
-    String level = 'A1',
-    int count = 6,
-    String variant = 'definition',
-  }) async {
-    final data = await _apiClient.get(
-      '/games/matching?level=$level&count=$count&variant=$variant',
-    );
-    return MatchingGameData.fromJson(data);
-  }
 
   // ── Spelling Bee ──────────────────────────────────────────────────────────
 
@@ -114,25 +65,11 @@ class GamesRepository {
     int count = 8,
   }) async {
     final data = await _apiClient.get(
-      '/games/spelling-bee?level=$level&count=$count',
+      '/games/spelling-bee?protocol=2&level=$level&count=$count',
     );
     return SpellingBeeGame.fromJson(data);
   }
 
-  /// Word list only — lightweight alternative to [getSpellingBee].
-  ///
-  /// GET /games/spelling-bee?level=A1&count=8
-  Future<List<SpellingBeeWord>> getSpellingBeeWords({
-    String level = 'A1',
-    int count = 8,
-  }) async {
-    final data = await _apiClient.get(
-      '/games/spelling-bee?level=$level&count=$count',
-    );
-    return (data['words'] as List<dynamic>? ?? [])
-        .map((w) => SpellingBeeWord.fromJson(w as Map<String, dynamic>))
-        .toList();
-  }
 
   // ── Grammar Quiz ──────────────────────────────────────────────────────────
 
@@ -142,28 +79,12 @@ class GamesRepository {
     String? topic,
     int count = 10,
   }) async {
-    final query = StringBuffer('/games/grammar-quiz?level=$level&count=$count');
+    final query = StringBuffer('/games/grammar-quiz?protocol=2&level=$level&count=$count');
     if (topic != null) query.write('&topic=$topic');
     final data = await _apiClient.get(query.toString());
     return GrammarQuizGame.fromJson(data);
   }
 
-  /// Question list only (API-aligned) — lightweight alternative to
-  /// [getGrammarQuiz].
-  ///
-  /// GET /games/grammar-quiz?level=A1[&topic=tenses]&count=10
-  Future<List<GrammarQuizQuestion>> getGrammarQuizQuestions({
-    String level = 'A1',
-    String? topic,
-    int count = 10,
-  }) async {
-    final query = StringBuffer('/games/grammar-quiz?level=$level&count=$count');
-    if (topic != null) query.write('&topic=$topic');
-    final data = await _apiClient.get(query.toString());
-    return (data['questions'] as List<dynamic>? ?? [])
-        .map((q) => GrammarQuizQuestion.fromJson(q as Map<String, dynamic>))
-        .toList();
-  }
 
   // ── Hangman ───────────────────────────────────────────────────────────────
 
@@ -172,27 +93,47 @@ class GamesRepository {
     String level = 'A2',
     String? category,
   }) async {
-    final query = StringBuffer('/games/hangman?level=$level');
+    final query = StringBuffer('/games/hangman?protocol=2&level=$level');
     if (category != null) query.write('&category=$category');
     final data = await _apiClient.get(query.toString());
     return HangmanGame.fromJson(data);
   }
 
-  /// Single word only (flat entity) — lightweight alternative to
-  /// [getHangmanGame].
-  ///
-  /// GET /games/hangman?level=A1[&category=animals]
-  Future<HangmanWord> getHangmanWord({
-    String level = 'A1',
-    String? category,
-  }) async {
-    final query = StringBuffer('/games/hangman?level=$level');
-    if (category != null) query.write('&category=$category');
-    final data = await _apiClient.get(query.toString());
-    // Backend may wrap the word under a 'word' key or return it at root.
-    final wordData = data['word'] as Map<String, dynamic>? ?? data;
-    return HangmanWord.fromJson(wordData);
-  }
+
+  // ── Protocol 2: answers are graded on the server ─────────────────────────
+
+  /// Grade one answer (a word, a pairing, an option or a hangman letter).
+  Future<GameAttempt> attempt({
+    required String sessionId,
+    required String itemId,
+    required String answer,
+  }) async => GameAttempt.fromJson(
+    await _apiClient.post(
+      '/games/sessions/$sessionId/attempt',
+      body: {'item_id': itemId, 'answer': answer},
+    ),
+  );
+
+  /// A skip, a timeout or giving up: counts as missed and returns the answer.
+  Future<GameAttempt> resolveItem({
+    required String sessionId,
+    required String itemId,
+  }) async => GameAttempt.fromJson(
+    await _apiClient.post(
+      '/games/sessions/$sessionId/resolve',
+      body: {'item_id': itemId},
+    ),
+  );
+
+  /// Hangman hint 2 (definition) or 3 (a letter); charged at completion.
+  Future<Map<String, dynamic>> hangmanHint({
+    required String sessionId,
+    required String itemId,
+    required int level,
+  }) => _apiClient.post(
+    '/games/sessions/$sessionId/hint',
+    body: {'item_id': itemId, 'level': level},
+  );
 
   Future<XPAwardResult> completeGameSession({
     required String sessionId,

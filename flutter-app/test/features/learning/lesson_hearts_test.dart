@@ -182,7 +182,7 @@ class _GamificationRepo implements GamificationRepository {
   }
 
   @override
-  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId}) async {
+  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId, String? gameItemId}) async {
     uses++;
     if (!useOk) return null;
     inventory.clear();

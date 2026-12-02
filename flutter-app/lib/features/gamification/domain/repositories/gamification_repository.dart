@@ -21,6 +21,7 @@ abstract class GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   });
   Future<String?> equipAvatar(String inventoryId);
   Future<LeaderboardEntity> getLeaderboard(String league);
