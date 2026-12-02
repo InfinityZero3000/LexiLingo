@@ -27,6 +27,7 @@ import 'package:lexilingo_app/features/onboarding/presentation/pages/start_learn
 import 'package:lexilingo_app/features/onboarding/presentation/providers/start_learning_provider.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -354,9 +355,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final notice = authProvider.takeAccountNotice();
         if (notice == null || !context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(notice)));
+        AppNotifier.info(notice);
       });
     }
 

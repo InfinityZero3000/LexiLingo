@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key, String? initialEmail})
@@ -127,7 +128,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             ? null
                             : () async {
                                 if (!_formKey.currentState!.validate()) return;
-                                final messenger = ScaffoldMessenger.of(context);
 
                                 final success = await authProvider
                                     .requestPasswordReset(
@@ -137,10 +137,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
                                 if (success) {
                                   setState(() => _requestSent = true);
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('auth.resetEmailSent'.tr()),
-                                    ),
+                                  AppNotifier.success(
+                                    'auth.resetEmailSent'.tr(),
                                   );
                                 }
                               },

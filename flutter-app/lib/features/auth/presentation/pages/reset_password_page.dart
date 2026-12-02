@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class ResetPasswordPage extends StatefulWidget {
   const ResetPasswordPage({super.key, this.initialToken});
@@ -194,7 +195,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                             ? null
                             : () async {
                                 if (!_formKey.currentState!.validate()) return;
-                                final messenger = ScaffoldMessenger.of(context);
                                 final success = await authProvider
                                     .resetPassword(
                                       token: _tokenController.text.trim(),
@@ -205,12 +205,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
                                 if (success) {
                                   setState(() => _isResetDone = true);
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'auth.passwordUpdatedSuccess'.tr(),
-                                      ),
-                                    ),
+                                  AppNotifier.success(
+                                    'auth.passwordUpdatedSuccess'.tr(),
                                   );
                                 }
                               },
