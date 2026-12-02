@@ -92,7 +92,8 @@ wherever the format is known.
   `record_exercise_results_for_user` used to re-derive it from scratch every
   batch (`calculate_overall_level` never read `current_level`), demoting on one
   weak batch. `next_level.qualifies` means *ready for the exam*. A placement retake
-  may only raise (it is the promotion path until the level exam replaces it).
+  only raises the working level; the certified level rises through the level exam alone
+  (the paper is fixed, so retakes that certified made C2 a matter of attempts).
   Nothing writes `demotion`; old rows remain.
 - **The promotion exam** (`/proficiency/level-exam/*`, `level_exam_service`) is
   how the certified level rises after placement. One 5-question section per

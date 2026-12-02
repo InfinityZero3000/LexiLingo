@@ -832,7 +832,7 @@ async def get_placement_test(
     """
     Get placement test questions (20 questions, A1-C2).
 
-    Returns shuffled questions **without** the correct answer index.
+    Returns the questions **without** the correct answer index.
     """
     questions_out = []
     for q in PLACEMENT_QUESTIONS:
@@ -871,7 +871,6 @@ async def submit_placement_test(
 
     total_score = 0
     correct_count = 0
-    details: List[Dict[str, Any]] = []
 
     for ans in submission.answers:
         q = q_map.get(ans.question_id)
@@ -882,11 +881,6 @@ async def submit_placement_test(
         total_score += earned
         if is_correct:
             correct_count += 1
-        details.append({
-            "question_id": q["id"],
-            "correct": is_correct,
-            "points_earned": earned,
-        })
 
     # Determine level
     raw_pct = (total_score / MAX_PLACEMENT_SCORE * 100) if MAX_PLACEMENT_SCORE else 0
@@ -897,10 +891,10 @@ async def submit_placement_test(
             assessed_level = level
             break
 
-    # The first sitting sets both levels outright. Until the level exam ships,
-    # a retake is how a learner gets certified higher, so it may only raise:
-    # a bad day must not take a certified level away, and a working level the
-    # learner chose above the result is theirs to keep.
+    # The first sitting sets both levels outright. A retake is self-assessment:
+    # it may only raise the working level and never touches the certified one,
+    # which the level exam alone raises (readiness gate, 24h cooldown). With
+    # retakes certifying, a fixed 20-question paper was C2 in four tries.
     profile = await get_or_create_profile(db, current_user)
     first_test = profile.placement_level is None
     now = datetime.now(timezone.utc)
@@ -916,7 +910,7 @@ async def submit_placement_test(
         profile,
         source="placement",
         working=working,
-        certified=assessed_level,
+        certified=assessed_level if first_test else None,
         score=pct,
         initial=first_test,
     )
@@ -963,5 +957,4 @@ async def submit_placement_test(
             numeric_level=current_user.numeric_level or 1,
             proficiency_level=rank_proficiency_level(current_user),
         ).name,
-        "details": details,
     }

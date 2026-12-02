@@ -627,7 +627,7 @@ class TestSubmitPlacementTest:
                 json={"answers": self._all_wrong_answers()},
             )
         data = response.json()
-        for field in ("assessed_level", "total_score", "max_score", "correct_count", "details"):
+        for field in ("assessed_level", "total_score", "max_score", "correct_count"):
             assert field in data, f"Missing field: {field}"
 
     async def test_submit_empty_answers_returns_a1(self, auth_client):
