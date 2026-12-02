@@ -5,7 +5,6 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// The wallet's "?": what gems are, how to earn them, where they are spent
 /// and how bought items are used. Every answer mirrors a backend rule.
@@ -54,7 +53,7 @@ class _WalletGuideSheet extends StatelessWidget {
             Row(
               children: [
                 const AppIconTile(
-                  icon: PhosphorIconsFill.question,
+                  icon: Icons.help,
                   color: AppColors.purple,
                   size: 44,
                 ),
@@ -103,7 +102,7 @@ class _WalletGuideSheet extends StatelessWidget {
                 Navigator.of(context).pop();
                 LearnerRoute.push(host, (_) => const ShopScreen());
               },
-              icon: const Icon(PhosphorIconsFill.storefront),
+              icon: const Icon(Icons.storefront),
               label: Text('gamification.openShop'.tr()),
             ),
           ],
