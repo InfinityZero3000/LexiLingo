@@ -85,7 +85,15 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
             ],
           ),
         ),
-      Expanded(child: widget.child),
+      Expanded(
+        child: widget.coordinator.lastError != null
+            ? MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: widget.child,
+              )
+            : widget.child,
+      ),
     ],
   );
 }

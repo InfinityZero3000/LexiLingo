@@ -29,10 +29,14 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
+  static Future<Database>? _opening;
+
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('lexilingo.db');
-    return _database!;
+    final open = _database;
+    if (open != null && open.isOpen) return open;
+    return _opening ??= _initDB('lexilingo.db')
+        .then((db) => _database = db)
+        .whenComplete(() => _opening = null);
   }
 
   Future<Database> _initDB(String filePath) async {
@@ -610,8 +614,9 @@ CREATE TABLE user_progress (
   }
 
   Future<void> close() async {
-    final db = await database;
-    db.close();
+    final db = _database;
+    _database = null;
+    if (db != null && db.isOpen) await db.close();
   }
 
   Future<void> deleteDatabase() async {
