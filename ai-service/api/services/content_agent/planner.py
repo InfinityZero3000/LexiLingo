@@ -135,6 +135,16 @@ def _take_cyclic_unique(
     return tuple(selected)
 
 
+def _course_title(title_focus: str | None, level: str) -> str:
+    focus = (title_focus or "").strip()
+    if not focus:
+        return f"English {level} Foundations"
+    # An admin who already wrote the level ("A2 Everyday Vocabulary") got "... A2" twice.
+    if re.search(rf"\b{re.escape(level)}\b", focus, re.I):
+        return focus
+    return f"{focus} {level}"
+
+
 def plan_curriculum(
     records: list[NormalizedSourceRecord],
     request: GenerationRequest,
@@ -223,11 +233,7 @@ def plan_curriculum(
                 )
             )
 
-        course_title = (
-            f"{request.title_focus.strip()} {level.value}"
-            if request.title_focus and request.title_focus.strip()
-            else f"English {level.value} Foundations"
-        )
+        course_title = _course_title(request.title_focus, level.value)
         courses.append(
             PlannedCourse(
                 title=course_title,
