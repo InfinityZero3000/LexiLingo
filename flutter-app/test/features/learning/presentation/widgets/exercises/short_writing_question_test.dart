@@ -66,6 +66,30 @@ void main() {
   });
 
   group('ShortWritingAnswerWidget question', () {
+    testWidgets(
+      'the lesson controller receives drafts and owns the check button',
+      (tester) async {
+        final drafts = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ShortWritingAnswerWidget(
+                exercise: _ex('Write about your weekend.'),
+                onAnswer: (_) => fail('The lesson footer submits the draft'),
+                onInputChanged: drafts.add,
+                isAnswered: false,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('lesson.checkAnswer'), findsNothing);
+        await tester.enterText(find.byType(TextField), 'I went hiking.');
+        await tester.enterText(find.byType(TextField), '');
+        expect(drafts, ['I went hiking.', '']);
+      },
+    );
+
     for (final entry in {
       'Write in English: "Xin chào, chào buổi sáng".':
           'Write in English: "Xin chào, chào buổi sáng".',

@@ -661,6 +661,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
             key: ValueKey(exercise.id),
             exercise: exercise,
             onAnswer: (answer) => provider.submitAnswer(answer),
+            onInputChanged: provider.updateDraftAnswer,
             isAnswered: provider.isCurrentAnswered,
             userAnswer: provider.currentUserAnswer,
             isCorrect: provider.isCurrentCorrect,
