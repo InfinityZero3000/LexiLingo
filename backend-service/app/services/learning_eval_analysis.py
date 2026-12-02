@@ -93,6 +93,26 @@ def _restrict(learner: StudyLearner, keep: set[str]) -> StudyLearner:
     )
 
 
+MAX_REDRAWS = 1000
+
+
+def _redrawn_effect(lr: StudyLearner, rng: random.Random) -> float:
+    """One re-drawn assignment's effect, conditioned like the observed one was.
+
+    A learner enters an estimate only if their *observed* assignment left both
+    arms non-empty (within ``only``); a re-draw that empties an arm is rejected
+    and drawn again, rather than counted as 0 — zeros would pull the reference
+    distribution toward 0 and make p too small in the sensitivity analyses.
+    """
+    for _ in range(MAX_REDRAWS):
+        redrawn = stratified_assignment(lr.skill, lr.pre, rng.randrange(2**31 - 1))
+        effect = learner_effect(redrawn, lr.pre, lr.post, lr.only)
+        if effect is not None:
+            return effect
+    # Practically unreachable (the observed assignment is itself a valid draw).
+    return learner_effect(lr.assignment, lr.pre, lr.post, lr.only) or 0.0
+
+
 def estimate(
     label: str,
     learners: Sequence[StudyLearner],
@@ -123,8 +143,7 @@ def estimate(
     for _ in range(n_draws):
         draw_mean = 0.0
         for lr, _ in usable:
-            redrawn = stratified_assignment(lr.skill, lr.pre, rng.randrange(2**31 - 1))
-            draw_mean += learner_effect(redrawn, lr.pre, lr.post, lr.only) or 0.0
+            draw_mean += _redrawn_effect(lr, rng)
         if abs(draw_mean / n) >= abs(mean) - 1e-12:
             extreme += 1
     p = (extreme + 1) / (n_draws + 1)

@@ -1,7 +1,7 @@
 """learning_eval_study: consent, concept assignment and Pre/Post sittings
 
 Revision ID: e5a7c9b1d3f2
-Revises: d3e5f7a9b124
+Revises: c2d4e6f8a013
 Create Date: 2026-12-02
 """
 
@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "e5a7c9b1d3f2"
-down_revision: str | None = "d3e5f7a9b124"
+down_revision: str | None = "c2d4e6f8a013"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

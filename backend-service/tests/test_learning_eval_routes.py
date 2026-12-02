@@ -267,9 +267,10 @@ async def test_withdraw_stop_keeps_data_and_delete_erases_it(
     assert again.status_code == 409 and again.json()["error"]["details"]["reason"] == "withdrawn"
 
 
-async def test_missing_paper_is_a_clear_refusal(async_client, auth_headers):
-    await _consent(async_client, auth_headers)
-    r = await async_client.post(f"{API}/pre/start", headers=auth_headers)
+async def test_without_papers_nobody_can_enrol_into_a_dead_end(async_client, auth_headers):
+    status = (await async_client.get(f"{API}/status", headers=auth_headers)).json()
+    assert status["papers_ready"] is False
+    r = await async_client.post(f"{API}/consent", json={"consent_version": CONSENT_VERSION}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "no_paper"
 
 
@@ -336,3 +337,39 @@ async def test_post_reminder_is_sent_once_and_stops_after_the_post_test(
     post = (await async_client.post(f"{API}/post/start", headers=auth_headers)).json()
     await async_client.post(f"{API}/attempts/{post['attempt_id']}/submit", json={"answers": {}}, headers=auth_headers)
     assert (await run_post_reminders(db_session, now, push=_Push()))["selected"] == 0
+
+
+
+async def test_losing_the_consent_race_resumes_instead_of_failing(papers, db_session, test_user):
+    """The insert collides with a row another request committed; only the savepoint rolls back."""
+    from app.services import learning_eval_service as svc
+
+    db_session.add(
+        LearningEvalEnrollment(
+            user_id=test_user.id, consent_version=CONSENT_VERSION, item_bank_version="x", status="consented"
+        )
+    )
+    await db_session.commit()
+    real = svc.get_enrollment
+    calls = {"n": 0}
+
+    async def first_miss(db, user_id):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else await real(db, user_id)
+
+    with patch.object(svc, "get_enrollment", side_effect=first_miss):
+        got = await svc.consent(db_session, test_user, CONSENT_VERSION, datetime.now(UTC))
+    assert got.user_id == test_user.id and calls["n"] == 2
+
+
+async def test_an_abandoned_pre_test_counts_as_void_in_the_flow(
+    async_client, auth_headers, papers, db_session
+):
+    from app.services.learning_eval_report import load_study
+
+    await _consent(async_client, auth_headers)
+    await async_client.post(f"{API}/pre/start", headers=auth_headers)
+    await db_session.execute(update(LearningEvalAttempt).values(expires_at=datetime.now(UTC) - timedelta(hours=1)))
+    await db_session.commit()
+    _, flow = await load_study(db_session)
+    assert flow["void_pre_lapsed"] == 1 and flow.get("randomised", 0) == 0

@@ -39,7 +39,7 @@ Với khoảng 8 người tham gia, cần d_z ≳ 1,1 mới đạt độ mạnh 
 - **Ước lượng, cho từng người học:** mean(post − pre | khái niệm luyện) − mean(post − pre | khái niệm đối chứng). Ước lượng chính là trung bình của giá trị này trên các người học.
 - **Tập phân tích:** ITT, gồm mọi người học đã được chia nhóm, có Post-test hợp lệ và không chọn xoá dữ liệu.
 - **Suy luận:**
-  1. p từ **kiểm định ngẫu nhiên hoá** hai phía, 5000 lần rút. Mỗi lần rút lại phép chia của từng người học bằng chính thủ tục `stratified_assignment` trên đầu vào đã lưu.
+  1. p từ **kiểm định ngẫu nhiên hoá** hai phía, 5000 lần rút. Mỗi lần rút lại phép chia của từng người học bằng chính thủ tục `stratified_assignment` trên đầu vào đã lưu. Một lần rút làm rỗng một nhóm (chỉ có thể xảy ra trong phân tích độ nhạy) thì bị loại và rút lại, vì quan sát thật cũng chỉ được đưa vào phân tích khi cả hai nhóm đều có khái niệm.
   2. KTC 95% bằng bootstrap phân vị trên người học.
   3. Cỡ hiệu ứng d_z = trung bình / độ lệch chuẩn của hiệu ứng theo người học.
 
@@ -64,7 +64,7 @@ venv/bin/python3 -m scripts.seed_learning_eval_exams           # một lần tr�
 venv/bin/python3 -m scripts.eval_learning_outcomes --from-study --output-json study.json
 ```
 
-Hoặc gọi `GET /api/v1/admin/learning-eval/report?include_rows=true` (quyền `analytics`). Endpoint này trả về số liệu tổng hợp, bảng Markdown và các dòng (người học ẩn danh × khái niệm) để phân tích lại bằng R hoặc Python.
+Để **theo dõi** trong lúc nghiên cứu đang chạy, gọi `GET /api/v1/admin/learning-eval/report?include_rows=true` (quyền `analytics`). Endpoint này mặc định dùng 2000 lần rút, chỉnh được bằng tham số `draws`, và trả về số liệu tổng hợp, bảng Markdown và các dòng (người học ẩn danh × khái niệm) để phân tích lại bằng R hoặc Python. **Kết quả báo cáo trong luận văn** lấy từ script ở trên, với 5000 lần rút như mục 4.
 
 ## Sửa đổi
 

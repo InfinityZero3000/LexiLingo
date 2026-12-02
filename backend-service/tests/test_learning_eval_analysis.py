@@ -122,3 +122,19 @@ def test_reminder_copy_falls_back_to_english():
     assert reminder_copy(POST_OPEN, "vi")[0].startswith("Bài kiểm tra")
     assert reminder_copy(POST_OPEN, "ja") == reminder_copy(POST_OPEN, "en")
     assert reminder_copy(POST_OPEN, None) == reminder_copy(POST_OPEN, "en")
+
+
+
+def test_redraws_are_conditioned_like_the_observed_assignment():
+    """Two kept concepts, one per arm: a re-draw that empties an arm is drawn again, never scored 0."""
+    from app.services.learning_eval_analysis import _redrawn_effect
+
+    pre = {c: 0.0 for c in SKILL}
+    concepts = sorted(SKILL)
+    keep = frozenset(concepts[:2])
+    arms = {c: (PRACTICE if c == concepts[0] else CONTROL) for c in SKILL}
+    post = {c: (1.0 if c == concepts[0] else 0.0) for c in SKILL}
+    lr = StudyLearner("x", arms, SKILL, pre, post, only=keep)
+    rng = random.Random(5)
+    values = {_redrawn_effect(lr, rng) for _ in range(300)}
+    assert values == {1.0, -1.0}

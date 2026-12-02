@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from collections import Counter
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from app.models.learning_eval import LearningEvalAttempt, LearningEvalEnrollment
 from app.models.rbac import Role
 from app.models.user import User
 from app.services.learning_eval_analysis import StudyLearner
+from app.services.learning_eval_service import phase_of
 from app.services.learning_eval_study import (
     EVAL_CONCEPT_PREFIX,
     PRACTICE,
@@ -32,7 +34,10 @@ def pseudonym(user_id: Any) -> str:
     return digest.hexdigest()[:12]
 
 
-async def load_study(db: AsyncSession) -> tuple[list[StudyLearner], dict[str, int]]:
+async def load_study(
+    db: AsyncSession, now: datetime | None = None
+) -> tuple[list[StudyLearner], dict[str, int]]:
+    now = now or datetime.now(UTC)
     test_ids = set(
         (
             await db.execute(select(User.id).join(Role, User.role_id == Role.id).where(Role.slug == "test"))
@@ -59,7 +64,9 @@ async def load_study(db: AsyncSession) -> tuple[list[StudyLearner], dict[str, in
             flow["excluded_test_accounts"] += 1
             continue
         flow["consented"] += 1
-        if enrollment.status == "void":
+        own = {form: a for (uid, form), a in attempts.items() if uid == enrollment.user_id}
+        # A Pre sitting abandoned past its deadline is void even if no request ever marked it.
+        if enrollment.withdrawn_at is None and phase_of(enrollment, own, now) == "void":
             flow["void_pre_lapsed"] += 1
         if enrollment.withdrawn_at is not None:
             flow[f"withdrawn_{enrollment.withdrawal_scope or 'stop'}"] += 1

@@ -41,6 +41,8 @@ class _LearningEvalHomeCardState extends State<LearningEvalHomeCard> {
 
   /// (title key, body key) for a phase worth showing, or null to stay hidden.
   (String, String)? _copy(Map<String, dynamic> status) {
+    // Until the papers are seeded on this server, joining would be a dead end.
+    if (status['papers_ready'] == false) return null;
     final practice = status['practice'] as Map?;
     return switch ('${status['phase']}') {
       'consent' => ('learningEval.cardInviteTitle', 'learningEval.cardInviteBody'),

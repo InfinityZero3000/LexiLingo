@@ -27,6 +27,7 @@ class _Server extends LearningEvalDataSource {
   _Server(this.phase) : super(apiClient: ApiClient(enableLogging: false));
 
   String phase;
+  bool papersReady = true;
   Map<String, String>? submitted;
   String? consentedWith;
   String? withdrawScope;
@@ -35,6 +36,7 @@ class _Server extends LearningEvalDataSource {
 
   Map<String, dynamic> _status() => {
     'phase': phase,
+    'papers_ready': papersReady,
     'consent_version': '2026-12-v1',
     'post_opens_at': '2026-12-09T09:00:00Z',
     'practice': {'answered': 0, 'due_now': 1},
@@ -254,6 +256,11 @@ void main() {
     testWidgets('invites a learner who has not joined', (tester) async {
       await pumpCard(tester, _Server('consent'));
       expect(find.text('learningEval.cardInviteTitle'), findsOneWidget);
+    });
+
+    testWidgets('stays hidden until the papers are seeded', (tester) async {
+      await pumpCard(tester, _Server('consent')..papersReady = false);
+      expect(find.byType(InkWell), findsNothing);
     });
 
     testWidgets('stays hidden when there is nothing to do', (tester) async {

@@ -84,6 +84,26 @@ async def get_enrollment(db: AsyncSession, user_id: Any) -> LearningEvalEnrollme
     ).scalar_one_or_none()
 
 
+async def lock_enrollment(db: AsyncSession, user_id: Any) -> LearningEvalEnrollment | None:
+    """Serialise one learner's writes (submit, practice): the row lock makes a double tap wait,
+    then see what the first request committed, instead of both passing the same checks."""
+    return (
+        await db.execute(
+            select(LearningEvalEnrollment)
+            .where(LearningEvalEnrollment.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
+async def papers_ready(db: AsyncSession) -> bool:
+    exams = (
+        await db.execute(select(TestExam.question_ids).where(TestExam.title.in_(list(PAPER_TITLES.values()))))
+    ).scalars().all()
+    return len(exams) == len(PAPER_TITLES) and all(exams)
+
+
 async def get_attempts(db: AsyncSession, user_id: Any) -> dict[str, LearningEvalAttempt]:
     rows = (await db.execute(select(LearningEvalAttempt).where(LearningEvalAttempt.user_id == user_id))).scalars()
     return {row.form: row for row in rows}
@@ -123,6 +143,8 @@ async def status(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
         "post_closes_at": None,
         "practice_ends_at": None,
         "practice": None,
+        # False until seed_learning_eval_exams has run: the client hides the invitation.
+        "papers_ready": await papers_ready(db),
     }
     if pre is not None and pre.status == "submitted" and pre.submitted_at is not None:
         opens, closes = post_window(_utc(pre.submitted_at))
@@ -152,26 +174,30 @@ def _attempt_summary(attempt: LearningEvalAttempt | None) -> dict[str, Any] | No
 async def consent(db: AsyncSession, user: User, version: str, now: datetime) -> LearningEvalEnrollment:
     if version != CONSENT_VERSION:
         raise StudyRefusal(409, "stale_consent", "Consent text has changed", current_version=CONSENT_VERSION)
-    existing = await get_enrollment(db, user.id)
+    user_id = user.id  # read before any rollback can expire the instance
+    existing = await get_enrollment(db, user_id)
     if existing is not None:
         if existing.withdrawn_at is not None:
             # They have seen at least the consent and possibly the paper; a second
             # enrolment would not be a fresh, independent participant.
             raise StudyRefusal(409, "withdrawn", "Withdrawn participants cannot re-enrol")
         return existing
+    if not await papers_ready(db):
+        # Enrolling someone who then cannot start would be a dead end.
+        raise StudyRefusal(409, "no_paper", "The study papers have not been seeded")
     enrollment = LearningEvalEnrollment(
-        user_id=user.id,
+        user_id=user_id,
         consent_version=version,
         consented_at=now,
         item_bank_version=ITEM_BANK_VERSION,
         status="consented",
     )
-    db.add(enrollment)
     try:
-        await db.flush()
+        # A savepoint, so losing the race undoes only this insert and expires nothing else.
+        async with db.begin_nested():
+            db.add(enrollment)
     except IntegrityError:
-        await db.rollback()
-        existing = await get_enrollment(db, user.id)
+        existing = await get_enrollment(db, user_id)
         if existing is None:
             raise
         return existing
@@ -269,8 +295,9 @@ async def _expire(db: AsyncSession, attempt: LearningEvalAttempt, enrollment: Le
 async def start(db: AsyncSession, user: User, form: str, now: datetime) -> LearningEvalAttempt:
     if form not in PAPER_TITLES:
         raise StudyRefusal(404, "bad_form", "Unknown paper")
-    enrollment = await get_enrollment(db, user.id)
-    attempts = await get_attempts(db, user.id)
+    user_id = user.id
+    enrollment = await get_enrollment(db, user_id)
+    attempts = await get_attempts(db, user_id)
     existing = attempts.get(form)
     if existing is not None and existing.status == "in_progress":
         if _lapsed(existing, now) and enrollment is not None:
@@ -288,7 +315,7 @@ async def start(db: AsyncSession, user: User, form: str, now: datetime) -> Learn
     snapshots = [item_snapshot(q) for q in questions]
     ids = [s["id"] for s in snapshots]
     attempt = LearningEvalAttempt(
-        user_id=user.id,
+        user_id=user_id,
         form=form,
         question_ids=ids,
         form_hash=form_hash(ids),
@@ -298,13 +325,12 @@ async def start(db: AsyncSession, user: User, form: str, now: datetime) -> Learn
         started_at=now,
         expires_at=now + timedelta(seconds=SECONDS_PER_ITEM * len(ids)),
     )
-    db.add(attempt)
     try:
-        await db.flush()
+        async with db.begin_nested():
+            db.add(attempt)
     except IntegrityError:
         # A double tap raced us to the unique (user_id, form) row: resume it.
-        await db.rollback()
-        raced = (await get_attempts(db, user.id)).get(form)
+        raced = (await get_attempts(db, user_id)).get(form)
         if raced is None:
             raise
         return raced
@@ -321,8 +347,9 @@ async def own_attempt(db: AsyncSession, user: User, attempt_id: Any) -> Learning
 async def submit(
     db: AsyncSession, user: User, attempt_id: Any, answers: dict[str, Any], now: datetime
 ) -> LearningEvalAttempt:
+    enrollment = await lock_enrollment(db, user.id)
     attempt = await own_attempt(db, user, attempt_id)
-    enrollment = await get_enrollment(db, user.id)
+    await db.refresh(attempt)  # a concurrent submit may have closed it while we waited for the lock
     if enrollment is None or enrollment.withdrawn_at is not None:
         raise StudyRefusal(403, "not_enrolled", "Not taking part in the study")
     if attempt.status != "in_progress":
@@ -496,8 +523,10 @@ def _item_for(concept: str, state: LearnerConceptState | None) -> tuple[str, Pra
     return f"{concept}#{index}", items[index]
 
 
-async def _require_practice(db: AsyncSession, user: User, now: datetime) -> LearningEvalEnrollment:
-    enrollment = await get_enrollment(db, user.id)
+async def _require_practice(
+    db: AsyncSession, user: User, now: datetime, *, lock: bool = False
+) -> LearningEvalEnrollment:
+    enrollment = await (lock_enrollment if lock else get_enrollment)(db, user.id)
     attempts = await get_attempts(db, user.id)
     phase = phase_of(enrollment, attempts, now)
     if phase != "practice" or enrollment is None:
@@ -548,7 +577,9 @@ async def answer_practice(
     ``record_results`` is ``record_exercise_results_for_user``, passed in so
     this module does not import a route module.
     """
-    enrollment = await _require_practice(db, user, now)
+    # Locked: two in-flight answers to one item would otherwise both pass the
+    # stale/not-due checks and count as two pieces of evidence.
+    enrollment = await _require_practice(db, user, now, lock=True)
     concept, _, index = item_id.partition("#")
     if concept not in _practice_concepts(enrollment):
         raise StudyRefusal(403, "not_practice_concept", "That concept is not in your practice set")

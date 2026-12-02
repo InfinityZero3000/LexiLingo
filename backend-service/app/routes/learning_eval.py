@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -156,13 +156,15 @@ admin_router = APIRouter(prefix="/admin/learning-eval", tags=["Analytics"])
 @admin_router.get("/report", response_model=dict)
 async def study_report(
     include_rows: bool = False,
+    # Monitoring default; the pre-registered final analysis is the script at 5000.
+    draws: int = Query(2000, ge=100, le=10000),
     admin: User = Depends(require_resource("analytics")),
     db: AsyncSession = Depends(get_db),
 ):
     """The pre-registered analysis on live data, pseudonymous; ``include_rows`` adds the per-concept export."""
     learners, flow = await load_study(db)
     # Thousands of re-drawn assignments: CPU work that must not stall the event loop.
-    report = await asyncio.to_thread(analyse, learners, flow)
+    report = await asyncio.to_thread(analyse, learners, flow, n_boot=2000, n_draws=draws)
     out: dict[str, Any] = {**report.to_dict(), "markdown": format_study_markdown(report)}
     if include_rows:
         out["rows"] = export_rows(learners)
