@@ -1,5 +1,6 @@
 """Admin routes — courses, units, lessons, vocabulary, grammar, questions, test exams."""
 import csv
+from datetime import date, datetime, time, timedelta, timezone
 import io
 import json
 import os
@@ -211,6 +212,8 @@ async def list_courses_admin(
     level: Optional[str] = Query(None),
     is_published: Optional[bool] = Query(None),
     category_id: Optional[UUID] = Query(None, description="Only courses in this category"),
+    date_from: Optional[date] = Query(None, description="Created on or after this date"),
+    date_to: Optional[date] = Query(None, description="Created on or before this date"),
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -226,6 +229,12 @@ async def list_courses_admin(
         filters.append(Course.is_published == is_published)
     if category_id:
         filters.append(Course.category_id == category_id)
+    if date_from is not None:
+        filters.append(Course.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        filters.append(
+            Course.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
     if filters:
         from sqlalchemy import and_
         query = query.where(and_(*filters))
@@ -826,13 +835,24 @@ async def list_vocabulary(
     offset: int = Query(0, ge=0),
     search: Optional[str] = Query(None, max_length=100),
     level: Optional[DifficultyLevel] = None,
+    part_of_speech: Optional[PartOfSpeech] = None,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
 ) -> VocabularyListResponse:
-    """List vocabulary items, filtered by word/translation text and CEFR level, with the filtered total."""
+    """List vocabulary items, filtered by word/translation text, CEFR level, POS, and creation date, with the filtered total."""
     conditions = []
     if level is not None:
         conditions.append(VocabularyItem.difficulty_level == level)
+    if part_of_speech is not None:
+        conditions.append(VocabularyItem.part_of_speech == part_of_speech)
+    if date_from is not None:
+        conditions.append(VocabularyItem.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        conditions.append(
+            VocabularyItem.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
     term = (search or "").strip()
     if term:
         needle = term.lower()
@@ -864,6 +884,7 @@ async def list_vocabulary(
             "part_of_speech": item.part_of_speech,
             "pronunciation": getattr(item, "pronunciation", None),
             "difficulty_level": item.difficulty_level,
+            "created_at": item.created_at.isoformat() if getattr(item, "created_at", None) else None,
         } for item in items]
     )
 

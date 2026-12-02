@@ -14,6 +14,8 @@ export type CourseCategory = {
   is_active: boolean;
   /** Published courses in the category, counted live by the server. */
   course_count: number;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type CategoryInput = {

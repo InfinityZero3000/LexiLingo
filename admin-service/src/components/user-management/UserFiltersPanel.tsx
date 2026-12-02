@@ -27,12 +27,20 @@ export default function UserFiltersPanel({ filters, onFilterChange }: UserFilter
       search: undefined,
       role: undefined,
       is_active: undefined,
+      date_from: undefined,
+      date_to: undefined,
       sort_by: 'created_at',
       order: 'desc',
     });
   };
   
-  const hasActiveFilters = filters.search || filters.role !== undefined || filters.is_active !== undefined;
+  const hasActiveFilters = Boolean(
+    filters.search ||
+      filters.role !== undefined ||
+      filters.is_active !== undefined ||
+      filters.date_from ||
+      filters.date_to,
+  );
   
   return (
     <div className="panel filter-panel user-filter-panel">
@@ -83,6 +91,26 @@ export default function UserFiltersPanel({ filters, onFilterChange }: UserFilter
             <option value="true">{t.users.statusActive}</option>
             <option value="false">{t.users.statusPaused}</option>
           </select>
+        </label>
+
+        <label className="filter-date">
+          <span>{t.common.dateFrom}</span>
+          <input
+            type="date"
+            aria-label={t.common.dateFrom}
+            value={filters.date_from || ''}
+            onChange={(e) => onFilterChange({ date_from: e.target.value || undefined })}
+          />
+        </label>
+
+        <label className="filter-date">
+          <span>{t.common.dateTo}</span>
+          <input
+            type="date"
+            aria-label={t.common.dateTo}
+            value={filters.date_to || ''}
+            onChange={(e) => onFilterChange({ date_to: e.target.value || undefined })}
+          />
         </label>
 
         {hasActiveFilters && (

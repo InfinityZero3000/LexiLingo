@@ -1,13 +1,14 @@
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
 import { DataTable } from "../components/DataTable";
 import { StatusPill } from "../components/StatusPill";
 import { TagInput } from "../components/TagInput";
 import { ChoiceEditor } from "../components/ChoiceEditor";
 import { QuestionPicker } from "../components/QuestionPicker";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import { isChoiceType, loadChoiceState, loadPlainAnswer, validateChoices } from "../lib/questionForm";
 import {
@@ -70,13 +71,20 @@ const levelTone = (level: string): "info" | "success" | "warning" | "danger" => 
 
 export const ContentLabPage = () => {
   const confirm = useConfirm();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tab, setTab] = useState<TabKey>("grammar");
   const [grammar, setGrammar] = useState<GrammarItem[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [tests, setTests] = useState<TestExam[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [questionTypeFilter, setQuestionTypeFilter] = useState("");
+  const [testStatusFilter, setTestStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const [editingGrammarId, setEditingGrammarId] = useState<string | null>(null);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -97,9 +105,59 @@ export const ContentLabPage = () => {
   const [triedSave, setTriedSave] = useState(false);
   const [testForm, setTestForm] = useState(emptyTestForm);
 
-  const grammarSelection = useRowSelection(grammar, (row) => row.id, (row) => row.title);
-  const questionSelection = useRowSelection(questions, (row) => row.id, (row) => row.prompt);
-  const testSelection = useRowSelection(tests, (row) => row.id, (row) => row.title);
+  const needle = search.trim().toLowerCase();
+
+  const filteredGrammar = useMemo(
+    () =>
+      grammar.filter((item) => {
+        if (levelFilter && item.level !== levelFilter) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          item.title.toLowerCase().includes(needle) ||
+          (item.topic || "").toLowerCase().includes(needle) ||
+          (item.summary || "").toLowerCase().includes(needle)
+        );
+      }),
+    [grammar, levelFilter, dateFrom, dateTo, needle],
+  );
+
+  const filteredQuestions = useMemo(
+    () =>
+      questions.filter((item) => {
+        if (levelFilter && item.difficulty_level !== levelFilter) return false;
+        if (questionTypeFilter && item.question_type !== questionTypeFilter) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          (item.prompt || "").toLowerCase().includes(needle) ||
+          (item.question_type || "").toLowerCase().includes(needle)
+        );
+      }),
+    [questions, levelFilter, questionTypeFilter, dateFrom, dateTo, needle],
+  );
+
+  const filteredTests = useMemo(
+    () =>
+      tests.filter((item) => {
+        if (levelFilter && item.level !== levelFilter) return false;
+        if (testStatusFilter === "published" && !item.is_published) return false;
+        if (testStatusFilter === "draft" && item.is_published) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          item.title.toLowerCase().includes(needle) ||
+          (item.description || "").toLowerCase().includes(needle)
+        );
+      }),
+    [tests, levelFilter, testStatusFilter, dateFrom, dateTo, needle],
+  );
+
+  const hasFilters = Boolean(search || levelFilter || questionTypeFilter || testStatusFilter || dateFrom || dateTo);
+
+  const grammarSelection = useRowSelection(filteredGrammar, (row) => row.id, (row) => row.title);
+  const questionSelection = useRowSelection(filteredQuestions, (row) => row.id, (row) => row.prompt);
+  const testSelection = useRowSelection(filteredTests, (row) => row.id, (row) => row.title);
 
   const loadAll = async () => {
     setLoading(true);
@@ -318,6 +376,89 @@ export const ContentLabPage = () => {
           </button>
         ))}
       </div>
+      <div className="panel filter-panel" style={{ marginBottom: 14 }}>
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={`${t.common.search}...`}
+            aria-label={t.common.search}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            aria-label={t.courses.level}
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value)}
+          >
+            <option value="">{t.courses.allLevels}</option>
+            {"A1 A2 B1 B2 C1 C2".split(" ").map((lvl) => (
+              <option key={lvl} value={lvl}>{lvl}</option>
+            ))}
+          </select>
+          {tab === "questions" && (
+            <select
+              className="filter-select"
+              aria-label="Filter question type"
+              value={questionTypeFilter}
+              onChange={(e) => setQuestionTypeFilter(e.target.value)}
+            >
+              <option value="">{t.shop.allTypes}</option>
+              <option value="mcq">MCQ</option>
+              <option value="fill_blank">Fill Blank</option>
+              <option value="true_false">True/False</option>
+            </select>
+          )}
+          {tab === "tests" && (
+            <select
+              className="filter-select"
+              aria-label={t.common.status}
+              value={testStatusFilter}
+              onChange={(e) => setTestStatusFilter(e.target.value)}
+            >
+              <option value="">{t.courses.allStatus}</option>
+              <option value="published">{t.common.published}</option>
+              <option value="draft">{t.common.draft}</option>
+            </select>
+          )}
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setLevelFilter("");
+                setQuestionTypeFilter("");
+                setTestStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
       {error && <div className="form-error">{error}</div>}
       {loading && <div className="loading">Đang tải dữ liệu...</div>}
       {importResult && (
@@ -382,6 +523,16 @@ export const ContentLabPage = () => {
                   align: "center"
                 },
                 {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
+                  align: "center"
+                },
+                {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
@@ -400,7 +551,7 @@ export const ContentLabPage = () => {
                   align: "right"
                 }
               ]}
-              rows={grammar}
+              rows={filteredGrammar}
             />
           </div>
           <div className="panel-inner">
@@ -492,6 +643,16 @@ export const ContentLabPage = () => {
                   align: "center"
                 },
                 {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
+                  align: "center"
+                },
+                {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
@@ -510,7 +671,7 @@ export const ContentLabPage = () => {
                   align: "right"
                 }
               ]}
-              rows={questions}
+              rows={filteredQuestions}
             />
           </div>
           <div className="panel-inner">
@@ -632,6 +793,16 @@ export const ContentLabPage = () => {
                   align: "center"
                 },
                 {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
+                  align: "center"
+                },
+                {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
@@ -650,7 +821,7 @@ export const ContentLabPage = () => {
                   align: "right"
                 }
               ]}
-              rows={tests}
+              rows={filteredTests}
             />
           </div>
           <div className="panel-inner">

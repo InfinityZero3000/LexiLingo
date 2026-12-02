@@ -73,7 +73,8 @@ async def list_achievements_admin(
             "rarity": a.rarity,
             "xp_reward": a.xp_reward,
             "gems_reward": a.gems_reward,
-            "is_hidden": a.is_hidden
+            "is_hidden": a.is_hidden,
+            "created_at": a.created_at.isoformat() if a.created_at else None,
         } for a in achievements]
     )
 
@@ -248,7 +249,8 @@ async def list_shop_items_admin(
             "icon_url": item.icon_url,
             "effects": item.effects,
             "is_available": item.is_available,
-            "stock_quantity": item.stock_quantity
+            "stock_quantity": item.stock_quantity,
+            "created_at": item.created_at.isoformat() if item.created_at else None,
         } for item in items]
     )
 

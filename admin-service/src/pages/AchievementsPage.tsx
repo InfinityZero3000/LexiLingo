@@ -18,6 +18,7 @@ import {
 } from "../lib/adminApi";
 import { ENV } from "../lib/env";
 import { ColorField } from "../components/ColorField";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -219,12 +220,16 @@ const BadgeImage = ({ badge, size = 44 }: { badge: BadgeSource; size?: number })
 const BADGE_COLOR_PRESETS = ["#16A34A", "#137FEC", "#FF4D00", "#F59E0B", "#7C3AED", "#00897B", "#E91E63", "#EF4444"];
 
 export const AchievementsPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
+  const [rarityFilter, setRarityFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -341,9 +346,19 @@ export const AchievementsPage = () => {
     }
   };
 
-  const filtered = filter
-    ? items.filter((a) => a.category === filter)
-    : items;
+  const needle = search.trim().toLowerCase();
+  const filtered = items.filter((a) => {
+    if (filter && a.category !== filter) return false;
+    if (rarityFilter && a.rarity !== rarityFilter) return false;
+    if (!matchesDateRange(a.created_at, dateFrom, dateTo)) return false;
+    if (!needle) return true;
+    return (
+      a.name.toLowerCase().includes(needle) ||
+      (a.description || "").toLowerCase().includes(needle) ||
+      (a.slug || "").toLowerCase().includes(needle)
+    );
+  });
+  const hasFilters = Boolean(search || filter || rarityFilter || dateFrom || dateTo);
   const selection = useRowSelection(filtered, (row) => row.id, (row) => row.name);
 
   // Group counts
@@ -386,8 +401,17 @@ export const AchievementsPage = () => {
 
       <div className="panel filter-panel">
         <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={t.achievements.searchPlaceholder}
+            aria-label={t.achievements.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <select
             className="filter-select"
+            aria-label={t.achievements.category}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
@@ -396,6 +420,51 @@ export const AchievementsPage = () => {
               <option key={c} value={c}>{c} ({categoryCounts[c] || 0})</option>
             ))}
           </select>
+          <select
+            className="filter-select"
+            aria-label={t.achievements.rarity}
+            value={rarityFilter}
+            onChange={(e) => setRarityFilter(e.target.value)}
+          >
+            <option value="">{t.achievements.allRarities}</option>
+            {RARITIES.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setFilter("");
+                setRarityFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
@@ -504,6 +573,16 @@ export const AchievementsPage = () => {
                   </div>
                 ),
                 align: "right",
+              },
+              {
+                header: t.common.createdAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
               },
               {
                 header: "",

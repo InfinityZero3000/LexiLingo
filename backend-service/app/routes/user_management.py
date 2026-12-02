@@ -3,7 +3,7 @@ User Management Routes (Admin Panel - Phase 2)
 Provides user CRUD operations, role management, and activity tracking.
 """
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional, List
 from uuid import UUID
 
@@ -159,6 +159,8 @@ async def list_users(
     role: Optional[int] = Query(None, ge=0, le=2, description="Filter by role level"),
     role_slug: Optional[str] = Query(None, max_length=50, description="Filter by role slug, e.g. test"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
+    date_from: Optional[date] = Query(None, description="Joined on or after this date"),
+    date_to: Optional[date] = Query(None, description="Joined on or before this date"),
     sort_by: str = Query("created_at", pattern="^(created_at|last_login|email|role|total_xp)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
     admin: User = Depends(require_permission("users:read")),
@@ -200,6 +202,13 @@ async def list_users(
     
     if is_active is not None:
         filters.append(User.is_active == is_active)
+
+    if date_from is not None:
+        filters.append(User.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        filters.append(
+            User.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
     
     if filters:
         query = query.where(and_(*filters))

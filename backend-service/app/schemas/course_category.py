@@ -66,5 +66,7 @@ class CourseCategoryListItem(BaseModel):
     order_index: int = 0
     is_active: bool = True
     course_count: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
     
     model_config = ConfigDict(from_attributes=True)

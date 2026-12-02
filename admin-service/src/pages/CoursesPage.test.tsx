@@ -65,6 +65,17 @@ describe("CoursesPage search", () => {
     await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalledTimes(3));
     expect(api.listCoursesAdmin).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }));
   });
+
+  it("sends date_from and date_to filters to the server", async () => {
+    mount();
+    await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-15" } });
+    await waitFor(() =>
+      expect(api.listCoursesAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, date_from: "2026-01-15" }),
+      ),
+    );
+  });
 });
 
 describe("CoursesPage agent launcher", () => {

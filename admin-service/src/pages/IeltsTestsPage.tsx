@@ -1,4 +1,5 @@
 import { describeDeletionError, fillText } from "../lib/deletion";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Copy, FileAudio, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -144,7 +145,7 @@ const emptyDraft = (): Draft => ({
 
 export const IeltsTestsPage = () => {
   const confirm = useConfirm();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tests, setTests] = useState<IeltsTest[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -160,15 +161,30 @@ export const IeltsTestsPage = () => {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [filterScope, setFilterScope] = useState<"all" | IeltsSkillScope>("all");
   const [filterType, setFilterType] = useState<"all" | IeltsTestType>("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "published" | "draft">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
-  const visibleTests = useMemo(
-    () =>
-      tests.filter((test) => {
-        if (filterScope !== "all" && test.skill_scope !== filterScope) return false;
-        if (filterType !== "all" && test.test_type !== filterType) return false;
-        return true;
-      }),
-    [tests, filterScope, filterType]
+  const visibleTests = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return tests.filter((test) => {
+      if (filterScope !== "all" && test.skill_scope !== filterScope) return false;
+      if (filterType !== "all" && test.test_type !== filterType) return false;
+      if (filterStatus === "published" && !test.is_published) return false;
+      if (filterStatus === "draft" && test.is_published) return false;
+      if (!matchesDateRange(test.created_at, dateFrom, dateTo)) return false;
+      if (!needle) return true;
+      return (
+        test.title.toLowerCase().includes(needle) ||
+        (test.description || "").toLowerCase().includes(needle) ||
+        (test.target_band || "").toLowerCase().includes(needle)
+      );
+    });
+  }, [tests, filterScope, filterType, filterStatus, searchQuery, dateFrom, dateTo]);
+
+  const hasFilters = Boolean(
+    filterScope !== "all" || filterType !== "all" || filterStatus !== "all" || searchQuery || dateFrom || dateTo,
   );
 
   const selected = useMemo(
@@ -427,7 +443,15 @@ export const IeltsTestsPage = () => {
       )}
 
       <div className="panel filter-panel">
-        <div className="filter-bar" style={{ justifyContent: "space-between" }}>
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 240 }}
+            placeholder={`${t.common.search}...`}
+            aria-label={t.common.search}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
           <div
             className="tab-row"
             role="group"
@@ -465,6 +489,52 @@ export const IeltsTestsPage = () => {
             <option value="academic">Academic</option>
             <option value="general_training">General Training</option>
           </select>
+          <select
+            className="filter-select"
+            style={{ borderRadius: 999 }}
+            aria-label="Filter by status"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as "all" | "published" | "draft")}
+          >
+            <option value="all">{t.courses.allStatus}</option>
+            <option value="published">{t.common.published}</option>
+            <option value="draft">{t.common.draft}</option>
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setFilterScope("all");
+                setFilterType("all");
+                setFilterStatus("all");
+                setSearchQuery("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
@@ -486,6 +556,7 @@ export const IeltsTestsPage = () => {
                 <th>Questions</th>
                 <th>Attempts</th>
                 <th>Status</th>
+                <th>{t.common.createdAt}</th>
                 <th />
               </tr>
             </thead>
@@ -516,6 +587,7 @@ export const IeltsTestsPage = () => {
                       label={test.is_published ? "Published" : "Draft"}
                     />
                   </td>
+                  <td className="table-meta">{formatAdminDate(test.created_at, locale)}</td>
                   <td>
                     <button
                       className="ghost-button small"

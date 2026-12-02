@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Bell, Calendar, Loader2, MessageSquare, Plus, Radio } from "lucide-react";
 
 import { NotificationCampaignDrawer } from "../components/notification-campaign/NotificationCampaignDrawer";
@@ -6,6 +6,8 @@ import { NotificationCampaignModal } from "../components/notification-campaign/N
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusPill } from "../components/StatusPill";
+import { matchesDateRange } from "../lib/dateFilter";
+import { useI18n } from "../lib/i18n";
 import {
   JOB_TYPE_LABELS,
   listNotificationCampaignJobs,
@@ -47,11 +49,16 @@ function formatDate(iso: string): string {
 }
 
 export function NotificationCampaignPage() {
+  const { t } = useI18n();
   const [jobs, setJobs] = useState<NotificationCampaignJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [activeJob, setActiveJob] = useState<NotificationCampaignJob | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -86,8 +93,20 @@ export function NotificationCampaignPage() {
     setActiveJob(updated);
   }, []);
 
+  const filteredJobs = useMemo(
+    () =>
+      jobs.filter((job) => {
+        if (typeFilter && job.job_type !== typeFilter) return false;
+        if (statusFilter && job.status !== statusFilter) return false;
+        if (!matchesDateRange(job.created_at, dateFrom, dateTo)) return false;
+        return true;
+      }),
+    [jobs, typeFilter, statusFilter, dateFrom, dateTo],
+  );
+  const hasFilters = Boolean(typeFilter || statusFilter || dateFrom || dateTo);
+
   return (
-    <div>
+    <div className="stack">
       <SectionHeader
         title="Notification Campaigns"
         description="Gửi push notification và in-app broadcast đến user segments."
@@ -105,9 +124,69 @@ export function NotificationCampaignPage() {
 
       {error && <div className="form-error" style={{ marginBottom: 16 }}>{error}</div>}
 
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <select
+            className="filter-select"
+            aria-label={t.shop.type}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allTypes}</option>
+            {Object.entries(JOB_TYPE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+          <select
+            className="filter-select"
+            aria-label={t.common.status}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t.courses.allStatus}</option>
+            {Object.entries(STATUS_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setTypeFilter("");
+                setStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
+
       {loading && jobs.length === 0 ? (
         <EmptyState icon={<Loader2 className="is-spinning" size={32} />} title="Đang tải..." />
-      ) : jobs.length === 0 ? (
+      ) : filteredJobs.length === 0 ? (
         <EmptyState
           icon={<Radio size={36} />}
           title="Chưa có campaign nào"
@@ -128,7 +207,7 @@ export function NotificationCampaignPage() {
               </tr>
             </thead>
             <tbody>
-              {jobs.map((job) => {
+              {filteredJobs.map((job) => {
                 const art = job.artifact as Record<string, unknown> | null;
                 const stats = job.delivery_stats as Record<string, unknown>;
                 return (

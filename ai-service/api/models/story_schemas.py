@@ -74,6 +74,8 @@ class StoryListItem(BaseModel):
     cover_image_url: Optional[str] = None
     suggested_prompts: List[str] = Field(default_factory=list)
     tags: List[str] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
 
 class AdminStoryCreateRequest(BaseModel):

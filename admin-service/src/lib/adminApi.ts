@@ -44,6 +44,8 @@ export type TopicItem = {
   tags?: string[];
   /** custom = saved from this panel; builtin = bundled with the service, read-only. */
   source?: TopicSource;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type TopicsAdminPayload = {
@@ -166,6 +168,8 @@ export type GrammarItem = {
   examples?: any[] | null;
   tags?: string[] | null;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export const listGrammar = async () =>
@@ -209,6 +213,8 @@ export type QuestionItem = {
   tags?: string[] | null;
   grammar_id?: string | null;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type QuestionFilter = { level?: string; q?: string; question_type?: string; limit?: number };
@@ -257,6 +263,8 @@ export type TestExam = {
   passing_score: number;
   question_ids?: string[] | null;
   is_published: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export const listTestExams = async () =>
@@ -306,6 +314,7 @@ export type AchievementItem = {
   is_hidden: boolean;
   badge_icon?: string | null;
   badge_color?: string | null;
+  created_at?: string | null;
 };
 
 export const listAchievements = async () =>
@@ -369,6 +378,7 @@ export type ShopItemType = {
   stock_quantity?: number | null;
   icon_url?: string | null;
   effects?: ShopItemEffects | null;
+  created_at?: string | null;
 };
 
 /** One entry of the backend's ITEM_TYPE_REGISTRY. */
@@ -509,6 +519,8 @@ export const listCoursesAdmin = async (params?: {
   level?: string;
   is_published?: boolean;
   category_id?: string;
+  date_from?: string;
+  date_to?: string;
 }) => {
   const url = new URL(`${ENV.backendUrl}/admin/courses`);
   if (params?.page) url.searchParams.set("page", String(params.page));
@@ -517,6 +529,8 @@ export const listCoursesAdmin = async (params?: {
   if (params?.level) url.searchParams.set("level", params.level);
   if (params?.is_published !== undefined) url.searchParams.set("is_published", String(params.is_published));
   if (params?.category_id) url.searchParams.set("category_id", params.category_id);
+  if (params?.date_from) url.searchParams.set("date_from", params.date_from);
+  if (params?.date_to) url.searchParams.set("date_to", params.date_to);
   return apiFetch<AdminResponse<CoursesPaginated>>(url.toString());
 };
 
@@ -777,16 +791,28 @@ export type VocabItem = {
   part_of_speech: string;
   pronunciation?: string;
   difficulty_level: string;
+  created_at?: string | null;
 };
 
 export type VocabularyList = AdminResponse<VocabItem[]> & { total?: number };
 
-export const listVocabulary = async (params: { limit?: number; offset?: number; search?: string; level?: string } = {}) => {
+export const listVocabulary = async (params: {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  level?: string;
+  part_of_speech?: string;
+  date_from?: string;
+  date_to?: string;
+} = {}) => {
   const url = new URL(`${ENV.backendUrl}/admin/vocabulary`, window.location.origin);
   url.searchParams.set("limit", String(params.limit ?? 50));
   url.searchParams.set("offset", String(params.offset ?? 0));
   if (params.search?.trim()) url.searchParams.set("search", params.search.trim());
   if (params.level) url.searchParams.set("level", params.level);
+  if (params.part_of_speech) url.searchParams.set("part_of_speech", params.part_of_speech);
+  if (params.date_from) url.searchParams.set("date_from", params.date_from);
+  if (params.date_to) url.searchParams.set("date_to", params.date_to);
   return apiFetch<VocabularyList>(url.toString());
 };
 

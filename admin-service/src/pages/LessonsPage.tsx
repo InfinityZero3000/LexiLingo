@@ -25,6 +25,7 @@ import {
   type UnitItem,
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { runSequential, type SequentialFailure } from "../lib/runSequential";
 
 const LESSON_TYPES = ["lesson", "practice", "review", "test", "vocabulary", "grammar"];
@@ -46,11 +47,15 @@ const typeColors: Record<string, "info" | "success" | "warning" | "danger"> = {
 export const LessonsPage = () => {
   const { courseId: paramCourseId, unitId: paramUnitId } = useParams<{ courseId: string; unitId: string }>();
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Course & Unit filter (standalone mode)
   const [courses, setCourses] = useState<CourseItem[]>([]);
@@ -223,7 +228,19 @@ export const LessonsPage = () => {
     }
   };
 
-  const selection = useRowSelection(lessons, (row) => row.id, (row) => row.title);
+  const needle = search.trim().toLowerCase();
+  const filteredLessons = lessons.filter((l) => {
+    if (typeFilter && l.lesson_type !== typeFilter) return false;
+    if (!matchesDateRange(l.created_at, dateFrom, dateTo)) return false;
+    if (!needle) return true;
+    return (
+      l.title.toLowerCase().includes(needle) ||
+      (l.description || "").toLowerCase().includes(needle)
+    );
+  });
+  const hasFilters = Boolean(search || typeFilter || selectedCourseId || selectedUnitId || dateFrom || dateTo);
+
+  const selection = useRowSelection(filteredLessons, (row) => row.id, (row) => row.title);
 
   const handleDelete = async (row: LessonItem) => {
     const message = fillText(t.deletion.one, { name: row.title });
@@ -318,10 +335,18 @@ export const LessonsPage = () => {
         ]}
       />
 
-      {(isStandalone || bulk || bulkResult) && (
-        <div className="panel filter-panel">
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={t.lessons.searchPlaceholder}
+            aria-label={t.lessons.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           {isStandalone && (
-            <div className="filter-bar">
+            <>
               <select
                 className="filter-select"
                 value={selectedCourseId}
@@ -338,58 +363,104 @@ export const LessonsPage = () => {
                 <option value="">{t.lessons.allUnits}</option>
                 {units.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
               </select>
+            </>
+          )}
+          <select
+            className="filter-select"
+            aria-label={t.lessons.type}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allTypes}</option>
+            {LESSON_TYPES.map((lt) => (
+              <option key={lt} value={lt}>{lt}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setTypeFilter("");
+                setSelectedCourseId("");
+                setSelectedUnitId("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+        <div role="status" aria-live="polite">
+          {bulk && (
+            <div className="form-hint">
+              {t.aiGenerate.bulkProgress
+                .replace("{current}", String(bulk.current))
+                .replace("{total}", String(bulk.total))
+                .replace("{title}", bulk.title)}
+              {" "}
+              <button
+                type="button"
+                className="ghost-button small"
+                disabled={stopping}
+                onClick={() => { stopRef.current = true; setStopping(true); }}
+              >
+                {t.aiGenerate.stop}
+              </button>
+              {stopping && <div>{t.aiGenerate.stopping}</div>}
             </div>
           )}
-          <div role="status" aria-live="polite">
-            {bulk && (
-              <div className="form-hint">
-                {t.aiGenerate.bulkProgress
-                  .replace("{current}", String(bulk.current))
-                  .replace("{total}", String(bulk.total))
-                  .replace("{title}", bulk.title)}
-                {" "}
-                <button
-                  type="button"
-                  className="ghost-button small"
-                  disabled={stopping}
-                  onClick={() => { stopRef.current = true; setStopping(true); }}
-                >
-                  {t.aiGenerate.stop}
-                </button>
-                {stopping && <div>{t.aiGenerate.stopping}</div>}
-              </div>
-            )}
-            {bulkResult && (
-              <div className={bulkResult.failed.length ? "form-hint" : "form-success"}>
-                {(bulkResult.stopped ? t.aiGenerate.bulkStopped : t.aiGenerate.bulkDone).replace(
-                  "{count}",
-                  String(bulkResult.succeeded),
-                )}
-                {bulkResult.skipped > 0 && (
-                  <div>{t.aiGenerate.bulkSkipped.replace("{count}", String(bulkResult.skipped))}</div>
-                )}
-                {bulkResult.failed.length > 0 && (
-                  <div className="form-error">
-                    {t.aiGenerate.bulkFailedTitle.replace("{count}", String(bulkResult.failed.length))}
-                    <ul>
-                      {bulkResult.failed.map((f) => (
-                        <li key={f.item.id}>
-                          {f.item.title}: {f.message}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {bulkResult && (
+            <div className={bulkResult.failed.length ? "form-hint" : "form-success"}>
+              {(bulkResult.stopped ? t.aiGenerate.bulkStopped : t.aiGenerate.bulkDone).replace(
+                "{count}",
+                String(bulkResult.succeeded),
+              )}
+              {bulkResult.skipped > 0 && (
+                <div>{t.aiGenerate.bulkSkipped.replace("{count}", String(bulkResult.skipped))}</div>
+              )}
+              {bulkResult.failed.length > 0 && (
+                <div className="form-error">
+                  {t.aiGenerate.bulkFailedTitle.replace("{count}", String(bulkResult.failed.length))}
+                  <ul>
+                    {bulkResult.failed.map((f) => (
+                      <li key={f.item.id}>
+                        {f.item.title}: {f.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       <div className="panel">
         {loading ? (
           <TableSkeleton rows={5} cols={isStandalone ? 8 : 7} />
-        ) : lessons.length === 0 ? (
+        ) : filteredLessons.length === 0 ? (
           <EmptyState
             title={t.lessons.noLessons}
             description={t.lessons.noLessonsDesc}
@@ -463,6 +534,16 @@ export const LessonsPage = () => {
                 align: "center",
               },
               {
+                header: t.common.createdAt,
+                sortValue: (row: LessonItem) => row.created_at ?? "",
+                render: (row: LessonItem) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
+              },
+              {
                 header: t.common.actions,
                 render: (row: LessonItem) => (
                   <div className="table-actions">
@@ -486,7 +567,7 @@ export const LessonsPage = () => {
                 align: "right",
               },
             ]}
-            rows={lessons}
+            rows={filteredLessons}
           />
         )}
       </div>

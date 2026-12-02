@@ -1,0 +1,24 @@
+export function matchesDateRange(
+  isoDate: string | null | undefined,
+  dateFrom?: string,
+  dateTo?: string,
+): boolean {
+  if (!dateFrom && !dateTo) return true;
+  if (!isoDate) return false;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const day = parsed.toISOString().slice(0, 10);
+  if (dateFrom && day < dateFrom) return false;
+  if (dateTo && day > dateTo) return false;
+  return true;
+}
+
+export function formatAdminDate(
+  isoDate: string | null | undefined,
+  locale?: string,
+): string {
+  if (!isoDate) return "—";
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString(locale === "vi" ? "vi-VN" : "en-GB");
+}
