@@ -3,6 +3,7 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   getLessonDetail,
+  normalizeExerciseOptions,
   updateLessonContent,
   generateLessonExercises,
   type LessonDetail,
@@ -383,7 +384,7 @@ export const LessonExercisesPage = () => {
       .then((res) => {
         if (res.success && res.data) {
           setLesson(res.data);
-          setExercises(res.data.content?.exercises ?? []);
+          setExercises((res.data.content?.exercises ?? []).map(normalizeExerciseOptions));
           setEstimatedMinutes(res.data.estimated_minutes ?? 10);
         } else {
           setError(t.lessonExercises.loadFailed);

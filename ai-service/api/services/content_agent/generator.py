@@ -542,7 +542,37 @@ def _repair_pairs(raw_exercise: dict) -> str | None:
     return None
 
 
+# The model thinking aloud inside a field ("Wait, 'visit' a cake is incorrect...").
+# Learners see the explanation, and in production every item that carried such a
+# note was itself wrong (a pair "polite:rude", "can I visit this cake?").
+_DELIBERATION = re.compile(
+    r"\blet's (?:refine|adjust|change|fix|rewrite|re-write|make it|use clear)\b"
+    r"|\bactually,|\bwait,|\bon second thought\b|\bhmm\b"
+    r"|\bthe (?:rule|schema|prompt|instructions?) (?:says|said|requires)\b",
+    re.I,
+)
+
+
+_QUOTED = re.compile(r"(['\"\u2018\u201c]).{3,}?(['\"\u2019\u201d])")
+
+
+def _words(text: str) -> list[str]:
+    # Quote marks around a word ("'I / usually...'") are not part of it; "don't" keeps its own.
+    return [w for w in (t.strip("'") for t in re.findall(r"[a-z0-9']+", text.lower())) if w]
+
+
+def _gives_away_order(raw_exercise: dict) -> bool:
+    answer = _words(str(raw_exercise.get("correct_answer") or ""))
+    question = _words(str(raw_exercise.get("question") or ""))
+    span = len(answer)
+    return span > 1 and any(question[i : i + span] == answer for i in range(len(question) - span + 1))
+
+
 def _unusable_exercise(raw_exercise: dict) -> str | None:
+    fields = [raw_exercise.get(key) for key in ("question", "correct_answer", "explanation")]
+    fields += [option for option in raw_exercise.get("options") or [] if isinstance(option, str)]
+    if any(_DELIBERATION.search(str(field or "")) for field in fields):
+        return "the model's own deliberation leaked into the item"
     ui_type = raw_exercise.get("ui_type")
     if ui_type not in GENERATED_UI_TYPES:
         # Unknown types render through a generic widget; image_based_choice has no image.
@@ -551,6 +581,11 @@ def _unusable_exercise(raw_exercise: dict) -> str | None:
         return _repair_pairs(raw_exercise)
     if ui_type == "true_or_false" and "{blank}" in str(raw_exercise.get("question") or ""):
         return "true_or_false with an unfilled {blank}"
+    if ui_type == "arrange_the_sentence" and _gives_away_order(raw_exercise):
+        return "arrange_the_sentence question already shows the sentence in order"
+    question = str(raw_exercise.get("question") or "")
+    if ui_type == "grammar_correction" and "{blank}" not in question and not _QUOTED.search(question):
+        return "grammar_correction shows no sentence to correct"
     return None
 
 

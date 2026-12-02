@@ -658,6 +658,28 @@ export type ExerciseOption = {
   is_correct: boolean;
 };
 
+// Generated content (content agent, scripts) stores options as plain strings; the
+// editor reads `.text`, so every option and every pair showed up empty and a save
+// could wipe them. Normalised once, when a lesson is loaded for editing.
+export const normalizeExerciseOptions = (exercise: Exercise): Exercise => {
+  const raw = exercise.options as unknown;
+  if (!Array.isArray(raw) || raw.every((o) => typeof o === "object" && o !== null)) {
+    return exercise;
+  }
+  return {
+    ...exercise,
+    options: raw.map((option, index) =>
+      typeof option === "object" && option !== null
+        ? (option as ExerciseOption)
+        : {
+            id: String(index),
+            text: String(option),
+            is_correct: String(option) === exercise.correct_answer,
+          },
+    ),
+  };
+};
+
 export type Exercise = {
   id: string;
   type: string;
