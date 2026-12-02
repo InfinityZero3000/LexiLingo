@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Copy, MessageSquare, Pencil, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { DataTable } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
@@ -27,7 +28,7 @@ const levelTone = (level: string): "info" | "success" | "warning" | "danger" => 
 };
 
 export const TopicsPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,9 @@ export const TopicsPage = () => {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<SourceFilter>("all");
   const [level, setLevel] = useState<"" | TopicDifficulty>("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const loadTopics = async () => {
     setLoading(true);
@@ -75,15 +79,24 @@ export const TopicsPage = () => {
     }
   };
 
+  const categoryOptions = useMemo(
+    () => Array.from(new Set(topics.map((topic) => topic.category).filter(Boolean))).sort(),
+    [topics],
+  );
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return topics.filter((topic) => {
       if (source !== "all" && (topic.source ?? "custom") !== source) return false;
       if (level && topic.difficulty_level !== level) return false;
+      if (categoryFilter && topic.category !== categoryFilter) return false;
+      if (!matchesDateRange(topic.created_at, dateFrom, dateTo)) return false;
       if (!needle) return true;
       return [topic.title.en, topic.title.vi, topic.category, topic.story_id].some((v) => v.toLowerCase().includes(needle));
     });
-  }, [topics, query, source, level]);
+  }, [topics, query, source, level, categoryFilter, dateFrom, dateTo]);
+
+  const hasFilters = Boolean(query || source !== "all" || level || categoryFilter || dateFrom || dateTo);
 
   const customCount = topics.filter((topic) => (topic.source ?? "custom") === "custom").length;
 
@@ -143,6 +156,17 @@ export const TopicsPage = () => {
             <option value="">All levels</option>
             {DIFFICULTIES.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
+          <select
+            className="filter-select"
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="">{t.vocabulary.allCategories}</option>
+            {categoryOptions.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
+          </select>
           <div
             className="tab-row"
             role="group"
@@ -175,6 +199,41 @@ export const TopicsPage = () => {
               </button>
             ))}
           </div>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setQuery("");
+                setSource("all");
+                setLevel("");
+                setCategoryFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
@@ -226,6 +285,16 @@ export const TopicsPage = () => {
               { header: "Category", sortValue: (row) => row.category, render: (row) => <StatusPill tone="info" label={row.category} /> },
               { header: "Level", sortValue: (row) => row.difficulty_level, render: (row) => <StatusPill tone={levelTone(row.difficulty_level)} label={row.difficulty_level} />, align: "center" },
               { header: "Minutes", sortValue: (row) => row.estimated_minutes, render: (row) => <span className="table-meta">{row.estimated_minutes}</span>, align: "center" },
+              {
+                header: t.common.createdAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
+              },
               {
                 header: "",
                 render: (row) => (

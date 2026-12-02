@@ -93,4 +93,32 @@ describe("VocabularyPage", () => {
     await waitFor(() => expect(api.createVocabulary).toHaveBeenCalledTimes(1));
     expect(api.createVocabulary.mock.calls[0][0]).toMatchObject({ word: "bare", translation: "" });
   });
+
+  it("filters vocabulary by part of speech and added date range", async () => {
+    mount();
+    await screen.findByText("word1");
+
+    fireEvent.change(screen.getByLabelText("Part of speech"), { target: { value: "verb" } });
+    await waitFor(() =>
+      expect(api.listVocabulary).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 0,
+        search: "",
+        level: "",
+        part_of_speech: "verb",
+      }),
+    );
+
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-04-01" } });
+    await waitFor(() =>
+      expect(api.listVocabulary).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 0,
+        search: "",
+        level: "",
+        part_of_speech: "verb",
+        date_from: "2026-04-01",
+      }),
+    );
+  });
 });

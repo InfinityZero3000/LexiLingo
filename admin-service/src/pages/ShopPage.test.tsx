@@ -26,6 +26,44 @@ describe("shop item edit", () => {
     expect(api.updateShopItem.mock.calls[0][1]).toMatchObject({ stock_quantity: null, icon_url: null });
   });
 
+  it("shows added date column and filters shop items by type, status, search, and date range", async () => {
+    api.listShopItems.mockResolvedValue({
+      data: [
+        {
+          id: "1",
+          name: "Freeze",
+          description: "Freeze streak",
+          item_type: "streak_freeze",
+          price_gems: 25,
+          is_available: true,
+          stock_quantity: null,
+          created_at: "2026-03-10T08:00:00Z",
+        },
+        {
+          id: "2",
+          name: "Benji Avatar",
+          description: "Avatar item",
+          item_type: "avatar",
+          price_gems: 10,
+          is_available: false,
+          stock_quantity: null,
+          created_at: "2026-05-20T08:00:00Z",
+        },
+      ],
+    });
+
+    render(<I18nProvider><ConfirmProvider><ShopPage /></ConfirmProvider></I18nProvider>);
+    expect(await screen.findByText("Freeze")).toBeTruthy();
+    expect(screen.getByText("Benji Avatar")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/From date|Từ ngày/i), { target: { value: "2026-05-01" } });
+    expect(screen.queryByText("Freeze")).toBeNull();
+    expect(screen.getByText("Benji Avatar")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear filters|Xóa bộ lọc/i }));
+    expect(await screen.findByText("Freeze")).toBeTruthy();
+  });
+
   it("edits a known type through its own fields and shows where it is used", async () => {
     api.listShopItems.mockResolvedValue({ data: [] });
     api.listItemTypes.mockResolvedValue({

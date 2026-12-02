@@ -26,6 +26,7 @@ import {
 import { CourseImportModal } from "../components/CourseImportModal";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
+import { formatAdminDate } from "../lib/dateFilter";
 import { usePermissions } from "../lib/usePermissions";
 import { listCategories } from "../lib/categoriesApi";
 import {
@@ -62,7 +63,7 @@ const DEFAULT_COURSE_TAGS = [
 
 export const CoursesPage = () => {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const { can } = usePermissions();
   const [courses, setCourses] = useState<CourseItem[]>([]);
@@ -80,6 +81,8 @@ export const CoursesPage = () => {
   const [filterLevel, setFilterLevel] = useState("");
   const [filterPublished, setFilterPublished] = useState<string>("");
   const [filterCategory, setFilterCategory] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const categories = useQuery({ queryKey: ["admin-categories"], queryFn: listCategories });
 
   // Create/Edit form state
@@ -114,6 +117,8 @@ export const CoursesPage = () => {
         level: filterLevel || undefined,
         is_published: filterPublished === "" ? undefined : filterPublished === "true",
         category_id: filterCategory || undefined,
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
       });
       const data = res.data;
       if (data) {
@@ -127,7 +132,7 @@ export const CoursesPage = () => {
     }
   };
 
-  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory]);
+  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory, dateFrom, dateTo]);
 
   useEffect(() => {
     let disposed = false;
@@ -340,7 +345,25 @@ export const CoursesPage = () => {
             <option value="">{t.courses.allCategories}</option>
             {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          {(search || submittedSearch || filterLevel || filterPublished !== "" || filterCategory) && (
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+            />
+          </label>
+          {(search || submittedSearch || filterLevel || filterPublished !== "" || filterCategory || dateFrom || dateTo) && (
             <button
               type="button"
               className="ghost-button small"
@@ -351,6 +374,8 @@ export const CoursesPage = () => {
                 setFilterLevel("");
                 setFilterPublished("");
                 setFilterCategory("");
+                setDateFrom("");
+                setDateTo("");
                 setPage(1);
               }}
             >
@@ -430,6 +455,16 @@ export const CoursesPage = () => {
                       tone={row.is_published ? "success" : "warning"}
                       label={row.is_published ? t.common.published : t.common.draft}
                     />
+                  ),
+                  align: "center",
+                },
+                {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
                   ),
                   align: "center",
                 },

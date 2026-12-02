@@ -2,7 +2,7 @@ import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
@@ -17,6 +17,7 @@ import {
   type ItemTypeSpec,
   type ShopItemType,
 } from "../lib/adminApi";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
 // Used until GET /gamification/item-types answers. The backend refuses any
@@ -81,11 +82,16 @@ const EMPTY_FORM: ShopItemForm = {
 };
 
 export const ShopPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<ShopItemType[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -218,7 +224,25 @@ export const ShopPage = () => {
     }
   };
 
-  const selection = useRowSelection(items, (row) => row.id, (row) => row.name);
+  const filteredItems = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return items.filter((item) => {
+      if (typeFilter && item.item_type !== typeFilter) return false;
+      if (statusFilter === "available" && !item.is_available) return false;
+      if (statusFilter === "hidden" && item.is_available) return false;
+      if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+      if (!needle) return true;
+      return (
+        item.name.toLowerCase().includes(needle) ||
+        (item.description || "").toLowerCase().includes(needle) ||
+        item.item_type.toLowerCase().includes(needle)
+      );
+    });
+  }, [items, search, typeFilter, statusFilter, dateFrom, dateTo]);
+
+  const hasFilters = Boolean(search || typeFilter || statusFilter || dateFrom || dateTo);
+
+  const selection = useRowSelection(filteredItems, (row) => row.id, (row) => row.name);
 
   const handleDelete = async (row: ShopItemType) => {
     const message = fillText(t.deletion.one, { name: row.name });
@@ -279,10 +303,78 @@ export const ShopPage = () => {
         <StatCard label={t.shop.price} value={`${avgPrice} Gems`} accent="ink" />
       </div>
 
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 280 }}
+            placeholder={t.shop.searchPlaceholder}
+            aria-label={t.shop.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            aria-label={t.shop.type}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allTypes}</option>
+            {typeOptions.map((it) => (
+              <option key={it} value={it}>{it}</option>
+            ))}
+          </select>
+          <select
+            className="filter-select"
+            aria-label={t.common.status}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allStatus}</option>
+            <option value="available">{t.shop.onSale}</option>
+            <option value="hidden">{t.shop.hidden}</option>
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setTypeFilter("");
+                setStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="panel" style={{ borderRadius: 20 }}>
         {loading ? (
           <div className="loading">{t.common.loading}</div>
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <EmptyState title={t.shop.noItems} description={t.shop.noItemsDesc} />
         ) : (
           <DataTable
@@ -356,11 +448,22 @@ export const ShopPage = () => {
               },
               {
                 header: t.common.status,
+                sortValue: (row) => (row.is_available ? 1 : 0),
                 render: (row) => (
                   <StatusPill
                     tone={row.is_available ? "success" : "danger"}
                     label={row.is_available ? t.shop.onSale : t.shop.hidden}
                   />
+                ),
+                align: "center",
+              },
+              {
+                header: t.common.addedAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
                 ),
                 align: "center",
               },
@@ -387,7 +490,7 @@ export const ShopPage = () => {
                 align: "right",
               },
             ]}
-            rows={items}
+            rows={filteredItems}
           />
         )}
       </div>

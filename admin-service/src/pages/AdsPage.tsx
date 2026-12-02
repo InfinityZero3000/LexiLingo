@@ -2,7 +2,7 @@ import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
@@ -17,6 +17,7 @@ import {
   type BannerType,
   type BannerPosition,
 } from "../lib/adminApi";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -122,11 +123,15 @@ const BannerPreview = ({ url, title, description }: { url: string; title: string
 };
 
 export const AdsPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [banners, setBanners] = useState<BannerType[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | BannerStatus>("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -250,7 +255,23 @@ export const AdsPage = () => {
     }
   };
 
-  const selection = useRowSelection(banners, (row) => row.id, (row) => row.title);
+  const now = new Date();
+  const filteredBanners = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return banners.filter((b) => {
+      if (statusFilter && bannerStatus(b, now) !== statusFilter) return false;
+      if (!matchesDateRange(b.created_at, dateFrom, dateTo)) return false;
+      if (!needle) return true;
+      return (
+        b.title.toLowerCase().includes(needle) ||
+        (b.description || "").toLowerCase().includes(needle) ||
+        b.position.toLowerCase().includes(needle)
+      );
+    });
+  }, [banners, search, statusFilter, dateFrom, dateTo]);
+  const hasFilters = Boolean(search || statusFilter || dateFrom || dateTo);
+
+  const selection = useRowSelection(filteredBanners, (row) => row.id, (row) => row.title);
 
   const handleDelete = async (row: BannerType) => {
     const message = fillText(t.deletion.one, { name: row.title });
@@ -272,7 +293,6 @@ export const AdsPage = () => {
     }
   };
 
-  const now = new Date();
   const positionOptions: BannerPosition[] = legacyPosition ? ["hero", legacyPosition] : ["hero"];
   const runningCount = banners.filter((b) => bannerStatus(b, now) === "running").length;
   const scheduledCount = banners.filter((b) => bannerStatus(b, now) === "scheduled").length;
@@ -313,10 +333,68 @@ export const AdsPage = () => {
         <StatCard label={t.ads.status.off} value={offCount.toLocaleString()} accent="ink" />
       </div>
 
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 280 }}
+            placeholder={t.ads.searchPlaceholder}
+            aria-label={t.ads.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            aria-label={t.common.status}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "" | BannerStatus)}
+          >
+            <option value="">{t.ads.allStatus}</option>
+            <option value="running">{t.ads.status.running}</option>
+            <option value="scheduled">{t.ads.status.scheduled}</option>
+            <option value="expired">{t.ads.status.expired}</option>
+            <option value="off">{t.ads.status.off}</option>
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="panel" style={{ borderRadius: 20 }}>
         {loading ? (
           <div className="loading">{t.common.loading}</div>
-        ) : banners.length === 0 ? (
+        ) : filteredBanners.length === 0 ? (
           <EmptyState title={t.ads.noBanners} description={t.ads.noBannersDesc} />
         ) : (
           <DataTable
@@ -387,6 +465,16 @@ export const AdsPage = () => {
                 align: "center",
               },
               {
+                header: t.common.createdAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
+              },
+              {
                 header: t.common.status,
                 sortValue: (row) => STATUS_ORDER[bannerStatus(row, now)],
                 render: (row) => {
@@ -421,7 +509,7 @@ export const AdsPage = () => {
                 align: "right",
               },
             ]}
-            rows={banners}
+            rows={filteredBanners}
           />
         )}
       </div>

@@ -18,6 +18,7 @@ import {
   type CourseItem,
 } from "../lib/adminApi";
 import { ColorField } from "../components/ColorField";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
 const UNIT_COLOR_PRESETS = [
@@ -28,12 +29,14 @@ const UNIT_COLOR_PRESETS = [
 export const UnitsPage = () => {
   const { courseId: paramCourseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [units, setUnits] = useState<UnitItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Course filter (standalone mode)
   const [courses, setCourses] = useState<CourseItem[]>([]);
@@ -130,7 +133,10 @@ export const UnitsPage = () => {
     }
   };
 
-  const selection = useRowSelection(units, (row) => row.id, (row) => row.title);
+  const filteredUnits = units.filter((u) => matchesDateRange(u.created_at, dateFrom, dateTo));
+  const hasFilters = Boolean(search || selectedCourseId || dateFrom || dateTo);
+
+  const selection = useRowSelection(filteredUnits, (row) => row.id, (row) => row.title);
 
   const handleDelete = async (row: UnitItem) => {
     const message = `${fillText(t.deletion.one, { name: row.title })} ${t.deletion.withLessons}`;
@@ -187,13 +193,46 @@ export const UnitsPage = () => {
               {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           )}
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setSelectedCourseId("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="panel">
         {loading ? (
           <div className="loading">{t.common.loading}</div>
-        ) : units.length === 0 ? (
+        ) : filteredUnits.length === 0 ? (
           <EmptyState title={t.units.noUnits} description={t.units.noUnitsDesc} />
         ) : (
           <DataTable
@@ -256,6 +295,16 @@ export const UnitsPage = () => {
                 align: "center",
               },
               {
+                header: t.common.createdAt,
+                sortValue: (row: UnitItem) => row.created_at ?? "",
+                render: (row: UnitItem) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
+              },
+              {
                 header: t.common.actions,
                 render: (row: UnitItem) => (
                   <div className="table-actions">
@@ -272,7 +321,7 @@ export const UnitsPage = () => {
                 align: "right",
               },
             ]}
-            rows={units}
+            rows={filteredUnits}
           />
         )}
       </div>

@@ -18,6 +18,7 @@ import {
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
+import { formatAdminDate } from "../lib/dateFilter";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const PAGE_SIZE = 50;
@@ -36,7 +37,7 @@ const levelColor: Record<string, "info" | "success" | "warning" | "danger"> = {
 };
 
 export const VocabularyPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<VocabItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,6 +45,9 @@ export const VocabularyPage = () => {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("");
+  const [posFilter, setPosFilter] = useState<string>("");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const requestRef = useRef(0);
@@ -81,6 +85,9 @@ export const VocabularyPage = () => {
         offset: (page - 1) * PAGE_SIZE,
         search: debouncedSearch,
         level: levelFilter,
+        ...(posFilter ? { part_of_speech: posFilter } : {}),
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
       });
       if (request !== requestRef.current) return;
       setItems(res.data || []);
@@ -102,7 +109,7 @@ export const VocabularyPage = () => {
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  useEffect(() => { void loadItems(); }, [page, debouncedSearch, levelFilter]);
+  useEffect(() => { void loadItems(); }, [page, debouncedSearch, levelFilter, posFilter, dateFrom, dateTo]);
 
   const handleEdit = (item: VocabItem) => {
     setEditingId(item.id);
@@ -174,7 +181,7 @@ export const VocabularyPage = () => {
   const handleExport = () => {
     downloadCSV(
       "vocabulary.csv",
-      ["word", "definition", "translation", "part_of_speech", "pronunciation", "difficulty_level"],
+      ["word", "definition", "translation", "part_of_speech", "pronunciation", "difficulty_level", "created_at"],
       items.map((v) => [
         v.word,
         v.definition || "",
@@ -182,9 +189,12 @@ export const VocabularyPage = () => {
         v.part_of_speech,
         v.pronunciation || "",
         v.difficulty_level,
+        v.created_at || "",
       ])
     );
   };
+
+  const hasFilters = Boolean(search || debouncedSearch || levelFilter || posFilter || dateFrom || dateTo);
 
   const selection = useRowSelection(items, (row) => row.id, (row) => row.word);
 
@@ -241,7 +251,7 @@ export const VocabularyPage = () => {
         <div className="filter-bar">
           <input
             className="search-input"
-            style={{ maxWidth: 360 }}
+            style={{ maxWidth: 280 }}
             placeholder={t.vocabulary.searchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -272,6 +282,53 @@ export const VocabularyPage = () => {
               </button>
             ))}
           </div>
+          <select
+            className="filter-select"
+            aria-label={t.vocabulary.partOfSpeech}
+            value={posFilter}
+            onChange={(e) => { setPosFilter(e.target.value); setPage(1); }}
+          >
+            <option value="">{t.vocabulary.allPartOfSpeech}</option>
+            {POS_OPTIONS.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setDebouncedSearch("");
+                setLevelFilter("");
+                setPosFilter("");
+                setDateFrom("");
+                setDateTo("");
+                setPage(1);
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
@@ -321,6 +378,16 @@ export const VocabularyPage = () => {
                     tone={levelColor[row.difficulty_level] || "info"}
                     label={row.difficulty_level || "A1"}
                   />
+                ),
+                align: "center",
+              },
+              {
+                header: t.common.addedAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
                 ),
                 align: "center",
               },

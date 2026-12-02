@@ -59,6 +59,8 @@ export interface UserFilters {
   search?: string;
   role?: number; // Filter by role level: 0=user, 1=admin, 2=super_admin
   is_active?: boolean;
+  date_from?: string;
+  date_to?: string;
   sort_by?: 'created_at' | 'last_login' | 'email' | 'role' | 'total_xp';
   order?: 'asc' | 'desc';
 }
@@ -97,6 +99,8 @@ export async function getUsers(filters: UserFilters = {}): Promise<PaginatedUser
   if (filters.search) params.append('search', filters.search);
   if (filters.role !== undefined) params.append('role', filters.role.toString());
   if (filters.is_active !== undefined) params.append('is_active', filters.is_active.toString());
+  if (filters.date_from) params.append('date_from', filters.date_from);
+  if (filters.date_to) params.append('date_to', filters.date_to);
   if (filters.sort_by) params.append('sort_by', filters.sort_by);
   if (filters.order) params.append('order', filters.order);
   

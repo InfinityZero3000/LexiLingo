@@ -12,6 +12,7 @@ import {
   CategoryInput, CourseCategory, createCategory, hideCategory, listCategories, updateCategory,
 } from "../lib/categoriesApi";
 import { ColorField } from "../components/ColorField";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
 const slugify = (text: string) =>
@@ -66,7 +67,7 @@ const STANDARD_CATEGORY_SUGGESTIONS: Array<{
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 export const CategoriesPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<CourseCategory | "new" | null>(null);
@@ -74,6 +75,10 @@ export const CategoriesPage = () => {
   const [slugTouched, setSlugTouched] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const categories = useQuery({ queryKey: ["admin-categories"], queryFn: listCategories });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
@@ -126,7 +131,20 @@ export const CategoriesPage = () => {
     if (ok) hide.mutate(category.id);
   };
 
-  const rows = [...(categories.data ?? [])].sort((a, b) => a.order_index - b.order_index);
+  const allRows = [...(categories.data ?? [])].sort((a, b) => a.order_index - b.order_index);
+  const needle = search.trim().toLowerCase();
+  const rows = allRows.filter((c) => {
+    if (statusFilter === "active" && !c.is_active) return false;
+    if (statusFilter === "hidden" && c.is_active) return false;
+    if (!matchesDateRange(c.created_at, dateFrom, dateTo)) return false;
+    if (!needle) return true;
+    return (
+      c.name.toLowerCase().includes(needle) ||
+      c.slug.toLowerCase().includes(needle) ||
+      (c.description || "").toLowerCase().includes(needle)
+    );
+  });
+  const hasFilters = Boolean(search || statusFilter || dateFrom || dateTo);
 
   const selection = useRowSelection(rows, (row) => row.id, (row) => row.name);
 
@@ -150,7 +168,14 @@ export const CategoriesPage = () => {
     {
       header: t.common.status,
       align: "center",
+      sortValue: (c) => (c.is_active ? 1 : 0),
       render: (c) => <StatusPill tone={c.is_active ? "success" : "neutral"} label={c.is_active ? t.categoriesPage.visible : t.categoriesPage.hidden} />,
+    },
+    {
+      header: t.common.createdAt,
+      align: "center",
+      sortValue: (c) => c.created_at ?? "",
+      render: (c) => <span className="table-meta col-nowrap">{formatAdminDate(c.created_at, locale)}</span>,
     },
     {
       header: t.common.actions,
@@ -190,6 +215,62 @@ export const CategoriesPage = () => {
       {(error || categories.error) && (
         <div className="form-error" role="alert">{error ?? messageOf(categories.error, t.categoriesPage.loadFailed)}</div>
       )}
+
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 280 }}
+            placeholder={t.categoriesPage.searchPlaceholder}
+            aria-label={t.categoriesPage.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            aria-label={t.common.status}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t.categoriesPage.allStatus}</option>
+            <option value="active">{t.categoriesPage.visible}</option>
+            <option value="hidden">{t.categoriesPage.hidden}</option>
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="panel">
         {categories.isLoading ? (
