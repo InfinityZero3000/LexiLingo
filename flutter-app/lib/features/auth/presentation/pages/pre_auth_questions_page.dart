@@ -6,6 +6,8 @@ import 'package:lexilingo_app/core/widgets/language_flag.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/language_switcher_button.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/auth/presentation/pages/onboarding_page.dart'
+    show kOnboardingSurveySteps;
 
 /// Answers collected during the pre-authentication onboarding flow.
 class PreAuthAnswers {
@@ -169,7 +171,7 @@ class _PreAuthQuestionsPageState extends State<PreAuthQuestionsPage>
                           ),
                         ),
                         Text(
-                          '${_currentPage + 1}/$_totalPages',
+                          '${_currentPage + 1}/$kOnboardingSurveySteps',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: isDark
                                 ? Colors.white60
@@ -187,7 +189,7 @@ class _PreAuthQuestionsPageState extends State<PreAuthQuestionsPage>
                     ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       child: LinearProgressIndicator(
-                        value: (_currentPage + 1) / _totalPages,
+                        value: (_currentPage + 1) / kOnboardingSurveySteps,
                         minHeight: 6,
                         backgroundColor: isDark
                             ? AppColors.slate800

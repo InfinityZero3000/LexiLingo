@@ -193,6 +193,7 @@ class AuthRepositoryImpl implements AuthRepository {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) async {
     try {
       final user = await backendDataSource.updateProfile(
@@ -205,6 +206,7 @@ class AuthRepositoryImpl implements AuthRepository {
         goal: goal,
         interest: interest,
         isOnboardingCompleted: isOnboardingCompleted,
+        onboardingProfile: onboardingProfile,
       );
       return Right(user);
     } on ApiErrorException catch (e) {
