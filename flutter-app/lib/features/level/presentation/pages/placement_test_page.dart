@@ -465,7 +465,7 @@ class _ResultState extends StatelessWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => Navigator.of(context).pop(true),
                       style: FilledButton.styleFrom(
                         backgroundColor: accent,
                         foregroundColor: AppColors.onGradient,
