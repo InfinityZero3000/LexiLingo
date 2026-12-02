@@ -133,46 +133,50 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Person B bubble (right) with blank
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: AppSpacing.md,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(AppRadius.xl),
-                      topRight: Radius.circular(AppRadius.xl),
-                      bottomLeft: Radius.circular(AppRadius.xl),
+          // A dialogue stored without "B:" is a single line; an empty second
+          // bubble read as a second gap.
+          if (lineB.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            // Person B bubble (right) with blank
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.md,
                     ),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(AppRadius.xl),
+                        topRight: Radius.circular(AppRadius.xl),
+                        bottomLeft: Radius.circular(AppRadius.xl),
+                      ),
+                    ),
+                    child: lineB.contains('{blank}')
+                        ? _buildBlankedLine(lineB)
+                        : Text(
+                            lineB,
+                            style: Theme.of(context).textTheme.bodyLarge!
+                                .copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
                   ),
-                  child: lineB.contains('{blank}')
-                      ? _buildBlankedLine(lineB)
-                      : Text(
-                          lineB.isEmpty ? '[_____]' : lineB,
-                          style: Theme.of(context).textTheme.bodyLarge!
-                              .copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: colors.primary,
-                child: Icon(Icons.person, size: 20, color: Colors.white),
-              ),
-            ],
-          ),
+                const SizedBox(width: 10),
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: colors.primary,
+                  child: Icon(Icons.person, size: 20, color: Colors.white),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 28),
           ...options.map((opt) {
             final sel = widget.userAnswer == opt;

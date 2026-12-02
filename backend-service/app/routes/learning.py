@@ -50,6 +50,7 @@ from app.schemas.progress import (
 )
 from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
 from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
+from app.services.option_order import learner_option_order
 from app.schemas.response import ApiResponse
 from app.services import check_achievements_for_user
 from app.services.proficiency_service import ProficiencyService
@@ -212,7 +213,9 @@ async def get_lesson_content(
                         text=opt if isinstance(opt, str) else opt.get('text', ''),
                         is_correct=(opt == ex.get('correct_answer')) if isinstance(opt, str) else opt.get('is_correct', False)
                     )
-                    for i, opt in enumerate(ex['options'])
+                    for i, opt in enumerate(
+                        learner_option_order(ex.get('id', str(idx + 1)), ex.get('ui_type'), ex['options'])
+                    )
                 ]
             
             exercises.append(Exercise(

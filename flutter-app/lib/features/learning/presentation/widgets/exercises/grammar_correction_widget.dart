@@ -38,7 +38,7 @@ class GrammarCorrectionWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
     final options = exercise.options ?? [];
-    final errorSentence = _extractError();
+    final errorSentence = showGaps(_extractError());
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xl, 20, AppSpacing.lg),

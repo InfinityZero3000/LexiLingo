@@ -6,6 +6,7 @@ import pytest
 from api.models.content_agent import GenerationRequest
 from api.services.content_agent.adapters import normalize_source_records
 from api.services.content_agent.generator import (
+    _unusable_exercise,
     PRODUCTION_UI_TYPES,
     DeterministicCourseGenerator,
     LLMMissionGenerator,
@@ -680,3 +681,41 @@ def test_generated_concept_ids_meet_the_knowledge_graph_or_are_withheld():
     assert checked_concept_id("vocab:hotel room") is None
     assert checked_concept_id("skill:writing") is None
     assert checked_concept_id(None) is None
+
+
+@pytest.mark.parametrize(
+    "item, reason",
+    [
+        ({"ui_type": "speaking_repeat", "question": "Which answer extends the reply best?",
+          "options": ["Yes.", "Yes, because I love it."], "correct_answer": "Yes, because I love it."}, "read aloud"),
+        ({"ui_type": "vocabulary_flashcard", "question": "What is the correct word? \"Please don't {blank} bags.\"",
+          "options": ["carry", "wait"], "correct_answer": "carry"}, "quote the one word"),
+        ({"ui_type": "reading_comprehension", "question": "Read the message. The {blank} is bad today.",
+          "options": ["weather", "bus"], "correct_answer": "weather"}, "ends in a question"),
+        ({"ui_type": "dialogue_completion", "question": "Complete: \"Hi Sarah, can I {blank} you?\"",
+          "options": ["invite", "see"], "correct_answer": "invite"}, "'A: ...' and 'B: ...'"),
+        ({"ui_type": "grammar_correction", "question": "We {blank} to school every day.",
+          "correct_answer": "go"}, "quotes no sentence"),
+    ],
+)
+def test_items_shaped_for_another_widget_are_refused(item, reason):
+    # Production audit 2026-12-02: each of these rendered without its question or with a raw gap.
+    assert reason in _unusable_exercise(dict(item))
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"ui_type": "speaking_repeat", "question": "Repeat: 'I listen to music.'", "correct_answer": "I listen to music."},
+        {"ui_type": "vocabulary_flashcard", "question": "Look at the word 'kitchen'. What does it mean?",
+         "options": ["a room for cooking", "a garden"], "correct_answer": "a room for cooking"},
+        {"ui_type": "reading_comprehension", "question": "Tom takes the bus at 8. When does Tom take the bus?",
+         "options": ["At 8", "At 9"], "correct_answer": "At 8"},
+        {"ui_type": "dialogue_completion", "question": "A: Can I {blank} you to the market?\nB: Yes, please!",
+         "options": ["invite", "see"], "correct_answer": "invite"},
+        {"ui_type": "grammar_correction", "question": "Correct this: 'You didn't sent the report.'",
+         "correct_answer": "You didn't send the report."},
+    ],
+)
+def test_items_shaped_for_their_widget_pass(item):
+    assert _unusable_exercise(dict(item)) is None
