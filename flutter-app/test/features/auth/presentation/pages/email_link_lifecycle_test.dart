@@ -1,0 +1,189 @@
+import 'package:dartz/dartz.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/services/facebook_sign_in_service.dart';
+import 'package:lexilingo_app/core/services/google_sign_in_service.dart';
+import 'package:lexilingo_app/features/auth/domain/repositories/auth_repository.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/get_current_user_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/register_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_email_password_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_facebook_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_in_with_google_usecase.dart';
+import 'package:lexilingo_app/features/auth/domain/usecases/sign_out_usecase.dart';
+import 'package:lexilingo_app/features/auth/presentation/pages/forgot_password_page.dart';
+import 'package:lexilingo_app/features/auth/presentation/pages/reset_password_page.dart';
+import 'package:lexilingo_app/features/auth/presentation/pages/verify_email_page.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
+
+class _Repository implements AuthRepository {
+  Failure? resetRequestFailure;
+  int resetCalls = 0;
+  int verifyCalls = 0;
+  String? submittedToken;
+  String? submittedPassword;
+
+  @override
+  Future<bool> isAuthenticated() async => false;
+
+  @override
+  Future<Either<Failure, void>> requestPasswordReset(String email) async =>
+      resetRequestFailure == null
+      ? const Right(null)
+      : Left(resetRequestFailure!);
+
+  @override
+  Future<Either<Failure, void>> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    resetCalls++;
+    submittedToken = token;
+    submittedPassword = newPassword;
+    return const Right(null);
+  }
+
+  @override
+  Future<Either<Failure, void>> verifyEmail(String token) async {
+    verifyCalls++;
+    submittedToken = token;
+    return const Right(null);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Google implements GoogleSignInService {
+  @override
+  Future<String?> consumePendingWebRedirectIdToken() async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Facebook implements FacebookSignInService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+AuthProvider _provider(_Repository repository) => AuthProvider(
+  signInWithGoogleUseCase: SignInWithGoogleUseCase(repository),
+  signInWithFacebookUseCase: SignInWithFacebookUseCase(repository),
+  signInWithEmailPasswordUseCase: SignInWithEmailPasswordUseCase(repository),
+  signOutUseCase: SignOutUseCase(repository),
+  getCurrentUserUseCase: GetCurrentUserUseCase(repository),
+  registerUseCase: RegisterUseCase(repository),
+  authRepository: repository,
+  googleSignInService: _Google(),
+  facebookSignInService: _Facebook(),
+);
+
+Future<void> _show(WidgetTester tester, AuthProvider auth, Widget page) async {
+  await tester.pumpWidget(
+    ChangeNotifierProvider.value(
+      value: auth,
+      child: MaterialApp(home: page),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() => EasyLocalization.logger.enableLevels = []);
+
+  testWidgets(
+    'unknown email replaces the prior sent confirmation with an error',
+    (tester) async {
+      final repository = _Repository();
+      final auth = _provider(repository);
+      addTearDown(auth.dispose);
+      await _show(tester, auth, const ForgotPasswordPage());
+      await tester.enterText(find.byType(TextFormField), 'known@example.com');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(find.text('auth.resetEmailSent'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField), 'unknown@example.com');
+      await tester.pump();
+      expect(find.text('auth.resetEmailSent'), findsNothing);
+      repository.resetRequestFailure = const ServerFailure(
+        'Account does not exist',
+      );
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(find.text('auth.resetEmailSent'), findsNothing);
+      expect(auth.errorMessage, 'auth.errUserNotFound');
+      expect(find.text('auth.errUserNotFound'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an emailed reset hides its token and completes without resubmission',
+    (tester) async {
+      final repository = _Repository();
+      final auth = _provider(repository);
+      addTearDown(auth.dispose);
+      await _show(
+        tester,
+        auth,
+        const ResetPasswordPage(initialToken: 'email-token'),
+      );
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.text('email-token'), findsNothing);
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'New-password-42!',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'New-password-42!',
+      );
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(repository.resetCalls, 1);
+      expect(repository.submittedToken, 'email-token');
+      expect(repository.submittedPassword, 'New-password-42!');
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text('auth.passwordResetDoneTitle'), findsOneWidget);
+      expect(find.text('auth.emailActionComplete'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a browser refresh without a token cannot show the reset form', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final auth = _provider(repository);
+    addTearDown(auth.dispose);
+    await _show(tester, auth, const ResetPasswordPage());
+    expect(find.text('auth.resetLinkInvalid'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(repository.resetCalls, 0);
+  }, skip: !kIsWeb);
+
+  testWidgets(
+    'browser verification finishes without signing in or opening login',
+    (tester) async {
+      final repository = _Repository();
+      final auth = _provider(repository);
+      addTearDown(auth.dispose);
+      await _show(
+        tester,
+        auth,
+        const VerifyEmailPage(token: 'verification-token'),
+      );
+      expect(repository.verifyCalls, 1);
+      expect(repository.submittedToken, 'verification-token');
+      expect(auth.isAuthenticated, isFalse);
+      expect(find.text('auth.emailActionComplete'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+    },
+    skip: !kIsWeb,
+  );
+}

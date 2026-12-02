@@ -255,9 +255,9 @@ class Settings(BaseSettings):
     # Where replies go; leave empty to let replies hit EMAIL_FROM.
     EMAIL_REPLY_TO: str | None = None
     EMAIL_ASSET_BASE_URL: str = "https://api.lexilingo.me/email-assets"
-    PASSWORD_RESET_URL_BASE: str = "lexilingo-app://reset-password"
+    PASSWORD_RESET_URL_BASE: str = "https://www.lexilingo.me/#/reset-password"
     PASSWORD_RESET_URL_BASE_PRODUCTION: str | None = None
-    EMAIL_VERIFICATION_URL_BASE: str = "https://lexilingo.me/verify-email"
+    EMAIL_VERIFICATION_URL_BASE: str = "https://www.lexilingo.me/#/verify-email"
     EMAIL_VERIFICATION_URL_BASE_PRODUCTION: str | None = None
 
     # Dev/test only: treat every user as premium. Rejected when APP_ENV=production.

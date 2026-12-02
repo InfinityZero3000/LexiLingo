@@ -1,14 +1,15 @@
 import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:lexilingo_app/core/navigation/clear_email_link_token.dart';
 import 'package:provider/provider.dart';
 
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-/// Opened from the link in the verification email. The first verification signs the learner
-/// in and goes straight on to onboarding; a used or expired link offers a fresh one.
+/// Browser links complete verification and let the learner return to the app.
 class VerifyEmailPage extends StatefulWidget {
   final String? token;
 
@@ -31,6 +32,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
   @override
   void initState() {
     super.initState();
+    clearEmailLinkToken();
     WidgetsBinding.instance.addPostFrameCallback((_) => _verify());
   }
 
@@ -50,7 +52,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
         widget.verify ?? context.read<AuthProvider>().verifyEmailLink;
     final outcome = await verify(token);
     if (!mounted) return;
-    if (outcome == VerifyEmailOutcome.signedIn) {
+    if (!kIsWeb && outcome == VerifyEmailOutcome.signedIn) {
       // The root route is AuthWrapper, which shows onboarding to a fresh account.
       Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
       return;
@@ -94,7 +96,8 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
       VerifyEmailOutcome.signedIn || VerifyEmailOutcome.verified => (
         Icons.verified_outlined,
         'auth.verifyEmailDoneTitle'.tr(),
-        'auth.verifyEmailDoneMessage'.tr(),
+        (kIsWeb ? 'auth.emailActionComplete' : 'auth.verifyEmailDoneMessage')
+            .tr(),
       ),
       VerifyEmailOutcome.failed => (
         Icons.link_off_rounded,
@@ -105,6 +108,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !kIsWeb,
         title: Text('auth.emailVerificationTitle'.tr()),
         centerTitle: true,
         backgroundColor: Colors.transparent,
@@ -145,7 +149,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                     const SizedBox(height: AppSpacing.xxl),
                     if (outcome == null)
                       const Center(child: CircularProgressIndicator()),
-                    if (outcome == VerifyEmailOutcome.verified)
+                    if (!kIsWeb && outcome == VerifyEmailOutcome.verified)
                       FilledButton(
                         onPressed: _toLogin,
                         style: FilledButton.styleFrom(

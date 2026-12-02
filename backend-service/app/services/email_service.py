@@ -249,17 +249,13 @@ class EmailService:
     ) -> bool:
         """Send password-reset email with a tokenized reset URL.
 
-        If SMTP is not configured, returns False after logging the generated
-        reset URL, which is how a local developer resets a password.
+        Returns False if delivery fails. Never logs the reset token or URL.
         """
         encoded_token = quote(reset_token, safe="")
         reset_link = f"{settings.effective_password_reset_url_base}?token={encoded_token}"
         if not settings.SMTP_HOST:
             logger.warning(
-                "SMTP_HOST not configured. Password reset email was not sent. "
-                "Generated reset URL for %s: %s",
-                to_email,
-                reset_link,
+                "SMTP_HOST not configured. Password reset email was not sent."
             )
             return False
         return await cls._send_templated(

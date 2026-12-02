@@ -5,6 +5,7 @@ import 'package:lexilingo_app/core/l10n/ui_text.dart';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
@@ -655,13 +656,20 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Verify the mailed link. Signed in when it is the first verification.
+  /// Browser links finish verification without creating a browser session.
   Future<VerifyEmailOutcome> verifyEmailLink(String token) async {
     try {
       _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
+      if (kIsWeb) {
+        final result = await authRepository.verifyEmail(token);
+        return result.fold((failure) {
+          _errorMessage = _getFailureMessage(failure);
+          return VerifyEmailOutcome.failed;
+        }, (_) => VerifyEmailOutcome.verified);
+      }
       final result = await authRepository.verifyEmailAndSignIn(token);
       return result.fold(
         (failure) {
@@ -1016,6 +1024,20 @@ class AuthProvider extends ChangeNotifier {
 
   // Convert Failure to user-friendly message
   UiText _getFailureMessage(Failure failure) {
+    final message = failure.message.toLowerCase();
+    if (message == 'invalid or expired reset token') {
+      return const UiText.key('auth.resetLinkInvalid');
+    }
+    if (message == 'account does not exist' || message == 'user not found') {
+      return const UiText.key('auth.errUserNotFound');
+    }
+    if (message ==
+        'this account uses social sign-in. please sign in with google or facebook.') {
+      return const UiText.key('auth.errResetSocialAccount');
+    }
+    if (message == 'unable to send reset email. please try again later.') {
+      return const UiText.key('auth.errResetEmailDelivery');
+    }
     if (failure is AuthFailure) {
       final normalized = failure.message.toLowerCase();
       if (normalized.contains('invalid google id token')) {

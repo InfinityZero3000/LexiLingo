@@ -827,25 +827,24 @@ async def forgot_password(
     """
     Request password reset email.
     
-    Generates a reset token and sends email (stubbed for development).
+    Generates a single-use reset token and confirms SMTP accepted the email.
     """
     from app.core.security import create_verification_token
 
     user = await find_user_by_email(db, request.email)
     
-    # Always return success to prevent email enumeration
+    # Product explicitly reports unknown accounts. Auth rate limiting still applies.
     if not user:
-        return MessageResponse(
-            message="If the email exists, a password reset link has been sent.",
-            detail="Check your email inbox."
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Account does not exist"
         )
-    
-    # Only local accounts can reset password — return neutral response to avoid
-    # leaking whether the account uses OAuth (account enumeration protection)
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is inactive")
+
     if not user.has_local_auth:
-        return MessageResponse(
-            message="If the email exists, a password reset link has been sent.",
-            detail="Check your email inbox."
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This account uses social sign-in. Please sign in with Google or Facebook."
         )
     
     # Create reset token (1 hour expiry), bound to the current password hash so it works once.
@@ -855,16 +854,20 @@ async def forgot_password(
         expires_minutes=60
     )
     
-    # Send reset email (best effort)
-    await EmailService.send_password_reset_email(
+    sent = await EmailService.send_password_reset_email(
         to_email=user.email,
         reset_token=reset_token,
         display_name=user.display_name or user.username,
         lang=user.native_language,
     )
+    if not sent:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to send reset email. Please try again later."
+        )
     
     return MessageResponse(
-        message="If the email exists, a password reset link has been sent.",
+        message="Password reset instructions have been sent.",
         detail="Check your email inbox."
     )
 
@@ -888,18 +891,19 @@ async def reset_password(
     user_id = payload.get("sub") if payload else None
     if not user_id:
         raise invalid
+    try:
+        user_id = uuid.UUID(user_id)
+    except (ValueError, TypeError, AttributeError):
+        raise invalid
     
     # Find user
     result = await db.execute(
-        select(User).where(User.id == user_id)
+        select(User).where(User.id == user_id).with_for_update()
     )
     user = result.scalar_one_or_none()
     
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
+    if not user or not user.is_active or not user.has_local_auth:
+        raise invalid
     
     # The token was issued for the password the account had then; once that changed (this
     # reset, or any other), the token is spent.
@@ -950,10 +954,14 @@ async def verify_email(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired verification token"
         )
+    try:
+        user_id = uuid.UUID(user_id)
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
     
     # Find user
     result = await db.execute(
-        select(User).where(User.id == user_id)
+        select(User).where(User.id == user_id).with_for_update()
     )
     user = result.scalar_one_or_none()
     
@@ -962,6 +970,8 @@ async def verify_email(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="User account is inactive")
     
     if user.is_verified:
         return VerifyEmailResponse(
@@ -979,6 +989,9 @@ async def verify_email(
         display_name=user.display_name,
         lang=user.native_language,
     )
+
+    if not request.issue_session:
+        return VerifyEmailResponse(verified=True, message="Email verified successfully")
 
     # Opening the link is proof of the inbox, the same proof a password reset relies on, so it
     # signs the learner in instead of sending them back to a login form. Only on this first

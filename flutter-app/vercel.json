@@ -48,6 +48,13 @@
       ]
     },
     {
+      "source": "/(verify-email|reset-password)?",
+      "headers": [
+        {"key": "Cache-Control", "value": "no-store"},
+        {"key": "Referrer-Policy", "value": "no-referrer"}
+      ]
+    },
+    {
       "source": "/assets/(.*)\\.([0-9a-f]{12})\\.(ttf|otf)",
       "headers": [
         {

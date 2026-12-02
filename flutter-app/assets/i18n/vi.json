@@ -95,7 +95,7 @@
     "resetYourPassword": "Đặt lại mật khẩu",
     "resetPasswordInstructions": "Nhập email tài khoản của bạn. Chúng tôi sẽ gửi hướng dẫn để đặt lại mật khẩu.",
     "sendResetInstructions": "Gửi hướng dẫn đặt lại",
-    "resetEmailSent": "Nếu email của bạn tồn tại, hướng dẫn đặt lại đã được gửi.",
+    "resetEmailSent": "Đã gửi hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư đến và thư rác.",
     "requestRecorded": "Yêu cầu đã được ghi nhận. Vui lòng kiểm tra hộp thư của bạn.",
     "setNewPassword": "Đặt mật khẩu mới",
     "useResetToken": "Dùng mã đặt lại trong email và chọn mật khẩu mới.",
@@ -167,7 +167,13 @@
     "fbMergeOtherAccount": "Bạn đã đăng nhập tài khoản khác, nên Facebook chưa được gộp.",
     "errFacebookInUse": "Tài khoản Facebook này đã được gắn với một tài khoản khác.",
     "fbMergeUsePassword": "Dùng mật khẩu",
-    "errPopupBlocked": "Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này rồi thử lại."
+    "errPopupBlocked": "Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này rồi thử lại.",
+    "emailActionComplete": "Hãy quay lại ứng dụng LexiLingo. Bạn có thể đóng trang web này.",
+    "passwordResetDoneTitle": "Đã cập nhật mật khẩu",
+    "chooseNewPassword": "Chọn mật khẩu mới cho tài khoản LexiLingo của bạn.",
+    "errResetSocialAccount": "Tài khoản này dùng đăng nhập mạng xã hội. Vui lòng đăng nhập bằng Google hoặc Facebook.",
+    "errResetEmailDelivery": "Chưa gửi được email đặt lại mật khẩu. Vui lòng thử lại sau.",
+    "resetLinkInvalid": "Liên kết đặt lại mật khẩu bị thiếu, đã hết hạn hoặc đã được sử dụng. Hãy chọn Quên mật khẩu trong ứng dụng LexiLingo để nhận liên kết mới."
   },
   "home": {
     "wordsLeftToReview": "từ cần ôn",
