@@ -780,6 +780,17 @@ class _AnimatedActivityBarState extends State<AnimatedActivityBar>
   }
 
   @override
+  void didUpdateWidget(covariant AnimatedActivityBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value == widget.value) return;
+    _heightAnimation = Tween<double>(
+      begin: _heightAnimation.value.clamp(0.0, 1.0),
+      end: widget.value.clamp(0.0, 1.0),
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    _controller.forward(from: 0);
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -801,7 +812,7 @@ class _AnimatedActivityBarState extends State<AnimatedActivityBar>
                 height: 16,
                 child: widget.xpValue > 0
                     ? AnimatedOpacity(
-                        opacity: _heightAnimation.value > 0.5 ? 1.0 : 0.0,
+                        opacity: _heightAnimation.value > 0 ? 1.0 : 0.0,
                         duration: const Duration(milliseconds: 200),
                         child: Text(
                           '${widget.xpValue}',

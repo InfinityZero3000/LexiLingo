@@ -13,13 +13,17 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.core.database import get_db
-from app.core.cache import build_cache_key, delete_cached
 from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.core.free_form_writing import grade_free_form
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
-from app.services.xp_service import apply_xp_boost
+from app.services.xp_service import (
+    apply_xp_boost,
+    invalidate_reward_caches,
+    lock_reward_user,
+    record_xp_reward,
+)
 from app.models.user import User
 from app.models.course import Course, Unit, Lesson
 from app.models.progress import (
@@ -54,15 +58,6 @@ from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.routes.proficiency import record_exercise_results_for_user
 from app.crud.course import LessonCRUD
 from app.crud.progress import ProgressCRUD
-from app.services.level_service import (
-    calculate_numeric_level,
-    check_numeric_level_up
-)
-from app.services.rank_service import (
-    rank_proficiency_level,
-    apply_rank_info_to_user,
-    calculate_rank as calc_rank
-)
 
 from app.services.lesson_unlock import (
     LOCKED_DETAIL,
@@ -1096,15 +1091,15 @@ async def complete_lesson(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Complete lesson attempt"""
-    
+    """Complete lesson attempt, reward and course progress atomically."""
+    current_user = await lock_reward_user(db, current_user)
     result = await db.execute(
         select(LessonAttempt).where(
             and_(
                 LessonAttempt.id == attempt_id,
                 LessonAttempt.user_id == current_user.id
             )
-        )
+        ).with_for_update().execution_options(populate_existing=True)
     )
     attempt = result.scalar_one_or_none()
     
@@ -1130,8 +1125,6 @@ async def complete_lesson(
     attempt.finished_at = datetime.now(timezone.utc)
     pass_threshold = lesson.pass_threshold or 80.0
     attempt.passed = attempt.score >= pass_threshold
-    
-    stars = _stars_for_score(attempt.score)
     
     # Update UserProgress
     result = await db.execute(
@@ -1170,15 +1163,16 @@ async def complete_lesson(
         str(current_user.id),
         str(attempt.lesson_id),
         float(attempt.score),
-        pass_threshold
+        pass_threshold,
+        commit=False,
     )
     
     # Decide performance-based XP to award for first-time pass
     xp_to_award = 0
     if attempt.passed and xp_earned_first_time > 0:
         xp_to_award = attempt.xp_earned or lesson.xp_reward or 0
-    # An active Double XP boost scales the lesson's reward like every source.
-    xp_to_award, _ = await apply_xp_boost(db, current_user.id, xp_to_award)
+    lesson_base_xp = xp_to_award
+    xp_to_award, xp_boost = await apply_xp_boost(db, current_user.id, xp_to_award)
     # Until now this was the running per-answer tally. A failed or repeated
     # lesson pays nothing, so the result screen must not show that tally.
     attempt.xp_earned = xp_to_award
@@ -1187,36 +1181,24 @@ async def complete_lesson(
     new_progress = await ProgressCRUD.calculate_course_progress(
         db, str(current_user.id), str(lesson.course_id)
     )
-    course_progress = await ProgressCRUD.update_course_progress(
+    await ProgressCRUD.update_course_progress(
         db,
         str(current_user.id),
         str(lesson.course_id),
         new_progress,
-        xp_to_award
+        xp_to_award,
+        commit=False,
     )
     
-    # --- Update User.total_xp and level/rank services ---
+    # Preserve lesson's first-pass, performance-based reward policy. Persist
+    # its ledger event in the same transaction as the completed attempt.
     if xp_to_award > 0:
-        old_xp = current_user.total_xp or 0
-        new_xp = old_xp + xp_to_award
-        current_user.total_xp = new_xp
-        
-        # Update numeric level
-        new_numeric_level = calculate_numeric_level(new_xp)
-        current_user.numeric_level = new_numeric_level
-        
-        # Check numeric level up
-        leveled, _, _ = check_numeric_level_up(old_xp, new_xp)
-        
-        # Check rank change
-        new_rank_info = calc_rank(new_numeric_level, rank_proficiency_level(current_user))
-        apply_rank_info_to_user(current_user, new_rank_info)
-        
-        # --- Update DailyActivity ---
-        await record_daily_activity(
-            db,
-            current_user.id,
-            xp_earned=xp_to_award,
+        await record_xp_reward(
+            db=db, user=current_user, source="lesson",
+            source_id=str(attempt.lesson_id), amount=xp_to_award,
+            base_amount=lesson_base_xp, multiplier=xp_boost,
+            source_detail="lesson_completion",
+            duration_seconds=attempt.time_spent_ms // 1000,
             lessons_completed=1,
             study_time_minutes=attempt.time_spent_ms // 60_000,
         )
@@ -1239,21 +1221,22 @@ async def complete_lesson(
     unlocked_achievements = []
     try:
         if attempt.passed:
-            unlocked_achievements = await check_achievements_for_user(
-                db, current_user.id, "lesson_complete"
-            )
-            # Also check XP-based achievements
-            xp_achievements = await check_achievements_for_user(
-                db, current_user.id, "xp_earned"
-            )
-            unlocked_achievements.extend(xp_achievements)
-
-            # Check for perfect score achievements
-            if attempt.score == 100:
-                perfect_achievements = await check_achievements_for_user(
-                    db, current_user.id, "quiz_complete"
+            async with db.begin_nested():
+                unlocked_achievements = await check_achievements_for_user(
+                    db, current_user.id, "lesson_complete"
                 )
-                unlocked_achievements.extend(perfect_achievements)
+                # Also check XP-based achievements
+                xp_achievements = await check_achievements_for_user(
+                    db, current_user.id, "xp_earned"
+                )
+                unlocked_achievements.extend(xp_achievements)
+
+                # Check for perfect score achievements
+                if attempt.score == 100:
+                    perfect_achievements = await check_achievements_for_user(
+                        db, current_user.id, "quiz_complete"
+                    )
+                    unlocked_achievements.extend(perfect_achievements)
     except Exception as e:
         # Don't fail the lesson completion if achievement check fails
         logger.warning("Achievement check error: %s", e)
@@ -1294,9 +1277,7 @@ async def complete_lesson(
         for instance in (current_user, attempt, lesson):
             await db.refresh(instance)
 
-    await delete_cached(build_cache_key("progress_me", user_id=str(current_user.id)))
-    await delete_cached(build_cache_key("progress_xp", user_id=str(current_user.id)))
-    await delete_cached(build_cache_key("progress_streak", user_id=str(current_user.id)))
+    await invalidate_reward_caches(current_user.id)
 
     next_lesson_id = None
     if attempt.passed:

@@ -75,6 +75,10 @@ class AuthProvider extends ChangeNotifier {
   final void Function() Function(void Function()) popupClosureWatcher;
 
   int _beginAuthOperation() {
+    // A new account operation must not reuse a refresh owned by the old one.
+    // The operation guard below also prevents its late result from landing.
+    _userRefresh = null;
+    _userFreshness.invalidate();
     _stopPopupWatch?.call();
     _stopPopupWatch = null;
     _isLoading = true;
@@ -246,7 +250,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _refreshCurrentUser() async {
+    final userId = _user?.id;
+    final operation = _authOperation;
     final result = await getCurrentUserUseCase(NoParams());
+    if (_disposed || operation != _authOperation || _user?.id != userId) return;
     result.fold((failure) => _errorMessage = _getFailureMessage(failure), (
       user,
     ) {

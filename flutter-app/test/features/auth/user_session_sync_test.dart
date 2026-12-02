@@ -5,10 +5,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/features/auth/presentation/user_session_sync.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_courses_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
+import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
+import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
+import 'package:lexilingo_app/features/user/domain/entities/user_stats_entity.dart';
+import 'package:lexilingo_app/features/user/domain/entities/weekly_activity_entity.dart';
+import 'package:lexilingo_app/features/user/domain/repositories/user_repository.dart';
+import 'package:lexilingo_app/features/user/domain/usecases/get_user_stats_usecase.dart';
+import 'package:lexilingo_app/features/user/domain/usecases/get_weekly_activity_usecase.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/content_activity_entity.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/streak_entity.dart';
@@ -26,6 +35,7 @@ import 'package:provider/provider.dart';
 class _Repository extends Fake implements ProgressRepository {
   int weeklyCalls = 0;
   int streakCalls = 0;
+  int weeklyXp = 104;
   Completer<void>? gate;
 
   @override
@@ -48,7 +58,7 @@ class _Repository extends Fake implements ProgressRepository {
     return Right(
       WeeklyProgressEntity(
         weekProgress: WeeklyProgressEntity.empty().weekProgress,
-        totalXP: 104,
+        totalXP: weeklyXp,
         totalLessons: 2,
         totalStudyTime: 0,
         daysActive: 3,
@@ -108,7 +118,43 @@ class _Api extends Fake implements ApiClient {
 
 class _NoCourses extends Fake implements GetCoursesUseCase {}
 
-class _NoEnrolled extends Fake implements GetEnrolledCoursesUseCase {}
+class _NoEnrolled extends Fake implements GetEnrolledCoursesUseCase {
+  @override
+  Future<Either<Failure, (List<CourseEntity>, int)>> call({
+    int page = 1,
+    int pageSize = 20,
+  }) async => const Right((<CourseEntity>[], 0));
+}
+
+class _UserStatsRepository extends Fake implements UserRepository {
+  int xp = 104;
+  bool fail = false;
+  @override
+  Future<Either<Failure, UserStatsEntity>> getUserStats() async => fail
+      ? const Left(ServerFailure('unavailable'))
+      : Right(
+          UserStatsEntity(
+            totalXP: xp,
+            currentStreak: 1,
+            totalCoursesCompleted: 0,
+            totalLessonsCompleted: 1,
+            totalVocabularyMastered: 0,
+            totalTestsPassed: 0,
+            totalCertificatesEarned: 0,
+            averageTestScore: 0,
+          ),
+        );
+  @override
+  Future<Either<Failure, List<WeeklyActivityEntity>>>
+  getWeeklyActivity() async => Right([
+    WeeklyActivityEntity(
+      date: '2026-11-29',
+      xpEarned: xp,
+      lessonsCompleted: 1,
+      vocabularyLearned: 0,
+    ),
+  ]);
+}
 
 void main() {
   late _Repository repository;
@@ -141,6 +187,7 @@ void main() {
   }
 
   setUp(() {
+    UserSessionSync.debugResetBuildTracking();
     repository = _Repository();
     api = _Api();
     progress = ProgressProvider(
@@ -156,6 +203,67 @@ void main() {
     level = LevelProvider(apiClient: api);
     content = ContentActivityProvider(repository: repository);
   });
+
+  testWidgets(
+    'a committed mutation refreshes built Home and Profile while Games remains lazy',
+    (tester) async {
+      final users = _UserStatsRepository();
+      final profile = ProfileProvider(
+        getUserStatsUseCase: GetUserStatsUseCase(users),
+        getWeeklyActivityUseCase: GetWeeklyActivityUseCase(users),
+      );
+      final coordinator = ProgressRefreshCoordinator()..setSession('learner');
+      var gamesBuilt = 0;
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: home),
+            ChangeNotifierProvider.value(value: profile),
+            UserSessionSync.provider<GamesProvider>(() {
+              gamesBuilt++;
+              throw StateError('Games must stay lazy');
+            }),
+          ],
+          child: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      coordinator.attach(() => UserSessionSync.refreshProgress(context));
+      await tester.pump();
+      await tester.pump();
+      expect(home.weeklyProgress.totalXP, 104);
+      expect(profile.stats!.totalXP, 104);
+
+      users.xp = repository.weeklyXp = 200;
+      coordinator.mutationCommitted(sessionEpoch: coordinator.sessionEpoch);
+      await tester.pump();
+      await tester.pump();
+
+      expect(home.weeklyProgress.totalXP, 200);
+      expect(profile.stats!.totalXP, 200);
+      expect(profile.weeklyActivity.single.xpEarned, 200);
+      expect(gamesBuilt, 0);
+      expect(coordinator.needsRefresh, isFalse);
+
+      users.fail = true;
+      coordinator.mutationCommitted(sessionEpoch: coordinator.sessionEpoch);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        profile.stats!.totalXP,
+        200,
+        reason: 'keep the last confirmed value',
+      );
+      expect(coordinator.needsRefresh, isTrue);
+      expect(coordinator.lastError, isNotNull);
+      coordinator.dispose();
+      profile.dispose();
+    },
+  );
 
   testWidgets('signing in loads streak, weekly progress and level', (
     tester,

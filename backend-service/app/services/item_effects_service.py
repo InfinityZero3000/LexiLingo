@@ -399,6 +399,13 @@ class DailyChallengeService:
         """
         from app.crud.gamification import WalletCRUD
         
+        from app.models.user import User
+        from app.services.xp_service import lock_reward_user, record_xp_reward, invalidate_reward_caches
+        user = await self.db.get(User, user_id)
+        if user is None:
+            return False, "User not found", {}
+        user = await lock_reward_user(self.db, user)
+
         today = datetime.now(timezone.utc).date()
         claim_date = datetime.combine(
             today,
@@ -421,22 +428,12 @@ class DailyChallengeService:
                 "already_claimed": True,
             }
 
-        # Award XP to User.total_xp and DailyActivity
         if xp_reward > 0:
-            from app.models.user import User
-
-            user_result = await self.db.execute(select(User).where(User.id == user_id))
-            user = user_result.scalar_one_or_none()
-            if user is not None:
-                user.total_xp = (user.total_xp or 0) + xp_reward
-
-            # No study time here: claiming a challenge reward is not practice.
-            from app.services.streak_service import record_daily_activity
-
-            await record_daily_activity(
-                self.db, user_id, xp_earned=xp_reward, today=today
+            await record_xp_reward(
+                db=self.db, user=user, source="daily_challenge",
+                source_id=f"{challenge_id}:{today.isoformat()}", amount=xp_reward,
+                source_detail=challenge_id,
             )
-
 
         # Award gems if applicable
         if gems_reward > 0:
@@ -466,6 +463,7 @@ class DailyChallengeService:
                 "already_claimed": True,
             }
         
+        await invalidate_reward_caches(user_id)
         return True, f"Claimed! +{xp_reward} XP" + (f" +{gems_reward} gems" if gems_reward else ""), {
             "xp_earned": xp_reward,
             "gems_earned": gems_reward,

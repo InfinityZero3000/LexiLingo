@@ -52,6 +52,8 @@ class HomeProvider with ChangeNotifier {
   // State: Weekly Progress (Task 1.3)
   WeeklyProgressEntity _weeklyProgress = WeeklyProgressEntity.empty();
   bool _isLoadingWeekly = false;
+  String? _weeklyError;
+  String? get weeklyError => _weeklyError;
 
   // State: Word of the Day
   VocabularyItemEntity? _wordOfDay;
@@ -117,35 +119,30 @@ class HomeProvider with ChangeNotifier {
 
   Future<void> _loadWeeklyProgress() async {
     _isLoadingWeekly = true;
+    _weeklyError = null;
     notifyListeners();
 
     final generation = _generation;
     final result = await getWeeklyProgressUseCase!.call();
     if (generation != _generation) return;
 
-    result.fold((failure) {}, (data) {
-      _weeklyProgress = data;
-      _weeklyFreshness.mark();
-    });
+    result.fold(
+      (failure) {
+        _weeklyError = failure.message;
+      },
+      (data) {
+        _weeklyError = null;
+        _weeklyProgress = data;
+        _weeklyFreshness.mark();
+      },
+    );
 
     _isLoadingWeekly = false;
     notifyListeners();
   }
 
-  Future<void> refreshWeeklyProgressSilently({Duration? maxAge}) async {
-    if (getWeeklyProgressUseCase == null) return;
-    if (_weeklyFreshness.isFresh(maxAge)) return;
-    final inFlight = _weeklyLoad;
-    if (inFlight != null) return inFlight;
-    final generation = _generation;
-    final result = await getWeeklyProgressUseCase!.call();
-    if (generation != _generation) return;
-    result.fold((_) {}, (data) {
-      _weeklyProgress = data;
-      _weeklyFreshness.mark();
-      notifyListeners();
-    });
-  }
+  Future<void> refreshWeeklyProgressSilently({Duration? maxAge}) =>
+      loadWeeklyProgress(maxAge: maxAge);
 
   /// Load featured courses for home screen
   Future<void> loadFeaturedCourses() async {
@@ -267,6 +264,7 @@ class HomeProvider with ChangeNotifier {
 
     _weeklyProgress = WeeklyProgressEntity.empty();
     _isLoadingWeekly = false;
+    _weeklyError = null;
 
     _enrolledCourses = [];
     _enrolledError = null;

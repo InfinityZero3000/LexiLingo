@@ -44,7 +44,7 @@ async def get_or_create_daily_activity(
                 DailyActivity.user_id == user_id,
                 DailyActivity.activity_date == today,
             )
-        )
+        ).with_for_update()
     )
     existing = result.scalar_one_or_none()
     if existing is not None:
@@ -96,6 +96,7 @@ async def record_weekly_leaderboard_xp(
             staged.league = league
         return
 
+    await db.flush()
     result = await db.execute(
         select(LeaderboardEntry)
         .where(
@@ -103,6 +104,7 @@ async def record_weekly_leaderboard_xp(
             LeaderboardEntry.week_start == week_start,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     entry = result.scalar_one_or_none()
     if entry is not None:

@@ -45,16 +45,20 @@ void main() {
     provider.dispose();
   });
 
-  test('a failed first load shows an empty streak, not a null one', () async {
-    final repository = _Repository()..fail = true;
-    final provider = StreakProvider(repository: repository);
+  test(
+    'a failed first load exposes the error without inventing a streak',
+    () async {
+      final repository = _Repository()..fail = true;
+      final provider = StreakProvider(repository: repository);
 
-    await provider.loadStreak();
+      await provider.loadStreak();
 
-    expect(provider.hasStreak, isTrue);
-    expect(provider.currentStreak, 0);
-    provider.dispose();
-  });
+      expect(provider.streak, isNull);
+      expect(provider.hasStreak, isFalse);
+      expect(provider.errorMessage, 'offline');
+      provider.dispose();
+    },
+  );
 
   test('a response that arrives after reset is dropped', () async {
     final repository = _Repository()..gate = Completer<void>();

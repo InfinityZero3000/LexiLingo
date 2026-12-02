@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.gamification import UserAchievement, UserWallet
 from app.models.progress import (
     DailyActivity,
-    LessonAttempt,
     LessonCompletion,
     Streak,
     UserCourseProgress,
@@ -44,10 +43,10 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
                     LessonCompletion.user_id == user.id,
                     LessonCompletion.is_passed.is_(True),
                 ).label("lessons_completed"),
-                select(func.coalesce(func.sum(LessonAttempt.time_spent_ms), 0))
-                .where(LessonAttempt.user_id == user.id)
+                select(func.coalesce(func.sum(DailyActivity.study_time_minutes), 0))
+                .where(DailyActivity.user_id == user.id)
                 .scalar_subquery()
-                .label("study_time_ms"),
+                .label("study_time_minutes"),
                 select(Streak.current_streak)
                 .where(Streak.user_id == user.id)
                 .scalar_subquery()
@@ -88,7 +87,7 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
         courses_enrolled=stats.courses_enrolled or 0,
         courses_completed=stats.courses_completed or 0,
         lessons_completed=stats.lessons_completed or 0,
-        total_study_time=int((stats.study_time_ms or 0) / 60000),
+        total_study_time=int(stats.study_time_minutes or 0),
         current_streak=stats.current_streak or 0,
         longest_streak=stats.longest_streak or 0,
         words_learned=stats.words_learned or 0,

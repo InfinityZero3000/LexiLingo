@@ -108,14 +108,20 @@ class ReviewResultModel extends ReviewResultEntity {
 
 /// Review Submission Request Model
 class ReviewSubmissionModel {
+  final String? reviewId;
   final int quality; // 0-5
   final int? timeSpentMs; // Optional: time spent on card
 
-  const ReviewSubmissionModel({required this.quality, this.timeSpentMs});
+  const ReviewSubmissionModel({
+    required this.quality,
+    this.timeSpentMs,
+    this.reviewId,
+  });
 
   Map<String, dynamic> toJson() {
     return {
       'quality': quality,
+      if (reviewId != null) 'review_id': reviewId,
       if (timeSpentMs != null) 'time_spent_ms': timeSpentMs,
     };
   }

@@ -173,6 +173,7 @@ class QuickSaveVocabularyResponse(BaseModel):
 
 class ReviewSubmission(BaseModel):
     """Schema for submitting a vocabulary review"""
+    review_id: Optional[uuid.UUID] = Field(default=None, description="Stable review event ID for safe retries")
     quality: int = Field(..., ge=0, le=5, description="Quality rating (0-5)")
     time_spent_ms: int = Field(default=0, ge=0, description="Time spent in milliseconds")
     

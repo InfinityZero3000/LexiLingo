@@ -44,6 +44,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   bool _isLoadingCategoryCourses = false;
   String? _categoryCoursesError;
   int _categoryPage = 1;
+  String? _activeCategoryId;
+  Future<void>? _categoryLoad;
   int _categoryTotalPages = 1;
 
   // Fresh-enough first page is reused instead of refetched on every visit.
@@ -84,6 +86,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   // State: Enrolled Courses
   List<CourseEntity> _enrolledCourses = [];
   bool _isLoadingEnrolled = false;
+  Future<void>? _enrolledLoad;
+  final Map<String, Future<void>> _detailLoads = {};
   String? _enrolledError;
 
   // Getters
@@ -257,6 +261,51 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     );
   }
 
+  /// Refresh retained user progress without losing filters or the visible detail.
+  Future<void> refreshProgress() async {
+    final epoch = resetEpoch;
+    await Future.wait([
+      if (_enrolledLoad != null) _enrolledLoad!,
+      if (_categoryLoad != null) _categoryLoad!,
+      ..._detailLoads.values,
+    ]);
+    if (isStale(epoch)) return;
+    await Future.wait([
+      refreshCourses(),
+      loadEnrolledCourses(),
+      if (_activeCategoryId != null) _refreshCategoryProgress(),
+      if (_wantedDetailId != null) loadCourseDetail(_wantedDetailId!),
+    ]);
+  }
+
+  Future<void> _refreshCategoryProgress() async {
+    final categoryId = _activeCategoryId;
+    if (categoryId == null || _isLoadingCategoryCourses) return;
+    final epoch = resetEpoch;
+    _categoryCoursesError = null;
+    final results = await Future.wait([
+      for (var page = 1; page <= _categoryPage; page++)
+        getCoursesByCategoryUseCase(
+          categoryId: categoryId,
+          page: page,
+          pageSize: 20,
+        ),
+    ]);
+    if (isStale(epoch) || _activeCategoryId != categoryId) return;
+    final refreshed = <CourseEntity>[];
+    for (final result in results) {
+      result.fold(
+        (failure) => _categoryCoursesError = _getErrorMessage(failure),
+        (data) {
+          refreshed.addAll(data.$1);
+          _categoryTotalPages = data.$2;
+        },
+      );
+    }
+    if (_categoryCoursesError == null) _categoryCourses = refreshed;
+    notifyListeners();
+  }
+
   /// Filter courses by language
   Future<void> filterByLanguage(String? language) async {
     await loadCourses(
@@ -389,19 +438,30 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load course detail with roadmap
-  Future<void> loadCourseDetail(String courseId) async {
-    if (_isLoadingDetail || _refreshingDetailId == courseId) return;
+  Future<void> loadCourseDetail(String courseId) {
+    _wantedDetailId = courseId;
+    final pending = _detailLoads[courseId];
+    if (pending != null) return pending;
+    final run = _loadCourseDetail(courseId);
+    _detailLoads[courseId] = run;
+    return run.whenComplete(() {
+      if (identical(_detailLoads[courseId], run)) _detailLoads.remove(courseId);
+    });
+  }
 
+  Future<void> _loadCourseDetail(String courseId) async {
     // Progress and lesson ticks change whenever the learner studies, so the
     // cache only paints the screen instantly; the fetch below always runs.
     final epoch = resetEpoch;
     final cached = _detailCache[courseId];
     _wantedDetailId = courseId;
     if (cached != null) {
+      _isLoadingDetail = false;
       _refreshingDetailId = courseId;
       _courseDetail = cached;
       _detailError = null;
     } else {
+      _refreshingDetailId = null;
       _isLoadingDetail = true;
       _detailError = null;
       if (_courseDetail?.id != courseId) {
@@ -416,7 +476,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
 
       result.fold(
         (failure) {
-          if (cached == null && _wantedDetailId == courseId) {
+          if (_wantedDetailId == courseId) {
             _detailError = _getErrorMessage(failure);
           }
         },
@@ -429,7 +489,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
         },
       );
     } catch (e) {
-      if (!isStale(epoch) && cached == null && _wantedDetailId == courseId) {
+      if (!isStale(epoch) && _wantedDetailId == courseId) {
         _detailError = e.toString();
       }
     } finally {
@@ -437,7 +497,9 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       // flag of the course the learner opened meanwhile. After a reset the
       // flags already belong to whoever loads next.
       if (!isStale(epoch)) {
-        if (cached == null) _isLoadingDetail = false;
+        if (cached == null && _wantedDetailId == courseId) {
+          _isLoadingDetail = false;
+        }
         if (_refreshingDetailId == courseId) _refreshingDetailId = null;
         notifyListeners();
       }
@@ -542,8 +604,26 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     int page = 1,
     bool append = false,
   }) async {
-    if (_isLoadingCategoryCourses) return;
+    final epoch = resetEpoch;
+    final pending = _categoryLoad;
+    if (pending != null) {
+      await pending;
+      if (isStale(epoch) || _activeCategoryId == categoryId) return;
+    }
+    final run = _loadCoursesByCategory(categoryId, page: page, append: append);
+    _categoryLoad = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_categoryLoad, run)) _categoryLoad = null;
+    }
+  }
 
+  Future<void> _loadCoursesByCategory(
+    String categoryId, {required int page, required bool append}
+  ) async {
+
+    _activeCategoryId = categoryId;
     _isLoadingCategoryCourses = true;
     _categoryCoursesError = null;
     if (!append) _categoryCourses = [];
@@ -573,15 +653,22 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load enrolled courses
-  Future<void> loadEnrolledCourses({int page = 1, bool append = false}) async {
-    if (_isLoadingEnrolled) return;
+  Future<void> loadEnrolledCourses({int page = 1, bool append = false}) {
+    final pending = _enrolledLoad;
+    if (pending != null) return pending;
+    final run = _loadEnrolledCourses(page: page, append: append);
+    _enrolledLoad = run;
+    return run.whenComplete(() {
+      if (identical(_enrolledLoad, run)) _enrolledLoad = null;
+    });
+  }
 
+  Future<void> _loadEnrolledCourses({
+    required int page,
+    required bool append,
+  }) async {
     _isLoadingEnrolled = true;
     _enrolledError = null;
-
-    if (!append) {
-      _enrolledCourses = [];
-    }
 
     notifyListeners();
 
@@ -617,7 +704,11 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   /// Reset state
   void reset() {
     bumpResetEpoch();
+    _enrolledLoad = null;
+    _detailLoads.clear();
+    _categoryLoad = null;
     _courses = [];
+    _activeCategoryId = null;
     _categoryCourses = [];
     _enrolledCourses = [];
     _enrolledError = null;

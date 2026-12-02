@@ -105,7 +105,6 @@ class StreakProvider extends ChangeNotifier {
     result.fold(
       (failure) {
         _errorMessage = UiText.failure(failure);
-        _streak ??= StreakEntity.empty();
       },
       (streakData) {
         _streak = streakData;

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/features/progress/presentation/widgets/progress_refresh_gate.dart';
 
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
@@ -597,7 +599,10 @@ class _LexiLingoAppState extends State<LexiLingoApp>
                 child: KeyboardDismisser(
                   child: _TouchTargets(
                     child: LocaleRefresher(
-                      child: child ?? const SizedBox.shrink(),
+                      child: ProgressRefreshGate(
+                        coordinator: di.sl<ProgressRefreshCoordinator>(),
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),

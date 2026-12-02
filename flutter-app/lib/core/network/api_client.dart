@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import '../services/progress_refresh_coordinator.dart';
 import 'package:http/http.dart' as http;
 import '../error/exceptions.dart';
 import 'api_config.dart';
@@ -13,6 +14,7 @@ import 'response_models.dart';
 /// HTTP client with basic interceptors, connectivity check, and error mapping.
 class ApiClient {
   final http.Client _client;
+  final ProgressRefreshCoordinator? progressCoordinator;
   final String _baseUrl;
   final List<ApiInterceptor> _interceptors;
   final NetworkInfo _networkInfo;
@@ -20,6 +22,7 @@ class ApiClient {
   final Future<bool> Function()? _onUnauthorized;
 
   ApiClient({
+    this.progressCoordinator,
     http.Client? client,
     String? baseUrl,
     List<ApiInterceptor>? interceptors,
@@ -130,6 +133,7 @@ class ApiClient {
     required String filename,
     Duration? timeout,
   }) async {
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     if (!await _networkInfo.isConnected) {
       throw ServerException('No network connection');
     }
@@ -137,7 +141,9 @@ class ApiClient {
     final uri = _resolve(path);
 
     Future<Map<String, dynamic>> sendOnce() async {
+      _requireSessionEpoch(requestEpoch);
       final resolvedHeaders = await _buildHeaders(headers);
+      _requireSessionEpoch(requestEpoch);
       resolvedHeaders.removeWhere(
         (key, _) => key.toLowerCase() == 'content-type',
       );
@@ -149,6 +155,7 @@ class ApiClient {
         http.MultipartFile.fromBytes(fileField, fileBytes, filename: filename),
       );
 
+      _requireSessionEpoch(requestEpoch);
       final streamed = await request.send().timeout(
         timeout ?? ApiConfig.receiveTimeout,
       );
@@ -159,6 +166,7 @@ class ApiClient {
         body: response.body,
       );
 
+      _requireSessionEpoch(requestEpoch);
       await _notifyResponse(apiResponse);
       return await _handleResponse(apiResponse);
     }
@@ -183,11 +191,22 @@ class ApiClient {
     required T Function(dynamic) fromJson,
   }) async {
     final uri = _resolve(path);
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
-      final response = await _sendRaw('GET', uri, headers: headers);
+      final response = await _sendRaw(
+        'GET',
+        uri,
+        headers: headers,
+        expectedSessionEpoch: requestEpoch,
+      );
       return await _parseResponseEnvelope<T>(response, fromJson);
     } on TokenRefreshedException {
-      final retryResponse = await _sendRaw('GET', uri, headers: headers);
+      final retryResponse = await _sendRaw(
+        'GET',
+        uri,
+        headers: headers,
+        expectedSessionEpoch: requestEpoch,
+      );
       return await _parseResponseEnvelope<T>(retryResponse, fromJson);
     }
   }
@@ -200,11 +219,13 @@ class ApiClient {
     required T Function(dynamic) fromJson,
   }) async {
     final uri = _resolve(path);
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
       final response = await _sendRaw(
         'POST',
         uri,
         headers: headers,
+        expectedSessionEpoch: requestEpoch,
         body: body,
       );
       return await _parseResponseEnvelope<T>(response, fromJson);
@@ -213,6 +234,7 @@ class ApiClient {
         'POST',
         uri,
         headers: headers,
+        expectedSessionEpoch: requestEpoch,
         body: body,
       );
       return await _parseResponseEnvelope<T>(retryResponse, fromJson);
@@ -227,14 +249,22 @@ class ApiClient {
     required T Function(dynamic) fromJson,
   }) async {
     final uri = _resolve(path);
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
-      final response = await _sendRaw('PUT', uri, headers: headers, body: body);
+      final response = await _sendRaw(
+        'PUT',
+        uri,
+        headers: headers,
+        body: body,
+        expectedSessionEpoch: requestEpoch,
+      );
       return await _parseResponseEnvelope<T>(response, fromJson);
     } on TokenRefreshedException {
       final retryResponse = await _sendRaw(
         'PUT',
         uri,
         headers: headers,
+        expectedSessionEpoch: requestEpoch,
         body: body,
       );
       return await _parseResponseEnvelope<T>(retryResponse, fromJson);
@@ -248,11 +278,22 @@ class ApiClient {
     required T Function(Map<String, dynamic>) fromJson,
   }) async {
     final uri = _resolve(path);
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
-      final response = await _sendRaw('GET', uri, headers: headers);
+      final response = await _sendRaw(
+        'GET',
+        uri,
+        headers: headers,
+        expectedSessionEpoch: requestEpoch,
+      );
       return await _parsePaginatedResponse<T>(response, fromJson);
     } on TokenRefreshedException {
-      final retryResponse = await _sendRaw('GET', uri, headers: headers);
+      final retryResponse = await _sendRaw(
+        'GET',
+        uri,
+        headers: headers,
+        expectedSessionEpoch: requestEpoch,
+      );
       return await _parsePaginatedResponse<T>(retryResponse, fromJson);
     }
   }
@@ -265,11 +306,13 @@ class ApiClient {
     Object? body,
     Duration? timeout,
   }) async {
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
       final response = await _sendRaw(
         method,
         uri,
         headers: headers,
+        expectedSessionEpoch: requestEpoch,
         body: body,
         timeout: timeout,
       );
@@ -279,6 +322,7 @@ class ApiClient {
         method,
         uri,
         headers: headers,
+        expectedSessionEpoch: requestEpoch,
         body: body,
         timeout: timeout,
       );
@@ -307,12 +351,19 @@ class ApiClient {
     Map<String, String>? headers,
     Object? body,
     Duration? timeout,
+    int progressRetries = 0,
+    int? expectedSessionEpoch,
   }) async {
+    final requestEpoch =
+        expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
+    final readRevision = progressCoordinator?.revision;
     if (!await _networkInfo.isConnected) {
       throw ServerException('No network connection');
     }
 
+    _requireSessionEpoch(requestEpoch);
     final resolvedHeaders = await _buildHeaders(headers);
+    _requireSessionEpoch(requestEpoch);
 
     final req = ApiRequest(
       method: method,
@@ -331,6 +382,7 @@ class ApiClient {
       }
 
       try {
+        _requireSessionEpoch(requestEpoch);
         final response = await _dispatch(
           method,
           uri,
@@ -357,7 +409,36 @@ class ApiClient {
           continue;
         }
 
+        _requireSessionEpoch(requestEpoch);
         await _notifyResponse(apiResponse);
+        final coordinator = progressCoordinator;
+        if (coordinator != null) {
+          if (requestEpoch != coordinator.sessionEpoch) {
+            throw UnauthorizedException('Session changed while loading data');
+          }
+          if (method == 'GET' && readRevision != coordinator.revision) {
+            // Do not deliver a pre-mutation snapshot to a provider which may
+            // otherwise retain it until the next tab switch.
+            if (progressRetries >= 3) {
+              throw ServerException(
+                'Progress changed while loading; retry required',
+              );
+            }
+            return _sendRaw(
+              method,
+              uri,
+              headers: headers,
+              timeout: timeout,
+              progressRetries: progressRetries + 1,
+              expectedSessionEpoch: requestEpoch,
+            );
+          }
+          if (apiResponse.statusCode >= 200 &&
+              apiResponse.statusCode < 300 &&
+              isProgressMutation(method, uri.path)) {
+            coordinator.mutationCommitted(sessionEpoch: requestEpoch!);
+          }
+        }
         return apiResponse;
       } catch (e) {
         // Non-retriable exceptions — propagate immediately without retry.
@@ -385,6 +466,35 @@ class ApiClient {
 
     // Unreachable — the loop always returns or throws on the last iteration.
     throw AssertionError('_sendRaw: unexpected exit from retry loop');
+  }
+
+  void _requireSessionEpoch(int? epoch) {
+    if (epoch != progressCoordinator?.sessionEpoch) {
+      throw UnauthorizedException('Session changed while loading data');
+    }
+  }
+
+  /// Mutations which can change progress, rewards or learner counters.
+  /// Uses route segments so gateway prefixes do not change the contract.
+  static bool isProgressMutation(String method, String path) {
+    if (method == 'GET') return false;
+    return path.endsWith('/xp/award') ||
+        RegExp(
+          r'/(learning/attempts|games/sessions)/[^/]+/complete$',
+        ).hasMatch(path) ||
+        RegExp(r'/courses/[^/]+/enroll$').hasMatch(path) ||
+        path.contains('/vocabulary/review/') ||
+        path.contains('/vocabulary/collection') ||
+        path.contains('/challenges/daily/') && path.endsWith('/claim') ||
+        path.contains('/progress/streak/') ||
+        path.contains('/gamification/shop/') ||
+        path.contains('/gamification/inventory/') ||
+        path.endsWith('/gamification/achievements/check') ||
+        path.endsWith('/proficiency/record-exercises') ||
+        path.endsWith('/proficiency/level') ||
+        RegExp(
+          r'/proficiency/(placement-test|level-exam)/.*submit$',
+        ).hasMatch(path);
   }
 
   Future<http.Response> _dispatch(
@@ -562,12 +672,15 @@ class ApiClient {
     Map<String, String>? headers,
     Object? body,
   }) async* {
+    final requestEpoch = progressCoordinator?.sessionEpoch;
     if (!await _networkInfo.isConnected) {
       throw ServerException('No network connection');
     }
 
     final uri = _resolve(path);
+    _requireSessionEpoch(requestEpoch);
     final resolvedHeaders = await _buildHeaders(headers);
+    _requireSessionEpoch(requestEpoch);
     // Tell the server we accept SSE
     resolvedHeaders['Accept'] = 'text/event-stream';
 
@@ -577,7 +690,9 @@ class ApiClient {
       request.body = jsonEncode(body);
     }
 
+    _requireSessionEpoch(requestEpoch);
     final streamedResponse = await _client.send(request);
+    _requireSessionEpoch(requestEpoch);
 
     if (streamedResponse.statusCode < 200 ||
         streamedResponse.statusCode >= 300) {
@@ -587,12 +702,16 @@ class ApiClient {
         final refreshed = await _onUnauthorized();
         if (refreshed) {
           // Token refreshed — retry the stream once with the new token.
+          _requireSessionEpoch(requestEpoch);
           final retryHeaders = await _buildHeaders(headers);
+          _requireSessionEpoch(requestEpoch);
           retryHeaders['Accept'] = 'text/event-stream';
           final retryRequest = http.Request('POST', uri);
           retryRequest.headers.addAll(retryHeaders);
           if (body != null) retryRequest.body = jsonEncode(body);
+          _requireSessionEpoch(requestEpoch);
           final retryResponse = await _client.send(retryRequest);
+          _requireSessionEpoch(requestEpoch);
           if (retryResponse.statusCode >= 200 &&
               retryResponse.statusCode < 300) {
             yield* retryResponse.stream;

@@ -21,6 +21,7 @@ class _RecordingVocabularyRepository extends Fake
   final missingItems = <String>{};
   Completer<void>? itemGate;
   final sent = <String>[];
+  final attemptedReviewIds = <String?>[];
 
   final vocabularyItem = VocabularyItemEntity(
     id: 'vocabulary-1',
@@ -76,7 +77,9 @@ class _RecordingVocabularyRepository extends Fake
     String userVocabularyId,
     ReviewQuality quality, {
     int? timeSpentMs,
+    String? reviewId,
   }) async {
+    attemptedReviewIds.add(reviewId);
     await submitGate?.future;
     if (failSubmits > 0) {
       failSubmits--;
@@ -263,6 +266,13 @@ void main() {
 
       expect(repository.sent, ['a']);
       expect(provider.unsavedCount, 0);
+      expect(repository.attemptedReviewIds, hasLength(2));
+      expect(repository.attemptedReviewIds.first, isNotNull);
+      expect(repository.attemptedReviewIds.first, isNotEmpty);
+      expect(
+        repository.attemptedReviewIds.last,
+        repository.attemptedReviewIds.first,
+      );
       provider.dispose();
     });
 
@@ -277,6 +287,7 @@ void main() {
       await provider.submitReview(ReviewQuality.good);
 
       expect(repository.sent, ['a', 'b']);
+      expect(repository.attemptedReviewIds.toSet(), hasLength(2));
       provider.dispose();
     });
 

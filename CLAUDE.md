@@ -154,6 +154,13 @@ wherever the format is known.
   and vocabulary — the core loop — ranked below anyone who had played one game,
   however much XP their profile showed. Never write either row by hand.
   `ranking_agent/apply.py` is the one exception: it batch-UPSERTs both.
+- **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**
+  (`xp_service`), which locks the user, writes the ledger row, the lifetime total and
+  `record_daily_activity` in the caller's transaction (the caller commits).
+  `XPTransaction.counts_toward_daily_cap` keeps each source's cap policy; clients cannot
+  set it, and `/xp/award` refuses `lesson` and `daily_challenge`. Flutter refreshes built
+  providers after a progress mutation through `ProgressRefreshCoordinator`; the contract
+  and the historical repair tool are in `docs/xp-progress-sync.md`.
 - **Daily quests must be measurable before they exist.** `DAILY_CHALLENGE_TEMPLATES`
   draws 4-5 a day, of which **exactly one is a `content` quest** — one pool would
   let a day come up mostly content, and `claim_daily_bonus` needs every challenge

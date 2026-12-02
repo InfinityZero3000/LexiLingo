@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../services/progress_refresh_coordinator.dart';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
@@ -165,9 +166,14 @@ Future<void> registerCore({required bool skipDatabase}) async {
     ),
   );
 
+  sl.registerLazySingleton<ProgressRefreshCoordinator>(
+    () => ProgressRefreshCoordinator(),
+  );
+
   // Main API Client for Backend Service (Auth, Courses, Gamification)
   sl.registerLazySingleton<ApiClient>(
     () => ApiClient(
+      progressCoordinator: sl<ProgressRefreshCoordinator>(),
       networkInfo: sl<NetworkInfo>(),
       authHeaderProvider: sl<BackendAuthHeaderProvider>().call,
       onUnauthorized: () => refreshBackendToken(sl<TokenStorage>()),

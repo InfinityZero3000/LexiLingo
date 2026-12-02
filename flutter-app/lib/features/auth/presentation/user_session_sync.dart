@@ -1,5 +1,7 @@
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'dart:async';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
@@ -188,6 +190,9 @@ abstract final class UserSessionSync {
 
   /// Singletons outside the widget tree that hold learner data in memory.
   static void _resetServices() {
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      sl<ProgressRefreshCoordinator>().setSession(null);
+    }
     if (sl.isRegistered<KnownWordsService>()) sl<KnownWordsService>().reset();
     if (sl.isRegistered<ListeningHistoryRecorder>()) {
       sl<ListeningHistoryRecorder>().reset();
@@ -204,6 +209,11 @@ abstract final class UserSessionSync {
   }
 
   static Future<void> afterSignIn(BuildContext context) async {
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      sl<ProgressRefreshCoordinator>().setSession(
+        _maybe<AuthProvider>(context)?.currentUser?.id,
+      );
+    }
     final streak = _maybe<StreakProvider>(context);
     final level = _maybe<LevelProvider>(context);
     final home = _maybe<HomeProvider>(context);
@@ -222,6 +232,81 @@ abstract final class UserSessionSync {
       if (story != null) story.loadRecentlyUsed(),
       if (notifications != null) notifications.loadNotifications(),
     ]);
+  }
+
+  /// Refresh only providers already built by a page or session bootstrap.
+  /// Lazy pages read from the server on their first load instead.
+  static Future<void> refreshProgress(BuildContext context) async {
+    final failures = <Object>[];
+    final tasks = <Future<void>>[];
+    void load<T>(Future<void> Function(T) reload, String? Function(T) error) {
+      if (_unbuilt.contains(T)) return;
+      final provider = _maybe<T>(context);
+      if (provider == null) return;
+      tasks.add(() async {
+        try {
+          await reload(provider);
+          final message = error(provider);
+          if (message != null) failures.add(message);
+        } catch (error) {
+          failures.add(error);
+        }
+      }());
+    }
+
+    load<AuthProvider>((p) => p.refreshCurrentUser(), (p) => p.errorMessage);
+    load<HomeProvider>(
+      (p) => Future.wait([p.loadWeeklyProgress(), p.loadEnrolledCourses()]),
+      (p) => p.weeklyError ?? p.enrolledError,
+    );
+    load<ProfileProvider>(
+      (p) => p.loadProfileData(),
+      (p) => p.statsError ?? p.activityError ?? p.badgesError,
+    );
+    load<LevelProvider>((p) => p.fetchLevelFull(), (p) => p.errorMessage);
+    load<StreakProvider>((p) => p.loadStreak(), (p) => p.errorMessage);
+    load<ProficiencyProvider>((p) => p.loadProfile(), (p) => p.errorMessage);
+    load<ProgressProvider>((p) async {
+      await Future.wait([
+        p.fetchMyProgress(),
+        if (p.courseProgress != null)
+          p.fetchCourseProgress(p.courseProgress!.course.courseId),
+      ]);
+    }, (p) => p.errorMessage);
+    load<DailyChallengesProvider>(
+      (p) => p.loadChallenges(),
+      (p) => p.errorMessage,
+    );
+    load<ContentActivityProvider>(
+      (p) => p.load(days: p.days, force: true),
+      (p) => p.errorMessage,
+    );
+    load<CourseProvider>(
+      (p) => p.refreshProgress(),
+      (p) =>
+          p.coursesError ??
+          p.enrolledError ??
+          p.detailError ??
+          p.categoryCoursesError,
+    );
+    load<LearningProvider>((p) => p.refreshRoadmap(), (p) => p.roadmapError);
+    load<GamesProvider>((p) async {
+      await Future.wait([
+        p.loadXPProfile(),
+        if (p.leaderboard.isNotEmpty) p.loadLeaderboard(),
+      ]);
+    }, (p) => p.error ?? p.leaderboardError);
+    load<GamificationProvider>(
+      (p) => p.refreshProgress(),
+      (p) =>
+          p.walletError ??
+          p.inventoryError ??
+          p.leaderboardError ??
+          p.leagueStatusError,
+    );
+    load<AchievementProvider>((p) => p.loadMyAchievements(), (p) => p.error);
+    await Future.wait(tasks);
+    if (failures.isNotEmpty) throw StateError('Progress refresh incomplete');
   }
 
   static T? _maybe<T>(BuildContext context) {

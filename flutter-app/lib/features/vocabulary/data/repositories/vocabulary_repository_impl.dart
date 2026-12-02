@@ -136,12 +136,14 @@ class VocabularyRepositoryImpl implements VocabularyRepository {
     String userVocabularyId,
     ReviewQuality quality, {
     int? timeSpentMs,
+    String? reviewId,
   }) async {
     try {
       final model = await remoteDataSource.submitReview(
         userVocabularyId,
         quality.value,
         timeSpentMs: timeSpentMs,
+        reviewId: reviewId,
       );
       return Right(model.toEntity());
     } on ServerException catch (e) {
