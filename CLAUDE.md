@@ -302,6 +302,20 @@ To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `T
   bare first letter admitted other words. Analyse with `ancova_treatment_effect` (post ~ arm +
   pre), not raw gain: in simulation the mixed paper raised the observed d by ~70% and narrowed
   the CI ~30% for the *same* true effect — that is lower measurement noise, not a better app.
+- **The live study** (`/learning-eval`, `learning_eval_*` tables, pre-registered in
+  `docs/research/learning-eval-preregistration.md`) randomises *concepts within each learner* into
+  practice/control, because ~8 real learners cannot power an A/B between people. Rules that hold it:
+  - The assignment is written once (`UPDATE … WHERE assigned_at IS NULL` — not `assignment IS NULL`:
+    PortableJSON stores `None` as JSON `null`, which `IS NULL` never matches) and its inputs, seed and
+    procedure are stored, because the randomisation test re-runs `stratified_assignment` exactly.
+    Change that function and you must bump `ASSIGNMENT_PROCEDURE`.
+  - Each sitting keeps `items_snapshot` (answer included); grading and analysis read it, never the
+    live `question_bank` row.
+  - `eval:` concepts never leave the study: `get_due_concepts_for_user` drops them, so they do not
+    reach `/concepts/due` or the recommender. Pre answers seed `eval:` state for practice concepts
+    only, each item at its own instant — the observation `event_id` hashes the time, and two items of
+    one concept at the same instant deduped into one.
+  - Pre answers stay hidden until the Post-test is in; practice stops 24 h before the Post opens.
 - **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
   `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
   the B1 promotion section. There is no learner route to sit them yet.

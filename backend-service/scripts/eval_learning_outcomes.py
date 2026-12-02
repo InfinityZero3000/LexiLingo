@@ -385,6 +385,11 @@ def main() -> None:
     mode.add_argument("--verify-pipeline", action="store_true", help="Alias of --simulate.")
     mode.add_argument("--from-db", action="store_true", help="Calibration and ERR on real observations.")
     mode.add_argument("--from-csv", type=Path, help="Same as --from-db, from a pseudonymised CSV export.")
+    mode.add_argument(
+        "--from-study",
+        action="store_true",
+        help="The pre-registered within-learner analysis of the live study (learning_eval_* tables).",
+    )
     parser.add_argument("--aa", action="store_true", help="With --simulate: both arms on the control policy.")
     parser.add_argument("--n", type=int, default=30, help="Simulated learners per arm.")
     parser.add_argument("--seed", type=int, default=42)
@@ -400,6 +405,19 @@ def main() -> None:
         observed = summarize_observed(traces, args.since, excluded)
         print(format_observed_markdown(observed))
         payload = asdict(observed)
+    elif args.from_study:
+        from app.core.database import AsyncSessionLocal
+        from app.services.learning_eval_analysis import analyse, format_study_markdown
+        from app.services.learning_eval_report import export_rows, load_study
+
+        async def _load():
+            async with AsyncSessionLocal() as db:
+                return await load_study(db)
+
+        learners, flow = asyncio.run(_load())
+        study = analyse(learners, flow)
+        print(format_study_markdown(study))
+        payload = {**study.to_dict(), "rows": export_rows(learners)}
     elif args.from_csv:
         traces, excluded = load_csv_traces(args.from_csv)
         observed = summarize_observed(traces, args.since, excluded)

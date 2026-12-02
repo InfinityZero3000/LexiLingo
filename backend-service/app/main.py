@@ -72,6 +72,7 @@ from app.routes.banners import router as banners_router
 from app.routes.internal_entitlements import router as internal_entitlements_router
 from app.routes.proficiency import router as proficiency_router
 from app.routes.level_exam import router as level_exam_router
+from app.routes.learning_eval import admin_router as learning_eval_admin_router
 from app.routes.learning_eval import router as learning_eval_router
 from app.routes.entitlements import router as entitlements_router
 from app.routes.rbac import router as rbac_router
@@ -451,6 +452,7 @@ app.include_router(devices_router, prefix=f"{settings.API_V1_PREFIX}", tags=["De
 app.include_router(proficiency_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Proficiency Assessment"])
 app.include_router(level_exam_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Proficiency Assessment"])
 app.include_router(learning_eval_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Evaluation"])
+app.include_router(learning_eval_admin_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Evaluation"])
 app.include_router(entitlements_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Entitlements"])
 app.include_router(rbac_router, prefix=f"{settings.API_V1_PREFIX}", tags=["RBAC Management"])
 app.include_router(admin_ai_proxy_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin AI Proxy"])

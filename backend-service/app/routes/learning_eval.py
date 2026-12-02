@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -11,11 +12,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, require_resource
 from app.core.refusal import refusal
 from app.models.user import User
 from app.routes.proficiency import record_exercise_results_for_user
 from app.services import learning_eval_service as study
+from app.services.learning_eval_analysis import analyse, format_study_markdown
+from app.services.learning_eval_report import export_rows, load_study
 
 router = APIRouter(prefix="/learning-eval", tags=["learning-eval"])
 
@@ -145,3 +148,22 @@ async def answer_practice(
             db, current_user, body.item_id, body.answer, _now(), record_exercise_results_for_user
         ),
     )
+
+
+admin_router = APIRouter(prefix="/admin/learning-eval", tags=["Analytics"])
+
+
+@admin_router.get("/report", response_model=dict)
+async def study_report(
+    include_rows: bool = False,
+    admin: User = Depends(require_resource("analytics")),
+    db: AsyncSession = Depends(get_db),
+):
+    """The pre-registered analysis on live data, pseudonymous; ``include_rows`` adds the per-concept export."""
+    learners, flow = await load_study(db)
+    # Thousands of re-drawn assignments: CPU work that must not stall the event loop.
+    report = await asyncio.to_thread(analyse, learners, flow)
+    out: dict[str, Any] = {**report.to_dict(), "markdown": format_study_markdown(report)}
+    if include_rows:
+        out["rows"] = export_rows(learners)
+    return out

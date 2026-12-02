@@ -271,3 +271,68 @@ async def test_missing_paper_is_a_clear_refusal(async_client, auth_headers):
     await _consent(async_client, auth_headers)
     r = await async_client.post(f"{API}/pre/start", headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"]["details"]["reason"] == "no_paper"
+
+
+async def _complete_study(client, headers, db):
+    await _consent(client, headers)
+    await _sit_pre(client, headers)
+    await _shift_pre_back(db, None, days=7.5)
+    post = (await client.post(f"{API}/post/start", headers=headers)).json()
+    answers = {q["id"]: (q["options"][1] if q["options"] else "nope") for q in post["questions"]}
+    r = await client.post(f"{API}/attempts/{post['attempt_id']}/submit", json={"answers": answers}, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_admin_report_analyses_completed_learners_pseudonymously(
+    async_client, auth_headers, admin_headers, papers, db_session, test_user
+):
+    user_email = test_user.email
+    user_id = str(test_user.id)
+    await _complete_study(async_client, auth_headers, db_session)
+
+    r = await async_client.get(
+        "/api/v1/admin/learning-eval/report?include_rows=true", headers=admin_headers
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["flow"]["analysed"] == 1 and body["primary"]["n_learners"] == 1
+    assert len(body["rows"]) == 15
+    assert {row["arm"] for row in body["rows"]} == {"practice", "control"}
+    assert user_email not in r.text and user_id not in r.text
+    assert "primary_itt" in body["markdown"]
+
+
+async def test_admin_report_needs_analytics_permission(async_client, auth_headers):
+    r = await async_client.get("/api/v1/admin/learning-eval/report", headers=auth_headers)
+    assert r.status_code in (401, 403)
+
+
+async def test_post_reminder_is_sent_once_and_stops_after_the_post_test(
+    async_client, auth_headers, papers, db_session, test_user
+):
+    from app.models.notification import Notification
+    from app.services.learning_eval_reminders import POST_OPEN, run_post_reminders
+
+    class _Push:
+        sent: list[str] = []
+
+        async def send_nurture(self, *, tokens, kind, title, body, route):
+            self.sent.append(kind)
+            return True
+
+    await _consent(async_client, auth_headers)
+    await _sit_pre(async_client, auth_headers)
+    now = datetime.now(UTC)
+    assert (await run_post_reminders(db_session, now, push=_Push()))["selected"] == 0  # day 0
+
+    await _shift_pre_back(db_session, None, days=7.2)
+    first = await run_post_reminders(db_session, now, push=_Push())
+    again = await run_post_reminders(db_session, now, push=_Push())
+    assert first["inbox"] == 1 and again["duplicate"] == 1
+    kinds = (await db_session.execute(select(Notification.type))).scalars().all()
+    assert kinds == [POST_OPEN]
+
+    post = (await async_client.post(f"{API}/post/start", headers=auth_headers)).json()
+    await async_client.post(f"{API}/attempts/{post['attempt_id']}/submit", json={"answers": {}}, headers=auth_headers)
+    assert (await run_post_reminders(db_session, now, push=_Push()))["selected"] == 0
