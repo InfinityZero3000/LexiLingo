@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_config.dart';
@@ -25,31 +24,27 @@ class NewsRepository {
        _cache = cache ?? LocalCacheService.instance,
        _apiClient = apiClient;
 
-  /// Award XP for a finished news quiz.
-  ///
-  /// `/proficiency/record-exercises` records the skill evidence but grants no
-  /// XP — it takes a score graded on the device. XP goes through `/xp/award`
-  /// instead, which caps per source, caps the day and dedups on `source_id`.
-  /// Silently returns on failure: XP must never block the result screen.
-  Future<void> awardQuizXp({
-    required int baseXp,
-    required String sourceId,
+  /// Grade a finished news quiz on the server, which holds its answer key,
+  /// pays the XP and records the skill evidence. Returns the graded result:
+  /// `score`, `total`, `xp_awarded` and `results[]` (`question_id`,
+  /// `selected_index`, `correct`, `correct_index`, `explanation`).
+  Future<Map<String, dynamic>> completeQuiz({
+    required String quizKey,
+    required Map<int, int> answers,
+    String? cefrLevel,
   }) async {
     final client = _apiClient;
-    if (client == null) return;
-    try {
-      await client.post(
-        '/xp/award',
-        body: {
-          'source': 'news',
-          'base_xp': baseXp,
-          'source_id': sourceId,
-          'source_detail': 'news_quiz',
+    if (client == null) throw StateError('NewsRepository has no ApiClient');
+    return client.post(
+      '/content-quiz/complete',
+      body: {
+        'quiz_key': quizKey,
+        'answers': {
+          for (final e in answers.entries) '${e.key}': e.value,
         },
-      );
-    } catch (e) {
-      debugPrint('NewsRepository.awardQuizXp: $e');
-    }
+        if (cefrLevel != null && cefrLevel.isNotEmpty) 'cefr_level': cefrLevel,
+      },
+    );
   }
 
   String get _baseUrl => '${ApiConfig.baseUrl}/news';
@@ -118,7 +113,8 @@ class NewsRepository {
 
   /// Get comprehension quiz for an article.
   Future<NewsQuiz?> getQuiz(String articleId, {NewsArticle? article}) async {
-    final cacheKey = 'news:quiz:v2:$articleId';
+    // v3: quizzes now ship without their key and carry a quiz_key.
+    final cacheKey = 'news:quiz:v3:$articleId';
 
     final data = await _cache.getOrFetch(
       key: cacheKey,

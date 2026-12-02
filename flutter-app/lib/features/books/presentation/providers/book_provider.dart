@@ -3,9 +3,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:lexilingo_app/core/services/skill_event_recorder.dart';
-import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
-import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_repository.dart';
 import 'package:lexilingo_app/features/mistakes/domain/mistake_notebook_entry.dart';
 
@@ -109,16 +106,13 @@ abstract final class QuizSections {
 class BookProvider extends ChangeNotifier with ResetEpoch {
   final BookRepository _repository;
   final MistakeNotebookRepository _mistakeRepository;
-  final SkillEventRecorder _skillRecorder;
 
   BookProvider({
     BookRepository? repository,
     MistakeNotebookRepository? mistakeRepository,
-    SkillEventRecorder? skillRecorder,
   }) : _repository = repository ?? BookRepository(),
        _mistakeRepository =
-           mistakeRepository ?? const MistakeNotebookRepository(),
-       _skillRecorder = skillRecorder ?? const SkillEventRecorder();
+           mistakeRepository ?? const MistakeNotebookRepository();
 
   // ── State ──────────────────────────────────────────────────
 
@@ -745,31 +739,39 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
-  void submitQuizAnswer(int questionIndex, int selectedIndex) {
+  /// Grade one answer on the server, which holds the quiz's key. Returns
+  /// false when it could not be graded, so the screen lets the learner retry.
+  Future<bool> submitQuizAnswer(int questionIndex, int selectedIndex) async {
     final quiz = _currentQuiz;
-    if (quiz == null || questionIndex >= quiz.questions.length) return;
+    if (quiz == null || questionIndex >= quiz.questions.length) return false;
+    final token = _quizLoadToken;
     final question = quiz.questions[questionIndex];
-    final isCorrect = question.correctIndex == selectedIndex;
-    if (isCorrect) {
+    final Map<String, dynamic> graded;
+    try {
+      graded = await _repository.answerQuizQuestion(
+        quizKey: quiz.quizKey,
+        questionId: question.id,
+        selectedIndex: selectedIndex,
+      );
+    } catch (e) {
+      debugPrint('BookProvider: could not grade the answer: $e');
+      return false;
+    }
+    // Another section's quiz was opened meanwhile.
+    if (token != _quizLoadToken || _currentQuiz != quiz) return false;
+    final revealed = question.revealed(
+      correctIndex: (graded['correct_index'] as num?)?.toInt() ?? -1,
+      explanation: graded['explanation'] as String?,
+    );
+    _currentQuiz = quiz.withQuestions([...quiz.questions]..[questionIndex] = revealed);
+    final gradedIndex = (graded['selected_index'] as num?)?.toInt() ?? selectedIndex;
+    if (graded['correct'] == true) {
       _quizScore++;
     } else {
-      unawaited(_saveQuizMistake(quiz, question, questionIndex, selectedIndex));
+      unawaited(_saveQuizMistake(_currentQuiz!, revealed, questionIndex, gradedIndex));
     }
-    // A book comprehension question is reading evidence either way — the
-    // wrong ones already went to the notebook, but both outcomes have to
-    // reach the skill score or accuracy is only ever measured from failures.
-    unawaited(
-      _skillRecorder.record([
-        ExerciseResultData(
-          exerciseType: 'book_quiz',
-          skill: SkillType.reading,
-          difficultyLevel: normalizeCefrLevel(_currentBook?.cefrLevel),
-          isCorrect: isCorrect,
-          score: isCorrect ? 100 : 0,
-        ),
-      ]),
-    );
     notifyListeners();
+    return true;
   }
 
   Future<void> _saveQuizMistake(
@@ -808,31 +810,23 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     return options[index];
   }
 
-  /// One XP award per section, ever: /xp/award dedups on this id. Keeps the
-  /// pre-sections `_ch<n>` format so earlier awards still dedup.
-  static String quizSourceId(String bookId, int section) =>
-      'book_quiz_${bookId}_ch$section';
-
+  /// The server pays the section's XP (once per section, ever) and records
+  /// the reading evidence for the answers it graded.
   void completeQuiz() {
     if (_quizCompleted) return;
     _quizCompleted = true;
     notifyListeners();
     unawaited(_markSectionDone(_quizSection));
 
-    // Award XP proportional to score (fire-and-forget)
     final quiz = _currentQuiz;
-    if (quiz != null && quiz.questions.isNotEmpty && _quizScore > 0) {
-      final xp = (quiz.xpReward * _quizScore / quiz.questions.length)
-          .round()
-          .clamp(5, quiz.xpReward);
-      unawaited(
-        _repository.awardXP(
-          baseXp: xp,
-          sourceId: quizSourceId(quiz.bookId, _quizSection),
-          sourceDetail: 'chapter_quiz',
-        ),
-      );
-    }
+    if (quiz == null || quiz.quizKey.isEmpty) return;
+    unawaited(
+      _repository
+          .completeQuiz(quizKey: quiz.quizKey, cefrLevel: _currentBook?.cefrLevel)
+          .then<void>((_) {}, onError: (Object e) {
+            debugPrint('BookProvider: could not complete the quiz: $e');
+          }),
+    );
   }
 
   Future<void> _markSectionDone(int section) async {
