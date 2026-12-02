@@ -36,6 +36,8 @@ MIN_STABILITY_DAYS = 0.25
 MAX_STABILITY_DAYS = 3650.0
 TARGET_RETENTION = 0.9
 MAX_BATCH_CONCEPTS = 100
+# Concepts owned by the learning-effectiveness study; see get_due_concepts_for_user.
+STUDY_CONCEPT_PREFIX = "eval:"
 MAX_OBSERVATION_BATCH = 100
 
 # FSRS power-law forgetting curve: R(t) = (1 + FACTOR * t / S) ** DECAY.
@@ -400,7 +402,12 @@ async def get_due_concepts_for_user(
     """List concepts due for review for a user, across all concept types
     (vocabulary, grammar, mission) — unlike get_states_for_concepts, the
     caller does not need to know concept_ids in advance. Uses the existing
-    ix_learner_state_user_due index (user_id, next_review_at)."""
+    ix_learner_state_user_due index (user_id, next_review_at).
+
+    Study concepts (``eval:``) are left out: they belong to the
+    learning-effectiveness study's practice arm, and surfacing them in the
+    general review queue or the recommender would give that arm exposure the
+    study does not measure."""
     now = now or datetime.now(UTC)
     rows = (
         await session.scalars(
@@ -409,6 +416,7 @@ async def get_due_concepts_for_user(
                 LearnerConceptState.user_id == user_id,
                 LearnerConceptState.next_review_at.is_not(None),
                 LearnerConceptState.next_review_at <= now,
+                ~LearnerConceptState.concept_id.startswith(STUDY_CONCEPT_PREFIX, autoescape=True),
             )
             .order_by(LearnerConceptState.next_review_at.asc())
             .limit(min(limit, MAX_BATCH_CONCEPTS))

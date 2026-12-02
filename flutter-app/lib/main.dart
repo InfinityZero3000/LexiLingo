@@ -58,6 +58,9 @@ import 'package:lexilingo_app/features/level/presentation/pages/placement_test_p
 import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart'
     deferred as level_exam;
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
+import 'package:lexilingo_app/features/learning_eval/presentation/pages/learning_eval_page.dart'
+    deferred as learning_eval;
+import 'package:lexilingo_app/features/learning_eval/presentation/providers/learning_eval_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/placement_test_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
@@ -508,6 +511,15 @@ class _LexiLingoAppState extends State<LexiLingoApp>
                 builder: (_) => ChangeNotifierProvider(
                   create: (_) => di.sl<LevelExamProvider>(),
                   child: level_exam.LevelExamPage(),
+                ),
+              ),
+            ),
+            '/learning-eval': LearnerRoute.builder(
+              (context) => DeferredPage(
+                loadLibrary: learning_eval.loadLibrary,
+                builder: (_) => ChangeNotifierProvider(
+                  create: (_) => di.sl<LearningEvalProvider>(),
+                  child: learning_eval.LearningEvalPage(),
                 ),
               ),
             ),

@@ -562,6 +562,7 @@ async def record_exercise_results_for_user(
                         outcome="correct" if exercise.is_correct else "incorrect",
                         confidence=0.8,
                         source="exercise",
+                        question_format=exercise.question_format,
                     )
             except Exception:
                 logger.exception(

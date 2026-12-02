@@ -98,6 +98,11 @@ if Celery is not None:
             "task": "app.tasks.nurture.send_streak_risk_emails",
             "schedule": crontab(minute=20),
         },
+        # Hourly; each participant gets at most one reminder per kind (dedupe on the enrolment).
+        "send-learning-eval-reminders": {
+            "task": "app.tasks.nurture.send_learning_eval_reminders",
+            "schedule": crontab(minute=40),
+        },
         "send-weekly-summaries": {
             "task": "app.tasks.nurture.send_weekly_summaries",
             "schedule": crontab(hour=11, minute=0, day_of_week=0),

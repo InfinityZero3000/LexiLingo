@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/learning_eval/di/learning_eval_di.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/achievements/di/achievement_di.dart';
@@ -44,6 +45,7 @@ Future<void> initializeDependencies({bool skipDatabase = false}) async {
   registerAchievementModule(); // Achievement/Badge system
   registerNotificationModule(); // Notification system
   registerLevelModule(); // Level/XP system
+  registerLearningEvalModule(); // Learning-effectiveness study
   registerOnboardingModule(); // One-call start-learning
   registerIeltsModule(); // IELTS mock tests
   registerGamificationModule(); // Shop, Wallet, Leaderboard
