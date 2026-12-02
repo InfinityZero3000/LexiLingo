@@ -38,7 +38,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 
     error_response = ErrorResponse(
         error=ErrorDetail(
-            code=error_code,
+            code=getattr(exc, "code", None) or error_code,
             message=str(exc.detail),
             details=getattr(exc, "details", None)
         ),

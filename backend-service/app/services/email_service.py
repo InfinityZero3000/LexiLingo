@@ -11,6 +11,8 @@ from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 from pathlib import Path
 import uuid
+from dataclasses import dataclass
+from enum import Enum
 from urllib.parse import quote
 
 from fastapi.concurrency import run_in_threadpool
@@ -21,6 +23,24 @@ from app.services.email_unsubscribe import unsubscribe_headers, unsubscribe_url
 from app.services.push_copy import push_language
 
 logger = logging.getLogger(__name__)
+
+class SendStatus(str, Enum):
+    SENT = "sent"
+    SKIPPED_NOT_CONFIGURED = "skipped_not_configured"
+    SKIPPED_UNDELIVERABLE = "skipped_undeliverable"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class SendOutcome:
+    """Truthy only when the mail was handed to the SMTP server, so `if await send(...)` keeps working."""
+
+    status: SendStatus
+    reason: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.status is SendStatus.SENT
+
 
 _TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates"
 _OTP_DIGIT_CELL = (
@@ -177,6 +197,21 @@ class EmailService:
             server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
             server.send_message(message)
 
+    @staticmethod
+    def precheck(to_email: str, *, credentials: bool = False) -> SendOutcome | None:
+        """The reason a mail to this address cannot be attempted, or None when it can.
+
+        With `credentials`, a missing login also counts: callers that report "queued" to a
+        client use it, so the claim matches what the SMTP step will do.
+        """
+        if not settings.SMTP_HOST:
+            return SendOutcome(SendStatus.SKIPPED_NOT_CONFIGURED, "SMTP_HOST is not set")
+        if credentials and (not settings.SMTP_USERNAME or not settings.SMTP_PASSWORD):
+            return SendOutcome(SendStatus.SKIPPED_NOT_CONFIGURED, "SMTP_USERNAME or SMTP_PASSWORD is not set")
+        if is_undeliverable(to_email):
+            return SendOutcome(SendStatus.SKIPPED_UNDELIVERABLE, "address cannot receive mail")
+        return None
+
     @classmethod
     async def _send_templated(
         cls,
@@ -190,18 +225,17 @@ class EmailService:
         headers: dict[str, str] | None = None,
         html_extra: dict[str, str] | None = None,
         text_extra: dict[str, str] | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Render `<template>.html/.txt` inside the shared layout and send it; never raises.
 
         Subject, title and preheader come from email_copy's section of the same
         name, in `lang`; `count` picks a singular line, `variant` a named one.
         """
-        if not settings.SMTP_HOST:
-            logger.warning("SMTP_HOST not configured. %s email was not sent", template)
-            return False
-        if is_undeliverable(to_email):
-            logger.info("Skipped %s email to an undeliverable address", template)
-            return False
+        skipped = cls.precheck(to_email)
+        if skipped is not None:
+            log = logger.warning if skipped.status is SendStatus.SKIPPED_NOT_CONFIGURED else logger.info
+            log("%s email not sent (%s): %s", template, skipped.status.value, skipped.reason)
+            return skipped
 
         raw = {k: str(v) for k, v in ctx.items() if v is not None}
         raw["display_name"] = raw.get("display_name") or "Learner"
@@ -233,10 +267,11 @@ class EmailService:
         try:
             await run_in_threadpool(cls._send_message_blocking, message)
             logger.info("%s email sent", template)
-            return True
-        except Exception as exc:  # pragma: no cover - external IO
-            logger.exception("Failed to send %s email: %s", template, exc)
-            return False
+            return SendOutcome(SendStatus.SENT)
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+            logger.error("Failed to send %s email (%s)", template, reason, exc_info=True)
+            return SendOutcome(SendStatus.FAILED, reason)
 
     @classmethod
     async def send_password_reset_email(
@@ -246,18 +281,13 @@ class EmailService:
         reset_token: str,
         display_name: str | None,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Send password-reset email with a tokenized reset URL.
 
-        Returns False if delivery fails. Never logs the reset token or URL.
+        Returns a falsy SendOutcome if delivery fails. Never logs the reset token or URL.
         """
         encoded_token = quote(reset_token, safe="")
         reset_link = f"{settings.effective_password_reset_url_base}?token={encoded_token}"
-        if not settings.SMTP_HOST:
-            logger.warning(
-                "SMTP_HOST not configured. Password reset email was not sent."
-            )
-            return False
         return await cls._send_templated(
             to_email=to_email,
             template="password_reset_email",
@@ -272,7 +302,7 @@ class EmailService:
         token: str,
         display_name: str | None = None,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Send email verification link to a newly registered user.
 
         Never logs the token, even when SMTP is not configured.
@@ -295,7 +325,7 @@ class EmailService:
         display_name: str | None,
         due_count: int,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Send an occasional vocabulary review reminder email."""
         base = settings.APP_PUBLIC_URL.rstrip("/")
         review_link = f"{base}{settings.REMINDER_REVIEW_ROUTE}"
@@ -326,7 +356,7 @@ class EmailService:
     @classmethod
     async def send_welcome_email(
         cls, *, to_email: str, display_name: str | None, lang: str | None = None
-    ) -> bool:
+    ) -> SendOutcome:
         """Sent once, right after the address is verified."""
         return await cls._send_templated(
             to_email=to_email,
@@ -345,7 +375,7 @@ class EmailService:
         day: int,
         start_link: str,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Day-1 / day-3 nudge for a verified learner who has not finished a lesson."""
         return await cls._send_templated(
             to_email=to_email,
@@ -364,7 +394,7 @@ class EmailService:
     @classmethod
     async def send_password_changed_email(
         cls, *, to_email: str, display_name: str | None, lang: str | None = None
-    ) -> bool:
+    ) -> SendOutcome:
         """Security notice after a password change or reset."""
         # Numeric, so it reads the same in every language.
         changed_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
@@ -388,7 +418,7 @@ class EmailService:
         suggestion_title: str | None = None,
         suggestion_link: str | None = None,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Weekly recap; the caller must have checked the user's nurture opt-out."""
         settings_link = f"{settings.APP_PUBLIC_URL.rstrip('/')}/settings"
         suggestion_html = suggestion_text = ""
@@ -429,7 +459,7 @@ class EmailService:
         user_id: uuid.UUID,
         streak_days: int,
         lang: str | None = None,
-    ) -> bool:
+    ) -> SendOutcome:
         """Nudge for learners who have not practised today; the caller checks the nurture opt-out."""
         base = settings.APP_PUBLIC_URL.rstrip("/")
         days = max(0, streak_days)

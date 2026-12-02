@@ -65,7 +65,7 @@ def _html(message) -> str:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("template", SENDERS)
 async def test_every_template_is_plain_text_plus_html_with_hosted_images(sent, template):
-    assert await SENDERS[template]() is True
+    assert await SENDERS[template]()
 
     message = sent.call_args.args[0]
     parts = [p.get_content_type() for p in message.walk() if not p.is_multipart()]
@@ -131,8 +131,8 @@ async def test_streak_subject_uses_singular_for_one_day(sent):
 
 @pytest.mark.asyncio
 async def test_new_mails_to_a_fake_address_never_reach_smtp(smtp):
-    assert await EmailService.send_welcome_email(to_email="demo_3@lexilingo.dev", display_name="A") is False
-    assert await EmailService.send_password_changed_email(to_email="a@example.com", display_name="A") is False
+    assert not (await EmailService.send_welcome_email(to_email="demo_3@lexilingo.dev", display_name="A"))
+    assert not (await EmailService.send_password_changed_email(to_email="a@example.com", display_name="A"))
     smtp.assert_not_called()
 
 
@@ -160,7 +160,7 @@ async def test_the_hero_headline_is_text_in_the_learners_language(sent, lang, he
 async def test_activation_nudge_links_to_the_start_route_and_shares_the_hero(sent, day, subject):
     assert await EmailService.send_activation_nudge_email(
         to_email=TO, display_name="Minh Anh", user_id=UID, day=day, start_link="https://lexilingo.me/courses"
-    ) is True
+    )
 
     message = sent.call_args.args[0]
     html = _html(message)
@@ -220,7 +220,7 @@ async def test_every_email_renders_completely_in_every_language(sent, lang):
             english[name] = sent.call_args.args[0]["Subject"]
 
     for name, send in _localized_senders(lang).items():
-        assert await send() is True, name
+        assert await send(), name
         message = sent.call_args.args[0]
         html = _html(message)
         text = message.get_body(("plain",)).get_content()
