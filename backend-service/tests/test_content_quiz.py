@@ -59,6 +59,15 @@ class TestContentQuiz:
         assert again.json()["selected_index"] == 0
         assert again.json()["correct"] is (right == 0)
 
+    async def test_an_option_that_does_not_exist_reveals_nothing(self, async_client, auth_headers):
+        quiz = await _news_quiz(async_client, auth_headers)
+        q = quiz["questions"][0]
+        resp = await async_client.post("/api/v1/content-quiz/answer", headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"], "question_id": str(q["id"]), "selected_index": 9,
+        })
+        assert resp.status_code == 422
+        assert "correct_index" not in resp.text
+
     async def test_completing_pays_once_and_counts_for_the_quest(
         self, async_client, auth_headers, db_session: AsyncSession, test_user: User
     ):

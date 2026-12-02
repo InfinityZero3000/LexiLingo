@@ -100,6 +100,10 @@ async def answer_question(
     question = next((q for q in quiz["questions"] if str(q["id"]) == body.question_id), None)
     if question is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown question")
+    # An index that names no option is never recorded, so replying with the
+    # graded result would hand the key out for nothing.
+    if body.selected_index >= len(question.get("options") or []):
+        raise HTTPException(422, "No such option")
     attempt = await _attempt(db, current_user, body.quiz_key)
     selected = _record(attempt, question, body.selected_index)
     await db.commit()
