@@ -8,6 +8,7 @@ import { UnitsPage } from "./UnitsPage";
 
 const api = vi.hoisted(() => ({
   listUnitsAdmin: vi.fn(), listCoursesAdmin: vi.fn(), createUnit: vi.fn(), updateUnit: vi.fn(), deleteUnit: vi.fn(),
+  courseImageUploader: vi.fn(() => vi.fn()),
 }));
 vi.mock("../lib/adminApi", () => api);
 

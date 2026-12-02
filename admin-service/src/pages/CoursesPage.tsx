@@ -18,12 +18,14 @@ import {
 } from "../components/content-agent/ContentAgentDrawer";
 import {
   listCoursesAdmin,
+  courseImageUploader,
   createCourse,
   updateCourse,
   deleteCourse,
   type CourseItem,
 } from "../lib/adminApi";
 import { CourseImportModal } from "../components/CourseImportModal";
+import { ImageUrlField } from "../components/ImageUrlField";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
 import { formatAdminDate } from "../lib/dateFilter";
@@ -60,6 +62,8 @@ const DEFAULT_COURSE_TAGS = [
   "grammar", "vocabulary", "conversation", "speaking",
   "listening", "reading", "writing", "business", "travel", "ielts",
 ];
+
+const uploadThumbnail = courseImageUploader("thumbnail");
 
 export const CoursesPage = () => {
   const navigate = useNavigate();
@@ -597,11 +601,13 @@ export const CoursesPage = () => {
                   {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
                 </select>
               </label>
-              <label>
-                {t.courses.thumbnailUrl}
-                <input value={form.thumbnail_url} onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })} placeholder="https://..." />
-              </label>
             </div>
+            <ImageUrlField
+              label={t.courses.thumbnailUrl}
+              value={form.thumbnail_url}
+              onChange={(url) => setForm((f) => ({ ...f, thumbnail_url: url }))}
+              upload={uploadThumbnail}
+            />
             <label>
               {t.courses.tags}
               <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="grammar, beginner..." />

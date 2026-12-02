@@ -6,7 +6,11 @@ import {
   type ExerciseOption,
   type UiType,
   UI_TYPE_TO_TYPE,
+  courseImageUploader,
 } from "../lib/adminApi";
+import { ImageUrlField } from "./ImageUrlField";
+
+const uploadExerciseImage = courseImageUploader("exercise");
 
 interface Props {
   uiType: UiType;
@@ -605,15 +609,12 @@ const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
           onChange={(e) => onChange({ ...value, explanation: e.target.value || null })}
         />
       </div>
-      <div className={fieldCls}>
-        <label className={labelCls}>Image URL (optional)</label>
-        <input
-          className={inputCls}
-          value={value.image_url ?? ""}
-          placeholder="https://..."
-          onChange={(e) => onChange({ ...value, image_url: e.target.value || null })}
-        />
-      </div>
+      <ImageUrlField
+        label="Image (optional)"
+        value={value.image_url ?? ""}
+        onChange={(url) => onChange({ ...value, image_url: url || null })}
+        upload={uploadExerciseImage}
+      />
       <OptionsEditor
         options={options}
         onlyOneCorrect
@@ -675,15 +676,12 @@ const ImageChoiceForm = ({ value, onChange }: { value: Exercise; onChange: (u: E
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
   return (
     <>
-      <div className={fieldCls}>
-        <label className={labelCls}>Image URL</label>
-        <input
-          className={inputCls}
-          value={value.image_url ?? ""}
-          placeholder="https://..."
-          onChange={(e) => onChange({ ...value, image_url: e.target.value || null })}
-        />
-      </div>
+      <ImageUrlField
+        label="Image"
+        value={value.image_url ?? ""}
+        onChange={(url) => onChange({ ...value, image_url: url || null })}
+        upload={uploadExerciseImage}
+      />
       {value.image_url && (
         <img
           src={value.image_url}

@@ -16,7 +16,9 @@ import {
   deleteUnit,
   type UnitItem,
   type CourseItem,
+  courseImageUploader,
 } from "../lib/adminApi";
+import { ImageUrlField } from "../components/ImageUrlField";
 import { ColorField } from "../components/ColorField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
@@ -25,6 +27,8 @@ const UNIT_COLOR_PRESETS = [
   "#1E3A8A", "#0F766E", "#16A34A", "#137FEC", "#FF4D00",
   "#F59E0B", "#7C3AED", "#00897B", "#E91E63", "#EF4444",
 ];
+
+const uploadUnitIcon = courseImageUploader("unit");
 
 export const UnitsPage = () => {
   const { courseId: paramCourseId } = useParams<{ courseId: string }>();
@@ -367,11 +371,13 @@ export const UnitsPage = () => {
                 {t.units.order}
                 <input type="number" min={0} value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
-              <label>
-                Icon URL
-                <input value={form.icon_url} onChange={(e) => setForm({ ...form, icon_url: e.target.value })} placeholder="https://..." />
-              </label>
             </div>
+            <ImageUrlField
+              label={t.units.iconUrl}
+              value={form.icon_url}
+              onChange={(url) => setForm((f) => ({ ...f, icon_url: url }))}
+              upload={uploadUnitIcon}
+            />
             <label>
               {t.units.bgColorLabel}
               <ColorField

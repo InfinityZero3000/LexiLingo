@@ -447,6 +447,7 @@ const en: Translations = {
 
   // ============== Units ==============
   units: {
+    iconUrl: "Unit icon",
     title: "Unit Management",
     description: "Manage units for courses",
     searchPlaceholder: "Search units...",
@@ -644,6 +645,18 @@ const en: Translations = {
   },
 
   // ============== Ads/Banner ==============
+  imageField: {
+    upload: "Upload image",
+    uploading: "Uploading...",
+    clear: "Remove image",
+    hint: "Paste a URL, pick a file or drop an image here. PNG, JPG or WEBP, up to 2 MB.",
+    badType: "Only PNG, JPG or WEBP images are allowed.",
+    tooLarge: "The image is larger than 2 MB.",
+    failed: "Image upload failed",
+    preview: "Image preview",
+    previewFailed: "Could not load an image from this URL.",
+  },
+
   ads: {
     title: "Banner & Ads Management",
     description: "banners • Manage banners and ads",

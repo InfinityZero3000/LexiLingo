@@ -16,7 +16,9 @@ import {
   listItemTypes,
   type ItemTypeSpec,
   type ShopItemType,
+  shopIconUploader,
 } from "../lib/adminApi";
+import { ImageUrlField } from "../components/ImageUrlField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
@@ -553,14 +555,13 @@ export const ShopPage = () => {
                 />
               </label>
             </div>
-            <label>
-              {t.shop.iconUrl}
-              <input
-                value={form.icon_url}
-                placeholder={t.shop.iconUrlPlaceholder}
-                onChange={(e) => setForm({ ...form, icon_url: e.target.value })}
-              />
-            </label>
+            <ImageUrlField
+              label={t.shop.iconUrl}
+              value={form.icon_url}
+              placeholder={t.shop.iconUrlPlaceholder}
+              onChange={(url) => setForm((f) => ({ ...f, icon_url: url }))}
+              upload={shopIconUploader}
+            />
             {spec ? (
               <fieldset className="form">
                 <legend>{t.shop.effectSettings}</legend>

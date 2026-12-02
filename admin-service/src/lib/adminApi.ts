@@ -1036,6 +1036,35 @@ export const uploadBannerImage = async (file: File): Promise<AdminResponse<{ url
   );
 };
 
+export type CourseImageKind = "thumbnail" | "unit" | "exercise";
+
+export const uploadCourseImage = async (
+  file: File,
+  kind: CourseImageKind,
+): Promise<AdminResponse<{ url: string; filename: string }>> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<AdminResponse<{ url: string; filename: string }>>(
+    `${ENV.backendUrl}/admin/upload/course-image?kind=${kind}`,
+    { method: "POST", body: formData }
+  );
+};
+
+/** Resolve an upload to its stored URL, the shape ImageUrlField expects. */
+export const courseImageUploader = (kind: CourseImageKind) => async (file: File): Promise<string> =>
+  (await uploadCourseImage(file, kind)).data?.url ?? "";
+
+export const uploadShopIcon = async (file: File): Promise<AdminResponse<{ url: string; filename: string }>> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<AdminResponse<{ url: string; filename: string }>>(
+    `${ENV.backendUrl}/admin/upload/shop-icon`,
+    { method: "POST", body: formData }
+  );
+};
+
+export const shopIconUploader = async (file: File): Promise<string> => (await uploadShopIcon(file)).data?.url ?? "";
+
 // ============================================================================
 // AI exercise drafts
 // ============================================================================

@@ -445,6 +445,7 @@ const vi = {
 
   // ============== Units ==============
   units: {
+    iconUrl: "Icon chương",
     title: "Quản lý chương",
     description: "Quản lý chương cho khóa học",
     searchPlaceholder: "Tìm kiếm chương...",
@@ -642,6 +643,18 @@ const vi = {
   },
 
   // ============== Ads/Banner ==============
+  imageField: {
+    upload: "Tải ảnh lên",
+    uploading: "Đang tải lên...",
+    clear: "Xóa ảnh",
+    hint: "Dán URL, chọn tệp hoặc kéo thả ảnh vào đây. PNG, JPG hoặc WEBP, tối đa 2 MB.",
+    badType: "Chỉ chấp nhận ảnh PNG, JPG hoặc WEBP.",
+    tooLarge: "Ảnh lớn hơn 2 MB.",
+    failed: "Tải ảnh lên thất bại",
+    preview: "Xem trước ảnh",
+    previewFailed: "Không tải được ảnh từ URL này.",
+  },
+
   ads: {
     title: "Quản lý Banner & Quảng cáo",
     description: "banner • Quản lý banner và quảng cáo",
