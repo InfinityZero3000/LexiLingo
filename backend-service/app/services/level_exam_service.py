@@ -141,17 +141,40 @@ def levels_above(level: str) -> list[str]:
     return list(CEFR_LEVELS[level_index(level) + 1 :])
 
 
+async def seen_question_ids(db: AsyncSession, user_id: Any) -> set[str]:
+    """Every question this learner was shown in an earlier sitting."""
+    rows = await db.execute(
+        select(LevelExamAttempt.sections).where(LevelExamAttempt.user_id == user_id)
+    )
+    return {
+        str(question_id)
+        for sections in rows.scalars()
+        for section in sections or []
+        for question_id in (section or {}).get("question_ids", [])
+    }
+
+
 async def build_paper(
-    db: AsyncSession, from_level: str, rng: random.Random | None = None
+    db: AsyncSession,
+    from_level: str,
+    rng: random.Random | None = None,
+    seen: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Sections from the next level up, stopping at the first level the bank cannot fill."""
+    """Sections from the next level up, stopping at the first level the bank cannot fill.
+
+    Questions in `seen` are left out while the pool can still fill a section:
+    the result page shows the key, so a repeat would be a memorised answer.
+    """
     rng = rng or random.SystemRandom()
+    seen = seen or set()
     sections: list[dict[str, Any]] = []
     for level in levels_above(from_level):
         pool, pass_percent = await _section_pool(db, level)
         if len(pool) < SECTION_SIZE:
             break
-        picked = rng.sample(pool, SECTION_SIZE)
+        fresh = [question for question in pool if str(question.id) not in seen]
+        # ponytail: a small bank falls back to repeats; grow the bank to avoid it.
+        picked = rng.sample(fresh if len(fresh) >= SECTION_SIZE else pool, SECTION_SIZE)
         sections.append(
             {
                 "level": level,

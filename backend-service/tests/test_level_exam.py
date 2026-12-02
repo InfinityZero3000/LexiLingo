@@ -437,3 +437,19 @@ async def test_learning_eval_items_never_reach_a_promotion_paper(db, user, ready
     paper = await routes.start_exam(db, user)
     served = {q["id"] for s in paper["sections"] for q in s["questions"]}
     assert served and served.isdisjoint(eval_ids)
+
+
+async def test_a_new_sitting_leaves_out_questions_already_seen(db, user, ready):
+    # The result page shows the key, so a repeat would be a memorised answer.
+    await _bank(db, {"A2": 10})
+    first = await exam.build_paper(db, "A1")
+    seen = set(first[0]["question_ids"])
+    second = await exam.build_paper(db, "A1", seen=seen)
+    assert not seen & set(second[0]["question_ids"])
+
+
+async def test_a_small_bank_still_sets_a_paper_from_seen_questions(db, user, ready):
+    await _bank(db, {"A2": 5})
+    first = await exam.build_paper(db, "A1")
+    again = await exam.build_paper(db, "A1", seen=set(first[0]["question_ids"]))
+    assert sorted(again[0]["question_ids"]) == sorted(first[0]["question_ids"])
