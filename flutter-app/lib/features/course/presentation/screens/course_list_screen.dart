@@ -159,8 +159,12 @@ class _CourseListScreenState extends State<CourseListScreen> {
       48.0,
       double.infinity,
     );
+    final titleStyle = Theme.of(context).textTheme.headlineSmall;
     final headerHeight =
-        scaler.scale(30) * 1.2 + scaler.scale(14) * 1.4 + searchHeight + 40;
+        scaler.scale(titleStyle?.fontSize ?? 24) *
+            (titleStyle?.height ?? 1.34) +
+        searchHeight +
+        36;
 
     return Scaffold(
       body: Stack(
@@ -304,34 +308,14 @@ class _CourseListScreenState extends State<CourseListScreen> {
               if (ModalRoute.of(context)?.canPop ?? false)
                 AppBackButton(onPressed: () => Navigator.of(context).pop()),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'course.exploreCourses'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.headlineLarge
-                          ?.copyWith(
-                            fontSize: 30,
-                            height: 1.2,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'course.exploreSubtitle'.tr(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: 14,
-                        height: 1.4,
-                        color: isDark
-                            ? AppColors.textOnDarkSecondary
-                            : AppColors.slate900.withValues(alpha: 0.72),
-                      ),
-                    ),
-                  ],
+                // Same size as the Practice Lab page title.
+                child: Text(
+                  'course.exploreCourses'.tr(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],

@@ -275,7 +275,7 @@ void main() {
       await _pump(tester, brightness: brightness);
       expect(find.byIcon(Icons.explore), findsNothing);
       expect(find.text('Explore Courses'), findsOneWidget);
-      expect(find.text('Learn English, step by step!'), findsOneWidget);
+      expect(find.text('Learn English, step by step!'), findsNothing);
       expect(find.byKey(const ValueKey('course-search')), findsOneWidget);
       expect(find.text('Search for courses...'), findsOneWidget);
       expect(find.text('Filter'), findsOneWidget);
@@ -472,7 +472,7 @@ void main() {
         textScale: 2,
       );
       expect(find.text('Explore Courses'), findsOneWidget);
-      expect(find.text('Learn English, step by step!'), findsOneWidget);
+      expect(find.text('Learn English, step by step!'), findsNothing);
       expect(find.byType(TextField).hitTestable(), findsOneWidget);
       expect(find.text('Filter').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
