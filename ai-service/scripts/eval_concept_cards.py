@@ -28,9 +28,10 @@ from _card_common import (  # noqa: E402
 from api.services.trace_cag.concept_cards import (  # noqa: E402
     CARD_POLICY_VERSION,
     COLLECTION,
+    SERVABLE_SOURCES,
     card_key,
     card_lang,
-    pick_concept_with_source,
+    choose_concept,
     render_card_context,
 )
 
@@ -41,6 +42,9 @@ SENTENCES_PER_PAIR = 3
 ANSWER_TOKENS = 512
 BOOTSTRAP_ROUNDS = 10_000
 RQ6_LOWER_BOUND = -0.05
+MIN_N = 200
+MAX_ROUNDS = 10
+ERROR_REASONS = frozenset({"empty_answer", "error"})
 # Not measured: one pipeline pass ~1.2k (diagnosis), two answers ~4.7k, two judge calls ~3.0k, sample writing ~0.3k.
 PIPELINE_TOKENS_EST = 1200
 ITEM_TOKENS_EST = 9000
@@ -53,8 +57,9 @@ def concept_label(concept_id: str) -> str:
     return concept_id.split(".", 1)[-1].replace("_", " ").replace("-", " ")
 
 
-def sample_id(concept_id: str, level: str, kind: str, index: int) -> str:
-    return hashlib.sha256(f"{concept_id}|{level}|{kind}|{index}".encode()).hexdigest()[:12]
+def sample_id(concept_id: str, level: str, kind: str, index: int, round_: int = 0) -> str:
+    suffix = f"|r{round_}" if round_ else ""
+    return hashlib.sha256(f"{concept_id}|{level}|{kind}|{index}{suffix}".encode()).hexdigest()[:12]
 
 
 def plan_pairs(concepts: list[str], levels: list[str], seed: int = SEED) -> list[dict[str, Any]]:
@@ -65,6 +70,20 @@ def plan_pairs(concepts: list[str], levels: list[str], seed: int = SEED) -> list
         if i % 2 == 0:
             pairs.append({"concept_id": c, "level": rng.choice(levels), "kind": "question"})
     return pairs
+
+
+def plan_round(concepts: list[str], levels: list[str], round_: int, seed: int = SEED) -> list[dict[str, Any]]:
+    """Round 0 is the original plan; later rounds give every concept a question, since questions reach the mapper."""
+    if round_ == 0:
+        return plan_pairs(concepts, levels, seed)
+    rng = random.Random(seed + round_)
+    pairs = [{"concept_id": c, "level": lv, "kind": "error", "round": round_} for c in concepts for lv in levels]
+    pairs += [{"concept_id": c, "level": rng.choice(levels), "kind": "question", "round": round_} for c in concepts]
+    return pairs
+
+
+def _pair_key(p: dict[str, Any]) -> tuple[str, str, str, int]:
+    return p["concept_id"], p["level"], p["kind"], p.get("round", 0)
 
 
 def assign_band(index: int) -> str:
@@ -96,11 +115,13 @@ async def make_pair_samples(pair: dict[str, Any], chat: ChatFn) -> list[str]:
 
 
 def build_samples(pair: dict[str, Any], texts: list[str], start_index: int) -> list[dict[str, Any]]:
+    r = pair.get("round", 0)
     return [
         {
-            "id": sample_id(pair["concept_id"], pair["level"], pair["kind"], i),
+            "id": sample_id(pair["concept_id"], pair["level"], pair["kind"], i, r),
             "concept_id": pair["concept_id"], "level": pair["level"], "kind": pair["kind"], "text": t,
             "band": assign_band(start_index + i),
+            **({"round": r} if r else {}),
         }
         for i, t in enumerate(texts)
     ]
@@ -124,10 +145,10 @@ async def ensure_samples(pairs: list[dict[str, Any]], path: Path, chat: ChatFn, 
     rows = _read_jsonl(path) if resume else []
     if not resume and path.exists():
         path.unlink()
-    done = {(r["concept_id"], r["level"], r["kind"]) for r in rows}
+    done = {_pair_key(r) for r in rows}
     index = len(rows)
     for pair in pairs:
-        if (pair["concept_id"], pair["level"], pair["kind"]) in done:
+        if _pair_key(pair) in done:
             continue
         new = build_samples(pair, await make_pair_samples(pair, chat), index)
         _append_jsonl(path, new)
@@ -197,12 +218,23 @@ def _tally(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "win_rate_diff": round((wins - losses) / n, 4) if n else None}
 
 
+def is_judged(row: dict[str, Any]) -> bool:
+    """Older checkpoints scored seed concepts; production never serves those, so they do not count."""
+    return row.get("status") == "done" and row.get("concept_source") in SERVABLE_SOURCES
+
+
 def build_report(results: list[dict[str, Any]], meta: dict[str, Any]) -> dict[str, Any]:
-    done = [r for r in results if r.get("status") == "done"]
-    skipped = defaultdict(int)
+    done = [r for r in results if is_judged(r)]
+    skipped: dict[str, int] = defaultdict(int)
+    map_reasons: dict[str, int] = defaultdict(int)
     for r in results:
-        if r.get("status") != "done":
+        if r.get("status") == "done" and not is_judged(r):
+            skipped["not_servable"] += 1
+        elif r.get("status") != "done":
             skipped[r.get("reason") or "unknown"] += 1
+        if r.get("map_reason"):
+            map_reasons[r["map_reason"]] += 1
+    attempted = sum(r.get("status") == "done" or r.get("reason") not in ERROR_REASONS for r in results)
     diffs = [1.0 if r["outcome"] == "on" else -1.0 if r["outcome"] == "off" else 0.0 for r in done]
     mean, lo, hi = paired_bootstrap_ci(diffs)
     off_tok = [r["prompt_tokens_off"] for r in done]
@@ -213,12 +245,17 @@ def build_report(results: list[dict[str, Any]], meta: dict[str, Any]) -> dict[st
         "data_source": "synthetic_samples",
         "judge_note": "judge is the same model family as the answerer; order randomised and swapped, disagreement = tie",
         "n_evaluated": len(done),
+        "n_servable": len(done),
+        "servable_rate": round(len(done) / attempted, 4) if attempted else None,
         "skipped": dict(skipped),
+        "map_reasons": dict(map_reasons),
+        "min_n": MIN_N,
+        "meets_min_n": len(done) >= MIN_N,
         **_tally(done),
         "win_rate_diff_ci95": [round(lo, 4), round(hi, 4)],
         "bootstrap": {"rounds": BOOTSTRAP_ROUNDS, "seed": SEED, "paired": True},
         "rq6_threshold": RQ6_LOWER_BOUND,
-        "rq6_pass": bool(done) and lo > RQ6_LOWER_BOUND,
+        "rq6_pass": len(done) >= MIN_N and lo > RQ6_LOWER_BOUND,
         "prompt_tokens_mean_off": round(sum(off_tok) / len(off_tok), 1) if off_tok else None,
         "prompt_tokens_mean_on": round(sum(on_tok) / len(on_tok), 1) if on_tok else None,
         "by_level": by("level"),
@@ -240,18 +277,27 @@ async def evaluate_sample(
 ) -> dict[str, Any]:
     from api.services.trace_cag.generate import build_generation_prompt
 
+    profile = {"level": sample["level"], "native_language": "Vietnamese"}
     base = {"id": sample["id"], "level": sample["level"], "band": sample["band"], "kind": sample["kind"]}
-    raw = await pipeline.analyze(
+    raw = dict(await pipeline.analyze(
         user_input=sample["text"],
         session_id=f"eval-{sample['id']}",
-        learner_profile={"level": sample["level"], "native_language": "Vietnamese"},
+        learner_profile=profile,
         cache_policy="off",
         generation_policy="skip",
         return_raw_state=True,
-    )
-    concept_id, source = pick_concept_with_source(raw)
+    ))
+    raw.setdefault("user_input", sample["text"])
+    raw.setdefault("learner_profile", profile)
+    choice = await choose_concept(raw, raw.get("query_vec"))
+    concept_id, source = choice.concept_id, choice.source
+    base = {**base, "concept_source": source, **({"map_reason": choice.mapped.reason} if choice.mapped else {})}
     if not concept_id:
         return {**base, "status": "skipped", "reason": "no_concept"}
+    if source not in SERVABLE_SOURCES:
+        return {**base, "status": "skipped", "reason": "not_servable", "concept_id": concept_id}
+    if choice.question_sim is not None:
+        base["question_sim"] = choice.question_sim
     card = await fetch_card(card_key(concept_id, sample["level"], card_lang("Vietnamese"), sample["band"], kg_version, CARD_POLICY_VERSION))
     if not card:
         return {**base, "status": "skipped", "reason": "no_card", "concept_id": concept_id}
@@ -265,8 +311,50 @@ async def evaluate_sample(
     if not (answers["off"] and answers["on"]):
         return {**base, "status": "skipped", "reason": "empty_answer", "concept_id": concept_id}
     verdict = await judge_pair(sample, answers["off"], answers["on"], chat, seed)
-    return {**base, "status": "done", "concept_id": concept_id, "concept_source": source, "card_key": card["_id"],
+    return {**base, "status": "done", "concept_id": concept_id, "card_key": card["_id"],
             "prompt_tokens_off": tokens["off"], "prompt_tokens_on": tokens["on"], **verdict}
+
+
+async def run_rounds(
+    concepts: list[str],
+    levels: list[str],
+    *,
+    seed: int,
+    samples_path: Path,
+    ckpt: Path,
+    chat: ChatFn,
+    evaluate: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+    resume: bool,
+    target: int,
+    max_rounds: int = MAX_ROUNDS,
+    limit: int = 0,
+) -> int:
+    """Evaluate round 0, then add rounds until `target` items are judged; a row already in the checkpoint is never redone."""
+    if not resume:
+        for path in (samples_path, ckpt):
+            if path.exists():
+                path.unlink()
+    results = _read_jsonl(ckpt)
+    seen = {r["id"] for r in results}
+    judged = sum(map(is_judged, results))
+    pairs: list[dict[str, Any]] = []
+    evaluated = 0
+    for round_ in range(max(1, max_rounds)):
+        pairs += plan_round(concepts, levels, round_, seed)
+        samples = await ensure_samples(pairs, samples_path, chat, resume=True)
+        for s in samples:
+            if s.get("round", 0) > round_ or s["id"] in seen:
+                continue
+            if limit and evaluated >= limit:
+                return judged
+            row = await evaluate(s)
+            _append_jsonl(ckpt, [row])
+            seen.add(s["id"])
+            evaluated += 1
+            judged += is_judged(row)
+        if judged >= target:
+            break
+    return judged
 
 
 def make_chat(client: GroqClient) -> ChatFn:
@@ -280,6 +368,18 @@ def make_chat(client: GroqClient) -> ChatFn:
     return chat
 
 
+async def prime_question_mapper() -> None:
+    # Production warms the description matrix when retrieval starts; cold, the first samples would hit the mapper's
+    # 150 ms bound and be skipped as misses production would not have.
+    from api.services.trace_cag.concept_cards import _description_matrix
+    from api.services.trace_cag.retrieve import _get_retrieval_v3
+
+    try:
+        await _description_matrix((await _get_retrieval_v3()).embedder)
+    except Exception as exc:
+        print(f"question mapper not primed: {exc}")
+
+
 def _args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--concepts", default="closed")
@@ -291,6 +391,9 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
                    help="verified lets you trial before the review; the RQ6 number must use approved")
     p.add_argument("--seed", type=int, default=SEED)
     p.add_argument("--limit", type=int, default=0, help="evaluate at most N samples this run")
+    p.add_argument("--target-servable", type=int, default=MIN_N,
+                   help="add sample rounds until this many items are judged (or the budget stops it)")
+    p.add_argument("--max-rounds", type=int, default=MAX_ROUNDS)
     p.add_argument("--write", action="store_true", help="call the LLM and the pipeline (spends quota)")
     p.add_argument("--max-tokens-total", type=int, default=0)
     p.add_argument("--resume", action="store_true")
@@ -319,7 +422,8 @@ async def main(
     pairs = plan_pairs(concepts, levels, args.seed)
     n_items = planned_items(pairs)
     print(f"concepts={len(concepts)} levels={len(levels)} pairs={len(pairs)} samples={n_items} "
-          f"est_tokens~{n_items * ITEM_TOKENS_EST} (~{ITEM_TOKENS_EST} per item) seed={args.seed}")
+          f"est_tokens~{n_items * ITEM_TOKENS_EST} (~{ITEM_TOKENS_EST} per item) seed={args.seed} "
+          f"target_servable={args.target_servable} (later rounds: {planned_items(plan_round(concepts, levels, 1, args.seed))} samples each)")
     if not args.write:
         print("dry-run: no API calls, nothing stored (pass --write to run)")
         return 0
@@ -343,6 +447,7 @@ async def main(
             from api.services.trace_cag.graph import get_trace_cag
 
             pipeline = await get_trace_cag()
+        await prime_question_mapper()
 
         async def default_fetch(key: str) -> dict[str, Any] | None:
             doc = await mongodb_manager.db[COLLECTION].find_one({"_id": key})
@@ -350,19 +455,16 @@ async def main(
 
         fetch = fetch_card or default_fetch
         stopped = None
+        async def evaluate(s: dict[str, Any]) -> dict[str, Any]:
+            row = await evaluate_sample(s, pipeline=pipeline, kg_version=kg_version, fetch_card=fetch,
+                                        chat=call, usage=lambda: client.last_usage, seed=args.seed)
+            budget.add(PIPELINE_TOKENS_EST)
+            return row
+
         try:
-            samples = await ensure_samples(pairs, samples_path, call, args.resume)
-            done_ids = {r["id"] for r in _read_jsonl(ckpt)} if args.resume else set()
-            if not args.resume and ckpt.exists():
-                ckpt.unlink()
-            todo = [s for s in samples if s["id"] not in done_ids]
-            if args.limit:
-                todo = todo[: args.limit]
-            for s in todo:
-                row = await evaluate_sample(s, pipeline=pipeline, kg_version=kg_version, fetch_card=fetch,
-                                            chat=call, usage=lambda: client.last_usage, seed=args.seed)
-                budget.add(PIPELINE_TOKENS_EST)
-                _append_jsonl(ckpt, [row])
+            await run_rounds(concepts, levels, seed=args.seed, samples_path=samples_path, ckpt=ckpt, chat=call,
+                             evaluate=evaluate, resume=args.resume, target=args.target_servable,
+                             max_rounds=args.max_rounds, limit=args.limit)
         except BudgetExhausted as exc:
             stopped = str(exc)
             print(f"stopped cleanly: {stopped}")
@@ -370,11 +472,15 @@ async def main(
         await mongodb_manager.disconnect()
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+    from api.core.config import settings
+
+    # The diagnosis bridge decides whether root causes exist at all; a run is only comparable with prod's setting.
     report = build_report(_read_jsonl(ckpt), {"kg_version": kg_version, "card_status": args.card_status,
+                                              "kg_diagnosis_bridge": settings.KG_DIAGNOSIS_BRIDGE,
                                               "stopped": stopped, "tokens_used": budget.used, "seed": args.seed})
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("n_evaluated", "win", "loss", "tie", "win_rate_diff", "win_rate_diff_ci95", "rq6_pass", "skipped", "tokens_used")}))
+    print(json.dumps({k: report[k] for k in ("n_servable", "servable_rate", "meets_min_n", "win", "loss", "tie", "win_rate_diff", "win_rate_diff_ci95", "rq6_pass", "skipped", "tokens_used")}))
     return 0
 
 
