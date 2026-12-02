@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get
+from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
     QuotaExhaustedError,
@@ -390,7 +391,9 @@ async def get_article_quiz(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Get AI-generated comprehension quiz for a news article.
+    Comprehension quiz for a news article, without its answer key.
+
+    Answers are graded by POST /content-quiz/answer and /complete.
     
     Generates 5 questions:
     - 2 comprehension (main idea, detail)
@@ -403,21 +406,33 @@ async def get_article_quiz(
     # Without it the quiz is generic and must not share a key with a real one.
     article = {"title": title, "description": description, "content": content}
     has_context = any(v.strip() for v in article.values())
-    cache_key = f"news:quiz:v3:{article_id}" if has_context else f"news:quiz:v3:bare:{article_id}"
+    # Keyed by the text as well as the id: the text comes from the client, so
+    # whoever asked first must not decide the quiz everyone else gets.
+    fingerprint = hashlib.sha1("|".join(article.values()).encode("utf-8")).hexdigest()[:12]
+    cache_key = (
+        f"{NEWS_QUIZ_PREFIX}{article_id}:ctx:{fingerprint}"
+        if has_context
+        else f"{NEWS_QUIZ_PREFIX}bare:{article_id}"
+    )
     cache_service = APICacheService(db)
+    award = {"source": "news", "source_detail": "news_quiz",
+             "source_id": f"news_quiz_{article_id}", "exercise_type": "news_quiz"}
+
+    async def _sealed() -> dict:
+        return seal_quiz(await _generate_quiz(article_id, article), cache_key, award)
 
     try:
         result = await cache_service.get_or_fetch(
             cache_key=cache_key,
             api_name="newsapi",  # Minimal cost — uses cached article text
-            fetch_fn=lambda: _generate_quiz(article_id, article),
+            fetch_fn=_sealed,
             priority=Priority.LOW,
             redis_ttl=604800,       # 7 days
             db_ttl=31536000,        # 1 year (permanent)
         )
         return {
             "article_id": article_id,
-            "quiz": result.data,
+            "quiz": public_quiz(result.data),
             "source": result.source,
         }
     except (QuotaExhaustedError, QuotaNearLimitError) as e:

@@ -1,0 +1,104 @@
+"""News and Book quizzes are graded on the server; the key never ships first."""
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.games import XPTransaction
+from app.models.user import User
+
+ARTICLE = {
+    "title": "Solar Panels Power School",
+    "description": "A rural school now runs on solar energy.",
+    "content": "The school installed panels last year. Students study renewable energy. "
+               "Electricity costs fell sharply.",
+}
+
+
+async def _news_quiz(client: AsyncClient, headers: dict) -> dict:
+    resp = await client.get("/api/v1/news/abc123/quiz", params=ARTICLE, headers=headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["quiz"]
+
+
+async def _right_answers(client, headers, quiz) -> dict[str, int]:
+    """Learn the key the only legitimate way: answer, read the graded result."""
+    key = {}
+    for q in quiz["questions"]:
+        r = await client.post("/api/v1/content-quiz/answer", headers=headers, json={
+            "quiz_key": quiz["quiz_key"], "question_id": str(q["id"]), "selected_index": 0,
+        })
+        key[str(q["id"])] = r.json()["correct_index"]
+    return key
+
+
+@pytest.mark.asyncio
+class TestContentQuiz:
+    async def test_the_quiz_ships_without_its_key(self, async_client, auth_headers):
+        quiz = await _news_quiz(async_client, auth_headers)
+        assert quiz["quiz_key"].startswith("news:quiz:v4:abc123:ctx:")
+        assert "award" not in quiz
+        for q in quiz["questions"]:
+            assert "correct_index" not in q and "explanation" not in q
+
+    async def test_the_right_option_is_not_always_first(self, async_client, auth_headers):
+        quiz = await _news_quiz(async_client, auth_headers)
+        key = await _right_answers(async_client, auth_headers, quiz)
+        assert key != {"1": 0, "2": 1, "3": 2, "4": 0, "5": 3}
+
+    async def test_the_first_answer_is_the_one_graded(self, async_client, auth_headers):
+        quiz = await _news_quiz(async_client, auth_headers)
+        q = quiz["questions"][0]
+        body = {"quiz_key": quiz["quiz_key"], "question_id": str(q["id"])}
+        first = await async_client.post("/api/v1/content-quiz/answer", headers=auth_headers,
+                                        json={**body, "selected_index": 0})
+        right = first.json()["correct_index"]
+        again = await async_client.post("/api/v1/content-quiz/answer", headers=auth_headers,
+                                        json={**body, "selected_index": right})
+        assert again.json()["selected_index"] == 0
+        assert again.json()["correct"] is (right == 0)
+
+    async def test_completing_pays_once_and_counts_for_the_quest(
+        self, async_client, auth_headers, db_session: AsyncSession, test_user: User
+    ):
+        quiz = await _news_quiz(async_client, auth_headers)
+        url = "/api/v1/content-quiz/complete"
+        done = await async_client.post(url, headers=auth_headers, json={
+            "quiz_key": quiz["quiz_key"],
+            "answers": {str(q["id"]): 1 for q in quiz["questions"]},
+        })
+        again = await async_client.post(url, headers=auth_headers, json={"quiz_key": quiz["quiz_key"]})
+        data = done.json()
+        assert data["total"] == 5 and len(data["results"]) == 5
+        assert again.json()["already_completed"] is True
+        assert again.json()["score"] == data["score"]
+        rows = (await db_session.execute(select(XPTransaction).where(
+            XPTransaction.user_id == test_user.id, XPTransaction.source_detail == "news_quiz",
+        ))).scalars().all()
+        assert len(rows) == (1 if data["score"] else 0)
+        assert data["xp_awarded"] == sum(r.amount for r in rows)
+
+    async def test_a_book_section_is_graded_answer_by_answer(self, async_client, auth_headers):
+        resp = await async_client.get("/api/v1/books/gutenberg-11/quiz", headers=auth_headers, params={
+            "chapter": "2", "book_title": "Alice", "chapter_text": "Alice followed a rabbit.",
+        })
+        quiz = resp.json()
+        assert all("correct_index" not in q for q in quiz["questions"])
+        key = await _right_answers(async_client, auth_headers, quiz)
+        assert len(key) == 3
+        done = await async_client.post("/api/v1/content-quiz/complete", headers=auth_headers,
+                                       json={"quiz_key": quiz["quiz_key"]})
+        assert done.json()["score"] == sum(v == 0 for v in key.values())
+
+    async def test_the_app_cannot_claim_quiz_xp_itself(self, async_client, auth_headers):
+        resp = await async_client.post("/api/v1/xp/award", headers=auth_headers, json={
+            "source": "news", "base_xp": 15, "source_detail": "news_quiz",
+        })
+        assert resp.status_code == 422
+
+    async def test_an_unknown_key_is_refused(self, async_client, auth_headers):
+        resp = await async_client.post("/api/v1/content-quiz/answer", headers=auth_headers, json={
+            "quiz_key": "games:anything", "question_id": "1", "selected_index": 0,
+        })
+        assert resp.status_code == 404

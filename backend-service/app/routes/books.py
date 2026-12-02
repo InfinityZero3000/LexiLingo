@@ -29,6 +29,7 @@ from app.core.proxy_cache import (
     put_cached_image,
 )
 from app.core.safe_http import image_proxy_response, safe_get, validate_public_url
+from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
     QuotaExhaustedError,
@@ -983,18 +984,25 @@ async def get_book_quiz(
     context_parts = [book_title or "", cefr_level or "", context]
     if any(part.strip() for part in context_parts):
         fingerprint = hashlib.sha1("|".join(context_parts).encode("utf-8")).hexdigest()[:12]
-        cache_key = f"books:quiz:{book_id}:ch:{chapter}:ctx:{fingerprint}"
+        cache_key = f"{BOOK_QUIZ_PREFIX}{book_id}:ch:{chapter}:ctx:{fingerprint}"
     else:
-        cache_key = f"books:quiz:{book_id}:ch:{chapter}"
+        cache_key = f"{BOOK_QUIZ_PREFIX}{book_id}:ch:{chapter}"
     cache_service = APICacheService(db)
+    # Same source_id the app used, so a section already paid stays paid.
+    award = {"source": "book", "source_detail": "chapter_quiz",
+             "source_id": f"book_quiz_{book_id}_ch{chapter}", "exercise_type": "book_quiz"}
 
     async def _generate_quiz() -> dict:
-        return _generate_contextual_book_quiz(
-            book_id=book_id,
-            chapter=chapter,
-            book_title=book_title,
-            cefr_level=cefr_level,
-            chapter_text=context,
+        return seal_quiz(
+            _generate_contextual_book_quiz(
+                book_id=book_id,
+                chapter=chapter,
+                book_title=book_title,
+                cefr_level=cefr_level,
+                chapter_text=context,
+            ),
+            cache_key,
+            award,
         )
 
     try:
@@ -1010,7 +1018,7 @@ async def get_book_quiz(
         return {
             "book_id": book_id,
             "chapter": chapter,
-            **result.data,
+            **public_quiz(result.data),
         }
 
     except Exception as e:
