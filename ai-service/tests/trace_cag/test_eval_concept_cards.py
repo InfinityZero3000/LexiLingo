@@ -1,6 +1,7 @@
 """RQ6 harness: reproducible, two arms differing in one field, clean stop, resumable. No network."""
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import eval_concept_cards as ev  # noqa: E402
+from api.services.trace_cag import concept_cards as cc  # noqa: E402
 from api.services.trace_cag.nodes_v2 import DIAGNOSIS_LABELS  # noqa: E402
 
 CONCEPTS = sorted(v for v in DIAGNOSIS_LABELS.values() if v)
@@ -172,3 +174,127 @@ async def test_main_dry_run_calls_nothing(capsys):
     mk.assert_not_called()
     out = capsys.readouterr().out
     assert "samples=250" in out and "dry-run" in out
+
+
+def _scoring_chat():
+    async def chat(messages, kind):
+        if kind == "answer":
+            return "answer"
+        return json.dumps({"winner": "A", "reason": ""})
+
+    return chat
+
+
+QUESTION_STATE = {**STATE, "user_input": "When do I use the past simple?", "diagnosis_root_causes": [],
+                  "diagnosis_intent": "ask", "kg_seed_concepts": [PAST]}
+QUESTION_SAMPLE = {**SAMPLE, "id": "q1", "kind": "question", "text": "When do I use the past simple?"}
+
+
+@pytest.mark.asyncio
+async def test_a_seed_concept_is_not_judged_because_production_never_serves_it():
+    fetch = mock.AsyncMock(return_value={"_id": "k", "body": "B"})
+    chat = mock.AsyncMock(return_value="x")
+    miss = cc.MapOutcome(None, "no_concept", top=PAST, sim=0.2, margin=0.01)
+    with mock.patch.object(cc, "_map_question", autospec=True, return_value=miss) as mapper:
+        row = await ev.evaluate_sample(QUESTION_SAMPLE, pipeline=_pipeline(QUESTION_STATE), kg_version="kg1",
+                                       fetch_card=fetch, chat=chat, usage=lambda: {})
+    mapper.assert_awaited_once_with("When do I use the past simple?", None)
+    assert row == {**row, "status": "skipped", "reason": "not_servable", "concept_source": "seed", "map_reason": "no_concept"}
+    assert fetch.await_count == 0 and chat.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_a_question_hit_is_judged_with_its_similarity():
+    hit = cc.MapOutcome((PAST, 0.61234, 0.2), "ok", PAST, 0.6123, 0.2, "thread")
+    state = {k: v for k, v in QUESTION_STATE.items() if k not in ("user_input", "learner_profile")}
+    pipe = _pipeline(state)
+    with mock.patch.object(cc, "_map_question", autospec=True, return_value=hit) as mapper:
+        row = await ev.evaluate_sample(QUESTION_SAMPLE, pipeline=pipe, kg_version="kg1",
+                                       fetch_card=mock.AsyncMock(return_value={"_id": "k", "body": "B"}),
+                                       chat=_scoring_chat(), usage=lambda: {"prompt_tokens": 5})
+    mapper.assert_awaited_once_with(QUESTION_SAMPLE["text"], None)
+    assert row["status"] == "done" and row["concept_source"] == "question" and row["concept_id"] == PAST
+    assert row["question_sim"] == 0.6123 and row["map_reason"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_a_root_cause_skips_the_mapper_like_production():
+    with mock.patch.object(cc, "_map_question", autospec=True) as mapper:
+        row = await ev.evaluate_sample(SAMPLE, pipeline=_pipeline(STATE), kg_version="kg1",
+                                       fetch_card=mock.AsyncMock(return_value={"_id": "k", "body": "B"}),
+                                       chat=_scoring_chat(), usage=lambda: {})
+    mapper.assert_not_called()
+    assert row["concept_source"] == "root_cause" and "map_reason" not in row and "question_sim" not in row
+
+
+def test_rq6_cannot_pass_below_the_preregistered_minimum():
+    small = ev.build_report([_row("on")] * 150, {})
+    assert small["n_servable"] == 150 and small["win_rate_diff_ci95"][0] > -0.05
+    assert small["meets_min_n"] is False and small["rq6_pass"] is False and small["min_n"] == 200
+    big = ev.build_report([_row("on")] * 200 + [{"status": "skipped", "reason": "empty_answer"}], {})
+    assert big["meets_min_n"] is True and big["rq6_pass"] is True and big["servable_rate"] == 1.0
+
+
+def test_report_only_on_a_legacy_checkpoint_drops_seed_rows(tmp_path):
+    rows = ([_row("on", source="root_cause")] * 3 + [_row("on", source="question")] * 2
+            + [_row("off", source="seed")] * 4 + [{"status": "skipped", "reason": "no_concept"}])
+    ckpt = tmp_path / "results.jsonl"
+    ev._append_jsonl(ckpt, rows)
+    report_path = tmp_path / "report.json"
+    assert asyncio.run(ev.main(["--report-only", "--checkpoint", str(ckpt), "--report", str(report_path)])) == 0
+    rep = json.loads(report_path.read_text())
+    assert rep["n_servable"] == 5 and rep["win"] == 5 and rep["loss"] == 0
+    assert rep["skipped"] == {"not_servable": 4, "no_concept": 1} and rep["servable_rate"] == 0.5
+    assert set(rep["by_card_source"]) == {"root_cause", "question"} and rep["rq6_pass"] is False
+
+
+def test_later_rounds_ask_a_question_per_concept_and_leave_round_zero_alone():
+    levels = list(ev.LEVELS)
+    assert ev.plan_round(CONCEPTS, levels, 0) == ev.plan_pairs(CONCEPTS, levels)
+    r1 = ev.plan_round(CONCEPTS, levels, 1)
+    assert r1 == ev.plan_round(CONCEPTS, levels, 1) and r1 != ev.plan_round(CONCEPTS, levels, 2)
+    assert sum(p["kind"] == "question" for p in r1) == len(CONCEPTS) and all(p["round"] == 1 for p in r1)
+    pair = {"concept_id": PAST, "level": "A1", "kind": "error"}
+    assert ev.build_samples(pair, ["a"], 0)[0]["id"] == ev.sample_id(PAST, "A1", "error", 0)
+    assert "round" not in ev.build_samples(pair, ["a"], 0)[0]
+    assert ev.build_samples({**pair, "round": 1}, ["a"], 0)[0]["id"] != ev.sample_id(PAST, "A1", "error", 0)
+
+
+@pytest.mark.asyncio
+async def test_target_servable_adds_rounds_and_resume_never_rejudges(tmp_path):
+    from _card_common import BudgetExhausted
+
+    concepts, levels = CONCEPTS[:2], ["A1"]
+    samples_path, ckpt = tmp_path / "samples.jsonl", tmp_path / "results.jsonl"
+    texts = {"n": 0}
+
+    async def chat(messages, kind):
+        texts["n"] += 1
+        return json.dumps({"items": [f"t{texts['n']}-{i}" for i in range(3)]})
+
+    evaluated: list[str] = []
+
+    async def evaluate(s):
+        evaluated.append(s["id"])
+        if len(evaluated) == 9:
+            raise BudgetExhausted("token ceiling reached")
+        judged = s["kind"] == "question"
+        return {"id": s["id"], "status": "done" if judged else "skipped",
+                "concept_source": "question" if judged else "none", **({} if judged else {"reason": "no_concept"})}
+
+    kw = dict(seed=42, samples_path=samples_path, ckpt=ckpt, chat=chat, evaluate=evaluate, target=4, max_rounds=5)
+    with pytest.raises(BudgetExhausted):
+        await ev.run_rounds(concepts, levels, resume=False, **kw)
+    first = list(evaluated)
+    assert len(ev._read_jsonl(ckpt)) == 8
+    judged = await ev.run_rounds(concepts, levels, resume=True, **kw)
+    assert judged == 5
+    assert len(evaluated) == len(set(evaluated)) + 1 and evaluated[9] == first[8]
+    samples = ev._read_jsonl(samples_path)
+    assert len({s["id"] for s in samples}) == len(samples)
+    assert {s.get("round", 0) for s in samples} == {0, 1, 2}
+    rows = ev._read_jsonl(ckpt)
+    assert len({r["id"] for r in rows}) == len(rows) and sum(map(ev.is_judged, rows)) == 5
+    round0 = [s["id"] for s in samples if "round" not in s]
+    expected0 = [r["id"] for p in ev.plan_pairs(concepts, levels) for r in ev.build_samples(p, ["x"] * (3 if p["kind"] == "error" else 1), 0)]
+    assert round0 == expected0

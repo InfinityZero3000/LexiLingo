@@ -412,6 +412,27 @@ async def lookup_card(
         return result(None, "error")
 
 
+@dataclass(frozen=True)
+class ConceptChoice:
+    concept_id: str
+    source: str
+    mapped: MapOutcome | None
+
+    @property
+    def question_sim(self) -> float | None:
+        hit = self.mapped.hit if self.mapped else None
+        return round(hit[1], 4) if hit and self.source == "question" else None
+
+
+async def choose_concept(state: Mapping[str, Any], query_vec: Any = None) -> ConceptChoice:
+    """The concept a turn keys its card on; `mapped` is None when the question mapper did not run."""
+    mapped = None
+    if question_wanted(state) and not any(c in card_concepts() for c in state.get("diagnosis_root_causes") or []):
+        mapped = await _map_question(str(state.get("user_input") or ""), query_vec)
+    concept_id, source = pick_concept_with_source(state, mapped.hit if mapped else None)
+    return ConceptChoice(concept_id, source, mapped)
+
+
 async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> CardLookup | None:
     """None only when the lookup could not even start; a turn with no closed-set concept is a counted miss.
 
@@ -423,13 +444,11 @@ async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> C
         return dataclasses.replace(result, lookup_ms=round((time.monotonic() - started) * 1000, 1))
 
     try:
-        mapped = MapOutcome(None, "no_concept")
-        if question_wanted(state) and not any(c in card_concepts() for c in state.get("diagnosis_root_causes") or []):
-            mapped = await _map_question(str(state.get("user_input") or ""), query_vec)
-        hit = mapped.hit
+        choice = await choose_concept(state, query_vec)
+        mapped = choice.mapped or MapOutcome(None, "no_concept")
         diag = dict(map_top=mapped.top, map_sim=mapped.sim, map_margin=mapped.margin,
                     map_vec_source=mapped.vec_source, map_flags=mapped.flags)
-        concept_id, source = pick_concept_with_source(state, hit)
+        concept_id, source = choice.concept_id, choice.source
         if not concept_id:
             return timed(CardLookup(hit=False, card=None, key="", band="", reason=mapped.reason,
                                     concept_source="none", **diag))
@@ -442,7 +461,7 @@ async def lookup_for_state(state: Mapping[str, Any], query_vec: Any = None) -> C
             rows.get(concept_id),
             _kg_version(),
             concept_source=source,
-            question_sim=round(hit[1], 4) if hit and source == "question" else None,
+            question_sim=choice.question_sim,
             diagnostics=diag,
         ))
     except Exception as exc:
