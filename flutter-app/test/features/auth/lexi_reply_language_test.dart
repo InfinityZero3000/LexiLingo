@@ -50,6 +50,7 @@ class _Repo implements AuthRepository {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) {
     sent.add(lexiReplyLanguage);
     return (pending = Completer()).future;

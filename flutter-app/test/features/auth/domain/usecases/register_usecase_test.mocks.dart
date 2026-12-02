@@ -161,6 +161,7 @@ class MockAuthRepository extends _i1.Mock implements _i3.AuthRepository {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#updateProfile, [], {

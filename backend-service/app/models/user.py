@@ -57,6 +57,9 @@ class User(Base):
     # since the option set is expected to evolve independently of this schema.
     goal: Mapped[str] = mapped_column(String(30), nullable=True)
     interest: Mapped[str] = mapped_column(String(30), nullable=True)
+    # Onboarding answers with no column of their own (extra interests, daily
+    # minutes, priority skills, experience); shape: schemas/onboarding_profile.py.
+    onboarding_profile: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)
     total_xp: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # Total XP earned
     numeric_level: Mapped[int] = mapped_column(Integer, default=1, nullable=False)  # Gamification level (1, 2, 3...)
     rank: Mapped[str] = mapped_column(String(20), default="bronze", nullable=False)  # bronze, silver, gold, platinum, sapphire, ruby, amethyst, master

@@ -199,6 +199,7 @@ class AuthBackendDataSource {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) async {
     final envelope = await apiClient.putEnvelope<Map<String, dynamic>>(
       '/users/me',
@@ -213,6 +214,7 @@ class AuthBackendDataSource {
         if (interest != null) 'interest': interest,
         if (isOnboardingCompleted != null)
           'is_onboarding_completed': isOnboardingCompleted,
+        if (onboardingProfile != null) 'onboarding_profile': onboardingProfile,
       },
       fromJson: (data) => data as Map<String, dynamic>,
     );

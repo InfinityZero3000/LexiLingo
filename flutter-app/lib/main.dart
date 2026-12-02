@@ -53,10 +53,8 @@ import 'package:lexilingo_app/features/chat/presentation/providers/story_provide
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
-import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart'
-    deferred as placement;
-import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart'
-    deferred as level_exam;
+import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart';
+import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
 import 'package:lexilingo_app/features/learning_eval/presentation/pages/learning_eval_page.dart'
     deferred as learning_eval;
@@ -497,21 +495,15 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/placement-test': LearnerRoute.builder(
-              (context) => DeferredPage(
-                loadLibrary: placement.loadLibrary,
-                builder: (_) => ChangeNotifierProvider(
-                  create: (_) => di.sl<PlacementTestProvider>(),
-                  child: placement.PlacementTestPage(),
-                ),
+              (context) => ChangeNotifierProvider(
+                create: (_) => di.sl<PlacementTestProvider>(),
+                child: const PlacementTestPage(),
               ),
             ),
             '/level-exam': LearnerRoute.builder(
-              (context) => DeferredPage(
-                loadLibrary: level_exam.loadLibrary,
-                builder: (_) => ChangeNotifierProvider(
-                  create: (_) => di.sl<LevelExamProvider>(),
-                  child: level_exam.LevelExamPage(),
-                ),
+              (context) => ChangeNotifierProvider(
+                create: (_) => di.sl<LevelExamProvider>(),
+                child: const LevelExamPage(),
               ),
             ),
             '/learning-eval': LearnerRoute.builder(
