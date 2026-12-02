@@ -113,7 +113,7 @@ class TestLessonContextRoute:
             "pairs", "match_word_to_meaning", ["a", "b", "c", "d", "1", "2", "3", "4"],
         )
 
-    async def test_partner_content_works_without_a_learner(
+    async def test_partner_content_keeps_the_key(
         self, async_client: AsyncClient, db_session: AsyncSession, lesson_with_answers: Lesson
     ):
         db_session.add(PartnerApiKey(
@@ -125,5 +125,22 @@ class TestLessonContextRoute:
             f"/api/v1/integrations/lessons/{lesson_with_answers.id}/content",
             headers={"X-LexiLingo-API-Key": "llk_answer_secrecy"},
         )
+        # A partner authenticates with its key and grades on its side.
         assert resp.status_code == 200
-        assert "Nice to meet you" not in resp.text
+        assert "Nice to meet you" in resp.text
+
+    async def test_partner_quizzes_keep_their_key(
+        self, async_client: AsyncClient, db_session: AsyncSession
+    ):
+        db_session.add(PartnerApiKey(
+            key_id="quiz-partner", owner="test", scope="read",
+            key_hash=hashlib.sha256(b"llk_quiz_partner").hexdigest(),
+        ))
+        await db_session.commit()
+        resp = await async_client.get(
+            "/api/v1/integrations/news/a1/quiz", params={"title": "Solar school"},
+            headers={"X-LexiLingo-API-Key": "llk_quiz_partner"},
+        )
+        quiz = resp.json()["quiz"]
+        assert all("correct_index" in q for q in quiz["questions"])
+        assert "award" not in quiz

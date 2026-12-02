@@ -1,13 +1,9 @@
-"""Game protocol 2: the server holds every answer and grades each attempt.
+"""Game protocol 2: the server holds every answer and grades each attempt."""
 
-A protocol-2 session sends the client only what it needs to play. Each
-answer goes through `attempt`; an item is *resolved* once it is right or
-lost, and only then is its `reveal` (the answer and what explains it)
-returned. Completion grades from `outcomes`, never from client answers.
-
-Everything here is pure: it takes the session's `session_data` and returns
-an updated copy plus what the client may see.
-"""
+# A session sends the client only what it needs to play. Each answer goes
+# through `attempt`; an item is resolved once it is right or lost, and only
+# then is its `reveal` returned. Completion grades from `outcomes`. Pure: each
+# function takes `session_data` and returns an updated copy and the reply.
 
 from __future__ import annotations
 
@@ -166,19 +162,22 @@ def hint_penalty(data: dict[str, Any]) -> int:
 
 
 def apply_powerup(
-    game_type: str, data: dict[str, Any], item_type: str, item_id: str | None, rng: random.Random
+    game_type: str,
+    data: dict[str, Any],
+    item_type: str,
+    item_id: str | None,
+    rng: random.Random,
+    effects: dict[str, Any] | None = None,
 ) -> tuple[dict, dict]:
-    """Server-side effect of a power-up in a protocol-2 session.
-
-    Returns (new session_data, extra effects for the client). Timer power-ups
-    (extra_time, time_freeze) have no server state.
-    """
+    """A power-up's effect here: (new session_data, extra effects for the client)."""
+    # Timer power-ups (extra_time, time_freeze) have no server state.
     data = dict(data)
     if item_type == "mistake_shield":
         data["shields"] = data.get("shields", 0) + 1
         return data, {}
     if item_type == "extra_heart":
-        data["extra_lives"] = data.get("extra_lives", 0) + 1
+        # The shop item says how many (admins may set 1-3); the app adds the same.
+        data["extra_lives"] = data.get("extra_lives", 0) + int((effects or {}).get("lives", 1))
         return data, {}
     if item_type == "pair_swap":
         open_items = [i for i in data.get("expected_items") or []
@@ -194,7 +193,11 @@ def apply_powerup(
         raise PlayError("Choose the item to use it on")
     item = _item(data, item_id)
     if item_type == "translate_hint":
-        return data, {"translation": (item.get("reveal") or {}).get("vietnamese_translation") or ""}
+        translation = (item.get("reveal") or {}).get("vietnamese_translation") or ""
+        if not translation.strip():
+            # Refused, so the item is not spent on an empty box.
+            raise PlayError("No translation for this word")
+        return data, {"translation": translation}
     if game_type == "hangman":
         data, view = reveal_letter(data, item_id, rng)
         return data, {"hangman": view}

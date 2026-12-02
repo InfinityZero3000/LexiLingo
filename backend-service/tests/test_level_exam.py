@@ -453,3 +453,12 @@ async def test_a_small_bank_still_sets_a_paper_from_seen_questions(db, user, rea
     first = await exam.build_paper(db, "A1")
     again = await exam.build_paper(db, "A1", seen=set(first[0]["question_ids"]))
     assert sorted(again[0]["question_ids"]) == sorted(first[0]["question_ids"])
+
+
+async def test_every_unseen_question_is_used_before_a_repeat(db, user, ready):
+    await _bank(db, {"A2": 8})
+    first = await exam.build_paper(db, "A1")
+    seen = set(first[0]["question_ids"])
+    again = set((await exam.build_paper(db, "A1", seen=seen))[0]["question_ids"])
+    # 3 unseen remain: all three are used, and only 2 repeats fill the section.
+    assert len(again - seen) == 3 and len(again & seen) == 2

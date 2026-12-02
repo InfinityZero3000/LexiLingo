@@ -8,7 +8,7 @@ import logging
 import random
 import uuid
 from datetime import datetime, timezone
-from typing import Annotated, Optional, List
+from typing import Annotated, Callable, Optional, List
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -27,7 +27,7 @@ from app.crud.games import (
 )
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
-from app.models.games import GameWord
+from app.models.games import GameSession, GameWord
 from app.schemas.games import (
     GameAttemptRequest,
     GameItemRequest,
@@ -1369,7 +1369,7 @@ async def get_spelling_bee(
                 "answer": item["word"],
                 "xp_value": item["xp_value"],
                 "reveal": _reveal(item, "word", "ipa_pronunciation", "definition",
-                                  "example_sentence"),
+                                  "example_sentence", "vietnamese_translation"),
             }
             for item in items
         ],
@@ -1709,7 +1709,7 @@ async def get_grammar_quiz(
 # Protocol 2: one attempt at a time, graded here
 # ============================================================================
 
-async def _open_session(db: AsyncSession, session_id: uuid.UUID, user: User):
+async def _open_session(db: AsyncSession, session_id: uuid.UUID, user: User) -> GameSession:
     """The learner's own protocol-2 session, locked, still being played."""
     session = await get_game_session_for_update(db, session_id=session_id)
     if session is None or session.user_id != user.id:
@@ -1726,7 +1726,12 @@ async def _open_session(db: AsyncSession, session_id: uuid.UUID, user: User):
     return session
 
 
-async def _play(db: AsyncSession, session_id: uuid.UUID, user: User, step) -> dict:
+async def _play(
+    db: AsyncSession,
+    session_id: uuid.UUID,
+    user: User,
+    step: Callable[[str, dict], tuple[dict, dict]],
+) -> dict:
     session = await _open_session(db, session_id, user)
     try:
         data, result = step(session.game_type, dict(session.session_data or {}))
@@ -1770,7 +1775,7 @@ async def hangman_hint(
     current_user: User = Depends(get_current_user),
 ):
     """Hangman hint 2 (definition) or 3 (a letter); its XP cost is charged at completion."""
-    def step(game: str, data: dict):
+    def step(game: str, data: dict) -> tuple[dict, dict]:
         if game != "hangman":
             raise game_play.PlayError("Hints are a hangman feature")
         return game_play.hangman_hint(data, body.item_id, body.level, random.SystemRandom())
@@ -2022,7 +2027,9 @@ async def complete_game_session(
         },
     }
     try:
-        await update_user_streak(db, current_user.id)
+        # Practice (protocol 1) credits nothing, the streak day included.
+        if server_graded:
+            await update_user_streak(db, current_user.id)
     except Exception as e:
         logger.error("Error updating streak on game completion: %s", e, exc_info=True)
     await db.commit()
@@ -2063,7 +2070,7 @@ async def complete_game_session(
             db,
             current_user.id,
             "game_complete",
-        )
+        ) if server_graded else []
         if unlocked_achievements:
             await db.commit()
     except Exception:

@@ -1,12 +1,9 @@
-"""News and Book quizzes: the answer key stays on the server.
+"""News and Book quizzes: the answer key stays on the server."""
 
-The quiz is generated once per content fingerprint and cached under its
-`quiz_key` with the key and explanations inside. A learner gets
-`public_quiz()`, answers through /content-quiz, and only then sees which
-option was right. Both generators are templates that used to put the right
-option in a fixed slot, so options are shuffled (seeded by the key) before
-caching.
-"""
+# Generated once per content fingerprint and cached under its `quiz_key` with
+# the key inside; a learner gets public_quiz() and answers via /content-quiz.
+# Both generators put the right option in a fixed slot, so options are
+# shuffled (seeded by the key) before caching.
 
 from __future__ import annotations
 

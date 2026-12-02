@@ -291,7 +291,8 @@ class ItemEffectsService:
             # The answers live here, so hints are worked out here too.
             try:
                 data, extra = game_play.apply_powerup(
-                    session.game_type, data, item_type, game_item_id, secrets.SystemRandom()
+                    session.game_type, data, item_type, game_item_id,
+                    secrets.SystemRandom(), effects,
                 )
             except game_play.PlayError as exc:
                 return False, str(exc), None

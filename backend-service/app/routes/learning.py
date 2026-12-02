@@ -102,10 +102,7 @@ _HEARD_ANSWER_UI_TYPES = {"dictation", "listen_and_choose"}
 
 
 def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
-    """What a learner may see before answering: no answer, no explanation.
-
-    Both come back from POST /attempts/{id}/answer once the answer is in.
-    """
+    """What a learner may see before answering; the answer comes back from /answer."""
     if (ex.ui_type or "") in _PROMPT_IS_ANSWER_UI_TYPES:
         return ex
     update: dict = {"correct_answer": "", "explanation": None}
@@ -245,7 +242,14 @@ async def get_lesson_content(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Get lesson content with exercises for learning session"""
+    """Lesson content for a learner: exercises without their answers."""
+    return await lesson_content(lesson_id, db, current_user)
+
+
+async def lesson_content(
+    lesson_id: UUID, db: AsyncSession, current_user: Optional[User], *, public: bool = True
+) -> ApiResponse[LessonContentResponse]:
+    """Lesson content; `public=False` keeps the key for a partner that grades itself."""
     
     # Get lesson
     result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
@@ -300,7 +304,8 @@ async def get_lesson_content(
                 "Lesson content is missing exercises",
             )
         exercises = _generate_demo_exercises(lesson.title)
-    exercises = [_public_exercise(ex, lesson.id) for ex in exercises]
+    if public:
+        exercises = [_public_exercise(ex, lesson.id) for ex in exercises]
 
     return ApiResponse(
         success=True,

@@ -980,6 +980,14 @@ async def get_book_quiz(
 
     Results are cached permanently per (book_id, chapter) pair.
     """
+    return await book_quiz(book_id, chapter, book_title, cefr_level, chapter_text, db)
+
+
+async def book_quiz(
+    book_id: str, chapter: int, book_title: Optional[str], cefr_level: Optional[str],
+    chapter_text: Optional[str], db: AsyncSession, *, public: bool = True,
+) -> dict:
+    """The sealed quiz; `public=False` keeps the key for a partner that grades itself."""
     context = _clean_quiz_context(chapter_text)
     context_parts = [book_title or "", cefr_level or "", context]
     if any(part.strip() for part in context_parts):
@@ -1018,7 +1026,9 @@ async def get_book_quiz(
         return {
             "book_id": book_id,
             "chapter": chapter,
-            **public_quiz(result.data),
+            **(public_quiz(result.data) if public else {
+                k: v for k, v in result.data.items() if k != "award"
+            }),
         }
 
     except Exception as e:

@@ -160,11 +160,9 @@ async def build_paper(
     rng: random.Random | None = None,
     seen: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Sections from the next level up, stopping at the first level the bank cannot fill.
-
-    Questions in `seen` are left out while the pool can still fill a section:
-    the result page shows the key, so a repeat would be a memorised answer.
-    """
+    """Sections from the next level up, stopping at the first level the bank cannot fill."""
+    # The result page shows the key, so a question in `seen` is a memorised
+    # answer: unseen ones go first.
     rng = rng or random.SystemRandom()
     seen = seen or set()
     sections: list[dict[str, Any]] = []
@@ -173,8 +171,10 @@ async def build_paper(
         if len(pool) < SECTION_SIZE:
             break
         fresh = [question for question in pool if str(question.id) not in seen]
-        # ponytail: a small bank falls back to repeats; grow the bank to avoid it.
-        picked = rng.sample(fresh if len(fresh) >= SECTION_SIZE else pool, SECTION_SIZE)
+        repeats = [question for question in pool if str(question.id) in seen]
+        # Every unseen question first; repeats only fill what a small bank lacks.
+        picked = rng.sample(fresh, min(len(fresh), SECTION_SIZE))
+        picked += rng.sample(repeats, SECTION_SIZE - len(picked))
         sections.append(
             {
                 "level": level,

@@ -98,7 +98,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         t.cancel();
         return;
       }
-      if (_powerUpPending) return;
+      // The clock waits while an answer is being graded.
+      if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         return;
@@ -177,7 +178,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   }
 
   void _handleTimeout() {
-    if (_answered) return;
+    if (_answered || _grading) return;
     final game = context.read<GamesProvider>().grammarQuiz!;
     final q = game.questions[_questionIndex];
     _submittedAnswers[q.id] = '';
@@ -213,6 +214,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     final provider = context.read<GamesProvider>();
     final game = provider.grammarQuiz!;
     final q = game.questions[_questionIndex];
+    final questionIndex = _questionIndex;
     setState(() {
       _grading = true;
       _selectedIndex = index;
@@ -224,6 +226,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     );
     if (!mounted) return;
     setState(() => _grading = false);
+    // A reply for a question no longer on screen must not land on this one.
+    if (questionIndex != _questionIndex) return;
     if (result == null) {
       setState(() => _selectedIndex = null);
       ScaffoldMessenger.maybeOf(

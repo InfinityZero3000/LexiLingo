@@ -141,6 +141,20 @@ async def test_a_placement_retake_raises_only_the_working_level(db_session, user
     assert "promotion" not in {r.change_type for r in rows}
 
 
+async def test_a_backfilled_level_does_not_make_every_sitting_the_first(db_session, user):
+    # Accounts from before certified_level was backfilled with users.level: a
+    # first sitting scoring that same level changed nothing and so never set
+    # placement_level, and each retake was then treated as a first sitting.
+    user.certified_level = "A1"
+    await db_session.commit()
+    await submit_placement_test(_submission(False), db_session, user)
+
+    await submit_placement_test(_submission(True), db_session, user)
+
+    assert user.certified_level == "A1"
+    assert (await _profile(db_session, user)).placement_level == "A1"
+
+
 async def test_first_placement_certifies_what_it_scored(db_session, user):
     result = await submit_placement_test(_submission(True), db_session, user)
 

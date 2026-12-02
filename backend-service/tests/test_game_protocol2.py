@@ -171,3 +171,18 @@ def test_a_spelling_miss_is_final_unless_shielded():
     assert r["resolved"] and r["reveal"]["word"] == "cat"
     _, r = play.attempt("spelling_bee", _data(shields=1), "w", "kat")
     assert r == {"resolved": False, "correct": False, "shield_used": True}
+
+
+def test_extra_heart_adds_what_the_item_says():
+    data, _ = play.apply_powerup("hangman", _data(), "extra_heart", None, random.Random(1),
+                                 {"lives": 3})
+    assert data["extra_lives"] == 3
+
+
+def test_an_empty_translation_is_refused_not_spent():
+    with pytest.raises(play.PlayError):
+        play.apply_powerup("spelling_bee", _data(), "translate_hint", "w", random.Random(1))
+    data = _data()
+    data["expected_items"][0]["reveal"]["vietnamese_translation"] = "con mèo"
+    _, e = play.apply_powerup("spelling_bee", data, "translate_hint", "w", random.Random(1))
+    assert e["translation"] == "con mèo"

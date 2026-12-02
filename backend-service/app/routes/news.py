@@ -402,6 +402,14 @@ async def get_article_quiz(
     
     Cache: permanent (article content doesn't change).
     """
+    return await article_quiz(article_id, title, description, content, db)
+
+
+async def article_quiz(
+    article_id: str, title: str, description: str, content: str, db: AsyncSession,
+    *, public: bool = True,
+) -> dict:
+    """The sealed quiz; `public=False` keeps the key for a partner that grades itself."""
     # The id is a one-way md5, so the article text has to come from the client.
     # Without it the quiz is generic and must not share a key with a real one.
     article = {"title": title, "description": description, "content": content}
@@ -432,7 +440,9 @@ async def get_article_quiz(
         )
         return {
             "article_id": article_id,
-            "quiz": public_quiz(result.data),
+            "quiz": public_quiz(result.data) if public else {
+                k: v for k, v in result.data.items() if k != "award"
+            },
             "source": result.source,
         }
     except (QuotaExhaustedError, QuotaNearLimitError) as e:
