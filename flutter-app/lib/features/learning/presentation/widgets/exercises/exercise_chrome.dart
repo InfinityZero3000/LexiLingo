@@ -371,11 +371,22 @@ class CircleAudioButton extends StatelessWidget {
   }
 }
 
+/// A single-quoted span, not an apostrophe inside a word: "a model essay's
+/// introduction: '…'" used to yield "s introduction: ", and "didn't" cut the
+/// sentence short.
+final RegExp _singleQuoted = RegExp(
+  r"(?<![A-Za-z])'((?:[^']|(?<=[A-Za-z])'(?=[A-Za-z]))+?)'(?![A-Za-z])",
+);
+
+/// A gap the widget does not turn into an input, shown as a line instead of the
+/// raw "{blank}" token.
+String showGaps(String text) => text.replaceAll('{blank}', '____');
+
 /// The first quoted phrase and the text around it, so a question can be shown
 /// with the phrase highlighted and its own punctuation left where it was.
 /// Single quotes are tried before double, like [extractQuotedWord].
 ({String before, String quoted, String after})? splitAroundQuote(String text) {
-  for (final pattern in [RegExp("'([^']+)'"), RegExp('"([^"]+)"')]) {
+  for (final pattern in [_singleQuoted, RegExp('"([^"]+)"')]) {
     final match = pattern.firstMatch(text);
     if (match != null) {
       return (
@@ -396,7 +407,7 @@ String speakingTarget(Exercise exercise) => exercise.correctAnswer.isNotEmpty
 
 /// Extract first quoted word from text — tries single then double quotes
 String extractQuotedWord(String text) {
-  final s = RegExp("'([^']+)'").firstMatch(text);
+  final s = _singleQuoted.firstMatch(text);
   if (s != null) return s.group(1)!;
   final d = RegExp('"([^"]+)"').firstMatch(text);
   if (d != null) return d.group(1)!;

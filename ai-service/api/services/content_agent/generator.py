@@ -553,7 +553,12 @@ _DELIBERATION = re.compile(
 )
 
 
-_QUOTED = re.compile(r"(['\"\u2018\u201c]).{3,}?(['\"\u2019\u201d])")
+# A quoted span, not an apostrophe inside a word ("didn't", "essay's"); the app's
+# extractQuotedWord took "s introduction: " out of "a model essay's introduction: '...'".
+_QUOTED = re.compile(
+    r"(?<![A-Za-z])'((?:[^']|(?<=[A-Za-z])'(?=[A-Za-z])){3,}?)'(?![A-Za-z])"
+    r'|"([^"]{3,})"|[\u2018\u201c]([^\u2019\u201d]{3,})[\u2019\u201d]'
+)
 
 
 def _words(text: str) -> list[str]:
@@ -584,8 +589,32 @@ def _unusable_exercise(raw_exercise: dict) -> str | None:
     if ui_type == "arrange_the_sentence" and _gives_away_order(raw_exercise):
         return "arrange_the_sentence question already shows the sentence in order"
     question = str(raw_exercise.get("question") or "")
-    if ui_type == "grammar_correction" and "{blank}" not in question and not _QUOTED.search(question):
-        return "grammar_correction shows no sentence to correct"
+    if ui_type == "grammar_correction" and not _QUOTED.search(question):
+        # The widget prints the quoted part as "Incorrect sentence"; without one it
+        # printed the whole instruction there, gap and all.
+        return "grammar_correction quotes no sentence to correct"
+    return _widget_misfit(ui_type, question, raw_exercise)
+
+
+# What each widget shows (flutter-app/lib/features/learning/presentation/widgets/
+# exercises/); an item shaped for another widget lost its question on screen.
+_QUESTION_LIKE = re.compile(r"\?\s*$|^\s*(which|select|choose|true or false|identify)\b", re.I)
+
+
+def _widget_misfit(ui_type: str, question: str, raw_exercise: dict) -> str | None:
+    if ui_type in {"speaking_repeat", "pronunciation_practice"} and (
+        raw_exercise.get("options") or _QUESTION_LIKE.search(question)
+    ):
+        return f"{ui_type} shows only the answer to read aloud, so a question or options never appear"
+    if ui_type == "vocabulary_flashcard":
+        word = _QUOTED.search(question)
+        shown = next((g for g in word.groups() if g), "") if word else ""
+        if not shown or len(shown.split()) > 3:
+            return "vocabulary_flashcard must quote the one word whose meaning it asks"
+    if ui_type == "reading_comprehension" and ("{blank}" in question or not question.rstrip().endswith("?")):
+        return "reading_comprehension needs a passage that ends in a question, with no {blank}"
+    if ui_type == "dialogue_completion" and not re.search(r"\bA:.*\bB:", question, re.S):
+        return "dialogue_completion needs 'A: ...' and 'B: ...' lines"
     return None
 
 
@@ -661,6 +690,15 @@ def _mission_prompt(
          listen_and_choose / translation_choice: "options" has 3 or 4 items.
        - every other type with "options": "correct_answer" must repeat one option verbatim.
        - There are no pictures: never ask the learner to look at a picture, image or photo.
+       - Each ui_type has its own screen; write for it:
+         speaking_repeat / pronunciation_practice: "correct_answer" is the sentence to say aloud,
+           no "options", and the question is not a quiz question.
+         vocabulary_flashcard: the question quotes one target word ('kitchen'); the options are
+           meanings and "correct_answer" is the right meaning.
+         reading_comprehension: a short passage followed by one question ending in "?".
+         dialogue_completion: two lines "A: ..." and "B: ...", one of them holding '{{blank}}'.
+         grammar_correction: the question quotes the wrong sentence ('She go to work.') and
+           "correct_answer" is the corrected sentence.
     9. Write each "question" around this mission's own content. Never reuse a generic
        instruction such as "Match the words with their meanings" — name what is being
        matched, completed or said.
