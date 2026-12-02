@@ -10,6 +10,7 @@ import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_job_actions.dart';
 import '../../../shared/widgets/growth_state_body.dart';
 import '../data/notification_campaign_repository.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class NotificationCampaignScreen extends StatefulWidget {
   const NotificationCampaignScreen({super.key, this.repository});
@@ -57,14 +58,10 @@ class _NotificationCampaignScreenState
   }) {
     if (!mounted) return;
     final api = AdminApiError.from(error);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          api.isForbidden || api.isFeatureOff
-              ? api.message.resolve()
-              : fallbackKey.tr(args: args),
-        ),
-      ),
+    AppNotifier.error(
+      api.isForbidden || api.isFeatureOff
+          ? api.message.resolve()
+          : fallbackKey.tr(args: args),
     );
   }
 
@@ -387,9 +384,7 @@ class _CreateCampaignSheetState extends State<CreateCampaignSheet> {
     }
     if (_jobType == NotificationCampaignJobType.scheduledPush &&
         _sendAt == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('adminGrowth.campaign.needTime'.tr())),
-      );
+      AppNotifier.warning('adminGrowth.campaign.needTime'.tr());
       return;
     }
     final filters = <String, dynamic>{'has_fcm_token': true};

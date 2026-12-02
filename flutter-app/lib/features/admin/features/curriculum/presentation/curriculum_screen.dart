@@ -18,6 +18,7 @@ import '../../../shared/widgets/admin_smart_fields.dart';
 import '../../../shared/widgets/admin_web_only_tile.dart';
 import '../../vocabulary/data/vocabulary_repository.dart' show vocabularyLevels;
 import '../data/curriculum_repository.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 const _courseLanguages = ['en', 'vi', 'es', 'fr', 'ja', 'ko', 'zh'];
 const _courseSkills = [
@@ -65,9 +66,7 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
     super.dispose();
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) => AppNotifier.info(message);
 
   Future<void> _edit([Course? course]) async {
     final existingCourses = _pager.controller.items;
