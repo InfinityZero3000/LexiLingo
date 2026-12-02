@@ -371,7 +371,6 @@ class ExerciseOption(BaseModel):
     """Option for multiple choice exercises."""
     id: str
     text: str
-    is_correct: bool = False
 
 
 class Exercise(BaseModel):
@@ -382,7 +381,8 @@ class Exercise(BaseModel):
     phase: Optional[Literal["pre_task", "task_cycle", "language_focus"]] = None
     question: str
     options: Optional[List[ExerciseOption]] = None
-    correct_answer: str
+    # Empty in what a learner is sent before answering; see _public_exercise.
+    correct_answer: str = ""
     explanation: Optional[str] = None
     hint: Optional[str] = None
     # "eliminate" | "text" | None: whether the hint button is offered here.

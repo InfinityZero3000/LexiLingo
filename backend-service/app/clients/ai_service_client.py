@@ -236,6 +236,20 @@ class AIServiceClient:
         resp.raise_for_status()
         return resp.json() or {}
 
+    async def synthesize_speech(
+        self, *, text: str, authorization: Optional[str] = None
+    ) -> tuple[bytes, str]:
+        """Speech for text, as (audio bytes, media type)."""
+        headers = {"Authorization": authorization} if authorization else {}
+        resp = await self._http().post(
+            f"{self._base_url}/tts/synthesize",
+            json={"text": text},
+            headers=headers,
+            timeout=httpx.Timeout(30.0),
+        )
+        resp.raise_for_status()
+        return resp.content, resp.headers.get("content-type", "audio/wav")
+
     async def transcribe_audio(
         self,
         *,
