@@ -4,7 +4,6 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// One gem ledger entry, shared by the wallet and its full history.
 class WalletTransactionRow extends StatelessWidget {
@@ -63,7 +62,7 @@ class WalletTransactionRow extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.xs),
           Icon(
-            PhosphorIconsFill.diamond,
+            Icons.diamond,
             size: 14,
             color: AppColorRoles.accent(amountColor, isDark),
           ),
@@ -74,19 +73,19 @@ class WalletTransactionRow extends StatelessWidget {
 
   static (IconData, Color) _iconFor(WalletTransactionEntity t) =>
       switch (t.referenceType) {
-        'daily_streak_reward' => (PhosphorIconsFill.fire, AppColors.orange),
+        'daily_streak_reward' => (Icons.local_fire_department, AppColors.orange),
         'daily_challenge' ||
-        'daily_bonus' => (PhosphorIconsFill.target, AppColors.teal),
-        'achievement' => (PhosphorIconsFill.trophy, AppColors.purple),
+        'daily_bonus' => (Icons.track_changes, AppColors.teal),
+        'achievement' => (Icons.emoji_events, AppColors.purple),
         'referral_bonus' ||
-        'referral_reward' => (PhosphorIconsFill.users, AppColors.primary),
+        'referral_reward' => (Icons.people, AppColors.primary),
         'new_user_starter_reward' ||
-        'starter_reward' => (PhosphorIconsFill.gift, AppColors.pink),
-        'shop_purchase' => (PhosphorIconsFill.storefront, AppColors.orange),
+        'starter_reward' => (Icons.card_giftcard, AppColors.pink),
+        'shop_purchase' => (Icons.storefront, AppColors.orange),
         _ when t.isEarning => (
-          PhosphorIconsFill.plusCircle,
+          Icons.add_circle,
           AppColors.greenSuccessBright,
         ),
-        _ => (PhosphorIconsFill.minusCircle, AppColors.orange),
+        _ => (Icons.remove_circle, AppColors.orange),
       };
 }

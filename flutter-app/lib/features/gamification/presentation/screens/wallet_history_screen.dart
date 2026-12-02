@@ -8,7 +8,6 @@ import 'package:lexilingo_app/core/widgets/paginated_list_view.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_transaction_row.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
 /// Every gem transaction still kept (the last 12 months), loaded a page at a
@@ -57,7 +56,7 @@ class _WalletHistoryScreenState extends State<WalletHistoryScreen> {
           controller: _controller,
           padding: const EdgeInsets.only(bottom: AppSpacing.xl),
           emptyTitle: 'gamification.noTransactions'.tr(),
-          emptyIcon: PhosphorIconsFill.receipt,
+          emptyIcon: Icons.receipt_long,
           header: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
@@ -68,7 +67,7 @@ class _WalletHistoryScreenState extends State<WalletHistoryScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(PhosphorIconsFill.info, size: 16, color: muted),
+                Icon(Icons.info, size: 16, color: muted),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(

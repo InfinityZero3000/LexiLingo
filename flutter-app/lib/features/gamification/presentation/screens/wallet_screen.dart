@@ -13,7 +13,6 @@ import 'package:lexilingo_app/features/gamification/presentation/screens/wallet_
 import 'package:lexilingo_app/features/gamification/presentation/theme/reward_palette.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_guide_sheet.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/wallet_transaction_row.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:provider/provider.dart';
 
 /// Gem balance, where to spend it, how to earn it and the latest history.
@@ -47,7 +46,7 @@ class _WalletScreenState extends State<WalletScreen> {
         actions: [
           IconButton(
             tooltip: 'gamification.walletGuide'.tr(),
-            icon: const Icon(PhosphorIconsBold.question),
+            icon: const Icon(Icons.help),
             onPressed: () => showWalletGuide(context),
           ),
         ],
@@ -136,7 +135,7 @@ class _BalancePanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(PhosphorIconsFill.diamond, color: onCard, size: 36),
+              Icon(Icons.diamond, color: onCard, size: 36),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -178,7 +177,7 @@ class _BalancePanel extends StatelessWidget {
             children: [
               Expanded(
                 child: _BalanceStat(
-                  icon: PhosphorIconsBold.arrowUp,
+                  icon: Icons.arrow_upward,
                   label: 'gamification.earned'.tr(),
                   value: wallet?.totalEarned.toString() ?? '—',
                 ),
@@ -186,7 +185,7 @@ class _BalancePanel extends StatelessWidget {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _BalanceStat(
-                  icon: PhosphorIconsBold.arrowDown,
+                  icon: Icons.arrow_downward,
                   label: 'gamification.spent'.tr(),
                   value: wallet?.totalSpent.toString() ?? '—',
                 ),
@@ -271,7 +270,7 @@ class _SpendPanel extends StatelessWidget {
       child: Row(
         children: [
           const AppIconTile(
-            icon: PhosphorIconsFill.storefront,
+            icon: Icons.storefront,
             color: AppColors.purple,
             size: 48,
           ),
@@ -297,7 +296,7 @@ class _SpendPanel extends StatelessWidget {
               ],
             ),
           ),
-          Icon(PhosphorIconsBold.caretRight, color: muted, size: 18),
+          Icon(Icons.chevron_right, color: muted, size: 18),
         ],
       ),
     );
@@ -310,10 +309,10 @@ class _EarnPanel extends StatelessWidget {
   // Amounts mirror the backend: progress.claim_daily_reward's 7-day cycle,
   // challenges' daily bonus and referral's _REFERRAL_REWARD_GEMS.
   static const _rows = [
-    (PhosphorIconsFill.fire, AppColors.orange, 'earnTipDailyReward', '+5–50'),
-    (PhosphorIconsFill.target, AppColors.teal, 'earnTipAllChallenges', '+10'),
-    (PhosphorIconsFill.trophy, AppColors.purple, 'earnTipAchievements', null),
-    (PhosphorIconsFill.users, AppColors.primary, 'earnTipReferral', '+50'),
+    (Icons.local_fire_department, AppColors.orange, 'earnTipDailyReward', '+5–50'),
+    (Icons.track_changes, AppColors.teal, 'earnTipAllChallenges', '+10'),
+    (Icons.emoji_events, AppColors.purple, 'earnTipAchievements', null),
+    (Icons.people, AppColors.primary, 'earnTipReferral', '+50'),
   ];
 
   @override
@@ -426,7 +425,7 @@ class _EmptyHistory extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.xxl),
       child: Column(
         children: [
-          Icon(PhosphorIconsFill.receipt, size: 44, color: muted),
+          Icon(Icons.receipt_long, size: 44, color: muted),
           const SizedBox(height: AppSpacing.md),
           Text(
             'gamification.noTransactions'.tr(),
@@ -456,7 +455,7 @@ class _RetentionNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(PhosphorIconsFill.info, size: 16, color: muted),
+          Icon(Icons.info, size: 16, color: muted),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
