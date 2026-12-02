@@ -98,6 +98,7 @@ class AuthProvider extends ChangeNotifier {
   bool _isCheckingAuth = true;
   bool _isJustLoggedIn = false;
   UiText? _errorMessage;
+  bool _emailTaken = false;
   FacebookLinkRequired? _pendingFacebookLink;
   bool _awaitingFacebookConfirm = false;
   _PendingMerge? _pendingMerge;
@@ -160,6 +161,9 @@ class AuthProvider extends ChangeNotifier {
   bool get isCheckingAuth => _isCheckingAuth;
   bool get isJustLoggedIn => _isJustLoggedIn;
   String? get errorMessage => _errorMessage?.resolve();
+
+  /// The last sign-up was refused because the address already has an account.
+  bool get emailTaken => _emailTaken;
 
   /// What stands between the learner and a merged Facebook sign-in.
   FacebookMergeStep get facebookMergeStep {
@@ -798,6 +802,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       _beginAuthOperation();
       _errorMessage = null;
+      _emailTaken = false;
       notifyListeners();
 
       final params = RegisterParams(
@@ -812,6 +817,7 @@ class AuthProvider extends ChangeNotifier {
       result.fold(
         (failure) {
           _errorMessage = _getFailureMessage(failure);
+          _emailTaken = failure is EmailTakenFailure;
           _user = null;
           _isJustLoggedIn = false;
         },
@@ -948,6 +954,7 @@ class AuthProvider extends ChangeNotifier {
   // Clear error message
   void clearError() {
     _errorMessage = null;
+    _emailTaken = false;
     notifyListeners();
   }
 
@@ -1038,6 +1045,10 @@ class AuthProvider extends ChangeNotifier {
       return const UiText.key('errors.localStorage');
     } else if (failure is ValidationFailure) {
       return UiText.failure(failure);
+    } else if (failure is EmailTakenFailure) {
+      return const UiText.key('auth.errEmailTaken');
+    } else if (failure is UsernameTakenFailure) {
+      return const UiText.key('auth.errUsernameTaken');
     } else if (failure is ConflictFailure) {
       return UiText.failure(failure);
     } else if (failure is RateLimitFailure) {
