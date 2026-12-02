@@ -1,0 +1,173 @@
+"""Game protocol 2: answers stay on the server and every attempt is graded there."""
+
+import random
+from unittest.mock import patch
+
+import pytest
+from httpx import AsyncClient
+
+from app.clients.ai_service_client import AIServiceClient
+from app.services import game_play_service as play
+
+BASE = "/api/v1/games"
+SECRET = play.SECRET_KEYS | {"definition_hint", "hint2_definition"}
+
+
+def _keys(value) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys(v)}
+    return set()
+
+
+async def _start(client, headers, path, **params):
+    resp = await client.get(f"{BASE}/{path}", params={"protocol": 2, **params}, headers=headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@pytest.mark.asyncio
+class TestNoKeyInTheSession:
+    @pytest.mark.parametrize("path", [
+        "word-scramble", "matching", "spelling-bee", "hangman", "fill-blank", "grammar-quiz",
+    ])
+    async def test_nothing_that_states_the_answer_ships(self, async_client, auth_headers, path):
+        body = await _start(async_client, auth_headers, path)
+        assert body["protocol"] == 2
+        leaked = _keys(body) & SECRET
+        assert not leaked, leaked
+        if path == "hangman":
+            assert set(body["pattern"]) <= {"_", " ", "-", "'"}
+
+    async def test_protocol_one_still_serves_the_old_app(self, async_client, auth_headers):
+        resp = await async_client.get(f"{BASE}/grammar-quiz", headers=auth_headers)
+        assert "correct_answer" in resp.json()["questions"][0]
+
+
+@pytest.mark.asyncio
+class TestAttempts:
+    async def test_a_quiz_answer_is_graded_once_and_then_revealed(self, async_client, auth_headers):
+        quiz = await _start(async_client, auth_headers, "grammar-quiz", count=3)
+        q = quiz["questions"][0]
+        url = f"{BASE}/sessions/{quiz['session_id']}/attempt"
+        first = (await async_client.post(url, headers=auth_headers,
+                                         json={"item_id": str(q["id"]), "answer": "nonsense"})).json()
+        assert first["resolved"] is True and first["correct"] is False
+        right = first["reveal"]["correct_answer"]
+        assert right in q["options"] and first["reveal"]["explanation"]
+        again = (await async_client.post(url, headers=auth_headers,
+                                         json={"item_id": str(q["id"]), "answer": right})).json()
+        assert again["correct"] is False and again["replayed"] is True
+
+    async def test_a_scramble_miss_reveals_nothing(self, async_client, auth_headers):
+        game = await _start(async_client, auth_headers, "word-scramble", count=3)
+        w = game["words"][0]
+        url = f"{BASE}/sessions/{game['session_id']}/attempt"
+        miss = (await async_client.post(url, headers=auth_headers,
+                                        json={"item_id": w["word_id"], "answer": "zzzz"})).json()
+        assert miss == {"resolved": False, "correct": False}
+        gave_up = (await async_client.post(f"{BASE}/sessions/{game['session_id']}/resolve",
+                                           headers=auth_headers, json={"item_id": w["word_id"]})).json()
+        word = gave_up["reveal"]["word"]
+        assert sorted(word.upper()) == sorted(w["shuffled_letters"])
+
+    async def test_completion_pays_from_outcomes_not_from_claims(self, async_client, auth_headers):
+        quiz = await _start(async_client, auth_headers, "grammar-quiz", count=3)
+        sid = quiz["session_id"]
+        for q in quiz["questions"]:
+            await async_client.post(f"{BASE}/sessions/{sid}/attempt", headers=auth_headers,
+                                    json={"item_id": str(q["id"]), "answer": "nonsense"})
+        with patch("app.routes.games.GAME_SESSION_TTL_SECONDS", 10**6), \
+             patch("app.routes.games.datetime") as clock:
+            from datetime import datetime, timedelta, timezone
+            clock.now.return_value = datetime.now(timezone.utc) + timedelta(seconds=30)
+            done = await async_client.post(
+                f"{BASE}/sessions/{sid}/complete", headers=auth_headers,
+                json={"answers": [{"id": str(q["id"]), "answer": "x"} for q in quiz["questions"]]},
+            )
+        assert done.status_code == 200, done.text
+        assert done.json()["correct_count"] == 0 and done.json()["xp_awarded"] == 0
+
+    async def test_audio_is_spoken_on_the_server(self, async_client, auth_headers):
+        await _start(async_client, auth_headers, "word-scramble", count=3)  # stores words
+        game = await _start(async_client, auth_headers, "spelling-bee", count=3)
+        w = game["words"][0]
+        assert w["audio_url"] == f"/games/sessions/{game['session_id']}/items/{w['word_id']}/audio"
+        with patch.object(AIServiceClient, "synthesize_speech", autospec=True,
+                          return_value=(b"RIFF", "audio/wav")) as tts:
+            resp = await async_client.get(f"/api/v1{w['audio_url']}", headers=auth_headers)
+        assert resp.content == b"RIFF"
+        assert tts.call_args.kwargs["text"]
+
+
+@pytest.mark.asyncio
+async def test_an_old_app_session_is_practice(async_client, auth_headers):
+    quiz = (await async_client.get(f"{BASE}/grammar-quiz", params={"count": 3},
+                                   headers=auth_headers)).json()
+    answers = [{"id": str(q["id"]), "answer": q["correct_answer"]} for q in quiz["questions"]]
+    with patch("app.routes.games.datetime") as clock:
+        from datetime import datetime, timedelta, timezone
+        clock.now.return_value = datetime.now(timezone.utc) + timedelta(seconds=30)
+        done = await async_client.post(f"{BASE}/sessions/{quiz['session_id']}/complete",
+                                       headers=auth_headers, json={"answers": answers})
+        replay = await async_client.post(f"{BASE}/sessions/{quiz['session_id']}/complete",
+                                         headers=auth_headers, json={"answers": answers})
+    assert done.json()["xp_awarded"] == 0 and done.json()["award_status"] == "practice"
+    assert replay.status_code == 200 and replay.json()["award_status"] == "practice"
+
+
+# ── pure rules ──────────────────────────────────────────────────────────────
+
+def _data(game_answer="cat", **extra):
+    return {"protocol": 2, "max_lives": 2, "hint_costs": [3, 4],
+            "expected_items": [{"id": "w", "answer": game_answer, "xp_value": 10,
+                                "options": ["cat", "dog", "cow", "pig"],
+                                "reveal": {"word": game_answer, "definition": "a pet"}}],
+            **extra}
+
+
+def test_hangman_is_won_and_lost_on_the_server():
+    data, r = play.attempt("hangman", _data(), "w", "c")
+    assert r["hit"] and r["positions"]["c"] == [0] and not r["resolved"]
+    data, _ = play.attempt("hangman", data, "w", "a")
+    data, won = play.attempt("hangman", data, "w", "t")
+    assert won["resolved"] and won["correct"] and won["reveal"]["word"] == "cat"
+
+    data, _ = play.attempt("hangman", _data(), "w", "x")
+    data, lost = play.attempt("hangman", data, "w", "y")
+    assert lost["resolved"] and not lost["correct"] and lost["misses"] == 2
+
+
+def test_a_shield_absorbs_one_miss():
+    data, _ = play.apply_powerup("hangman", _data(), "mistake_shield", None, random.Random(1))
+    data, r = play.attempt("hangman", data, "w", "x")
+    assert r["misses"] == 0 and data["shields"] == 0
+
+
+def test_hints_are_charged_by_the_server():
+    data, r = play.hangman_hint(_data(), "w", 2, random.Random(1))
+    assert r["definition"] == "a pet"
+    data, _ = play.hangman_hint(data, "w", 3, random.Random(1))
+    data, _ = play.hangman_hint(data, "w", 3, random.Random(2))
+    assert play.hint_penalty(data) == 7
+
+
+def test_powerups_work_from_the_server_key():
+    rng = random.Random(3)
+    _, e = play.apply_powerup("grammar_quiz", _data(), "reveal_hint", "w", rng)
+    assert len(e["eliminate"]) == 2 and "cat" not in e["eliminate"]
+    data, e = play.apply_powerup("word_scramble", _data(), "reveal_hint", "w", rng)
+    assert e["reveal"] == {"position": 0, "letter": "C"}
+    _, e = play.apply_powerup("word_scramble", data, "reveal_hint", "w", rng)
+    assert e["reveal"] == {"position": 1, "letter": "A"}
+    data, e = play.apply_powerup("matching", _data(), "pair_swap", None, rng)
+    assert e["pair"] == {"word_id": "w", "match_text": "cat"}
+    assert play.graded_answers(data) == [{"id": "w", "answer": "cat"}]
+
+
+def test_a_spelling_miss_is_final_unless_shielded():
+    _, r = play.attempt("spelling_bee", _data(), "w", "kat")
+    assert r["resolved"] and r["reveal"]["word"] == "cat"
+    _, r = play.attempt("spelling_bee", _data(shields=1), "w", "kat")
+    assert r == {"resolved": False, "correct": False, "shield_used": True}

@@ -8,9 +8,10 @@ import logging
 import random
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List
+from typing import Annotated, Optional, List
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -18,16 +19,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.services import game_play_service as game_play
 from app.crud.games import (
     GAME_SESSION_TTL_SECONDS,
     create_game_session,
     get_game_session_for_update,
 )
+from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
 from app.models.games import GameWord
 from app.schemas.games import (
+    GameAttemptRequest,
+    GameItemRequest,
     GameSessionCompleteRequest,
     GameSessionCompleteResponse,
+    HangmanHintRequest,
 )
 from app.services.game_scoring_service import (
     GameScoringError,
@@ -1053,6 +1059,35 @@ async def _insert_seed_words(db: AsyncSession, entries: list[dict]) -> list[Game
     return [GameWord(**row) for row in rows]
 
 
+# 2: answers stay on the server (POST /sessions/{id}/attempt). 1: the old
+# app's protocol, which grades on the device and so pays nothing.
+Protocol = Annotated[int, Query(ge=1, le=2)]
+
+
+def _reveal(item: dict, *keys: str) -> dict:
+    """What a protocol-2 client sees once the item is resolved."""
+    return {key: item.get(key) for key in keys}
+
+
+def _for_client(items: list[dict], protocol: int) -> list[dict]:
+    # Protocol 1 is the old app's: it grades on the device and so still gets
+    # the key, but its sessions pay no XP (see complete_game_session).
+    return items if protocol == 1 else [game_play.public(item) for item in items]
+
+
+def _hangman_for_client(payload: dict, protocol: int) -> dict:
+    if protocol == 1:
+        return payload
+    word = payload["word"]
+    public = {k: v for k, v in payload.items()
+              if k not in {"word", "definition", "vietnamese_translation"}}
+    public["hints"] = {k: v for k, v in payload["hints"].items() if k != "hint2_definition"}
+    # Letters are blanks; spaces and hyphens show, as on paper.
+    public["pattern"] = "".join("_" if c.isalpha() else c for c in word)
+    public["protocol"] = protocol
+    return public
+
+
 # ============================================================================
 # Game 1: Word Scramble
 # ============================================================================
@@ -1061,6 +1096,7 @@ async def _insert_seed_words(db: AsyncSession, entries: list[dict]) -> list[Game
 async def get_word_scramble(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(10, ge=3, le=20, description="Number of words to return"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1135,19 +1171,23 @@ async def get_word_scramble(
                 "id": item["word_id"],
                 "answer": item["word"],
                 "xp_value": item["xp_value"],
+                "reveal": _reveal(item, "word", "ipa_pronunciation", "definition",
+                                  "example_sentence", "vietnamese_translation"),
             }
             for item in items
         ],
+        session_metadata={"protocol": protocol},
     )
 
     return {
         "session_id": _session_id(session),
         "game": "word_scramble",
+        "protocol": protocol,
         "cefr_level": level,
         "timer_seconds": TIMER_BY_LEVEL.get(level, 60),
         "base_xp_per_word": XP_BY_LEVEL.get(level, 10),
         "streak_bonus_threshold": 3,
-        "words": items,
+        "words": _for_client(items, protocol),
         "total": len(items),
     }
 
@@ -1161,6 +1201,7 @@ async def get_matching_game(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(6, description="Number of pairs: 4, 6, or 8"),
     variant: str = Query("definition", description="Match type: definition | synonym | vietnamese"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1241,21 +1282,26 @@ async def get_matching_game(
                 "xp_value": next(
                     w.xp_value for w in selected if str(w.id) == pair["word_id"]
                 ),
+                "reveal": _reveal(pair, "word", "match_text"),
             }
             for pair in pairs
         ],
-        session_metadata={"variant": variant},
+        session_metadata={"variant": variant, "protocol": protocol},
     )
+    left = [{"word_id": p["word_id"], "word": p["word"]} for p in pairs]
+    random.shuffle(left)
 
     return {
         "session_id": _session_id(session),
         "game": "matching",
+        "protocol": protocol,
         "cefr_level": level,
         "variant": variant,
         "timer_seconds": timer,
         "time_bonus_threshold": 0.5,
         "base_xp": sum(w.xp_value for w in selected),
-        "pairs": pairs,                        # Ground-truth pairing for validation
+        # Protocol 1 only: the ground truth the old app validates against.
+        **({"pairs": pairs} if protocol == 1 else {"words": left}),
         "words_column": words_column,
         "definitions_column": definitions_column,
         "total_pairs": len(pairs),
@@ -1270,6 +1316,7 @@ async def get_matching_game(
 async def get_spelling_bee(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(8, ge=3, le=15, description="Number of words"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1321,17 +1368,27 @@ async def get_spelling_bee(
                 "id": item["word_id"],
                 "answer": item["word"],
                 "xp_value": item["xp_value"],
+                "reveal": _reveal(item, "word", "ipa_pronunciation", "definition",
+                                  "example_sentence"),
             }
             for item in items
         ],
+        session_metadata={"protocol": protocol},
     )
+    if protocol == 2:
+        # The word is what is heard, so its audio is made here.
+        for item in items:
+            item["audio_url"] = (
+                f"/games/sessions/{session.id}/items/{item['word_id']}/audio"
+            )
 
     return {
         "session_id": _session_id(session),
         "game": "spelling_bee",
+        "protocol": protocol,
         "cefr_level": level,
         "timer_seconds": TIMER_BY_LEVEL.get(level, 90),
-        "words": items,
+        "words": _for_client(items, protocol),
         "total": len(items),
     }
 
@@ -1344,6 +1401,7 @@ async def get_spelling_bee(
 async def get_hangman_word(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     category: Optional[str] = Query(None, description="Optional category filter"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1397,14 +1455,20 @@ async def get_hangman_word(
                     "id": str(word_obj.id),
                     "answer": word_obj.word,
                     "xp_value": word_obj.xp_value,
+                    "reveal": {
+                        "word": word_obj.word,
+                        "definition": word_obj.definition or "",
+                        "vietnamese_translation": word_obj.vietnamese_translation,
+                    },
                 }
             ],
             session_metadata={
                 "hint_costs": [hint2_cost, hint3_cost],
                 "max_lives": 6,
+                "protocol": protocol,
             },
         )
-        return {
+        return _hangman_for_client({
             "session_id": _session_id(session),
             "word_id": str(word_obj.id),
             "word": word_obj.word,
@@ -1423,7 +1487,7 @@ async def get_hangman_word(
                 "hint3_xp_cost": hint3_cost,
             },
             "cefr_level": word_obj.cefr_level,
-        }
+        }, protocol)
 
     # Final fallback: hardcoded minimal word set
     matching_fallback = [
@@ -1445,15 +1509,21 @@ async def get_hangman_word(
                 "id": fallback_word_id,
                 "answer": word_obj["word"],
                 "xp_value": word_obj["xp_value"],
+                "reveal": {
+                    "word": word_obj["word"],
+                    "definition": word_obj["definition"],
+                    "vietnamese_translation": word_obj.get("vietnamese_translation"),
+                },
             }
         ],
         session_metadata={
             "hint_costs": [hint2_cost, hint3_cost],
             "max_lives": 6,
+            "protocol": protocol,
         },
     )
 
-    return {
+    return _hangman_for_client({
         "session_id": _session_id(session),
         "word_id": fallback_word_id,
         "word": word_obj["word"],
@@ -1472,7 +1542,7 @@ async def get_hangman_word(
             "hint3_xp_cost": hint3_cost,
         },
         "cefr_level": word_obj["cefr_level"],
-    }
+    }, protocol)
 
 
 # ============================================================================
@@ -1483,6 +1553,7 @@ async def get_hangman_word(
 async def get_fill_blank(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(8, ge=3, le=15, description="Number of questions"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1529,18 +1600,22 @@ async def get_fill_blank(
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
                 "xp_value": XP_BY_LEVEL.get(level, 15),
+                "options": question["options"],
+                "reveal": _reveal(question, "correct_answer", "grammar_tip"),
             }
             for question in questions
         ],
+        session_metadata={"protocol": protocol},
     )
 
     return {
         "session_id": _session_id(session),
         "game": "fill_blank",
+        "protocol": protocol,
         "cefr_level": level,
         "timer_seconds_per_question": 15,
         "total_xp": len(questions) * XP_BY_LEVEL.get(level, 15),
-        "questions": questions,
+        "questions": _for_client(questions, protocol),
         "total": len(questions),
     }
 
@@ -1554,6 +1629,7 @@ async def get_grammar_quiz(
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     topic: Optional[str] = Query(None, description="Grammar topic filter (optional)"),
     count: int = Query(10, ge=3, le=15, description="Number of questions"),
+    protocol: Protocol = 1,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1608,22 +1684,125 @@ async def get_grammar_quiz(
                 "answer": question["correct_answer"],
                 "xp_value": XP_BY_LEVEL.get(level, 15),
                 "topic": question["topic"],
+                "options": question["options"],
+                "reveal": _reveal(question, "correct_answer", "explanation"),
             }
             for question in questions
         ],
-        session_metadata={"topic": topic or "mixed"},
+        session_metadata={"topic": topic or "mixed", "protocol": protocol},
     )
 
     return {
         "session_id": _session_id(session),
         "game": "grammar_quiz",
+        "protocol": protocol,
         "cefr_level": level,
         "topic": topic or "mixed",
         "timer_seconds_per_question": 12,
         "total_xp": len(questions) * XP_BY_LEVEL.get(level, 15),
-        "questions": questions,
+        "questions": _for_client(questions, protocol),
         "total": len(questions),
     }
+
+
+# ============================================================================
+# Protocol 2: one attempt at a time, graded here
+# ============================================================================
+
+async def _open_session(db: AsyncSession, session_id: uuid.UUID, user: User):
+    """The learner's own protocol-2 session, locked, still being played."""
+    session = await get_game_session_for_update(db, session_id=session_id)
+    if session is None or session.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Game session not found.")
+    if session.completed_at is not None or session.xp_awarded:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Game session is already completed.")
+    if (session.session_data or {}).get("protocol") != game_play.PROTOCOL:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Start the game with protocol=2.")
+    started_at = session.started_at or session.created_at
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    if (datetime.now(timezone.utc) - started_at).total_seconds() > GAME_SESSION_TTL_SECONDS:
+        raise HTTPException(status.HTTP_410_GONE, "Game session has expired.")
+    return session
+
+
+async def _play(db: AsyncSession, session_id: uuid.UUID, user: User, step) -> dict:
+    session = await _open_session(db, session_id, user)
+    try:
+        data, result = step(session.game_type, dict(session.session_data or {}))
+    except game_play.PlayError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    session.session_data = data
+    await db.commit()
+    return result
+
+
+@router.post("/sessions/{session_id}/attempt")
+async def attempt_game_item(
+    session_id: uuid.UUID,
+    body: GameAttemptRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Grade one answer. The item's answer is returned only once it is resolved."""
+    return await _play(db, session_id, current_user, lambda game, data: game_play.attempt(
+        game, data, body.item_id, body.answer,
+    ))
+
+
+@router.post("/sessions/{session_id}/resolve")
+async def resolve_game_item(
+    session_id: uuid.UUID,
+    body: GameItemRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Time ran out, the learner skipped or gave up: a miss, and its answer."""
+    return await _play(db, session_id, current_user,
+                       lambda _game, data: game_play.give_up(data, body.item_id))
+
+
+@router.post("/sessions/{session_id}/hint")
+async def hangman_hint(
+    session_id: uuid.UUID,
+    body: HangmanHintRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Hangman hint 2 (definition) or 3 (a letter); its XP cost is charged at completion."""
+    def step(game: str, data: dict):
+        if game != "hangman":
+            raise game_play.PlayError("Hints are a hangman feature")
+        return game_play.hangman_hint(data, body.item_id, body.level, random.SystemRandom())
+    return await _play(db, session_id, current_user, step)
+
+
+@router.get("/sessions/{session_id}/items/{item_id}/audio")
+async def game_item_audio(
+    session_id: uuid.UUID,
+    item_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Spelling bee: the word is what is heard, so it is spoken here."""
+    session = await _open_session(db, session_id, current_user)
+    if session.game_type != "spelling_bee":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this game.")
+    try:
+        item = game_play._item(session.session_data or {}, item_id)
+    except game_play.PlayError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    await db.commit()  # release the row lock before the slow TTS call
+    try:
+        audio, media_type = await AIServiceClient().synthesize_speech(
+            text=str(item["answer"]), authorization=request.headers.get("authorization")
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("Game audio synthesis failed: %s", exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Audio unavailable") from exc
+    return Response(content=audio, media_type=media_type,
+                    headers={"Cache-Control": "private, max-age=3600"})
 
 
 # ============================================================================
@@ -1658,7 +1837,10 @@ async def complete_game_session(
             source="game",
             source_id=str(session.id),
         )
-        if existing_award is None:
+        practice = (session.session_data or {}).get("practice_only")
+        # A session that earned nothing (practice, or every answer wrong) has
+        # no XP row to find; only one that earned XP must have one.
+        if existing_award is None and (session.xp_earned or 0) > 0:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Completed game session has no XP transaction.",
@@ -1674,13 +1856,13 @@ async def complete_game_session(
             penalties=score_result.get("penalties", 0),
             base_xp=score_result.get(
                 "base_xp",
-                existing_award.base_xp,
+                existing_award.base_xp if existing_award else 0,
             ),
-            xp_awarded=existing_award.xp_awarded,
-            award_status="already_awarded",
+            xp_awarded=existing_award.xp_awarded if existing_award else 0,
+            award_status="practice" if practice else "already_awarded",
             duration_seconds=session.duration_seconds or 0,
             rescued_count=len(score_result.get("rescued_ids") or []),
-            xp_result=existing_award.to_dict(),
+            xp_result=existing_award.to_dict() if existing_award else None,
         )
     if session.completed_at is not None or session.xp_awarded:
         raise HTTPException(
@@ -1701,16 +1883,21 @@ async def complete_game_session(
     session_data = session.session_data or {}
     expected_items = session_data.get("expected_items") or []
     skip_tokens = session_data.get("skip_tokens", 0)
-    hint_costs = session_data.get("hint_costs") or []
-    hint_penalty = sum(hint_costs[:body.hints_used])
+    server_graded = session_data.get("protocol") == game_play.PROTOCOL
+    if server_graded:
+        # Every answer was graded as it came in; the client's list is ignored.
+        submitted_answers = game_play.graded_answers(session_data)
+        hint_penalty = game_play.hint_penalty(session_data)
+    else:
+        submitted_answers = [answer.model_dump() for answer in body.answers]
+        hint_costs = session_data.get("hint_costs") or []
+        hint_penalty = sum(hint_costs[:body.hints_used])
 
     try:
         score = score_game(
             game_type=session.game_type,
             expected_items=expected_items,
-            submitted_answers=[
-                answer.model_dump() for answer in body.answers
-            ],
+            submitted_answers=submitted_answers,
             hint_penalty=hint_penalty,
         )
     except GameScoringError as exc:
@@ -1734,8 +1921,10 @@ async def complete_game_session(
                 detail="Game session completed too quickly.",
             )
 
-    submitted_by_id = {answer.id.strip(): answer.answer for answer in body.answers}
-    for expected in expected_items:
+    submitted_by_id = {a["id"].strip(): a["answer"] for a in submitted_answers}
+    # A protocol-1 session was graded on the device against a key it was sent:
+    # it is practice. Its "misses" are not evidence and it pays nothing.
+    for expected in (expected_items if server_graded else []):
         item_id = str(expected["id"]).strip()
         if item_id in score.incorrect_ids:
             submitted_answer = submitted_by_id[item_id]
@@ -1787,7 +1976,7 @@ async def complete_game_session(
             continue
         rescued_ids.append(rescued_id)
     rescued_xp = sum(xp_by_id[rescued_id] for rescued_id in rescued_ids)
-    base_xp = score.final_base_xp + rescued_xp
+    base_xp = score.final_base_xp + rescued_xp if server_graded else 0
 
     item_multiplier = combined_item_multiplier(
         await ItemEffectsService(db).get_xp_multiplier(current_user.id),
@@ -1822,6 +2011,7 @@ async def complete_game_session(
         ],
         "client_duration_seconds": body.client_duration_seconds,
         "hints_used": body.hints_used,
+        "practice_only": not server_graded,
         "score_result": {
             "score": session_score,
             "raw_xp": score.raw_xp,
@@ -1844,7 +2034,7 @@ async def complete_game_session(
     # route's idempotency boundary, so this only runs once per session.
     try:
         level_code = session.cefr_level or current_user.level
-        if level_code in {lvl.value for lvl in ProficiencyLevel}:
+        if server_graded and level_code in {lvl.value for lvl in ProficiencyLevel}:
             total = score.total_count or 1
             await record_exercise_results_for_user(
                 db,
@@ -1895,7 +2085,8 @@ async def complete_game_session(
         base_xp=base_xp,
         xp_awarded=xp_result.xp_awarded,
         award_status=(
-            "awarded" if xp_result.xp_awarded > 0 else "no_reward"
+            "practice" if not server_graded
+            else "awarded" if xp_result.xp_awarded > 0 else "no_reward"
         ),
         duration_seconds=duration_seconds,
         rescued_count=len(rescued_ids),

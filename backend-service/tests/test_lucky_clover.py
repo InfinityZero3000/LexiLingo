@@ -220,16 +220,24 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
         "app.routes.games.check_achievements_for_user",
         new_callable=AsyncMock, return_value=[],
     ), patch("app.routes.games.invalidate_reward_caches", new_callable=AsyncMock):
+        answers = answers if answers is not None else [
+            {"id": "1", "answer": "is"},
+            {"id": "2", "answer": "wrong"},
+            {"id": "3", "answer": "wrong"},
+        ]
+        data = session.session_data
+        if "outcomes" not in data:
+            # Protocol 2: each answer was graded by /attempt as it came in.
+            expected = {i["id"]: i["answer"] for i in data["expected_items"]}
+            data["protocol"] = 2
+            data["outcomes"] = {
+                a["id"]: {"correct": a["answer"].casefold() == expected[a["id"]].casefold(),
+                          "answer": a["answer"]}
+                for a in answers if a["id"] in expected
+            }
         response = await complete_game_session(
             session_id=session.id,
-            body=GameSessionCompleteRequest(
-                answers=answers if answers is not None else [
-                    {"id": "1", "answer": "is"},
-                    {"id": "2", "answer": "wrong"},
-                    {"id": "3", "answer": "wrong"},
-                ],
-                rescued_ids=rescued_ids,
-            ),
+            body=GameSessionCompleteRequest(answers=answers, rescued_ids=rescued_ids),
             db=db,
             current_user=user,
         )

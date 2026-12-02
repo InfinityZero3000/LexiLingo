@@ -308,6 +308,8 @@ class UseItemRequest(BaseModel):
     """Request to use/activate an item"""
     inventory_id: UUID
     game_session_id: Optional[UUID] = None
+    # The word or question a hint is for (protocol-2 game sessions).
+    game_item_id: Optional[str] = Field(None, max_length=100)
 
 
 class UseItemResponse(BaseModel):
