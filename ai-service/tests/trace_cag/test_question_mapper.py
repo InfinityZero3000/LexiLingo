@@ -387,3 +387,14 @@ async def test_probe_script_runs_against_fakes_and_prints_every_comparison(monke
     assert code == 0 and "min cosine=1.0000" in text
     assert text.count("live matrix + live embedder") == 2 and "fresh matrix + fresh query" in text
     assert "articles_a_an" in text and "reason=ok" in text
+
+
+
+@pytest.mark.asyncio
+async def test_unavailable_says_why(monkeypatch) -> None:
+    cards.reset_question_cache()
+    monkeypatch.setattr(cards, "_live_embedder", lambda: None)
+    out = await cards.map_question("when to use a and an", None)
+    assert (out.reason, out.flags) == ("mapper_unavailable", ("no_embedder",))
+    out = await cards.map_question("hi", None)
+    assert out.flags == ("short_text",)

@@ -21,9 +21,15 @@ def _doc(status: str, **extra) -> dict:
 
 @pytest.fixture(autouse=True)
 def _clean():
+    # The mapper keeps a description matrix and reads the retrieval singleton; another test file may leave both set.
+    saved = retrieve_mod._retrieval_v3_instance
+    retrieve_mod._retrieval_v3_instance = None
     cards.clear_cache()
+    cards.reset_question_cache()
     yield
     cards.clear_cache()
+    cards.reset_question_cache()
+    retrieve_mod._retrieval_v3_instance = saved
 
 
 def test_key_changes_with_every_part():
