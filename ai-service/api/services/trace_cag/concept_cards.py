@@ -269,15 +269,17 @@ async def map_question(user_input: str, query_vec: Any = None) -> MapOutcome:
     """Rank the closed concepts for a question; reuses `query_vec` when retrieval already embedded it."""
     text = " ".join(str(user_input or "").split())[:QUESTION_MAX_CHARS]
     embedder = _live_embedder()
-    if len(text) < 3 or embedder is None:
-        return MapOutcome(None, "mapper_unavailable")
+    if len(text) < 3:
+        return MapOutcome(None, "mapper_unavailable", flags=("short_text",))
+    if embedder is None:
+        return MapOutcome(None, "mapper_unavailable", flags=("no_embedder",))
     try:
         cached = await _description_matrix(embedder)
     except BadMatrix as exc:
         logger.warning("[concept_cards] %s", exc)
         return MapOutcome(None, "mapper_bad_matrix")
     if cached is None:
-        return MapOutcome(None, "mapper_unavailable")
+        return MapOutcome(None, "mapper_unavailable", flags=("matrix_none", "fallback_mode" if getattr(embedder, "_fallback_mode", False) else "no_fallback_flag"))
     flags: list[str] = []
     source = "retrieval"
     vec = query_vec
@@ -293,7 +295,7 @@ async def map_question(user_input: str, query_vec: Any = None) -> MapOutcome:
         if vector_problem(vec, int(cached[1].shape[1])):
             return MapOutcome(None, "mapper_bad_vector", vec_source=source, flags=tuple(flags + ["mapper_bad_vector"]))
     if getattr(embedder, "_fallback_mode", False):
-        return MapOutcome(None, "mapper_unavailable", vec_source=source, flags=tuple(flags))
+        return MapOutcome(None, "mapper_unavailable", vec_source=source, flags=tuple(flags + ["fallback_after_embed"]))
     top, sim, margin = rank_vector(vec, cached[1], cached[0])
     ok = sim >= QUESTION_SIM_MIN and margin >= QUESTION_MARGIN_MIN
     return MapOutcome((top, sim, margin) if ok else None, "ok" if ok else "no_concept",
