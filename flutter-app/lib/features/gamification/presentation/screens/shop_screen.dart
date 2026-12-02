@@ -15,6 +15,7 @@ import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider
 import 'package:lexilingo_app/features/gamification/presentation/widgets/active_boosts_bar.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/boost_purchase_animation.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Shop Screen
 /// Browse and purchase items with gems
@@ -93,12 +94,7 @@ class _ShopScreenState extends State<ShopScreen>
     if (provider.wallet == null) await provider.loadWallet();
     if (!mounted) return;
     if (provider.wallet == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('errors.loadFailed'.tr()),
-          backgroundColor: AppColors.errorBright,
-        ),
-      );
+      AppNotifier.error('errors.loadFailed'.tr());
       return;
     }
 
@@ -132,41 +128,28 @@ class _ShopScreenState extends State<ShopScreen>
     } else if (provider.purchaseNeedsVerifiedEmail) {
       _showVerifyEmailPrompt();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('shop.purchaseFailed'.tr()),
-          backgroundColor: AppColors.errorBright,
-        ),
-      );
+      AppNotifier.error('shop.purchaseFailed'.tr());
     }
   }
 
   void _showVerifyEmailPrompt() {
-    final messenger = ScaffoldMessenger.of(context);
     final auth = context.read<AuthProvider>();
     final email = auth.currentUser?.email;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('shop.verifyEmailRequired'.tr()),
-        duration: const Duration(seconds: 8),
-        action: email == null || email.isEmpty
-            ? null
-            : SnackBarAction(
-                label: 'shop.verifyEmailAction'.tr(),
-                onPressed: () async {
-                  final sent = await auth.resendVerificationEmail(email);
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        sent
-                            ? 'auth.emailVerificationResendSuccess'.tr()
-                            : 'auth.emailVerificationResendError'.tr(),
-                      ),
-                    ),
-                  );
-                },
-              ),
-      ),
+    final canResend = email != null && email.isNotEmpty;
+    AppNotifier.warning(
+      'shop.verifyEmailRequired'.tr(),
+      duration: const Duration(seconds: 8),
+      actionLabel: canResend ? 'shop.verifyEmailAction'.tr() : null,
+      onAction: canResend
+          ? () async {
+              final sent = await auth.resendVerificationEmail(email);
+              if (sent) {
+                AppNotifier.success('auth.emailVerificationResendSuccess'.tr());
+              } else {
+                AppNotifier.error('auth.emailVerificationResendError'.tr());
+              }
+            }
+          : null,
     );
   }
 
@@ -334,7 +317,6 @@ class _ShopScreenState extends State<ShopScreen>
             FilledButton(
               onPressed: () async {
                 final navigator = Navigator.of(context);
-                final messenger = ScaffoldMessenger.of(this.context);
                 final avatarUrl = await this.context
                     .read<GamificationProvider>()
                     .equipAvatar(item.id);
@@ -343,16 +325,9 @@ class _ShopScreenState extends State<ShopScreen>
                   await this.context.read<AuthProvider>().refreshCurrentUser();
                   if (!mounted) return;
                   navigator.pop();
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('shop.avatarEquipped'.tr())),
-                  );
+                  AppNotifier.success('shop.avatarEquipped'.tr());
                 } else {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('shop.avatarEquipFailed'.tr()),
-                      backgroundColor: AppColors.errorBright,
-                    ),
-                  );
+                  AppNotifier.error('shop.avatarEquipFailed'.tr());
                 }
               },
               style: FilledButton.styleFrom(

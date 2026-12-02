@@ -8,6 +8,7 @@ import 'package:lexilingo_app/features/level/presentation/providers/level_exam_p
 import 'package:lexilingo_app/features/level/presentation/widgets/test_answer_option.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// The CEFR promotion exam. Pops `true` when the certified level went up.
 class LevelExamPage extends StatefulWidget {
@@ -42,9 +43,7 @@ class _LevelExamPageState extends State<LevelExamPage> {
   Future<void> _submit(LevelExamProvider exam) async {
     final promoted = await exam.submit();
     if (mounted && exam.result == null && exam.sitting) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('levelExam.gateError'.tr())));
+      AppNotifier.error('levelExam.gateError'.tr());
     }
     if (promoted && mounted) {
       _promoted = true;
