@@ -37,6 +37,14 @@ Future<void> _pump(WidgetTester tester, String question) => tester.pumpWidget(
 void main() {
   setUp(() => EasyLocalization.logger.enableLevels = []);
 
+  testWidgets('a {blank} in a writing prompt reads as a line, not as the raw token', (tester) async {
+    await _pump(tester, 'Write a short sentence telling your neighbour what you usually eat for {blank}.');
+
+    final text = _questionText(tester);
+    expect(text, contains('eat for ____.'));
+    expect(text, isNot(contains('{blank}')));
+  });
+
   group('splitAroundQuote', () {
     test('keeps the punctuation that follows the closing quote', () {
       final parts = splitAroundQuote('Write in English: "Xin chào".')!;
