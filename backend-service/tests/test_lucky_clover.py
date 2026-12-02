@@ -219,7 +219,7 @@ async def _complete(session, user_id, rescued_ids, *, answers=None):
     ), patch(
         "app.routes.games.check_achievements_for_user",
         new_callable=AsyncMock, return_value=[],
-    ), patch("app.routes.games.invalidate_cache", new_callable=AsyncMock):
+    ), patch("app.routes.games.invalidate_reward_caches", new_callable=AsyncMock):
         response = await complete_game_session(
             session_id=session.id,
             body=GameSessionCompleteRequest(

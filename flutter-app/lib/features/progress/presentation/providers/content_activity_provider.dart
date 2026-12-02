@@ -20,6 +20,7 @@ class ContentActivityProvider extends ChangeNotifier {
   String? _errorMessage;
   int _days = 7;
   int _generation = 0;
+  Future<void>? _loadRequest;
 
   ContentActivityEntity get activity => _activity;
   bool get isLoading => _isLoading;
@@ -34,8 +35,17 @@ class ContentActivityProvider extends ChangeNotifier {
   List<ContentSourceActivityEntity> get countedSources =>
       _activity.bySource.where((s) => !s.tracksMinutes).toList(growable: false);
 
-  Future<void> load({int days = 7, bool force = false}) async {
-    if (_isLoading) return;
+  Future<void> load({int days = 7, bool force = false}) {
+    final pending = _loadRequest;
+    if (pending != null) return pending;
+    final run = _load(days: days, force: force);
+    _loadRequest = run;
+    return run.whenComplete(() {
+      if (identical(_loadRequest, run)) _loadRequest = null;
+    });
+  }
+
+  Future<void> _load({required int days, required bool force}) async {
     if (!force && days == _days && !_activity.isEmpty) return;
 
     _days = days;
@@ -62,6 +72,7 @@ class ContentActivityProvider extends ChangeNotifier {
 
   void reset() {
     _generation++;
+    _loadRequest = null;
     _activity = ContentActivityEntity.empty;
     _isLoading = false;
     _errorMessage = null;

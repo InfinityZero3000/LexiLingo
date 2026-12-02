@@ -26,6 +26,9 @@ class ProfileProvider with ChangeNotifier {
   /// Bumped by [clear]; a response that started before it belongs to the
   /// previous account and is dropped.
   int _epoch = 0;
+  int _statsRequest = 0;
+  int _activityRequest = 0;
+  int _badgesRequest = 0;
 
   // State
   UserStatsEntity? _stats;
@@ -54,12 +57,13 @@ class ProfileProvider with ChangeNotifier {
   /// Load user statistics
   Future<void> loadStats() async {
     final epoch = _epoch;
+    final request = ++_statsRequest;
     _isLoadingStats = true;
     _statsError = null;
     notifyListeners();
 
     final result = await getUserStatsUseCase();
-    if (epoch != _epoch) return;
+    if (epoch != _epoch || request != _statsRequest) return;
 
     result.fold(
       (failure) {
@@ -78,12 +82,13 @@ class ProfileProvider with ChangeNotifier {
   /// Load weekly activity data
   Future<void> loadWeeklyActivity() async {
     final epoch = _epoch;
+    final request = ++_activityRequest;
     _isLoadingActivity = true;
     _activityError = null;
     notifyListeners();
 
     final result = await getWeeklyActivityUseCase();
-    if (epoch != _epoch) return;
+    if (epoch != _epoch || request != _activityRequest) return;
 
     result.fold(
       (failure) {
@@ -108,6 +113,7 @@ class ProfileProvider with ChangeNotifier {
     }
 
     final epoch = _epoch;
+    final request = ++_badgesRequest;
     _isLoadingBadges = true;
     _badgesError = null;
     notifyListeners();
@@ -116,12 +122,12 @@ class ProfileProvider with ChangeNotifier {
       final badges = await getRecentBadgesUseCase!.call(
         limit: _recentBadgesLimit,
       );
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || request != _badgesRequest) return;
       _recentBadges = badges.take(_recentBadgesLimit).toList();
       _isLoadingBadges = false;
       notifyListeners();
     } catch (e) {
-      if (epoch != _epoch) return;
+      if (epoch != _epoch || request != _badgesRequest) return;
       _badgesError = e.toString();
       _isLoadingBadges = false;
       notifyListeners();
@@ -135,9 +141,6 @@ class ProfileProvider with ChangeNotifier {
 
   /// Refresh all data
   Future<void> refresh() async {
-    _stats = null;
-    _weeklyActivity = [];
-    _recentBadges = [];
     _statsError = null;
     _activityError = null;
     _badgesError = null;

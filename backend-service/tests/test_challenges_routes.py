@@ -208,49 +208,20 @@ class TestClaimChallengeReward:
         assert response.status_code == 404
         assert "not found" in response.json()["error"]["message"].lower()
 
-    async def test_claim_already_claimed_returns_400(self):
-        """Attempting to claim a reward that was already claimed today returns 400."""
-        from app.main import app
-        from app.core.database import get_db
-        from app.core.dependencies import get_current_user
-
-        challenge_ids, _ = _today_challenge_ids()
-        valid_challenge_id = challenge_ids[0]
-        existing_claim = MagicMock()
-
-        mock_user = MagicMock()
-        mock_user.id = TEST_USER_ID
-
-        async def mock_get_db():
-            mock_result = MagicMock()
-            mock_result.scalar.return_value = 0
-            mock_result.scalar_one_or_none.return_value = existing_claim
-            mock_result.scalars.return_value.all.return_value = []
-
-            mock_session = MagicMock()
-
-            async def fake_execute(query):
-                return mock_result
-
-            mock_session.execute = fake_execute
-            mock_session.add = MagicMock()
-            mock_session.commit = AsyncMock()
-            yield mock_session
-
-        async def mock_get_current_user():
-            return mock_user
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = mock_get_current_user
-        transport = ASGITransport(app=app)
-
-        async with AsyncClient(transport=transport, base_url="http://test") as c:
-            response = await c.post(f"{BASE}/daily/{valid_challenge_id}/claim")
-
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 400
-        assert "already claimed" in response.json()["error"]["message"].lower()
+    async def test_claim_already_claimed_returns_400(self, async_client, auth_headers, db_session, test_user):
+        from datetime import datetime, timezone
+        from app.models.gamification import ChallengeRewardClaim
+        from app.routes.challenges import get_challenges_for_user
+        today = datetime.now(timezone.utc).date()
+        challenge_id = get_challenges_for_user(test_user.id, today)[0]['id']
+        db_session.add(ChallengeRewardClaim(
+            user_id=test_user.id, challenge_id=challenge_id,
+            claim_date=datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc), xp_reward=20,
+        ))
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/daily/{challenge_id}/claim", headers=auth_headers)
+        assert response.status_code == 400, response.text
+        assert 'already claimed' in response.json()['error']['message'].lower()
 
     async def test_claim_not_completed_returns_400(self, auth_client):
         """Claiming a reward for an incomplete challenge returns 400."""
@@ -267,73 +238,25 @@ class TestClaimChallengeReward:
         assert response.status_code == 400
         assert "Progress" in response.json()["error"]["message"] or "not completed" in response.json()["error"]["message"].lower()
 
-    async def test_claim_success_returns_200(self):
-        """Claiming a completed challenge returns 200 with xp_reward."""
-        from app.main import app
-        from app.core.database import get_db
-        from app.core.dependencies import get_current_user
-
-        challenge_ids, challenges = _today_challenge_ids()
-        valid_challenge_id = challenge_ids[0]
-
-        mock_user = MagicMock()
-        mock_user.id = TEST_USER_ID
-        mock_user.total_xp = 0
-        mock_user.numeric_level = 1
-        mock_user.level = "beginner"
-
-        async def mock_get_db():
-            mock_result = MagicMock()
-            mock_result.scalar.return_value = 0
-            mock_result.scalar_one_or_none.return_value = None   # not claimed yet
-            mock_result.scalars.return_value.all.return_value = []
-
-            mock_session = MagicMock()
-
-            async def fake_execute(query):
-                return mock_result
-
-            mock_session.execute = fake_execute
-            mock_session.add = MagicMock()
-            mock_session.commit = AsyncMock()
-            mock_session.flush = AsyncMock()
-            nested_cm = AsyncMock()
-            nested_cm.__aenter__.return_value = None
-            nested_cm.__aexit__.return_value = None
-            mock_session.begin_nested = MagicMock(return_value=nested_cm)
-            yield mock_session
-
-        async def mock_get_current_user():
-            return mock_user
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = mock_get_current_user
-        transport = ASGITransport(app=app)
-
-        mock_rank = MagicMock()
-        mock_rank.rank.value = "bronze"
-
-        with (
-            patch("app.routes.challenges.calculate_challenge_progress", new=AsyncMock(return_value=999)),
-            patch("app.services.item_effects_service.ItemEffectsService") as MockEffects,
-            patch("app.services.level_service.calculate_numeric_level", return_value=1),
-            patch("app.services.rank_service.calculate_rank", return_value=mock_rank),
-            patch("app.services.check_achievements_for_user", new=AsyncMock()),
-            patch("app.crud.gamification.WalletCRUD.add_gems", new=AsyncMock()),
-        ):
-            effects_instance = AsyncMock()
-            effects_instance.get_xp_multiplier = AsyncMock(return_value=1.0)
-            MockEffects.return_value = effects_instance
-
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(f"{BASE}/daily/{valid_challenge_id}/claim")
-
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "xp_reward" in data["data"]
+    async def test_claim_success_returns_200(self, async_client, auth_headers, db_session, test_user, monkeypatch):
+        from datetime import datetime, timezone
+        from sqlalchemy import select
+        from app.models.games import XPTransaction
+        from app.models.progress import DailyActivity
+        from app.routes import challenges
+        challenge = {'id': 'earn_xp', 'title': 'XP Hunter', 'category': 'xp', 'target': 1, 'xp_reward': 20}
+        monkeypatch.setattr(challenges, 'get_challenges_for_user', lambda *_: [challenge])
+        test_user.total_xp = 1
+        db_session.add(DailyActivity(user_id=test_user.id, activity_date=datetime.now(timezone.utc).date(), xp_earned=1))
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/daily/earn_xp/claim", headers=auth_headers)
+        assert response.status_code == 200, response.text
+        assert response.json()['success'] is True
+        assert response.json()['data']['xp_reward'] == 20
+        await db_session.refresh(test_user)
+        assert test_user.total_xp == 21
+        paid = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+        assert paid.source == 'daily_challenge' and paid.amount == 20
 
     async def test_claim_without_auth_returns_401_or_403(self, no_auth_client):
         """Unauthenticated claim request is rejected."""
@@ -398,70 +321,28 @@ class TestClaimDailyBonus:
         assert response.status_code == 400
         assert "Bonus already claimed" in response.json()["error"]["message"]
 
-    async def test_bonus_claim_success_returns_200(self):
-        """Claiming bonus after completing all challenges returns 200 with XP and gems."""
-        from app.main import app
-        from app.core.database import get_db
-        from app.core.dependencies import get_current_user
-
-        mock_user = MagicMock()
-        mock_user.id = TEST_USER_ID
-        mock_user.total_xp = 0
-        mock_user.numeric_level = 1
-        mock_user.level = "beginner"
-
-        async def mock_get_db():
-            mock_result = MagicMock()
-            mock_result.scalar.return_value = 0
-            mock_result.scalar_one_or_none.return_value = None
-            mock_result.scalars.return_value.all.return_value = []
-
-            mock_session = MagicMock()
-
-            async def fake_execute(query):
-                return mock_result
-
-            mock_session.execute = fake_execute
-            mock_session.add = MagicMock()
-            mock_session.commit = AsyncMock()
-            mock_session.flush = AsyncMock()
-            nested_cm = AsyncMock()
-            nested_cm.__aenter__.return_value = None
-            nested_cm.__aexit__.return_value = None
-            mock_session.begin_nested = MagicMock(return_value=nested_cm)
-            yield mock_session
-
-        async def mock_get_current_user():
-            return mock_user
-
-        app.dependency_overrides[get_db] = mock_get_db
-        app.dependency_overrides[get_current_user] = mock_get_current_user
-        transport = ASGITransport(app=app)
-
-        mock_rank = MagicMock()
-        mock_rank.rank.value = "bronze"
-
-        with (
-            patch("app.routes.challenges.calculate_challenge_progress", new=AsyncMock(return_value=999)),
-            patch("app.services.item_effects_service.ItemEffectsService") as MockEffects,
-            patch("app.services.level_service.calculate_numeric_level", return_value=1),
-            patch("app.services.rank_service.calculate_rank", return_value=mock_rank),
-            patch("app.crud.gamification.WalletCRUD.add_gems", new=AsyncMock()),
-        ):
-            effects_instance = AsyncMock()
-            effects_instance.get_xp_multiplier = AsyncMock(return_value=1.0)
-            MockEffects.return_value = effects_instance
-
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(f"{BASE}/daily/bonus/claim")
-
-        app.dependency_overrides.clear()
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "xp_reward" in data["data"]
-        assert "gems_reward" in data["data"]
+    async def test_bonus_claim_success_returns_200(self, async_client, auth_headers, db_session, test_user, monkeypatch):
+        from datetime import datetime, timezone
+        from sqlalchemy import select
+        from app.models.games import XPTransaction
+        from app.models.gamification import UserWallet
+        from app.models.progress import DailyActivity
+        from app.routes import challenges
+        challenge = {'id': 'earn_xp', 'title': 'XP Hunter', 'category': 'xp', 'target': 1, 'xp_reward': 20}
+        monkeypatch.setattr(challenges, 'get_challenges_for_user', lambda *_: [challenge])
+        test_user.total_xp = 1
+        db_session.add(DailyActivity(user_id=test_user.id, activity_date=datetime.now(timezone.utc).date(), xp_earned=1))
+        await db_session.commit()
+        response = await async_client.post(f"{BASE}/daily/bonus/claim", headers=auth_headers)
+        assert response.status_code == 200, response.text
+        assert response.json()['data']['xp_reward'] == challenges.DAILY_BONUS_XP
+        assert response.json()['data']['gems_reward'] == 10
+        await db_session.refresh(test_user)
+        assert test_user.total_xp == 1 + challenges.DAILY_BONUS_XP
+        wallet = (await db_session.scalars(select(UserWallet).where(UserWallet.user_id == test_user.id))).one()
+        assert wallet.gems == 10
+        paid = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+        assert paid.amount == challenges.DAILY_BONUS_XP
 
     async def test_bonus_claim_without_auth_returns_401_or_403(self, no_auth_client):
         """Unauthenticated bonus claim is rejected."""

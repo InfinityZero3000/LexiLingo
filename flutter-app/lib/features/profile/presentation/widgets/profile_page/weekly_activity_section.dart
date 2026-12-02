@@ -196,6 +196,7 @@ class WeeklyActivitySection extends StatelessWidget {
 
                               return Expanded(
                                 child: AnimatedActivityBar(
+                                  key: ValueKey(activity.date),
                                   label: '',
                                   value: normalizedValue,
                                   xpValue: activity.xpEarned,
@@ -248,7 +249,7 @@ class WeeklyActivitySection extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
                             _ActivityStat(
-                              label: 'profile.totalXp'.tr(),
+                              label: 'profile.weeklyXp'.tr(),
                               value:
                                   '${activities.fold<int>(0, (sum, a) => sum + a.xpEarned)}',
                               icon: Icons.star,

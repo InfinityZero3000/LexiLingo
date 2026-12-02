@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'dart:math';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 
@@ -447,6 +448,7 @@ class QuizProvider extends ChangeNotifier {
     final quality = _qualityFor(progress);
     final result = await submitReviewUseCase(
       SubmitReviewParams(
+        reviewId: const Uuid().v4(),
         userVocabularyId: progress.card.userVocabulary.id,
         quality: quality,
         timeSpentMs: progress.timeSpentMs,

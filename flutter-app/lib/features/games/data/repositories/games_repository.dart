@@ -255,13 +255,9 @@ class GamesRepository {
   ///
   /// GET /xp/profile — local-first with short TTL to reduce repeated load.
   Future<XPProfile> getXPProfile() async {
-    final cached = await _cache.getOrFetch(
-      key: 'xp:profile:v1',
-      type: 'game',
-      fetchFn: () => _apiClient.get('/xp/profile'),
-    );
-    final data = cached ?? await _apiClient.get('/xp/profile');
-    // Backend may wrap the profile under a 'profile' key or return it at root.
+    // Mutable learner statistics must not use public-content cache TTLs.
+    // Providers retain their last successful snapshot when offline.
+    final data = await _apiClient.get('/xp/profile');
     final profileData = data['profile'] as Map<String, dynamic>? ?? data;
     return XPProfile.fromJson(profileData);
   }
@@ -272,13 +268,6 @@ class GamesRepository {
   ///
   /// Returns the raw JSON map. Parse entries with [LeaderboardEntry.fromJson]
   /// (new, includes isCurrentUser) or [LeaderboardUser.fromJson] (legacy).
-  Future<Map<String, dynamic>> getLeaderboard({int limit = 20}) async {
-    final cacheKey = 'xp:leaderboard:limit:$limit';
-    final cached = await _cache.getOrFetch(
-      key: cacheKey,
-      type: 'game',
-      fetchFn: () => _apiClient.get('/xp/leaderboard?limit=$limit'),
-    );
-    return cached ?? await _apiClient.get('/xp/leaderboard?limit=$limit');
-  }
+  Future<Map<String, dynamic>> getLeaderboard({int limit = 20}) =>
+      _apiClient.get('/xp/leaderboard?limit=$limit');
 }

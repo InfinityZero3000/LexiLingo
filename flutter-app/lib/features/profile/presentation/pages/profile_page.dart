@@ -1,4 +1,6 @@
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
@@ -51,6 +53,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _loadData() async {
     if (!mounted) return;
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      await sl<ProgressRefreshCoordinator>().refresh();
+      return;
+    }
     final authProvider = context.read<AuthProvider>();
     final levelProvider = context.read<LevelProvider>();
     final progressProvider = context.read<ProgressProvider>();

@@ -35,6 +35,8 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Common State ──────────────────────────────────────────────────────────
   bool _isLoading = false;
   String? _error;
+  String? _leaderboardError;
+  String? get leaderboardError => _leaderboardError;
   String _selectedLevel = 'A1';
   GameType? _currentGame;
   DateTime? _gameStartTime;
@@ -116,6 +118,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Load Leaderboard ──────────────────────────────────────────────────────
 
   Future<void> loadLeaderboard() async {
+    _leaderboardError = null;
     final epoch = resetEpoch;
     try {
       final result = await _repository.getLeaderboard();
@@ -126,7 +129,9 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _currentUserLeaderboard = result['current_user'] as Map<String, dynamic>?;
       notifyListeners();
     } catch (e) {
-      // Non-critical — just log
+      if (isStale(epoch)) return;
+      _leaderboardError = userErrorText(e);
+      notifyListeners();
       debugPrint('Leaderboard load error: $e');
     }
   }
@@ -415,6 +420,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     bumpResetEpoch();
     _isLoading = false;
     _error = null;
+    _leaderboardError = null;
     _selectedLevel = 'A1';
     _currentGame = null;
     _gameStartTime = null;

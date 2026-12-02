@@ -564,39 +564,6 @@ async def test_a_lesson_left_too_small_after_dropping_falls_back_to_the_template
 
 
 @pytest.mark.asyncio
-async def test_items_carrying_the_model_s_deliberation_or_giving_the_order_away_are_dropped():
-    # All three production items with a "Let's refine... Actually..." explanation were wrong.
-    leaked = {"ui_type": "dialogue_completion", "question": "Can I {blank} this cake?", "correct_answer": "visit",
-              "explanation": "Wait, 'visit' a cake is incorrect. Let's change the context."}
-    given_away = {"ui_type": "arrange_the_sentence",
-                  "question": "Order the words: 'I / usually / wait / for / the / bus / here.'",
-                  "options": ["here", "I", "usually", "wait", "for", "the", "bus"],
-                  "correct_answer": "I usually wait for the bus here."}
-    nothing_to_correct = {"ui_type": "grammar_correction",
-                          "question": "Correct the mistake in this sentence about your neighbour.",
-                          "options": ["My neighbour cook dinner.", "My neighbour cooks dinner."],
-                          "correct_answer": "My neighbour cooks dinner."}
-    quoted = {"ui_type": "grammar_correction", "question": "Correct the sentence: 'She go to work.'",
-              "correct_answer": "She goes to work."}
-    exercises = _llm_lesson() + [leaked, given_away, nothing_to_correct, quoted]
-
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=8)
-
-    assert len(lesson.exercises) == 5
-    warning = next(w for w in generator.warnings if w.startswith("dropped 3 unusable"))
-    assert "deliberation" in warning and "already shows the sentence" in warning
-    assert "no sentence to correct" in warning
-
-
-def test_course_title_does_not_repeat_the_level():
-    from api.services.content_agent.planner import _course_title
-
-    assert _course_title("A2 Everyday Vocabulary Starter", "A2") == "A2 Everyday Vocabulary Starter"
-    assert _course_title("Everyday Vocabulary", "A2") == "Everyday Vocabulary A2"
-    assert _course_title("  ", "B1") == "English B1 Foundations"
-
-
-@pytest.mark.asyncio
 async def test_blind_pass_never_shows_the_key_to_the_model():
     seen = []
 

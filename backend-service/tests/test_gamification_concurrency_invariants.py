@@ -21,11 +21,14 @@ def _function_calls(path: str, function_name: str, class_name: str | None = None
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and node.name == function_name
     )
-    return {
-        node.func.attr
-        for node in ast.walk(function)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-    }
+    names = set()
+    for node in ast.walk(function):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute):
+                names.add(node.func.attr)
+            elif isinstance(node.func, ast.Name):
+                names.add(node.func.id)
+    return names
 
 
 def test_gamification_updates_lock_rows_and_claim_is_idempotent() -> None:
@@ -41,11 +44,12 @@ def test_gamification_updates_lock_rows_and_claim_is_idempotent() -> None:
     claim_calls = _function_calls(
         "app/routes/challenges.py", "claim_challenge_reward"
     )
-    assert {"begin_nested", "flush", "with_for_update"} <= claim_calls
+    # The user lock moved into lock_reward_user, which every reward writer shares.
+    assert {"begin_nested", "flush", "lock_reward_user"} <= claim_calls
     bonus_calls = _function_calls(
         "app/routes/challenges.py", "claim_daily_bonus"
     )
-    assert {"begin_nested", "flush", "with_for_update"} <= bonus_calls
+    assert {"begin_nested", "flush", "lock_reward_user"} <= bonus_calls
     migration = (ROOT / "alembic/versions/add_challenge_reward_claim_unique.py").read_text()
     assert "create_unique_constraint" in migration
     assert '["user_id", "challenge_id", "claim_date"]' in migration

@@ -217,27 +217,12 @@ const PairsEditor = ({
 
 // ─── parse helpers for pairs ─────────────────────────────────────────────────
 
-export const optionsToPairs = (
-  options: ExerciseOption[] | null | undefined,
-  correctAnswer = "",
-): [string, string][] => {
+const optionsToPairs = (options: ExerciseOption[] | null | undefined): [string, string][] => {
   if (!options || options.length === 0) return [["", ""]];
   const half = Math.floor(options.length / 2);
-  const left = options.slice(0, half).map((o) => o.text);
-  const right = options.slice(half).map((o) => o.text);
-  // The answer key says which value belongs to which key; the value column may be
-  // stored in any order, so pairing by position can match a word to the wrong meaning.
-  const keyed = new Map(
-    correctAnswer
-      .split(",")
-      .map((pair) => pair.split(":"))
-      .filter((parts) => parts.length >= 2)
-      .map(([key, ...value]) => [key.trim(), value.join(":").trim()] as const),
-  );
-  if (left.every((key) => right.includes(keyed.get(key) ?? "\u0000"))) {
-    return left.map((key) => [key, keyed.get(key) as string]);
-  }
-  return left.map((key, i) => [key, right[i] ?? ""]);
+  const left = options.slice(0, half);
+  const right = options.slice(half);
+  return left.map((l, i) => [l.text, right[i]?.text ?? ""]);
 };
 
 const pairsToOptions = (pairs: [string, string][]): ExerciseOption[] => [
@@ -471,7 +456,7 @@ const PairsForm = ({
   leftLabel?: string;
   rightLabel?: string;
 }) => {
-  const pairs = optionsToPairs(value.options, value.correct_answer);
+  const pairs = optionsToPairs(value.options);
 
   const handlePairsChange = (newPairs: [string, string][]) => {
     const opts = pairsToOptions(newPairs);

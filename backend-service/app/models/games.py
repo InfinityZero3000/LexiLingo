@@ -137,6 +137,8 @@ class XPTransaction(Base):
         index=True,
     )
 
+    # Trusted accounting policy; never taken from a public award request.
+    counts_toward_daily_cap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # XP awarded (after multipliers)
     base_amount: Mapped[int] = mapped_column(Integer, nullable=False)  # Raw XP before multipliers
     multiplier: Mapped[float] = mapped_column(Float, default=1.0)     # Streak multiplier applied

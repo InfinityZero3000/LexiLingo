@@ -30,11 +30,15 @@ from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
 from app.models.vocabulary import VocabularyStatus
 from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
-from app.services.streak_service import record_daily_activity, update_user_streak
-from app.services.xp_service import apply_xp_boost
+from app.services.streak_service import update_user_streak
+from app.services.xp_service import (
+    apply_xp_boost,
+    invalidate_reward_caches,
+    lock_reward_user,
+    record_xp_reward,
+)
 from app.services.vocabulary_translation import schedule_enrichment
 from app.schemas.common import MessageResponse
-from app.services.rank_service import rank_proficiency_level
 from app.schemas.vocabulary import (
     VocabularyItemResponse,
     UserVocabularyResponse,
@@ -666,8 +670,11 @@ async def submit_review(
     - Next review date
     """
     from sqlalchemy import select
-    from app.models.vocabulary import UserVocabulary
-    
+    from app.models.vocabulary import UserVocabulary, VocabularyReview
+    from app.models.games import XPTransaction
+    current_user = await lock_reward_user(db, current_user)
+    review_id = review.review_id or uuid.uuid4()
+
     result = await db.execute(
         select(UserVocabulary).where(UserVocabulary.id == user_vocabulary_id)
     )
@@ -685,12 +692,31 @@ async def submit_review(
             detail="Not authorized to review this vocabulary"
         )
     
+    existing_review = await db.get(VocabularyReview, review_id)
+    if existing_review is not None:
+        if existing_review.user_vocabulary_id != user_vocabulary_id:
+            raise HTTPException(status_code=409, detail="Review ID already used for another vocabulary")
+        existing_xp = await db.scalar(select(XPTransaction).where(
+            XPTransaction.user_id == current_user.id,
+            XPTransaction.source == "vocab_review",
+            XPTransaction.source_id == str(review_id),
+        ))
+        if existing_xp is None:
+            raise HTTPException(status_code=409, detail="Review exists without a reward; reconciliation required")
+        return ReviewResponse(
+            user_vocabulary=user_vocab, xp_awarded=existing_xp.amount,
+            streak_bonus=user_vocab.streak >= 5,
+            next_review_in_days=_days_until(user_vocab.next_review_date),
+            message="Review already recorded",
+        )
+
     # Submit review
     updated_vocab = await vocabulary_crud.submit_review(
         db,
         user_vocabulary_id=user_vocabulary_id,
         quality=review.quality,
-        time_spent_ms=review.time_spent_ms
+        time_spent_ms=review.time_spent_ms,
+        commit=False, review_id=review_id,
     )
     
     # Calculate XP awarded (base + quality + streak bonus)
@@ -698,91 +724,35 @@ async def submit_review(
     xp_awarded, xp_boost = await apply_xp_boost(db, current_user.id, base_xp)
     streak_bonus = updated_vocab.streak >= 5
     
-    # Update User XP, level, and rank
-    from app.services.level_service import check_numeric_level_up
-    from app.services.rank_service import calculate_rank, apply_rank_info_to_user
-    from app.models.games import XPTransaction
-    from sqlalchemy import select
-    
-    user_id = current_user.id
-    old_xp = current_user.total_xp or 0
-    new_xp = old_xp + xp_awarded
-    
-    leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
-
-    # Calculate new rank
-    new_rank_info = calculate_rank(new_level, rank_proficiency_level(current_user))
-    
-    # Apply user updates
-    current_user.total_xp = new_xp
-    current_user.numeric_level = new_level
-    apply_rank_info_to_user(current_user, new_rank_info)
-    db.add(current_user)
-    
-    # Record XPTransaction
-    tx = XPTransaction(
-        user_id=user_id,
-        amount=xp_awarded,
-        base_amount=base_xp,
-        multiplier=xp_boost,
-        source="vocab_review",
-        source_id=str(user_vocabulary_id),
-        source_detail="vocabulary_review",
-        level_before=old_level,
-        level_after=new_level,
-        leveled_up=leveled_up,
-    )
-    db.add(tx)
-    
-    # Update DailyActivity
-    await record_daily_activity(
-        db,
-        user_id,
-        xp_earned=xp_awarded,
+    await record_xp_reward(
+        db=db, user=current_user, source="vocab_review",
+        source_id=str(review_id), amount=xp_awarded,
+        base_amount=base_xp, multiplier=xp_boost,
+        source_detail="vocabulary_review", counts_toward_daily_cap=True,
+        duration_seconds=(review.time_spent_ms or 0) // 1000,
         vocabulary_reviewed=1,
         study_time_minutes=(review.time_spent_ms or 0) // 60_000,
-        today=datetime.now(timezone.utc).date(),
     )
-        
-    # Below this point every step is a best-effort side effect (streak,
-    # cache, achievements, proficiency) — none of them may roll back the
-    # review recorded above, so each runs through _best_effort_step.
-    await _best_effort_step(
-        db, "Streak update", lambda: update_user_streak(db, current_user.id)
-    )
+    await update_user_streak(db, current_user.id)
+    await db.commit()
+    await invalidate_reward_caches(current_user.id)
 
-    async def _invalidate_progress_caches() -> None:
-        _uid = str(user_id)
-        await delete_cached(build_cache_key("progress_me", user_id=_uid))
-        await delete_cached(build_cache_key("progress_xp", user_id=_uid))
-        await delete_cached(build_cache_key("progress_streak", user_id=_uid))
-        await delete_cached(build_cache_key("vocab_stats", user_id=_uid))
-
-    await _best_effort_step(db, "Cache invalidation", _invalidate_progress_caches)
-
-    # isolate=True: runs in a savepoint so a bug in achievement evaluation
-    # can't poison the outer transaction and roll back the XP/streak/daily
-    # activity updates above it.
-    from app.services import check_achievements_for_user
-
-    await _best_effort_step(
-        db,
-        "Achievement check",
-        lambda: check_achievements_for_user(db, current_user.id, "vocab_review"),
-        isolate=True,
-    )
-
-    # CEFR proficiency tracking. submit_review above only fed the delta-rule
-    # and FSRS schedule, so a learner who reviewed hundreds of cards still
-    # showed a vocabulary skill score of zero. Records skills only — XP for
-    # this review was granted above.
-    await _best_effort_step(
-        db,
-        "Proficiency update",
-        lambda: _record_review_proficiency(db, current_user, updated_vocab, review.quality),
-        level=logging.WARNING,
-    )
-
+    # Optional enrichment runs after the complete reward/streak transaction.
+    # Neither a failed achievement query nor proficiency commit can turn a
+    # successful review into a failed request or roll its reward back.
+    user_id = current_user.id
+    try:
+        from app.services import check_achievements_for_user
+        async with db.begin_nested():
+            await check_achievements_for_user(db, user_id, "vocab_review")
+        await db.commit()
+        await _record_review_proficiency(db, current_user, updated_vocab, review.quality)
+    except Exception:
+        logging.getLogger(__name__).warning("Review enrichment failed", exc_info=True)
+        await db.rollback()
+        await db.refresh(current_user)
+        await db.refresh(updated_vocab)
+    await invalidate_reward_caches(user_id)
 
     # Generate message
     messages = {

@@ -621,7 +621,7 @@ class TestGameSessionCompletion:
             new_callable=AsyncMock,
             return_value=[],
         ), patch(
-            "app.routes.games.invalidate_cache",
+            "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await auth_client.post(
@@ -689,7 +689,7 @@ class TestGameSessionCompletion:
             new_callable=AsyncMock,
             return_value=[],
         ) as achievement_mock, patch(
-            "app.routes.games.invalidate_cache",
+            "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await complete_game_session(

@@ -112,9 +112,24 @@ async def test_generic_use_rejects_cosmetic_without_consuming_inventory():
     db.commit.assert_not_awaited()
 
 
+@pytest.fixture
+def reward_helpers():
+    """The reward writer is covered by test_reward_sync_integrity on PostgreSQL."""
+    with patch(
+        "app.services.xp_service.lock_reward_user",
+        new=AsyncMock(side_effect=lambda _db, user: user),
+    ), patch(
+        "app.services.xp_service.record_xp_reward", new=AsyncMock()
+    ) as record, patch(
+        "app.services.xp_service.invalidate_reward_caches", new=AsyncMock()
+    ):
+        yield record
+
+
 @pytest.mark.asyncio
-async def test_daily_challenge_service_rejects_duplicate_claim():
+async def test_daily_challenge_service_rejects_duplicate_claim(reward_helpers):
     db = MagicMock()
+    db.get = AsyncMock(return_value=SimpleNamespace(id=uuid4(), total_xp=5))
     db.execute = AsyncMock(return_value=_result(SimpleNamespace()))
     db.add = MagicMock()
     db.commit = AsyncMock()
@@ -131,21 +146,16 @@ async def test_daily_challenge_service_rejects_duplicate_claim():
     assert payload["already_claimed"] is True
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
+    reward_helpers.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_daily_challenge_service_records_claim_and_commits_once():
+async def test_daily_challenge_service_records_claim_and_commits_once(reward_helpers):
     user_id = uuid4()
     user = SimpleNamespace(id=user_id, total_xp=5)
     db = MagicMock()
-    db.execute = AsyncMock(
-        side_effect=[
-            _result(None),   # no prior claim
-            _result(user),
-            _result(None),   # no DailyActivity row yet
-            _result(None),   # no LeaderboardEntry for this week yet
-        ]
-    )
+    db.get = AsyncMock(return_value=user)
+    db.execute = AsyncMock(side_effect=[_result(None)])  # no prior claim
     db.add = MagicMock()
     db.commit = AsyncMock()
     db.rollback = AsyncMock()
@@ -168,13 +178,14 @@ async def test_daily_challenge_service_records_claim_and_commits_once():
     assert "Claimed" in message
     assert payload["xp_earned"] == 20
     assert payload["gems_earned"] == 3
-    assert user.total_xp == 25
-    assert "DailyActivity" in added_model_names
-    assert "ChallengeRewardClaim" in added_model_names
-    # The weekly entry is staged in the same transaction now. It used to go
-    # through LeaderboardCRUD.add_xp, which committed on its own — mid-flight,
-    # before the gems and the claim row were written.
-    assert "LeaderboardEntry" in added_model_names
+    # XP, ledger row, daily activity and the weekly entry all go through the one
+    # reward writer, in this transaction.
+    reward_helpers.assert_awaited_once()
+    kwargs = reward_helpers.await_args.kwargs
+    assert kwargs["source"] == "daily_challenge"
+    assert kwargs["amount"] == 20
+    assert kwargs["source_id"].startswith("complete_lessons:")
+    assert added_model_names == ["ChallengeRewardClaim"]
     add_gems.assert_awaited_once()
     assert add_gems.await_args.kwargs["commit"] is False
     db.commit.assert_awaited_once()

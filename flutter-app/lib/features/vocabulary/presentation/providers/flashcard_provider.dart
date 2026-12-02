@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
@@ -410,6 +411,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
 
     final review = SubmitReviewParams(
+      reviewId: const Uuid().v4(),
       userVocabularyId: card.userVocabulary.id,
       quality: quality,
       timeSpentMs: timeSpentMs,
