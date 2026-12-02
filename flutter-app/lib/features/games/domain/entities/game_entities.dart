@@ -443,8 +443,10 @@ class MatchingGame {
       timeBonusThreshold:
           (json['time_bonus_threshold'] as num?)?.toDouble() ?? 0.5,
       baseXp: json['base_xp'] as int? ?? 18,
+      // Protocol 2 sends `words` (id and word only): which definition goes
+      // with which word is checked on the server, so matchText starts empty.
       pairs:
-          (json['pairs'] as List<dynamic>?)
+          (json['pairs'] as List<dynamic>? ?? json['words'] as List<dynamic>?)
               ?.map((p) => MatchingPair.fromJson(p as Map<String, dynamic>))
               .toList() ??
           [],

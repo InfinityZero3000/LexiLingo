@@ -209,9 +209,11 @@ class _SpeakButtonState extends State<SpeakButton> {
   }
 }
 
-/// Audio the backend makes for a lesson exercise. Its text is the answer and
-/// never reaches the app, so it is fetched with the learner's session.
-bool isServerAudioPath(String url) => url.startsWith('/learning/');
+/// Audio the backend makes for a lesson exercise or a game word. Its text is
+/// the answer and never reaches the app, so it is fetched with the learner's
+/// session.
+bool isServerAudioPath(String url) =>
+    url.startsWith('/learning/') || url.startsWith('/games/');
 
 /// Speak Icon Button
 /// A simpler icon-only variant for inline use
