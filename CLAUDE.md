@@ -620,7 +620,27 @@ whatever the machine has.
 
 Full text in `docs/operations/WORKFLOW.md`. `dev` is the trunk **and production**: a merge deploys (VPS images via auto-deploy, web and admin to Vercel).
 
-- Branch from `origin/dev` in your own worktree (`git worktree add`), never in the shared checkout; open a PR into `dev`; squash-merge. No direct pushes to `dev` or `main`, no hotfix branches.
+- **One flow for every change**, a one-line UI fix included (agreed with the owner 2026-12-02):
+  1. **The main checkout (`LexiLingo/`) belongs to the owner.** The owner and the IDE edit there; uncommitted
+     files in it are the owner's work, never "stale" leftovers. A Claude session only reads it, and runs
+     `git merge --ff-only origin/dev` when `git status` is clean. It never edits, formats, checks out,
+     restores, stashes, resets or `read-tree`s files there.
+  2. **Every Claude change gets one worktree and one branch**, both named after the request:
+     `git fetch origin && git worktree add ../LexiLingo-wt/<slug> -b <type>/<slug> origin/dev`
+     (`<type>` = the PR title type: `fix`, `feat`, `docs`…). Always under `../LexiLingo-wt/`.
+  3. **One request = one PR.** Several small UI fixes asked for in the same message may share it;
+     unrelated work does not. Check what you touched (analyze, the tests of that area); the full suite runs in CI.
+  4. **Push, PR, wait for CI, merge (rule below), follow the deploy, report.** If the owner says
+     "commit only" / "chưa PR", commit in the worktree, do not push, and give the worktree path.
+  5. **After the merge** remove the worktree and the local branch (`git worktree remove ../LexiLingo-wt/<slug>`,
+     `git branch -D <type>/<slug>`); GitHub deletes the remote branch.
+  6. **Shipping the owner's own edits** from the main checkout: copy exactly those files into a worktree,
+     list them in the PR, never mix in other files. If a local file looks like a regression or a leftover,
+     ask; on 2026-12-02 four wallet files the owner had changed on purpose were overwritten that way.
+  7. **Never rebuild a branch from a whole-tree checkout of an older commit** (`git checkout <old> -- .` on a
+     newer base): #932 silently reverted #929 that way. Rebase, or apply `git diff <base>..<tip>`. Force-push is denied, so a
+     branch whose history gitleaks flags is replaced by a fresh one-commit branch + new PR.
+- No direct pushes to `dev` or `main`, no hotfix branches: a hotfix is the same flow, just small.
 - The PR title is the squash commit and a release-notes line: `type(scope): subject` (`feat fix perf refactor docs test chore ci build style revert`). The `PR title` check fails otherwise.
 - Fill the PR template's **Deploy impact**. Compose, `gateway/` and `.env.production*` are not carried by images; they need `scripts/deploy-one-shot.sh`.
 - **Claude may merge its own PRs without asking** (granted by the owner, 2026-11-29): squash-merge
