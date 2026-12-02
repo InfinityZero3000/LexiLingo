@@ -12,6 +12,7 @@ import '../../domain/entities/notification_entity.dart';
 import '../../domain/services/notification_navigation_service.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Notifications Page
 /// Displays all notifications grouped by date with real-time updates
@@ -211,33 +212,20 @@ class _NotificationsPageState extends State<NotificationsPage> {
     // Delete with undo buffer
     provider.deleteNotification(notification.id, forUndo: true);
 
-    // Show Undo SnackBar
-    final snackBar = SnackBar(
-      content: Text('notifications.removed'.tr()),
+    AppNotifier.info(
+      'notifications.removed'.tr(),
       duration: const Duration(seconds: 4),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      action: SnackBarAction(
-        label: 'notifications.undo'.tr(),
-        textColor: context.status.warning,
-        onPressed: () => provider.undoDelete(),
-      ),
-    );
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar).closed.then((reason) {
-        // Only commit (permanent delete) when SnackBar times out or is
-        // manually dismissed — NOT when it is replaced by a newer SnackBar
-        // (SnackBarClosedReason.hide), which would clear the new deletion's
-        // undo buffer before its own SnackBar can be acted upon.
-        if (reason != SnackBarClosedReason.hide) {
-          provider.commitDelete();
-        }
-      });
+      actionLabel: 'notifications.undo'.tr(),
+      onAction: provider.undoDelete,
+    )?.closed.then((reason) {
+      // Only commit (permanent delete) when SnackBar times out or is
+      // manually dismissed — NOT when it is replaced by a newer SnackBar
+      // (SnackBarClosedReason.hide), which would clear the new deletion's
+      // undo buffer before its own SnackBar can be acted upon.
+      if (reason != SnackBarClosedReason.hide) {
+        provider.commitDelete();
+      }
+    });
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {

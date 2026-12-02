@@ -40,6 +40,7 @@ import 'package:lexilingo_app/features/progress/domain/repositories/progress_rep
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
 
@@ -295,6 +296,7 @@ Widget _localizedApp({required Widget home}) {
     assetLoader: const _GameTestAssetLoader(),
     child: Builder(
       builder: (context) => MaterialApp(
+        scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
         locale: context.locale,
         supportedLocales: context.supportedLocales,
         localizationsDelegates: context.localizationDelegates,

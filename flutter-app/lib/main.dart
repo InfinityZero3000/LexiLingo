@@ -28,6 +28,7 @@ import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/navigation/deferred_page.dart';
 import 'package:lexilingo_app/core/di/injection_container.dart' as di;
@@ -589,6 +590,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
           return MaterialApp(
             title: 'LexiLingo',
             navigatorKey: AppNavigationService.navigatorKey,
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             navigatorObservers: [AppNavigationService.routeObserver],
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,

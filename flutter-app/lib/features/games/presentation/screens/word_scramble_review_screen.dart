@@ -8,6 +8,7 @@ import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart'
 import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_word_audio_button.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class ScrambleWordReview {
   final ScrambleWord word;
@@ -103,13 +104,9 @@ class _WordScrambleReviewScreenState extends State<WordScrambleReviewScreen> {
       ),
     );
     if (!mounted || correct == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'wordScramble.practiceResult'.tr(
-            namedArgs: {'correct': '$correct', 'total': '${missed.length}'},
-          ),
-        ),
+    AppNotifier.info(
+      'wordScramble.practiceResult'.tr(
+        namedArgs: {'correct': '$correct', 'total': '${missed.length}'},
       ),
     );
   }

@@ -17,6 +17,7 @@ import 'package:lexilingo_app/features/voice/presentation/widgets/record_button.
 import 'package:lexilingo_app/features/voice/presentation/widgets/pronunciation_score_card.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Voice Practice Screen
 /// Allows users to practice pronunciation by:
@@ -334,12 +335,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ),
-    );
+    AppNotifier.error(message);
   }
 
   Future<Uint8List?> _readRecordedAudio(String path) async {

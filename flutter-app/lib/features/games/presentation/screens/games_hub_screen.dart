@@ -18,6 +18,7 @@ import 'package:lexilingo_app/features/games/presentation/screens/game_screen_fa
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart'
     as progress;
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Main games hub screen — entry point for all English games.
 ///
@@ -290,9 +291,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
       final claimed = await provider.claimReward(challenge.id);
       if (!mounted) return;
       if (claimed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('dailyChallenges.rewardClaimed'.tr())),
-        );
+        AppNotifier.success('dailyChallenges.rewardClaimed'.tr());
         await provider.refresh();
       }
       return;

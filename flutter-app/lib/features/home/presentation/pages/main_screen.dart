@@ -25,6 +25,7 @@ import '../../../progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import '../../domain/progressive_unlock.dart';
 import '../providers/home_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class MainScreen extends StatefulWidget {
   final int initialIndex;
@@ -223,29 +224,11 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
     final acknowledged = await gamification.acknowledgeStarterReward();
     if (!mounted || !acknowledged) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 4),
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        content: Row(
-          children: [
-            const Icon(Icons.diamond_rounded, color: AppColors.accentMint),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'gamification.starterReward.confirmation'.tr(
-                  namedArgs: {'gems': '${reward.gemsAwarded}'},
-                ),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
+    AppNotifier.success(
+      'gamification.starterReward.confirmation'.tr(
+        namedArgs: {'gems': '${reward.gemsAwarded}'},
       ),
+      duration: const Duration(seconds: 4),
     );
   }
 

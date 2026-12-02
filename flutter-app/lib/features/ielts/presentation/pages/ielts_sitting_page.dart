@@ -19,6 +19,7 @@ import '../widgets/ielts_passage_attribution.dart';
 import 'ielts_result_page.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 String _skillLabel(IeltsSkill skill) => switch (skill) {
   IeltsSkill.listening => 'ielts.skillListening'.tr(),
@@ -221,9 +222,7 @@ class _SittingViewState extends State<_SittingView> {
     final result = await provider.submit();
     if (!context.mounted) return;
     if (result == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(provider.error ?? 'ielts.submitFailed'.tr())),
-      );
+      AppNotifier.error(provider.error ?? 'ielts.submitFailed'.tr());
       return;
     }
     Navigator.of(context).pushReplacement(

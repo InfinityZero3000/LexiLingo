@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/screens/vocabular
 import 'package:lexilingo_app/features/voice/presentation/widgets/tts_speed_selector.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Flashcard Review Screen (Presentation Layer)
 /// Interactive flashcard review with animations
@@ -67,13 +68,9 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
       if (provider.currentSession?.isCompleted ?? false) {
         if (mounted) {
           if (provider.unsavedCount > 0) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'flashcard.unsavedResults'.tr(
-                    namedArgs: {'count': '${provider.unsavedCount}'},
-                  ),
-                ),
+            AppNotifier.warning(
+              'flashcard.unsavedResults'.tr(
+                namedArgs: {'count': '${provider.unsavedCount}'},
               ),
             );
           }

@@ -9,6 +9,7 @@ import 'package:lexilingo_app/features/gamification/presentation/providers/gamif
 import 'package:lexilingo_app/features/progress/domain/entities/streak_entity.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/progress/presentation/theme/progress_palette.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Shows the daily reward celebration dialog.
 Future<Object?> showDailyRewardDialog(
@@ -119,9 +120,7 @@ class _DailyRewardDialogContentState extends State<_DailyRewardDialogContent>
       });
       final errorMsg =
           widget.streakProvider.errorMessage ?? 'common.failed'.tr();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(errorMsg)));
+      AppNotifier.error(errorMsg);
     }
   }
 

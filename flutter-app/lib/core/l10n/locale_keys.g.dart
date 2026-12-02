@@ -73,6 +73,7 @@ abstract class LocaleKeys {
   static const auth_termsAnd = 'auth.termsAnd';
   static const auth_termsOfService = 'auth.termsOfService';
   static const auth_privacyPolicy = 'auth.privacyPolicy';
+  static const auth_termsSuffix = 'auth.termsSuffix';
   static const auth_pleaseAcceptTerms = 'auth.pleaseAcceptTerms';
   static const auth_orContinueWith = 'auth.orContinueWith';
   static const auth_continueWithGoogle = 'auth.continueWithGoogle';
@@ -1644,6 +1645,8 @@ abstract class LocaleKeys {
   static const auth_errFacebookInUse = 'auth.errFacebookInUse';
   static const auth_fbMergeUsePassword = 'auth.fbMergeUsePassword';
   static const auth_errPopupBlocked = 'auth.errPopupBlocked';
+  static const auth_errEmailTaken = 'auth.errEmailTaken';
+  static const auth_errUsernameTaken = 'auth.errUsernameTaken';
   static const course_categoryName_general_english = 'course.categoryName.general-english';
   static const course_categoryName_cultural_english = 'course.categoryName.cultural-english';
   static const course_categoryName_academic_english = 'course.categoryName.academic-english';

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/admin/core/permissions/admin_permissions.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Pumps [screen] the way the admin app shows it: the shared theme, the
 /// permissions provider, and a router so `context.push` works. [detail]
@@ -39,6 +40,7 @@ Future<void> pumpAdminScreen(
     ChangeNotifierProvider<AdminPermissions>.value(
       value: permissions,
       child: MaterialApp.router(
+        scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: themeMode,

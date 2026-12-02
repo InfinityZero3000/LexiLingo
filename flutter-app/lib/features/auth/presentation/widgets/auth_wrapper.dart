@@ -22,6 +22,7 @@ import '../pages/pre_auth_questions_page.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'session_sync_gate.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -338,9 +339,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final notice = authProvider.takeAccountNotice();
         if (notice == null || !context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(notice)));
+        AppNotifier.info(notice);
       });
     }
 

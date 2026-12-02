@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 Future<void> showDailyGoalSheet(
   BuildContext context,
@@ -14,9 +15,7 @@ Future<void> showDailyGoalSheet(
   final settingsState = settings.settings;
 
   if (settingsState == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('home.dailyGoalSettingsPending'.tr())),
-    );
+    AppNotifier.info('home.dailyGoalSettingsPending'.tr());
     return;
   }
 
@@ -129,19 +128,13 @@ Future<void> showDailyGoalSheet(
                           if (settingsProvider.error == null) {
                             homeProvider.updateDailyGoalTarget(xp);
                             Navigator.of(sheetContext).pop();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'settings.goal_updated'.tr(
-                                    namedArgs: {'xp': '$xp'},
-                                  ),
-                                ),
+                            AppNotifier.success(
+                              'settings.goal_updated'.tr(
+                                namedArgs: {'xp': '$xp'},
                               ),
                             );
                           } else {
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              SnackBar(content: Text(settingsProvider.error!)),
-                            );
+                            AppNotifier.error(settingsProvider.error!);
                           }
                         },
                         child: AnimatedContainer(

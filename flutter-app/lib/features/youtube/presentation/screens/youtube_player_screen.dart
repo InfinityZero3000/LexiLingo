@@ -17,6 +17,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/youtube_entities.dart';
 import '../providers/youtube_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// YouTube Player Screen — player + subtitles with tap-to-translate,
 /// save video, speed control, and translation history.
@@ -1238,14 +1239,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-      ),
-    );
+    AppNotifier.info(msg, duration: const Duration(seconds: 2));
   }
 
   String _formatTimestamp(int ms) {
@@ -1415,22 +1409,16 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
         _isSavedWord = true;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.alreadyInCollection && result.reviewScheduled
-                ? 'vocabulary.resavedForReview'.tr()
-                : result.alreadyInCollection
-                ? 'youtube.wordAlreadySaved'.tr(
-                    namedArgs: {'word': result.normalizedWord},
-                  )
-                : 'youtube.wordSaved'.tr(
-                    namedArgs: {'word': result.normalizedWord},
-                  ),
-          ),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.status.success,
-        ),
+      AppNotifier.success(
+        result.alreadyInCollection && result.reviewScheduled
+            ? 'vocabulary.resavedForReview'.tr()
+            : result.alreadyInCollection
+            ? 'youtube.wordAlreadySaved'.tr(
+                namedArgs: {'word': result.normalizedWord},
+              )
+            : 'youtube.wordSaved'.tr(
+                namedArgs: {'word': result.normalizedWord},
+              ),
       );
     } catch (e) {
       if (!mounted) return;

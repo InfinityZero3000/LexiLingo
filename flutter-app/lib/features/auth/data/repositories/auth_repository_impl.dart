@@ -338,6 +338,8 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Map API error codes to specific failures
   Failure _mapApiErrorToFailure(ApiErrorException e) {
+    final taken = _duplicateAccountFailure(e);
+    if (taken != null) return taken;
     switch (e.code) {
       case ErrorCodes.authInvalid:
       case ErrorCodes.authExpired:
@@ -365,6 +367,24 @@ class AuthRepositoryImpl implements AuthRepository {
       default:
         return ServerFailure(e.message);
     }
+  }
+
+  /// Machine codes first; the string match covers a backend that still answers
+  /// a duplicate sign-up with a plain 400 and an English message.
+  Failure? _duplicateAccountFailure(ApiErrorException e) {
+    if (e.code == ErrorCodes.authEmailTaken) return const EmailTakenFailure();
+    if (e.code == ErrorCodes.authUsernameTaken) {
+      return const UsernameTakenFailure();
+    }
+    final message = e.message.toLowerCase();
+    if (message.contains('email already registered') ||
+        message.contains('email or username already registered')) {
+      return const EmailTakenFailure();
+    }
+    if (message.contains('username already taken')) {
+      return const UsernameTakenFailure();
+    }
+    return null;
   }
 
   UserEntity _buildFallbackUser(

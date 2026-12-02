@@ -11,6 +11,7 @@ import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_job_actions.dart';
 import '../../../shared/widgets/growth_state_body.dart';
 import '../data/ranking_agent_repository.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class RankingAgentScreen extends StatefulWidget {
   const RankingAgentScreen({super.key, this.repository});
@@ -52,14 +53,10 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
   void _toast(Object error, String fallbackKey) {
     if (!mounted) return;
     final api = AdminApiError.from(error);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          api.isForbidden || api.isFeatureOff
-              ? api.message.resolve()
-              : fallbackKey.tr(),
-        ),
-      ),
+    AppNotifier.error(
+      api.isForbidden || api.isFeatureOff
+          ? api.message.resolve()
+          : fallbackKey.tr(),
     );
   }
 

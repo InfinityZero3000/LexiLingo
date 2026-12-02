@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/games/data/services/game_pronunciation_service.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// One player per route, shared by the words shown on that route.
 class GameWordAudio extends ChangeNotifier {
@@ -86,9 +87,7 @@ class GameWordAudioButton extends StatelessWidget {
                   played = false;
                 }
                 if (!played && context.mounted) {
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                    SnackBar(content: Text('games.wordAudioUnavailable'.tr())),
-                  );
+                  AppNotifier.info('games.wordAudioUnavailable'.tr());
                 }
               },
       ),

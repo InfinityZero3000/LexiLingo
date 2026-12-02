@@ -15,6 +15,7 @@ import 'package:lexilingo_app/features/learning/presentation/widgets/roadmap_hea
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Layout constants
@@ -329,15 +330,9 @@ class _ZigzagRoadmap extends StatelessWidget {
                           child: _LessonNode(
                             layout: n,
                             onTap: n.lesson.isLocked
-                                ? () => ScaffoldMessenger.of(context)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          LocaleKeys.course_lockedHint.tr(),
-                                        ),
-                                      ),
-                                    )
+                                ? () => AppNotifier.info(
+                                    LocaleKeys.course_lockedHint.tr(),
+                                  )
                                 : () => Navigator.push(
                                     context,
                                     MaterialPageRoute(
