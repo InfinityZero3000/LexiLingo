@@ -116,4 +116,25 @@ void main() {
     );
     expect(AppNotifier.animationStyle(ctx2).curve, Curves.easeOutCubic);
   });
+
+  testWidgets('an unrelated notice waits behind one that carries an action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    AppNotifier.info('Removed', actionLabel: 'Undo', onAction: () {});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    AppNotifier.error('Something else');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Removed'), findsOneWidget);
+    expect(find.text('Something else'), findsNothing);
+
+    AppNotifier.info('Removed again', actionLabel: 'Undo', onAction: () {});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Removed again'), findsOneWidget);
+    AppNotifier.hide();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
 }

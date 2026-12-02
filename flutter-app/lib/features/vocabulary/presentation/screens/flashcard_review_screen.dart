@@ -68,7 +68,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
       if (provider.currentSession?.isCompleted ?? false) {
         if (mounted) {
           if (provider.unsavedCount > 0) {
-            AppNotifier.success(
+            AppNotifier.warning(
               'flashcard.unsavedResults'.tr(
                 namedArgs: {'count': '${provider.unsavedCount}'},
               ),

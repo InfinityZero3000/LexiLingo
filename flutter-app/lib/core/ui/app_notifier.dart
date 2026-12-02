@@ -25,6 +25,8 @@ abstract final class AppNotifier {
 
   static String? _lastKey;
   static DateTime? _lastShownAt;
+  static AppNoticeController? _current;
+  static bool _currentHasAction = false;
 
   static AppNoticeController? success(
     Object message, {
@@ -74,6 +76,8 @@ abstract final class AppNotifier {
   static void resetForTest() {
     _lastKey = null;
     _lastShownAt = null;
+    _current = null;
+    _currentHasAction = false;
   }
 
   static AppNoticeController? _show(
@@ -110,11 +114,28 @@ abstract final class AppNotifier {
       onAction: hasAction ? onAction : null,
       duration: duration ?? defaultDuration(kind, hasAction: hasAction),
     );
-    messenger.removeCurrentSnackBar(reason: SnackBarClosedReason.hide);
-    return messenger.showSnackBar(
+    // A notice with an action (Undo) is not swept away by an unrelated one;
+    // that one waits its turn. Another actionable notice does replace it.
+    final queued = _currentHasAction && !hasAction;
+    if (!queued) {
+      messenger
+        ..clearSnackBars()
+        ..removeCurrentSnackBar(reason: SnackBarClosedReason.hide);
+    }
+    final controller = messenger.showSnackBar(
       bar,
       snackBarAnimationStyle: animationStyle(context),
     );
+    if (queued) return controller;
+    _current = controller;
+    _currentHasAction = hasAction;
+    controller.closed.whenComplete(() {
+      if (identical(_current, controller)) {
+        _current = null;
+        _currentHasAction = false;
+      }
+    });
+    return controller;
   }
 
   @visibleForTesting
@@ -172,7 +193,6 @@ abstract final class AppNotifier {
     final width = (screenWidth - AppSpacing.lg * 2).clamp(0.0, _maxWidth);
 
     return SnackBar(
-      key: ValueKey('app-notice-${kind.name}'),
       width: width,
       behavior: SnackBarBehavior.floating,
       backgroundColor: container,
