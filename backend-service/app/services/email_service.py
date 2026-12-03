@@ -313,7 +313,7 @@ class EmailService:
         return await cls._send_templated(
             to_email=to_email,
             template="verification_email",
-            ctx={"display_name": display_name, "verify_link": verify_link, "expiry_hours": 24},
+            ctx={"display_name": display_name, "verify_link": verify_link, "expiry_days": settings.EMAIL_VERIFICATION_TTL_DAYS},
             lang=lang,
         )
 

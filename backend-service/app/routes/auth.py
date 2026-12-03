@@ -204,7 +204,7 @@ def _email_verification_token(user: User) -> str:
     from app.core.security import create_verification_token
     return create_verification_token(
         {"sub": str(user.id), "email": user.email, "purpose": "email_verify"},
-        expires_minutes=1440,
+        expires_minutes=settings.EMAIL_VERIFICATION_TTL_DAYS * 24 * 60,
     )
 
 

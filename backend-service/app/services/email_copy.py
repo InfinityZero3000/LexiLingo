@@ -72,7 +72,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "Confirm your email to activate your LexiLingo account.",
             "intro": "Hi [b]{display_name}[/b], welcome to LexiLingo. Confirm this address to activate your account and start your first lesson.",
             "cta": "Confirm email",
-            "expiry": "The link works for {expiry_hours} hours. If you did not create a LexiLingo account, ignore this email and nothing will happen.",
+            "expiry": "The link works for {expiry_days} days. If you did not create a LexiLingo account, ignore this email and nothing will happen.",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - Time to review your vocabulary",
@@ -162,7 +162,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "Xác nhận email để kích hoạt tài khoản LexiLingo.",
             "intro": "Chào [b]{display_name}[/b], chào mừng bạn đến với LexiLingo. Hãy xác nhận địa chỉ này để kích hoạt tài khoản và bắt đầu bài học đầu tiên.",
             "cta": "Xác nhận email",
-            "expiry": "Liên kết có hiệu lực trong {expiry_hours} giờ. Nếu bạn không tạo tài khoản LexiLingo, hãy bỏ qua email này và sẽ không có gì xảy ra.",
+            "expiry": "Liên kết có hiệu lực trong {expiry_days} ngày. Nếu bạn không tạo tài khoản LexiLingo, hãy bỏ qua email này và sẽ không có gì xảy ra.",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - Đến giờ ôn từ vựng",
@@ -248,7 +248,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "Confirma tu correo para activar tu cuenta de LexiLingo.",
             "intro": "Hola, [b]{display_name}[/b]: te damos la bienvenida a LexiLingo. Confirma esta dirección para activar tu cuenta y empezar tu primera lección.",
             "cta": "Confirmar correo",
-            "expiry": "El enlace funciona durante {expiry_hours} horas. Si no creaste una cuenta de LexiLingo, ignora este correo y no pasará nada.",
+            "expiry": "El enlace funciona durante {expiry_days} días. Si no creaste una cuenta de LexiLingo, ignora este correo y no pasará nada.",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - Hora de repasar tu vocabulario",
@@ -339,7 +339,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "Confirmez votre e-mail pour activer votre compte LexiLingo.",
             "intro": "Bonjour [b]{display_name}[/b], bienvenue sur LexiLingo. Confirmez cette adresse pour activer votre compte et commencer votre première leçon.",
             "cta": "Confirmer l'e-mail",
-            "expiry": "Le lien est valable {expiry_hours} heures. Si vous n'avez pas créé de compte LexiLingo, ignorez cet e-mail : rien ne se passera.",
+            "expiry": "Le lien est valable {expiry_days} jours. Si vous n'avez pas créé de compte LexiLingo, ignorez cet e-mail : rien ne se passera.",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - C'est l'heure de réviser votre vocabulaire",
@@ -430,7 +430,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "メールアドレスを確認して、LexiLingoアカウントを有効にしましょう。",
             "intro": "[b]{display_name}[/b]さん、LexiLingoへようこそ。このアドレスを確認すると、アカウントが有効になり最初のレッスンを始められます。",
             "cta": "メールアドレスを確認",
-            "expiry": "このリンクの有効期限は{expiry_hours}時間です。LexiLingoのアカウントを作成していない場合は、このメールを無視してください。何も起こりません。",
+            "expiry": "このリンクの有効期限は{expiry_days}日間です。LexiLingoのアカウントを作成していない場合は、このメールを無視してください。何も起こりません。",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - 単語の復習の時間です",
@@ -516,7 +516,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "이메일을 인증하고 LexiLingo 계정을 활성화하세요.",
             "intro": "[b]{display_name}[/b]님, LexiLingo에 오신 것을 환영해요. 이 주소를 인증하면 계정이 활성화되고 첫 레슨을 시작할 수 있어요.",
             "cta": "이메일 인증하기",
-            "expiry": "링크는 {expiry_hours}시간 동안 유효해요. LexiLingo 계정을 만들지 않았다면 이 이메일을 무시하세요. 아무 일도 일어나지 않아요.",
+            "expiry": "링크는 {expiry_days}일 동안 유효해요. LexiLingo 계정을 만들지 않았다면 이 이메일을 무시하세요. 아무 일도 일어나지 않아요.",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - 단어를 복습할 시간이에요",
@@ -602,7 +602,7 @@ COPY: dict[str, dict[str, dict[str, str]]] = {
             "preheader": "确认邮箱以激活你的 LexiLingo 账号。",
             "intro": "[b]{display_name}[/b]，你好！欢迎来到 LexiLingo。确认此地址即可激活账号并开始第一节课。",
             "cta": "确认邮箱",
-            "expiry": "该链接在 {expiry_hours} 小时内有效。如果你没有创建 LexiLingo 账号，请忽略此邮件，不会有任何影响。",
+            "expiry": "该链接在 {expiry_days} 天内有效。如果你没有创建 LexiLingo 账号，请忽略此邮件，不会有任何影响。",
         },
         "vocabulary_review_reminder": {
             "subject": "LexiLingo - 该复习词汇了",

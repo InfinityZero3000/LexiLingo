@@ -201,3 +201,29 @@ async def test_generated_email_link_opens_https_browser_page(monkeypatch, kind):
     assert parsed.netloc == "www.lexilingo.me"
     assert route.path == expected_path
     assert parse_qs(route.query)["token"] == [token]
+
+
+async def test_verification_link_lives_seven_days(test_user):
+    from datetime import timedelta
+
+    assert settings.EMAIL_VERIFICATION_TTL_DAYS == 7
+
+    import jwt as pyjwt
+
+    token = auth._email_verification_token(test_user)
+    payload = pyjwt.decode(
+        token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM], options={"verify_exp": False}
+    )
+    assert payload["exp"] - payload["iat"] == int(timedelta(days=settings.EMAIL_VERIFICATION_TTL_DAYS).total_seconds())
+
+
+async def test_verification_mail_states_seven_days(monkeypatch):
+    sent = {}
+
+    async def capture(cls, **kwargs):
+        sent.update(kwargs)
+        return True
+
+    monkeypatch.setattr(EmailService, "_send_templated", classmethod(capture))
+    await EmailService.send_verification_email("a@example.com", "tok", "Ann", "en")
+    assert sent["ctx"]["expiry_days"] == 7
