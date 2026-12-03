@@ -24,12 +24,13 @@ class ProgressRefreshGate extends StatefulWidget {
 
 class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     with WidgetsBindingObserver {
-  static const _autoRetryAfter = Duration(seconds: 3);
+  static const _firstRetry = Duration(seconds: 3);
+  static const _maxRetry = Duration(minutes: 5);
   static const _noticeFor = Duration(seconds: 4);
 
   Timer? _retryTimer;
-  bool _retried = false;
-  Object? _announced;
+  int _failures = 0;
+  Object? _seen;
 
   @override
   void initState() {
@@ -41,45 +42,52 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
 
   void _changed() {
     if (!mounted) return;
-    final error = widget.coordinator.lastError;
-    if (error == null) {
+    final coordinator = widget.coordinator;
+    // Any run that starts (resume, mutation, tap) replaces the pending retry.
+    if (coordinator.isRefreshing) {
       _retryTimer?.cancel();
-      _retried = false;
-      _announced = null;
-    } else if (!widget.coordinator.isRefreshing) {
-      if (!_retried) {
-        // One failed reload is usually a blip; try again before bothering anyone.
-        _retried = true;
-        _retryTimer?.cancel();
-        _retryTimer = Timer(_autoRetryAfter, () {
-          if (mounted) unawaited(widget.coordinator.refresh());
-        });
-      } else if (!identical(_announced, error)) {
-        _announced = error;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _announce());
-      }
+      return;
     }
-    setState(() {});
+    final error = coordinator.lastError;
+    if (error == null) {
+      _failures = 0;
+      _seen = null;
+      return;
+    }
+    if (identical(error, _seen)) return;
+    _seen = error;
+    _failures++;
+    // Keeps retrying, backing off to 5 minutes, so a long outage heals unattended.
+    final backoff = _firstRetry * (1 << (_failures - 1).clamp(0, 7));
+    _retryTimer?.cancel();
+    _retryTimer = Timer(backoff > _maxRetry ? _maxRetry : backoff, () {
+      if (mounted) unawaited(coordinator.refresh());
+    });
+    // One failed reload is usually a blip; say so from the second in a row.
+    if (_failures == 2) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _announce())
+        ..ensureVisualUpdate();
+    }
   }
 
   void _announce() {
     if (!mounted || widget.coordinator.lastError == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    messenger
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('progress.syncRetry'.tr()),
-          duration: _noticeFor,
-          persist: false,
-          behavior: SnackBarBehavior.floating,
-          action: SnackBarAction(
-            label: 'common.retry'.tr(),
-            onPressed: () => unawaited(widget.coordinator.refresh()),
-          ),
+    // Queued behind whatever another screen shows (an Undo), never replacing it.
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('progress.syncRetry'.tr()),
+        duration: _noticeFor,
+        persist: false,
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'common.retry'.tr(),
+          onPressed: () => unawaited(widget.coordinator.refresh()),
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _reload() async {

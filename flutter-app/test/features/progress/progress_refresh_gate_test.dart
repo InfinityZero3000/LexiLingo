@@ -57,4 +57,43 @@ void main() {
     }
     expect(find.byType(SnackBar), findsNothing);
   });
+
+  testWidgets('a long outage keeps retrying with growing gaps until it heals', (
+    tester,
+  ) async {
+    var calls = 0;
+    var down = true;
+    await _pump(tester, () async {
+      calls++;
+      if (down) throw StateError('down');
+    });
+    // Retries at +3s, +6s, +12s, +24s after each failure.
+    for (var i = 0; i < 50; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(calls, 5);
+    down = false;
+    await tester.pump(const Duration(seconds: 48));
+    await tester.pump();
+    expect(calls, 6);
+    await tester.pump(const Duration(minutes: 10));
+    expect(calls, 6);
+  });
+
+  testWidgets('the notice queues behind another screen\'s snackbar', (
+    tester,
+  ) async {
+    final coordinator = await _pump(
+      tester,
+      () async => throw StateError('down'),
+    );
+    final context = tester.element(find.text('content'));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Undo'), duration: Duration(seconds: 10)),
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(find.text('Undo'), findsOneWidget);
+    expect(coordinator.lastError, isNotNull);
+  });
 }

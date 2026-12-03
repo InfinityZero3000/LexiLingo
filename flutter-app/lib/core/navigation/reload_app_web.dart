@@ -1,12 +1,19 @@
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-/// A plain reload is served by the old service worker, which still holds the
-/// previous build and its chunk names; drop both first so the page is fetched
-/// fresh.
+/// Reloads past the old service worker, which still serves the previous build's chunks.
 void reloadApp() {
-  _clearCaches().whenComplete(() => web.window.location.reload());
+  // Offline, the cached shell is the only thing that can still open the app.
+  if (!web.window.navigator.onLine) {
+    web.window.location.reload();
+    return;
+  }
+  // A stalled unregister/delete must not leave the button doing nothing.
+  _clearCaches()
+      .timeout(const Duration(seconds: 2), onTimeout: () {})
+      .whenComplete(() => web.window.location.reload());
 }
 
 Future<void> _clearCaches() async {
