@@ -1060,6 +1060,11 @@ class AuthProvider extends ChangeNotifier {
           normalized.contains('timed out')) {
         return const UiText.key('auth.errServerTimeout');
       }
+      if (normalized.contains('clientexception') ||
+          normalized.contains('socketexception') ||
+          normalized.contains('failed to fetch')) {
+        return const UiText.key('errors.networkRetry');
+      }
       if (normalized.contains('/users/me failed')) {
         return const UiText.key('auth.errProfileLoad');
       }

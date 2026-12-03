@@ -271,7 +271,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
   Future<String?> _takePlacementTest(AuthProvider authProvider) async {
     final finished = await Navigator.of(
       context,
-    ).pushNamed<bool>('/placement-test');
+    ).pushNamed<Object?>('/placement-test');
     if (!mounted || finished != true) return null;
     await authProvider.refreshCurrentUser();
     return authProvider.currentUser?.cefrLevel;
