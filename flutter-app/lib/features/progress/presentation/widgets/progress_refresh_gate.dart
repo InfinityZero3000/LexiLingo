@@ -24,6 +24,14 @@ class ProgressRefreshGate extends StatefulWidget {
 
 class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     with WidgetsBindingObserver {
+  static const _firstRetry = Duration(seconds: 3);
+  static const _maxRetry = Duration(minutes: 5);
+  static const _noticeFor = Duration(seconds: 4);
+
+  Timer? _retryTimer;
+  int _failures = 0;
+  Object? _seen;
+
   @override
   void initState() {
     super.initState();
@@ -33,7 +41,53 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final coordinator = widget.coordinator;
+    // Any run that starts (resume, mutation, tap) replaces the pending retry.
+    if (coordinator.isRefreshing) {
+      _retryTimer?.cancel();
+      return;
+    }
+    final error = coordinator.lastError;
+    if (error == null) {
+      _failures = 0;
+      _seen = null;
+      return;
+    }
+    if (identical(error, _seen)) return;
+    _seen = error;
+    _failures++;
+    // Keeps retrying, backing off to 5 minutes, so a long outage heals unattended.
+    final backoff = _firstRetry * (1 << (_failures - 1).clamp(0, 7));
+    _retryTimer?.cancel();
+    _retryTimer = Timer(backoff > _maxRetry ? _maxRetry : backoff, () {
+      if (mounted) unawaited(coordinator.refresh());
+    });
+    // One failed reload is usually a blip; say so from the second in a row.
+    if (_failures == 2) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _announce())
+        ..ensureVisualUpdate();
+    }
+  }
+
+  void _announce() {
+    if (!mounted || widget.coordinator.lastError == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    // Queued behind whatever another screen shows (an Undo), never replacing it.
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('progress.syncRetry'.tr()),
+        duration: _noticeFor,
+        persist: false,
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'common.retry'.tr(),
+          onPressed: () => unawaited(widget.coordinator.refresh()),
+        ),
+      ),
+    );
   }
 
   Future<void> _reload() async {
@@ -61,6 +115,7 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.coordinator.removeListener(_changed);
     widget.coordinator.detach();
@@ -68,32 +123,5 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      if (widget.coordinator.lastError != null)
-        SafeArea(
-          bottom: false,
-          child: MaterialBanner(
-            content: Text('progress.syncRetry'.tr()),
-            actions: [
-              TextButton(
-                onPressed: widget.coordinator.isRefreshing
-                    ? null
-                    : () => widget.coordinator.refresh(),
-                child: Text('common.retry'.tr()),
-              ),
-            ],
-          ),
-        ),
-      Expanded(
-        child: widget.coordinator.lastError != null
-            ? MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: widget.child,
-              )
-            : widget.child,
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => widget.child;
 }

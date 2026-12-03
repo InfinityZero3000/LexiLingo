@@ -144,6 +144,10 @@ class _ProfilePageState extends State<ProfilePage> {
           Consumer<GamificationProvider>(
             builder: (context, gamification, _) {
               final unavailable = gamification.walletUnavailable;
+              final gems = gamification.wallet?.gems;
+              final balance =
+                  gems?.toString() ??
+                  (unavailable ? 'errors.loadFailed' : 'common.loading').tr();
               return TapTarget(
                 onTap: () => unavailable
                     ? gamification.loadWallet()
@@ -173,14 +177,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Semantics(
-                        label: gamification.wallet != null
-                            ? null
-                            : (unavailable
-                                      ? 'errors.loadFailed'
-                                      : 'common.loading')
-                                  .tr(),
+                        label: '${'gamification.gems'.tr()}, $balance',
+                        button: true,
+                        hint: unavailable ? 'common.retry'.tr() : null,
+                        excludeSemantics: true,
                         child: Text(
-                          gamification.wallet?.gems.toString() ?? '—',
+                          gems?.toString() ?? '—',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: AppColors.surfaceLight,

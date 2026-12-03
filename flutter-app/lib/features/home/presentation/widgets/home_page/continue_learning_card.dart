@@ -37,7 +37,9 @@ class ContinueLearningCard extends StatelessWidget {
 
   static CourseEntity? pickUnstarted(List<CourseEntity> enrolled) {
     for (final course in enrolled) {
-      if ((course.userProgress ?? 0) <= 0) return course;
+      if ((course.userProgress ?? 0) <= 0 && course.totalLessons > 0) {
+        return course;
+      }
     }
     return null;
   }

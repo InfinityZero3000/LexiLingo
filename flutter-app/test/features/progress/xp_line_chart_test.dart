@@ -32,9 +32,7 @@ WeeklyProgressEntity _week(List<int> xp) {
 }
 
 Widget _host(Widget child) => MaterialApp(
-  home: Scaffold(
-    body: SizedBox(width: 360, height: 220, child: child),
-  ),
+  home: Scaffold(body: SizedBox(width: 360, height: 220, child: child)),
 );
 
 void main() {

@@ -15,6 +15,7 @@ String writingPrompt(String question) => question.replaceAll('{blank}', '____');
 class ShortWritingAnswerWidget extends StatefulWidget {
   final Exercise exercise;
   final Function(String) onAnswer;
+  final ValueChanged<String>? onInputChanged;
   final bool isAnswered;
   final String? userAnswer;
   final bool? isCorrect;
@@ -23,6 +24,7 @@ class ShortWritingAnswerWidget extends StatefulWidget {
     super.key,
     required this.exercise,
     required this.onAnswer,
+    this.onInputChanged,
     required this.isAnswered,
     this.userAnswer,
     this.isCorrect,
@@ -34,7 +36,17 @@ class ShortWritingAnswerWidget extends StatefulWidget {
 }
 
 class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
-  final _ctrl = TextEditingController();
+  // Starts from the saved draft, so a rebuilt field shows what Check will send.
+  late final _ctrl = TextEditingController(text: widget.userAnswer ?? '');
+
+  @override
+  void didUpdateWidget(ShortWritingAnswerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final saved = widget.userAnswer;
+    if (saved != null && saved != oldWidget.userAnswer && saved != _ctrl.text) {
+      _ctrl.text = saved;
+    }
+  }
 
   @override
   void dispose() {
@@ -109,6 +121,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
           // Text area
           TextField(
             controller: _ctrl,
+            onChanged: widget.onInputChanged,
             enabled: !widget.isAnswered,
             maxLines: 4,
             // A locked field would draw the answer in the disabled grey, as
@@ -144,7 +157,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
             ),
           ),
           const SizedBox(height: 12),
-          if (!widget.isAnswered)
+          if (!widget.isAnswered && widget.onInputChanged == null)
             ElevatedButton(
               onPressed: () {
                 if (_ctrl.text.trim().isNotEmpty) {

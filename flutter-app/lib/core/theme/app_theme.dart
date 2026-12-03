@@ -190,6 +190,7 @@ class AppColors {
   static const Color readingSepiaText = Color(0xFF4B3B2A);
   static const Color readingNight = Color(0xFF1A1A2E);
   static const Color readingNightAlt = Color(0xFFE8E0D0);
+  static const Color readingInk = Color(0xFF2B2926);
 
   // ── Chat specific ─────────────────────────────────────────────────────────
   /// Light mode input / background for chat (maps to 0xFFE8ECEF)
