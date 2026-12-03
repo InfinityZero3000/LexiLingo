@@ -567,7 +567,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
               ],
             ),
-      children: const [],
+      children: [
+        const SizedBox(height: AppSpacing.xl),
+        Center(
+          child: CircleAvatar(
+            radius: 56,
+            backgroundColor: AppColors.accentMint.withValues(alpha: 0.35),
+            child: Icon(
+              Icons.insights_rounded,
+              size: 56,
+              color: AppColors.accentMintDark,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
