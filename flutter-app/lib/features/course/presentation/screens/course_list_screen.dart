@@ -841,7 +841,10 @@ class _QuickFilterBar extends StatelessWidget {
               _QuickPill(
                 label: courseLevelBadgeLabel(lvl),
                 isSelected: selectedLevel?.toUpperCase() == lvl,
-                color: courseLevelColor(lvl, isDark: true),
+                color: courseLevelColor(
+                  lvl,
+                  isDark: Theme.of(context).brightness == Brightness.dark,
+                ),
                 onTap: () {
                   final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
                   provider.filterByLevel(next);
@@ -873,11 +876,16 @@ class _QuickPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // One look for both themes: the pills sit on the same sky artwork either
-    // way. Each keeps its own hue, lifted to the cyan's lightness so it reads
-    // on the dark pill.
-    final accent = AppColorRoles.accent(color, true);
-    final foreground = isSelected ? AppColors.backgroundDark : accent;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColorRoles.accent(color, isDark);
+    final foreground = isSelected
+        ? (ThemeData.estimateBrightnessForColor(accent) == Brightness.light
+              ? AppColors.backgroundDark
+              : AppColors.surfaceLight)
+        : accent;
+    final restingFill = isDark
+        ? AppColors.backgroundDark.withValues(alpha: 0.88)
+        : AppColors.surfaceLight.withValues(alpha: 0.92);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -887,9 +895,7 @@ class _QuickPill extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: isSelected
-                ? accent
-                : AppColors.backgroundDark.withValues(alpha: 0.88),
+            color: isSelected ? accent : restingFill,
             border: isSelected
                 ? null
                 : Border.all(color: accent.withValues(alpha: 0.55)),
@@ -934,6 +940,11 @@ class _CategorySection extends StatelessWidget {
   )
   onCourseTap;
   final VoidCallback? onSeeAll;
+
+  // The card shadow (blur 20, dy 6) is wider than the card margin, and a
+  // horizontal list clips at its viewport, so the strip reserves the room.
+  static const double _shadowTop = 8;
+  static const double _shadowBottom = 26;
 
   const _CategorySection({
     required this.categoryId,
@@ -1032,11 +1043,14 @@ class _CategorySection extends StatelessWidget {
 
         // Horizontal Course List
         SizedBox(
-          height: listHeight,
+          height: listHeight + _shadowTop + _shadowBottom,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(
-              horizontal: isCompactMobile ? 10 : AppSpacing.md,
+            padding: EdgeInsets.fromLTRB(
+              isCompactMobile ? 10 : AppSpacing.md,
+              _shadowTop,
+              isCompactMobile ? 10 : AppSpacing.md,
+              _shadowBottom,
             ),
             itemCount: courses.length,
             itemExtent: cardWidth + 8,
@@ -1060,8 +1074,6 @@ class _CategorySection extends StatelessWidget {
             },
           ),
         ),
-
-        const SizedBox(height: 10),
       ],
     );
   }

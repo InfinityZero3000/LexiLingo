@@ -13,6 +13,10 @@ import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_cours
 
 /// Course Provider
 /// Manages course state and business logic for UI
+/// Discovery shelves group what is loaded, so a small page leaves a shelf
+/// showing a fraction of its category (Grammar showed 1 of 4 at 20).
+const int discoveryPageSize = 100;
+
 class CourseProvider with ChangeNotifier, ResetEpoch {
   final GetCoursesUseCase getCoursesUseCase;
   final GetCourseDetailUseCase getCourseDetailUseCase;
@@ -149,6 +153,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   List<CourseEntity> get categoryCourses => _categoryCourses;
   bool get isLoadingCategoryCourses => _isLoadingCategoryCourses;
   String? get categoryCoursesError => _categoryCoursesError;
+  int get categoryPage => _categoryPage;
   bool get hasMoreCategoryPages => _categoryPage < _categoryTotalPages;
 
   CourseDetailEntity? get courseDetail => _courseDetail;
@@ -208,7 +213,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     final result = await getCoursesUseCase(
       GetCoursesParams(
         page: page,
-        pageSize: 20,
+        pageSize: discoveryPageSize,
         language: language,
         level: level,
       ),
@@ -620,9 +625,10 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   Future<void> _loadCoursesByCategory(
-    String categoryId, {required int page, required bool append}
-  ) async {
-
+    String categoryId, {
+    required int page,
+    required bool append,
+  }) async {
     _activeCategoryId = categoryId;
     _isLoadingCategoryCourses = true;
     _categoryCoursesError = null;
