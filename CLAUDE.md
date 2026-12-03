@@ -268,8 +268,8 @@ the app can decrypt to grade, F12, a proxy or a decompiled APK can read. So the 
   each answer (`services/game_play_service.py`, pure), `/resolve` for a skip or timeout,
   `/hint` for hangman; power-ups that need the answer (`reveal_hint`, `pair_swap`,
   `translate_hint`) are worked out in `apply_powerup`. Completion scores `outcomes`, never the
-  client's list. Protocol 1 (the app already installed) still plays but pays no XP and
-  records nothing — remove it once the new app is in the stores.
+  client's list. `protocol=2` is required: protocol 1 (the key shipped, graded on the device)
+  was removed, so a client without it gets a 422.
 - **News/Book quizzes**: sealed before caching (`services/content_quiz.py`); graded by
   `/content-quiz/answer` and `/complete`, which pay the XP. `/xp/award` refuses
   `source_detail` `news_quiz`/`chapter_quiz`.

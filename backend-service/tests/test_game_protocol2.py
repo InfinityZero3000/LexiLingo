@@ -40,9 +40,10 @@ class TestNoKeyInTheSession:
         if path == "hangman":
             assert set(body["pattern"]) <= {"_", " ", "-", "'"}
 
-    async def test_protocol_one_still_serves_the_old_app(self, async_client, auth_headers):
-        resp = await async_client.get(f"{BASE}/grammar-quiz", headers=auth_headers)
-        assert "correct_answer" in resp.json()["questions"][0]
+    async def test_a_client_without_protocol_2_is_refused(self, async_client, auth_headers):
+        for params in ({}, {"protocol": 1}):
+            resp = await async_client.get(f"{BASE}/grammar-quiz", params=params, headers=auth_headers)
+            assert resp.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -99,22 +100,6 @@ class TestAttempts:
             resp = await async_client.get(f"/api/v1{w['audio_url']}", headers=auth_headers)
         assert resp.content == b"RIFF"
         assert tts.call_args.kwargs["text"]
-
-
-@pytest.mark.asyncio
-async def test_an_old_app_session_is_practice(async_client, auth_headers):
-    quiz = (await async_client.get(f"{BASE}/grammar-quiz", params={"count": 3},
-                                   headers=auth_headers)).json()
-    answers = [{"id": str(q["id"]), "answer": q["correct_answer"]} for q in quiz["questions"]]
-    with patch("app.routes.games.datetime") as clock:
-        from datetime import datetime, timedelta, timezone
-        clock.now.return_value = datetime.now(timezone.utc) + timedelta(seconds=30)
-        done = await async_client.post(f"{BASE}/sessions/{quiz['session_id']}/complete",
-                                       headers=auth_headers, json={"answers": answers})
-        replay = await async_client.post(f"{BASE}/sessions/{quiz['session_id']}/complete",
-                                         headers=auth_headers, json={"answers": answers})
-    assert done.json()["xp_awarded"] == 0 and done.json()["award_status"] == "practice"
-    assert replay.status_code == 200 and replay.json()["award_status"] == "practice"
 
 
 # ── pure rules ──────────────────────────────────────────────────────────────
