@@ -130,8 +130,44 @@ async def test_explicit_course_id(async_client, db_session, test_user, auth_head
 
 
 @pytest.mark.asyncio
+async def test_completed_explicit_course_replays_first_lesson(
+    async_client, db_session, test_user, auth_headers
+):
+    course, lessons = await _course(db_session, "A1 course", "A1", lessons=(True, True))
+    for lid in lessons:
+        db_session.add(
+            LessonCompletion(user_id=test_user.id, lesson_id=lid, is_passed=True, best_score=100)
+        )
+    await db_session.commit()
+
+    res = await async_client.post(
+        URL, headers=auth_headers, json={"course_id": str(course.id)}
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["data"]["first_lesson_id"] == str(lessons[0])
+
+
+@pytest.mark.asyncio
 async def test_nothing_playable_is_404_and_auth_required(async_client, db_session, auth_headers):
     await _course(db_session, "Empty", "A1", lessons=(False,))
 
     assert (await async_client.post(URL, headers=auth_headers)).status_code == 404
     assert (await async_client.post(URL)).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_start_learning_enrolls_but_opens_no_lesson_attempt(
+    async_client, db_session, test_user, auth_headers
+):
+    from app.models.progress import LessonAttempt
+
+    await _course(db_session, "A1 course", "A1")
+
+    res = await async_client.post(URL, headers=auth_headers)
+
+    assert res.status_code == 200, res.text
+    attempts = (await db_session.execute(
+        select(func.count()).select_from(LessonAttempt).where(LessonAttempt.user_id == test_user.id)
+    )).scalar_one()
+    assert attempts == 0

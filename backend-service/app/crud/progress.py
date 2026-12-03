@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from sqlalchemy import select, func, and_, desc, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.progress import UserCourseProgress, LessonCompletion
+from app.models.progress import LessonCompletion, Streak, UserCourseProgress
+from app.models.gamification import UserAchievement
+from app.models.user import User
 from app.models.course import Course, Unit, Lesson
 
 
@@ -66,7 +68,8 @@ class ProgressCRUD:
         user_id: str,
         course_id: str,
         progress_percentage: float,
-        xp_earned: int = 0
+        xp_earned: int = 0,
+        *, commit: bool = True,
     ) -> UserCourseProgress:
         """Update user's course progress"""
         # Count actual passed lessons for this course from lesson_completions
@@ -103,8 +106,11 @@ class ProgressCRUD:
             progress.total_xp_earned += xp_earned
             progress.last_activity_at = datetime.now(timezone.utc)
 
-        await db.commit()
-        await db.refresh(progress)
+        if commit:
+            await db.commit()
+            await db.refresh(progress)
+        else:
+            await db.flush()
         return progress
     
     @staticmethod
@@ -130,7 +136,8 @@ class ProgressCRUD:
         user_id: str,
         lesson_id: str,
         score: float,
-        pass_threshold: float = 80.0
+        pass_threshold: float = 80.0,
+        *, commit: bool = True,
     ) -> tuple[LessonCompletion, int]:
         """
         Mark a lesson as complete and return completion record + XP earned
@@ -164,8 +171,11 @@ class ProgressCRUD:
                 if is_passed and not old_passed:
                     xp_earned = lesson.xp_reward or 0
                 
-                await db.commit()
-                await db.refresh(existing)
+                if commit:
+                    await db.commit()
+                    await db.refresh(existing)
+                else:
+                    await db.flush()
                 return existing, xp_earned
             else:
                 # No improvement, no XP
@@ -185,8 +195,11 @@ class ProgressCRUD:
             if is_passed:
                 xp_earned = lesson.xp_reward or 0
             
-            await db.commit()
-            await db.refresh(completion)
+            if commit:
+                await db.commit()
+                await db.refresh(completion)
+            else:
+                await db.flush()
             return completion, xp_earned
     
     @staticmethod
@@ -302,11 +315,10 @@ class ProgressCRUD:
         db: AsyncSession,
         user_id: str,
     ) -> dict:
-        """Get comprehensive user statistics in a single query."""
-        # One query: XP + enrolled + completed counts from UserCourseProgress
+        """Get comprehensive user statistics."""
+        # One query: enrolled + completed counts from UserCourseProgress
         progress_result = await db.execute(
             select(
-                func.coalesce(func.sum(UserCourseProgress.total_xp_earned), 0).label("total_xp"),
                 func.count(UserCourseProgress.id).label("courses_enrolled"),
                 func.sum(
                     case((UserCourseProgress.progress_percentage >= 100, 1), else_=0)
@@ -326,12 +338,33 @@ class ProgressCRUD:
         )
         lessons_completed = lessons_result.scalar() or 0
 
+        # The account's own totals. Summing course XP left out games, reviews and
+        # quests, and the streaks and achievements were hardcoded to zero.
+        def of_user(column, model):
+            return select(column).where(model.user_id == user_id).scalar_subquery()
+
+        account = (
+            await db.execute(
+                select(
+                    select(User.total_xp)
+                    .where(User.id == user_id)
+                    .scalar_subquery()
+                    .label("total_xp"),
+                    of_user(Streak.current_streak, Streak).label("current_streak"),
+                    of_user(Streak.longest_streak, Streak).label("longest_streak"),
+                    of_user(func.count(UserAchievement.id), UserAchievement).label(
+                        "achievements"
+                    ),
+                )
+            )
+        ).one()
+
         return {
-            'total_xp': int(row.total_xp or 0),
+            'total_xp': int(account.total_xp or 0),
             'courses_enrolled': int(row.courses_enrolled or 0),
             'courses_completed': int(row.courses_completed or 0),
             'lessons_completed': lessons_completed,
-            'current_streak': 0,
-            'longest_streak': 0,
-            'achievements_unlocked': 0,
+            'current_streak': int(account.current_streak or 0),
+            'longest_streak': int(account.longest_streak or 0),
+            'achievements_unlocked': int(account.achievements or 0),
         }

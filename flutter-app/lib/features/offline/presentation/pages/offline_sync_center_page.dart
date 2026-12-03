@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -7,6 +9,7 @@ import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class OfflineSyncCenterPage extends StatefulWidget {
   const OfflineSyncCenterPage({super.key});
@@ -67,13 +70,11 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _errorMessage = userErrorText(e);
         _isLoading = false;
       });
       if (_snapshot != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('offlineSync.loadFailed'.tr())));
+        AppNotifier.error('offlineSync.loadFailed'.tr());
       }
     }
   }
@@ -83,19 +84,13 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
     try {
       final cleared = await _cacheService.clearExpired();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'offlineSync.expiredCleared'.tr(namedArgs: {'count': '$cleared'}),
-          ),
-        ),
+      AppNotifier.success(
+        'offlineSync.expiredCleared'.tr(namedArgs: {'count': '$cleared'}),
       );
       await _loadSnapshot();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('offlineSync.loadFailed'.tr())));
+        AppNotifier.error('offlineSync.loadFailed'.tr());
       }
     } finally {
       if (mounted) setState(() => _isMutating = false);
@@ -132,15 +127,11 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
     try {
       await _cacheService.clearAll();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('offlineSync.allCacheCleared'.tr())),
-      );
+      AppNotifier.success('offlineSync.allCacheCleared'.tr());
       await _loadSnapshot();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('offlineSync.loadFailed'.tr())));
+        AppNotifier.error('offlineSync.loadFailed'.tr());
       }
     } finally {
       if (mounted) setState(() => _isMutating = false);
@@ -475,17 +466,7 @@ class _IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Icon(icon, color: color, size: 23),
-    );
+    return AppIconTile(icon: icon, color: color, size: 44);
   }
 }
 

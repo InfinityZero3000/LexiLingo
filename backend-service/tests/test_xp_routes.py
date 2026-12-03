@@ -14,6 +14,13 @@ from httpx import AsyncClient, ASGITransport
 import uuid
 
 
+@pytest.fixture(autouse=True)
+def _streak_credit_is_tested_in_test_streak_from_xp():
+    with patch("app.services.streak_service.update_user_streak", new=AsyncMock()):
+        yield
+
+
+
 # ============================================================================
 # Fixture: authenticated client with mocked DB and auth
 # ============================================================================
@@ -159,44 +166,17 @@ class TestAwardXP:
     """Tests for POST /xp/award endpoint."""
 
     @pytest.mark.asyncio
-    async def test_awards_xp_successfully(self, auth_client: AsyncClient):
-        """Basic XP award with mocked DB operations."""
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
-             patch("app.services.xp_service.get_numeric_level_progress") as mock_level_info, \
-             patch("app.services.xp_service.check_numeric_level_up") as mock_level_up:
-
-            mock_daily.return_value = 0
-            mock_streak.return_value = 0
-            mock_level_info.return_value = MagicMock(
-                level_progress_percent=25.0,
-                xp_for_next_level=75,
-                current_xp_in_level=25,
-                numeric_level=1,
-            )
-            mock_level_up.return_value = (False, 1, 1)
-
-            response = await auth_client.post(
-                f"{BASE}/award",
-                json={
-                    "source": "lesson",
-                    "source_id": "test-lesson-001",
-                    "base_xp": 20,
-                    "source_detail": "word_scramble",
-                    "duration_seconds": 30,
-                },
-            )
-
-        assert response.status_code == 200
+    async def test_awards_xp_successfully(self, async_client, auth_headers):
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "test-book-001", "base_xp": 20, "duration_seconds": 30},
+        )
+        assert response.status_code == 200, response.text
         data = response.json()
-        assert "xp_awarded" in data
-        assert "base_xp" in data
-        assert "multiplier" in data
-        assert "new_total_xp" in data
-        assert "daily_xp_today" in data
-        assert "leveled_up" in data
-        assert "streak_days" in data
-        assert "message" in data
+        assert data["xp_awarded"] == data["new_total_xp"] == data["daily_xp_today"] == 20
+        assert data["base_xp"] == 20
+        assert data["multiplier"] == 1.0
+        assert data["leveled_up"] is False
 
     @pytest.mark.asyncio
     async def test_rejects_direct_game_award(self, auth_client: AsyncClient):
@@ -231,106 +211,59 @@ class TestAwardXP:
         assert response.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_non_game_source_no_duration_check(self, auth_client: AsyncClient):
-        """Non-game sources skip duration anti-cheat check."""
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
-             patch("app.services.xp_service.get_numeric_level_progress") as mock_level_info, \
-             patch("app.services.xp_service.check_numeric_level_up") as mock_level_up:
-
-            mock_daily.return_value = 0
-            mock_streak.return_value = 0
-            mock_level_info.return_value = MagicMock(
-                level_progress_percent=0.0,
-                xp_for_next_level=100,
-                current_xp_in_level=0,
-                numeric_level=1,
-            )
-            mock_level_up.return_value = (False, 1, 1)
-
-            # News source with very short duration — should NOT be rejected
-            response = await auth_client.post(
-                f"{BASE}/award",
-                json={
-                    "source": "news",
-                    "base_xp": 15,
-                    "duration_seconds": 2,  # Short but not a "game"
-                },
-            )
-        assert response.status_code == 200
+    async def test_non_game_source_no_duration_check(self, async_client, auth_headers):
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "news", "base_xp": 15, "duration_seconds": 2},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["xp_awarded"] == 15
 
     @pytest.mark.asyncio
-    async def test_streak_multiplier_applied(self, auth_client: AsyncClient):
-        """7-day streak should produce 1.5x multiplier."""
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
-             patch("app.services.xp_service.get_numeric_level_progress") as mock_level_info, \
-             patch("app.services.xp_service.check_numeric_level_up") as mock_level_up:
-
-            mock_daily.return_value = 0
-            mock_streak.return_value = 7  # 7-day streak → 1.5x
-            mock_level_info.return_value = MagicMock(
-                level_progress_percent=0.0,
-                xp_for_next_level=100,
-                current_xp_in_level=0,
-                numeric_level=1,
-            )
-            mock_level_up.return_value = (False, 1, 1)
-
-            response = await auth_client.post(
-                f"{BASE}/award",
-                json={"source": "lesson", "source_id": "test-lesson-002", "base_xp": 20, "duration_seconds": 30},
-            )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["multiplier"] == 1.5
-        assert data["xp_awarded"] == int(20 * 1.5)  # 30 XP
+    async def test_streak_multiplier_applied(self, async_client, auth_headers, db_session, test_user):
+        from datetime import datetime, timezone
+        from app.models.progress import Streak
+        db_session.add(Streak(
+            user_id=test_user.id, current_streak=7, longest_streak=7,
+            last_activity_date=datetime.now(timezone.utc).date(),
+        ))
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "streak-book", "base_xp": 20},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["multiplier"] == 1.5
+        assert response.json()["xp_awarded"] == 30
 
     @pytest.mark.asyncio
-    async def test_daily_cap_returns_zero_xp(self, auth_client: AsyncClient):
-        """When daily cap is reached, xp_awarded=0 and message about cap."""
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak:
-
-            mock_daily.return_value = 500  # DAILY_XP_CAP=500 already reached
-            mock_streak.return_value = 0
-
-            response = await auth_client.post(
-                f"{BASE}/award",
-                json={"source": "lesson", "source_id": "test-lesson-003", "base_xp": 20, "duration_seconds": 30},
-            )
-
-        assert response.status_code == 200
+    async def test_daily_cap_returns_zero_xp(self, async_client, auth_headers, db_session, test_user):
+        from datetime import datetime, timezone
+        from app.models.games import XPTransaction
+        from app.models.progress import DailyActivity
+        test_user.total_xp = 500
+        db_session.add(XPTransaction(user_id=test_user.id, source="news", amount=500, base_amount=500))
+        db_session.add(DailyActivity(user_id=test_user.id, activity_date=datetime.now(timezone.utc).date(), xp_earned=500))
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "capped-book", "base_xp": 20},
+        )
+        assert response.status_code == 200, response.text
         data = response.json()
-        assert data["xp_awarded"] == 0
-        assert data["daily_cap_remaining"] == 0
+        assert data["xp_awarded"] == data["daily_cap_remaining"] == 0
         assert "tomorrow" in data["message"].lower() or "cap" in data["message"].lower()
 
     @pytest.mark.asyncio
-    async def test_level_up_is_reported(self, auth_client: AsyncClient):
-        """When XP causes level up, leveled_up=True in response."""
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
-             patch("app.services.xp_service.get_numeric_level_progress") as mock_level_info, \
-             patch("app.services.xp_service.check_numeric_level_up") as mock_level_up:
-
-            mock_daily.return_value = 0
-            mock_streak.return_value = 0
-            mock_level_info.return_value = MagicMock(
-                level_progress_percent=5.0,
-                xp_for_next_level=95,
-                current_xp_in_level=5,
-                numeric_level=2,
-            )
-            mock_level_up.return_value = (True, 1, 2)  # Leveled up!
-
-            response = await auth_client.post(
-                f"{BASE}/award",
-                json={"source": "lesson", "source_id": "test-lesson-004", "base_xp": 50, "duration_seconds": 60},
-            )
-
-        assert response.status_code == 200
+    async def test_level_up_is_reported(self, async_client, auth_headers, db_session, test_user):
+        test_user.total_xp = 95
+        test_user.numeric_level = 1
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/award", headers=auth_headers,
+            json={"source": "book", "source_id": "level-up-book", "base_xp": 20},
+        )
+        assert response.status_code == 200, response.text
         data = response.json()
         assert data["leveled_up"] is True
         assert data["new_level"] == 2
@@ -375,6 +308,7 @@ class TestXPProfile:
     @pytest.mark.asyncio
     async def test_daily_cap_remaining_calculated_correctly(self, auth_client: AsyncClient):
         with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
+             patch("app.routes.xp.get_daily_activity_xp", new_callable=AsyncMock, return_value=200), \
              patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
              patch("app.routes.xp.get_numeric_level_progress") as mock_level_info:
 

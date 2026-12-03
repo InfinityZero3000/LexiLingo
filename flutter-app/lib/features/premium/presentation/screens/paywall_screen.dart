@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/services/purchases_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 abstract final class _PaywallPalette {
   static const night = [Color(0xFF1A1A2E), Color(0xFF16213E)];
@@ -56,9 +57,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
       if (success) {
         await di.sl<EntitlementService>().sync();
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('premium.success'.tr())));
+        AppNotifier.success('premium.success'.tr());
         Navigator.of(context).pop(true);
       }
     } on PlatformException catch (e) {
@@ -66,12 +65,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
       final msg = (e.message?.isNotEmpty == true)
           ? e.message!
           : 'premium.purchaseFailed'.tr();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      AppNotifier.error(msg);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('premium.purchaseFailed'.tr())));
+      AppNotifier.error('premium.purchaseFailed'.tr());
     } finally {
       if (mounted) setState(() => _purchasing = false);
     }
@@ -88,13 +85,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
     }
     if (!mounted) return;
     setState(() => _purchasing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          success ? 'premium.restored'.tr() : 'premium.no_purchases'.tr(),
-        ),
-      ),
-    );
+    if (success) {
+      AppNotifier.success('premium.restored'.tr());
+    } else {
+      AppNotifier.info('premium.no_purchases'.tr());
+    }
     if (success && mounted) Navigator.of(context).pop(true);
   }
 

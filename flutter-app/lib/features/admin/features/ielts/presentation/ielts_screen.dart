@@ -11,6 +11,7 @@ import '../../../shared/widgets/admin_page.dart';
 import '../../../shared/widgets/admin_paged_list.dart';
 import '../../../shared/widgets/admin_web_only_tile.dart';
 import '../data/ielts_repository.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class IeltsScreen extends StatefulWidget {
   const IeltsScreen({super.key, this.repository});
@@ -42,7 +43,6 @@ class _IeltsScreenState extends State<IeltsScreen>
   }
 
   Future<void> _validate(IeltsTest test) async {
-    final messenger = ScaffoldMessenger.of(context);
     IeltsValidation? result;
     String? failure;
     try {
@@ -52,7 +52,7 @@ class _IeltsScreenState extends State<IeltsScreen>
     }
     if (!mounted) return;
     if (result == null) {
-      messenger.showSnackBar(SnackBar(content: Text(failure!)));
+      AppNotifier.error(failure!);
       return;
     }
     await showModalBottomSheet<void>(

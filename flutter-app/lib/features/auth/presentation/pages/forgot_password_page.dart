@@ -95,7 +95,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     const SizedBox(height: 28),
                     TextFormField(
                       controller: _emailController,
+                      enabled: !authProvider.isLoading,
                       keyboardType: TextInputType.emailAddress,
+                      onChanged: (_) {
+                        if (_requestSent) setState(() => _requestSent = false);
+                        if (authProvider.errorMessage != null) {
+                          authProvider.clearError();
+                        }
+                      },
                       decoration: InputDecoration(
                         hintText: 'auth.emailHint'.tr(),
                         prefixIcon: const Icon(Icons.mail_outline),
@@ -126,8 +133,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         onPressed: authProvider.isLoading
                             ? null
                             : () async {
+                                setState(() => _requestSent = false);
                                 if (!_formKey.currentState!.validate()) return;
-                                final messenger = ScaffoldMessenger.of(context);
 
                                 final success = await authProvider
                                     .requestPasswordReset(
@@ -137,11 +144,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
                                 if (success) {
                                   setState(() => _requestSent = true);
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('auth.resetEmailSent'.tr()),
-                                    ),
-                                  );
                                 }
                               },
                         style: FilledButton.styleFrom(
@@ -183,7 +185,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'auth.requestRecorded'.tr(),
+                                'auth.resetEmailSent'.tr(),
                                 style: TextStyle(color: Colors.green.shade700),
                               ),
                             ),

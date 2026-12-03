@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class NurtureEmailsSwitch extends StatelessWidget {
   const NurtureEmailsSwitch({
@@ -24,12 +25,9 @@ class NurtureEmailsSwitch extends StatelessWidget {
         (states) => states.contains(WidgetState.selected) ? primaryColor : null,
       ),
       onChanged: (value) async {
-        final messenger = ScaffoldMessenger.of(context);
         final saved = await settings.setNurtureEmails(value);
         if (!saved && context.mounted) {
-          messenger.showSnackBar(
-            SnackBar(content: Text('settings.nurtureEmailsError'.tr())),
-          );
+          AppNotifier.error('settings.nurtureEmailsError'.tr());
         }
       },
     );

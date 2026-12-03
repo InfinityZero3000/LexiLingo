@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/network/api_config.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/auth/data/models/user_model.dart';
 import 'package:lexilingo_app/features/home/domain/progressive_unlock.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/quick_actions_grid.dart';
@@ -17,6 +16,8 @@ const _starters = [
 const _secondary = ['home.youtube', 'home.news', 'home.podcast', 'home.books'];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   tearDown(() {
     dotenv.loadFromString(envString: 'ENVIRONMENT=development');
   });
@@ -52,9 +53,9 @@ void main() {
   });
 
   group('ApiConfig.progressiveUnlock', () {
-    test('defaults on in production and off in development', () {
+    test('defaults off in production and development', () {
       dotenv.loadFromString(envString: 'ENVIRONMENT=production');
-      expect(ApiConfig.progressiveUnlock, isTrue);
+      expect(ApiConfig.progressiveUnlock, isFalse);
       dotenv.loadFromString(envString: 'ENVIRONMENT=development');
       expect(ApiConfig.progressiveUnlock, isFalse);
     });
@@ -66,6 +67,10 @@ void main() {
       expect(ApiConfig.progressiveUnlock, isFalse);
       dotenv.loadFromString(
         envString: 'ENVIRONMENT=development\nPROGRESSIVE_UNLOCK=true',
+      );
+      expect(ApiConfig.progressiveUnlock, isTrue);
+      dotenv.loadFromString(
+        envString: 'ENVIRONMENT=production\nPROGRESSIVE_UNLOCK=true',
       );
       expect(ApiConfig.progressiveUnlock, isTrue);
     });
@@ -96,7 +101,8 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.lightTheme,
+          // Keep this grid regression offline; AppTheme fetches Google Fonts.
+          theme: ThemeData(useMaterial3: true),
           home: Scaffold(
             body: SingleChildScrollView(
               child: QuickActionsGrid(lockSecondary: lock),
@@ -131,6 +137,39 @@ void main() {
       }
       expect(find.text('home.unlockHint'), findsNothing);
     });
+
+    testWidgets(
+      'bundled production config gives a brand-new learner all eight actions',
+      (tester) async {
+        await tester.runAsync(
+          () => dotenv.load(fileName: 'assets/env/prod_config'),
+        );
+        expect(ApiConfig.isProd, isTrue);
+        expect(ApiConfig.progressiveUnlock, isFalse);
+        final learner = UserModel.fromJson({
+          'id': 'new-learner',
+          'email': 'new@example.com',
+          'username': 'new_learner',
+          'total_xp': 0,
+          'lessons_completed': 0,
+        });
+        final locked = secondaryFeaturesLocked(
+          flagEnabled: ApiConfig.progressiveUnlock,
+          lessonsCompleted: learner.lessonsCompleted,
+          totalXp: learner.totalXp,
+        );
+        expect(locked, isFalse);
+
+        await pump(tester, lock: locked);
+
+        for (final label in [..._starters, ..._secondary]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        expect(find.byType(InkResponse), findsNWidgets(8));
+        expect(find.text('home.unlockHint'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('the Vocabulary tile keeps a 44 px target when locked', (
       tester,

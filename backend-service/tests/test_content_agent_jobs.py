@@ -70,6 +70,22 @@ async def test_job_state_machine_rejects_skipped_stages(content_agent_db):
         )
 
 
+async def test_a_preview_can_be_discarded(content_agent_db):
+    # The admin page reopens a preview on every load and starts no new job while one
+    # is held, so discarding it has to be possible without applying it.
+    job = await ContentAgentJobService.create(
+        content_agent_db,
+        requested_by_id=uuid.uuid4(),
+        config=ContentAgentJobCreate(levels=["A1"], sources=["existing_cefr"]),
+    )
+    job.status = "preview_ready"
+
+    await ContentAgentJobService.cancel(content_agent_db, job)
+
+    assert job.status == "cancelled"
+    assert job.completed_at is not None
+
+
 def test_request_hash_changes_when_snapshot_pin_changes():
     def config(snapshot_id: str) -> ContentAgentJobCreate:
         return ContentAgentJobCreate(

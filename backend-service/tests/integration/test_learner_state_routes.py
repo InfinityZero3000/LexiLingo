@@ -131,7 +131,8 @@ async def test_batch_get_adapts_repository_result_to_wire_response(monkeypatch) 
     )
     repository = AsyncMock(
         return_value=SimpleNamespace(
-            state_epoch=7, states=[state], goal=None, interest=None
+            state_epoch=7, states=[state], goal=None, interest=None,
+            requested_ids=["concept:a"],
         )
     )
     monkeypatch.setattr(learner_state_routes, "get_states_for_concepts", repository)
@@ -160,7 +161,8 @@ async def test_batch_get_includes_onboarding_goal_and_interest(monkeypatch) -> N
     user_id = uuid4()
     repository = AsyncMock(
         return_value=SimpleNamespace(
-            state_epoch=1, states=[], goal="career", interest="technology"
+            state_epoch=1, states=[], goal="career", interest="technology",
+            requested_ids=[],
         )
     )
     monkeypatch.setattr(learner_state_routes, "get_states_for_concepts", repository)
@@ -218,3 +220,32 @@ async def test_statement_timeout_is_bounded_and_set_locally(monkeypatch) -> None
 
     statement = db.execute.await_args.args[0]
     assert str(statement) == "SET LOCAL statement_timeout = 5000"
+
+
+@pytest.mark.asyncio
+async def test_batch_get_answers_under_the_id_the_caller_asked_for(monkeypatch) -> None:
+    """Rows are stored as vocab:x; ai-service asks with the KG id."""
+    state = SimpleNamespace(
+        concept_id="vocab:negotiate", mastery_probability=0.3, stability_days=2.0,
+        difficulty=0.5, attempt_count=3, correct_count=1, error_count=2,
+        last_interacted_at=None, next_review_at=None, state_version=1,
+        algorithm_version="delta-fsrs-v3",
+    )
+    repository = AsyncMock(
+        return_value=SimpleNamespace(
+            state_epoch=2, states=[state], goal=None, interest=None,
+            requested_ids=["concept:vocab.word.negotiate"],
+        )
+    )
+    monkeypatch.setattr(learner_state_routes, "get_states_for_concepts", repository)
+
+    response = await learner_state_routes.batch_get_learner_state(
+        LearnerStateBatchGetRequest(
+            user_id=uuid4(), concept_ids=["concept:vocab.word.negotiate"]
+        ),
+        _caller="ai-service",
+        db=AsyncMock(),
+    )
+
+    assert [item.concept_id for item in response.states] == ["concept:vocab.word.negotiate"]
+    assert response.states[0].mastery_probability == 0.3

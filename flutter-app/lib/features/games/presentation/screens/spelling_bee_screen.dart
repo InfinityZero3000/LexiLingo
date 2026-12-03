@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -11,17 +12,11 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/games/data/services/game_pronunciation_service.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
-
-const _spellingBeePowerUps = [
-  ShopItemEntity.effectMistakeShield,
-  ShopItemEntity.effectTranslateHint,
-  ShopItemEntity.effectSkipToken,
-  ShopItemEntity.effectScoreMultiplier,
-];
 
 /// Spelling Bee game screen.
 ///
@@ -45,10 +40,18 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   bool _answered = false;
   bool _isCorrect = false;
   bool _isFinishing = false;
+  bool _powerUpPending = false;
+  bool _shieldActive = false;
+
+  /// wordId → the spelling, once the server has resolved the word.
+  final Map<String, String> _revealedWord = {};
+  bool _checking = false;
+  bool _shieldUsedOnWord = false;
   String? _audioErrorMessage;
   String? _translationReveal;
   int _scoreMultiplier = 1;
   final Map<String, String> _submittedAnswers = {};
+  final List<String> _rescuedIds = [];
 
   @override
   void initState() {
@@ -76,6 +79,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
       _playsLeft = game.words[_wordIndex].maxReplays;
       _answered = false;
       _isCorrect = false;
+      _shieldUsedOnWord = false;
       _audioErrorMessage = null;
       _translationReveal = null;
       _inputController.clear();
@@ -83,20 +87,25 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered) return;
+    if (_answered || _isFinishing) return;
     final game = context.read<GamesProvider>().spellingBee;
     if (game == null) return;
     final word = game.words[_wordIndex];
     switch (itemType) {
       case ShopItemEntity.effectMistakeShield:
-        setState(() => _playsLeft += 1);
+        setState(() => _shieldActive = true);
         break;
       case ShopItemEntity.effectTranslateHint:
-        setState(() => _translationReveal = word.vietnameseTranslation);
+        setState(
+          () => _translationReveal =
+              effects['translation'] as String? ?? word.vietnameseTranslation,
+        );
         break;
       case ShopItemEntity.effectSkipToken:
         _submittedAnswers[word.wordId] = '';
-        _nextWord();
+        _rescuedIds.add(word.wordId);
+        setState(() => _answered = true);
+        unawaited(_resolveOnServer(game.sessionId, word.wordId));
         break;
       case ShopItemEntity.effectScoreMultiplier:
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
@@ -106,7 +115,12 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   Future<void> _playAudio() async {
-    if (_playsLeft <= 0 || _pronunciationService.isPlaying) return;
+    if (_isFinishing ||
+        _powerUpPending ||
+        _playsLeft <= 0 ||
+        _pronunciationService.isPlaying) {
+      return;
+    }
     final game = context.read<GamesProvider>().spellingBee;
     if (game == null) return;
     final word = game.words[_wordIndex];
@@ -128,14 +142,53 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     });
   }
 
-  void _submitAnswer() {
-    if (_answered || _inputController.text.trim().isEmpty) return;
-    final game = context.read<GamesProvider>().spellingBee!;
+  /// A skipped word: the server records the miss and sends its spelling.
+  Future<void> _resolveOnServer(String sessionId, String wordId) async {
+    final result = await context.read<GamesProvider>().resolveItem(
+      sessionId,
+      wordId,
+    );
+    final spelled = result?.reveal['word'] as String?;
+    if (spelled != null && mounted) {
+      setState(() => _revealedWord[wordId] = spelled);
+    }
+  }
+
+  /// Graded on the server, which also spends a Shield on a miss.
+  Future<void> _submitAnswer() async {
+    if (_answered ||
+        _checking ||
+        _isFinishing ||
+        _powerUpPending ||
+        _inputController.text.trim().isEmpty) {
+      return;
+    }
+    final provider = context.read<GamesProvider>();
+    final game = provider.spellingBee!;
     final word = game.words[_wordIndex];
-    final input = _inputController.text.trim().toLowerCase();
-    final correct = word.word.toLowerCase();
+    setState(() => _checking = true);
+    final result = await provider.attemptItem(
+      game.sessionId,
+      word.wordId,
+      _inputController.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (result == null) {
+      AppNotifier.error('errors.submitFailed'.tr());
+      return;
+    }
+    final spelled = result.reveal['word'] as String?;
+    if (spelled != null) _revealedWord[word.wordId] = spelled;
+    final isCorrect = result.correct;
+    if (result.shieldUsed) {
+      setState(() {
+        _shieldActive = false;
+        _shieldUsedOnWord = true;
+      });
+      return;
+    }
     _submittedAnswers[word.wordId] = _inputController.text.trim();
-    final isCorrect = input == correct;
     if (isCorrect) {
       _correctCount++;
     }
@@ -146,7 +199,13 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   void _nextWord() {
-    if (!mounted || _isFinishing) return;
+    if (!mounted ||
+        !_answered ||
+        _isFinishing ||
+        _powerUpPending ||
+        _pronunciationService.isPlaying) {
+      return;
+    }
     final game = context.read<GamesProvider>().spellingBee;
     if (game == null) return;
     if (_wordIndex + 1 >= game.words.length) {
@@ -158,7 +217,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   Future<void> _abandonGame() async {
-    if (_isFinishing) return;
+    if (_isFinishing || _powerUpPending) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -176,16 +235,20 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || _isFinishing) return;
+    if (confirmed != true || !mounted || _isFinishing || _powerUpPending) {
+      return;
+    }
     _isFinishing = true;
     final provider = context.read<GamesProvider>();
     final game = provider.spellingBee;
     if (game != null) {
       await provider.completeGame(
         gameType: GameType.spellingBee,
+        sessionId: game.sessionId,
         score: _correctCount,
         totalQuestions: game.words.length,
         correctAnswers: _correctCount,
+        rescuedIds: _rescuedIds,
         answers: [
           for (final word in game.words)
             {'id': word.wordId, 'answer': _submittedAnswers[word.wordId] ?? ''},
@@ -202,9 +265,11 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     final game = provider.spellingBee!;
     final xpResult = await provider.completeGame(
       gameType: GameType.spellingBee,
+      sessionId: game.sessionId,
       score: _correctCount * _scoreMultiplier,
       totalQuestions: game.words.length,
       correctAnswers: _correctCount,
+      rescuedIds: _rescuedIds,
       answers: [
         for (final word in game.words)
           {'id': word.wordId, 'answer': _submittedAnswers[word.wordId] ?? ''},
@@ -222,7 +287,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
             totalQuestions: game.words.length,
             correctAnswers: _correctCount,
             xpEarned: xpResult?.xpAwarded ?? 0,
-            durationSeconds: 0,
+            durationSeconds: provider.lastGameResult?.durationSeconds ?? 0,
             xpResult: xpResult,
           ),
           xpResult: xpResult,
@@ -304,8 +369,26 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                       vertical: AppSpacing.sm,
                     ),
                     child: GamePowerUpTray(
-                      availableTypes: _spellingBeePowerUps,
-                      enabled: !_answered,
+                      availableTypes: gamePowerUpsFor(GameType.spellingBee),
+                      gameSessionId: game.sessionId,
+                      gameItemId: word.wordId,
+                      enabled:
+                          !_answered &&
+                          !_checking &&
+                          !_isFinishing &&
+                          !_powerUpPending &&
+                          !isPlaying,
+                      disabledTypes: {
+                        if (_shieldActive) ShopItemEntity.effectMistakeShield,
+                        // The translation comes from the server when used.
+                        if (_translationReveal != null)
+                          ShopItemEntity.effectTranslateHint,
+                        if (_scoreMultiplier > 1)
+                          ShopItemEntity.effectScoreMultiplier,
+                      },
+                      onUsePendingChanged: (pending) {
+                        if (mounted) setState(() => _powerUpPending = pending);
+                      },
                       onUse: _onPowerUpUsed,
                     ),
                   ),
@@ -315,6 +398,30 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                       child: Column(
                         children: [
                           const SizedBox(height: 20),
+                          if (_scoreMultiplier > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: ActivePowerUpBadge(
+                                itemType: ShopItemEntity.effectScoreMultiplier,
+                                label: 'games.fx.xpMultiplier'.tr(
+                                  namedArgs: {
+                                    'multiplier': '$_scoreMultiplier',
+                                  },
+                                ),
+                              ),
+                            ),
+                          if (_shieldActive)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.md,
+                              ),
+                              child: ActivePowerUpBadge(
+                                itemType: ShopItemEntity.effectMistakeShield,
+                                label: 'games.shieldActive'.tr(),
+                              ),
+                            ),
                           if (_translationReveal != null)
                             Container(
                               width: double.infinity,
@@ -409,7 +516,10 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 ? 'spellingBee.listenButtonLabel'.tr()
                                 : 'spellingBee.noPlaysLeft'.tr(),
                             child: GestureDetector(
-                              onTap: _playsLeft > 0 && !isPlaying
+                              onTap:
+                                  _playsLeft > 0 &&
+                                      !isPlaying &&
+                                      !_powerUpPending
                                   ? _playAudio
                                   : null,
                               child: AnimatedContainer(
@@ -474,7 +584,8 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                           // Input field
                           TextField(
                             controller: _inputController,
-                            enabled: !_answered,
+                            enabled:
+                                !_answered && !_isFinishing && !_powerUpPending,
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.bold),
@@ -505,15 +616,29 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 ),
                               ),
                             ),
-                            onSubmitted: (_) =>
-                                _answered ? null : _submitAnswer(),
+                            onSubmitted: (_) => _submitAnswer(),
                           ),
                           const SizedBox(height: AppSpacing.lg),
                           if (!_answered) ...[
+                            if (_shieldUsedOnWord)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.md,
+                                ),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    'spellingBee.shieldRetry'.tr(),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton(
-                                onPressed: _submitAnswer,
+                                onPressed: _powerUpPending
+                                    ? null
+                                    : _submitAnswer,
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size(
                                     kMinTapTarget,
@@ -563,6 +688,8 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                   Text(
                                     _isCorrect
                                         ? 'spellingBee.correctFeedback'.tr()
+                                        : _rescuedIds.contains(word.wordId)
+                                        ? 'wordScramble.skippedTitle'.tr()
                                         : 'spellingBee.answerRevealLabel'.tr(),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
@@ -574,7 +701,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                   if (!_isCorrect) ...[
                                     const SizedBox(height: AppSpacing.xs),
                                     Text(
-                                      word.word,
+                                      _revealedWord[word.wordId] ?? '',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleLarge
@@ -625,7 +752,9 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton(
-                                onPressed: _nextWord,
+                                onPressed: _powerUpPending || isPlaying
+                                    ? null
+                                    : _nextWord,
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size(
                                     kMinTapTarget,

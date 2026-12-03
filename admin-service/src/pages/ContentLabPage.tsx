@@ -1,10 +1,14 @@
+import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
 import { DataTable } from "../components/DataTable";
+import { StatusPill } from "../components/StatusPill";
 import { TagInput } from "../components/TagInput";
 import { ChoiceEditor } from "../components/ChoiceEditor";
 import { QuestionPicker } from "../components/QuestionPicker";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import { isChoiceType, loadChoiceState, loadPlainAnswer, validateChoices } from "../lib/questionForm";
 import {
@@ -58,15 +62,29 @@ const emptyTestForm = {
 };
 const BASE_QUESTION_TYPES = ["mcq", "fill_blank", "true_false"];
 
+const levelTone = (level: string): "info" | "success" | "warning" | "danger" => {
+  if (level === "B1" || level === "B2") return "success";
+  if (level === "C1") return "warning";
+  if (level === "C2") return "danger";
+  return "info";
+};
+
 export const ContentLabPage = () => {
   const confirm = useConfirm();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tab, setTab] = useState<TabKey>("grammar");
   const [grammar, setGrammar] = useState<GrammarItem[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [tests, setTests] = useState<TestExam[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [questionTypeFilter, setQuestionTypeFilter] = useState("");
+  const [testStatusFilter, setTestStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const [editingGrammarId, setEditingGrammarId] = useState<string | null>(null);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -86,6 +104,60 @@ export const ContentLabPage = () => {
   const [answerUnmatched, setAnswerUnmatched] = useState(false);
   const [triedSave, setTriedSave] = useState(false);
   const [testForm, setTestForm] = useState(emptyTestForm);
+
+  const needle = search.trim().toLowerCase();
+
+  const filteredGrammar = useMemo(
+    () =>
+      grammar.filter((item) => {
+        if (levelFilter && item.level !== levelFilter) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          item.title.toLowerCase().includes(needle) ||
+          (item.topic || "").toLowerCase().includes(needle) ||
+          (item.summary || "").toLowerCase().includes(needle)
+        );
+      }),
+    [grammar, levelFilter, dateFrom, dateTo, needle],
+  );
+
+  const filteredQuestions = useMemo(
+    () =>
+      questions.filter((item) => {
+        if (levelFilter && item.difficulty_level !== levelFilter) return false;
+        if (questionTypeFilter && item.question_type !== questionTypeFilter) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          (item.prompt || "").toLowerCase().includes(needle) ||
+          (item.question_type || "").toLowerCase().includes(needle)
+        );
+      }),
+    [questions, levelFilter, questionTypeFilter, dateFrom, dateTo, needle],
+  );
+
+  const filteredTests = useMemo(
+    () =>
+      tests.filter((item) => {
+        if (levelFilter && item.level !== levelFilter) return false;
+        if (testStatusFilter === "published" && !item.is_published) return false;
+        if (testStatusFilter === "draft" && item.is_published) return false;
+        if (!matchesDateRange(item.created_at, dateFrom, dateTo)) return false;
+        if (!needle) return true;
+        return (
+          item.title.toLowerCase().includes(needle) ||
+          (item.description || "").toLowerCase().includes(needle)
+        );
+      }),
+    [tests, levelFilter, testStatusFilter, dateFrom, dateTo, needle],
+  );
+
+  const hasFilters = Boolean(search || levelFilter || questionTypeFilter || testStatusFilter || dateFrom || dateTo);
+
+  const grammarSelection = useRowSelection(filteredGrammar, (row) => row.id, (row) => row.title);
+  const questionSelection = useRowSelection(filteredQuestions, (row) => row.id, (row) => row.prompt);
+  const testSelection = useRowSelection(filteredTests, (row) => row.id, (row) => row.title);
 
   const loadAll = async () => {
     setLoading(true);
@@ -150,8 +222,8 @@ export const ContentLabPage = () => {
       const payload = {
         title: grammarForm.title,
         level: grammarForm.level,
-        topic: grammarForm.topic || undefined,
-        summary: grammarForm.summary || undefined,
+        topic: grammarForm.topic || null,
+        summary: grammarForm.summary || null,
         content: grammarForm.content,
         tags: grammarForm.tags
       };
@@ -216,9 +288,9 @@ export const ContentLabPage = () => {
         prompt: questionForm.prompt,
         question_type: questionForm.question_type,
         difficulty_level: questionForm.difficulty_level,
-        options: choiceType ? options : options.length > 0 ? options : undefined,
-        answer: choiceType ? choices[correct as number].trim() : answerText.trim() || undefined,
-        explanation: questionForm.explanation || undefined,
+        options: choiceType ? options : options.length > 0 ? options : null,
+        answer: choiceType ? choices[correct as number].trim() : answerText.trim() || null,
+        explanation: questionForm.explanation || null,
         tags: questionForm.tags
       };
       if (editingQuestionId) {
@@ -256,7 +328,7 @@ export const ContentLabPage = () => {
     try {
       const payload = {
         title: testForm.title,
-        description: testForm.description || undefined,
+        description: testForm.description || null,
         level: testForm.level,
         duration_minutes: Number(testForm.duration_minutes),
         passing_score: Number(testForm.passing_score),
@@ -278,26 +350,130 @@ export const ContentLabPage = () => {
   return (
     <div className="panel">
       <SectionHeader title="Content Lab" description="Grammar / Questions / Test-Exam" />
-      <div className="tab-row" role="tablist">
+      <div
+        className="tab-row"
+        role="tablist"
+        style={{
+          display: "inline-flex",
+          gap: 4,
+          padding: 4,
+          borderRadius: 999,
+          background: "var(--panel-soft-2, #F8FAFC)",
+          border: "1px solid var(--line)",
+          marginBottom: 16,
+        }}
+      >
         {tabs.map((t) => (
           <button
             key={t.key}
             role="tab"
             aria-selected={tab === t.key}
             className={tab === t.key ? "tab active" : "tab"}
+            style={{ borderRadius: 999 }}
             onClick={() => setTab(t.key)}
           >
             {t.label}
           </button>
         ))}
       </div>
+      <div className="panel filter-panel" style={{ marginBottom: 14 }}>
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={`${t.common.search}...`}
+            aria-label={t.common.search}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            aria-label={t.courses.level}
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value)}
+          >
+            <option value="">{t.courses.allLevels}</option>
+            {"A1 A2 B1 B2 C1 C2".split(" ").map((lvl) => (
+              <option key={lvl} value={lvl}>{lvl}</option>
+            ))}
+          </select>
+          {tab === "questions" && (
+            <select
+              className="filter-select"
+              aria-label="Filter question type"
+              value={questionTypeFilter}
+              onChange={(e) => setQuestionTypeFilter(e.target.value)}
+            >
+              <option value="">{t.shop.allTypes}</option>
+              <option value="mcq">MCQ</option>
+              <option value="fill_blank">Fill Blank</option>
+              <option value="true_false">True/False</option>
+            </select>
+          )}
+          {tab === "tests" && (
+            <select
+              className="filter-select"
+              aria-label={t.common.status}
+              value={testStatusFilter}
+              onChange={(e) => setTestStatusFilter(e.target.value)}
+            >
+              <option value="">{t.courses.allStatus}</option>
+              <option value="published">{t.common.published}</option>
+              <option value="draft">{t.common.draft}</option>
+            </select>
+          )}
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setLevelFilter("");
+                setQuestionTypeFilter("");
+                setTestStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
       {error && <div className="form-error">{error}</div>}
       {loading && <div className="loading">Đang tải dữ liệu...</div>}
       {importResult && (
-        <div className="panel" style={{ padding: "12px 16px", background: "rgba(34, 197, 94, 0.12)" }}>
+        <div
+          className="panel"
+          style={{
+            padding: "12px 16px",
+            background: "rgba(255, 77, 0, 0.08)",
+            border: "1px solid rgba(255, 77, 0, 0.25)",
+            borderRadius: 14,
+          }}
+        >
           <strong>Import hoàn tất:</strong> {importResult.created} tạo mới, {importResult.skipped} bỏ qua
           {importResult.errors.length > 0 && (
-            <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--ink-red)" }}>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--danger, #DC2626)" }}>
               {importResult.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}
             </ul>
           )}
@@ -316,12 +492,20 @@ export const ContentLabPage = () => {
                 onChange={(e) => handleBulkImport(e.target.files?.[0], bulkImportGrammar, grammarFileRef)}
                 hidden
               />
-              <button className="ghost-button small" onClick={() => grammarFileRef.current?.click()} disabled={importing}>
+              <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => grammarFileRef.current?.click()} disabled={importing}>
                 {importing ? "Đang import..." : "Import CSV/PDF"}
               </button>
             </div>
+            <BulkBar
+              selection={grammarSelection}
+              onDone={loadAll}
+              actions={[
+                { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteGrammar(row.id) },
+              ]}
+            />
             <DataTable
               columns={[
+                grammarSelection.column,
                 {
                   header: "Tiêu đề",
                   sortValue: (row) => row.title,
@@ -335,28 +519,39 @@ export const ContentLabPage = () => {
                 {
                   header: "Level",
                   sortValue: (row) => row.level,
-                  render: (row) => <span className="table-meta">{row.level}</span>,
+                  render: (row) => <StatusPill tone={levelTone(row.level)} label={row.level} />,
+                  align: "center"
+                },
+                {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
                   align: "center"
                 },
                 {
                   header: "Action",
                   render: (row) => (
-                    <>
+                    <div className="table-actions">
                       <button className="ghost-button small" onClick={() => handleEditGrammar(row)}>
                         Sửa
                       </button>
                       <button className="ghost-button small danger" onClick={async () => {
-                        if (!(await confirm({ message: "Xóa grammar rule này?", confirmLabel: "Xóa", danger: true }))) return;
-                        deleteGrammar(row.id).then(loadAll).catch((e: any) => setError(e?.message || "Xóa thất bại"));
+                        const message = fillText(t.deletion.one, { name: row.title });
+                        if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+                        deleteGrammar(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
                       }}>
                         Xóa
                       </button>
-                    </>
+                    </div>
                   ),
                   align: "right"
                 }
               ]}
-              rows={grammar}
+              rows={filteredGrammar}
             />
           </div>
           <div className="panel-inner">
@@ -417,12 +612,20 @@ export const ContentLabPage = () => {
                 onChange={(e) => handleBulkImport(e.target.files?.[0], bulkImportQuestions, questionFileRef)}
                 hidden
               />
-              <button className="ghost-button small" onClick={() => questionFileRef.current?.click()} disabled={importing}>
+              <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => questionFileRef.current?.click()} disabled={importing}>
                 {importing ? "Đang import..." : "Import CSV/PDF"}
               </button>
             </div>
+            <BulkBar
+              selection={questionSelection}
+              onDone={loadAll}
+              actions={[
+                { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteQuestion(row.id) },
+              ]}
+            />
             <DataTable
               columns={[
+                questionSelection.column,
                 {
                   header: "Prompt",
                   sortValue: (row) => row.prompt,
@@ -436,28 +639,39 @@ export const ContentLabPage = () => {
                 {
                   header: "Level",
                   sortValue: (row) => row.difficulty_level,
-                  render: (row) => <span className="table-meta">{row.difficulty_level}</span>,
+                  render: (row) => <StatusPill tone={levelTone(row.difficulty_level)} label={row.difficulty_level} />,
+                  align: "center"
+                },
+                {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
                   align: "center"
                 },
                 {
                   header: "Action",
                   render: (row) => (
-                    <>
+                    <div className="table-actions">
                       <button className="ghost-button small" onClick={() => handleEditQuestion(row)}>
                         Sửa
                       </button>
                       <button className="ghost-button small danger" onClick={async () => {
-                        if (!(await confirm({ message: "Xóa câu hỏi này?", confirmLabel: "Xóa", danger: true }))) return;
-                        deleteQuestion(row.id).then(loadAll).catch((e: any) => setError(e?.message || "Xóa thất bại"));
+                        const message = fillText(t.deletion.one, { name: row.prompt });
+                        if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+                        deleteQuestion(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
                       }}>
                         Xóa
                       </button>
-                    </>
+                    </div>
                   ),
                   align: "right"
                 }
               ]}
-              rows={questions}
+              rows={filteredQuestions}
             />
           </div>
           <div className="panel-inner">
@@ -548,12 +762,20 @@ export const ContentLabPage = () => {
                 onChange={(e) => handleBulkImport(e.target.files?.[0], bulkImportTestExams, testFileRef)}
                 hidden
               />
-              <button className="ghost-button small" onClick={() => testFileRef.current?.click()} disabled={importing}>
+              <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => testFileRef.current?.click()} disabled={importing}>
                 {importing ? "Đang import..." : "Import CSV/PDF"}
               </button>
             </div>
+            <BulkBar
+              selection={testSelection}
+              onDone={loadAll}
+              actions={[
+                { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteTestExam(row.id) },
+              ]}
+            />
             <DataTable
               columns={[
+                testSelection.column,
                 {
                   header: "Bài test",
                   sortValue: (row) => row.title,
@@ -567,28 +789,39 @@ export const ContentLabPage = () => {
                 {
                   header: "Publish",
                   sortValue: (row) => (row.is_published ? 1 : 0),
-                  render: (row) => <span className="table-meta">{row.is_published ? "Yes" : "No"}</span>,
+                  render: (row) => <StatusPill tone={row.is_published ? "success" : "neutral"} label={row.is_published ? "Yes" : "No"} />,
+                  align: "center"
+                },
+                {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
                   align: "center"
                 },
                 {
                   header: "Action",
                   render: (row) => (
-                    <>
+                    <div className="table-actions">
                       <button className="ghost-button small" onClick={() => handleEditTest(row)}>
                         Sửa
                       </button>
                       <button className="ghost-button small danger" onClick={async () => {
-                        if (!(await confirm({ message: "Xóa bài test này?", confirmLabel: "Xóa", danger: true }))) return;
-                        deleteTestExam(row.id).then(loadAll).catch((e: any) => setError(e?.message || "Xóa thất bại"));
+                        const message = fillText(t.deletion.one, { name: row.title });
+                        if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+                        deleteTestExam(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
                       }}>
                         Xóa
                       </button>
-                    </>
+                    </div>
                   ),
                   align: "right"
                 }
               ]}
-              rows={tests}
+              rows={filteredTests}
             />
           </div>
           <div className="panel-inner">

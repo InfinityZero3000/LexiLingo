@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../../ielts/presentation/pages/ielts_tests_page.dart'
@@ -14,6 +16,7 @@ import 'package:lexilingo_app/features/practice/presentation/widgets/practice_la
 import 'package:lexilingo_app/features/vocabulary/due_vocabulary_count.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 
 class PracticeLabPage extends StatefulWidget {
@@ -99,7 +102,7 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
                     16,
                     12,
                     16,
-                    24 + MediaQuery.paddingOf(context).bottom,
+                    MainScreen.bottomBarClearance(context),
                   ),
                   children: [
                     Padding(
@@ -220,14 +223,10 @@ class _PracticeLabHero extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(Icons.science_rounded, color: accent, size: 26),
+              AppIconTile(
+                icon: PhosphorIconsFill.flask,
+                color: accent,
+                size: 48,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -277,7 +276,7 @@ class _PracticeLabHero extends StatelessWidget {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.lightbulb_outline_rounded,
+                        PhosphorIconsFill.lightbulb,
                         size: 18,
                         color: AppColorRoles.textSecondary(isDark),
                       ),
@@ -395,10 +394,11 @@ class _PracticeLabSkillCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = AppColorRoles.accent(item.color, isDark);
 
     return AppSurface(
       onTap: onTap,
-      accent: item.recommended ? item.color : null,
+      accent: item.recommended ? color : null,
       padding: EdgeInsets.all(compact ? 14 : 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -407,31 +407,28 @@ class _PracticeLabSkillCard extends StatelessWidget {
             width: compact ? 44 : 50,
             height: compact ? 44 : 50,
             decoration: BoxDecoration(
-              color: item.color.withValues(alpha: isDark ? 0.2 : 0.12),
+              color: color.withValues(alpha: isDark ? 0.18 : 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Icon(item.icon, color: item.color, size: compact ? 22 : 25),
+            child: Icon(item.icon, color: color, size: compact ? 22 : 25),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        item.titleKey.tr(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w900),
+                    Text(
+                      item.titleKey.tr(),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    if (item.recommended) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      _RecommendedPill(color: item.color),
-                    ],
+                    if (item.recommended) _RecommendedPill(color: color),
                   ],
                 ),
                 const SizedBox(height: 5),
@@ -451,7 +448,7 @@ class _PracticeLabSkillCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _SmallChip(
-                      icon: Icons.schedule_rounded,
+                      icon: PhosphorIconsFill.clock,
                       label: item.estimateKey.tr(),
                     ),
                     _SmallChip(
@@ -496,9 +493,9 @@ class _LockedPracticeLabCard extends StatelessWidget {
               color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: const Icon(
-              Icons.workspace_premium_rounded,
-              color: AppColors.goldDark,
+            child: Icon(
+              PhosphorIconsFill.crown,
+              color: isDark ? AppColors.gold : AppColors.goldDark,
               size: 25,
             ),
           ),
@@ -550,7 +547,7 @@ class _LockedPracticeLabCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 _SmallChip(
-                  icon: Icons.lock_open_rounded,
+                  icon: PhosphorIconsFill.lockOpen,
                   label: 'practiceLab.unlockPremium'.tr(),
                 ),
               ],
@@ -642,6 +639,8 @@ class _IeltsEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = AppColorRoles.primary(isDark);
     return AppSurface(
       accent: theme.colorScheme.primary,
       padding: const EdgeInsets.all(16),
@@ -655,17 +654,10 @@ class _IeltsEntryCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              Icons.school_outlined,
-              color: theme.colorScheme.onPrimaryContainer,
-            ),
+          AppIconTile(
+            icon: PhosphorIconsFill.graduationCap,
+            color: accent,
+            size: 48,
           ),
           const SizedBox(width: AppSpacing.lg),
           Expanded(

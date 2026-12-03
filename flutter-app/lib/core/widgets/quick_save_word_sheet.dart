@@ -9,6 +9,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 Future<void> showQuickSaveWordSheet(
   BuildContext context, {
@@ -116,16 +117,7 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
           : 'vocabulary.savedWord'.tr(args: [result.normalizedWord]);
 
       if (!widget.hostContext.mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(widget.hostContext);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: deckFailed
-              ? AppColors.errorBright
-              : AppColors.greenSuccess,
-        ),
-      );
+      (deckFailed ? AppNotifier.error : AppNotifier.success)(message);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -134,14 +126,7 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
       });
 
       if (!widget.hostContext.mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(widget.hostContext);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text('vocabulary.saveWordFailed'.tr()),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.errorBright,
-        ),
-      );
+      AppNotifier.error('vocabulary.saveWordFailed'.tr());
     }
   }
 

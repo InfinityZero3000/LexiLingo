@@ -20,6 +20,7 @@ from app.models.learner_state import (
     LearnerStateProfile,
 )
 from app.models.user import User
+from app.services.concept_ids import canonical_concept_id
 
 # Named for what it is: an FSRS scheduler (power-law forgetting, stability,
 # difficulty) driven by a delta-rule mastery update. It is deliberately *not*
@@ -35,6 +36,8 @@ MIN_STABILITY_DAYS = 0.25
 MAX_STABILITY_DAYS = 3650.0
 TARGET_RETENTION = 0.9
 MAX_BATCH_CONCEPTS = 100
+# Concepts owned by the learning-effectiveness study; see get_due_concepts_for_user.
+STUDY_CONCEPT_PREFIX = "eval:"
 MAX_OBSERVATION_BATCH = 100
 
 # FSRS power-law forgetting curve: R(t) = (1 + FACTOR * t / S) ** DECAY.
@@ -115,6 +118,9 @@ class BatchStateResult:
     states: tuple[LearnerConceptState, ...]
     goal: str | None = None
     interest: str | None = None
+    # The id the caller asked for, one per entry of ``states``: rows are stored
+    # under the canonical id, callers look them up under their own.
+    requested_ids: tuple[str, ...] = ()
 
 
 def _clamp(lower: float, upper: float, value: float) -> float:
@@ -366,20 +372,23 @@ async def get_states_for_concepts(
             state_epoch=int(epoch or 0), states=(), goal=goal, interest=interest
         )
 
+    canonical = {concept_id: canonical_concept_id(concept_id) for concept_id in ids}
     rows = (
         await session.scalars(
             select(LearnerConceptState).where(
                 LearnerConceptState.user_id == user_id,
-                LearnerConceptState.concept_id.in_(ids),
+                LearnerConceptState.concept_id.in_(set(canonical.values())),
             )
         )
     ).all()
     by_id = {row.concept_id: row for row in rows}
+    found = [concept_id for concept_id in ids if canonical[concept_id] in by_id]
     return BatchStateResult(
         state_epoch=int(epoch or 0),
-        states=tuple(by_id[concept_id] for concept_id in ids if concept_id in by_id),
+        states=tuple(by_id[canonical[concept_id]] for concept_id in found),
         goal=goal,
         interest=interest,
+        requested_ids=tuple(found),
     )
 
 
@@ -393,7 +402,12 @@ async def get_due_concepts_for_user(
     """List concepts due for review for a user, across all concept types
     (vocabulary, grammar, mission) — unlike get_states_for_concepts, the
     caller does not need to know concept_ids in advance. Uses the existing
-    ix_learner_state_user_due index (user_id, next_review_at)."""
+    ix_learner_state_user_due index (user_id, next_review_at).
+
+    Study concepts (``eval:``) are left out: they belong to the
+    learning-effectiveness study's practice arm, and surfacing them in the
+    general review queue or the recommender would give that arm exposure the
+    study does not measure."""
     now = now or datetime.now(UTC)
     rows = (
         await session.scalars(
@@ -402,6 +416,7 @@ async def get_due_concepts_for_user(
                 LearnerConceptState.user_id == user_id,
                 LearnerConceptState.next_review_at.is_not(None),
                 LearnerConceptState.next_review_at <= now,
+                ~LearnerConceptState.concept_id.startswith(STUDY_CONCEPT_PREFIX, autoescape=True),
             )
             .order_by(LearnerConceptState.next_review_at.asc())
             .limit(min(limit, MAX_BATCH_CONCEPTS))
@@ -434,7 +449,7 @@ async def ingest_observations(
             "event_id": item.event_id,
             "user_id": item.user_id,
             "session_id": item.session_id,
-            "concept_id": item.concept_id,
+            "concept_id": canonical_concept_id(item.concept_id),
             "outcome": item.outcome,
             "confidence": item.confidence,
             "observed_at": item.observed_at,
@@ -582,6 +597,7 @@ async def record_concept_observation(
     Raises on failure — a caller that must not fail because of this (lesson
     answer submission) wraps the call in its own SAVEPOINT.
     """
+    concept_id = canonical_concept_id(concept_id)
     now = observed_at or datetime.now(UTC)
     if question_format:
         confidence *= FORMAT_CONFIDENCE.get(

@@ -45,3 +45,10 @@ def send_streak_risk_emails() -> dict:
 @celery_app.task(name="app.tasks.nurture.send_weekly_summaries")
 def send_weekly_summaries() -> dict:
     return asyncio.run(_run(nurture_service.run_weekly))
+
+
+@celery_app.task(name="app.tasks.nurture.send_learning_eval_reminders")
+def send_learning_eval_reminders() -> dict:
+    from app.services.learning_eval_reminders import run_post_reminders
+
+    return asyncio.run(_run(run_post_reminders))

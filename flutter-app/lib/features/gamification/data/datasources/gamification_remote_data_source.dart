@@ -2,7 +2,7 @@ import 'package:lexilingo_app/core/network/api_client.dart';
 
 abstract class GamificationRemoteDataSource {
   Future<Map<String, dynamic>> getWallet();
-  Future<List<dynamic>> getTransactions({int limit = 50});
+  Future<List<dynamic>> getTransactions({int limit = 50, int offset = 0});
   Future<Map<String, dynamic>?> getPendingStarterReward();
   Future<bool> acknowledgeStarterReward();
   Future<List<dynamic>> getShopItems();
@@ -14,6 +14,7 @@ abstract class GamificationRemoteDataSource {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   });
   Future<Map<String, dynamic>?> equipAvatar(String inventoryId);
   Future<Map<String, dynamic>> getLeaderboard(String league);
@@ -41,8 +42,13 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
   }
 
   @override
-  Future<List<dynamic>> getTransactions({int limit = 50}) async {
-    final r = await _apiClient.get('/gamification/wallet/history?limit=$limit');
+  Future<List<dynamic>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final r = await _apiClient.get(
+      '/gamification/wallet/history?limit=$limit&offset=$offset',
+    );
     if (!_ok(r)) return [];
     return _data(r) as List<dynamic>;
   }
@@ -88,6 +94,7 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) async {
     final r = await _apiClient.post(
       '/gamification/inventory/use',
@@ -95,6 +102,9 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
         'inventory_id': inventoryId,
         if (gameSessionId != null && gameSessionId.isNotEmpty)
           'game_session_id': gameSessionId,
+        // The word or question a hint is for; the server holds its answer.
+        if (gameItemId != null && gameItemId.isNotEmpty)
+          'game_item_id': gameItemId,
       },
     );
     if (!_ok(r)) return null;

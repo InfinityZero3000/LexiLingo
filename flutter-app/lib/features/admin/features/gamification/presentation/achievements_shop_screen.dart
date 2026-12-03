@@ -12,6 +12,7 @@ import '../../../shared/widgets/growth_state_body.dart';
 import '../data/gamification_repository.dart';
 import 'achievement_form.dart';
 import 'shop_form.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AchievementsShopScreen extends StatefulWidget {
   const AchievementsShopScreen({super.key, this.repository});
@@ -66,14 +67,10 @@ class _AchievementsShopScreenState extends State<AchievementsShopScreen> {
     } catch (e) {
       final api = AdminApiError.from(e);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            api.isForbidden
-                ? api.message.resolve()
-                : 'adminGrowth.common.actionFailed'.tr(),
-          ),
-        ),
+      AppNotifier.error(
+        api.isForbidden
+            ? api.message.resolve()
+            : 'adminGrowth.common.actionFailed'.tr(),
       );
     }
   }

@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -28,11 +28,17 @@ from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
+from app.models.vocabulary import VocabularyStatus
 from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
-from app.services.streak_service import record_daily_activity, update_user_streak
+from app.services.streak_service import update_user_streak
+from app.services.xp_service import (
+    apply_xp_boost,
+    invalidate_reward_caches,
+    lock_reward_user,
+    record_xp_reward,
+)
 from app.services.vocabulary_translation import schedule_enrichment
 from app.schemas.common import MessageResponse
-from app.services.rank_service import rank_proficiency_level
 from app.schemas.vocabulary import (
     VocabularyItemResponse,
     UserVocabularyResponse,
@@ -268,8 +274,6 @@ async def get_user_collection(
     Returns:
     - User's vocabulary with SRS data + full vocabulary details
     """
-    from app.models.vocabulary import VocabularyStatus
-
     status_filter = None
     if vocab_status:
         try:
@@ -380,6 +384,7 @@ async def quick_save_to_collection(
     - Create new master item when missing
     - Add to user collection idempotently
     - A word already collected is made due for review (once per 10 min)
+    - An explicit review request puts a newly collected word into today's queue
     """
     normalized_word = vocabulary_crud.normalize_word(request.word)
     if not normalized_word:
@@ -445,9 +450,15 @@ async def quick_save_to_collection(
         db,
         user_id=current_user.id,
         vocabulary_id=vocab_item.id,
+        review_now=request.review_now,
     )
-    review_scheduled = (
-        await vocabulary_crud.mark_resaved(db, user_vocab) if already_in_collection else False
+    rescheduled = (
+        await vocabulary_crud.mark_resaved(db, user_vocab)
+        if already_in_collection or request.review_now
+        else False
+    )
+    review_scheduled = rescheduled or (
+        request.review_now and not already_in_collection and user_vocab.is_due
     )
 
     note_parts = []
@@ -469,6 +480,8 @@ async def quick_save_to_collection(
             await db.commit()
             await db.refresh(user_vocab)
 
+    if request.review_now and review_scheduled:
+        await delete_cached(build_cache_key("vocab_stats", user_id=str(current_user.id)))
     await schedule_enrichment(vocab_item)
 
     return QuickSaveVocabularyResponse(
@@ -479,6 +492,11 @@ async def quick_save_to_collection(
         normalized_word=normalized_word,
         review_scheduled=review_scheduled,
         next_review_date=user_vocab.next_review_date,
+        in_review_queue=(
+            user_vocab.is_due
+            and user_vocab.status != VocabularyStatus.ARCHIVED
+            and vocabulary_crud.has_reviewable_definition(vocab_item.definition)
+        ),
     )
 
 
@@ -652,8 +670,11 @@ async def submit_review(
     - Next review date
     """
     from sqlalchemy import select
-    from app.models.vocabulary import UserVocabulary
-    
+    from app.models.vocabulary import UserVocabulary, VocabularyReview
+    from app.models.games import XPTransaction
+    current_user = await lock_reward_user(db, current_user)
+    review_id = review.review_id or uuid.uuid4()
+
     result = await db.execute(
         select(UserVocabulary).where(UserVocabulary.id == user_vocabulary_id)
     )
@@ -671,103 +692,77 @@ async def submit_review(
             detail="Not authorized to review this vocabulary"
         )
     
+    existing_review = await db.get(VocabularyReview, review_id)
+    if existing_review is not None:
+        if existing_review.user_vocabulary_id != user_vocabulary_id:
+            raise HTTPException(status_code=409, detail="Review ID already used for another vocabulary")
+        existing_xp = await db.scalar(select(XPTransaction).where(
+            XPTransaction.user_id == current_user.id,
+            XPTransaction.source == "vocab_review",
+            XPTransaction.source_id == str(review_id),
+        ))
+        if existing_xp is None:
+            raise HTTPException(status_code=409, detail="Review exists without a reward; reconciliation required")
+        return ReviewResponse(
+            user_vocabulary=user_vocab, xp_awarded=existing_xp.amount,
+            streak_bonus=user_vocab.streak >= 5,
+            next_review_in_days=_days_until(user_vocab.next_review_date),
+            message="Review already recorded",
+        )
+
+    # One paid review per card per day: the learner grades their own card,
+    # so without this one card could be "reviewed" for XP without end.
+    day_start = datetime.combine(datetime.now(timezone.utc).date(), time.min, tzinfo=timezone.utc)
+    paid_today = await db.scalar(select(VocabularyReview.id).where(
+        VocabularyReview.user_vocabulary_id == user_vocabulary_id,
+        VocabularyReview.reviewed_at >= day_start,
+    ).limit(1))
+
     # Submit review
     updated_vocab = await vocabulary_crud.submit_review(
         db,
         user_vocabulary_id=user_vocabulary_id,
         quality=review.quality,
-        time_spent_ms=review.time_spent_ms
+        time_spent_ms=review.time_spent_ms,
+        commit=False, review_id=review_id,
     )
     
     # Calculate XP awarded (base + quality + streak bonus)
-    xp_awarded = 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    base_xp = 0 if paid_today else 5 + (review.quality * 2) + min(updated_vocab.streak // 5, 10)
+    xp_awarded, xp_boost = await apply_xp_boost(db, current_user.id, base_xp)
     streak_bonus = updated_vocab.streak >= 5
-    
-    # Update User XP, level, and rank
-    from app.services.level_service import check_numeric_level_up
-    from app.services.rank_service import calculate_rank, apply_rank_info_to_user
-    from app.models.games import XPTransaction
-    from sqlalchemy import select
-    
-    user_id = current_user.id
-    old_xp = current_user.total_xp or 0
-    new_xp = old_xp + xp_awarded
-    
-    leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
 
-    # Calculate new rank
-    new_rank_info = calculate_rank(new_level, rank_proficiency_level(current_user))
-    
-    # Apply user updates
-    current_user.total_xp = new_xp
-    current_user.numeric_level = new_level
-    apply_rank_info_to_user(current_user, new_rank_info)
-    db.add(current_user)
-    
-    # Record XPTransaction
-    tx = XPTransaction(
-        user_id=user_id,
-        amount=xp_awarded,
-        base_amount=xp_awarded,
-        multiplier=1.0,
-        source="vocab_review",
-        source_id=str(user_vocabulary_id),
-        source_detail="vocabulary_review",
-        level_before=old_level,
-        level_after=new_level,
-        leveled_up=leveled_up,
-    )
-    db.add(tx)
-    
-    # Update DailyActivity
-    await record_daily_activity(
-        db,
-        user_id,
-        xp_earned=xp_awarded,
+    paid = await record_xp_reward(
+        db=db, user=current_user, source="vocab_review",
+        source_id=str(review_id), amount=xp_awarded,
+        base_amount=base_xp, multiplier=xp_boost,
+        source_detail="vocabulary_review", counts_toward_daily_cap=True,
+        duration_seconds=(review.time_spent_ms or 0) // 1000,
         vocabulary_reviewed=1,
         study_time_minutes=(review.time_spent_ms or 0) // 60_000,
-        today=datetime.now(timezone.utc).date(),
     )
-        
-    # Below this point every step is a best-effort side effect (streak,
-    # cache, achievements, proficiency) — none of them may roll back the
-    # review recorded above, so each runs through _best_effort_step.
-    await _best_effort_step(
-        db, "Streak update", lambda: update_user_streak(db, current_user.id)
-    )
+    xp_awarded = paid.amount
+    updated_vocab.total_xp_earned = (updated_vocab.total_xp_earned or 0) + xp_awarded
+    await update_user_streak(db, current_user.id)
+    await db.commit()
+    await invalidate_reward_caches(current_user.id)
 
-    async def _invalidate_progress_caches() -> None:
-        _uid = str(user_id)
-        await delete_cached(build_cache_key("progress_me", user_id=_uid))
-        await delete_cached(build_cache_key("progress_xp", user_id=_uid))
-        await delete_cached(build_cache_key("progress_streak", user_id=_uid))
-        await delete_cached(build_cache_key("vocab_stats", user_id=_uid))
-
-    await _best_effort_step(db, "Cache invalidation", _invalidate_progress_caches)
-
-    # isolate=True: runs in a savepoint so a bug in achievement evaluation
-    # can't poison the outer transaction and roll back the XP/streak/daily
-    # activity updates above it.
-    from app.services import check_achievements_for_user
-
-    await _best_effort_step(
-        db,
-        "Achievement check",
-        lambda: check_achievements_for_user(db, current_user.id, "vocab_review"),
-        isolate=True,
-    )
-
-    # CEFR proficiency tracking. submit_review above only fed the delta-rule
-    # and FSRS schedule, so a learner who reviewed hundreds of cards still
-    # showed a vocabulary skill score of zero. Records skills only — XP for
-    # this review was granted above.
-    await _best_effort_step(
-        db,
-        "Proficiency update",
-        lambda: _record_review_proficiency(db, current_user, updated_vocab, review.quality),
-        level=logging.WARNING,
-    )
-
+    # Optional enrichment runs after the complete reward/streak transaction.
+    # Neither a failed achievement query nor proficiency commit can turn a
+    # successful review into a failed request or roll its reward back.
+    user_id = current_user.id
+    try:
+        from app.services import check_achievements_for_user
+        async with db.begin_nested():
+            await check_achievements_for_user(db, user_id, "vocab_review")
+        await db.commit()
+        await _record_review_proficiency(db, current_user, updated_vocab, review.quality)
+    except Exception:
+        logging.getLogger(__name__).warning("Review enrichment failed", exc_info=True)
+        await db.rollback()
+        await db.refresh(current_user)
+        await db.refresh(updated_vocab)
+    await invalidate_reward_caches(user_id)
 
     # Generate message
     messages = {

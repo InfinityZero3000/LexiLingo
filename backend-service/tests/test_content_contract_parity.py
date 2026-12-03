@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import get_args
 
@@ -86,3 +87,17 @@ def test_backend_ui_type_mapping_matches_the_contract():
 
     assert UI_TYPE_TO_BASE_TYPE == contract["ui_type_to_type"]
     assert set(UI_TYPE_TO_BASE_TYPE.values()) <= set(contract["base_types"])
+
+
+def test_backend_code_reads_nothing_outside_its_image():
+    """The image holds backend-service/ only (CI builds with context: backend-service),
+    so a path climbing to the repo root works in tests and is missing in production:
+    content_agent_validation read contracts/ that way and every apply returned 500."""
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    offenders = [
+        f"{path.relative_to(app_dir.parent)}:{number}"
+        for path in app_dir.rglob("*.py")
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.search(r"parents\[(?:[3-9]|\d{2,})\]", line) or re.search(r"[\"']contracts[\"']", line)
+    ]
+    assert offenders == []

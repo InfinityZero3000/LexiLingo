@@ -5,7 +5,8 @@ Endpoints for lesson attempts and learning sessions (Start/Submit/Complete)
 
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,11 +14,19 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.core.database import get_db
-from app.core.cache import build_cache_key, delete_cached
 from app.core.config import settings
 from app.core.dependencies import get_current_user
+from app.core.free_form_writing import grade_free_form
+from app.clients.ai_service_client import AIServiceClient
+from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
+from app.services.xp_service import (
+    apply_xp_boost,
+    invalidate_reward_caches,
+    lock_reward_user,
+    record_xp_reward,
+)
 from app.models.user import User
 from app.models.course import Course, Unit, Lesson
 from app.models.progress import (
@@ -34,6 +43,8 @@ from app.schemas.progress import (
     LessonStartResponse,
     AnswerSubmitRequest,
     AnswerSubmitResponse,
+    LessonHintRequest,
+    LessonHintResponse,
     LessonCompleteRequest,
     LessonCompleteResponse,
     CourseRoadmapResponse,
@@ -41,6 +52,8 @@ from app.schemas.progress import (
     LessonProgressItem,
 )
 from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
+from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
+from app.services.option_order import learner_option_order
 from app.schemas.response import ApiResponse
 from app.services import check_achievements_for_user
 from app.services.proficiency_service import ProficiencyService
@@ -49,15 +62,6 @@ from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.routes.proficiency import record_exercise_results_for_user
 from app.crud.course import LessonCRUD
 from app.crud.progress import ProgressCRUD
-from app.services.level_service import (
-    calculate_numeric_level,
-    check_numeric_level_up
-)
-from app.services.rank_service import (
-    rank_proficiency_level,
-    apply_rank_info_to_user,
-    calculate_rank as calc_rank
-)
 
 from app.services.lesson_unlock import (
     LOCKED_DETAIL,
@@ -73,16 +77,69 @@ OUT_OF_HEARTS_DETAIL = "out_of_hearts"
 router = APIRouter(prefix="/learning", tags=["Learning Sessions"])
 
 
+# Keys that state or imply an answer; never sent to a learner before grading.
+_ANSWER_KEYS = {
+    "correct_answer", "is_correct", "answer", "answers", "accepted_answers",
+    "correct", "correct_index", "explanation", "pairs", "expected_items",
+}
+
+
 def _sanitize_lesson_context(value):
     if isinstance(value, dict):
         return {
             key: _sanitize_lesson_context(item)
             for key, item in value.items()
-            if key not in {"correct_answer", "is_correct", "answer"}
+            if key not in _ANSWER_KEYS
         }
     if isinstance(value, list):
         return [_sanitize_lesson_context(item) for item in value]
     return value
+
+
+# The learner reads or says this sentence, so it is the prompt, not a secret.
+_PROMPT_IS_ANSWER_UI_TYPES = {"speaking_repeat", "pronunciation_practice"}
+# The learner hears the answer; its audio is made here, so the text stays on the server.
+_HEARD_ANSWER_UI_TYPES = {"dictation", "listen_and_choose"}
+
+
+def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
+    """What a learner may see before answering; the answer comes back from /answer."""
+    if (ex.ui_type or "") in _PROMPT_IS_ANSWER_UI_TYPES:
+        return ex
+    update: dict = {"correct_answer": "", "explanation": None}
+    if (ex.ui_type or "") in _HEARD_ANSWER_UI_TYPES and not ex.audio_url:
+        update["audio_url"] = f"/learning/lessons/{lesson_id}/exercises/{ex.id}/audio"
+    return ex.model_copy(update=update)
+
+
+@router.get("/lessons/{lesson_id}/exercises/{exercise_id}/audio")
+async def get_exercise_audio(
+    lesson_id: UUID,
+    exercise_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Speech for a listening exercise whose answer is what is spoken."""
+    lesson = (await db.execute(select(Lesson).where(Lesson.id == lesson_id))).scalar_one_or_none()
+    if not lesson:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
+    if await is_lesson_locked(db, current_user.id, lesson):
+        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    await enforce_tts_rate_limit(current_user.id)
+    raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
+    ex = next((e for e in raw if str(e.get("id", "")) == exercise_id), None)
+    text = str((ex or {}).get("correct_answer") or "").strip()
+    if not ex or str(ex.get("ui_type") or "") not in _HEARD_ANSWER_UI_TYPES or not text:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this exercise")
+    try:
+        audio, media_type = await AIServiceClient().synthesize_speech(
+            text=text, authorization=request.headers.get("authorization")
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("Exercise audio synthesis failed: %s", exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Audio unavailable") from exc
+    return Response(content=audio, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post("/lessons/{lesson_id}/start", response_model=ApiResponse[LessonStartResponse])
@@ -129,7 +186,7 @@ async def start_lesson(
                 lives_remaining=existing.lives_remaining,
                 hints_available=max(
                     0,
-                    3 + existing.bonus_hints - existing.hints_used,
+                    hints_remaining(existing.bonus_hints, existing.hints_used),
                 )
             )
         )
@@ -187,7 +244,14 @@ async def get_lesson_content(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Get lesson content with exercises for learning session"""
+    """Lesson content for a learner: exercises without their answers."""
+    return await lesson_content(lesson_id, db, current_user)
+
+
+async def lesson_content(
+    lesson_id: UUID, db: AsyncSession, current_user: Optional[User], *, public: bool = True
+) -> ApiResponse[LessonContentResponse]:
+    """Lesson content; `public=False` keeps the key for a partner that grades itself."""
     
     # Get lesson
     result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
@@ -195,7 +259,8 @@ async def get_lesson_content(
     
     if not lesson:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-    if await is_lesson_locked(db, current_user.id, lesson):
+    # Partner integrations call this with no learner, so there is no sequence to lock.
+    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
         raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
 
     # Parse exercises from lesson.content (JSON field)
@@ -210,9 +275,10 @@ async def get_lesson_content(
                     ExerciseOption(
                         id=str(i),
                         text=opt if isinstance(opt, str) else opt.get('text', ''),
-                        is_correct=(opt == ex.get('correct_answer')) if isinstance(opt, str) else opt.get('is_correct', False)
                     )
-                    for i, opt in enumerate(ex['options'])
+                    for i, opt in enumerate(
+                        learner_option_order(ex.get('id', str(idx + 1)), ex.get('ui_type'), ex['options'])
+                    )
                 ]
             
             exercises.append(Exercise(
@@ -225,6 +291,7 @@ async def get_lesson_content(
                 correct_answer=str(ex.get('correct_answer', '')),
                 explanation=ex.get('explanation'),
                 hint=ex.get('hint'),
+                hint_kind=hint_kind(ex),
                 audio_url=ex.get('audio_url'),
                 image_url=ex.get('image_url'),
                 difficulty=ex.get('difficulty', 1),
@@ -239,7 +306,9 @@ async def get_lesson_content(
                 "Lesson content is missing exercises",
             )
         exercises = _generate_demo_exercises(lesson.title)
-    
+    if public:
+        exercises = [_public_exercise(ex, lesson.id) for ex in exercises]
+
     return ApiResponse(
         success=True,
         message="Lesson content retrieved",
@@ -271,8 +340,16 @@ async def get_lesson_context(
     if not lesson:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
 
+    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
+        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
     content = _sanitize_lesson_context(raw_content)
+    for ex in content.get("exercises") or []:
+        if isinstance(ex, dict) and isinstance(ex.get("options"), list):
+            ex["options"] = learner_option_order(
+                str(ex.get("id", "")), ex.get("ui_type"), ex["options"]
+            )
     return ApiResponse(
         success=True,
         message="Lesson context retrieved",
@@ -303,10 +380,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="multiple_choice",
                 question="Choose the correct verb form: 'She ___ to work every day.'",
                 options=[
-                    ExerciseOption(id="0", text="go", is_correct=False),
-                    ExerciseOption(id="1", text="goes", is_correct=True),
-                    ExerciseOption(id="2", text="going", is_correct=False),
-                    ExerciseOption(id="3", text="gone", is_correct=False),
+                    ExerciseOption(id="0", text="go"),
+                    ExerciseOption(id="1", text="goes"),
+                    ExerciseOption(id="2", text="going"),
+                    ExerciseOption(id="3", text="gone"),
                 ],
                 correct_answer="goes",
                 explanation="Third-person singular (she/he/it) takes verb+s/es in simple present.",
@@ -315,7 +392,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="2", type="true_false", ui_type="true_or_false",
                 question="'They goes to school' is grammatically correct.",
-                options=[ExerciseOption(id="0", text="True", is_correct=False), ExerciseOption(id="1", text="False", is_correct=True)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="False",
                 explanation="'They' is plural and takes the base verb 'go', not 'goes'.",
                 difficulty=1, points=10
@@ -332,9 +409,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="4", type="translate", ui_type="translation_choice",
                 question="Choose the correct translation: 'Anh ấy là giáo viên.'",
                 options=[
-                    ExerciseOption(id="0", text="He is a teacher.", is_correct=True),
-                    ExerciseOption(id="1", text="She is a teacher.", is_correct=False),
-                    ExerciseOption(id="2", text="They are teachers.", is_correct=False),
+                    ExerciseOption(id="0", text="He is a teacher."),
+                    ExerciseOption(id="1", text="She is a teacher."),
+                    ExerciseOption(id="2", text="They are teachers."),
                 ],
                 correct_answer="He is a teacher.",
                 explanation="'Anh ấy' means 'He' in Vietnamese.",
@@ -356,10 +433,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 # Never a lone "Got it!": that grades itself correct and pays XP
                 # for a tap.
                 options=[
-                    ExerciseOption(id="0", text="Kiên trì theo đuổi", is_correct=True),
-                    ExerciseOption(id="1", text="Bỏ cuộc sớm", is_correct=False),
-                    ExerciseOption(id="2", text="Nghỉ ngơi đầy đủ", is_correct=False),
-                    ExerciseOption(id="3", text="Thay đổi kế hoạch", is_correct=False),
+                    ExerciseOption(id="0", text="Kiên trì theo đuổi"),
+                    ExerciseOption(id="1", text="Bỏ cuộc sớm"),
+                    ExerciseOption(id="2", text="Nghỉ ngơi đầy đủ"),
+                    ExerciseOption(id="3", text="Thay đổi kế hoạch"),
                 ],
                 correct_answer="Kiên trì theo đuổi",
                 explanation="To persevere means to continue in spite of difficulty.",
@@ -389,7 +466,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="'Enormous' and 'huge' are synonyms.",
-                options=[ExerciseOption(id="0", text="True", is_correct=True), ExerciseOption(id="1", text="False", is_correct=False)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="True",
                 explanation="Both 'enormous' and 'huge' mean very large in size.",
                 difficulty=1, points=10
@@ -398,9 +475,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="5", type="multiple_choice", ui_type="collocation_choice",
                 question="Complete the phrase: '___ a decision'",
                 options=[
-                    ExerciseOption(id="0", text="make", is_correct=True),
-                    ExerciseOption(id="1", text="do", is_correct=False),
-                    ExerciseOption(id="2", text="take", is_correct=False),
+                    ExerciseOption(id="0", text="make"),
+                    ExerciseOption(id="1", text="do"),
+                    ExerciseOption(id="2", text="take"),
                 ],
                 correct_answer="make",
                 explanation="The correct collocation is 'make a decision'.",
@@ -413,10 +490,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="multiple_choice",
                 question="Which word has a different vowel sound? 'cat / bat / care / hat'",
                 options=[
-                    ExerciseOption(id="0", text="cat", is_correct=False),
-                    ExerciseOption(id="1", text="bat", is_correct=False),
-                    ExerciseOption(id="2", text="care", is_correct=True),
-                    ExerciseOption(id="3", text="hat", is_correct=False),
+                    ExerciseOption(id="0", text="cat"),
+                    ExerciseOption(id="1", text="bat"),
+                    ExerciseOption(id="2", text="care"),
+                    ExerciseOption(id="3", text="hat"),
                 ],
                 correct_answer="care",
                 explanation="'care' has the /eər/ sound; the others have the short /æ/ vowel sound.",
@@ -439,7 +516,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="In English, the letter 'c' always sounds like /k/.",
-                options=[ExerciseOption(id="0", text="True", is_correct=False), ExerciseOption(id="1", text="False", is_correct=True)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="False",
                 explanation="'c' can sound like /s/ (as in 'city') or /k/ (as in 'cat').",
                 difficulty=2, points=15
@@ -458,9 +535,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="reading_comprehension",
                 question="Read and answer: 'Anna wakes up at 7am. She has breakfast and then goes to work.' What does Anna do first after waking up?",
                 options=[
-                    ExerciseOption(id="0", text="Goes to work", is_correct=False),
-                    ExerciseOption(id="1", text="Has breakfast", is_correct=True),
-                    ExerciseOption(id="2", text="Takes a shower", is_correct=False),
+                    ExerciseOption(id="0", text="Goes to work"),
+                    ExerciseOption(id="1", text="Has breakfast"),
+                    ExerciseOption(id="2", text="Takes a shower"),
                 ],
                 correct_answer="Has breakfast",
                 explanation="The text states she has breakfast before going to work.",
@@ -478,10 +555,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="3", type="multiple_choice", ui_type="multiple_choice",
                 question="Which linking word shows contrast?",
                 options=[
-                    ExerciseOption(id="0", text="therefore", is_correct=False),
-                    ExerciseOption(id="1", text="furthermore", is_correct=False),
-                    ExerciseOption(id="2", text="however", is_correct=True),
-                    ExerciseOption(id="3", text="consequently", is_correct=False),
+                    ExerciseOption(id="0", text="therefore"),
+                    ExerciseOption(id="1", text="furthermore"),
+                    ExerciseOption(id="2", text="however"),
+                    ExerciseOption(id="3", text="consequently"),
                 ],
                 correct_answer="however",
                 explanation="'However' introduces a contrasting idea, unlike 'therefore' (result) or 'furthermore' (addition).",
@@ -523,10 +600,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="2", type="multiple_choice", ui_type="multiple_choice",
                 question="Which response is most polite when someone thanks you?",
                 options=[
-                    ExerciseOption(id="0", text="Yeah, whatever.", is_correct=False),
-                    ExerciseOption(id="1", text="You're welcome!", is_correct=True),
-                    ExerciseOption(id="2", text="I know.", is_correct=False),
-                    ExerciseOption(id="3", text="So what?", is_correct=False),
+                    ExerciseOption(id="0", text="Yeah, whatever."),
+                    ExerciseOption(id="1", text="You're welcome!"),
+                    ExerciseOption(id="2", text="I know."),
+                    ExerciseOption(id="3", text="So what?"),
                 ],
                 correct_answer="You're welcome!",
                 explanation="'You're welcome!' is the standard polite response to 'Thank you'.",
@@ -548,7 +625,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="'Could you help me?' is more polite than 'Help me!'",
-                options=[ExerciseOption(id="0", text="True", is_correct=True), ExerciseOption(id="1", text="False", is_correct=False)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="True",
                 explanation="Using 'Could you…?' adds politeness and formality compared to a direct command.",
                 difficulty=1, points=10
@@ -598,29 +675,37 @@ async def submit_answer(
     lesson_result = await db.execute(select(Lesson).where(Lesson.id == attempt.lesson_id))
     lesson = lesson_result.scalar_one_or_none()
 
-    already_correct = (
+    # One answer per question. Re-answering after the answer was revealed
+    # would turn a wrong submission into a free look-up of the right one.
+    previous = (
         await db.execute(
-            select(QuestionAttempt.id)
+            select(QuestionAttempt)
             .where(
                 QuestionAttempt.lesson_attempt_id == attempt_id,
                 QuestionAttempt.question_id == str(request.question_id),
-                QuestionAttempt.is_correct.is_(True),
             )
+            .order_by(QuestionAttempt.is_correct.desc())
             .limit(1)
         )
     ).scalar_one_or_none()
-    if already_correct is not None:
+    if previous is not None:
+        _, correct_answer, explanation, _ = await _validate_answer(
+            lesson=lesson,
+            question_id=str(request.question_id),
+            question_type=request.question_type.value,
+            user_answer=previous.user_answer,
+        )
         return ApiResponse(
             success=True,
-            message="Already answered correctly.",
+            message="Already answered.",
             data=AnswerSubmitResponse(
-                question_attempt_id=already_correct,
-                is_correct=True,
-                correct_answer=None,
-                explanation=None,
+                question_attempt_id=previous.id,
+                is_correct=bool(previous.is_correct),
+                correct_answer=correct_answer,
+                explanation=explanation,
                 xp_earned=0,
                 lives_remaining=attempt.lives_remaining,
-                hints_remaining=max(0, 3 + attempt.bonus_hints - attempt.hints_used),
+                hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
                 current_score=float(attempt.score),
             ),
         )
@@ -642,9 +727,11 @@ async def submit_answer(
             question_format=request.question_type.value,
         )
 
-    # Calculate XP based on correctness, hint usage, and time
+    # Calculate XP based on correctness, hint usage, and time. Whether a hint
+    # was used is the server's record, not the client's hint_used claim.
+    hinted = str(request.question_id) in (attempt.hinted_question_ids or [])
     xp = 10 if is_correct else 0
-    if request.hint_used:
+    if hinted:
         xp = max(0, xp - 3)
     # Bonus XP for fast answers (under 10 seconds)
     if is_correct and request.time_spent_ms < 10000:
@@ -659,7 +746,7 @@ async def submit_answer(
         user_answer=json.dumps(request.user_answer) if isinstance(request.user_answer, dict) else str(request.user_answer),
         is_correct=is_correct,
         time_spent_ms=request.time_spent_ms,
-        hint_used=request.hint_used,
+        hint_used=hinted,
         confidence_score=request.confidence_score
     )
     db.add(qa)
@@ -670,9 +757,7 @@ async def submit_answer(
     else:
         attempt.lives_remaining = max(0, attempt.lives_remaining - 1)
     
-    if request.hint_used:
-        attempt.hints_used += 1
-    
+    # hints_used is counted when the hint is bought (request_hint), not here.
     attempt.score = int((attempt.correct_answers / attempt.total_questions) * 100)
     attempt.xp_earned += xp
     attempt.time_spent_ms += request.time_spent_ms
@@ -686,16 +771,75 @@ async def submit_answer(
         data=AnswerSubmitResponse(
             question_attempt_id=qa.id,
             is_correct=is_correct,
-            correct_answer=correct_answer if not is_correct else None,
+            correct_answer=correct_answer,
             explanation=explanation,
             xp_earned=xp,
             lives_remaining=attempt.lives_remaining,
-            hints_remaining=max(
-                0,
-                3 + attempt.bonus_hints - attempt.hints_used,
-            ),
+            hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
             current_score=float(attempt.score)
         )
+    )
+
+
+@router.post("/attempts/{attempt_id}/hint", response_model=ApiResponse[LessonHintResponse])
+async def request_hint(
+    attempt_id: UUID,
+    request: LessonHintRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Spend one hint on a question (3 free per attempt, plus Hint Pack bonus).
+
+    Asking again for the same question returns the same hint for free. The
+    answer to it then earns 3 XP less, decided from this record at submit time.
+    """
+    attempt = (
+        await db.execute(
+            select(LessonAttempt)
+            .where(
+                LessonAttempt.id == attempt_id,
+                LessonAttempt.user_id == current_user.id,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if not attempt:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    if attempt.finished_at is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
+
+    lesson = await db.get(Lesson, attempt.lesson_id)
+    exercises = (lesson.content or {}).get("exercises", []) if lesson else []
+    exercise = next(
+        (ex for ex in exercises if str(ex.get("id", "")) == request.question_id),
+        None,
+    )
+    if exercise is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    hint = build_hint(exercise)
+    if hint is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "This question has no hint"
+        )
+
+    hinted = list(attempt.hinted_question_ids or [])
+    if request.question_id not in hinted:
+        if hints_remaining(attempt.bonus_hints, attempt.hints_used) <= 0:
+            raise HTTPException(status.HTTP_409_CONFLICT, "no_hints_left")
+        attempt.hints_used += 1
+        # Reassigned, not appended: a JSON column only saves on assignment.
+        attempt.hinted_question_ids = [*hinted, request.question_id]
+        await db.commit()
+
+    return ApiResponse(
+        success=True,
+        message="Hint",
+        data=LessonHintResponse(
+            kind=hint.kind,
+            eliminated=hint.eliminated,
+            text=hint.text,
+            hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
+        ),
     )
 
 
@@ -761,6 +905,7 @@ async def _validate_answer(
                     correct_answer,
                     question_type,
                     ui_type,
+                    str(ex.get("question") or ""),
                 )
                 # A free-form answer we merely accepted is not evidence about
                 # the concept: we know the learner wrote something, not whether
@@ -782,6 +927,7 @@ async def _validate_answer(
                     correct_answer,
                     question_type,
                     demo_ex.ui_type,
+                    demo_ex.question,
                 )
                 return is_correct, correct_answer, explanation, None
 
@@ -919,23 +1065,8 @@ def _normalize_answer(answer: any, question_type: str) -> str:
 # right answer, so matching them exactly is correct.
 _FREE_FORM_WRITING_UI_TYPES = {"short_writing_answer"}
 
-# Shortest response worth treating as an attempt rather than a stray keypress.
-_MIN_FREE_FORM_ANSWER_CHARS = 3
-
-
 def _is_free_form_writing(ui_type: Optional[str]) -> bool:
     return str(ui_type or "").lower() in _FREE_FORM_WRITING_UI_TYPES
-
-
-def _free_form_answer_is_substantive(user_answer: any) -> bool:
-    """Whether the learner actually wrote something.
-
-    This is all we can honestly assess for a free-form answer without a grader
-    that understands meaning. It deliberately does not claim the answer is
-    *right* — see _validate_answer, which withholds the concept evidence for
-    these so a good answer we cannot grade never counts as a mistake.
-    """
-    return len(_normalize_answer(user_answer, "translate")) >= _MIN_FREE_FORM_ANSWER_CHARS
 
 
 def _answers_match(
@@ -943,6 +1074,7 @@ def _answers_match(
     correct_answer: any,
     question_type: str,
     ui_type: Optional[str] = None,
+    question: str = "",
 ) -> bool:
     if str(ui_type or "").lower() in {
         "speaking_repeat",
@@ -951,10 +1083,10 @@ def _answers_match(
         return _speaking_answers_match(user_answer, correct_answer)
 
     if _is_free_form_writing(ui_type):
-        # Marking these wrong would punish the learner for the grader's limits:
-        # every non-verbatim answer scored 0, dragging down the lesson score,
-        # the skill it credits and the spaced-repetition schedule at once.
-        return _free_form_answer_is_substantive(user_answer)
+        # Never verbatim: a right answer has many phrasings. What is checkable
+        # is that it is English, that a translation carries the model answer's
+        # meaning and that a named word was used; see free_form_writing.
+        return grade_free_form(str(user_answer or ""), str(correct_answer or ""), question)
 
     return _normalize_answer(user_answer, question_type) == _normalize_answer(
         correct_answer,
@@ -1012,13 +1144,14 @@ def _stars_for_score(score: float) -> int:
 
 
 def _lesson_complete_payload(
-    attempt: LessonAttempt, next_lesson_id: UUID | None, achievements: list
+    attempt: LessonAttempt, lesson: Lesson, next_lesson_id: UUID | None, achievements: list
 ) -> LessonCompleteResponse:
     """Response body for a finished attempt."""
     return LessonCompleteResponse(
         attempt_id=attempt.id,
         passed=attempt.passed,
         final_score=attempt.score,
+        pass_threshold=round(lesson.pass_threshold or 80.0),
         total_xp_earned=attempt.xp_earned,
         time_spent_seconds=attempt.time_spent_ms // 1000,
         accuracy=(
@@ -1042,15 +1175,15 @@ async def complete_lesson(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Complete lesson attempt"""
-    
+    """Complete lesson attempt, reward and course progress atomically."""
+    current_user = await lock_reward_user(db, current_user)
     result = await db.execute(
         select(LessonAttempt).where(
             and_(
                 LessonAttempt.id == attempt_id,
                 LessonAttempt.user_id == current_user.id
             )
-        )
+        ).with_for_update().execution_options(populate_existing=True)
     )
     attempt = result.scalar_one_or_none()
     
@@ -1069,15 +1202,13 @@ async def complete_lesson(
         return ApiResponse(
             success=True,
             message="Congratulations!" if attempt.passed else "Keep practicing!",
-            data=_lesson_complete_payload(attempt, next_id, []),
+            data=_lesson_complete_payload(attempt, lesson, next_id, []),
         )
     
     # Complete
     attempt.finished_at = datetime.now(timezone.utc)
     pass_threshold = lesson.pass_threshold or 80.0
     attempt.passed = attempt.score >= pass_threshold
-    
-    stars = _stars_for_score(attempt.score)
     
     # Update UserProgress
     result = await db.execute(
@@ -1116,48 +1247,42 @@ async def complete_lesson(
         str(current_user.id),
         str(attempt.lesson_id),
         float(attempt.score),
-        pass_threshold
+        pass_threshold,
+        commit=False,
     )
     
     # Decide performance-based XP to award for first-time pass
     xp_to_award = 0
     if attempt.passed and xp_earned_first_time > 0:
         xp_to_award = attempt.xp_earned or lesson.xp_reward or 0
-        
+    lesson_base_xp = xp_to_award
+    xp_to_award, xp_boost = await apply_xp_boost(db, current_user.id, xp_to_award)
+    # Until now this was the running per-answer tally. A failed or repeated
+    # lesson pays nothing, so the result screen must not show that tally.
+    attempt.xp_earned = xp_to_award
+
     # Recalculate and update course progress percentage
     new_progress = await ProgressCRUD.calculate_course_progress(
         db, str(current_user.id), str(lesson.course_id)
     )
-    course_progress = await ProgressCRUD.update_course_progress(
+    await ProgressCRUD.update_course_progress(
         db,
         str(current_user.id),
         str(lesson.course_id),
         new_progress,
-        xp_to_award
+        xp_to_award,
+        commit=False,
     )
     
-    # --- Update User.total_xp and level/rank services ---
+    # Preserve lesson's first-pass, performance-based reward policy. Persist
+    # its ledger event in the same transaction as the completed attempt.
     if xp_to_award > 0:
-        old_xp = current_user.total_xp or 0
-        new_xp = old_xp + xp_to_award
-        current_user.total_xp = new_xp
-        
-        # Update numeric level
-        new_numeric_level = calculate_numeric_level(new_xp)
-        current_user.numeric_level = new_numeric_level
-        
-        # Check numeric level up
-        leveled, _, _ = check_numeric_level_up(old_xp, new_xp)
-        
-        # Check rank change
-        new_rank_info = calc_rank(new_numeric_level, rank_proficiency_level(current_user))
-        apply_rank_info_to_user(current_user, new_rank_info)
-        
-        # --- Update DailyActivity ---
-        await record_daily_activity(
-            db,
-            current_user.id,
-            xp_earned=xp_to_award,
+        await record_xp_reward(
+            db=db, user=current_user, source="lesson",
+            source_id=str(attempt.lesson_id), amount=xp_to_award,
+            base_amount=lesson_base_xp, multiplier=xp_boost,
+            source_detail="lesson_completion",
+            duration_seconds=attempt.time_spent_ms // 1000,
             lessons_completed=1,
             study_time_minutes=attempt.time_spent_ms // 60_000,
         )
@@ -1172,27 +1297,30 @@ async def complete_lesson(
         )
 
 
-    # Update streak
-    await update_user_streak(db, current_user.id)
+    # A failed lesson is practice, not an active day.
+    if attempt.passed:
+        await update_user_streak(db, current_user.id)
     
-    # Check achievements after lesson completion
+    # Check achievements after a passed lesson; a failed one is practice only.
     unlocked_achievements = []
     try:
-        unlocked_achievements = await check_achievements_for_user(
-            db, current_user.id, "lesson_complete"
-        )
-        # Also check XP-based achievements
-        xp_achievements = await check_achievements_for_user(
-            db, current_user.id, "xp_earned"
-        )
-        unlocked_achievements.extend(xp_achievements)
-        
-        # Check for perfect score achievements
-        if attempt.score == 100:
-            perfect_achievements = await check_achievements_for_user(
-                db, current_user.id, "quiz_complete"
-            )
-            unlocked_achievements.extend(perfect_achievements)
+        if attempt.passed:
+            async with db.begin_nested():
+                unlocked_achievements = await check_achievements_for_user(
+                    db, current_user.id, "lesson_complete"
+                )
+                # Also check XP-based achievements
+                xp_achievements = await check_achievements_for_user(
+                    db, current_user.id, "xp_earned"
+                )
+                unlocked_achievements.extend(xp_achievements)
+
+                # Check for perfect score achievements
+                if attempt.score == 100:
+                    perfect_achievements = await check_achievements_for_user(
+                        db, current_user.id, "quiz_complete"
+                    )
+                    unlocked_achievements.extend(perfect_achievements)
     except Exception as e:
         # Don't fail the lesson completion if achievement check fails
         logger.warning("Achievement check error: %s", e)
@@ -1227,10 +1355,13 @@ async def complete_lesson(
             )
     except Exception as e:
         logger.warning("Proficiency update error: %s", e)
+        # A failed statement aborts the transaction: without this every query
+        # below fails too and the finished lesson is answered with a 500.
+        await db.rollback()
+        for instance in (current_user, attempt, lesson):
+            await db.refresh(instance)
 
-    await delete_cached(build_cache_key("progress_me", user_id=str(current_user.id)))
-    await delete_cached(build_cache_key("progress_xp", user_id=str(current_user.id)))
-    await delete_cached(build_cache_key("progress_streak", user_id=str(current_user.id)))
+    await invalidate_reward_caches(current_user.id)
 
     next_lesson_id = None
     if attempt.passed:
@@ -1242,7 +1373,7 @@ async def complete_lesson(
         # check_achievements_for_user returns rich dicts but the schema and the
         # Flutter model expect bare ids; passing the dicts 500'd the reward moment.
         data=_lesson_complete_payload(
-            attempt, next_lesson_id, [a["id"] for a in unlocked_achievements]
+            attempt, lesson, next_lesson_id, [a["id"] for a in unlocked_achievements]
         ),
     )
 

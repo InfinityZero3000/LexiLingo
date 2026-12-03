@@ -124,6 +124,12 @@ class GamificationRepository {
     data: {'is_available': available},
   );
 
+  /// Item types the backend can actually use (ITEM_TYPE_REGISTRY).
+  Future<List<String>> listItemTypes() async => _maps(
+    await _api.getData('/gamification/item-types'),
+    'item_types',
+  ).map((row) => row['item_type'] as String).toList();
+
   Future<void> saveShop(String? id, Map<String, dynamic> values) => id == null
       ? _api.post(ApiEndpoints.adminShop, data: values)
       : _api.put('${ApiEndpoints.adminShop}/$id', data: values);

@@ -10,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.games import GameSession
 
 
+GAME_SESSION_TTL_SECONDS = 2 * 60 * 60
+
+
 async def create_game_session(
     db: AsyncSession,
     *,
@@ -42,10 +45,10 @@ async def get_game_session_for_update(
     db: AsyncSession,
     *,
     session_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> GameSession | None:
-    result = await db.execute(
-        select(GameSession)
-        .where(GameSession.id == session_id)
-        .with_for_update()
-    )
+    statement = select(GameSession).where(GameSession.id == session_id)
+    if user_id is not None:
+        statement = statement.where(GameSession.user_id == user_id)
+    result = await db.execute(statement.with_for_update())
     return result.scalar_one_or_none()

@@ -49,6 +49,7 @@ abstract class VocabularyRepository {
     String userVocabularyId,
     ReviewQuality quality, {
     int? timeSpentMs,
+    String? reviewId,
   });
 
   /// Evaluate pronunciation for a vocabulary item

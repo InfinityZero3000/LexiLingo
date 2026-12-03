@@ -87,7 +87,8 @@
     "termsPrefix": "Tôi đồng ý với ",
     "termsAnd": " và ",
     "termsOfService": "Điều khoản dịch vụ",
-    "privacyPolicy": "Chính sách quyền riêng tư.",
+    "privacyPolicy": "Chính sách quyền riêng tư",
+    "termsSuffix": ".",
     "pleaseAcceptTerms": "Vui lòng chấp nhận Điều khoản dịch vụ và Chính sách quyền riêng tư.",
     "orContinueWith": "HOẶC TIẾP TỤC VỚI",
     "continueWithGoogle": "Tiếp tục với Google",
@@ -95,7 +96,7 @@
     "resetYourPassword": "Đặt lại mật khẩu",
     "resetPasswordInstructions": "Nhập email tài khoản của bạn. Chúng tôi sẽ gửi hướng dẫn để đặt lại mật khẩu.",
     "sendResetInstructions": "Gửi hướng dẫn đặt lại",
-    "resetEmailSent": "Nếu email của bạn tồn tại, hướng dẫn đặt lại đã được gửi.",
+    "resetEmailSent": "Đã gửi hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư đến và thư rác.",
     "requestRecorded": "Yêu cầu đã được ghi nhận. Vui lòng kiểm tra hộp thư của bạn.",
     "setNewPassword": "Đặt mật khẩu mới",
     "useResetToken": "Dùng mã đặt lại trong email và chọn mật khẩu mới.",
@@ -121,7 +122,7 @@
     "emailVerificationTitle": "Kiểm tra hộp thư",
     "emailVerificationMessage": "Chúng tôi đã gửi liên kết xác minh đến {email}. Vui lòng kiểm tra email để kích hoạt tài khoản.",
     "emailVerificationResend": "Gửi lại email xác minh",
-    "emailVerificationResendSuccess": "Email xác minh đã được gửi lại. Vui lòng kiểm tra hộp thư.",
+    "emailVerificationResendSuccess": "Nếu email này có tài khoản chưa xác thực, liên kết mới đang được gửi. Hãy kiểm tra hộp thư và mục spam.",
     "emailVerificationResendError": "Gửi lại thất bại. Vui lòng thử lại.",
     "emailVerificationBackToLogin": "Quay lại đăng nhập",
     "googleAccountHint": "Nếu tài khoản này dùng Google, hãy nhấn Google bên dưới.",
@@ -130,13 +131,17 @@
     "errValidation": "Thông tin không hợp lệ. Vui lòng kiểm tra lại",
     "errNetwork": "Không có kết nối mạng. Vui lòng thử lại",
     "errRateLimited": "Bạn đã thử quá nhiều lần. Vui lòng đợi một chút",
-    "googleSignInCancelled": "Đăng nhập Google đã bị hủy.",
-    "facebookSignInCancelled": "Đăng nhập Facebook đã bị hủy hoặc thất bại.",
+    "errEmailTaken": "Email này đã có tài khoản. Hãy đăng nhập, hoặc dùng email khác.",
+    "errUsernameTaken": "Tên người dùng này đã được dùng. Hãy thử lại, hoặc đăng nhập nếu bạn đã có tài khoản.",
     "errServerTimeout": "Máy chủ không phản hồi. Vui lòng thử lại sau giây lát.",
     "errProfileLoad": "Đăng nhập thành công nhưng không tải được hồ sơ của bạn. Vui lòng thử lại.",
     "errServer": "Đã xảy ra lỗi máy chủ. Vui lòng thử lại sau.",
     "errGoogleConfig": "Đăng nhập Google chưa được cấu hình đúng. Vui lòng liên hệ hỗ trợ.",
     "errAccountExists": "Email này đã liên kết với phương thức đăng nhập khác. Vui lòng đăng nhập bằng phương thức đó trước.",
+    "fbLinkTitle": "Gộp Facebook vào tài khoản của bạn?",
+    "fbLinkMessage": "{email} đã có tài khoản LexiLingo. Xác nhận bằng Google của email này để gộp; từ lần sau bạn đăng nhập được bằng cả hai.",
+    "fbLinkConfirm": "Gộp bằng Google",
+    "errFacebookLinkMismatch": "Đó là tài khoản Google khác. Hãy chọn tài khoản có cùng email với Facebook của bạn.",
     "errCors": "Đăng nhập tạm thời bị chặn. Vui lòng thử lại sau giây lát.",
     "errCancelled": "Đăng nhập đã bị hủy.",
     "errInvalidPassword": "Mật khẩu không hợp lệ.",
@@ -146,11 +151,32 @@
     "verifyEmailDoneTitle": "Email đã được xác minh",
     "verifyEmailDoneMessage": "Bạn có thể đăng nhập để bắt đầu học.",
     "verifyEmailFailedTitle": "Liên kết không còn hiệu lực",
-    "verifyEmailFailedMessage": "Liên kết đã được dùng hoặc đã hết hạn. Nhập email để nhận liên kết mới.",
-    "verifyEmailBanner": "Xác minh email để mở khoá cửa hàng và thưởng giới thiệu.",
-    "verifyEmailBannerAction": "Gửi lại link",
+    "verifyEmailFailedMessage": "Liên kết đã được dùng hoặc đã hết hạn. Nhập email để nhận liên kết mới. Nếu đã xác thực, hãy đăng nhập.",
     "googleLoginFailed": "Đăng nhập Google thất bại. Vui lòng thử lại.",
-    "facebookLoginFailed": "Đăng nhập Facebook thất bại. Vui lòng thử lại."
+    "facebookLoginFailed": "Đăng nhập Facebook thất bại. Vui lòng thử lại.",
+    "fbLinkMessageNoEmail": "Email Facebook của bạn đã có tài khoản LexiLingo. Xác nhận bằng đúng tài khoản Google đó để gộp; từ lần sau bạn đăng nhập được bằng cả hai.",
+    "fbLinkFinishTitle": "Còn một bước nữa",
+    "fbLinkFinishMessage": "Đã xác nhận tài khoản của bạn. Đăng nhập Facebook thêm một lần để hoàn tất việc gộp.",
+    "fbLinkFinishConfirm": "Tiếp tục với Facebook",
+    "fbMergeGoogle": "{email} đã có tài khoản LexiLingo. Đăng nhập bằng Google để gộp Facebook vào tài khoản đó.",
+    "fbMergeGoogleOrPassword": "{email} đã có tài khoản LexiLingo. Đăng nhập bằng Google (hoặc mật khẩu) để gộp Facebook vào tài khoản đó.",
+    "fbMergePassword": "{email} đã có tài khoản LexiLingo. Hãy đăng nhập bằng mật khẩu, Facebook sẽ được gộp ngay sau đó. Quên mật khẩu? Dùng \"Quên mật khẩu\".",
+    "fbMergeContinue": "Đăng nhập để gộp",
+    "fbMergeNotNow": "Để sau",
+    "fbMergeHint": "Đăng nhập vào {email} để gộp Facebook.",
+    "fbMerged": "Đã gộp Facebook vào tài khoản của bạn.",
+    "fbMergedSignInAgain": "Đã gộp xong. Hãy bấm Facebook một lần nữa để đăng nhập.",
+    "fbMergeLater": "Bạn đã đăng nhập. Chưa gộp được Facebook; hãy thử lại từ nút Facebook ở lần sau.",
+    "fbMergeOtherAccount": "Bạn đã đăng nhập tài khoản khác, nên Facebook chưa được gộp.",
+    "errFacebookInUse": "Tài khoản Facebook này đã được gắn với một tài khoản khác.",
+    "fbMergeUsePassword": "Dùng mật khẩu",
+    "errPopupBlocked": "Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho trang này rồi thử lại.",
+    "emailActionComplete": "Hãy quay lại ứng dụng LexiLingo. Bạn có thể đóng trang web này.",
+    "passwordResetDoneTitle": "Đã cập nhật mật khẩu",
+    "chooseNewPassword": "Chọn mật khẩu mới cho tài khoản LexiLingo của bạn.",
+    "errResetSocialAccount": "Tài khoản này dùng đăng nhập mạng xã hội. Vui lòng đăng nhập bằng Google hoặc Facebook.",
+    "errResetEmailDelivery": "Chưa gửi được email đặt lại mật khẩu. Vui lòng thử lại sau.",
+    "resetLinkInvalid": "Liên kết đặt lại mật khẩu bị thiếu, đã hết hạn hoặc đã được sử dụng. Hãy chọn Quên mật khẩu trong ứng dụng LexiLingo để nhận liên kết mới."
   },
   "home": {
     "wordsLeftToReview": "từ cần ôn",
@@ -178,11 +204,11 @@
     "keepGoing": "Tiếp tục nhé!",
     "dashboardLoadFailed": "Không tải được bảng điều khiển: {error}",
     "quickActions": "Truy cập nhanh",
-    "unlockHint": "Hoàn thành bài học đầu tiên để mở khóa thêm tính năng",
+    "unlockHint": "Hoàn thành bài đầu để mở khóa thêm.",
     "continueLearningSection": "Tiếp tục học",
     "featuredCourses": "Khóa học nổi bật",
     "noEnrolledCoursesYet": "Bạn chưa tham gia khóa học nào",
-    "enrollCoursePrompt": "Hãy bắt đầu hành trình học của bạn bằng cách tham gia một khóa học",
+    "enrollCoursePrompt": "Chọn khóa học để bắt đầu.",
     "reload": "Tải lại",
     "refreshData": "Làm mới dữ liệu",
     "startLearning": "Bắt đầu học",
@@ -261,22 +287,70 @@
     "viewAllChallenges": "Xem tất cả {count} thử thách",
     "completeBonusXp": "Hoàn thành tất cả để nhận thêm {xp} XP!",
     "challengeTexts": {
-      "complete_lessons": { "title": "Bậc thầy bài học", "description": "Hoàn thành {target} bài học hôm nay" },
-      "review_vocab": { "title": "Ôn từ vựng", "description": "Ôn {target} từ vựng" },
-      "earn_xp": { "title": "Thợ săn XP", "description": "Kiếm {target} XP hôm nay" },
-      "perfect_lesson": { "title": "Hoàn hảo", "description": "Đạt 100% ở {target} bài học" },
-      "maintain_streak": { "title": "Giữ ngọn lửa", "description": "Giữ chuỗi ngày học của bạn" },
-      "review_flashcards": { "title": "Cuồng thẻ ghi nhớ", "description": "Ôn {target} thẻ ghi nhớ" },
-      "quiz_accuracy": { "title": "Thiện xạ", "description": "Đạt từ 80% ở {target} bài kiểm tra" },
-      "time_spent": { "title": "Học sinh chăm chỉ", "description": "Học trong {target} phút" },
-      "new_words": { "title": "Nhà thám hiểm từ vựng", "description": "Học {target} từ mới" },
-      "grammar_drill": { "title": "Cao thủ ngữ pháp", "description": "Hoàn thành {target} bài tập ngữ pháp" },
-      "listening_drill": { "title": "Người nghe tích cực", "description": "Hoàn thành {target} bài tập nghe" },
-      "watch_youtube": { "title": "Xem video đáng giá", "description": "Xem {target} phút video tiếng Anh" },
-      "listen_podcast": { "title": "Nghe podcast", "description": "Nghe {target} phút podcast" },
-      "read_news": { "title": "Cập nhật thời sự", "description": "Đạt {target} bài kiểm tra tin tức" },
-      "read_minutes": { "title": "Đọc đúng lúc", "description": "Đọc trong {target} phút" },
-      "read_book": { "title": "Từng chương từng trang", "description": "Hoàn thành {target} bài kiểm tra chương sách" }
+      "complete_lessons": {
+        "title": "Bậc thầy bài học",
+        "description": "Hoàn thành {target} bài học hôm nay"
+      },
+      "review_vocab": {
+        "title": "Ôn từ vựng",
+        "description": "Ôn {target} từ vựng"
+      },
+      "earn_xp": {
+        "title": "Thợ săn XP",
+        "description": "Kiếm {target} XP hôm nay"
+      },
+      "perfect_lesson": {
+        "title": "Hoàn hảo",
+        "description": "Đạt 100% ở {target} bài học"
+      },
+      "maintain_streak": {
+        "title": "Giữ ngọn lửa",
+        "description": "Giữ chuỗi ngày học của bạn"
+      },
+      "review_flashcards": {
+        "title": "Cuồng thẻ ghi nhớ",
+        "description": "Ôn {target} thẻ ghi nhớ"
+      },
+      "quiz_accuracy": {
+        "title": "Thiện xạ",
+        "description": "Đạt từ 80% ở {target} bài kiểm tra"
+      },
+      "time_spent": {
+        "title": "Học sinh chăm chỉ",
+        "description": "Học trong {target} phút"
+      },
+      "new_words": {
+        "title": "Nhà thám hiểm từ vựng",
+        "description": "Học {target} từ mới"
+      },
+      "grammar_drill": {
+        "title": "Cao thủ ngữ pháp",
+        "description": "Hoàn thành {target} bài tập ngữ pháp"
+      },
+      "listening_drill": {
+        "title": "Người nghe tích cực",
+        "description": "Hoàn thành {target} bài tập nghe"
+      },
+      "watch_youtube": {
+        "title": "Xem video đáng giá",
+        "description": "Xem {target} phút video tiếng Anh"
+      },
+      "listen_podcast": {
+        "title": "Nghe podcast",
+        "description": "Nghe {target} phút podcast"
+      },
+      "read_news": {
+        "title": "Cập nhật thời sự",
+        "description": "Đạt {target} bài kiểm tra tin tức"
+      },
+      "read_minutes": {
+        "title": "Đọc đúng lúc",
+        "description": "Đọc trong {target} phút"
+      },
+      "read_book": {
+        "title": "Từng chương từng trang",
+        "description": "Hoàn thành {target} bài kiểm tra chương sách"
+      }
     },
     "allChallengesComplete": "Tất cả thử thách đã hoàn thành!",
     "bonusXpEarned": "+{xp} XP thưởng",
@@ -362,6 +436,9 @@
     "enrolledSuccess": "Đăng ký thành công!",
     "enrollFailed": "Đăng ký thất bại",
     "discoverCourses": "Khám phá khóa học",
+    "exploreCourses": "Khám phá khóa học",
+    "exploreSubtitle": "Học tiếng Anh từng bước!",
+    "searchPlaceholder": "Tìm kiếm khóa học...",
     "filterCourses": "Lọc khóa học",
     "noCourses": "Chưa có khóa học trong danh mục này",
     "durationMin": "{count} phút",
@@ -407,6 +484,11 @@
       "business": "Kinh doanh",
       "travel": "Du lịch",
       "exam": "Luyện thi"
+    },
+    "categoryName": {
+      "general-english": "Tiếng Anh tổng quát",
+      "cultural-english": "Tiếng Anh văn hoá",
+      "academic-english": "Tiếng Anh học thuật"
     }
   },
   "lesson": {
@@ -428,6 +510,8 @@
     "continueButton": "Tiếp tục",
     "nextLesson": "Bài tiếp theo",
     "excellent": "Xuất sắc!",
+    "notPassedTitle": "Chưa đạt",
+    "passMarkHint": "Bạn cần đạt {passMark}% để qua bài học này.",
     "wellDone": "Làm tốt lắm!",
     "scoreSummary": "Bạn đạt {score}/{total} ({percentage}%)",
     "practiceAgain": "Luyện lại",
@@ -503,7 +587,14 @@
       "correctAnswerLabel": "Đáp án đúng",
       "correctLabel": "Chính xác",
       "incorrectLabel": "Chưa đúng"
-    }
+    },
+    "hintsLeft": "Còn {count} gợi ý",
+    "hintFailed": "Không lấy được gợi ý. Kiểm tra kết nối rồi thử lại.",
+    "noHintsTitle": "Hết gợi ý",
+    "noHintsMessage": "Mỗi bài học có 3 gợi ý miễn phí. Gói gợi ý (Hint Pack) cộng thêm lượt cho bài này.",
+    "useHintPack": "Dùng Hint Pack (đang có {count})",
+    "buyHintPack": "Mua Hint Pack · {price} gem",
+    "hintPackFailed": "Không thêm được gợi ý. Vui lòng thử lại."
   },
   "flashcard": {
     "reviewSessionTitle": "Phiên ôn tập",
@@ -637,7 +728,12 @@
     "feedbackExcellent": "Phát âm xuất sắc! Tiếp tục phát huy nhé!",
     "feedbackGood": "Tốt lắm! Vài từ cần cải thiện thêm.",
     "feedbackKeepPracticing": "Tiếp tục luyện tập! Tập trung vào các từ được đánh dấu.",
-    "feedbackTryAgain": "Hãy thử lại thật chậm. Nghe mẫu trước nhé."
+    "feedbackTryAgain": "Hãy thử lại thật chậm. Nghe mẫu trước nhé.",
+    "speedOption": {
+      "slow": "{speed} Chậm",
+      "normal": "{speed} Bình thường",
+      "fast": "{speed} Nhanh"
+    }
   },
   "chat": {
     "loadMore": "Tải thêm...",
@@ -741,6 +837,7 @@
     "title": "Hồ sơ",
     "settings": "Cài đặt",
     "statistics": "Thống kê",
+    "weeklyXp": "XP trong 7 ngày",
     "level": "Cấp độ {level}",
     "levelTitle": "Cấp độ",
     "xp": "{xp} XP",
@@ -858,6 +955,7 @@
     "streakRestoresLeft": "Lượt khôi phục chuỗi còn lại trong tháng: {count}",
     "streakRestoreHint": "Bạn có thể khôi phục lại chuỗi {days} ngày cũ! Bạn còn {count} lượt khôi phục trong tháng này.",
     "streakRestoreSuccess": "Đã khôi phục chuỗi thành công!",
+    "syncRetry": "Chưa cập nhật được tiến độ. Đang hiển thị dữ liệu đã lưu gần nhất.",
     "streakRestoreButton": "Khôi phục chuỗi ({days} ngày)",
     "title": "Tiến độ của tôi",
     "loadingProgress": "Đang tải tiến độ...",
@@ -960,7 +1058,9 @@
     "delete_account": "Xoá tài khoản",
     "delete_account_confirm": "Thao tác này sẽ xoá vĩnh viễn tài khoản và toàn bộ dữ liệu học tập của bạn. Không thể hoàn tác.",
     "delete_account_confirm_btn": "Xoá vĩnh viễn",
-    "delete_account_error": "Không thể xoá tài khoản. Vui lòng thử lại."
+    "delete_account_error": "Không thể xoá tài khoản. Vui lòng thử lại.",
+    "delete_account_reauth_title": "Đăng nhập lại để tiếp tục",
+    "delete_account_reauth_message": "Để bảo vệ bạn, chỉ xóa được tài khoản ngay sau khi đăng nhập. Hãy đăng xuất, đăng nhập lại rồi xóa tài khoản."
   },
   "notifications": {
     "pageTitle": "Thông báo",
@@ -982,11 +1082,11 @@
     "reviewReminderTitle": "Đến giờ ôn từ vựng",
     "reviewChannelName": "Nhắc nhở hàng ngày",
     "reviewChannelDescription": "Nhắc bạn ôn tập từ vựng mỗi ngày",
-    "reviewTitle": "Ôn tập từ vựng",
-    "reviewBodyDue": "Bạn có {count} từ cần ôn tập hôm nay!",
-    "reviewBodyStreak": "Đã đến giờ ôn từ vựng – giữ vững streak của bạn!",
-    "reviewBodyDueNow": "Bạn có {count} từ đến hạn ôn tập!",
+    "reviewTitle": "📚 Đến giờ ôn từ vựng rồi",
+    "reviewBodyStreak": "Ôn 2 phút để nhớ lâu hơn và giữ vững chuỗi ngày học nhé! 🔥",
     "reviewWaitingBody": "{count} từ đang đợi bạn ôn tập.",
+    "verifyEmailTitle": "✉️ Xác minh email của bạn",
+    "verifyEmailBody": "Mở liên kết đã gửi tới {email} để mở khoá cửa hàng và thưởng giới thiệu.",
     "checkin": {
       "channelName": "Nhắc điểm danh",
       "channelDescription": "Nhắc bạn giữ chuỗi ngày học vào giờ bạn chọn",
@@ -1037,6 +1137,7 @@
     "saveFailed": "Không lưu được. Vui lòng thử lại.",
     "submitFailed": "Không gửi được. Vui lòng thử lại.",
     "networkRetry": "Lỗi mạng. Vui lòng kiểm tra kết nối và thử lại.",
+    "appUpdatedReload": "Ứng dụng vừa được cập nhật. Hãy tải lại để dùng phiên bản mới nhất.",
     "localStorage": "Lỗi lưu trữ trên thiết bị. Vui lòng thử lại.",
     "serverRetry": "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.",
     "authFailed": "Xác thực thất bại. Vui lòng đăng nhập lại.",
@@ -1107,6 +1208,31 @@
       "claimed": "đã nhận",
       "locked": "chưa mở",
       "gemsReceived": "Đã nhận đá quý"
+    },
+    "walletGuide": "Hướng dẫn về gem",
+    "allTransactions": "Tất cả giao dịch",
+    "recentTransactions": "{count} giao dịch gần nhất",
+    "retentionNote": "Giao dịch cũ hơn 12 tháng được tự động xóa. Số dư và các tổng không thay đổi.",
+    "openShop": "Dùng gem trong Cửa hàng",
+    "spendTitle": "Dùng gem của bạn",
+    "spendSubtitle": "Giữ chuỗi, nhân đôi XP, gợi ý, tim và vật phẩm trò chơi.",
+    "earnTipDailyReward": "Thưởng chuỗi ngày",
+    "earnTipAllChallenges": "Hoàn thành mọi thử thách trong ngày",
+    "earnTipReferral": "Mời bạn bè (cả hai cùng nhận)",
+    "earnVaries": "Tùy thành tích",
+    "faq": {
+      "whatQ": "Gem là gì?",
+      "whatA": "Gem là đơn vị tiền trong ứng dụng LexiLingo. Bạn nhận gem bằng cách học; gem không mua được bằng tiền và không có giá trị quy đổi.",
+      "earnQ": "Làm sao để nhận gem?",
+      "earnA": "Nhận thưởng chuỗi ngày (5, 10, 15, 20, 25, 30, rồi 50 gem vào ngày thứ 7, sau đó lặp lại), hoàn thành mọi thử thách trong ngày và nhận thưởng (+10), mở khóa thành tích, và mời bạn bè (+50 mỗi người). Tài khoản mới còn nhận quà khởi đầu một lần.",
+      "spendQ": "Gem dùng ở đâu?",
+      "spendA": "Chỉ trong Cửa hàng: Giữ chuỗi (Streak Freeze), nhân đôi XP, gói gợi ý, hồi tim, vật phẩm trò chơi và ảnh đại diện.",
+      "useQ": "Dùng vật phẩm đã mua thế nào?",
+      "useA": "Gợi ý: bấm 💡 cạnh hàng tim trong bài học — mỗi bài có 3 lượt miễn phí, Hint Pack cộng thêm lượt (hết lượt là dùng được ngay tại chỗ). Tim: hết tim giữa bài sẽ có lựa chọn Heart Refill. Vật phẩm trò chơi: bấm trên khay ở đầu màn chơi. Double XP bật từ Cửa hàng → Kho đồ và nhân XP của mọi hoạt động trong thời gian hiệu lực. Giữ chuỗi bảo vệ chuỗi ngày vào hôm bạn lỡ học.",
+      "verifyQ": "Vì sao tôi không mua được?",
+      "verifyA": "Cửa hàng yêu cầu email đã xác minh. Hãy xác minh email trong trang cá nhân rồi thử lại.",
+      "historyQ": "Vì sao lịch sử cũ bị mất?",
+      "historyA": "Lịch sử cũ hơn 12 tháng được tự động xóa để dữ liệu gọn nhẹ. Số dư và tổng gem đã nhận, đã dùng không bao giờ bị thay đổi."
     }
   },
   "social": {
@@ -1190,6 +1316,56 @@
     "startFailedTitle": "Không thể mở bài học đầu tiên",
     "startFailedBody": "Hãy kiểm tra kết nối và thử lại, hoặc về trang chủ để tự chọn bài học.",
     "goHome": "Về trang chủ"
+  },
+  "onboardingSurvey": {
+    "goalStudyAbroad": "Du học",
+    "goalDailyLife": "Cuộc sống hằng ngày",
+    "interestsQuestion": "Bạn thích gì?",
+    "interestsSubtitle": "Chọn tối đa {} chủ đề. Chúng tôi sẽ dùng chúng cho ví dụ và bài luyện tập.",
+    "topicMusic": "Âm nhạc",
+    "topicMovies": "Phim và truyền hình",
+    "topicTechnology": "Công nghệ",
+    "topicSports": "Thể thao",
+    "topicFood": "Ẩm thực",
+    "topicGaming": "Trò chơi",
+    "topicBusiness": "Kinh doanh",
+    "topicScience": "Khoa học",
+    "topicArt": "Nghệ thuật và thiết kế",
+    "topicNature": "Thiên nhiên và du lịch",
+    "timeQuestion": "Mỗi ngày bạn học được bao lâu?",
+    "timeSubtitle": "Thói quen nhỏ mỗi ngày hiệu quả hơn một buổi dài mỗi tuần.",
+    "minutesPerDay": "{} phút mỗi ngày",
+    "reminderQuestion": "Bạn thích học vào lúc nào?",
+    "reminderSubtitle": "Hiện chỉ là sở thích. Bạn tự quyết định bật nhắc nhở trong Cài đặt.",
+    "reminderNone": "Không có ưu tiên",
+    "reminderMorning": "Buổi sáng",
+    "reminderNoon": "Giờ nghỉ trưa",
+    "reminderEvening": "Buổi tối",
+    "reminderNight": "Trước khi ngủ",
+    "skillsQuestion": "Kỹ năng nào quan trọng nhất với bạn?",
+    "skillsSubtitle": "Chọn bao nhiêu tùy ý. Chúng tôi sẽ cho luyện nhiều hơn.",
+    "skillSpeaking": "Nói",
+    "skillListening": "Nghe",
+    "skillReading": "Đọc",
+    "skillWriting": "Viết",
+    "experienceQuestion": "Bạn đã học tiếng Anh trước đây chưa?",
+    "experienceSubtitle": "Ước chừng là được. Bạn có thể làm bài kiểm tra để chắc chắn.",
+    "expNew": "Tôi mới bắt đầu",
+    "expBasic": "Tôi biết vài từ và mẫu câu",
+    "expSome": "Tôi có thể trò chuyện đơn giản",
+    "expFluent": "Tôi khá tự tin và muốn giỏi hơn",
+    "explainQuestion": "Lexi nên giải thích bằng ngôn ngữ nào?",
+    "explainApp": "Ngôn ngữ của ứng dụng",
+    "explainNative": "Tiếng mẹ đẻ của tôi",
+    "pathTitle": "Chúng ta xác định trình độ của bạn thế nào?",
+    "pathSubtitle": "Sẽ không có gì bắt đầu cho đến khi bạn quyết định.",
+    "pathPlacement": "Làm bài kiểm tra xếp lớp",
+    "pathPlacementHint": "20 câu, khoảng 10 phút. Cách chính xác nhất.",
+    "pathSelf": "Tự chọn trình độ",
+    "pathSelfHint": "Chọn điểm bắt đầu. Bài kiểm tra có thể nâng trình độ sau này.",
+    "pathPickLevel": "Chọn trình độ của bạn",
+    "pathStartAt": "Bắt đầu ở {}",
+    "stepCounter": "Bước {}/{}"
   },
   "preAuth": {
     "quickSetup": "Thiết lập nhanh",
@@ -1442,6 +1618,18 @@
     "hoursLeft": "Còn {count} giờ"
   },
   "shop": {
+    "scoreMultiplierDescription": "Nhân điểm cuối lượt chơi.",
+    "skipTokenDescription": "Bỏ qua từ hoặc câu hỏi và giữ XP lượt đó.",
+    "luckyCloverDescription": "{chance}% cơ hội giữ XP cho câu trả lời sai tiếp theo.",
+    "pairSwapDescription": "Ghép sẵn một cặp còn lại trong Ghép cặp.",
+    "inventoryTitle": "Kho đồ",
+    "inventoryEmpty": "Kho đồ đang trống.",
+    "activateInventoryItem": "Kích hoạt",
+    "inventoryUsed": "Đã kích hoạt",
+    "usedInGames": "Dùng trong {games}",
+    "useInLesson": "Dùng cho bài học",
+    "useInProfile": "Trang bị trong hồ sơ",
+    "openGames": "Mở trò chơi",
     "title": "Cửa hàng",
     "confirmPurchase": "Xác nhận mua",
     "confirmPurchaseQuestion": "Bạn có chắc muốn mua vật phẩm này không?",
@@ -1462,9 +1650,16 @@
     "equipNow": "Trang bị ngay",
     "avatarEquipped": "Đã trang bị avatar!",
     "avatarEquipFailed": "Không thể trang bị avatar này.",
+    "buy": "Mua",
+    "owned": "Đã có",
+    "sold": "Đã bán",
+    "verifyEmailRequired": "Hãy xác minh email để mua trong cửa hàng.",
+    "verifyEmailAction": "Gửi lại email",
     "soldOut": "HẾT HÀNG",
     "stockLeft": "CÒN {count}",
-    "boost": "Tăng tốc"
+    "boost": "Tăng tốc",
+    "useEverywhere": "Nhân XP từ bài học, ôn từ, trò chơi và đọc/nghe",
+    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học"
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",
@@ -1512,11 +1707,15 @@
   },
   "bookReader": {
     "loadingBook": "Đang tải sách...",
+    "screenTooSmall": "Hãy mở rộng cửa sổ để đọc sách này.",
     "couldNotLoad": "Không thể tải sách.",
     "retry": "Thử lại",
     "allBookmarks": "Tất cả dấu trang",
     "readerSettings": "Cài đặt đọc sách",
     "page": "Trang {current} / {total}",
+    "minutesLeft": "Còn {minutes} phút",
+    "underAMinute": "Còn chưa đến 1 phút",
+    "goToPage": "Đi tới trang",
     "noBookmarksYet": "Chưa có dấu trang.\nNhấn biểu tượng dấu trang để lưu vị trí.",
     "bookmarks": "Dấu trang",
     "bookmarkPage": "Trang {page}",
@@ -1571,6 +1770,7 @@
     "backToGamesButton": "Về trò chơi"
   },
   "spellingBee": {
+    "shieldRetry": "Khiên đã dùng. Hãy thử đánh vần lại từ này.",
     "wordProgress": "Từ {current}/{total}",
     "playsLeftLabel": "Lượt còn lại: {plays}/{max}",
     "inputHint": "Gõ từ vào đây...",
@@ -1589,11 +1789,37 @@
     "quit": "Thoát"
   },
   "wordScramble": {
+    "practiceMissed": "Luyện lại từ chưa đúng",
+    "practiceUntimed": "Luyện không giới hạn thời gian",
+    "practiceTimed": "Luyện có giới hạn thời gian",
+    "practiceResult": "Bạn đã xếp đúng {correct}/{total} từ trong lượt luyện.",
+    "finishPractice": "Xong lượt luyện",
+    "skipTokenApplied": "Vé bỏ qua giữ XP của từ này.",
     "wordProgress": "Từ {current} trong {total}",
     "yourAnswerLabel": "Câu trả lời:",
     "availableLettersLabel": "Các chữ cái:",
     "hintButton": "Gợi ý",
-    "skipButton": "Bỏ qua"
+    "skipButton": "Bỏ qua",
+    "chooseLevel": "Chọn cấp độ",
+    "roundDescription": "Sắp xếp chữ cái để tạo thành {count} từ tiếng Anh.",
+    "startButton": "Bắt đầu",
+    "continueButton": "Tiếp tục",
+    "skippedTitle": "Đã bỏ qua",
+    "tryAgain": "Kiểm tra lại thứ tự chữ cái rồi thử tiếp.",
+    "clearLetters": "Xếp lại từ đầu",
+    "reviewButton": "Xem tổng hợp và đánh giá",
+    "reviewTitle": "Tổng hợp lượt chơi",
+    "reviewScore": "{level} · Đúng {correct}/{total} từ",
+    "reviewSkipped": "Bỏ qua {count}",
+    "reviewTimeout": "Hết giờ {count}",
+    "reviewHinted": "Dùng gợi ý {count}",
+    "reviewWords": "Từ trong lượt này",
+    "assessmentAdvance": "Bạn xếp đúng gần như tất cả các từ mà không cần gợi ý. Hãy thử cấp cao hơn nếu muốn tăng độ khó.",
+    "assessmentPractice": "Hãy luyện thêm ở cấp này và xem bạn xếp đúng được bao nhiêu từ mà không cần gợi ý.",
+    "assessmentReview": "Hãy ôn lại những từ chưa xếp đúng, rồi thử lại cấp này hoặc chọn cấp dễ hơn.",
+    "addToReview": "Thêm {count} từ vào danh sách cần ôn",
+    "addedToReview": "Đã thêm {count} từ cần ôn",
+    "addReviewFailed": "Một số từ chưa vào danh sách cần ôn. Hãy thử lại sau."
   },
   "fillBlank": {
     "questionProgress": "Câu {current}/{total}",
@@ -1919,6 +2145,12 @@
     "nowPlaying": "Đang phát"
   },
   "games": {
+    "powerUps": "Vật phẩm",
+    "retryPowerUps": "Tải lại vật phẩm",
+    "powerUpFailed": "Chưa dùng được vật phẩm. Hãy thử lại.",
+    "listenToWord": "Nghe phát âm",
+    "wordAudioUnavailable": "Chưa phát được âm thanh. Hãy thử lại.",
+    "powerUpUnavailable": "Chưa dùng được ở câu này",
     "loadFailed": "Không thể tải trò chơi. Vui lòng thử lại.",
     "emptyGame": "Trò chơi hiện chưa có nội dung để chơi.",
     "retryLoad": "Thử lại",
@@ -1997,6 +2229,18 @@
         "name": "Đoán chữ",
         "description": "Đoán từ qua từng chữ cái"
       }
+    },
+    "fx": {
+      "timeFreeze": "Đóng băng · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} mạng",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Đã bỏ qua, giữ XP",
+      "reveal_hint": "Đã gợi ý",
+      "translate_hint": "Đã dịch",
+      "mistake_shield": "Khiên đã bật",
+      "lucky_clover": "Cỏ 4 lá đã bật",
+      "pair_swap": "Đã ghép một cặp"
     }
   },
   "learning": {
@@ -2043,6 +2287,8 @@
     "savedBooks": "Sách đã lưu",
     "chapterCountShort": "{count} chương",
     "wordCountK": "{count}k từ",
+    "noSavedBooks": "Chưa có sách đã lưu",
+    "savedBooksHint": "Nhấn trái tim ở trang chi tiết sách để lưu vào đây.",
     "quizScore": "Đúng {score}/{total}",
     "filterAll": "Tất cả",
     "nowReading": "Đang đọc",
@@ -2217,13 +2463,13 @@
     "privacy3Title": "3. Lưu trữ và bảo mật dữ liệu",
     "privacy3Body": "Dữ liệu của bạn được lưu trên máy chủ bảo mật. Chúng tôi dùng mã hoá tiêu chuẩn ngành khi truyền (TLS) và khi lưu trữ. Firebase Authentication quản lý thông tin đăng nhập của bạn.",
     "privacy4Title": "4. Dịch vụ của bên thứ ba",
-    "privacy4Body": "LexiLingo tích hợp với Google (Firebase, YouTube), các dịch vụ này có chính sách bảo mật riêng. Chúng tôi dùng Sentry để giám sát lỗi — báo cáo lỗi có thể chứa thông tin thiết bị đã ẩn danh.",
+    "privacy4Body": "LexiLingo tích hợp với Google (Firebase, YouTube) và, nếu bạn chọn đăng nhập bằng Facebook, với Meta (Facebook Login); các dịch vụ này có chính sách bảo mật riêng. Khi bạn đăng nhập bằng Facebook, chúng tôi nhận tên, địa chỉ email và ảnh đại diện của bạn từ Meta, chỉ để tạo và đăng nhập tài khoản; chúng tôi không nhận mật khẩu Facebook và không đăng bài thay bạn. Chúng tôi dùng Sentry để giám sát lỗi — báo cáo lỗi có thể chứa thông tin thiết bị đã ẩn danh.",
     "privacy5Title": "5. Quyền của bạn",
     "privacy5Body": "Bạn có thể yêu cầu truy cập, chỉnh sửa hoặc xoá vĩnh viễn dữ liệu cá nhân bất kỳ lúc nào qua Cài đặt → Tài khoản → Xoá tài khoản. Việc xoá là không thể hoàn tác và được xử lý ngay lập tức.",
     "privacy6Title": "6. Quyền riêng tư của trẻ em",
     "privacy6Body": "LexiLingo không hướng tới trẻ em dưới 13 tuổi. Chúng tôi không cố ý thu thập thông tin cá nhân của trẻ em dưới 13 tuổi.",
     "privacy7Title": "7. Liên hệ",
-    "privacy7Body": "Với các thắc mắc về quyền riêng tư, hãy liên hệ nhthang312@gmail.com. Chúng tôi sẽ phản hồi trong vòng 30 ngày.",
+    "privacy7Body": "Với các thắc mắc về quyền riêng tư, hãy liên hệ support@lexilingo.me. Chúng tôi sẽ phản hồi trong vòng 30 ngày.",
     "terms1Title": "1. Chấp nhận điều khoản",
     "terms1Body": "Khi sử dụng LexiLingo, bạn đồng ý với các Điều khoản này. Nếu không đồng ý, vui lòng không sử dụng ứng dụng.",
     "terms2Title": "2. Tài khoản",
@@ -2453,7 +2699,10 @@
       "roleAdmin": "ADMIN",
       "roleSuper": "SUPER ADMIN",
       "permissionsFailed": "Không tải được quyền của bạn.",
-      "exit": "Thoát quản trị"
+      "exit": "Thoát quản trị",
+      "themeLight": "Sáng",
+      "themeDark": "Tối",
+      "themeSystem": "Tự động"
     },
     "access": {
       "forbiddenTitle": "Không có quyền",
@@ -2481,7 +2730,8 @@
         "productEvents": "Sự kiện sản phẩm",
         "contentAgent": "Content agent",
         "celery": "Tác vụ nền",
-        "backups": "Sao lưu"
+        "backups": "Sao lưu",
+        "errors": "Lỗi hệ thống"
       },
       "health": {
         "system": "Máy chủ",
@@ -2749,7 +2999,9 @@
       "loadErrorTitle": "Không kiểm tra được tài khoản",
       "loadErrorBody": "Kiểm tra kết nối và thử lại.",
       "retry": "Thử lại",
-      "exit": "Quay lại ứng dụng"
+      "exit": "Quay lại ứng dụng",
+      "googleTitle": "Đăng nhập bằng Google",
+      "googleBody": "Bảng quản trị chỉ mở được khi đăng nhập bằng Google. Hãy đăng xuất khỏi LexiLingo, đăng nhập bằng Google rồi mở lại."
     }
   },
   "adminGrowth": {
@@ -2974,22 +3226,33 @@
       "avgDau": "DAU trung bình",
       "lessonsToday": "Bài học hôm nay",
       "dailyActiveUsers": "Người dùng hoạt động hằng ngày",
-      "engagementOver10Weeks": "Engagement over 10 weeks",
-      "10Weeks": "10 Weeks",
+      "engagementOver10Weeks": "Mức độ tương tác trong 10 tuần",
+      "10Weeks": "10 tuần",
       "userGrowth": "Tăng trưởng người dùng",
-      "totalRegisteredUsersOver30": "Total registered users over 30 days",
-      "30Days": "30 Days",
+      "totalRegisteredUsersOver30": "Tổng người dùng đăng ký trong 30 ngày",
+      "30Days": "30 ngày",
       "languages": "Ngôn ngữ",
-      "enrollmentDistribution": "Enrollment distribution",
+      "enrollmentDistribution": "Phân bổ theo ngôn ngữ",
       "quickActions": "Thao tác nhanh",
       "newLesson": "BÀI HỌC MỚI",
       "users": "NGƯỜI DÙNG",
       "analytics": "PHÂN TÍCH",
       "totalUsers": "TỔNG NGƯỜI DÙNG",
-      "nActiveInTheLast": "{} active in the last 7 days",
-      "labelprefixn": "$labelPrefix{}",
+      "nActiveInTheLast": "{} hoạt động trong 7 ngày qua",
+      "labelprefixn": "{}{}",
       "n": "{}%",
-      "retry": "Thử lại"
+      "retry": "Thử lại",
+      "loadError": "Không thể tải dữ liệu. Kéo xuống để thử lại.",
+      "noKpiData": "Chưa có dữ liệu chỉ số.",
+      "last7Days": "7 ngày qua",
+      "published": "Đã xuất bản",
+      "avg30Days": "TB 30 ngày",
+      "completed": "Hoàn thành",
+      "noEngagementData": "Chưa có dữ liệu tương tác trong giai đoạn này.",
+      "noGrowthData": "Chưa có dữ liệu tăng trưởng trong giai đoạn này.",
+      "noLanguageData": "Chưa có dữ liệu ghi danh ngôn ngữ.",
+      "weekPrefix": "T",
+      "dayPrefix": "N"
     },
     "exercises": {
       "exercisesSavedSuccessfully": "Đã lưu bài tập.",
@@ -3047,7 +3310,18 @@
       "switch": "SWITCH",
       "yourDualAccount": "Your dual account",
       "yourAdminAccountIsLinked": "Tài khoản admin của bạn được liên kết với hồ sơ học viên LexiLingo. Mở ứng dụng LexiLingo trên thiết bị để tiếp tục với tư cách học viên — bạn sẽ tự đăng nhập nếu dùng cùng email.",
-      "dismiss": "Bỏ qua"
+      "dismiss": "Bỏ qua",
+      "appearance": "Giao diện & Nền",
+      "syncedFromGoogle": "Thông tin tài khoản được đồng bộ từ hồ sơ Google / LexiLingo.",
+      "language": "Ngôn ngữ hiển thị",
+      "authMethodLabel": "Phương thức đăng nhập",
+      "authMethodGoogle": "Google OAuth · Đã xác thực",
+      "serverConfigHint": "Xem cấu hình máy chủ, biến môi trường và trạng thái dịch vụ",
+      "webConfigBody": "Chỉnh sửa giới hạn Gem, khóa đối tác (LLM/API) và cấu hình nâng cao được thực hiện trên Web Admin.",
+      "userZoneStep1": "Quay lại giao diện học tập chính của ứng dụng LexiLingo",
+      "userZoneStep2": "Đang sử dụng tài khoản {}",
+      "userZoneStep3": "Tiến độ học tập và dữ liệu cá nhân của bạn luôn sẵn sàng",
+      "openLearnerApp": "Chuyển sang giao diện Học viên"
     },
     "superDash": {
       "superAdminDashboard": "Bảng điều khiển Super Admin",
@@ -3069,5 +3343,64 @@
       "dashboardUnavailable": "Không tải được bảng điều khiển",
       "retry": "Thử lại"
     }
+  },
+  "learningEval": {
+    "title": "Nghiên cứu học tập",
+    "withdraw": "Rời nghiên cứu",
+    "withdrawTitle": "Rời khỏi nghiên cứu?",
+    "withdrawBody": "Bạn có thể rời bất cứ lúc nào và vẫn dùng LexiLingo như bình thường. Bạn sẽ không thể tham gia lại.",
+    "withdrawConfirm": "Rời đi",
+    "deleteTitle": "Xoá dữ liệu đã thu thập?",
+    "deleteBody": "Xoá sẽ xoá câu trả lời bài kiểm tra và lịch sử luyện tập của bạn. Giữ lại cho phép nhóm nghiên cứu vẫn dùng chúng dưới dạng ẩn danh. Thay đổi điểm kỹ năng từ phần luyện tập được giữ nguyên trong cả hai trường hợp.",
+    "deleteConfirm": "Xoá dữ liệu",
+    "deleteKeep": "Giữ lại",
+    "loadError": "Không tải được nghiên cứu. Hãy kiểm tra kết nối.",
+    "retry": "Thử lại",
+    "waitBody": "Phần luyện tập đã kết thúc. Bài kiểm tra cuối mở vào {time}.",
+    "voidBody": "Bài kiểm tra đầu đã hết giờ nên bạn không còn trong nghiên cứu này. Cảm ơn bạn đã thử!",
+    "withdrawnBody": "Bạn đã rời nghiên cứu. Cảm ơn bạn đã dành thời gian.",
+    "errorExpired": "Bài kiểm tra này đã hết giờ.",
+    "errorStale": "Câu này đã thay đổi. Đang tải câu tiếp theo.",
+    "errorNoPaper": "Bài kiểm tra chưa sẵn sàng. Vui lòng thử lại sau.",
+    "errorGeneric": "Đã có lỗi xảy ra. Vui lòng thử lại.",
+    "consentTitle": "Giúp chúng tôi đo xem LexiLingo dạy hiệu quả đến đâu",
+    "consentWhat": "Nội dung: một bài kiểm tra đầu ngắn (30 câu), vài phút luyện tập một số chủ đề trong 6 ngày tiếp theo, rồi một bài kiểm tra cuối sau 7 ngày.",
+    "consentHow": "Cách làm: app chọn ngẫu nhiên những chủ đề bạn luyện tập, để so sánh với những chủ đề bạn không luyện. Đáp án được hiện sau bài kiểm tra cuối.",
+    "consentData": "Dữ liệu: câu trả lời bài kiểm tra, câu trả lời luyện tập và thời điểm làm. Kết quả chỉ được báo cáo dưới dạng thống kê nhóm ẩn danh trong một luận văn nghiên cứu.",
+    "consentLeave": "Việc tham gia là tự nguyện. Bạn có thể rời bất cứ lúc nào và chọn giữ lại hay xoá dữ liệu đã thu thập.",
+    "consentAgree": "Tôi đã đọc và đồng ý tham gia",
+    "consentJoin": "Tham gia nghiên cứu",
+    "preTitle": "Bài kiểm tra đầu",
+    "preBody": "30 câu, khoảng 15 phút. Có câu trắc nghiệm, có câu cần gõ một từ. Hãy tự làm, không dùng từ điển hay công cụ dịch. Bạn sẽ xem đáp án sau bài kiểm tra cuối.",
+    "postTitle": "Bài kiểm tra cuối",
+    "postBody": "30 câu mới về cùng các chủ đề. Hãy tự làm như lần đầu. Đáp án của cả hai bài sẽ hiện ở cuối.",
+    "startPaper": "Bắt đầu",
+    "questionOf": "{current}/{total}",
+    "timeLeft": "Còn {time}",
+    "previous": "Trước",
+    "next": "Tiếp",
+    "submit": "Nộp bài",
+    "typeHint": "Gõ câu trả lời",
+    "scoreLine": "Đúng {score}%",
+    "preSubmitted": "Cảm ơn bạn! Phần luyện tập bắt đầu từ bây giờ. Đáp án sẽ hiện sau bài kiểm tra cuối.",
+    "postSubmitted": "Cảm ơn bạn đã hoàn thành nghiên cứu! Đây là đáp án của bạn.",
+    "continue": "Tiếp tục",
+    "correctAnswer": "Đáp án: {answer}",
+    "practiceAllDone": "Bạn đã luyện tập xong. Bài kiểm tra cuối mở vào {time}.",
+    "practiceNothingDue": "Hiện chưa có gì để luyện. Quay lại vào {time}.",
+    "refresh": "Kiểm tra lại",
+    "practiceProgress": "Đã làm {done} · Đến hạn {due}",
+    "right": "Chính xác!",
+    "wrong": "Chưa đúng. Đáp án là: {answer}",
+    "check": "Kiểm tra",
+    "doneBody": "Đã hoàn thành nghiên cứu. Bài đầu {pre}%, bài cuối {post}%. Cảm ơn bạn!",
+    "cardInviteTitle": "Tham gia nghiên cứu học tập",
+    "cardInviteBody": "Hai bài kiểm tra ngắn và một chút luyện tập giúp chúng tôi cải thiện LexiLingo.",
+    "cardPreTitle": "Bài kiểm tra đầu đang chờ bạn",
+    "cardPreBody": "30 câu, khoảng 15 phút.",
+    "cardPracticeTitle": "Đến lúc luyện tập cho nghiên cứu",
+    "cardPracticeBody": "Vài câu hỏi nhanh cho nghiên cứu.",
+    "cardPostTitle": "Bài kiểm tra cuối đã sẵn sàng",
+    "cardPostBody": "Hoàn thành nghiên cứu và xem toàn bộ đáp án."
   }
 }

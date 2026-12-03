@@ -15,6 +15,9 @@ const api = vi.hoisted(() => ({
   getContentAgentOverview: vi.fn(),
   getCeleryOverview: vi.fn(),
   getBackupOverview: vi.fn(),
+  getSchemaDrift: vi.fn(),
+  getErrorGroups: vi.fn(),
+  setErrorGroupState: vi.fn(),
 }));
 vi.mock("../lib/opsApi", () => ({ ...api }));
 const auth = vi.hoisted(() => ({ role: "super_admin" }));
@@ -22,6 +25,12 @@ vi.mock("../components/AuthProvider", () => ({ useAuth: () => ({ user: { id: "me
 vi.mock("recharts", () => {
   const Stub = () => null;
   return { BarChart: Stub, Bar: Stub, XAxis: Stub, YAxis: Stub, CartesianGrid: Stub, Tooltip: Stub, Legend: Stub, ResponsiveContainer: Stub };
+});
+
+const errorGroup = (over = {}) => ({
+  fingerprint: "fp1", service: "ai-service", kind: "error", method: "POST", route: "/api/v1/chat/messages", status_code: 500,
+  error_type: "KeyError", location: "chat.py:send", sample_message: "missing 'topic'", sample_request_id: "req-12345678",
+  first_seen: "2026-11-27T00:00:00Z", last_seen: new Date().toISOString(), total_count: 40, count_window: 12, state: "open", regressed: true, ...over,
 });
 
 const quota = (over = {}) => ({
@@ -56,6 +65,8 @@ beforeEach(() => {
     state: "stale", backup: { result: "ok", at: "2026-11-09T00:00:00Z", postgres_bytes: 2097152, mongo_bytes: 1048576, sets_kept: 12, offsite: false, age_seconds: 90000 },
     verify: { state: "failed", result: "failed", age_seconds: 3600 }, failure_marker_at: "2026-11-09T06:00:00Z",
   });
+  api.getErrorGroups.mockResolvedValue({ groups: [errorGroup()], totals: { errors: 12, groups: 1, by_service: { "ai-service": 12 } } });
+  api.getSchemaDrift.mockResolvedValue({ ok: true, checked_at: "2026-11-27T00:00:00Z", issue_count: 0, issues: [] });
   api.getContentAgentOverview.mockResolvedValue({ by_status: { completed: 3, failed: 1 }, recent_failures: [{ id: "abcdef123456", status: "failed", error: "quota", updated_at: null }] });
 });
 afterEach(cleanup);
@@ -154,5 +165,66 @@ describe("OpsCenterPage", () => {
     api.getBackupOverview.mockResolvedValue({ state: "unavailable", backup: null, verify: { state: "never" }, failure_marker_at: null });
     mount();
     expect(await screen.findByText(/cannot see the backup status directory/)).toBeTruthy();
+  });
+
+  it("says when the schema matches the models", async () => {
+    mount();
+    expect(await screen.findByText("Schema matches the models")).toBeTruthy();
+  });
+
+  it("lists every difference between the live database and the models", async () => {
+    api.getSchemaDrift.mockResolvedValue({
+      ok: false, checked_at: "2026-11-27T00:00:00Z", issue_count: 1,
+      issues: [{ kind: "missing_column", table: "exercise_attempts", detail: "attempt_metadata" }],
+    });
+    mount();
+    expect(await screen.findByText("1 differences from the models")).toBeTruthy();
+    expect(screen.getByText("Missing column")).toBeTruthy();
+    expect(screen.getByText("attempt_metadata")).toBeTruthy();
+  });
+
+  it("lists error groups with status, count, regression flag and request id", async () => {
+    mount();
+    const errors = within(await screen.findByRole("region", { name: "System errors" }));
+    expect(await errors.findByText("POST /api/v1/chat/messages")).toBeTruthy();
+    expect(errors.getByText("500")).toBeTruthy();
+    expect(errors.getByText("KeyError")).toBeTruthy();
+    expect(errors.getByText("chat.py:send")).toBeTruthy();
+    expect(errors.getByText("12 / 40")).toBeTruthy();
+    expect(errors.getByText("REGRESSED")).toBeTruthy();
+    expect(errors.getByText("just now")).toBeTruthy();
+    expect(api.getErrorGroups).toHaveBeenCalledWith({ hours: 24, service: undefined, state: "open", kind: "error" });
+  });
+
+  it("filters errors by window and lets a super admin resolve a group after confirming", async () => {
+    api.setErrorGroupState.mockResolvedValue(errorGroup({ state: "resolved" }));
+    mount();
+    const errors = within(await screen.findByRole("region", { name: "System errors" }));
+    await errors.findByText("KeyError");
+
+    fireEvent.change(errors.getByLabelText("Window"), { target: { value: "168" } });
+    await waitFor(() => expect(api.getErrorGroups).toHaveBeenLastCalledWith({ hours: 168, service: undefined, state: "open", kind: "error" }));
+
+    fireEvent.click(await errors.findByRole("button", { name: "Resolve" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(api.setErrorGroupState).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Resolve" }));
+
+    await waitFor(() => expect(api.setErrorGroupState).toHaveBeenCalledWith("fp1", "resolved"));
+  });
+
+  it("offers a plain admin no error actions", async () => {
+    auth.role = "admin";
+    mount();
+    const errors = within(await screen.findByRole("region", { name: "System errors" }));
+    await errors.findByText("KeyError");
+    expect(errors.queryByRole("button", { name: "Resolve" })).toBeNull();
+    expect(errors.queryByRole("button", { name: "Mute" })).toBeNull();
+  });
+
+  it("says when there are no errors in the window", async () => {
+    api.getErrorGroups.mockResolvedValue({ groups: [], totals: { errors: 0, groups: 0, by_service: {} } });
+    mount();
+    expect(await screen.findByText("No errors in this window")).toBeTruthy();
   });
 });

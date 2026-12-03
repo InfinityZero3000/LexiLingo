@@ -1,10 +1,14 @@
+import { useConfirm } from "../components/ConfirmDialog";
+import { useI18n } from "../lib/i18n";
+import { usePermissions } from "../lib/usePermissions";
 import { Dialog } from "../components/Dialog";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle, Pencil, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle, Pencil, RefreshCw, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
+import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   applyContentAgentJob,
   cancelContentAgentJob,
@@ -65,27 +69,33 @@ const JobList = ({
       <EmptyState title="No jobs" description="Nothing is waiting in this bucket." />
     ) : (
       <div className="stack" style={{ gap: 10 }}>
-        {jobs.map((job) => (
-          <button
-            key={job.id}
-            className={selectedId === job.id ? "ghost-button active" : "ghost-button"}
-            onClick={() => onSelect(job)}
-            style={{
-              justifyContent: "space-between",
-              textAlign: "left",
-              width: "100%",
-              borderColor: selectedId === job.id ? "var(--accent-2)" : undefined,
-            }}
-          >
-            <span>
-              <strong>{job.config.title_focus || job.config.levels?.join(", ") || "Content job"}</strong>
-              <span className="table-sub" style={{ display: "block" }}>
-                {job.id.slice(0, 8)} · {new Date(job.updated_at).toLocaleString()}
+        {jobs.map((job) => {
+          const isSelected = selectedId === job.id;
+          return (
+            <button
+              key={job.id}
+              className={isSelected ? "ghost-button active" : "ghost-button"}
+              onClick={() => onSelect(job)}
+              style={{
+                justifyContent: "space-between",
+                textAlign: "left",
+                width: "100%",
+                borderRadius: 14,
+                padding: "10px 14px",
+                background: isSelected ? "var(--accent-soft, #FFF3EC)" : "var(--panel-soft-2, #F8FAFC)",
+                borderColor: isSelected ? "var(--accent, #FF4D00)" : "var(--line)",
+              }}
+            >
+              <span>
+                <strong>{job.config.title_focus || job.config.levels?.join(", ") || "Content job"}</strong>
+                <span className="table-sub" style={{ display: "block" }}>
+                  {job.id.slice(0, 8)} · {new Date(job.updated_at).toLocaleString()}
+                </span>
               </span>
-            </span>
-            <StatusPill tone={statusTone(job.status)} label={job.status} />
-          </button>
-        ))}
+              <StatusPill tone={statusTone(job.status)} label={job.status} />
+            </button>
+          );
+        })}
       </div>
     )}
   </div>
@@ -102,6 +112,10 @@ type EditForm = {
 };
 
 export const ContentQaQueuePage = () => {
+  const confirm = useConfirm();
+  const { t } = useI18n();
+  const { can } = usePermissions();
+  const canCreateJob = can("content_agent:create");
   const [queue, setQueue] = useState<ContentQaQueue | null>(null);
   const [selected, setSelected] = useState<ContentAgentJob | null>(null);
   const [preview, setPreview] = useState<ContentAgentPreview | null>(null);
@@ -111,6 +125,7 @@ export const ContentQaQueuePage = () => {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [showContentAgent, setShowContentAgent] = useState(false);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -172,6 +187,10 @@ export const ContentQaQueuePage = () => {
 
   const runAction = async (action: "apply" | "cancel" | "retry") => {
     if (!selected) return;
+    if (action === "cancel") {
+      const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
+      if (!ok) return;
+    }
     setError(null);
     try {
       if (action === "apply") await applyContentAgentJob(selected.id);
@@ -232,19 +251,30 @@ export const ContentQaQueuePage = () => {
         title="Content QA Queue"
         description="Review, validate, publish, or reject AI-generated learning content."
         action={
-          <button className="ghost-button small" onClick={loadQueue} disabled={loading}>
-            <RefreshCw size={14} /> Refresh
-          </button>
+          <>
+            {canCreateJob && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowContentAgent(true)}
+              >
+                <Sparkles size={14} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+              </button>
+            )}
+            <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={loadQueue} disabled={loading}>
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </>
         }
       />
 
       {error && <div className="form-error">{error}</div>}
 
       <div className="card-grid">
-        <StatCard label="Ready for review" value={String(queue?.reviewable.length || 0)} accent="orange" />
+        <StatCard label="Ready for review" value={String(queue?.reviewable.length || 0)} variant="blue" />
         <StatCard label="Failed validation" value={String(queue?.failed.length || 0)} accent="berry" />
         <StatCard label="Published jobs" value={String(queue?.applied.length || 0)} accent="teal" />
-        <StatCard label="Tracked jobs" value={String(queue?.total || 0)} accent="ink" />
+        <StatCard label="Tracked jobs" value={String(queue?.total || 0)} variant="dark" />
       </div>
 
       <div className="grid-2">
@@ -256,7 +286,17 @@ export const ContentQaQueuePage = () => {
 
         <div className="panel">
           {!selected ? (
-            <EmptyState title="No content job selected" description="Create a content-agent job, then review it here before publishing." />
+            <EmptyState
+              title="No content job selected"
+              description="Create a content-agent job, then review it here before publishing."
+              action={
+                canCreateJob ? (
+                  <button className="primary-button" onClick={() => setShowContentAgent(true)}>
+                    <Sparkles size={15} aria-hidden="true" /> {t.contentAgent.generateWithAgent}
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="stack">
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
@@ -268,10 +308,10 @@ export const ContentQaQueuePage = () => {
               </div>
 
               <div className="card-grid">
-                <StatCard label="Courses" value={String(summary.courses)} accent="orange" />
+                <StatCard label="Courses" value={String(summary.courses)} variant="blue" />
                 <StatCard label="Lessons" value={String(summary.lessons)} accent="teal" />
                 <StatCard label="Vocabulary" value={String(summary.vocabulary)} accent="ink" />
-                <StatCard label="Exercises" value={String(summary.exercises)} accent="berry" />
+                <StatCard label="Exercises" value={String(summary.exercises)} variant="dark" />
               </div>
 
               <div className="panel-inner">
@@ -364,14 +404,39 @@ export const ContentQaQueuePage = () => {
                 <div className="table-sub">Completed: {selected.completed_at ? new Date(selected.completed_at).toLocaleString() : "not completed"}</div>
               </div>
 
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button className="primary-button" disabled={selected.status !== "preview_ready"} onClick={() => runAction("apply")}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  padding: 12,
+                  borderRadius: 16,
+                  background: "var(--panel-soft-2, #F8FAFC)",
+                  border: "1px solid var(--line)",
+                }}
+              >
+                <button
+                  className="primary-button"
+                  style={{ borderRadius: 999, background: "var(--accent-2)", borderColor: "var(--accent-2)" }}
+                  disabled={selected.status !== "preview_ready"}
+                  onClick={() => runAction("apply")}
+                >
                   <CheckCircle size={16} /> Approve & publish
                 </button>
-                <button className="ghost-button danger" disabled={!["preview_ready", "failed"].includes(selected.status)} onClick={() => runAction("cancel")}>
+                <button
+                  className="ghost-button danger"
+                  style={{ borderRadius: 999 }}
+                  disabled={!["preview_ready", "failed"].includes(selected.status)}
+                  onClick={() => runAction("cancel")}
+                >
                   <XCircle size={16} /> Reject
                 </button>
-                <button className="ghost-button" disabled={selected.status !== "failed"} onClick={() => runAction("retry")}>
+                <button
+                  className="ghost-button"
+                  style={{ borderRadius: 999 }}
+                  disabled={selected.status !== "failed"}
+                  onClick={() => runAction("retry")}
+                >
                   <RotateCcw size={16} /> Retry
                 </button>
               </div>
@@ -381,15 +446,15 @@ export const ContentQaQueuePage = () => {
       </div>
 
       {editForm && (
-        <Dialog onClose={() => setEditForm(null)} maxWidth={560}>
+        <Dialog onClose={() => setEditForm(null)} maxWidth={720}>
           <h3>Edit exercise</h3>
-          <div className="table-sub" style={{ marginBottom: 8 }}>Lesson: {editForm.lessonTitle}</div>
+          <div className="table-sub" style={{ marginBottom: 12 }}>Lesson: {editForm.lessonTitle}</div>
           {editError && <div className="form-error">{editError}</div>}
-          <div className="stack" style={{ gap: 10 }}>
+          <div className="form">
             <label>
               Question
               <textarea
-                rows={2}
+                rows={3}
                 value={editForm.question}
                 onChange={(e) => setEditForm({ ...editForm, question: e.target.value })}
               />
@@ -397,7 +462,8 @@ export const ContentQaQueuePage = () => {
             <label>
               Options (JSON, optional)
               <textarea
-                rows={3}
+                rows={4}
+                className="mono"
                 placeholder='["option a", "option b"]'
                 value={editForm.optionsJson}
                 onChange={(e) => setEditForm({ ...editForm, optionsJson: e.target.value })}
@@ -426,7 +492,7 @@ export const ContentQaQueuePage = () => {
                 onChange={(e) => setEditForm({ ...editForm, lessonOutcome: e.target.value })}
               />
             </label>
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <div className="table-actions">
               <button className="ghost-button" onClick={() => setEditForm(null)} disabled={savingEdit}>
                 Cancel
               </button>
@@ -436,6 +502,17 @@ export const ContentQaQueuePage = () => {
             </div>
           </div>
         </Dialog>
+      )}
+
+      {showContentAgent && (
+        <ContentAgentModal
+          onClose={() => setShowContentAgent(false)}
+          onJobCreated={(job) => {
+            setShowContentAgent(false);
+            setSelected(job);
+            void loadQueue();
+          }}
+        />
       )}
     </div>
   );

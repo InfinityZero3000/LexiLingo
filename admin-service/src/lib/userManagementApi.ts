@@ -16,7 +16,7 @@ export interface UserListItem {
   display_name: string | null;
   is_active: boolean;
   is_verified: boolean;
-  role_slug: string; // "user", "admin", "super_admin"
+  role_slug: string; // "user", "test", "admin", "super_admin"
   role_level: number; // 0, 1, 2
   created_at: string;
   last_login: string | null;
@@ -59,6 +59,8 @@ export interface UserFilters {
   search?: string;
   role?: number; // Filter by role level: 0=user, 1=admin, 2=super_admin
   is_active?: boolean;
+  date_from?: string;
+  date_to?: string;
   sort_by?: 'created_at' | 'last_login' | 'email' | 'role' | 'total_xp';
   order?: 'asc' | 'desc';
 }
@@ -66,12 +68,12 @@ export interface UserFilters {
 export interface UserUpdateData {
   display_name?: string;
   is_active?: boolean;
-  bio?: string;
 }
 
-export interface RoleUpdateData {
-  level: number;
-}
+export type RoleUpdateData = ({ slug: RoleSlug } | { level: number }) & {
+  /** Confirms that granting an admin role may remove the account's password. */
+  remove_password?: boolean;
+};
 
 export interface StatusUpdateData {
   is_active: boolean;
@@ -97,6 +99,8 @@ export async function getUsers(filters: UserFilters = {}): Promise<PaginatedUser
   if (filters.search) params.append('search', filters.search);
   if (filters.role !== undefined) params.append('role', filters.role.toString());
   if (filters.is_active !== undefined) params.append('is_active', filters.is_active.toString());
+  if (filters.date_from) params.append('date_from', filters.date_from);
+  if (filters.date_to) params.append('date_to', filters.date_to);
   if (filters.sort_by) params.append('sort_by', filters.sort_by);
   if (filters.order) params.append('order', filters.order);
   
@@ -201,36 +205,19 @@ export async function permanentlyDeleteUser(userId: string): Promise<{ message: 
   return response.data;
 }
 
-/**
- * Get role label from level number
- */
-export function getRoleLabel(role_level: number): string {
-  switch (role_level) {
-    case 0:
-      return 'User';
-    case 1:
-      return 'Admin';
-    case 2:
-      return 'Super Admin';
-    default:
-      return 'Unknown';
-  }
-}
+export type BuiltInRoleSlug = 'user' | 'test' | 'admin' | 'super_admin';
+/** A built-in role, or the slug of a custom one. */
+export type RoleSlug = BuiltInRoleSlug | (string & {});
 
-/**
- * Get role color for badges
- */
-export function getRoleColor(role_level: number): string {
-  switch (role_level) {
-    case 0:
-      return 'default';
-    case 1:
-      return 'blue';
-    case 2:
-      return 'red';
-    default:
-      return 'default';
-  }
+export const ROLE_LABELS: Record<BuiltInRoleSlug, string> = {
+  user: 'User',
+  test: 'Test',
+  admin: 'Admin',
+  super_admin: 'Super Admin',
+};
+
+export function getRoleLabel(roleSlug: string): string {
+  return ROLE_LABELS[roleSlug as BuiltInRoleSlug] ?? roleSlug;
 }
 
 // ============================================================================

@@ -44,7 +44,7 @@ async def get_or_create_daily_activity(
                 DailyActivity.user_id == user_id,
                 DailyActivity.activity_date == today,
             )
-        )
+        ).with_for_update()
     )
     existing = result.scalar_one_or_none()
     if existing is not None:
@@ -96,6 +96,7 @@ async def record_weekly_leaderboard_xp(
             staged.league = league
         return
 
+    await db.flush()
     result = await db.execute(
         select(LeaderboardEntry)
         .where(
@@ -103,6 +104,7 @@ async def record_weekly_leaderboard_xp(
             LeaderboardEntry.week_start == week_start,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     entry = result.scalar_one_or_none()
     if entry is not None:
@@ -155,6 +157,23 @@ async def record_daily_activity(
     db.add(daily)
     await record_weekly_leaderboard_xp(db, user_id, xp_earned, league=league)
     return daily
+
+
+async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
+    """Whether today holds XP, a passed lesson or a vocabulary review: what makes a day count."""
+    daily = (
+        await db.execute(
+            select(DailyActivity).where(
+                DailyActivity.user_id == user_id,
+                DailyActivity.activity_date == _utc_today(),
+            )
+        )
+    ).scalar_one_or_none()
+    return daily is not None and bool(
+        (daily.xp_earned or 0) > 0
+        or (daily.lessons_completed or 0) > 0
+        or (daily.vocabulary_reviewed or 0) > 0
+    )
 
 
 async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, bool, bool, list]:

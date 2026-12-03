@@ -8,9 +8,14 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 // ═══════════════════════════════════════════════════════════════
 // 16. Short Writing Answer
 // ═══════════════════════════════════════════════════════════════
+/// Writing prompts sometimes name the word to use as a gap ("…what you usually
+/// eat for {blank}."); the learner saw the literal token, so it reads as a line.
+String writingPrompt(String question) => question.replaceAll('{blank}', '____');
+
 class ShortWritingAnswerWidget extends StatefulWidget {
   final Exercise exercise;
   final Function(String) onAnswer;
+  final ValueChanged<String>? onInputChanged;
   final bool isAnswered;
   final String? userAnswer;
   final bool? isCorrect;
@@ -19,6 +24,7 @@ class ShortWritingAnswerWidget extends StatefulWidget {
     super.key,
     required this.exercise,
     required this.onAnswer,
+    this.onInputChanged,
     required this.isAnswered,
     this.userAnswer,
     this.isCorrect,
@@ -30,7 +36,17 @@ class ShortWritingAnswerWidget extends StatefulWidget {
 }
 
 class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
-  final _ctrl = TextEditingController();
+  // Starts from the saved draft, so a rebuilt field shows what Check will send.
+  late final _ctrl = TextEditingController(text: widget.userAnswer ?? '');
+
+  @override
+  void didUpdateWidget(ShortWritingAnswerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final saved = widget.userAnswer;
+    if (saved != null && saved != oldWidget.userAnswer && saved != _ctrl.text) {
+      _ctrl.text = saved;
+    }
+  }
 
   @override
   void dispose() {
@@ -41,7 +57,8 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
-    final parts = splitAroundQuote(widget.exercise.question);
+    final question = writingPrompt(widget.exercise.question);
+    final parts = splitAroundQuote(question);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xl, 20, AppSpacing.lg),
@@ -88,7 +105,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
                 // punctuation: cutting the phrase out and appending a full
                 // stop left the original one behind ("English: . "...".").
                 if (parts == null)
-                  TextSpan(text: widget.exercise.question)
+                  TextSpan(text: question)
                 else ...[
                   TextSpan(text: parts.before),
                   TextSpan(
@@ -104,6 +121,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
           // Text area
           TextField(
             controller: _ctrl,
+            onChanged: widget.onInputChanged,
             enabled: !widget.isAnswered,
             maxLines: 4,
             // A locked field would draw the answer in the disabled grey, as
@@ -139,7 +157,7 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
             ),
           ),
           const SizedBox(height: 12),
-          if (!widget.isAnswered)
+          if (!widget.isAnswered && widget.onInputChanged == null)
             ElevatedButton(
               onPressed: () {
                 if (_ctrl.text.trim().isNotEmpty) {

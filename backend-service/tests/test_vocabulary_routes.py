@@ -18,11 +18,10 @@ Covers:
 
 import pytest
 import uuid
-from datetime import UTC, datetime, date
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient, ASGITransport
 
-from app.models.progress import DailyActivity
 
 BASE = "/api/v1/vocabulary"
 VOCAB_ID = "00000000-0000-0000-0000-000000000050"
@@ -482,6 +481,113 @@ class TestQuickSaveToCollection:
         )
         assert response.status_code == 422
 
+    @pytest.mark.asyncio
+    async def test_review_now_queues_first_save_without_duplicates(self, monkeypatch):
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        from app.core.database import Base, get_db
+        from app.core.dependencies import get_current_user
+        from app.main import app
+        from app.models.vocabulary import UserVocabulary, VocabularyItem
+        from app.routes import vocabulary
+
+        monkeypatch.setattr(vocabulary, "delete_cached", AsyncMock())
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(
+                    lambda conn: Base.metadata.create_all(
+                        conn,
+                        tables=[VocabularyItem.__table__, UserVocabulary.__table__],
+                    )
+                )
+            session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            user = MagicMock(id=uuid.uuid4(), has_seeded_basic_words=True)
+
+            async def fresh_session():
+                async with session_factory() as session:
+                    yield session
+
+            async def current_user():
+                return user
+
+            monkeypatch.setitem(app.dependency_overrides, get_db, fresh_session)
+            monkeypatch.setitem(app.dependency_overrides, get_current_user, current_user)
+
+            url = f"{BASE}/collection/quick-save"
+            payload = {
+                "word": "consistent",
+                "source_type": "word_scramble",
+                "source_reference": "consistent-word",
+                "definition": "Acting in the same way over time",
+                "translation": "nhất quán",
+                "difficulty_level": "B2",
+                "review_now": True,
+            }
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                first = await client.post(url, json=payload)
+                assert first.status_code == 201, first.text
+                first_saved = first.json()
+                assert first_saved["already_in_collection"] is False
+                assert first_saved["review_scheduled"] is True
+                assert first_saved["in_review_queue"] is True
+                assert first_saved["user_vocabulary"]["is_due"] is True
+                assert first_saved["vocabulary"]["difficulty_level"] == "B2"
+                queued_id = first_saved["user_vocabulary"]["id"]
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert [word["id"] for word in due.json()["items"]] == [queued_id]
+
+                again = await client.post(url, json=payload)
+                assert again.status_code == 201, again.text
+                assert again.json()["already_in_collection"] is True
+                assert again.json()["review_scheduled"] is False
+                assert again.json()["in_review_queue"] is True
+                assert again.json()["user_vocabulary"]["id"] == queued_id
+
+                regular_payload = {
+                    "word": "garden",
+                    "source_type": "news",
+                    "definition": "An area for growing plants",
+                    "translation": "khu vườn",
+                }
+                regular = await client.post(url, json=regular_payload)
+                assert regular.status_code == 201, regular.text
+                assert regular.json()["review_scheduled"] is False
+                assert regular.json()["in_review_queue"] is False
+                assert regular.json()["user_vocabulary"]["is_due"] is False
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert due.json()["total_due"] == 1
+                assert [word["id"] for word in due.json()["items"]] == [queued_id]
+
+                # The game can also miss a word already saved for a later review.
+                existing = await client.post(
+                    url,
+                    json={
+                        **regular_payload,
+                        "source_type": "word_scramble",
+                        "source_reference": "garden-word",
+                        "review_now": True,
+                    },
+                )
+                assert existing.status_code == 201, existing.text
+                assert existing.json()["already_in_collection"] is True
+                assert existing.json()["in_review_queue"] is True
+                existing_id = regular.json()["user_vocabulary"]["id"]
+                assert existing.json()["user_vocabulary"]["id"] == existing_id
+
+                due = await client.get(f"{BASE}/due")
+                assert due.status_code == 200, due.text
+                assert due.json()["total_due"] == 2
+                assert {word["id"] for word in due.json()["items"]} == {queued_id, existing_id}
+        finally:
+            await engine.dispose()
+
 # ============================================================================
 # GET /api/v1/vocabulary/due  — Due for review (auth)
 # ============================================================================
@@ -619,43 +725,57 @@ class TestSubmitReview:
         assert response.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_submits_review_successfully(self, auth_client):
-        client, mock_session, mock_result, mock_user = auth_client
-        mock_user_vocab = _make_mock_user_vocab()
-        mock_user_vocab.user_id = mock_user.id
+    async def test_submits_review_successfully(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from sqlalchemy import select
+        from app.models.games import XPTransaction
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/review/{word.id}", headers=auth_headers,
+            json={"quality": 4, "time_spent_ms": 2000, "review_id": str(uuid.uuid4())},
+        )
+        assert response.status_code == 200, response.text
+        await db_session.refresh(word)
+        assert word.total_reviews == 1
+        paid = (await db_session.scalars(select(XPTransaction).where(XPTransaction.user_id == test_user.id))).one()
+        assert paid.amount == response.json()['xp_awarded'] == 13
 
-        # The route runs two queries: the UserVocabulary it is reviewing, then
-        # today's DailyActivity. Returning one mock for both handed the route a
-        # DailyActivity whose xp_earned was a MagicMock, and the route used to
-        # carry an `isinstance(..., Mock)` branch in production to survive it.
-        # A real DailyActivity keeps the arithmetic honest.
-        # Three queries now: the UserVocabulary, today's DailyActivity, and the
-        # weekly LeaderboardEntry that record_daily_activity credits.
-        mock_result.scalar_one_or_none.side_effect = [
-            mock_user_vocab,
-            DailyActivity(
-                user_id=mock_user.id,
-                activity_date=date.today(),
-                xp_earned=10,
-                daily_goal_xp=20,
-                vocabulary_reviewed=1,
-                daily_goal_met=False,
-            ),
-            None,
-        ]
-
-        updated_vocab = _make_mock_user_vocab()
-        updated_vocab.streak = 1
-        updated_vocab.interval = 3
-
-        with patch("app.crud.vocabulary.vocabulary_crud.get_user_vocabulary", new=AsyncMock(return_value=None)), \
-             patch("app.crud.vocabulary.vocabulary_crud.submit_review", new=AsyncMock(return_value=updated_vocab)), \
-             patch("app.services.check_achievements_for_user", new=AsyncMock(return_value=[])):
-            response = await client.post(
-                f"{BASE}/review/{USER_VOCAB_ID}",
-                json={"quality": 4, "time_spent_ms": 2000},
+    @pytest.mark.asyncio
+    async def test_one_card_pays_once_a_day(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        paid = []
+        for _ in range(3):
+            response = await async_client.post(
+                f"{BASE}/review/{word.id}", headers=auth_headers,
+                json={"quality": 5, "time_spent_ms": 2000},
             )
-        assert response.status_code == 200
+            assert response.status_code == 200, response.text
+            paid.append(response.json()["xp_awarded"])
+        assert paid[0] > 0 and paid[1:] == [0, 0]
+        await db_session.refresh(word)
+        assert word.total_reviews == 3 and word.total_xp_earned == paid[0]
+
+    @pytest.mark.asyncio
+    async def test_review_xp_stops_at_the_daily_cap(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.games import XPTransaction
+        from app.models.vocabulary import UserVocabulary
+        from app.services.xp_service import DAILY_XP_CAP
+        db_session.add(XPTransaction(
+            user_id=test_user.id, amount=DAILY_XP_CAP - 4, base_amount=DAILY_XP_CAP - 4,
+            source="news", source_id="earlier", counts_toward_daily_cap=True,
+        ))
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/review/{word.id}", headers=auth_headers, json={"quality": 5, "time_spent_ms": 2000},
+        )
+        assert response.json()["xp_awarded"] == 4
 
     @pytest.mark.asyncio
     async def test_missing_quality_returns_422(self, auth_client):

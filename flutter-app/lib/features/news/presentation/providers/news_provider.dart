@@ -1,9 +1,7 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:lexilingo_app/core/services/skill_event_recorder.dart';
-import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
-import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_repository.dart';
 import 'package:lexilingo_app/features/mistakes/domain/mistake_notebook_entry.dart';
 
@@ -17,16 +15,13 @@ import 'package:lexilingo_app/core/state/reset_epoch.dart';
 class NewsProvider extends ChangeNotifier with ResetEpoch {
   final NewsRepository _repository;
   final MistakeNotebookRepository _mistakeRepository;
-  final SkillEventRecorder _skillRecorder;
 
   NewsProvider({
     NewsRepository? repository,
     MistakeNotebookRepository? mistakeRepository,
-    SkillEventRecorder? skillRecorder,
   }) : _repository = repository ?? NewsRepository(),
        _mistakeRepository =
-           mistakeRepository ?? const MistakeNotebookRepository(),
-       _skillRecorder = skillRecorder ?? const SkillEventRecorder();
+           mistakeRepository ?? const MistakeNotebookRepository();
 
   // ── State ──
   List<NewsArticle> _articles = [];
@@ -44,6 +39,9 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   // Quiz state
   Map<int, int> _answers = {}; // questionId → selectedIndex
   bool _quizSubmitted = false;
+  bool _isSubmittingQuiz = false;
+  int _quizScore = 0;
+  String? _quizError;
 
   // ── Getters ──
   List<NewsArticle> get articles => _articles;
@@ -57,14 +55,11 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   Map<int, int> get answers => _answers;
   bool get quizSubmitted => _quizSubmitted;
 
-  int get quizScore {
-    if (_currentQuiz == null || !_quizSubmitted) return 0;
-    int correct = 0;
-    for (final question in _currentQuiz!.questions) {
-      if (_answers[question.id] == question.correctIndex) correct++;
-    }
-    return correct;
-  }
+  bool get isSubmittingQuiz => _isSubmittingQuiz;
+  String? get quizError => _quizError;
+
+  /// Graded on the server: the quiz reaches the app without its answer key.
+  int get quizScore => _quizSubmitted ? _quizScore : 0;
 
   int get quizTotal => _currentQuiz?.totalQuestions ?? 0;
 
@@ -94,7 +89,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       }
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -146,7 +141,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       _articles = found;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) {
         _isLoading = false;
@@ -172,6 +167,9 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     _currentQuizArticle = article ?? _findArticle(articleId);
     _answers = {};
     _quizSubmitted = false;
+    _isSubmittingQuiz = false;
+    _quizScore = 0;
+    _quizError = null;
     notifyListeners();
 
     try {
@@ -200,34 +198,47 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
   }
 
-  /// Submit quiz and calculate score.
-  void submitQuiz() {
-    if (_quizSubmitted) return;
-    _recordSubmittedMistakes();
-    unawaited(_recordSubmittedSkillEvents());
-    _quizSubmitted = true;
-    _awardQuizXp();
-    notifyListeners();
-  }
-
-  /// Award XP proportional to the score (fire-and-forget).
-  ///
-  /// Reads [quizScore], so it must run after `_quizSubmitted` is set.
-  /// `/proficiency/record-exercises` no longer grants XP, so this is the only
-  /// place a news quiz earns any; `/xp/award` dedups on `source_id`, which
-  /// keeps a re-taken article from paying twice.
-  void _awardQuizXp() {
+  /// Send the answers to be graded. The server holds the key, pays the XP
+  /// (once per article) and records the skill evidence; the graded result is
+  /// what reveals each right answer and explanation.
+  Future<void> submitQuiz() async {
     final quiz = _currentQuiz;
     final articleId = _currentQuizArticleId;
-    if (quiz == null || articleId == null) return;
-    if (quiz.questions.isEmpty || quizScore <= 0) return;
-
-    final xp = (quiz.xpReward * quizScore / quiz.questions.length)
-        .round()
-        .clamp(5, quiz.xpReward);
-    unawaited(
-      _repository.awardQuizXp(baseXp: xp, sourceId: 'news_quiz_$articleId'),
-    );
+    if (quiz == null || _quizSubmitted || _isSubmittingQuiz) return;
+    _isSubmittingQuiz = true;
+    _quizError = null;
+    notifyListeners();
+    try {
+      final graded = await _repository.completeQuiz(
+        quizKey: quiz.quizKey,
+        answers: Map.of(_answers),
+        cefrLevel: _currentQuizArticle?.cefrLevel,
+      );
+      // Closing the screen or opening another quiz meanwhile wins.
+      if (_currentQuizArticleId != articleId || _currentQuiz != quiz) return;
+      final byId = {
+        for (final r in (graded['results'] as List? ?? const []))
+          if (r is Map) '${r['question_id']}': r,
+      };
+      _currentQuiz = quiz.withQuestions([
+        for (final q in quiz.questions)
+          if (byId['${q.id}'] case final Map r)
+            q.revealed(
+              correctIndex: (r['correct_index'] as num?)?.toInt() ?? -1,
+              explanation: r['explanation'] as String?,
+            )
+          else
+            q,
+      ]);
+      _quizScore = (graded['score'] as num?)?.toInt() ?? 0;
+      _quizSubmitted = true;
+      _recordSubmittedMistakes();
+    } catch (e) {
+      _quizError = userErrorText(e);
+    } finally {
+      _isSubmittingQuiz = false;
+      notifyListeners();
+    }
   }
 
   /// Reset quiz state.
@@ -237,6 +248,9 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     _currentQuizArticle = null;
     _answers = {};
     _quizSubmitted = false;
+    _isSubmittingQuiz = false;
+    _quizScore = 0;
+    _quizError = null;
     notifyListeners();
   }
 
@@ -262,46 +276,6 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       if (article.id == articleId) return article;
     }
     return null;
-  }
-
-  /// Which skill a news quiz question exercises. The API tags questions
-  /// "comprehension", "vocabulary" or "grammar"; comprehension of an article
-  /// is reading, and an unrecognised tag is treated the same way rather than
-  /// silently crediting vocabulary.
-  static SkillType _skillForQuestion(String type) {
-    switch (type.trim().toLowerCase()) {
-      case 'vocabulary':
-        return SkillType.vocabulary;
-      case 'grammar':
-        return SkillType.grammar;
-      default:
-        return SkillType.reading;
-    }
-  }
-
-  Future<void> _recordSubmittedSkillEvents() async {
-    final quiz = _currentQuiz;
-    if (quiz == null) return;
-
-    final level = normalizeCefrLevel(_currentQuizArticle?.cefrLevel);
-    final results = <ExerciseResultData>[];
-
-    for (final question in quiz.questions) {
-      final selectedIndex = _answers[question.id];
-      if (selectedIndex == null) continue; // unanswered is not evidence
-      final isCorrect = selectedIndex == question.correctIndex;
-      results.add(
-        ExerciseResultData(
-          exerciseType: 'news_quiz',
-          skill: _skillForQuestion(question.type),
-          difficultyLevel: level,
-          isCorrect: isCorrect,
-          score: isCorrect ? 100 : 0,
-        ),
-      );
-    }
-
-    await _skillRecorder.record(results);
   }
 
   void _recordSubmittedMistakes() {

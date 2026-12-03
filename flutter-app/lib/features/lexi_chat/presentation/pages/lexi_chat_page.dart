@@ -33,6 +33,8 @@ import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_sugge
 import 'package:lexilingo_app/features/voice/data/datasources/speech_recognition_service.dart';
 import 'package:lexilingo_app/features/voice/domain/usecases/assess_pronunciation_usecase.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Lexi Chat Page — Minimalist design with clean conversation UI.
 ///
@@ -98,6 +100,8 @@ class _LexiChatPageState extends State<LexiChatPage>
   }
 
   late LexiChatProvider _chat;
+  String? _pendingReplyLanguage;
+  bool _replyLanguageSyncScheduled = false;
 
   /// Bumped when the tab is hidden. A mic or transcription that was still
   /// starting when that happened sees a different value and backs out.
@@ -129,6 +133,7 @@ class _LexiChatPageState extends State<LexiChatPage>
     ]);
     // Restore latest session first; create new only when needed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<LexiChatProvider>();
       unawaited(provider.loadVoicePrefs());
       provider.resumeSpeaking();
@@ -152,7 +157,16 @@ class _LexiChatPageState extends State<LexiChatPage>
     // reply-language choice changes, even while this page stays alive under
     // the bottom-nav IndexedStack.
     _chat = context.read<LexiChatProvider>();
-    _chat.setNativeLanguage(_replyLanguage());
+    _pendingReplyLanguage = _replyLanguage();
+    if (_replyLanguageSyncScheduled) return;
+    _replyLanguageSyncScheduled = true;
+    // Language changes notify provider listeners, which cannot happen while
+    // this page (or an ancestor such as IndexedStack) is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _replyLanguageSyncScheduled = false;
+      if (!mounted) return;
+      _chat.setNativeLanguage(_pendingReplyLanguage!);
+    });
   }
 
   @override
@@ -487,6 +501,7 @@ class _LexiChatPageState extends State<LexiChatPage>
       final recordingPath =
           '${Directory.systemTemp.path}/lexi_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
+      PodcastAudioHandler.pauseBackgroundPlayback();
       await _recorder.start(
         const RecordConfig(encoder: AudioEncoder.aacLc, numChannels: 1),
         path: recordingPath,
@@ -631,9 +646,7 @@ class _LexiChatPageState extends State<LexiChatPage>
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
-    );
+    AppNotifier.info(msg, duration: const Duration(seconds: 2));
   }
 
   @override
@@ -1346,6 +1359,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                       ],
                     ),
                     child: IconButton(
+                      tooltip: 'chat.send'.tr(),
                       icon: Icon(
                         provider.isSending
                             ? Icons.hourglass_empty_rounded
@@ -1432,16 +1446,30 @@ class _LexiChatPageState extends State<LexiChatPage>
     }
 
     if (isWebSpeech) {
-      // Web: tap to toggle on/off
-      return GestureDetector(
-        onTap: () {
-          if (_isWebSpeechActive) {
-            _stopWebSpeech();
-          } else if (!_isTranscribing) {
-            _startWebSpeech();
-          }
-        },
-        child: button,
+      return Semantics(
+        button: true,
+        label:
+            (_isWebSpeechActive
+                    ? 'voice.stopRecording'
+                    : 'voice.startRecording')
+                .tr(),
+        // The ink sits above the button: under it, the opaque fill hid every ripple.
+        child: Stack(
+          children: [
+            button,
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: _isWebSpeechActive
+                      ? _stopWebSpeech
+                      : (_isTranscribing ? null : _startWebSpeech),
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     }
 

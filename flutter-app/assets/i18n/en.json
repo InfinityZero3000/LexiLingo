@@ -87,7 +87,8 @@
     "termsPrefix": "I agree to the ",
     "termsAnd": " and ",
     "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy.",
+    "privacyPolicy": "Privacy Policy",
+    "termsSuffix": ".",
     "pleaseAcceptTerms": "Please accept Terms of Service and Privacy Policy.",
     "orContinueWith": "OR CONTINUE WITH",
     "continueWithGoogle": "Continue with Google",
@@ -95,7 +96,7 @@
     "resetYourPassword": "Reset your password",
     "resetPasswordInstructions": "Enter your account email. We will send instructions to reset your password.",
     "sendResetInstructions": "Send Reset Instructions",
-    "resetEmailSent": "If your email exists, reset instructions were sent.",
+    "resetEmailSent": "Reset instructions have been sent. Please check your inbox and spam folder.",
     "requestRecorded": "Request recorded. Please check your inbox.",
     "setNewPassword": "Set a new password",
     "useResetToken": "Use the reset token from your email and choose a new password.",
@@ -121,7 +122,7 @@
     "emailVerificationTitle": "Check your inbox",
     "emailVerificationMessage": "We sent a verification link to {email}. Please check your email to activate your account.",
     "emailVerificationResend": "Resend verification email",
-    "emailVerificationResendSuccess": "Verification email resent. Please check your inbox.",
+    "emailVerificationResendSuccess": "If this email has an unverified account, a new link is on its way. Check your inbox and spam.",
     "emailVerificationResendError": "Failed to resend. Please try again.",
     "emailVerificationBackToLogin": "Back to login",
     "googleAccountHint": "If this account uses Google, tap Google below.",
@@ -130,13 +131,17 @@
     "errValidation": "Some details are invalid. Please check again.",
     "errNetwork": "No network connection. Please try again.",
     "errRateLimited": "Too many attempts. Please wait a moment.",
-    "googleSignInCancelled": "Google sign-in was cancelled.",
-    "facebookSignInCancelled": "Facebook sign-in was cancelled or failed.",
+    "errEmailTaken": "This email already has an account. Log in instead, or use a different email.",
+    "errUsernameTaken": "That username is taken. Try again, or log in if you already have an account.",
     "errServerTimeout": "The server is not responding. Please try again in a moment.",
     "errProfileLoad": "Sign-in succeeded, but we could not load your profile. Please try again.",
     "errServer": "A server error occurred. Please try again later.",
     "errGoogleConfig": "Google sign-in is not configured correctly. Please contact support.",
     "errAccountExists": "This email is already linked to another sign-in method. Please use that method first.",
+    "fbLinkTitle": "Merge Facebook into your account?",
+    "fbLinkMessage": "{email} already has a LexiLingo account. Confirm with that email's Google account to merge; after that you can sign in with either.",
+    "fbLinkConfirm": "Merge with Google",
+    "errFacebookLinkMismatch": "That was a different Google account. Choose the one with the same email as your Facebook account.",
     "errCors": "Sign-in is temporarily blocked. Please try again in a moment.",
     "errCancelled": "Sign-in was cancelled.",
     "errInvalidPassword": "Invalid password.",
@@ -146,11 +151,32 @@
     "verifyEmailDoneTitle": "Email verified",
     "verifyEmailDoneMessage": "You can sign in and start learning.",
     "verifyEmailFailedTitle": "This link no longer works",
-    "verifyEmailFailedMessage": "It was already used or has expired. Enter your email to get a new one.",
-    "verifyEmailBanner": "Verify your email to unlock the shop and referral rewards.",
-    "verifyEmailBannerAction": "Resend link",
+    "verifyEmailFailedMessage": "It was already used or has expired. Enter your email to get a new one. Already verified? Just sign in.",
     "googleLoginFailed": "Google sign-in failed. Please try again.",
-    "facebookLoginFailed": "Facebook sign-in failed. Please try again."
+    "facebookLoginFailed": "Facebook sign-in failed. Please try again.",
+    "fbLinkMessageNoEmail": "Your Facebook email already has a LexiLingo account. Confirm with that same Google account to merge; after that you can sign in with either.",
+    "fbLinkFinishTitle": "One more step",
+    "fbLinkFinishMessage": "Your account is confirmed. Sign in with Facebook once more to finish merging.",
+    "fbLinkFinishConfirm": "Continue with Facebook",
+    "fbMergeGoogle": "{email} already has a LexiLingo account. Sign in with Google to merge Facebook into it.",
+    "fbMergeGoogleOrPassword": "{email} already has a LexiLingo account. Sign in with Google (or your password) to merge Facebook into it.",
+    "fbMergePassword": "{email} already has a LexiLingo account. Sign in with your password and Facebook is merged right after. Forgot it? Use \"Forgot password\".",
+    "fbMergeContinue": "Sign in to merge",
+    "fbMergeNotNow": "Not now",
+    "fbMergeHint": "Sign in to {email} to merge Facebook.",
+    "fbMerged": "Facebook is now merged into your account.",
+    "fbMergedSignInAgain": "Merged. Tap Facebook once more to sign in.",
+    "fbMergeLater": "You're signed in. Facebook isn't merged yet; try again from the Facebook button next time.",
+    "fbMergeOtherAccount": "You signed in to a different account, so Facebook wasn't merged.",
+    "errFacebookInUse": "This Facebook account is already attached to another account.",
+    "fbMergeUsePassword": "Use password",
+    "errPopupBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.",
+    "emailActionComplete": "Return to the LexiLingo app. You can close this page.",
+    "passwordResetDoneTitle": "Password updated",
+    "chooseNewPassword": "Choose a new password for your LexiLingo account.",
+    "errResetSocialAccount": "This account uses social sign-in. Please sign in with Google or Facebook.",
+    "errResetEmailDelivery": "Unable to send the reset email. Please try again later.",
+    "resetLinkInvalid": "This reset link is missing, expired, or already used. Request a new link from Forgot password in the LexiLingo app."
   },
   "home": {
     "wordsLeftToReview": "words to review",
@@ -178,11 +204,11 @@
     "keepGoing": "Keep going!",
     "dashboardLoadFailed": "Failed to load dashboard: {error}",
     "quickActions": "Quick Actions",
-    "unlockHint": "Finish your first lesson to unlock more",
+    "unlockHint": "Finish lesson 1 to unlock more.",
     "continueLearningSection": "Continue Learning",
     "featuredCourses": "Featured Courses",
     "noEnrolledCoursesYet": "No enrolled courses yet",
-    "enrollCoursePrompt": "Start your learning journey by enrolling in a course",
+    "enrollCoursePrompt": "Choose a course to get started.",
     "reload": "Reload",
     "refreshData": "Refresh data",
     "startLearning": "Start Learning",
@@ -261,22 +287,70 @@
     "viewAllChallenges": "View all {count} challenges",
     "completeBonusXp": "Complete all for bonus {xp} XP!",
     "challengeTexts": {
-      "complete_lessons": { "title": "Lesson Master", "description": "Complete {target} lesson(s) today" },
-      "review_vocab": { "title": "Vocabulary Review", "description": "Review {target} vocabulary words" },
-      "earn_xp": { "title": "XP Hunter", "description": "Earn {target} XP today" },
-      "perfect_lesson": { "title": "Perfectionist", "description": "Get 100% on {target} lesson(s)" },
-      "maintain_streak": { "title": "Keep the Fire", "description": "Maintain your learning streak" },
-      "review_flashcards": { "title": "Flashcard Frenzy", "description": "Review {target} flashcards" },
-      "quiz_accuracy": { "title": "Sharp Shooter", "description": "Score 80%+ on {target} quiz(zes)" },
-      "time_spent": { "title": "Dedicated Student", "description": "Study for {target} minute(s)" },
-      "new_words": { "title": "Word Explorer", "description": "Learn {target} new word(s)" },
-      "grammar_drill": { "title": "Grammar Guru", "description": "Complete {target} grammar exercise(s)" },
-      "listening_drill": { "title": "Active Listener", "description": "Complete {target} listening exercise(s)" },
-      "watch_youtube": { "title": "Screen Time, Well Spent", "description": "Watch {target} minute(s) of English video" },
-      "listen_podcast": { "title": "In One Ear", "description": "Listen to {target} minute(s) of podcast" },
-      "read_news": { "title": "Current Affairs", "description": "Pass {target} news quiz(zes)" },
-      "read_minutes": { "title": "Time Well Read", "description": "Read for {target} minute(s)" },
-      "read_book": { "title": "Chapter and Verse", "description": "Finish {target} book chapter quiz(zes)" }
+      "complete_lessons": {
+        "title": "Lesson Master",
+        "description": "Complete {target} lesson(s) today"
+      },
+      "review_vocab": {
+        "title": "Vocabulary Review",
+        "description": "Review {target} vocabulary words"
+      },
+      "earn_xp": {
+        "title": "XP Hunter",
+        "description": "Earn {target} XP today"
+      },
+      "perfect_lesson": {
+        "title": "Perfectionist",
+        "description": "Get 100% on {target} lesson(s)"
+      },
+      "maintain_streak": {
+        "title": "Keep the Fire",
+        "description": "Maintain your learning streak"
+      },
+      "review_flashcards": {
+        "title": "Flashcard Frenzy",
+        "description": "Review {target} flashcards"
+      },
+      "quiz_accuracy": {
+        "title": "Sharp Shooter",
+        "description": "Score 80%+ on {target} quiz(zes)"
+      },
+      "time_spent": {
+        "title": "Dedicated Student",
+        "description": "Study for {target} minute(s)"
+      },
+      "new_words": {
+        "title": "Word Explorer",
+        "description": "Learn {target} new word(s)"
+      },
+      "grammar_drill": {
+        "title": "Grammar Guru",
+        "description": "Complete {target} grammar exercise(s)"
+      },
+      "listening_drill": {
+        "title": "Active Listener",
+        "description": "Complete {target} listening exercise(s)"
+      },
+      "watch_youtube": {
+        "title": "Screen Time, Well Spent",
+        "description": "Watch {target} minute(s) of English video"
+      },
+      "listen_podcast": {
+        "title": "In One Ear",
+        "description": "Listen to {target} minute(s) of podcast"
+      },
+      "read_news": {
+        "title": "Current Affairs",
+        "description": "Pass {target} news quiz(zes)"
+      },
+      "read_minutes": {
+        "title": "Time Well Read",
+        "description": "Read for {target} minute(s)"
+      },
+      "read_book": {
+        "title": "Chapter and Verse",
+        "description": "Finish {target} book chapter quiz(zes)"
+      }
     },
     "allChallengesComplete": "All Challenges Complete!",
     "bonusXpEarned": "+{xp} Bonus XP",
@@ -362,6 +436,9 @@
     "enrolledSuccess": "Successfully enrolled!",
     "enrollFailed": "Failed to enroll",
     "discoverCourses": "Discover Courses",
+    "exploreCourses": "Explore Courses",
+    "exploreSubtitle": "Learn English, step by step!",
+    "searchPlaceholder": "Search for courses...",
     "filterCourses": "Filter Courses",
     "noCourses": "No courses in this category yet",
     "durationMin": "{count} min",
@@ -407,6 +484,11 @@
       "business": "Business",
       "travel": "Travel",
       "exam": "Exam Prep"
+    },
+    "categoryName": {
+      "general-english": "General English",
+      "cultural-english": "Cultural English",
+      "academic-english": "Academic English"
     }
   },
   "lesson": {
@@ -428,6 +510,8 @@
     "continueButton": "Continue",
     "nextLesson": "Next lesson",
     "excellent": "Excellent!",
+    "notPassedTitle": "Not passed yet",
+    "passMarkHint": "You need {passMark}% to pass this lesson.",
     "wellDone": "Well done!",
     "scoreSummary": "You scored {score}/{total} ({percentage}%)",
     "practiceAgain": "Practice Again",
@@ -503,7 +587,14 @@
       "correctAnswerLabel": "Correct answer",
       "correctLabel": "Correct",
       "incorrectLabel": "Not quite"
-    }
+    },
+    "hintsLeft": "{count} hints left",
+    "hintFailed": "Couldn't get a hint. Check your connection and try again.",
+    "noHintsTitle": "Out of hints",
+    "noHintsMessage": "Every lesson comes with 3 free hints. A Hint Pack adds more to this lesson.",
+    "useHintPack": "Use a Hint Pack ({count} owned)",
+    "buyHintPack": "Buy a Hint Pack · {price} gems",
+    "hintPackFailed": "Couldn't add hints. Please try again."
   },
   "flashcard": {
     "reviewSessionTitle": "Review Session",
@@ -637,7 +728,12 @@
     "feedbackExcellent": "Excellent pronunciation! Keep up the great work!",
     "feedbackGood": "Good job! A few words need improvement.",
     "feedbackKeepPracticing": "Keep practicing! Focus on the highlighted words.",
-    "feedbackTryAgain": "Try again slowly. Listen to the example first."
+    "feedbackTryAgain": "Try again slowly. Listen to the example first.",
+    "speedOption": {
+      "slow": "{speed} Slow",
+      "normal": "{speed} Normal",
+      "fast": "{speed} Fast"
+    }
   },
   "chat": {
     "loadMore": "Load more...",
@@ -741,6 +837,7 @@
     "title": "Profile",
     "settings": "Settings",
     "statistics": "Statistics",
+    "weeklyXp": "XP in 7 days",
     "level": "Level {level}",
     "levelTitle": "Level",
     "xp": "{xp} XP",
@@ -858,6 +955,7 @@
     "streakRestoresLeft": "Streak restores left this month: {count}",
     "streakRestoreHint": "You can restore your previous {days}-day streak! You have {count} restores left this month.",
     "streakRestoreSuccess": "Streak restored successfully!",
+    "syncRetry": "Progress could not be updated. Your last saved data is shown.",
     "streakRestoreButton": "Restore streak ({days} days)",
     "title": "My Progress",
     "loadingProgress": "Loading progress...",
@@ -960,7 +1058,9 @@
     "delete_account": "Delete account",
     "delete_account_confirm": "This permanently deletes your account and all learning data. This cannot be undone.",
     "delete_account_confirm_btn": "Delete permanently",
-    "delete_account_error": "Could not delete the account. Please try again."
+    "delete_account_error": "Could not delete the account. Please try again.",
+    "delete_account_reauth_title": "Sign in again to continue",
+    "delete_account_reauth_message": "For your security, an account can only be deleted just after signing in. Sign out, sign in again, then delete your account."
   },
   "notifications": {
     "pageTitle": "Notifications",
@@ -982,11 +1082,11 @@
     "reviewReminderTitle": "Time to review your vocabulary",
     "reviewChannelName": "Daily reminders",
     "reviewChannelDescription": "Reminds you to review vocabulary every day",
-    "reviewTitle": "Vocabulary review",
-    "reviewBodyDue": "You have {count} words to review today!",
-    "reviewBodyStreak": "Time to review your vocabulary — keep your streak alive!",
-    "reviewBodyDueNow": "You have {count} words due for review!",
+    "reviewTitle": "📚 Time for a quick review",
+    "reviewBodyStreak": "Two minutes now keeps your words fresh — and your streak alive! 🔥",
     "reviewWaitingBody": "{count} words are waiting for you to review.",
+    "verifyEmailTitle": "✉️ Verify your email",
+    "verifyEmailBody": "Open the link we sent to {email} to unlock the shop and referral rewards.",
     "checkin": {
       "channelName": "Check-in reminders",
       "channelDescription": "Reminds you to keep your learning streak at the time you choose",
@@ -1037,6 +1137,7 @@
     "saveFailed": "Could not save. Please try again.",
     "submitFailed": "Could not submit. Please try again.",
     "networkRetry": "Network error. Please check your connection and try again.",
+    "appUpdatedReload": "The app was updated. Reload to get the latest version.",
     "localStorage": "Local storage error. Please try again.",
     "serverRetry": "The server ran into a problem. Please try again later.",
     "authFailed": "Authentication failed. Please sign in again.",
@@ -1107,6 +1208,31 @@
       "claimed": "claimed",
       "locked": "locked",
       "gemsReceived": "Gems received"
+    },
+    "walletGuide": "Gems guide",
+    "allTransactions": "All transactions",
+    "recentTransactions": "Your latest {count} transactions",
+    "retentionNote": "Entries older than 12 months are removed automatically. Your balance and totals stay the same.",
+    "openShop": "Spend gems in the Shop",
+    "spendTitle": "Spend your gems",
+    "spendSubtitle": "Streak Freeze, Double XP, hints, hearts and game power-ups.",
+    "earnTipDailyReward": "Daily streak reward",
+    "earnTipAllChallenges": "Finish all daily challenges",
+    "earnTipReferral": "Invite a friend (you both get it)",
+    "earnVaries": "Varies",
+    "faq": {
+      "whatQ": "What are gems?",
+      "whatA": "Gems are LexiLingo's in-app currency. You earn them by learning; they can't be bought with money and have no cash value.",
+      "earnQ": "How do I earn gems?",
+      "earnA": "Claim your daily streak reward (5, 10, 15, 20, 25, 30, then 50 gems on day 7, and the cycle repeats), finish all of today's challenges and claim the bonus (+10), unlock achievements, and invite friends (+50 each). New accounts also get a one-time starter gift.",
+      "spendQ": "Where can I use gems?",
+      "spendA": "Only in the Shop: Streak Freeze, Double XP boosts, hint packs, heart refills, game power-ups and avatars.",
+      "useQ": "How do I use what I buy?",
+      "useA": "Hints: tap the 💡 next to your hearts during a lesson — 3 are free each lesson, and a Hint Pack adds more (you can use one right there when you run out). Hearts: a Heart Refill is offered when you run out mid-lesson. Power-ups: tap them in the tray at the top of a game. Double XP starts from Shop → Inventory and doubles XP from everything for its duration. A Streak Freeze protects your streak on a day you miss.",
+      "verifyQ": "Why can't I buy anything?",
+      "verifyA": "The Shop needs a verified email address. Verify it in your profile, then try again.",
+      "historyQ": "Why is some old history missing?",
+      "historyA": "History older than 12 months is removed automatically to keep your data small. Your balance and your earned and spent totals are never changed by this."
     }
   },
   "social": {
@@ -1190,6 +1316,56 @@
     "startFailedTitle": "We couldn't open your first lesson",
     "startFailedBody": "Check your connection and try again, or go to home and pick a lesson yourself.",
     "goHome": "Go to home"
+  },
+  "onboardingSurvey": {
+    "goalStudyAbroad": "Study abroad",
+    "goalDailyLife": "Everyday life",
+    "interestsQuestion": "What are you into?",
+    "interestsSubtitle": "Pick up to {} topics. We will use them for examples and practice.",
+    "topicMusic": "Music",
+    "topicMovies": "Movies and TV",
+    "topicTechnology": "Technology",
+    "topicSports": "Sports",
+    "topicFood": "Food and cooking",
+    "topicGaming": "Games",
+    "topicBusiness": "Business",
+    "topicScience": "Science",
+    "topicArt": "Art and design",
+    "topicNature": "Nature and travel",
+    "timeQuestion": "How much time can you study each day?",
+    "timeSubtitle": "A small daily habit beats one long session a week.",
+    "minutesPerDay": "{} min a day",
+    "reminderQuestion": "When do you like to study?",
+    "reminderSubtitle": "Only a preference for now. You choose whether to switch reminders on in Settings.",
+    "reminderNone": "No preference",
+    "reminderMorning": "Morning",
+    "reminderNoon": "Lunch break",
+    "reminderEvening": "Evening",
+    "reminderNight": "Before bed",
+    "skillsQuestion": "Which skills matter most to you?",
+    "skillsSubtitle": "Pick as many as you like. We will give them more practice.",
+    "skillSpeaking": "Speaking",
+    "skillListening": "Listening",
+    "skillReading": "Reading",
+    "skillWriting": "Writing",
+    "experienceQuestion": "Have you learned English before?",
+    "experienceSubtitle": "A rough guess is fine. You can take a test to be sure.",
+    "expNew": "I am brand new",
+    "expBasic": "I know a few words and phrases",
+    "expSome": "I can hold simple conversations",
+    "expFluent": "I am comfortable and want to sharpen up",
+    "explainQuestion": "Which language should Lexi explain in?",
+    "explainApp": "The app language",
+    "explainNative": "My native language",
+    "pathTitle": "How should we find your level?",
+    "pathSubtitle": "Nothing starts until you decide.",
+    "pathPlacement": "Take the placement test",
+    "pathPlacementHint": "20 questions, about 10 minutes. The most accurate way.",
+    "pathSelf": "Choose my level myself",
+    "pathSelfHint": "Pick where to begin. A test can raise it later.",
+    "pathPickLevel": "Pick your level",
+    "pathStartAt": "Start at {}",
+    "stepCounter": "Step {} of {}"
   },
   "preAuth": {
     "quickSetup": "Quick Setup",
@@ -1442,6 +1618,18 @@
     "hoursLeft": "{count} hours left"
   },
   "shop": {
+    "scoreMultiplierDescription": "Multiply the final game score.",
+    "skipTokenDescription": "Skip a word or question and keep its XP.",
+    "luckyCloverDescription": "{chance}% chance to keep the XP for your next wrong answer.",
+    "pairSwapDescription": "Complete one remaining pair in Matching.",
+    "inventoryTitle": "Inventory",
+    "inventoryEmpty": "Your inventory is empty.",
+    "activateInventoryItem": "Activate",
+    "inventoryUsed": "Activated",
+    "usedInGames": "Use in {games}",
+    "useInLesson": "Use in lessons",
+    "useInProfile": "Equip in your profile",
+    "openGames": "Open games",
     "title": "Shop",
     "confirmPurchase": "Confirm Purchase",
     "confirmPurchaseQuestion": "Are you sure you want to purchase this item?",
@@ -1462,9 +1650,16 @@
     "equipNow": "Equip now",
     "avatarEquipped": "Avatar equipped successfully!",
     "avatarEquipFailed": "Could not equip this avatar.",
+    "buy": "Buy",
+    "owned": "Owned",
+    "sold": "Sold",
+    "verifyEmailRequired": "Verify your email to buy from the shop.",
+    "verifyEmailAction": "Resend email",
     "soldOut": "SOLD OUT",
     "stockLeft": "{count} LEFT",
-    "boost": "Boost"
+    "boost": "Boost",
+    "useEverywhere": "Doubles XP from lessons, reviews, games and reading",
+    "useForStreak": "Protects your streak on a day you miss"
   },
   "leaderboard": {
     "title": "Leaderboard",
@@ -1512,11 +1707,15 @@
   },
   "bookReader": {
     "loadingBook": "Loading book...",
+    "screenTooSmall": "Make the window larger to read this book.",
     "couldNotLoad": "Could not load book.",
     "retry": "Retry",
     "allBookmarks": "All bookmarks",
     "readerSettings": "Reader settings",
     "page": "Page {current} / {total}",
+    "minutesLeft": "{minutes} min left",
+    "underAMinute": "Under 1 min left",
+    "goToPage": "Go to page",
     "noBookmarksYet": "No bookmarks yet.\nTap the bookmark icon to save your spot.",
     "bookmarks": "Bookmarks",
     "bookmarkPage": "Page {page}",
@@ -1571,6 +1770,7 @@
     "backToGamesButton": "Back to Games"
   },
   "spellingBee": {
+    "shieldRetry": "Shield used. Try spelling this word again.",
     "wordProgress": "Word {current}/{total}",
     "playsLeftLabel": "Plays left: {plays}/{max}",
     "inputHint": "Type the word...",
@@ -1589,11 +1789,37 @@
     "quit": "Quit"
   },
   "wordScramble": {
+    "practiceMissed": "Practise missed words",
+    "practiceUntimed": "Practise without a timer",
+    "practiceTimed": "Practise with a timer",
+    "practiceResult": "You got {correct}/{total} words right in practice.",
+    "finishPractice": "Finish practice",
+    "skipTokenApplied": "Your Skip Token preserves this word’s XP.",
     "wordProgress": "Word {current} of {total}",
     "yourAnswerLabel": "Your answer:",
     "availableLettersLabel": "Available letters:",
     "hintButton": "Hint",
-    "skipButton": "Skip"
+    "skipButton": "Skip",
+    "chooseLevel": "Choose your level",
+    "roundDescription": "Arrange the letters to make {count} English words.",
+    "startButton": "Start round",
+    "continueButton": "Continue",
+    "skippedTitle": "Skipped",
+    "tryAgain": "Check the letter order and try again.",
+    "clearLetters": "Reset letters",
+    "reviewButton": "Review answers and feedback",
+    "reviewTitle": "Round review",
+    "reviewScore": "{level} · {correct}/{total} correct",
+    "reviewSkipped": "{count} skipped",
+    "reviewTimeout": "{count} timed out",
+    "reviewHinted": "{count} with hints",
+    "reviewWords": "Words from this round",
+    "assessmentAdvance": "You solved almost every word without hints. Try the next level if you want a challenge.",
+    "assessmentPractice": "Practise at this level again and see how many words you can solve without hints.",
+    "assessmentReview": "Review the words you missed, then try this level again or choose an easier one.",
+    "addToReview": "Add {count} words to review",
+    "addedToReview": "{count} words ready to review",
+    "addReviewFailed": "Some words could not be queued. Try again later."
   },
   "fillBlank": {
     "questionProgress": "Question {current}/{total}",
@@ -1919,6 +2145,12 @@
     "nowPlaying": "Now playing"
   },
   "games": {
+    "powerUps": "Power-ups",
+    "retryPowerUps": "Reload power-ups",
+    "powerUpFailed": "The item could not be used. Try again.",
+    "listenToWord": "Hear pronunciation",
+    "wordAudioUnavailable": "Audio could not be played. Try again.",
+    "powerUpUnavailable": "Unavailable for this question",
     "loadFailed": "Unable to load this game. Please try again.",
     "emptyGame": "This game has no playable content right now.",
     "retryLoad": "Try again",
@@ -1997,6 +2229,18 @@
         "name": "Hangman",
         "description": "Guess the word letter by letter"
       }
+    },
+    "fx": {
+      "timeFreeze": "Time frozen · {seconds}s",
+      "extraTime": "+{seconds}s",
+      "extraHeart": "+{lives} life",
+      "xpMultiplier": "XP x{multiplier}",
+      "skip_token": "Skipped, XP kept",
+      "reveal_hint": "Revealed",
+      "translate_hint": "Translated",
+      "mistake_shield": "Shield on",
+      "lucky_clover": "Lucky Clover on",
+      "pair_swap": "Pair matched"
     }
   },
   "learning": {
@@ -2043,6 +2287,8 @@
     "savedBooks": "Saved Books",
     "chapterCountShort": "{count} ch.",
     "wordCountK": "{count}k words",
+    "noSavedBooks": "No saved books yet",
+    "savedBooksHint": "Tap the heart on a book’s detail page to save it here.",
     "quizScore": "{score} / {total} correct",
     "filterAll": "All",
     "nowReading": "Now reading",
@@ -2217,13 +2463,13 @@
     "privacy3Title": "3. Data Storage & Security",
     "privacy3Body": "Your data is stored on secure servers. We use industry-standard encryption in transit (TLS) and at rest. Firebase Authentication manages your login credentials.",
     "privacy4Title": "4. Third-Party Services",
-    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube), which have their own privacy policies. We use Sentry for error monitoring — error reports may include anonymized device information.",
+    "privacy4Body": "LexiLingo integrates with Google (Firebase, YouTube) and, if you choose to sign in with it, Meta (Facebook Login), which have their own privacy policies. When you sign in with Facebook we receive your name, email address and profile picture from Meta, only to create and sign you in to your account; we never receive your Facebook password and never post on your behalf. We use Sentry for error monitoring — error reports may include anonymized device information.",
     "privacy5Title": "5. Your Rights",
     "privacy5Body": "You can request access to, correction of, or permanent deletion of your personal data at any time through Settings → Account → Delete Account. Deletion is irreversible and processed immediately.",
     "privacy6Title": "6. Children's Privacy",
     "privacy6Body": "LexiLingo is not directed at children under 13. We do not knowingly collect personal information from children under 13.",
     "privacy7Title": "7. Contact",
-    "privacy7Body": "For privacy inquiries, contact us at nhthang312@gmail.com. We will respond within 30 days.",
+    "privacy7Body": "For privacy inquiries, contact us at support@lexilingo.me. We will respond within 30 days.",
     "terms1Title": "1. Acceptance",
     "terms1Body": "By using LexiLingo, you agree to these Terms. If you do not agree, please do not use the app.",
     "terms2Title": "2. Account",
@@ -2453,7 +2699,10 @@
       "roleAdmin": "ADMIN",
       "roleSuper": "SUPER ADMIN",
       "permissionsFailed": "Could not load your permissions.",
-      "exit": "Exit admin"
+      "exit": "Exit admin",
+      "themeLight": "Light",
+      "themeDark": "Dark",
+      "themeSystem": "System"
     },
     "access": {
       "forbiddenTitle": "No access",
@@ -2481,7 +2730,8 @@
         "productEvents": "Product events",
         "contentAgent": "Content agent",
         "celery": "Background jobs",
-        "backups": "Backups"
+        "backups": "Backups",
+        "errors": "Errors"
       },
       "health": {
         "system": "Server",
@@ -2749,7 +2999,9 @@
       "loadErrorTitle": "Couldn't check your account",
       "loadErrorBody": "Check your connection and try again.",
       "retry": "Try again",
-      "exit": "Back to the app"
+      "exit": "Back to the app",
+      "googleTitle": "Sign in with Google",
+      "googleBody": "The admin panel opens only from a Google sign-in. Sign out of LexiLingo, sign in with Google, then open it again."
     }
   },
   "adminGrowth": {
@@ -2987,9 +3239,20 @@
       "analytics": "ANALYTICS",
       "totalUsers": "TOTAL USERS",
       "nActiveInTheLast": "{} active in the last 7 days",
-      "labelprefixn": "$labelPrefix{}",
+      "labelprefixn": "{}{}",
       "n": "{}%",
-      "retry": "Retry"
+      "retry": "Retry",
+      "loadError": "Could not load data. Pull to refresh.",
+      "noKpiData": "No KPI data is available yet.",
+      "last7Days": "Last 7 days",
+      "published": "Published",
+      "avg30Days": "30-day avg",
+      "completed": "Completed",
+      "noEngagementData": "No engagement data for this period.",
+      "noGrowthData": "No user growth data for this period.",
+      "noLanguageData": "No language enrollment data yet.",
+      "weekPrefix": "W",
+      "dayPrefix": "D"
     },
     "exercises": {
       "exercisesSavedSuccessfully": "Exercises saved successfully.",
@@ -3047,7 +3310,18 @@
       "switch": "SWITCH",
       "yourDualAccount": "Your dual account",
       "yourAdminAccountIsLinked": "Your admin account is linked to a LexiLingo learner profile. Open the LexiLingo app on your device to continue as a learner — you'll be logged in automatically if you use the same email.",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "appearance": "Appearance",
+      "syncedFromGoogle": "Account details are synced from your Google / LexiLingo profile.",
+      "language": "Display language",
+      "authMethodLabel": "Authentication",
+      "authMethodGoogle": "Google OAuth · Verified",
+      "serverConfigHint": "Inspect server configuration, environment & service flags",
+      "webConfigBody": "Editing Gem gift limits, partner LLM/API keys, and advanced system settings is managed on Web Admin.",
+      "userZoneStep1": "Return to the main LexiLingo learner experience",
+      "userZoneStep2": "Signed in as {}",
+      "userZoneStep3": "Your learner progress and personal data are ready",
+      "openLearnerApp": "Switch to Learner View"
     },
     "superDash": {
       "superAdminDashboard": "Super Admin Dashboard",
@@ -3069,5 +3343,64 @@
       "dashboardUnavailable": "Dashboard unavailable",
       "retry": "Retry"
     }
+  },
+  "learningEval": {
+    "title": "Learning study",
+    "withdraw": "Leave study",
+    "withdrawTitle": "Leave the study?",
+    "withdrawBody": "You can leave at any time and keep using LexiLingo as usual. You cannot rejoin later.",
+    "withdrawConfirm": "Leave",
+    "deleteTitle": "Delete what was collected?",
+    "deleteBody": "Delete erases your study answers and practice history. Keep lets the researchers still use them anonymously. Skill-score changes from practice stay either way.",
+    "deleteConfirm": "Delete my data",
+    "deleteKeep": "Keep it",
+    "loadError": "Could not load the study. Check your connection.",
+    "retry": "Retry",
+    "waitBody": "Practice is finished. Your final test opens on {time}.",
+    "voidBody": "Your first test ran out of time, so you are no longer part of this study. Thank you for trying!",
+    "withdrawnBody": "You have left the study. Thank you for your time.",
+    "errorExpired": "Time ran out for this test.",
+    "errorStale": "This item has changed. Loading the next one.",
+    "errorNoPaper": "The test is not available yet. Please try again later.",
+    "errorGeneric": "Something went wrong. Please try again.",
+    "consentTitle": "Help us measure how well LexiLingo teaches",
+    "consentWhat": "What: a short first test (30 questions), a few minutes of practice on some topics over the next 6 days, then a final test 7 days later.",
+    "consentHow": "How: the app picks at random which topics you practise, so we can compare them with the topics you don't. Answers are shown after the final test.",
+    "consentData": "Data: your test answers, practice answers and their timing. Results are reported only as anonymous group statistics in a research thesis.",
+    "consentLeave": "Taking part is voluntary. You can leave at any time and choose whether to keep or delete what was collected.",
+    "consentAgree": "I have read this and agree to take part",
+    "consentJoin": "Join the study",
+    "preTitle": "First test",
+    "preBody": "30 questions, about 15 minutes. Some are multiple choice, some ask you to type a word. Answer on your own: no dictionary or translator. You will see your answers after the final test.",
+    "postTitle": "Final test",
+    "postBody": "30 new questions on the same topics. Answer on your own, just like the first time. Your answers to both tests are shown at the end.",
+    "startPaper": "Start",
+    "questionOf": "{current}/{total}",
+    "timeLeft": "{time} left",
+    "previous": "Previous",
+    "next": "Next",
+    "submit": "Submit",
+    "typeHint": "Type your answer",
+    "scoreLine": "{score}% correct",
+    "preSubmitted": "Thanks! Your practice starts now. Answers will be shown after the final test.",
+    "postSubmitted": "Thanks for completing the study! Here are your answers.",
+    "continue": "Continue",
+    "correctAnswer": "Answer: {answer}",
+    "practiceAllDone": "All practice is done. Your final test opens on {time}.",
+    "practiceNothingDue": "Nothing to practise right now. Come back on {time}.",
+    "refresh": "Check again",
+    "practiceProgress": "{done} answered · {due} due now",
+    "right": "Correct!",
+    "wrong": "Not quite. The answer is: {answer}",
+    "check": "Check",
+    "doneBody": "Study complete. First test {pre}%, final test {post}%. Thank you!",
+    "cardInviteTitle": "Join a learning study",
+    "cardInviteBody": "Two short tests and a little practice help us improve LexiLingo.",
+    "cardPreTitle": "Your first test is waiting",
+    "cardPreBody": "30 questions, about 15 minutes.",
+    "cardPracticeTitle": "Study practice is due",
+    "cardPracticeBody": "A few quick questions for the study.",
+    "cardPostTitle": "Your final test is ready",
+    "cardPostBody": "Finish the study and see all your answers."
   }
 }

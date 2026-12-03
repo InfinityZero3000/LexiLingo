@@ -15,8 +15,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.refusal import refusal
 from app.core.permissions import ACTION_BY_METHOD
-from app.core.security import decode_token, is_locally_issued_token
+from app.core.security import decode_token, is_locally_issued_token, password_still_matches
 from app.core.token_blacklist import TokenBlacklist
 from app.core.firebase_auth import verify_firebase_token, get_or_create_user_from_claims
 from app.models.rbac import Permission, RolePermission
@@ -56,7 +57,9 @@ async def get_current_user(
                 select(User).where(User.id == user_id).options(selectinload(User.role))
             )
             user = result.scalar_one_or_none()
-            if user and user.is_active:
+            if user and user.is_active and password_still_matches(payload, user.hashed_password):
+                user.signed_in_with = payload.get("amr")
+                user.authenticated_at = payload.get("auth_time")
                 return user
         except (ValueError, TypeError):
             pass  # Invalid UUID format, try Firebase next
@@ -83,7 +86,11 @@ async def get_current_user(
                     .where(User.id == user.id)
                     .options(selectinload(User.role))
                 )
-                return result.scalar_one_or_none() or user
+                loaded = result.scalar_one_or_none() or user
+                # A raw Firebase token: no session this backend issued.
+                loaded.signed_in_with = None
+                loaded.authenticated_at = claims.get("auth_time")
+                return loaded
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -105,9 +112,10 @@ async def get_current_verified_user(
     farm or abuse: referral pay-outs and spending gems.
     """
     if not current_user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Verify your email to use this.",
+        raise refusal(
+            status.HTTP_403_FORBIDDEN,
+            "Verify your email to use this.",
+            {"reason": "email_unverified"},
         )
     return current_user
 
@@ -143,7 +151,7 @@ async def get_current_user_optional(
                 select(User).where(User.id == user_id).options(selectinload(User.role))
             )
             user = result.scalar_one_or_none()
-            if user and user.is_active:
+            if user and user.is_active and password_still_matches(payload, user.hashed_password):
                 return user
         except (ValueError, TypeError):
             pass  # Invalid UUID format, try Firebase next
@@ -184,6 +192,22 @@ def _get_user_role_level(user: User) -> int:
     return 0
 
 
+def has_google_admin_session(user: User) -> bool:
+    """Admins sign in with Google only. A password, Facebook or emailed-link session,
+    a raw Firebase token, or a token from before sign-in methods were recorded, gives
+    the account's learner side only."""
+    return getattr(user, "signed_in_with", None) == "google"
+
+
+def _require_backend_session(user: User) -> None:
+    if not has_google_admin_session(user):
+        raise refusal(
+            status.HTTP_403_FORBIDDEN,
+            "Admin features need a Google sign-in. Sign out, then sign in with Google.",
+            {"reason": "google_sign_in_required"},
+        )
+
+
 async def get_current_admin(
     request: Request,
     current_user: User = Depends(get_current_user),
@@ -202,6 +226,7 @@ async def get_current_admin(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin privileges required",
         )
+    _require_backend_session(current_user)
     request.state.admin_actor_id = current_user.id
     return current_user
 
@@ -268,6 +293,7 @@ async def get_current_super_admin(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Super admin privileges required",
         )
+    _require_backend_session(current_user)
     request.state.admin_actor_id = current_user.id
     return current_user
 

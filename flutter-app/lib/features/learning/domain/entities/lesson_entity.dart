@@ -76,6 +76,9 @@ class Exercise {
   final String correctAnswer;
   final String? explanation;
   final String? hint;
+
+  /// `eliminate` / `text` when a lesson hint can be bought here, else null.
+  final String? hintKind;
   final String? audioUrl; // For listening exercises
   final Map<String, dynamic>? metadata;
 
@@ -89,9 +92,27 @@ class Exercise {
     required this.correctAnswer,
     this.explanation,
     this.hint,
+    this.hintKind,
     this.audioUrl,
     this.metadata,
   });
+
+  /// This exercise once answered: lesson content carries no answer, so it
+  /// comes from the answer response.
+  Exercise revealed({String? correctAnswer, String? explanation}) => Exercise(
+    id: id,
+    type: type,
+    uiType: uiType,
+    phase: phase,
+    question: question,
+    options: options,
+    correctAnswer: correctAnswer ?? this.correctAnswer,
+    explanation: explanation ?? this.explanation,
+    hint: hint,
+    hintKind: hintKind,
+    audioUrl: audioUrl,
+    metadata: metadata,
+  );
 
   factory Exercise.fromJson(Map<String, dynamic> json) {
     return Exercise(
@@ -101,9 +122,10 @@ class Exercise {
       phase: json['phase'] as String?,
       question: json['question'] as String,
       options: (json['options'] as List?)?.map((e) => e as String).toList(),
-      correctAnswer: json['correct_answer'] as String,
+      correctAnswer: json['correct_answer'] as String? ?? '',
       explanation: json['explanation'] as String?,
       hint: json['hint'] as String?,
+      hintKind: json['hint_kind'] as String?,
       audioUrl: json['audio_url'] as String?,
       metadata: json['metadata'] as Map<String, dynamic>?,
     );

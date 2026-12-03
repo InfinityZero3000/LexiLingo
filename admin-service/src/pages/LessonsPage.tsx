@@ -1,7 +1,9 @@
+import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
@@ -23,6 +25,7 @@ import {
   type UnitItem,
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { runSequential, type SequentialFailure } from "../lib/runSequential";
 
 const LESSON_TYPES = ["lesson", "practice", "review", "test", "vocabulary", "grammar"];
@@ -44,11 +47,15 @@ const typeColors: Record<string, "info" | "success" | "warning" | "danger"> = {
 export const LessonsPage = () => {
   const { courseId: paramCourseId, unitId: paramUnitId } = useParams<{ courseId: string; unitId: string }>();
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Course & Unit filter (standalone mode)
   const [courses, setCourses] = useState<CourseItem[]>([]);
@@ -141,6 +148,10 @@ export const LessonsPage = () => {
     if (isStandalone) {
       loadCourses();
       loadUnits();
+    } else {
+      // Drilled in: load names so the header says which course and unit this is.
+      loadCourses();
+      loadUnits(paramCourseId);
     }
   }, []);
 
@@ -190,7 +201,7 @@ export const LessonsPage = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetUnitId = activeUnitId || formUnitId;
-    if (!targetUnitId) return;
+    if (!editingId && !targetUnitId) return;
     setSaving(true);
     setError(null);
     try {
@@ -217,13 +228,28 @@ export const LessonsPage = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirm({ message: t.lessons.deleteLesson, confirmLabel: t.common.delete, danger: true }))) return;
+  const needle = search.trim().toLowerCase();
+  const filteredLessons = lessons.filter((l) => {
+    if (typeFilter && l.lesson_type !== typeFilter) return false;
+    if (!matchesDateRange(l.created_at, dateFrom, dateTo)) return false;
+    if (!needle) return true;
+    return (
+      l.title.toLowerCase().includes(needle) ||
+      (l.description || "").toLowerCase().includes(needle)
+    );
+  });
+  const hasFilters = Boolean(search || typeFilter || selectedCourseId || selectedUnitId || dateFrom || dateTo);
+
+  const selection = useRowSelection(filteredLessons, (row) => row.id, (row) => row.title);
+
+  const handleDelete = async (row: LessonItem) => {
+    const message = fillText(t.deletion.one, { name: row.title });
+    if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
     try {
-      await deleteLesson(id);
+      await deleteLesson(row.id);
       await loadLessons();
-    } catch (err: any) {
-      setError(err?.message || t.common.deleteFailed);
+    } catch (err) {
+      setError(describeDeletionError(err, t));
     }
   };
 
@@ -284,21 +310,49 @@ export const LessonsPage = () => {
     <div className="stack">
       <SectionHeader
         title={t.lessons.title}
-        description={`${lessons.length} ${t.lessons.description}`}
+        description={`${[paramCourseId && courseMap.get(paramCourseId), paramUnitId && unitMap.get(paramUnitId)].filter(Boolean).join(" › ")}${paramUnitId && (courseMap.get(paramCourseId ?? "") || unitMap.get(paramUnitId)) ? " · " : ""}${lessons.length} ${t.lessons.description}`}
+        action={
+          <>
+            {emptyLessons.length > 0 && (
+              <button className="ghost-button small content-agent-launch-button" style={{ borderRadius: 999 }} onClick={handleBulkGenerate} disabled={bulk !== null}>
+                <Sparkles size={15} aria-hidden="true" />
+                {t.aiGenerate.bulkButton.replace("{count}", String(emptyLessons.length))}
+              </button>
+            )}
+            <button className="primary-button small" style={{ borderRadius: 999 }} onClick={() => { resetForm(); setShowForm(true); }}>
+              {t.lessons.createLesson}
+            </button>
+          </>
+        }
       />
 
       {error && <div className="form-error">{error}</div>}
+      <BulkBar
+        selection={selection}
+        onDone={loadLessons}
+        actions={[
+          { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteLesson(row.id) },
+        ]}
+      />
 
       <div className="panel filter-panel">
         <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={t.lessons.searchPlaceholder}
+            aria-label={t.lessons.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           {isStandalone && (
-            <div className="filter-group">
+            <>
               <select
                 className="filter-select"
                 value={selectedCourseId}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
               >
-                <option value="">-- Tất cả khóa học --</option>
+                <option value="">{t.units.allCourses}</option>
                 {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
               <select
@@ -306,19 +360,57 @@ export const LessonsPage = () => {
                 value={selectedUnitId}
                 onChange={(e) => setSelectedUnitId(e.target.value)}
               >
-                <option value="">-- Tất cả chương --</option>
+                <option value="">{t.lessons.allUnits}</option>
                 {units.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
               </select>
-            </div>
+            </>
           )}
-          {emptyLessons.length > 0 && (
-            <button className="ghost-button" onClick={handleBulkGenerate} disabled={bulk !== null}>
-              {t.aiGenerate.bulkButton.replace("{count}", String(emptyLessons.length))}
+          <select
+            className="filter-select"
+            aria-label={t.lessons.type}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allTypes}</option>
+            {LESSON_TYPES.map((lt) => (
+              <option key={lt} value={lt}>{lt}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setTypeFilter("");
+                setSelectedCourseId("");
+                setSelectedUnitId("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
             </button>
           )}
-          <button className="primary-button" onClick={() => { resetForm(); setShowForm(true); }}>
-            {t.lessons.createLesson}
-          </button>
         </div>
         <div role="status" aria-live="polite">
           {bulk && (
@@ -368,7 +460,7 @@ export const LessonsPage = () => {
       <div className="panel">
         {loading ? (
           <TableSkeleton rows={5} cols={isStandalone ? 8 : 7} />
-        ) : lessons.length === 0 ? (
+        ) : filteredLessons.length === 0 ? (
           <EmptyState
             title={t.lessons.noLessons}
             description={t.lessons.noLessonsDesc}
@@ -382,6 +474,7 @@ export const LessonsPage = () => {
         ) : (
           <DataTable
             columns={[
+              selection.column,
               {
                 header: "#",
                 sortValue: (row: LessonItem) => row.order_index,
@@ -389,7 +482,7 @@ export const LessonsPage = () => {
                 align: "center",
               },
               ...(isStandalone ? [{
-                header: "Chương",
+                header: t.lessons.unit,
                 sortValue: (row: LessonItem) => unitMap.get(row.unit_id) || row.unit_id,
                 render: (row: LessonItem) => (
                   <span className="table-meta" style={{ color: "var(--text)", fontWeight: 500 }}>
@@ -422,22 +515,32 @@ export const LessonsPage = () => {
                 align: "center",
               },
               {
-                header: "Ngưỡng đạt",
+                header: t.lessons.passThresholdCol,
                 sortValue: (row: LessonItem) => row.pass_threshold,
                 render: (row: LessonItem) => <span className="table-meta">{row.pass_threshold}%</span>,
                 align: "center",
               },
               {
-                header: "Bài tập",
+                header: t.lessons.exercisesCol,
                 sortValue: (row: LessonItem) => row.exercise_count,
                 render: (row: LessonItem) =>
                   row.exercise_count > 0 ? (
                     <span className="table-meta">{row.exercise_count}</span>
                   ) : (
-                    <span title="Bài học chưa có bài tập — người học không mở được và khóa học không thể xuất bản">
-                      <StatusPill tone="warning" label="Chưa có" />
+                    <span title={t.lessons.noExercisesHint}>
+                      <StatusPill tone="warning" label={t.lessons.noExercisesBadge} />
                     </span>
                   ),
+                align: "center",
+              },
+              {
+                header: t.common.createdAt,
+                sortValue: (row: LessonItem) => row.created_at ?? "",
+                render: (row: LessonItem) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
                 align: "center",
               },
               {
@@ -446,93 +549,94 @@ export const LessonsPage = () => {
                   <div className="table-actions">
                     <button
                       className="ghost-button small"
-                      style={{ color: "var(--accent-2)", borderColor: "var(--accent-2)" }}
+                      style={{
+                        color: "var(--accent-2)",
+                        borderColor: "var(--accent-2)",
+                        background: "rgba(255, 77, 0, 0.08)",
+                        borderRadius: 999,
+                      }}
                       onClick={() => handleEditExercises(row)}
-                      title="Quản lý bài tập"
+                      title={t.lessons.manageExercisesTitle}
                     >
-                      Bài tập ({row.exercise_count})
+                      {t.lessons.exercisesCol} ({row.exercise_count})
                     </button>
                     <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row.id)}>{t.common.delete}</button>
+                    <button className="ghost-button small danger" onClick={() => handleDelete(row)}>{t.common.delete}</button>
                   </div>
                 ),
                 align: "right",
               },
             ]}
-            rows={lessons}
+            rows={filteredLessons}
           />
         )}
       </div>
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={740}>
           <h3>{editingId ? t.lessons.editLesson : t.lessons.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             {isStandalone && !editingId && (
               <label>
-                Chương *
+                {t.lessons.unitRequired}
                 <select
                   value={formUnitId}
                   onChange={(e) => setFormUnitId(e.target.value)}
                   required
                 >
-                  <option value="">-- Chọn chương --</option>
+                  <option value="">{t.lessons.chooseUnitOption}</option>
                   {units.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
                 </select>
               </label>
             )}
             <label>
-              Tiêu đề *
+              {t.lessons.lessonTitle}
               <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
             </label>
             <label>
-              Mô tả
-              <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              {t.common.description}
+              <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
             <label>
-              Outcome (can-do statement)
+              {t.lessons.outcomeLabel}
               <textarea
-                rows={2}
-                placeholder="Vd: Bạn có thể đặt bàn ăn qua điện thoại bằng tiếng Anh."
+                rows={3}
+                placeholder={t.lessons.outcomePlaceholder}
                 value={form.outcome}
                 onChange={(e) => setForm({ ...form, outcome: e.target.value })}
               />
             </label>
             <div className="form-row">
               <label>
-                Loại bài học *
+                {t.lessons.lessonTypeRequired}
                 <select value={form.lesson_type} onChange={(e) => setForm({ ...form, lesson_type: e.target.value })}>
                   {LESSON_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </label>
               <label>
-                Kỹ năng chấm điểm
+                {t.lessons.scoringSkillLabel}
                 <select value={form.skill} onChange={(e) => setForm({ ...form, skill: e.target.value })}>
-                  <option value="">— Theo khóa học —</option>
+                  <option value="">{t.lessons.inheritFromCourseOption}</option>
                   {SKILLS.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
             </div>
-            <div className="form-row">
+            <div className="form-row form-row--4">
               <label>
-                Thứ tự
+                {t.lessons.order}
                 <input type="number" min={0} value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
-            </div>
-            <div className="form-row">
               <label>
-                XP thưởng
+                {t.lessons.xpReward}
                 <input type="number" min={0} value={form.xp_reward} onChange={(e) => setForm({ ...form, xp_reward: Number(e.target.value) })} />
               </label>
               <label>
-                Ngưỡng đạt (%)
+                {t.lessons.passThresholdLabel}
                 <input type="number" min={0} max={100} value={form.pass_threshold} onChange={(e) => setForm({ ...form, pass_threshold: Number(e.target.value) })} />
               </label>
-            </div>
-            <div className="form-row">
               <label>
-                Thời lượng (phút)
+                {t.lessons.durationMinutesLabel}
                 <input type="number" min={1} max={120} value={form.estimated_minutes} onChange={(e) => setForm({ ...form, estimated_minutes: Number(e.target.value) })} />
               </label>
             </div>

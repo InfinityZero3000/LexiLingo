@@ -52,6 +52,8 @@ class StoryService:
             cover_image_url=story.cover_image_url,
             suggested_prompts=story.suggested_prompts,
             tags=story.tags,
+            created_at=story.created_at,
+            updated_at=story.updated_at,
         )
 
     def _load_sample_stories(self) -> List[Story]:

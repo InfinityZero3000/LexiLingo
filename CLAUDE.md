@@ -26,6 +26,8 @@ Language learning app (Duolingo-style). Stack:
 | `backend-service/scripts/seed_courses_directly.py` | Courses & exercises seed (calls `app.services.admin_seed_service` directly) |
 | `backend-service/scripts/generate_exercises_ai.py` | Fills lessons whose `content` is empty with AI-generated exercises (Groq) |
 | `backend-service/scripts/audit_course_content.py` | Reports/repairs published courses with unplayable lessons |
+| `backend-service/scripts/seed_learning_eval_exams.py` | Seeds 15 isomorphic Pre-test & 15 Post-test questions (`concept_id:<id>`, `eval_form:pre\|post`) and two `TestExam` papers for learning-effectiveness measurement |
+| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs-v3` Brier calibration |
 | `backend-service/scripts/generate_ielts_paper.py` | Original IELTS Academic Reading drafts from the pinned open-licence passages in `ielts_passage_manifest.json`; pure rules in `app/services/ielts_paper_builder.py` |
 | `flutter-app/lib/features/learning/presentation/screens/learning_roadmap_screen.dart` | Duolingo-style zigzag roadmap |
 | `ai-service/api/services/trace_cag/` | TRACE-CAG multi-hop reasoning pipeline |
@@ -90,7 +92,8 @@ wherever the format is known.
   `record_exercise_results_for_user` used to re-derive it from scratch every
   batch (`calculate_overall_level` never read `current_level`), demoting on one
   weak batch. `next_level.qualifies` means *ready for the exam*. A placement retake
-  may only raise (it is the promotion path until the level exam replaces it).
+  only raises the working level; the certified level rises through the level exam alone
+  (the paper is fixed, so retakes that certified made C2 a matter of attempts).
   Nothing writes `demotion`; old rows remain.
 - **The promotion exam** (`/proficiency/level-exam/*`, `level_exam_service`) is
   how the certified level rises after placement. One 5-question section per
@@ -119,6 +122,18 @@ wherever the format is known.
   practises. Read history from here, not from the attempts table.
 - `UserSkillScore.trend` reads `score_7d_ago`/`score_30d_ago`, which nothing
   wrote until `snapshot_skill_scores` ran weekly. Two columns, no history table.
+- **Shop item types live in one list, `ITEM_TYPE_REGISTRY`** (`app/core/shop_catalog.py`).
+  Admin create/update is refused (422) for a type or effect it does not know, the admin
+  forms build from `GET /gamification/item-types`, and the app hides a type it has no code
+  for (`ShopItemEntity.appSupportedTypes`). Double XP scales every capped XP source
+  (`award_xp_transaction` looks it up; `apply_xp_boost` for lessons and reviews). Lesson
+  hints are bought server-side (`POST /learning/attempts/{id}/hint`). How to add a variant
+  or a new type: `docs/SHOP_ITEMS.md`.
+- `WalletTransaction` is gem *history*, pruned after 365 days
+  (`wallet_retention_service`, beat `prune-wallet-transactions`). The balance and
+  lifetime totals live on `UserWallet`, so pruning changes no number. The only
+  backward read is the referral daily cap (today's rows). Before a new feature
+  dedups on old wallet rows, move that dedup to its own table.
 
 - **One entry point per engine.** Never re-implement the "ingest → look up event
   id → apply" sequence; three copies of it had already drifted before they were
@@ -140,6 +155,13 @@ wherever the format is known.
   and vocabulary — the core loop — ranked below anyone who had played one game,
   however much XP their profile showed. Never write either row by hand.
   `ranking_agent/apply.py` is the one exception: it batch-UPSERTs both.
+- **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**
+  (`xp_service`), which locks the user, writes the ledger row, the lifetime total and
+  `record_daily_activity` in the caller's transaction (the caller commits).
+  `XPTransaction.counts_toward_daily_cap` keeps each source's cap policy; clients cannot
+  set it, and `/xp/award` refuses `lesson` and `daily_challenge`. Flutter refreshes built
+  providers after a progress mutation through `ProgressRefreshCoordinator`; the contract
+  and the historical repair tool are in `docs/xp-progress-sync.md`.
 - **Daily quests must be measurable before they exist.** `DAILY_CHALLENGE_TEMPLATES`
   draws 4-5 a day, of which **exactly one is a `content` quest** — one pool would
   let a day come up mostly content, and `claim_daily_bonus` needs every challenge
@@ -176,6 +198,20 @@ wherever the format is known.
   the clients actually send — all four report time now, so a source left False
   would have its real minutes hidden by the UI. Shown in the Progress screen's
   **Content** tab.
+- **Achievements pay their `xp_reward` through `award_xp_transaction`** as `achievement`,
+  an `UNCAPPED_SOURCES` member: server-only (`/xp/award` refuses it), `source_id` = achievement
+  id, no per-award ceiling (catalog goes to 1000), no streak bonus, not counted by
+  `get_daily_xp`, so it never uses up the 500/day cap, and it does not credit the streak.
+  Unlocks before 2026-11-27 were never paid and are not backfilled.
+- **The day's streak is credited where activity is recorded**: `award_xp_transaction`
+  calls `update_user_streak` for every capped award that earns XP; `POST /progress/streak/update`
+  only credits a day that already holds XP, a passed lesson or a review. A failed lesson
+  records nothing and runs no achievement checks. `daily_xp_today` is
+  `DailyActivity.xp_earned` (every source); `daily_cap_remaining` counts capped transactions.
+  A replayed lesson completion reports the lesson's current `pass_threshold`.
+- **Placement scores above chance** (`chance_corrected_percentage`): blind guessing lands
+  at A1; answering one question twice is a 422. `PLACEMENT_LEVEL_THRESHOLDS` apply to the
+  corrected percentage.
 - **There is exactly one XP endpoint: `POST /xp/award`.** `POST /users/me/xp`
   took any `amount` the client sent with no cap, no dedup and no audit row; it
   was deleted (2026-10-01) and no client had ever called it.
@@ -209,6 +245,104 @@ wherever the format is known.
   (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget.
   `vocabConceptId` there must stay in sync with `_vocab_concept_id` in
   `backend-service/app/crud/vocabulary.py`.
+- **One concept-id namespace: `canonical_concept_id`** (`app/services/concept_ids.py`).
+  Chat and the KG say `concept:grammar.x` / `concept:vocab.word.x`; lessons, vocab
+  and games say `grammar:x` / `vocab:x`. Rows are stored in the short form, and
+  `batch-get` answers under the id the caller sent, so ai-service keeps its KG ids.
+  Until 2026-11-30 the two never met: chat's overlay read 0 rows for every learner.
+  Content-agent grammar ids must be a KG grammar point (`checked_concept_id`);
+  anything else is withheld, not invented.
+
+## Answers never reach the client before grading
+
+On 2026-12-02 DevTools showed every lesson answer (`is_correct`, `correct_answer`); games,
+News/Book quizzes and placement had the same shape. Encrypting the key does not help: whatever
+the app can decrypt to grade, F12, a proxy or a decompiled APK can read. So the server grades:
+
+- **Lessons**: `_public_exercise` (`routes/learning.py`) blanks `correct_answer`/`explanation`
+  and shuffles options (pair halves separately; a word bank never in sentence order). Speaking
+  types keep their sentence (it is the prompt). Dictation and listen-and-choose get an
+  `audio_url` to `/learning/lessons/{id}/exercises/{id}/audio`, synthesised here. The answer
+  comes back from `POST /attempts/{id}/answer`, and a question is answered once.
+- **Games**: `?protocol=2` sessions ship no key; `POST /games/sessions/{id}/attempt` grades
+  each answer (`services/game_play_service.py`, pure), `/resolve` for a skip or timeout,
+  `/hint` for hangman; power-ups that need the answer (`reveal_hint`, `pair_swap`,
+  `translate_hint`) are worked out in `apply_powerup`. Completion scores `outcomes`, never the
+  client's list. `protocol=2` is required: protocol 1 (the key shipped, graded on the device)
+  was removed, so a client without it gets a 422.
+- **News/Book quizzes**: sealed before caching (`services/content_quiz.py`); graded by
+  `/content-quiz/answer` and `/complete`, which pay the XP. `/xp/award` refuses
+  `source_detail` `news_quiz`/`chapter_quiz`.
+- `tests/test_no_answer_keys_in_learner_responses.py` fails when a pre-answer route carries an
+  answer key. Add any new route that serves something to be answered.
+
+## Schema drift
+
+`app/services/schema_drift.py` compares the live DB with the models (tables, columns, enum
+labels, unique constraints an upsert relies on). `GET /admin/ops/schema-drift` (Ops Center
+panel) and a startup warning use it; it never fails startup or `/health`. A new migration-only
+change that the models do not declare is invisible to it.
+
+## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
+
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+
+- **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
+  - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.
+  - `normalized_learning_gain(pre, post)`: Hake's (1998) normalized gain $g = (\text{Post\%} - \text{Pre\%}) / (100\% - \text{Pre\%})$ with symmetric negative normalized change when $\text{Post} < \text{Pre}$.
+  - `cohens_d`, `bootstrap_mean_ci`, `bootstrap_diff_ci`: pooled-SD Cohen's $d$ and 95% percentile bootstrap confidence intervals.
+  - `error_recurrence_by_attempt`: computes $\text{ERR}_k$ at exposure $k = 1, 2, 3, \dots$ per `(user_id, concept_id)`.
+  - `evaluate_fsrs_calibration`: replays `ObservationTrace` sequences through pure `evolve_state` and computes the Brier score against predicted power-law retrievability $R(\Delta t)$.
+- **Seed Pre/Post-test exams** (idempotent):
+  ```bash
+  cd backend-service && venv/bin/python3 -m scripts.seed_learning_eval_exams
+  ```
+- **Run evaluation**:
+  ```bash
+  cd backend-service
+  venv/bin/python3 -m scripts.eval_learning_outcomes --from-db --since 2026-10-01   # real observations
+  venv/bin/python3 -m scripts.eval_learning_outcomes --simulate [--aa] [--n 100]    # scheduling simulation
+  venv/bin/python3 -m scripts.eval_learning_outcomes --input cohort_results.json --output-json report.json
+  venv/bin/pytest tests/test_learning_effectiveness_eval.py -q
+  ```
+- **A simulation is not evidence.** The first version hard-coded the treatment arm to learn
+  twice as fast, then a test asserted it won. `--simulate` now runs one cloned population
+  through a memory model that is *not* `evolve_state`, same review budget in both arms; only
+  the policy differs (fixed rotation vs the `get_due_concepts` order). `--aa` must find no
+  difference. Every report carries `data_source` (`simulated`/`observed`) and prints it.
+- **Calibration is scored against baselines**, not as a bare Brier: climatology (Brier skill
+  score) and `running_accuracy`, the learner's own Laplace-smoothed hit rate. On 2026-11-28
+  raw FSRS `R(t)` scored *below* that tally in both the simulation and local data — `R` is
+  P(recall | learned), not P(correct), so do not read it as an answer probability.
+- **Prod (2026-11-29): 196 real observations, 8 learners (7 `test` accounts excluded).** Median
+  gap between two reviews of a concept is 0 days — most are same-session repeats, where R ≈ 1
+  whatever the curve, so only `profile_stability_scale` (reviews ≥ 12 h apart) says anything
+  about forgetting. There: 30/31 correct vs 20.8 predicted, k (stability multiplier) CI
+  [7.1; 52.9] — but 18 of those 31 are **self-graded flashcards** (Hard/Good/Easy). Graded
+  exercises alone: 12/13 vs 9.7, p = 0.088, CI [0.76; 52.9]. Do not retune constants on this;
+  wait for objectively graded spaced reviews.
+- **Paper = 30 items per form**: one four-option MCQ plus one typed item (`PRODUCTION_ITEMS`,
+  `grade_production`) per concept. Vocabulary typed items show a prefix (`dead___`) because a
+  bare first letter admitted other words. Analyse with `ancova_treatment_effect` (post ~ arm +
+  pre), not raw gain: in simulation the mixed paper raised the observed d by ~70% and narrowed
+  the CI ~30% for the *same* true effect — that is lower measurement noise, not a better app.
+- **The live study** (`/learning-eval`, `learning_eval_*` tables, pre-registered in
+  `docs/research/learning-eval-preregistration.md`) randomises *concepts within each learner* into
+  practice/control, because ~8 real learners cannot power an A/B between people. Rules that hold it:
+  - The assignment is written once (`UPDATE … WHERE assigned_at IS NULL` — not `assignment IS NULL`:
+    PortableJSON stores `None` as JSON `null`, which `IS NULL` never matches) and its inputs, seed and
+    procedure are stored, because the randomisation test re-runs `stratified_assignment` exactly.
+    Change that function and you must bump `ASSIGNMENT_PROCEDURE`.
+  - Each sitting keeps `items_snapshot` (answer included); grading and analysis read it, never the
+    live `question_bank` row.
+  - `eval:` concepts never leave the study: `get_due_concepts_for_user` drops them, so they do not
+    reach `/concepts/due` or the recommender. Pre answers seed `eval:` state for practice concepts
+    only, each item at its own instant — the observation `event_id` hashes the time, and two items of
+    one concept at the same instant deduped into one.
+  - Pre answers stay hidden until the Post-test is in; practice stops 24 h before the Post opens.
+- **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
+  `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
+  the B1 promotion section. There is no learner route to sit them yet.
 
 ## Course Content Invariant
 
@@ -219,6 +353,10 @@ A lesson is playable only if `content.exercises` is non-empty. Consequences:
 - Publishing a course is gated on every lesson having exercises (`CourseCRUD.publish_blockers`); the gate fires on the draft→published transition only.
 - All admin lesson edits must go through `_apply_lesson_update` in `routes/admin_courses.py` — both `PUT /lessons/{id}` and `PUT /lessons/{id}/content` share it.
 - `scripts/audit_course_content.py` reports/repairs existing data (`--fix-counters`, `--fix-matching`, `--fix-unplayable`).
+
+What content must satisfy, where each rule lives, which standards and sources it rests on, and the pre-publish
+checklist: `docs/COURSE_CONTENT_STANDARDS.md`. `publish_blockers` now runs the shape check too, so it is the one
+gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`).
 
 Admin lesson writes are shape-checked by `exercise_shape_problems`
 (`app/models/course.py`) and refused with a 422 naming the exercise; the
@@ -390,6 +528,57 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   its export format carried no lessons or exercises. Recover from git history if
   it is ever wanted; do not resurrect it as a course source.
 
+## TRACE-CAG concept cards (L1 by concept)
+
+- L0 never hits for real users; what repeats is the *concept*. `retrieve_node` looks up a shared card keyed
+  `(concept_id, level, lang, mastery band, kg_version, card-v1)` in Mongo `tracecag_concept_cards`
+  (`trace_cag/concept_cards.py`); the learner's mastery band picks the card, a card holds no learner data.
+- `TRACECAG_CONCEPT_CARD_MODE` defaults to `shadow`: the lookup (50 ms cap, concurrent with retrieval, misses on any
+  error) is recorded in `tracecag_turn_metrics` (`card_hit`, `card_band`, `seed_concepts`) and never changes a reply.
+  `on` swaps `retrieved_context` for the card, and **only `status == "approved"` is ever served**.
+- **The card key comes from a closed set**: `card_concepts()` = non-None values of `DIAGNOSIS_LABELS` (20 ids). `pick_concept_with_source`
+  takes the first closed-set root cause, else the first closed-set KG seed, else none (a counted miss, `card_concept_source`
+  `root_cause|seed|none` in `tracecag_turn_metrics`). `kg_seed_concepts[0]` is often a one-off Q&A node and never keys a card.
+- **A served card is additive**: `render_card_context` = card + at most 3 internal evidence passages, because the learner's
+  question may not be about the card's concept. **A turn that served a card never writes L0** (`cache_write_allowed`): the L0
+  key and certificate carry no mastery band, so a replay could hand a later band the wrong card.
+- **Questions map to a concept by embedding** (`question_concept`): cosine of the learner's text (the MiniLM embedder chat
+  retrieval already loaded, never a second model, and only once that singleton exists) against `CARD_CONCEPT_DESCRIPTIONS`
+  (a test fails if a closed concept has none). Mapped only when `sim >= QUESTION_SIM_MIN` and margin to the runner-up
+  `>= QUESTION_MARGIN_MIN`; order is root cause, question (intent ask/explain, or no root causes), seed, none. It runs under a
+  40 ms bound and falls back to the old behaviour on error/timeout; `card_question_sim` is in turn metrics. Thresholds come
+  from `scripts/calibrate_question_mapper.py` (precision >= 0.90 on the calibration half, reported with Wilson CIs on the
+  held-out half). Hash-fallback embeddings disable mapping.
+- **The card step runs after retrieval, not beside it** (2026-12-01): as a concurrent task its 50 ms Mongo bound and the
+  mapper's bound expired while retrieval's MiniLM encode held the loop, so approved cards read as misses. It now reuses the query
+  vector retrieval already made (`ctx.query_vec`, no second encode); only without one does it embed in a thread (150 ms). Every
+  outcome has a `card_reason` (approved, status_*, no_card, no_concept, mapper_timeout, mapper_unavailable, mapper_error,
+  timeout, error) and `card_lookup_ms` in turn metrics. Description embeddings warm when the retrieval singleton is built.
+- **Only `root_cause` and `question` hits are ever served** (`CardLookup.servable`, `card_servable` in metrics); a `seed` hit
+  is only a guess at the topic ("Hello Lexi!" seeded a card) and is measured for RQ5 in shadow and `on` alike.
+- **When the mapper misses, the numbers say why**: `card_map_top/sim/margin/vec_source/flags` are recorded whenever it ran, not
+  only on a hit. The description matrix must re-embed its own first row at cosine >= 0.95 or it is discarded
+  (`mapper_bad_matrix`); a retrieval query vector with the wrong shape or non-finite values is replaced by a thread embedding
+  (`mapper_bad_vector`). `scripts/probe_question_mapper.py` compares the live path with a fresh model.
+- **Name**: the profile brief says `Preferred name: X`, and the prompt tells the model to use exactly it. A common Vietnamese
+  family name (diacritic-insensitive list in `learner_card.py`, no "Văn") as the first token means Vietnamese order, so X is the
+  last token; as the last token it means Western order, so X is the first; otherwise the last token for vi-native or Vietnamese
+  letters, the first token for everyone else.
+- v1 cards: `lang=vi`, levels A1/A2/B1/B2, 3 bands, 20 concepts = 240. C1/C2 miss and fall back to L2.
+- Cards come from `scripts/build_concept_cards.py` (dry-run unless `--write`, which spends Groq quota). Three gates must all pass
+  for `verified`: blind answer, every `evidence_id` in the KG evidence, LLM rubric (per criterion `{ok, issue}`; factual, quiz,
+  personal_data and band block, `level` blocks only at A1/A2). A failing card is regenerated up to 2 more times with the
+  issues fed back (`attempts`); a final failure is `rejected` with `quality.reject_reason`, and `--retry-rejected` rebuilds those only.
+  The first prod run verified 19% (93 cards) with a single-shot rubric that over-blocked B1/B2 on grammar terms. `--max-tokens-total` counts real usage and stops cleanly (also on a daily-quota 429); `--resume`
+  skips keys that have any document; an approved card is never rebuilt. Review: `--list --status verified --format jsonl`,
+  then `--approve-file keys.txt --reviewer <name>` (verified only) or `--reject <key> --reason`. The running service holds the
+  Kuzu lock, so `--kuzu-copy` reads a temp copy of `kuzu_runtime.db` + `.wal` + `<db>_synced_files.json` (that file is what
+  `kg_version` hashes) and prints `kg_version` to compare with the service. `kg:subgraph:v3:` keys carry the KG content version.
+- `scripts/eval_concept_cards.py` (RQ6): same pipeline state, same model, only `retrieved_context` differs; synthetic learner
+  messages (seed 42); blind A/B judge, order randomised and swapped, disagreement = tie; paired bootstrap CI (10,000, seed 42);
+  pre-registered pass = lower bound of (win rate on - win rate off) > -0.05. The judge shares a model family with the
+  answerer, so read it as a regression guard, not as proof of better teaching.
+
 ## ai-service startup — what may and may not kill it
 
 `lifespan` in `ai-service/api/main.py` warms several optional subsystems. Losing
@@ -455,10 +644,40 @@ whatever the machine has.
 
 Full text in `docs/operations/WORKFLOW.md`. `dev` is the trunk **and production**: a merge deploys (VPS images via auto-deploy, web and admin to Vercel).
 
-- Branch from `origin/dev` in your own worktree (`git worktree add`), never in the shared checkout; open a PR into `dev`; squash-merge. No direct pushes to `dev` or `main`, no hotfix branches.
+- **One flow for every change**, a one-line UI fix included (agreed with the owner 2026-12-02):
+  1. **The main checkout (`LexiLingo/`) belongs to the owner.** The owner and the IDE edit there; uncommitted
+     files in it are the owner's work, never "stale" leftovers. A Claude session only reads it, and runs
+     `git merge --ff-only origin/dev` when `git status` is clean. It never edits, formats, checks out,
+     restores, stashes, resets or `read-tree`s files there.
+  2. **Every Claude change gets one worktree and one branch**, both named after the request:
+     `git fetch origin && git worktree add ../LexiLingo-wt/<slug> -b <type>/<slug> origin/dev`
+     (`<type>` = the PR title type: `fix`, `feat`, `docs`…). Always under `../LexiLingo-wt/`.
+  3. **One request = one PR.** Several small UI fixes asked for in the same message may share it;
+     unrelated work does not. Check what you touched (analyze, the tests of that area); the full suite runs in CI.
+  4. **Push, PR, wait for CI, merge (rule below), follow the deploy, report.** If the owner says
+     "commit only" / "chưa PR", commit in the worktree, do not push, and give the worktree path.
+  5. **After the merge** remove the worktree and the local branch (`git worktree remove ../LexiLingo-wt/<slug>`,
+     `git branch -D <type>/<slug>`); GitHub deletes the remote branch.
+  6. **Shipping the owner's own edits** from the main checkout: copy exactly those files into a worktree,
+     list them in the PR, never mix in other files. If a local file looks like a regression or a leftover,
+     ask; on 2026-12-02 four wallet files the owner had changed on purpose were overwritten that way.
+  7. **Never rebuild a branch from a whole-tree checkout of an older commit** (`git checkout <old> -- .` on a
+     newer base): #932 silently reverted #929 that way. Rebase, or apply `git diff <base>..<tip>`. Force-push is denied, so a
+     branch whose history gitleaks flags is replaced by a fresh one-commit branch + new PR.
+- No direct pushes to `dev` or `main`, no hotfix branches: a hotfix is the same flow, just small.
 - The PR title is the squash commit and a release-notes line: `type(scope): subject` (`feat fix perf refactor docs test chore ci build style revert`). The `PR title` check fails otherwise.
 - Fill the PR template's **Deploy impact**. Compose, `gateway/` and `.env.production*` are not carried by images; they need `scripts/deploy-one-shot.sh`.
+- **Claude may merge its own PRs without asking** (granted by the owner, 2026-11-29): squash-merge
+  into `dev` once every check has finished green (no failure, nothing pending; `skipping` is fine)
+  and GitHub reports the PR mergeable. Never bypass a failing or pending check, never use admin
+  override, never merge someone else's PR. A merge deploys, so afterwards follow the CD run and
+  auto-deploy and check prod health; report the result. Anything the merge does not roll out
+  (compose, `gateway/`, env, `deploy-one-shot.sh`, prod data changes) still needs confirmation first.
 - Releases: `scripts/release.sh patch|minor|major` opens `chore(release): vX.Y.Z`; merging it tags, publishes the GitHub Release and tags the images. One version, five files, `scripts/check-versions.sh`. Do not bump versions by hand.
+
+## Error monitoring
+
+Backend, worker and ai-service errors are grouped in Redis then Postgres and mailed as a digest plus spike alerts; the request path never touches the DB. How it works, the settings and how to mute a group: `docs/operations/ERROR_MONITORING.md`.
 
 ## Production Deploy — hard rules
 
@@ -580,6 +799,12 @@ Rules that exist because they were violated:
 
 - Backend: `pytest` from `backend-service/`
 - Flutter: `flutter test` from `flutter-app/`
+- **A package change is built before it merges.** The required "Flutter Analyze & Test" job
+  runs `pub get --enforce-lockfile`, and on PRs `flutter build web --release` when
+  `flutter-app/` changed and `flutter build apk --debug` when `pubspec.*` or `android/`
+  changed. Unit tests run on the VM with mocks, so a broken web compile, plugin JS interop
+  or Gradle/minSdk requirement used to surface only when CD built production. iOS is not
+  built in CI.
 - AI service integration tests: `pytest tests/trace_cag/`
 - Mocks must not be more permissive than the real callee: patch with
   `autospec=True`. A bare `AsyncMock` accepted a stale `httpx_module=` kwarg
@@ -676,6 +901,23 @@ only tokens plus seven providers. The rules that now hold it:
   `/media/...` via `ApiConfig.mediaBaseUrl` → absolute URL → placeholder. `achievements.badge_icon`
   must never point at a git branch that may not exist (`@feature` did, 44 of 48 rows); the
   backfill script and the admin page pin `@main`.
+
+## Web tabs share storage; bundled assets are downloads
+
+On 2026-11-26 a web learner was signed out by their own second tab, and the profile
+page fetched ~18MB of badges.
+
+- **Every read that decides a write uses `freshPreferences()`** (`core/storage/`).
+  SharedPreferences caches per tab, so `getInstance()` there is stale. Queues of unsent
+  data also re-read after each request and remove only what was sent — never write back
+  a copy taken before an `await`. `test/guards/multi_tab_storage_guard_test.dart` lists
+  the files that may skip this, each with its reason.
+- **`refreshBackendToken` is the only caller of `/auth/refresh`** (guarded). Refresh
+  tokens are single-use and reuse revokes the session. In admin web the one caller is
+  `tryRefreshToken`; a session ends only on a 401/403 verdict (`endsSession`).
+- **Size an image for where it is shown.** Badges are 384px quantized PNG; photos and
+  banners are WebP. `test/guards/bundled_asset_size_test.dart` caps every bundled asset.
+- **No endless decorative `repeat()` on a long-lived page**: each frame repaints it.
 
 ## Code Style
 

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -17,6 +18,7 @@ import 'package:lexilingo_app/features/games/presentation/screens/game_screen_fa
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart'
     as progress;
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Main games hub screen — entry point for all English games.
 ///
@@ -107,6 +109,8 @@ class _GamesHubScreenState extends State<GamesHubScreen>
                         children: [
                           const SizedBox(height: AppSpacing.lg),
                           _buildXpHeader(provider),
+                          const SizedBox(height: AppSpacing.sm),
+                          const XpBoostChip(),
                           const SizedBox(height: AppSpacing.lg),
                           _buildDailyChallenge(context, challengesProvider),
                           const SizedBox(height: 20),
@@ -287,9 +291,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
       final claimed = await provider.claimReward(challenge.id);
       if (!mounted) return;
       if (claimed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('dailyChallenges.rewardClaimed'.tr())),
-        );
+        AppNotifier.success('dailyChallenges.rewardClaimed'.tr());
         await provider.refresh();
       }
       return;

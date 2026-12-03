@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/network/api_config.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
@@ -64,6 +65,8 @@ class GamificationProvider extends ChangeNotifier {
   // ============== Inventory State ==============
   List<InventoryItemEntity> _inventory = [];
   bool _isLoadingInventory = false;
+  bool _hasLoadedInventory = false;
+  int _inventoryRequest = 0;
   String? _inventoryError;
 
   List<InventoryItemEntity> get inventory => _inventory;
@@ -95,6 +98,8 @@ class GamificationProvider extends ChangeNotifier {
   final Set<String> _loadingLeaderboardLeagues = {};
   LeagueStatusEntity? _leagueStatus;
   bool _isLoadingLeagueStatus = false;
+  String? _leagueStatusError;
+  String? get leagueStatusError => _leagueStatusError;
   String? _leaderboardError;
   String _selectedLeague = 'bronze';
 
@@ -131,6 +136,7 @@ class GamificationProvider extends ChangeNotifier {
   void reset() {
     _epoch++;
     _walletRequest++;
+    _purchaseNeedsVerifiedEmail = false;
     _wallet = null;
     _transactions = [];
     _isLoadingWallet = false;
@@ -143,11 +149,13 @@ class GamificationProvider extends ChangeNotifier {
     _selectedCategory = 'all';
     _inventory = [];
     _isLoadingInventory = false;
+    _hasLoadedInventory = false;
     _inventoryError = null;
     _leaderboards.clear();
     _loadingLeaderboardLeagues.clear();
     _leagueStatus = null;
     _isLoadingLeagueStatus = false;
+    _leagueStatusError = null;
     _leaderboardError = null;
     _selectedLeague = 'bronze';
     _leagueChangedFrom = null;
@@ -177,7 +185,10 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadTransactions({int limit = 50}) async {
+  /// How many rows the wallet screen shows; "See all" pages the rest.
+  static const recentTransactionLimit = 10;
+
+  Future<void> loadTransactions({int limit = recentTransactionLimit}) async {
     final epoch = _epoch;
     try {
       final transactions = await _repository.getTransactions(limit: limit);
@@ -188,6 +199,13 @@ class GamificationProvider extends ChangeNotifier {
       debugPrint('Error loading transactions: $e');
     }
   }
+
+  /// One page of the full history, for the "See all" screen. Not stored here:
+  /// the page owns its list, so the wallet's ten rows stay as they are.
+  Future<List<WalletTransactionEntity>> fetchTransactionsPage({
+    required int limit,
+    required int offset,
+  }) => _repository.getTransactions(limit: limit, offset: offset);
 
   Future<StarterRewardEntity?> loadPendingStarterReward() async {
     if (!_enableStarterReward) return null;
@@ -235,7 +253,9 @@ class GamificationProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final items = await _repository.getShopItems();
-      if (epoch == _epoch) _shopItems = items;
+      if (epoch == _epoch) {
+        _shopItems = items.where((item) => item.isSupportedByApp).toList();
+      }
     } catch (e) {
       if (epoch == _epoch) _shopError = e.toString();
       debugPrint('Error loading shop items: $e');
@@ -252,12 +272,20 @@ class GamificationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _purchaseNeedsVerifiedEmail = false;
+
+  /// The last purchase was refused because the account's email is unverified.
+  bool get purchaseNeedsVerifiedEmail => _purchaseNeedsVerifiedEmail;
+
   Future<bool> purchaseItem(String itemId, {int quantity = 1}) async {
+    _purchaseNeedsVerifiedEmail = false;
     try {
       final ok = await _repository.purchaseItem(itemId, quantity: quantity);
       if (ok) await Future.wait([loadWallet(), loadInventory()]);
       return ok;
     } catch (e) {
+      _purchaseNeedsVerifiedEmail =
+          e is ApiErrorException && e.details?['reason'] == 'email_unverified';
       debugPrint('Error purchasing item: $e');
       return false;
     }
@@ -305,20 +333,77 @@ class GamificationProvider extends ChangeNotifier {
     return null;
   }
 
+  /// The cheapest Hint Pack on sale, for the out-of-hints sheet.
+  ShopItemEntity? get hintPackItem {
+    ShopItemEntity? cheapest;
+    for (final item in _shopItems) {
+      if (item.effectType == ShopItemEntity.effectHintRefill &&
+          (cheapest == null || item.priceGems < cheapest.priceGems)) {
+        cheapest = item;
+      }
+    }
+    return cheapest;
+  }
+
+  /// Hint Packs already in the inventory, across stacks.
+  int get ownedHintPacks => _inventory
+      .where(
+        (entry) =>
+            entry.item.effectType == ShopItemEntity.effectHintRefill &&
+            entry.quantity > 0,
+      )
+      .fold(0, (sum, entry) => sum + entry.quantity);
+
+  /// Adds a Hint Pack to the learner's unfinished lesson, buying one first
+  /// unless one is owned. Returns the hints now left, or null on failure.
+  Future<int?> refillLessonHints() async {
+    InventoryItemEntity? owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    if (owned == null) {
+      final pack = hintPackItem;
+      if (pack == null || gems < pack.priceGems) return null;
+      if (!await purchaseItem(pack.id)) return null;
+      owned = _ownedOf(ShopItemEntity.effectHintRefill);
+      if (owned == null) return null;
+    }
+    final effects = await useItemWithEffects(owned.id);
+    final left = effects?['hints_remaining'];
+    return left is num ? left.toInt() : null;
+  }
+
+  InventoryItemEntity? _ownedOf(String effectType) {
+    for (final entry in _inventory) {
+      if (entry.item.effectType == effectType && entry.quantity > 0) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
   // ============== Inventory Methods ==============
+  Future<void> ensureInventoryLoaded() async {
+    if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
+  }
+
   Future<void> loadInventory() async {
     final epoch = _epoch;
+    final request = ++_inventoryRequest;
     _isLoadingInventory = true;
     _inventoryError = null;
     notifyListeners();
     try {
       final inventory = await _repository.getInventory();
-      if (epoch == _epoch) _inventory = inventory;
+      if (epoch == _epoch && request == _inventoryRequest) {
+        _inventory = inventory;
+        _hasLoadedInventory = true;
+      }
     } catch (e) {
-      if (epoch == _epoch) _inventoryError = e.toString();
+      if (epoch == _epoch && request == _inventoryRequest) {
+        _inventoryError = e.toString();
+        _hasLoadedInventory = false;
+      }
       debugPrint('Error loading inventory: $e');
     } finally {
-      if (epoch == _epoch) {
+      if (epoch == _epoch && request == _inventoryRequest) {
         _isLoadingInventory = false;
         notifyListeners();
       }
@@ -337,14 +422,17 @@ class GamificationProvider extends ChangeNotifier {
   Future<Map<String, dynamic>?> useItemWithEffects(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) async {
+    final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
         inventoryId,
         gameSessionId: gameSessionId,
+        gameItemId: gameItemId,
       );
-      if (effects != null) await loadInventory();
-      return effects;
+      if (effects != null && epoch == _epoch) await loadInventory();
+      return epoch == _epoch ? effects : null;
     } catch (e) {
       debugPrint('Error using item: $e');
       return null;
@@ -369,11 +457,11 @@ class GamificationProvider extends ChangeNotifier {
   }
 
   // ============== Leaderboard Methods ==============
-  Future<void> loadLeaderboard({String? league}) async {
+  Future<void> loadLeaderboard({String? league, bool select = true}) async {
     final targetLeague = league ?? _selectedLeague;
     final targetKey = targetLeague.toLowerCase();
     final epoch = _epoch;
-    _selectedLeague = targetLeague;
+    if (select) _selectedLeague = targetLeague;
     _loadingLeaderboardLeagues.add(targetKey);
     _leaderboardError = null;
     notifyListeners();
@@ -391,11 +479,24 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
+  /// Every retained league must be fresh when the learner returns to it.
+  Future<void> refreshProgress() async {
+    final leagues = _leaderboards.keys.toList();
+    await Future.wait([
+      loadWallet(),
+      loadInventory(),
+      loadLeagueStatus(),
+      for (final league in leagues)
+        loadLeaderboard(league: league, select: false),
+    ]);
+  }
+
   static const _leaguePrefKey = 'lexilingo.last_known_league';
 
   Future<void> loadLeagueStatus() async {
     final epoch = _epoch;
     _isLoadingLeagueStatus = true;
+    _leagueStatusError = null;
     notifyListeners();
     try {
       final status = await _repository.getLeagueStatus();
@@ -403,6 +504,7 @@ class GamificationProvider extends ChangeNotifier {
       _leagueStatus = status;
       await _detectLeagueChange(status.league, epoch);
     } catch (e) {
+      if (epoch == _epoch) _leagueStatusError = e.toString();
       debugPrint('Error loading league status: $e');
     } finally {
       if (epoch == _epoch) {

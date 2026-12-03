@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -23,6 +25,7 @@ import '../../../progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import '../../domain/progressive_unlock.dart';
 import '../providers/home_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class MainScreen extends StatefulWidget {
   final int initialIndex;
@@ -38,6 +41,18 @@ class MainScreen extends StatefulWidget {
     if (state == null) return false;
     state._selectTab(index);
     return true;
+  }
+
+  /// Bottom scroll clearance so content clears the floating bottom bar on
+  /// compact phones (including iPhone 7/8 with zero home-indicator inset).
+  static double bottomBarClearance(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    if (width >= 840) return bottomPadding + 24;
+    // Scaffold(extendBody: true) already folds the floating bottom bar's full
+    // height into MediaQuery.padding.bottom; only add a small breathing gap
+    // when that bar inset is present.
+    return bottomPadding >= 72 ? bottomPadding + 12 : bottomPadding + 88;
   }
 
   @override
@@ -83,18 +98,8 @@ bool progressRefreshDue({
     authenticated &&
     (last == null || now.difference(last) >= const Duration(seconds: 2));
 
-class _MainScreenState extends State<MainScreen>
-    with RouteAware, SingleTickerProviderStateMixin {
+class _MainScreenState extends State<MainScreen> with RouteAware {
   late int _currentIndex;
-  late final AnimationController _tabSwitch = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 380),
-    value: 1,
-  );
-  late final Animation<double> _tabCurve = CurvedAnimation(
-    parent: _tabSwitch,
-    curve: Curves.easeOutCubic,
-  );
   bool _lexiWarmedUp = false;
   bool _starterRewardChecked = false;
 
@@ -116,7 +121,6 @@ class _MainScreenState extends State<MainScreen>
   @override
   void dispose() {
     AppNavigationService.routeObserver.unsubscribe(this);
-    _tabSwitch.dispose();
     super.dispose();
   }
 
@@ -135,6 +139,13 @@ class _MainScreenState extends State<MainScreen>
       return;
     }
     _lastProgressRefresh = now;
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      final coordinator = sl<ProgressRefreshCoordinator>();
+      // Writes already mark progress dirty and trigger synchronization.
+      // Visiting a read-only page must not invalidate every retained tab.
+      if (coordinator.needsRefresh) coordinator.refresh();
+      return;
+    }
     final maxAge = afterActivity ? null : kPassiveReloadWindow;
     context.read<HomeProvider>().refreshWeeklyProgressSilently(maxAge: maxAge);
     context.read<LevelProvider>().fetchLevelFull(maxAge: maxAge);
@@ -213,29 +224,11 @@ class _MainScreenState extends State<MainScreen>
     final acknowledged = await gamification.acknowledgeStarterReward();
     if (!mounted || !acknowledged) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 4),
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        content: Row(
-          children: [
-            const Icon(Icons.diamond_rounded, color: AppColors.accentMint),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'gamification.starterReward.confirmation'.tr(
-                  namedArgs: {'gems': '${reward.gemsAwarded}'},
-                ),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
+    AppNotifier.success(
+      'gamification.starterReward.confirmation'.tr(
+        namedArgs: {'gems': '${reward.gemsAwarded}'},
       ),
+      duration: const Duration(seconds: 4),
     );
   }
 
@@ -273,18 +266,7 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  Widget _buildPageStack() {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.65, end: 1).animate(_tabCurve),
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.015),
-          end: Offset.zero,
-        ).animate(_tabCurve),
-        child: _buildIndexedPages(),
-      ),
-    );
-  }
+  Widget _buildPageStack() => _buildIndexedPages();
 
   Widget _buildIndexedPages() {
     return IndexedStack(
@@ -299,7 +281,10 @@ class _MainScreenState extends State<MainScreen>
           _profileTab => ProfilePage(isActive: _currentIndex == i),
           _ => _pageCache[i]!,
         };
-        return TickerMode(enabled: _currentIndex == i, child: page);
+        return TickerMode(
+          enabled: _currentIndex == i,
+          child: RepaintBoundary(child: page),
+        );
       }),
     );
   }
@@ -310,9 +295,6 @@ class _MainScreenState extends State<MainScreen>
       _warmupAiModels();
     }
     final changed = index != _currentIndex;
-    if (changed && !MediaQuery.disableAnimationsOf(context)) {
-      _tabSwitch.forward(from: 0);
-    }
     setState(() {
       _getPage(index); // build page lazily on first visit
       _currentIndex = index;

@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +21,9 @@ import 'package:lexilingo_app/features/user/presentation/pages/legal_page.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/widgets/nurture_emails_switch.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/network/response_models.dart';
+import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Settings page for user preferences
 class SettingsPage extends StatefulWidget {
@@ -334,12 +339,9 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
 
     Future<void> choose(String value) async {
-      final messenger = ScaffoldMessenger.of(context);
       final saved = await auth.updateLexiReplyLanguage(value);
       if (!saved) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('errors.saveFailed'.tr())),
-        );
+        AppNotifier.error('errors.saveFailed'.tr());
       }
     }
 
@@ -887,14 +889,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  Text(
-                    'settings.sign_out'.tr(),
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: Theme.of(context).colorScheme.error,
+                  Expanded(
+                    child: Text(
+                      'settings.sign_out'.tr(),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Spacer(),
                   if (_signingOut)
                     const SizedBox(
                       key: Key('settings.signingOut'),
@@ -943,7 +948,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  Flexible(
+                  Expanded(
                     child: Text(
                       'settings.delete_account'.tr(),
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -954,7 +959,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Spacer(),
                   Icon(
                     Icons.chevron_right,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1057,18 +1061,10 @@ class _SettingsPageState extends State<SettingsPage> {
           horizontal: 20,
           vertical: AppSpacing.xs,
         ),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: context.status.success.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Icon(
-            Icons.card_giftcard_rounded,
-            color: context.status.success,
-            size: 20,
-          ),
+        leading: AppIconTile(
+          icon: PhosphorIconsFill.gift,
+          color: context.status.success,
+          size: 40,
         ),
         title: Text(
           'settings.invite_friends'.tr(),
@@ -1202,10 +1198,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                 Clipboard.setData(
                                   ClipboardData(text: code ?? ''),
                                 );
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(
-                                    content: Text('settings.code_copied'.tr()),
-                                  ),
+                                AppNotifier.success(
+                                  'settings.code_copied'.tr(),
                                 );
                               },
                             ),
@@ -1429,11 +1423,19 @@ class _SettingsPageState extends State<SettingsPage> {
       if (context.mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('settings.delete_account_error'.tr())),
+    } catch (e) {
+      if (context.mounted && needsRecentSignIn(e)) {
+        final signOutNow = await showConfirm(
+          context,
+          title: 'settings.delete_account_reauth_title'.tr(),
+          message: 'settings.delete_account_reauth_message'.tr(),
+          confirmLabel: 'settings.sign_out'.tr(),
         );
+        if (signOutNow && context.mounted) await _signOutNow(context);
+        return;
+      }
+      if (context.mounted) {
+        AppNotifier.error('settings.delete_account_error'.tr());
       }
     }
   }
@@ -1469,10 +1471,14 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
 
-    if (confirmed != true || !context.mounted || _signingOut) return;
+    if (confirmed != true || !context.mounted) return;
+    await _signOutNow(context);
+  }
+
+  Future<void> _signOutNow(BuildContext context) async {
+    if (_signingOut) return;
     final auth = context.read<AuthProvider>();
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     final flush = UserSessionSync.beforeSignOut(context);
     setState(() => _signingOut = true);
     try {
@@ -1483,15 +1489,19 @@ class _SettingsPageState extends State<SettingsPage> {
         popToRoot: () => navigator.popUntil((route) => route.isFirst),
       );
       if (!done) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('errors.genericRetry'.tr())),
-        );
+        AppNotifier.error('errors.genericRetry'.tr());
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
   }
 }
+
+/// The server deletes an account only for a session that signed in moments ago.
+@visibleForTesting
+bool needsRecentSignIn(Object error) =>
+    error is ApiErrorException &&
+    error.details?['reason'] == 'recent_sign_in_required';
 
 /// Deliberate sign-out, in the order that has no race.
 ///

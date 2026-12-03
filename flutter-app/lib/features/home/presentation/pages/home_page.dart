@@ -1,5 +1,8 @@
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
+import 'package:lexilingo_app/features/learning_eval/presentation/widgets/learning_eval_home_card.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
-import 'package:lexilingo_app/features/auth/presentation/widgets/verify_email_banner.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/email_verification_sync.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +12,7 @@ import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/home/domain/progressive_unlock.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/promo_banner_provider.dart';
+import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/discover_section.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/home_header.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/home_skeleton_loading.dart';
@@ -26,6 +30,7 @@ import 'package:lexilingo_app/features/level/level.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/level_up_dialog.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/word_of_day_card.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class HomePageNew extends StatefulWidget {
   const HomePageNew({super.key});
@@ -155,23 +160,22 @@ class _HomePageNewState extends State<HomePageNew> {
             return RefreshIndicator(
               onRefresh: () async {
                 final streakProvider = context.read<StreakProvider>();
-                final messenger = ScaffoldMessenger.of(context);
                 await Future.wait([
+                  if (sl.isRegistered<ProgressRefreshCoordinator>())
+                    sl<ProgressRefreshCoordinator>().refresh(),
                   homeProvider.refreshData(),
                   streakProvider.loadStreak(),
                 ]);
                 final error =
                     homeProvider.errorMessage ?? homeProvider.enrolledError;
                 if (mounted && error != null) {
-                  messenger
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(content: Text(error)));
+                  AppNotifier.error(error);
                 }
               },
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.paddingOf(context).bottom,
+                  bottom: MainScreen.bottomBarClearance(context),
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -182,9 +186,10 @@ class _HomePageNewState extends State<HomePageNew> {
                       slideOffset: 22,
                       children: [
                         const HomeHeader(),
-                        const VerifyEmailBanner(),
+                        const EmailVerificationSync(),
                         const NextUpHero(),
                         const StreakGoalStrip(),
+                        const LearningEvalHomeCard(),
                         ProgressChipsRow(showShopEntry: !locked),
                         Padding(
                           padding: const EdgeInsets.only(top: 16),

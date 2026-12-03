@@ -7,11 +7,16 @@ import logging
 import re
 from typing import List, Optional
 
+from api.services.internal_payloads import strip_jit_graph_blocks
+
 logger = logging.getLogger(__name__)
 
 _INTERNAL_CONTEXT_FALLBACK = (
     "Squawk! I couldn't form a safe reply just now. Please try again."
 )
+
+LOST_WORDS_RESPONSE = "Squawk! I lost my words for a second. Could you ask that again?"
+CONCEPT_LEAK = re.compile(r"\bconcept:[a-z0-9_.:-]+", flags=re.IGNORECASE)
 
 _GREETING_NAME_GLITCH = re.compile(
     r"(?P<greeting>\b(?:chào\s+bạn|hello|hi|hey)[.!?]?\s+)"
@@ -93,7 +98,7 @@ def sanitize_lexi_response(
     """Remove internal TraceCAG debug payloads from user-facing Lexi output."""
     cleaned = str(text or "").strip()
     if not cleaned:
-        return "Squawk! I lost my words for a second. Could you ask that again?"
+        return LOST_WORDS_RESPONSE
 
     cleaned = re.sub(r"<think\b[^>]*>[\s\S]*?</think>", "", cleaned, flags=re.IGNORECASE)
     # An unpaired closing tag, with no opening tag to match. Qwen3 answers a
@@ -104,15 +109,10 @@ def sanitize_lexi_response(
     # down and the local model answered.
     cleaned = re.sub(r"^\s*</think>\s*", "", cleaned, flags=re.IGNORECASE)
 
-    if re.search(r"\bconcept:[a-z0-9_.:-]+", cleaned, flags=re.IGNORECASE):
+    if CONCEPT_LEAK.search(cleaned):
         return _INTERNAL_CONTEXT_FALLBACK
 
-    cleaned = re.sub(
-        r"\[JIT_SOFT_GRAPH\]\s*(?:\n|\r\n?)?\s*\{[\s\S]*?\}\s*",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
+    cleaned = strip_jit_graph_blocks(cleaned)
 
     cleaned = re.sub(
         r"^\s*\{(?:\\?\"v\\?\"|\"v\")[\s\S]*?(?:\\?\"e\\?\"|\"e\")[\s\S]*?\}\s*$",
@@ -131,7 +131,7 @@ def sanitize_lexi_response(
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
     if not cleaned:
-        return "Squawk! I lost my words for a second. Could you ask that again?"
+        return LOST_WORDS_RESPONSE
 
     return cleaned
 
@@ -171,7 +171,7 @@ async def transcribe_audio(audio_base64: str) -> Optional[str]:
         audio_bytes = base64.b64decode(audio_base64, validate=True)
         result = await get_whisper_handler().transcribe(audio=audio_bytes, language="en")
         text = result.get("text", "")
-        logger.info(f" Lexi STT: '{text[:50]}...'")
+        logger.info(" Lexi STT: %d chars", len(text))
         return text if text else None
     except Exception as e:
         logger.warning(f"STT failed: {e}")

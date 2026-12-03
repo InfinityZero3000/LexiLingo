@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,15 +10,19 @@ import 'package:lexilingo_app/features/learning/domain/entities/lesson_attempt.d
 import 'package:lexilingo_app/features/learning/domain/entities/answer_response.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_complete.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
-import 'package:lexilingo_app/features/learning/domain/services/speaking_answer_matcher.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/start_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/complete_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_course_roadmap_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/get_lesson_content_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_usecase.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 
 const String outOfHeartsCode = 'out_of_hearts';
+const String noHintsLeftCode = 'no_hints_left';
+
+enum HintOutcome { shown, noHintsLeft, failed }
 
 /// Learning Provider - Manages learning sessions, roadmap, and lesson progress
 class LearningProvider with ChangeNotifier, ResetEpoch {
@@ -26,6 +31,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   final CompleteLessonUseCase _completeLessonUseCase;
   final GetCourseRoadmapUseCase _getCourseRoadmapUseCase;
   final GetLessonContentUseCase _getLessonContentUseCase;
+  final RequestHintUseCase? _requestHintUseCase;
 
   LearningProvider({
     required StartLessonUseCase startLessonUseCase,
@@ -33,7 +39,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     required CompleteLessonUseCase completeLessonUseCase,
     required GetCourseRoadmapUseCase getCourseRoadmapUseCase,
     required GetLessonContentUseCase getLessonContentUseCase,
-  }) : _startLessonUseCase = startLessonUseCase,
+    RequestHintUseCase? requestHintUseCase,
+  }) : _requestHintUseCase = requestHintUseCase,
+       _startLessonUseCase = startLessonUseCase,
        _submitAnswerUseCase = submitAnswerUseCase,
        _completeLessonUseCase = completeLessonUseCase,
        _getCourseRoadmapUseCase = getCourseRoadmapUseCase,
@@ -43,6 +51,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   CourseRoadmap? _courseRoadmap;
   bool _isLoadingRoadmap = false;
   String? _roadmapError;
+  String? _roadmapCourseId;
 
   CourseRoadmap? get courseRoadmap => _courseRoadmap;
   bool get isLoadingRoadmap => _isLoadingRoadmap;
@@ -51,6 +60,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// [refresh] keeps the current roadmap on screen while it reloads, so
   /// coming back from a lesson updates it in place instead of flashing a loader.
   Future<void> loadRoadmap(String courseId, {bool refresh = false}) async {
+    _roadmapCourseId = courseId;
     final epoch = resetEpoch;
     _isLoadingRoadmap = !refresh || _courseRoadmap == null;
     _roadmapError = null;
@@ -63,7 +73,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
     result.fold(
       (failure) {
-        if (!refresh || _courseRoadmap == null) _roadmapError = failure.message;
+        _roadmapError = failure.message;
         _isLoadingRoadmap = false;
       },
       (roadmap) {
@@ -74,6 +84,11 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     notifyListeners();
   }
 
+  Future<void> refreshRoadmap() async {
+    final courseId = _roadmapCourseId;
+    if (courseId != null) await loadRoadmap(courseId, refresh: true);
+  }
+
   // LESSON SESSION STATE
   LessonEntity? _currentLesson;
   LessonAttempt? _currentAttempt;
@@ -82,6 +97,14 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   Map<int, String> _draftAnswers = {};
   Map<int, bool> _answerResults = {};
   Map<int, AnswerResponse> _answerResponses = {};
+
+  /// Exercises as they look once answered: lesson content carries no answer,
+  /// the answer response does.
+  Map<int, Exercise> _revealed = {};
+  int _submitFailureCount = 0;
+  // Keyed by exercise id: a hint stays with its question across Skip/back.
+  Map<String, LessonHint> _hints = {};
+  bool _isRequestingHint = false;
   bool _isLoading = false;
   String? _error;
   bool _isContentUnavailable = false;
@@ -122,14 +145,33 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// Bumps whenever an answer was refused for lack of hearts, so the screen
   /// can raise the out-of-hearts sheet again even though the count stayed 0.
   int get outOfHeartsPromptCount => _outOfHeartsPromptCount;
+
+  /// Bumped when an answer could not be sent; the screen says so once.
+  int get submitFailureCount => _submitFailureCount;
   int get hintsRemaining => _hintsRemaining;
+  bool get isRequestingHint => _isRequestingHint;
+
+  /// The hint already bought for the question on screen, if any.
+  LessonHint? get currentHint {
+    final id = currentExercise?.id;
+    return id == null ? null : _hints[id];
+  }
+
+  /// The hint button shows only where the server can build a hint, before
+  /// the question is answered, and when the app can reach the server.
+  bool get canRequestHint =>
+      _requestHintUseCase != null &&
+      _currentAttempt != null &&
+      currentExercise?.hintKind != null &&
+      !isCurrentAnswered;
   LessonComplete? get lessonResult => _lessonResult;
 
   Exercise? get currentExercise {
     if (_currentLesson == null || _currentExerciseIndex >= totalExercises) {
       return null;
     }
-    return _currentLesson!.exercises[_currentExerciseIndex];
+    return _revealed[_currentExerciseIndex] ??
+        _currentLesson!.exercises[_currentExerciseIndex];
   }
 
   bool get isCurrentAnswered => _userAnswers.containsKey(_currentExerciseIndex);
@@ -150,7 +192,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   }
 
   void _applyBlockingFailure(Failure failure) {
-    _error = failure.message;
+    _error = userErrorText(failure);
     if (failure is ConflictFailure) {
       if (failure.message.toLowerCase().contains('locked')) {
         _isLessonLocked = true;
@@ -221,13 +263,15 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _draftAnswers = {};
       _answerResults = {};
       _answerResponses = {};
+      _revealed = {};
+      _hints = {};
       _xpEarned = 0;
       _exerciseStartTime = DateTime.now();
       _isLoading = false;
       notifyListeners();
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
       _isLoading = false;
       notifyListeners();
     }
@@ -236,7 +280,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   Future<void> submitAnswer(String answer) async {
     if (_currentLesson == null || isCurrentAnswered) return;
     final exercise = currentExercise;
-    if (exercise == null) return;
+    final attempt = _currentAttempt;
+    // Only the server holds the answer, so nothing can be graded without it.
+    if (exercise == null || attempt == null) return;
     if (isOutOfHearts) {
       _outOfHeartsPromptCount++;
       notifyListeners();
@@ -247,63 +293,71 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     // land on the question it answers, not wherever the index has moved to.
     final index = _currentExerciseIndex;
     _userAnswers[index] = answer;
-    _draftAnswers.remove(index);
+    final draft = _draftAnswers.remove(index);
     final timeSpentMs = _exerciseStartTime != null
         ? DateTime.now().difference(_exerciseStartTime!).inMilliseconds
         : 5000;
 
     final epoch = resetEpoch;
-    if (_currentAttempt != null) {
-      final result = await _submitAnswerUseCase(
-        SubmitAnswerParams(
-          attemptId: _currentAttempt!.attemptId,
-          questionId: exercise.id,
-          questionType: _exerciseTypeToString(exercise.type),
-          userAnswer: answer,
-          timeSpentMs: timeSpentMs,
-        ),
-      );
-      if (isStale(epoch)) return;
+    final result = await _submitAnswerUseCase(
+      SubmitAnswerParams(
+        attemptId: attempt.attemptId,
+        questionId: exercise.id,
+        questionType: _exerciseTypeToString(exercise.type),
+        userAnswer: answer,
+        timeSpentMs: timeSpentMs,
+      ),
+    );
+    if (isStale(epoch)) return;
 
-      result.fold(
-        (failure) {
-          if (failure is ConflictFailure &&
-              failure.message == outOfHeartsCode) {
-            _userAnswers.remove(index);
-            _livesRemaining = 0;
-            _outOfHeartsPromptCount++;
-            return;
-          }
-          final isCorrect = _checkAnswerLocally(exercise, answer);
-          _answerResults[index] = isCorrect;
-        },
-        (response) {
-          _answerResults[index] = response.isCorrect;
-          _answerResponses[index] = response;
-          _livesRemaining = response.livesRemaining;
-          _hintsRemaining = response.hintsRemaining;
-          _xpEarned += response.xpEarned;
-        },
-      );
-    } else {
-      final isCorrect = _checkAnswerLocally(exercise, answer);
-      _answerResults[index] = isCorrect;
-      if (!isCorrect) {
-        _livesRemaining = (_livesRemaining - 1).clamp(0, maxLives);
-      }
-    }
+    result.fold(
+      (failure) {
+        _userAnswers.remove(index);
+        if (failure is ConflictFailure && failure.message == outOfHeartsCode) {
+          _livesRemaining = 0;
+          _outOfHeartsPromptCount++;
+          return;
+        }
+        // Not graded: give the answer back so it can be sent again.
+        if (draft != null) _draftAnswers[index] = draft;
+        _submitFailureCount++;
+      },
+      (response) {
+        _answerResults[index] = response.isCorrect;
+        _answerResponses[index] = response;
+        _revealed[index] = exercise.revealed(
+          correctAnswer:
+              response.correctAnswer ?? (response.isCorrect ? answer : null),
+          explanation: response.explanation,
+        );
+        _livesRemaining = response.livesRemaining;
+        _hintsRemaining = response.hintsRemaining;
+        _xpEarned += response.xpEarned;
+      },
+    );
     notifyListeners();
   }
 
   void updateDraftAnswer(String answer) {
     if (isCurrentAnswered) return;
+    _setDraft(answer);
+    notifyListeners();
+  }
 
+  /// A typed answer: the field holds its own text, so only empty/non-empty rebuilds.
+  void updateTypedDraft(String answer) {
+    if (isCurrentAnswered) return;
+    final hadDraft = hasCurrentDraftAnswer;
+    _setDraft(answer);
+    if (hadDraft != hasCurrentDraftAnswer) notifyListeners();
+  }
+
+  void _setDraft(String answer) {
     if (answer.trim().isEmpty) {
       _draftAnswers.remove(_currentExerciseIndex);
     } else {
       _draftAnswers[_currentExerciseIndex] = answer;
     }
-    notifyListeners();
   }
 
   Future<void> submitCurrentDraftAnswer() async {
@@ -342,11 +396,44 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     notifyListeners();
   }
 
-  void useHint() {
-    if (_hintsRemaining > 0) {
-      _hintsRemaining--;
-      notifyListeners();
+  /// Spends one hint on the question on screen. Asking again is free.
+  Future<HintOutcome> requestHint() async {
+    final useCase = _requestHintUseCase;
+    final attempt = _currentAttempt;
+    final exercise = currentExercise;
+    if (useCase == null || attempt == null || exercise == null) {
+      return HintOutcome.failed;
     }
+    if (_hints.containsKey(exercise.id)) return HintOutcome.shown;
+    if (_isRequestingHint) return HintOutcome.failed;
+    final epoch = resetEpoch;
+    _isRequestingHint = true;
+    notifyListeners();
+    final result = await useCase(
+      RequestHintParams(attemptId: attempt.attemptId, questionId: exercise.id),
+    );
+    if (isStale(epoch)) return HintOutcome.failed;
+    _isRequestingHint = false;
+    final outcome = result.fold(
+      (failure) =>
+          failure is ConflictFailure && failure.message == noHintsLeftCode
+          ? HintOutcome.noHintsLeft
+          : HintOutcome.failed,
+      (hint) {
+        _hints[exercise.id] = hint;
+        _hintsRemaining = hint.hintsRemaining;
+        return HintOutcome.shown;
+      },
+    );
+    if (outcome == HintOutcome.noHintsLeft) _hintsRemaining = 0;
+    notifyListeners();
+    return outcome;
+  }
+
+  /// A Hint Pack was applied server-side to this attempt.
+  void hintsRefilled(int hintsRemaining) {
+    _hintsRemaining = hintsRemaining;
+    notifyListeners();
   }
 
   Future<void> restartLesson() async {
@@ -392,33 +479,6 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     await _completeLesson();
   }
 
-  bool _checkAnswerLocally(Exercise exercise, String answer) {
-    final correctAnswer = exercise.correctAnswer.toLowerCase().trim();
-    final userAnswer = answer.toLowerCase().trim();
-
-    switch (exercise.type) {
-      case ExerciseType.multipleChoice:
-      case ExerciseType.trueFalse:
-        return userAnswer == correctAnswer;
-      case ExerciseType.fillInBlank:
-        return _words(userAnswer) == _words(correctAnswer);
-      case ExerciseType.translate:
-        return _calculateSimilarity(userAnswer, correctAnswer) > 0.7;
-      case ExerciseType.matching:
-        return _normalizeMatchingAnswer(userAnswer) ==
-            _normalizeMatchingAnswer(correctAnswer);
-      case ExerciseType.reorder:
-        return _words(userAnswer) == _words(correctAnswer);
-      case ExerciseType.speaking:
-        return SpeakingAnswerMatcher.evaluate(
-          transcript: answer,
-          target: exercise.correctAnswer,
-        ).isApproved;
-      default:
-        return false;
-    }
-  }
-
   String _exerciseTypeToString(ExerciseType type) {
     switch (type) {
       case ExerciseType.multipleChoice:
@@ -440,65 +500,12 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     }
   }
 
-  // The word bank has no punctuation, so reorder and typed answers compare on
-  // words only — same rule as the backend's _normalize_answer.
-  String _words(String text) => text
-      .replaceAll(RegExp(r'[^\p{L}\p{N}_\s]', unicode: true), '')
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty)
-      .join(' ');
-
-  String _normalizeMatchingAnswer(String answer) {
-    final pairs =
-        answer
-            .split(',')
-            .map(
-              (part) => part.split(':').map((value) => value.trim()).toList(),
-            )
-            .where((parts) => parts.length == 2)
-            .map((parts) => '${parts[0]}:${parts[1]}')
-            .toList()
-          ..sort();
-    return pairs.join(',');
-  }
-
-  double _calculateSimilarity(String s1, String s2) {
-    if (s1 == s2) return 1.0;
-    if (s1.isEmpty || s2.isEmpty) return 0.0;
-    final longer = s1.length > s2.length ? s1 : s2;
-    final shorter = s1.length > s2.length ? s2 : s1;
-    if (longer.isEmpty) return 1.0;
-    return (longer.length - _editDistance(longer, shorter)) / longer.length;
-  }
-
-  int _editDistance(String s1, String s2) {
-    final len1 = s1.length;
-    final len2 = s2.length;
-    final matrix = List.generate(len1 + 1, (i) => List.filled(len2 + 1, 0));
-    for (int i = 0; i <= len1; i++) {
-      matrix[i][0] = i;
-    }
-    for (int j = 0; j <= len2; j++) {
-      matrix[0][j] = j;
-    }
-    for (int i = 1; i <= len1; i++) {
-      for (int j = 1; j <= len2; j++) {
-        final cost = s1[i - 1] == s2[j - 1] ? 0 : 1;
-        matrix[i][j] = [
-          matrix[i - 1][j] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j - 1] + cost,
-        ].reduce((a, b) => a < b ? a : b);
-      }
-    }
-    return matrix[len1][len2];
-  }
-
   void reset() {
     bumpResetEpoch();
     _courseRoadmap = null;
     _isLoadingRoadmap = false;
     _roadmapError = null;
+    _roadmapCourseId = null;
     _courseId = null;
     _lessonId = null;
     _isLoading = false;
@@ -516,6 +523,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     _draftAnswers = {};
     _answerResults = {};
     _answerResponses = {};
+    _revealed = {};
+    _hints = {};
     _xpEarned = 0;
     _livesRemaining = maxLives;
     _hintsRemaining = 3;

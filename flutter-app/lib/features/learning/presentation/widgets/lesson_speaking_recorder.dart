@@ -12,6 +12,7 @@ import '../../../voice/presentation/providers/voice_provider.dart';
 import '../../domain/services/speaking_answer_matcher.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 
 typedef StartLessonRecording = Future<void> Function();
 typedef StopLessonRecording = Future<Uint8List> Function();
@@ -148,6 +149,7 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
           '${directory.path}/lesson_speaking_${DateTime.now().millisecondsSinceEpoch}.wav';
     }
 
+    PodcastAudioHandler.pauseBackgroundPlayback();
     await _recorder.start(
       const RecordConfig(
         encoder: AudioEncoder.wav,
@@ -254,13 +256,12 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
 
   void _showError(String message) {
     if (!mounted) return;
+    // Shown under the mic only: a snackbar repeated it on top of Skip and Check.
     setState(() {
       _state = _SpeakingRecorderState.rejected;
       _errorMessage = message;
+      _similarity = null;
     });
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
-    );
   }
 
   String _friendlyRecordingError(Object error) {
@@ -332,7 +333,8 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
         Text(
           _statusLabel,
           style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-            color: _state == _SpeakingRecorderState.rejected
+            color:
+                _state == _SpeakingRecorderState.rejected && _similarity != null
                 ? Colors.red
                 : secondary,
             fontWeight: _isApproved || _state == _SpeakingRecorderState.rejected
@@ -394,7 +396,11 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
       case _SpeakingRecorderState.processing:
         return 'voice.recognizing'.tr();
       case _SpeakingRecorderState.rejected:
-        return 'voice.notMatchedTryAgain'.tr();
+        // A take that was never compared (no mic, nothing heard) did not
+        // "not match"; the error below says what went wrong.
+        return _similarity == null
+            ? 'voice.tapToStartSpeaking'.tr()
+            : 'voice.notMatchedTryAgain'.tr();
       case _SpeakingRecorderState.approved:
         return 'voice.saidCorrectly'.tr();
     }

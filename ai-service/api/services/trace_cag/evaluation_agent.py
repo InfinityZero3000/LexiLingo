@@ -286,8 +286,14 @@ class EvaluationAgent:
         scored_items = [t for t in retrieval_trace if "is_relevant" in t]
         if not scored_items:
             return None
-        relevant_retrieved = sum(1 for t in scored_items if t.get("is_relevant"))
-        return relevant_retrieved / total_relevant
+        # Several chunks of one gold passage are each marked relevant; counting
+        # rows instead of distinct items let recall exceed 1.
+        relevant_retrieved = {
+            str(t.get("item_id") or t.get("title") or f"rank_{t.get('rank', idx)}")
+            for idx, t in enumerate(scored_items)
+            if t.get("is_relevant")
+        }
+        return min(1.0, len(relevant_retrieved) / total_relevant)
 
     @classmethod
     def compute_ndcg_k(cls, retrieval_trace: List[Dict]) -> Optional[float]:

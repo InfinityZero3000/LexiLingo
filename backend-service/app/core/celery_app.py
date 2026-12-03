@@ -32,11 +32,13 @@ if Celery is not None:
             "app.tasks.learner_state",
             "app.tasks.notification_campaign",
             "app.tasks.nurture",
+            "app.tasks.ops_errors",
             "app.tasks.ranking_agent",
             "app.tasks.reminders",
             "app.tasks.skill_history",
             "app.tasks.streak_reminders",
             "app.tasks.vocabulary_enrichment",
+            "app.tasks.wallet_history",
             "app.tasks.word_of_day",
         ],
     )
@@ -66,6 +68,14 @@ if Celery is not None:
 
         record_run(getattr(sender, "name", None), "FAILURE", error=repr(exception))
 
+        from app.services.ops_errors import location_from_exc, record_error_sync
+
+        record_error_sync(
+            service="worker", kind="error", method="TASK", route=getattr(sender, "name", None) or "<unknown>",
+            status=500, error_type=type(exception).__name__, location=location_from_exc(exception),
+            message=str(exception),
+        )
+
     celery_app.conf.beat_schedule = {
         "scan-fsrs-reminders": {
             "task": "app.tasks.reminders.scan_fsrs_reminders",
@@ -87,6 +97,11 @@ if Celery is not None:
         "send-streak-risk-emails": {
             "task": "app.tasks.nurture.send_streak_risk_emails",
             "schedule": crontab(minute=20),
+        },
+        # Hourly; each participant gets at most one reminder per kind (dedupe on the enrolment).
+        "send-learning-eval-reminders": {
+            "task": "app.tasks.nurture.send_learning_eval_reminders",
+            "schedule": crontab(minute=40),
         },
         "send-weekly-summaries": {
             "task": "app.tasks.nurture.send_weekly_summaries",
@@ -114,6 +129,11 @@ if Celery is not None:
         "prune-exercise-attempts": {
             "task": "app.tasks.skill_history.prune_exercise_attempts",
             "schedule": crontab(hour=2, minute=45),
+        },
+        # Gem history older than a year; balance and totals live on the wallet.
+        "prune-wallet-transactions": {
+            "task": "app.tasks.wallet_history.prune_wallet_transactions",
+            "schedule": crontab(hour=3, minute=5),
         },
         # Append-only and the highest-volume table here; the recommender only
         # ever reads its newest 60 days.
@@ -150,6 +170,18 @@ if Celery is not None:
         "export-reference-corpus": {
             "task": "app.tasks.vocabulary_enrichment.export_reference_corpus",
             "schedule": crontab(hour=3, minute=15),
+        },
+        "flush-error-buffer": {
+            "task": "app.tasks.ops_errors.flush_error_buffer",
+            "schedule": crontab(),
+        },
+        "send-error-digest": {
+            "task": "app.tasks.ops_errors.send_error_digest",
+            "schedule": crontab(minute="*/5"),
+        },
+        "prune-error-counts": {
+            "task": "app.tasks.ops_errors.prune_error_counts",
+            "schedule": crontab(hour=3, minute=30),
         },
     }
 else:

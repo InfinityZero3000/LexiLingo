@@ -1,6 +1,6 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'dart:math';
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -10,20 +10,12 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
-
-const _fillBlankPowerUps = [
-  ShopItemEntity.effectTimeFreeze,
-  ShopItemEntity.effectExtraTime,
-  ShopItemEntity.effectSkipToken,
-  ShopItemEntity.effectRevealHint,
-  ShopItemEntity.effectLuckyClover,
-  ShopItemEntity.effectScoreMultiplier,
-];
 
 /// Fill in the Blank game screen.
 ///
@@ -47,15 +39,19 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   bool _answered = false;
   bool _gameLoaded = false;
   bool _isFinishing = false;
+  bool _powerUpPending = false;
   AnswerVerdict? _verdict;
   final _scroll = ScrollController();
   final Map<String, String> _submittedAnswers = {};
+
+  /// The server's verdicts: questions arrive without their answers.
+  final Map<String, GameAttempt> _graded = {};
+  bool _grading = false;
   final Set<int> _eliminatedIndices = {};
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
   final List<String> _rescuedIds = [];
   int _scoreMultiplier = 1;
-  final _random = Random();
 
   @override
   void initState() {
@@ -99,6 +95,8 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         t.cancel();
         return;
       }
+      // The clock waits while an answer is being graded.
+      if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         return;
@@ -111,8 +109,20 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     });
   }
 
+  String _answerOf(FillBlankQuestion q) =>
+      _graded[q.id]?.reveal['correct_answer'] as String? ?? '';
+
+  /// Records a miss with the server and shows the answer it sends back.
+  Future<void> _resolveOnServer(FillBlankQuestion q, String sessionId) async {
+    final result = await context.read<GamesProvider>().resolveItem(
+      sessionId,
+      q.id,
+    );
+    if (result != null && mounted) setState(() => _graded[q.id] = result);
+  }
+
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered) return;
+    if (_answered || _isFinishing) return;
     final game = context.read<GamesProvider>().fillBlank;
     if (game == null) return;
     final q = game.questions[_questionIndex];
@@ -122,38 +132,34 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         setState(() => _freezeLeft += seconds);
         break;
       case ShopItemEntity.effectExtraTime:
-        final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
-        setState(
-          () => _timeLeft = (_timeLeft + seconds).clamp(
-            0,
-            game.timerSecondsPerQuestion,
-          ),
-        );
+        final seconds = (effects['seconds'] as num?)?.toInt() ?? 20;
+        setState(() => _timeLeft += seconds);
         break;
       case ShopItemEntity.effectSkipToken:
         _timer?.cancel();
         _submittedAnswers[q.id] = '';
-        _answered = true;
-        _nextQuestion();
+        _rescuedIds.add(q.id);
+        setState(() {
+          _answered = true;
+          _verdict = AnswerVerdict.skipped;
+        });
+        unawaited(_resolveOnServer(q, game.sessionId));
+        _revealFeedback();
         break;
       case ShopItemEntity.effectRevealHint:
-        final wrongIndices = List.generate(q.options.length, (i) => i)
-            .where(
-              (i) =>
-                  q.options[i] != q.correctAnswer &&
-                  !_eliminatedIndices.contains(i),
-            )
-            .toList();
-        wrongIndices.shuffle(_random);
+        // The server knows which options are wrong and names two.
+        final eliminate = (effects['eliminate'] as List? ?? const [])
+            .map((e) => '$e')
+            .toSet();
         setState(() {
-          _eliminatedIndices.addAll(wrongIndices.take(2));
+          for (final (i, option) in q.options.indexed) {
+            if (eliminate.contains(option)) _eliminatedIndices.add(i);
+          }
         });
         break;
       case ShopItemEntity.effectLuckyClover:
-        final rescue = effects['rescue'] == true;
         setState(() {
-          _luckyCloverRescue =
-              (_luckyCloverActive && _luckyCloverRescue) || rescue;
+          _luckyCloverRescue = effects['rescue'] == true;
           _luckyCloverActive = true;
         });
         break;
@@ -165,7 +171,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   }
 
   void _handleTimeout() {
-    if (_answered) return;
+    if (_answered || _grading) return;
     final game = context.read<GamesProvider>().fillBlank!;
     final q = game.questions[_questionIndex];
     _submittedAnswers[q.id] = '';
@@ -173,6 +179,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       _answered = true;
       _verdict = AnswerVerdict.timeout;
     });
+    unawaited(_resolveOnServer(q, game.sessionId));
     _revealFeedback();
   }
 
@@ -187,17 +194,41 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     });
   }
 
-  void _selectAnswer(int index) {
-    if (_answered || _eliminatedIndices.contains(index)) return;
-    _timer?.cancel();
-    final game = context.read<GamesProvider>().fillBlank!;
+  Future<void> _selectAnswer(int index) async {
+    if (_answered ||
+        _grading ||
+        _isFinishing ||
+        _powerUpPending ||
+        _eliminatedIndices.contains(index)) {
+      return;
+    }
+    final provider = context.read<GamesProvider>();
+    final game = provider.fillBlank!;
     final q = game.questions[_questionIndex];
-    var correct = q.options[index] == q.correctAnswer;
+    final questionIndex = _questionIndex;
+    setState(() {
+      _grading = true;
+      _selectedIndex = index;
+    });
+    final result = await provider.attemptItem(
+      game.sessionId,
+      q.id,
+      q.options[index],
+    );
+    if (!mounted) return;
+    setState(() => _grading = false);
+    // A reply for a question no longer on screen must not land on this one.
+    if (questionIndex != _questionIndex) return;
+    if (result == null) {
+      setState(() => _selectedIndex = null);
+      AppNotifier.error('errors.submitFailed'.tr());
+      return;
+    }
+    _timer?.cancel();
+    _graded[q.id] = result;
+    final correct = result.correct;
     if (!correct && _luckyCloverActive) {
-      if (_luckyCloverRescue) {
-        correct = true;
-        _rescuedIds.add(q.id);
-      }
+      if (_luckyCloverRescue) _rescuedIds.add(q.id);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }
@@ -224,7 +255,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   }
 
   Future<void> _abandonGame() async {
-    if (_isFinishing) return;
+    if (_isFinishing || _powerUpPending) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -242,7 +273,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || _isFinishing) return;
+    if (confirmed != true || !mounted || _isFinishing || _powerUpPending) {
+      return;
+    }
     _isFinishing = true;
     _timer?.cancel();
     final provider = context.read<GamesProvider>();
@@ -250,6 +283,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     if (game != null) {
       await provider.completeGame(
         gameType: GameType.fillBlank,
+        sessionId: game.sessionId,
         score: _correctCount,
         totalQuestions: game.questions.length,
         correctAnswers: _correctCount,
@@ -278,6 +312,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     if (!mounted) return;
     final xpResult = await provider.completeGame(
       gameType: GameType.fillBlank,
+      sessionId: game.sessionId,
       score: _correctCount * _scoreMultiplier,
       totalQuestions: game.questions.length,
       correctAnswers: _correctCount,
@@ -299,7 +334,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
             totalQuestions: game.questions.length,
             correctAnswers: _correctCount,
             xpEarned: xpResult?.xpAwarded ?? 0,
-            durationSeconds: 0,
+            durationSeconds: provider.lastGameResult?.durationSeconds ?? 0,
             xpResult: xpResult,
           ),
           xpResult: xpResult,
@@ -347,6 +382,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
             );
           }
           final q = game.questions[_questionIndex];
+          // One elimination per question: the server names two wrong options.
+          final canRevealWrongOptions =
+              _eliminatedIndices.isEmpty && q.options.length > 2;
 
           return Scaffold(
             appBar: AppBar(
@@ -385,14 +423,42 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
-                          availableTypes: _fillBlankPowerUps,
-                          gameSessionId: context
-                              .read<GamesProvider>()
-                              .sessionIdFor(GameType.fillBlank),
-                          enabled: !_answered,
+                          availableTypes: gamePowerUpsFor(GameType.fillBlank),
+                          gameSessionId: game.sessionId,
+                          gameItemId: q.id,
+                          enabled:
+                              !_answered &&
+                              !_grading &&
+                              !_isFinishing &&
+                              !_powerUpPending,
+                          disabledTypes: {
+                            if (!canRevealWrongOptions)
+                              ShopItemEntity.effectRevealHint,
+                            if (_luckyCloverActive ||
+                                (_questionIndex == game.questions.length - 1 &&
+                                    !canRevealWrongOptions))
+                              ShopItemEntity.effectLuckyClover,
+                            if (_scoreMultiplier > 1)
+                              ShopItemEntity.effectScoreMultiplier,
+                          },
+                          onUsePendingChanged: (pending) {
+                            if (mounted) {
+                              setState(() => _powerUpPending = pending);
+                            }
+                          },
                           onUse: _onPowerUpUsed,
                         ),
                       ),
+                      if (_scoreMultiplier > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: ActivePowerUpBadge(
+                            itemType: ShopItemEntity.effectScoreMultiplier,
+                            label: 'games.fx.xpMultiplier'.tr(
+                              namedArgs: {'multiplier': '$_scoreMultiplier'},
+                            ),
+                          ),
+                        ),
                       if (_luckyCloverActive)
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),
@@ -419,7 +485,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: LinearProgressIndicator(
-                                value: _timeLeft / game.timerSecondsPerQuestion,
+                                value:
+                                    (_timeLeft / game.timerSecondsPerQuestion)
+                                        .clamp(0.0, 1.0),
                                 backgroundColor: Theme.of(
                                   context,
                                 ).colorScheme.surfaceContainerHighest,
@@ -507,7 +575,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                     context,
                                   ).colorScheme.onSurface;
                                   if (_answered) {
-                                    if (q.options[i] == q.correctAnswer) {
+                                    if (q.options[i] == _answerOf(q)) {
                                       bg = AppColors.greenSuccess.withValues(
                                         alpha: 0.1,
                                       );
@@ -535,7 +603,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                         .withValues(alpha: 0.4);
                                   }
                                   return GestureDetector(
-                                    onTap: eliminated
+                                    onTap: _powerUpPending || eliminated
                                         ? null
                                         : () => _selectAnswer(i),
                                     child: AnimatedContainer(
@@ -578,13 +646,19 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                   chosen: _selectedIndex == null
                                       ? ''
                                       : q.options[_selectedIndex!],
-                                  correctAnswer: q.correctAnswer,
+                                  correctAnswer: _answerOf(q),
                                   completedText: q.sentence.replaceFirst(
                                     RegExp(r'_{2,}'),
-                                    q.correctAnswer,
+                                    _answerOf(q),
                                   ),
-                                  explanation: q.explanation,
-                                  ruleTip: q.grammarTip,
+                                  explanation:
+                                      _graded[q.id]?.reveal['explanation']
+                                          as String? ??
+                                      '',
+                                  ruleTip:
+                                      _graded[q.id]?.reveal['grammar_tip']
+                                          as String? ??
+                                      '',
                                 ),
                               ],
                             ],

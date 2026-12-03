@@ -9,11 +9,14 @@ import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
+import 'package:lexilingo_app/features/books/presentation/screens/book_open_screen.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/domain/repositories/course_repository.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_courses_usecase.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
+import 'package:lexilingo_app/features/level/data/datasources/proficiency_data_source.dart';
+import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/discover_data.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/discover_section.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart';
@@ -109,17 +112,40 @@ class _Podcasts implements PodcastRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeBookProvider extends BookProvider {
-  final opened = <Book>[];
+class _BookOpenRepository extends BookRepository {
+  final opened = <String>[];
+  final metadata = Completer<UserBook?>();
 
   @override
-  Future<void> openBook(Book book) async => opened.add(book);
+  Future<UserBook?> getProgress(String bookId) {
+    opened.add(bookId);
+    return metadata.future;
+  }
+
+  @override
+  Future<List<Bookmark>> getBookmarks(String bookId) async => const [];
+
+  @override
+  Future<String?> getDownloadedPath(String bookId) async => null;
 }
 
-Future<_FakeBookProvider> _pump(
+class _ProficiencyAt implements ProficiencyDataSource {
+  _ProficiencyAt(this.level);
+  final String level;
+
+  @override
+  Future<ProficiencyProfile> getProfile() async =>
+      ProficiencyProfile.fromJson({'assessed_level': level});
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<_BookOpenRepository> _pump(
   WidgetTester tester, {
   required Future<DiscoverFeed> Function(String level) loader,
   List<CourseEntity> courses = const [],
+  ProficiencyDataSource? proficiency,
   double width = 390,
   double textScale = 1,
   Brightness brightness = Brightness.light,
@@ -133,13 +159,15 @@ Future<_FakeBookProvider> _pump(
     getEnrolledCoursesUseCase: GetEnrolledCoursesUseCase(repo),
   );
   await home.loadFeaturedCourses();
-  final books = _FakeBookProvider();
+  final bookRepository = _BookOpenRepository();
+  final books = BookProvider(repository: bookRepository);
+  addTearDown(books.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<HomeProvider>.value(value: home),
         ChangeNotifierProvider<ProficiencyProvider>(
-          create: (_) => ProficiencyProvider(),
+          create: (_) => ProficiencyProvider(dataSource: proficiency),
         ),
         ChangeNotifierProvider<BookProvider>.value(value: books),
       ],
@@ -159,7 +187,7 @@ Future<_FakeBookProvider> _pump(
   );
   await tester.pump();
   await tester.pump();
-  return books;
+  return bookRepository;
 }
 
 Future<DiscoverFeed> Function(String) _feed({Book? book, Podcast? podcast}) =>
@@ -261,6 +289,22 @@ void main() {
     });
   });
 
+  testWidgets('picks for the learner level without a visit to Profile', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    await _pump(
+      tester,
+      proficiency: _ProficiencyAt('B2'),
+      loader: (level) async {
+        asked.add(level);
+        return const DiscoverFeed();
+      },
+    );
+
+    expect(asked.last, 'B2');
+  });
+
   testWidgets('book, podcast and course share one card', (tester) async {
     await _pump(
       tester,
@@ -334,15 +378,27 @@ void main() {
     expect(find.text('home.bookOfWeek'), findsOneWidget);
   });
 
-  testWidgets('tapping the book opens it', (tester) async {
-    final books = await _pump(tester, loader: _feed(book: _book));
+  testWidgets(
+    'tapping the book opens a responsive route before metadata loads',
+    (tester) async {
+      final books = await _pump(tester, loader: _feed(book: _book));
 
-    await tester.tap(find.text('home.readNow'));
-    await tester.pump();
-    await tester.pump();
+      await tester.tap(find.text('home.readNow'));
+      await tester.pump();
+      await tester.pump();
 
-    expect(books.opened.map((b) => b.id), ['b1']);
-  });
+      expect(books.opened, ['b1']);
+      expect(books.metadata.isCompleted, isFalse);
+      expect(find.byType(BookOpenScreen), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      books.metadata.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.byType(BookOpenScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final width in [360.0, 768.0]) {
     for (final brightness in Brightness.values) {

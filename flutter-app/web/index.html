@@ -17,6 +17,7 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Learn English every day with AI conversations, lessons, vocabulary, and speaking practice.">
   <meta name="application-name" content="LexiLingo">
@@ -54,6 +55,13 @@
   <link rel="manifest" href="manifest.json">
 
   <style>
+    /* flutter-view covers the whole page, so Chrome's tap highlight tints the
+       entire app blue. The engine only turns it off on Safari. Inherited, and
+       it reaches into Flutter's shadow root. */
+    html {
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html,
     body {
       width: 100%;
@@ -76,6 +84,7 @@
 
 </head>
 <body>
+  <script src="auth_popup_loading.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

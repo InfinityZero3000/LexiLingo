@@ -21,12 +21,8 @@ import '../pages/onboarding_page.dart';
 import '../pages/pre_auth_questions_page.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'session_sync_gate.dart';
-import 'package:lexilingo_app/core/navigation/learner_route.dart';
-import 'package:lexilingo_app/features/onboarding/domain/entities/start_learning_target.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/pages/start_learning_page.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/providers/start_learning_provider.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -37,7 +33,6 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   bool _showOnboarding = false;
-  bool _startingLearning = false;
   bool _showPreAuthWelcome = false;
   bool _showPreAuthQuestions = false;
   bool _isResolvingFlow = false;
@@ -53,12 +48,16 @@ class _AuthWrapperState extends State<AuthWrapper> {
   bool _isSyncingEntitlements = false;
   PreAuthAnswers? _pendingPreAuthAnswers;
 
+  bool get _hadPreAuthSteps => _pendingPreAuthAnswers != null;
+
   static const String _preAuthAnswersKey = 'pre_auth_answers_pending';
 
   String _onboardingCompletedKey(String userId) =>
       '${AppConstants.firstTimeUserKey}_completed_$userId';
-  String _onboardingConfigKey(String userId) =>
-      '${AppConstants.firstTimeUserKey}_config_$userId';
+  // Answers the server has not taken yet, per account, so a failed save is
+  // retried on the next launch instead of losing the starter answers.
+  String _unsentOnboardingKey(String userId) =>
+      '${AppConstants.firstTimeUserKey}_unsent_$userId';
 
   Future<void> _resolvePreAuthFlow() async {
     if (_isResolvingPreAuthFlow || _preAuthFlowResolved) {
@@ -107,6 +106,20 @@ class _AuthWrapperState extends State<AuthWrapper> {
       _showPreAuthWelcome = false;
       _showPreAuthQuestions = true;
     });
+  }
+
+  /// The register form starts from the starter-question name but may be
+  /// edited; whatever it holds when the learner signs up is their choice.
+  Future<void> _onRegisterNameChosen(String name) async {
+    final current = _pendingPreAuthAnswers;
+    if (name.isEmpty || current == null || current.name == name) return;
+    final updated = PreAuthAnswers(
+      name: name,
+      nativeLanguage: current.nativeLanguage,
+    );
+    _pendingPreAuthAnswers = updated;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_preAuthAnswersKey, jsonEncode(updated.toJson()));
   }
 
   /// Called when pre-auth questions are completed.
@@ -164,11 +177,20 @@ class _AuthWrapperState extends State<AuthWrapper> {
         prefs.getBool(_onboardingCompletedKey(userId)) ?? false;
     var isCompleted = currentUser?.isOnboardingCompleted ?? false;
 
-    // Backward compatibility: sync old local completion state to backend once.
+    // Onboarding finished on this device but the server never took it:
+    // send what was answered. Devices from before answers were kept here have
+    // only the level to send.
     if (!isCompleted && localCompleted) {
-      await authProvider.submitOnboarding({
-        'level': currentUser?.cefrLevel ?? 'A1',
-      });
+      final unsent = prefs.getString(_unsentOnboardingKey(userId));
+      final saved = unsent == null
+          ? null
+          : jsonDecode(unsent) as Map<String, dynamic>;
+      final ok = await authProvider.submitOnboarding(
+        saved ?? {'level': currentUser?.cefrLevel ?? 'A1'},
+        displayName: saved?['display_name'] as String?,
+        nativeLanguage: saved?['native_language'] as String?,
+      );
+      if (ok) await prefs.remove(_unsentOnboardingKey(userId));
       isCompleted = true;
     }
 
@@ -201,31 +223,33 @@ class _AuthWrapperState extends State<AuthWrapper> {
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final config = <String, dynamic>{
-      'goal': answers.goal,
-      'level': answers.level,
-      'interest': answers.interest,
-      'theme_color': _themeColorForGoal(answers.goal),
-      'current_plan_id': _planIdForAnswers(answers),
-      'feature_flags': {
-        'show_advanced_grammar_tab':
-            answers.level != 'A1' && answers.level != 'A2',
-        'show_business_lessons':
-            answers.goal == 'business' || answers.interest == 'career',
-      },
-    };
+    final displayName = (preAuth?.name.isNotEmpty ?? false)
+        ? preAuth!.name
+        : null;
+    final nativeLanguage = preAuth?.nativeLanguage;
 
+    // Kept under this account before sending: the starter answers are the
+    // only copy, and a failed save must not be what deletes them.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _unsentOnboardingKey(userId),
+      jsonEncode({
+        ...answers.toJson(),
+        'display_name': ?displayName,
+        'native_language': ?nativeLanguage,
+      }),
+    );
     await prefs.setBool(_onboardingCompletedKey(userId), true);
-    await prefs.setString(_onboardingConfigKey(userId), jsonEncode(config));
     await prefs.remove(_preAuthAnswersKey);
     _pendingPreAuthAnswers = null;
 
-    await authProvider.submitOnboarding(
+    // The learner goes on either way; an unsent save is retried at next launch.
+    final saved = await authProvider.submitOnboarding(
       answers.toJson(),
-      displayName: (preAuth?.name.isNotEmpty ?? false) ? preAuth!.name : null,
-      nativeLanguage: preAuth?.nativeLanguage,
+      displayName: displayName,
+      nativeLanguage: nativeLanguage,
     );
+    if (saved) await prefs.remove(_unsentOnboardingKey(userId));
 
     // The onboarding answer set the working level: catch every holder up.
     if (mounted) {
@@ -237,48 +261,20 @@ class _AuthWrapperState extends State<AuthWrapper> {
     }
 
     if (!mounted) return;
-    setState(() {
-      _showOnboarding = false;
-      _startingLearning = true;
-    });
+    // Home, not a lesson: nothing enrols the learner until they ask to start.
+    setState(() => _showOnboarding = false);
     authProvider.clearJustLoggedIn();
   }
 
-  void _finishStartLearning(StartLearningTarget? target) {
-    if (!mounted) return;
-    setState(() => _startingLearning = false);
-    if (target == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      LearnerRoute.push<void>(
-        context,
-        (_) => StartLearningLauncher.sessionFor(target),
-      );
-    });
-  }
-
+  /// The level the placement test set, or null when the learner left before
+  /// finishing it (the result page pops `true` from its Done button).
   Future<String?> _takePlacementTest(AuthProvider authProvider) async {
-    await Navigator.of(context).pushNamed('/placement-test');
-    if (!mounted) return null;
+    final finished = await Navigator.of(
+      context,
+    ).pushNamed<Object?>('/placement-test');
+    if (!mounted || finished != true) return null;
     await authProvider.refreshCurrentUser();
     return authProvider.currentUser?.cefrLevel;
-  }
-
-  String _themeColorForGoal(String goal) {
-    switch (goal) {
-      case 'business':
-        return '#0EA5E9';
-      case 'exam':
-        return '#F59E0B';
-      case 'travel':
-        return '#14B8A6';
-      default:
-        return '#30E8E8';
-    }
-  }
-
-  String _planIdForAnswers(OnboardingAnswers answers) {
-    return '${answers.goal}_${answers.level}_${answers.interest}'.toLowerCase();
   }
 
   @override
@@ -293,7 +289,6 @@ class _AuthWrapperState extends State<AuthWrapper> {
       ),
       onSignedOut: () {
         _showOnboarding = false;
-        _startingLearning = false;
         _flowResolvedForUserId = null;
         _entitlementSyncedForUserId = null;
         _preAuthFlowResolved = false;
@@ -340,6 +335,14 @@ class _AuthWrapperState extends State<AuthWrapper> {
       return const Scaffold(body: AppSplash());
     }
 
+    if (authProvider.isAuthenticated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final notice = authProvider.takeAccountNotice();
+        if (notice == null || !context.mounted) return;
+        AppNotifier.info(notice);
+      });
+    }
+
     if (authProvider.isAuthenticated && !_isResolvingFlow) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _resolvePostAuthFlow(authProvider);
@@ -362,16 +365,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
         currentPage = const Scaffold(body: AppSplash());
       } else if (_showOnboarding) {
         currentPage = OnboardingPage(
+          stepsBefore: _hadPreAuthSteps ? kPreAuthSurveySteps : 0,
           onComplete: (answers) => _completeOnboarding(authProvider, answers),
           onTakePlacementTest: () => _takePlacementTest(authProvider),
-        );
-      } else if (_startingLearning) {
-        currentPage = ChangeNotifierProvider<StartLearningProvider>(
-          create: (_) => di.sl<StartLearningProvider>(),
-          child: StartLearningPage(
-            onStarted: _finishStartLearning,
-            onSkip: () => _finishStartLearning(null),
-          ),
         );
       } else {
         currentPage = const LearnerTheme(child: MainScreen());
@@ -407,7 +403,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
         );
       } else {
         currentPage = _isShowingRegister
-            ? RegisterPage(initialName: _pendingPreAuthAnswers?.name)
+            ? RegisterPage(
+                initialName: _pendingPreAuthAnswers?.name,
+                onNameChosen: _onRegisterNameChosen,
+              )
             : const LoginPage();
       }
     }
@@ -447,9 +446,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       child: KeyedSubtree(
         key: ValueKey<String>(
           authProvider.isAuthenticated
-              ? (_showOnboarding
-                    ? 'onboarding'
-                    : (_startingLearning ? 'start-learning' : 'main'))
+              ? (_showOnboarding ? 'onboarding' : 'main')
               : (_showPreAuthWelcome
                     ? 'welcome'
                     : (_isShowingRegister ? 'register' : 'login')),

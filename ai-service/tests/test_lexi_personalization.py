@@ -44,7 +44,7 @@ def test_card_level_prefers_assessed_and_rejects_non_cefr():
 
 def test_profile_brief_has_the_person_not_the_stats():
     brief = lc.render_profile_brief(CARD, "Vietnamese")
-    assert "First name: Thang" in brief
+    assert "Preferred name: Thang" in brief
     assert "Mother tongue: Vietnamese" in brief
     assert "Currently studying: IELTS Foundation (35% done)" in brief
     assert "Weakest skill so far: listening" in brief
@@ -64,7 +64,7 @@ def test_profile_brief_nudges_a_first_lesson_only_when_zero_is_known():
 
 
 def test_profile_brief_skips_email_names_and_is_empty_without_a_card():
-    assert "First name" not in lc.render_profile_brief(
+    assert "Preferred name" not in lc.render_profile_brief(
         {"display_name": "a.b@mail.com"}, ""
     )
     assert lc.render_profile_brief(None, "Vietnamese") == ""
@@ -77,7 +77,7 @@ def test_profile_brief_rejects_foreign_script_as_a_guessed_name():
         "Vietnamese",
     )
 
-    assert "First name" not in brief
+    assert "Preferred name" not in brief
     assert "بالتأكيد" not in brief
 
 
@@ -87,7 +87,7 @@ def test_profile_brief_keeps_a_vietnamese_name_with_diacritics():
         "Vietnamese",
     )
 
-    assert "First name: Thắng" in brief
+    assert "Preferred name: Thắng" in brief
 
 
 def test_profile_brief_accepts_name_script_matching_native_language():
@@ -96,7 +96,7 @@ def test_profile_brief_accepts_name_script_matching_native_language():
         "Chinese",
     )
 
-    assert "First name: 王小明" in brief
+    assert "Preferred name: 王小明" in brief
 
 
 def test_profile_brief_accepts_romanized_name_for_an_asian_locale():
@@ -105,7 +105,7 @@ def test_profile_brief_accepts_romanized_name_for_an_asian_locale():
         "Japanese",
     )
 
-    assert "First name: Ken" in brief
+    assert "Preferred name: Ken" in brief
 
 
 def test_profile_defaults_carry_level_goal_interest_only_when_present():
@@ -126,7 +126,7 @@ async def test_ordinary_turn_gets_profile_but_not_the_fact_block(monkeypatch):
     assert ctx.facts == "" and ctx.courses == ()
     assert ctx.profile["level"] == "A2"
     assert ctx.profile["goal"] == "ielts"
-    assert "First name: Thang" in ctx.profile["profile_brief"]
+    assert "Preferred name: Thang" in ctx.profile["profile_brief"]
 
 
 @pytest.mark.asyncio
@@ -162,6 +162,29 @@ async def test_unavailable_card_is_silent_for_chat_but_explicit_for_questions(mo
     assert await svc._resolve_learner_card("u1", "Hello there") == svc._CardContext()
     ctx = await svc._resolve_learner_card("u1", "Can you give me some courses?")
     assert "Never claim the app has no courses" in ctx.facts
+
+
+@pytest.mark.asyncio
+async def test_a_recall_question_keeps_the_short_card_wait_and_still_forbids_inventing(monkeypatch):
+    async def slow(_user_id):
+        await asyncio.sleep(1.0)
+        return CARD
+
+    monkeypatch.setattr(lc, "get_learner_card", slow)
+    monkeypatch.setattr(svc, "_PROFILE_WAIT_SECONDS", 0.05)
+
+    started = asyncio.get_running_loop().time()
+    ctx = await svc._resolve_learner_card("u1", "What did I tell you about my exam?")
+
+    assert asyncio.get_running_loop().time() - started < 0.5
+    assert "never invent a fact" in ctx.facts
+    assert "could not be loaded" not in ctx.facts
+
+
+def test_recall_facts_render_without_a_card_but_data_facts_do_not():
+    assert "never invent a fact" in lc.render_card_facts({}, {"recall"})
+    assert lc.render_card_facts({}, {"identity"}) == ""
+    assert lc.render_card_facts({}, {"identity", "recall"}) == ""
 
 
 async def _profile_sent_to_orchestrator(monkeypatch, mock_store, mock_idempotency, message):
@@ -200,7 +223,7 @@ async def test_database_level_beats_the_fixed_level_the_app_sends(
     )
     profile = kwargs["learner_profile"]
     assert profile["level"] == "A2"
-    assert "First name: Thang" in profile["profile_brief"]
+    assert "Preferred name: Thang" in profile["profile_brief"]
     assert "learner_facts" not in profile
     # an ordinary turn keeps the response cache; only personal facts age
     assert "cache_policy" not in kwargs
@@ -215,3 +238,22 @@ async def test_personal_question_turns_the_cache_off(
     )
     assert "learner_facts" in kwargs["learner_profile"]
     assert kwargs["cache_policy"] == "off"
+
+
+@pytest.mark.parametrize(
+    ("display", "native", "expected"),
+    [
+        ("Hoàng Thiên", "vi", "Thiên"),
+        ("Hoàng Thiên", "en", "Thiên"),
+        ("Nguyễn Hữu Thắng", "vi", "Thắng"),
+        ("Thang Nguyen", "vi", "Thang"),
+        ("Thắng Nguyễn", "vi", "Thắng"),
+        ("John Smith", "en", "John"),
+        ("Linh", "vi", "Linh"),
+        ("Minh Anh Tuấn", "vi", "Tuấn"),
+        ("Anh Tuấn", "vi", "Tuấn"),
+    ],
+)
+def test_preferred_name_follows_name_order(display, native, expected):
+    brief = lc.render_profile_brief({"display_name": display, "native_language": native}, "")
+    assert f"Preferred name: {expected} (" in brief and "exactly" in brief

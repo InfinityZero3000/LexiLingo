@@ -27,6 +27,7 @@ class V3PipelineContext(BaseModel):
     user_input: str
     session_id: str
     user_id: str
+    learner_level: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

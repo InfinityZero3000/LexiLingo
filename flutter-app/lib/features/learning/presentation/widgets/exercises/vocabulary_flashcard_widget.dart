@@ -48,6 +48,10 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
     final imageUrl = widget.exercise.metadata?['image_url'] as String?;
     final hasImageUrl = imageUrl != null && imageUrl.trim().isNotEmpty;
     final word = _word;
+    // A sentence or a definition-to-word question is not a word whose meaning
+    // can be asked: show the question itself rather than "What does it mean?".
+    final isWord = word.split(' ').length <= 3 && !word.contains('{blank}');
+    final headline = isWord ? word : showGaps(widget.exercise.question);
 
     // If options is just ["Got it!"], show simple flashcard
     if (options.length == 1 && options[0] == 'Got it!') {
@@ -167,15 +171,17 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
             ),
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [CircleAudioButton(text: word, size: 36)],
-                ),
-                const SizedBox(height: 10),
+                if (isWord) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [CircleAudioButton(text: word, size: 36)],
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Text(
-                  word,
+                  headline,
                   style: TextStyle(
-                    fontSize: 26,
+                    fontSize: isWord ? 26 : 18,
                     fontWeight: FontWeight.w800,
                     color: colors.primary,
                   ),
@@ -199,14 +205,15 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            'lesson.exercise.meaningQuestion'.tr(),
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: colors.textPrimary,
+          if (isWord)
+            Text(
+              'lesson.exercise.meaningQuestion'.tr(),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
             ),
-          ),
           const SizedBox(height: 12),
           ...List.generate(options.length, (i) {
             final opt = options[i];

@@ -7,11 +7,8 @@ is the raw artifact dict (as stored on the job row); the only output is a
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from app.services.content_agent_artifact_index import (
@@ -97,6 +94,63 @@ class ValidationReport:
         return bool(self.blocking_errors)
 
 
+def gate_error_lines(report: ValidationReport) -> list[str]:
+    return [f"{e.code} at {e.path}: {e.message}" for e in report.blocking_errors]
+
+
+MIN_EXERCISES_LEFT = 3
+# Mirrors PRODUCTION_UI_TYPES in ai-service content_agent/generator.py: every
+# generated lesson keeps at least one task where the learner produces language.
+_PRODUCTION_UI_TYPES = frozenset({
+    "fill_in_the_blank", "dictation", "grammar_correction", "short_writing_answer",
+    "dialogue_completion", "speaking_repeat", "pronunciation_practice",
+})
+
+
+def _has_production(exercises: list) -> bool:
+    return any(isinstance(e, dict) and e.get("ui_type") in _PRODUCTION_UI_TYPES for e in exercises)
+
+
+def drop_unplayable_exercises(artifact: dict[str, Any]) -> list[str]:
+    """Remove generated exercises the app cannot render or grade; one note per removal."""
+    # Each shape the model can get wrong used to block the whole preview at apply,
+    # and patching the generator one shape at a time never caught up. The rules
+    # live here (repaired_shape_problems), so this is where they are enforced.
+    # A lesson that would keep fewer than MIN_EXERCISES_LEFT, or would lose its
+    # last production task, is left as it is, and the gate then blocks it.
+    from app.models.course import repaired_shape_problems
+
+    notes: list[str] = []
+    courses = artifact.get("courses")
+    for c, course in enumerate(courses if isinstance(courses, list) else []):
+        units = course.get("units") if isinstance(course, dict) else None
+        for u, unit in enumerate(units if isinstance(units, list) else []):
+            lessons = unit.get("lessons") if isinstance(unit, dict) else None
+            for le, lesson in enumerate(lessons if isinstance(lessons, list) else []):
+                exercises = lesson.get("exercises") if isinstance(lesson, dict) else None
+                if not isinstance(exercises, list):
+                    continue
+                bad = {
+                    i: problems
+                    for i, exercise in enumerate(exercises)
+                    if (problems := repaired_shape_problems(exercise))
+                }
+                kept = [e for i, e in enumerate(exercises) if i not in bad]
+                if not bad or len(kept) < MIN_EXERCISES_LEFT:
+                    continue
+                if _has_production(exercises) and not _has_production(kept):
+                    continue
+                lesson["exercises"] = kept
+                for i, problems in bad.items():
+                    exercise = exercises[i] if isinstance(exercises[i], dict) else {}
+                    question = " ".join(str(exercise.get("question") or "").split())[:70]
+                    notes.append(
+                        f"dropped courses[{c}].units[{u}].lessons[{le}].exercises[{i}] "
+                        f"({exercise.get('ui_type')}) \"{question}\": {'; '.join(problems)}"
+                    )
+    return notes
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
@@ -123,16 +177,14 @@ def _coerce_int(value: Any) -> int | None:
         return None
 
 
-@lru_cache(maxsize=1)
 def _exercise_type_mapping() -> dict[str, str]:
-    contract_path = (
-        Path(__file__).resolve().parents[3]
-        / "contracts"
-        / "content-agent"
-        / "exercise-types-v1.json"
-    )
-    contract = json.loads(contract_path.read_text(encoding="utf-8"))
-    return dict(contract["ui_type_to_type"])
+    # The repo-root contracts/ folder is not in the image, so reading it there
+    # made every apply a 500. The in-code copy is pinned to it by
+    # tests/test_content_contract_parity.py; imported late to keep this module
+    # free of the ORM.
+    from app.models.course import UI_TYPE_TO_BASE_TYPE
+
+    return UI_TYPE_TO_BASE_TYPE
 
 
 # ---------------------------------------------------------------------------
@@ -753,6 +805,20 @@ def _check_options(index: ArtifactIndex, report: ValidationReport) -> None:
                 )
 
 
+def _check_exercise_shape(index: ArtifactIndex, report: ValidationReport) -> None:
+    """Blocking: the app must be able to render and grade every exercise."""
+    from app.models.course import repaired_shape_problems
+
+    for exercise_node in index.exercises:
+        for problem in repaired_shape_problems(exercise_node.data):
+            _blocking(
+                report,
+                "EXERCISE_SHAPE_INVALID",
+                exercise_node.path,
+                problem,
+            )
+
+
 def _check_speaking_listening_text(
     index: ArtifactIndex, report: ValidationReport
 ) -> None:
@@ -787,6 +853,26 @@ def _check_counts(index: ArtifactIndex, report: ValidationReport) -> None:
                 "NO_EXERCISES",
                 f"{lesson_node.path}.exercises",
                 "lesson must have at least one exercise",
+            )
+
+
+def _check_generation_provenance(index: ArtifactIndex, report: ValidationReport) -> None:
+    """Warn: a template lesson is valid by shape but generic; an llm lesson without verification was never second-checked."""
+    for lesson_node in index.lessons:
+        mode = lesson_node.data.get("generation_mode")
+        if mode == "template":
+            _warn(
+                report,
+                "LESSON_TEMPLATE_FALLBACK",
+                f"{lesson_node.path}.generation_mode",
+                "lesson used the deterministic template fallback; review its exercises before publishing",
+            )
+        elif mode == "llm" and not lesson_node.data.get("verification"):
+            _warn(
+                report,
+                "LESSON_UNVERIFIED",
+                f"{lesson_node.path}.verification",
+                "lesson exercises were generated by an LLM but their answer keys were not verified",
             )
 
 
@@ -837,8 +923,10 @@ def validate_artifact(
     _check_exercise_ids(artifact_index, report)
     _check_exercise_type_ui_type(artifact_index, report)
     _check_options(artifact_index, report)
+    _check_exercise_shape(artifact_index, report)
     _check_speaking_listening_text(artifact_index, report)
     _check_counts(artifact_index, report)
+    _check_generation_provenance(artifact_index, report)
 
     report.metrics = _collect_metrics(artifact_index)
     return report

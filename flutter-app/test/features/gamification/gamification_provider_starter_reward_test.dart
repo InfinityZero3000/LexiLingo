@@ -25,7 +25,7 @@ class _FakeRepository implements GamificationRepository {
   @override
   Future<WalletEntity> getWallet() async => throw UnimplementedError();
   @override
-  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50}) async => [];
+  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50, int offset = 0}) async => [];
   @override
   Future<List<ShopItemEntity>> getShopItems() async => [];
   @override
@@ -33,7 +33,7 @@ class _FakeRepository implements GamificationRepository {
   @override
   Future<List<InventoryItemEntity>> getInventory() async => [];
   @override
-  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId}) async => null;
+  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId, String? gameItemId}) async => null;
   @override
   Future<String?> equipAvatar(String inventoryId) async => null;
   @override

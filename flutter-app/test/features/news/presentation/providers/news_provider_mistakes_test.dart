@@ -24,8 +24,6 @@ void main() {
                   type: 'reading',
                   question: 'What is the main idea?',
                   options: ['A', 'B', 'C'],
-                  correctIndex: 1,
-                  explanation: 'The article supports B.',
                 ),
               ],
               totalQuestions: 1,
@@ -36,7 +34,7 @@ void main() {
 
         await provider.loadQuiz('article-123');
         provider.answerQuestion(1, 0);
-        provider.submitQuiz();
+        await provider.submitQuiz();
         await Future<void>.delayed(Duration.zero);
 
         final entries = await repository.getEntries();
@@ -60,4 +58,24 @@ class _FakeNewsRepository extends NewsRepository {
   @override
   Future<NewsQuiz?> getQuiz(String articleId, {NewsArticle? article}) async =>
       quiz;
+
+  // The key only exists on the server; the mistake is built from its result.
+  @override
+  Future<Map<String, dynamic>> completeQuiz({
+    required String quizKey,
+    required Map<int, int> answers,
+    String? cefrLevel,
+  }) async => {
+    'score': 0,
+    'total': 1,
+    'results': [
+      {
+        'question_id': '1',
+        'selected_index': answers[1],
+        'correct': false,
+        'correct_index': 1,
+        'explanation': 'The article supports B.',
+      },
+    ],
+  };
 }

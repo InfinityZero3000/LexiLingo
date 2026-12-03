@@ -1,3 +1,5 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
@@ -18,6 +20,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_revi
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Review modes offered before launching a deck/topic study session.
 enum _ReviewMode { quiz, flashcards }
@@ -599,14 +602,9 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                 if (context.mounted) {
                   Navigator.pop(context);
                   if (!success) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          vocabProvider.errorMessage ??
-                              'vocabulary.deleteDeckFailed'.tr(),
-                        ),
-                        backgroundColor: Theme.of(context).colorScheme.error,
-                      ),
+                    AppNotifier.error(
+                      vocabProvider.errorMessage ??
+                          'vocabulary.deleteDeckFailed'.tr(),
                     );
                   }
                 }
@@ -725,12 +723,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
       if (context.mounted) {
         Navigator.pop(context); // Dismiss loading dialog
         if (flashcardProvider.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(flashcardProvider.errorMessage!),
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-          );
+          AppNotifier.error(flashcardProvider.errorMessage!);
         } else {
           Navigator.push(
             context,
@@ -741,12 +734,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     } catch (e) {
       if (context.mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('vocabulary.startStudyFailed'.tr()),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        AppNotifier.error('vocabulary.startStudyFailed'.tr());
       }
     }
   }
@@ -895,12 +883,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
       if (context.mounted) {
         Navigator.pop(context); // Dismiss loading dialog
         if (flashcardProvider.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(flashcardProvider.errorMessage!),
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-          );
+          AppNotifier.error(flashcardProvider.errorMessage!);
         } else {
           Navigator.push(
             context,
@@ -911,12 +894,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     } catch (e) {
       if (context.mounted) {
         Navigator.pop(context); // Dismiss loading dialog
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('vocabulary.startStudyFailed'.tr()),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        AppNotifier.error('vocabulary.startStudyFailed'.tr());
       }
     }
   }
@@ -1033,17 +1011,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                 Expanded(
                   child: Row(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Icon(
-                          Icons.menu_book,
-                          color: colorScheme.primary,
-                        ),
+                      AppIconTile(
+                        icon: PhosphorIconsFill.bookOpenText,
+                        color: colorScheme.primary,
+                        size: 48,
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -1240,13 +1211,8 @@ class _AddWordSheetState extends State<_AddWordSheet> {
     if (ok) {
       Navigator.pop(context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.provider.errorMessage ?? 'vocabulary.failedToSaveWord'.tr(),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+      AppNotifier.error(
+        widget.provider.errorMessage ?? 'vocabulary.failedToSaveWord'.tr(),
       );
     }
   }
@@ -1677,14 +1643,9 @@ class _CreateDeckDialogState extends State<CreateDeckDialog> {
                   if (context.mounted) {
                     Navigator.pop(context);
                     if (!success) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            widget.vocabProvider.errorMessage ??
-                                'vocabulary.createDeckFailed'.tr(),
-                          ),
-                          backgroundColor: Theme.of(context).colorScheme.error,
-                        ),
+                      AppNotifier.error(
+                        widget.vocabProvider.errorMessage ??
+                            'vocabulary.createDeckFailed'.tr(),
                       );
                     }
                   }

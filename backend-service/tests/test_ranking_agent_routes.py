@@ -112,10 +112,10 @@ async def test_apply_invalidates_leaderboard_after_achievement_commit(monkeypatc
         AsyncMock(return_value=(job, {"granted_count": 1})),
     )
 
-    async def invalidate(_namespace):
+    async def invalidate():
         events.append("invalidate")
 
-    monkeypatch.setattr(ranking_agent_routes, "invalidate_cache", invalidate)
+    monkeypatch.setattr(ranking_agent_routes, "invalidate_reward_caches", invalidate)
 
     await ranking_agent_routes.apply_job(job_id, db=FakeDB(), admin=admin)
 

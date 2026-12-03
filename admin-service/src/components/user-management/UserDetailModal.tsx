@@ -10,9 +10,10 @@ import { BookOpen, Gem, ShoppingBag, UserRound } from 'lucide-react';
 import {
   getUserDetail,
   updateUser,
-  updateUserRole,
   getUserActivity,
   getRoleLabel,
+  ROLE_LABELS,
+  type RoleSlug,
   type UserUpdateData as ApiUserUpdateData,
   giftToUser,
   type GiftRequest,
@@ -20,19 +21,16 @@ import {
 import { listCoursesAdmin, listShopItems } from '../../lib/adminApi';
 import { usePermissions } from '../../lib/usePermissions';
 import { getGemLimits } from '../../lib/gemLimitsApi';
+import { getUserWallet } from '../../lib/userSupportApi';
+import { getRoles } from '../../lib/rbacApi';
+import { assignRole } from '../../lib/roleGrant';
 import { UserWalletPanel } from './UserWalletPanel';
 import { UserPremiumPanel } from './UserPremiumPanel';
 import { useI18n } from '../../lib/i18n';
+import { useAuth } from '../AuthProvider';
 
-type UserUpdateData = ApiUserUpdateData & {
-  bio?: string;
-};
-
-type UserDetailView = Awaited<ReturnType<typeof getUserDetail>> & {
-  bio?: string | null;
-  language_preference?: string | null;
-  notification_enabled?: boolean;
-};
+type UserUpdateData = ApiUserUpdateData;
+type UserDetailView = Awaited<ReturnType<typeof getUserDetail>>;
 
 interface UserDetailModalProps {
   userId: string;
@@ -40,9 +38,11 @@ interface UserDetailModalProps {
 }
 
 export default function UserDetailModal({ userId, onClose }: UserDetailModalProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-US';
   const confirm = useConfirm();
   const { can } = usePermissions();
+  const { role } = useAuth();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState<'info' | 'activity' | 'gift' | 'wallet' | 'premium'>('info');
@@ -101,19 +101,27 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   });
   
   const roleChangeMutation = useMutation({
-    mutationFn: (level: number) => updateUserRole(userId, { level }),
+    mutationFn: (slug: RoleSlug) => assignRole(userId, { slug }, confirm, t.roleGrant),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['user-detail', userId] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
   });
   
+  // Custom roles join the built-in ones. If the list cannot be read, the built-ins still work.
+  const { data: roles } = useQuery({ queryKey: ['rbac-roles'], queryFn: getRoles, retry: false, enabled: role === 'super_admin' });
+  const roleOptions: [RoleSlug, string][] = [
+    ...Object.entries(ROLE_LABELS),
+    ...(Array.isArray(roles) ? roles : [])
+      .filter((r) => r.is_active && !(r.slug in ROLE_LABELS))
+      .map((r): [string, string] => [r.slug, r.name]),
+  ];
+
   // Handlers
   const handleEdit = () => {
     if (user) {
       setFormData({
         display_name: user.display_name || '',
-        bio: user.bio || '',
       });
       setIsEditing(true);
     }
@@ -123,17 +131,28 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
     updateMutation.mutate(formData);
   };
   
-  const handleRoleChange = async (level: number) => {
+  const handleRoleChange = async (slug: RoleSlug, label: string) => {
+    const isSuper = slug === "super_admin";
     const ok = await confirm({
-      message: t.userDetail.changeRoleConfirm.replace("{role}", getRoleLabel(level)),
+      message: t.userDetail.changeRoleConfirm.replace("{role}", label),
       confirmLabel: t.userDetail.changeRoleAction,
+      danger: isSuper,
+      // Granting Super Admin is the highest-risk change here: make the admin type it out.
+      requireText: isSuper ? getRoleLabel(slug) : undefined,
     });
-    if (ok) roleChangeMutation.mutate(level);
+    if (ok) roleChangeMutation.mutate(slug);
   };
 
   const { data: gemLimits } = useQuery({
     queryKey: ['gem-limits'],
     queryFn: getGemLimits,
+    enabled: activeTab === 'gift',
+  });
+
+  // Current balance, so the admin sees it while gifting instead of switching to the Wallet tab.
+  const { data: giftWallet } = useQuery({
+    queryKey: ['support-wallet', userId, 'gift-balance'],
+    queryFn: () => getUserWallet(userId, 1, 0),
     enabled: activeTab === 'gift',
   });
 
@@ -252,10 +271,14 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   const notSet = t.userDetail.notSet;
 
   return (
-    <Dialog onClose={onClose} maxWidth={720}>
+    <Dialog onClose={onClose} maxWidth={820}>
       <div className="ud-header">
         <div className="ud-identity">
-          <div className="ud-avatar" aria-hidden="true">
+          <div
+            className="ud-avatar"
+            aria-hidden="true"
+            style={{ background: 'var(--accent, #FF4D00)', color: '#ffffff', borderRadius: '9999px' }}
+          >
             {(user.display_name || user.email)[0].toUpperCase()}
           </div>
           <div>
@@ -263,54 +286,99 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
             <span className="table-sub">{user.email}</span>
           </div>
         </div>
-        <button onClick={onClose} className="icon-button ud-close" aria-label={t.common.close}>
+        <button
+          onClick={onClose}
+          className="icon-button ud-close"
+          aria-label={t.common.close}
+          style={{ borderRadius: '9999px' }}
+        >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
-      <div className="tab-row ud-tabs" role="tablist">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => switchTab(tab.id)}
-            className={`tab ${activeTab === tab.id ? 'active' : ''}`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div
+        className="tab-row ud-tabs"
+        role="tablist"
+        style={{
+          background: 'var(--panel-soft-2, #f1f5f9)',
+          padding: 4,
+          borderRadius: '9999px',
+          gap: 4,
+        }}
+      >
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => switchTab(tab.id)}
+              className={`tab ${isActive ? 'active' : ''}`}
+              style={{
+                borderRadius: '9999px',
+                ...(isActive
+                  ? { background: 'var(--accent, #FF4D00)', color: '#ffffff' }
+                  : {}),
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       <div className="ud-body">
         {activeTab === 'info' && (
           <div className="stack">
             <div className="card-grid ud-stats">
-              <div className="panel-inner ud-stat">
+              <div
+                className="panel-inner ud-stat"
+                style={{ borderRadius: 16, background: 'var(--panel-soft-2, #f8fafc)' }}
+              >
                 <div className="stat-label">Total XP</div>
-                <div className="ud-stat-value ud-stat-value--xp">{user.total_xp.toLocaleString()}</div>
+                <div className="ud-stat-value ud-stat-value--xp" style={{ color: 'var(--accent, #FF4D00)' }}>
+                  {user.total_xp.toLocaleString()}
+                </div>
               </div>
-              <div className="panel-inner ud-stat">
+              <div
+                className="panel-inner ud-stat"
+                style={{ borderRadius: 16, background: 'var(--panel-soft-2, #f8fafc)' }}
+              >
                 <div className="stat-label">Streak</div>
-                <div className="ud-stat-value ud-stat-value--streak">—</div>
+                <div className="ud-stat-value ud-stat-value--streak" style={{ color: 'var(--accent-2, #FF7A00)' }}>
+                  —
+                </div>
               </div>
-              <div className="panel-inner ud-stat">
+              <div
+                className="panel-inner ud-stat"
+                style={{ borderRadius: 16, background: 'var(--panel-soft-2, #f8fafc)' }}
+              >
                 <div className="stat-label">{t.userDetail.statCourses}</div>
-                <div className="ud-stat-value ud-stat-value--courses">
+                <div className="ud-stat-value ud-stat-value--courses" style={{ color: 'var(--accent, #FF4D00)' }}>
                   {user.courses_completed}/{user.courses_enrolled}
                 </div>
               </div>
-              <div className="panel-inner ud-stat">
+              <div
+                className="panel-inner ud-stat"
+                style={{ borderRadius: 16, background: 'var(--panel-soft-2, #f8fafc)' }}
+              >
                 <div className="stat-label">{t.userDetail.statLessons}</div>
                 <div className="ud-stat-value ud-stat-value--lessons">{user.lessons_completed}</div>
               </div>
             </div>
 
-            <div className="panel-inner">
+            <div className="panel-inner" style={{ borderRadius: 18 }}>
               <div className="ud-section-head">
                 <h4 className="ud-section-title">{t.userDetail.personalInfo}</h4>
                 {!isEditing && (
-                  <button onClick={handleEdit} className="ghost-button small">{t.userDetail.edit}</button>
+                  <button
+                    onClick={handleEdit}
+                    className="ghost-button small"
+                    style={{ borderRadius: '9999px' }}
+                  >
+                    {t.userDetail.edit}
+                  </button>
                 )}
               </div>
 
@@ -324,20 +392,26 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                       onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
                     />
                   </label>
-                  <label>
-                    {t.userDetail.bio}
-                    <textarea
-                      value={formData.bio || ''}
-                      onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                      rows={3}
-                    />
-                  </label>
                   <div className="inline-actions inline-actions--end">
-                    <button onClick={() => setIsEditing(false)} className="ghost-button small">{t.common.cancel}</button>
-                    <button onClick={handleSave} disabled={updateMutation.isPending} className="primary-button small">
+                    <button
+                      onClick={() => setIsEditing(false)}
+                      className="ghost-button small"
+                      style={{ borderRadius: '9999px' }}
+                    >
+                      {t.common.cancel}
+                    </button>
+                    <button
+                      onClick={handleSave}
+                      disabled={updateMutation.isPending}
+                      className="primary-button small"
+                      style={{ borderRadius: '9999px' }}
+                    >
                       {updateMutation.isPending ? t.userDetail.saving : t.userDetail.saveChanges}
                     </button>
                   </div>
+                  {updateMutation.error && (
+                    <div className="form-error" role="alert">{(updateMutation.error as Error).message}</div>
+                  )}
                 </div>
               ) : (
                 <div className="mini-list">
@@ -345,30 +419,16 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                     <span className="table-sub">{t.userDetail.displayName}</span>
                     <span className="pill-title ud-value">{user.display_name || notSet}</span>
                   </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.bio}</span>
-                    <span className="pill-title ud-value">{user.bio || notSet}</span>
-                  </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.language}</span>
-                    <span className="pill-title ud-value">{user.language_preference || notSet}</span>
-                  </div>
-                  <div className="pill-item">
-                    <span className="table-sub">{t.userDetail.notifications}</span>
-                    <span className={`status-pill ${user.notification_enabled ? 'success' : 'neutral'}`}>
-                      {user.notification_enabled ? t.userDetail.on : t.userDetail.off}
-                    </span>
-                  </div>
                 </div>
               )}
             </div>
 
-            <div className="panel-inner">
+            <div className="panel-inner" style={{ borderRadius: 18 }}>
               <h4 className="ud-section-title">{t.userDetail.roleAndStatus}</h4>
               <div className="mini-list">
                 <div className="pill-item">
                   <span className="table-sub">{t.userDetail.role}</span>
-                  <span className={`status-pill ${roleStatusTone}`}>{getRoleLabel(user.role_level)}</span>
+                  <span className={`status-pill ${roleStatusTone}`}>{getRoleLabel(user.role_slug)}</span>
                 </div>
                 <div className="pill-item">
                   <span className="table-sub">{t.userDetail.status}</span>
@@ -378,31 +438,37 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                 </div>
                 <div className="pill-item">
                   <span className="table-sub">{t.userDetail.joined}</span>
-                  <span className="pill-title ud-value">{new Date(user.created_at).toLocaleDateString('vi-VN')}</span>
+                  <span className="pill-title ud-value">{new Date(user.created_at).toLocaleDateString(dateLocale)}</span>
                 </div>
                 <div className="pill-item">
                   <span className="table-sub">{t.userDetail.lastLogin}</span>
                   <span className="pill-title ud-value">
-                    {user.last_login ? new Date(user.last_login).toLocaleDateString('vi-VN') : t.userDetail.neverLoggedIn}
+                    {user.last_login ? new Date(user.last_login).toLocaleDateString(dateLocale) : t.userDetail.neverLoggedIn}
                   </span>
                 </div>
               </div>
 
-              <div className="ud-role-change">
-                <p className="ud-role-label">{t.userDetail.changeRole}</p>
-                <div className="action-group">
-                  {([[0, 'User'], [1, 'Admin'], [2, 'Super Admin']] as const).map(([level, label]) => (
-                    <button
-                      key={level}
-                      onClick={() => handleRoleChange(level)}
-                      disabled={user.role_level === level || roleChangeMutation.isPending}
-                      className="mini-btn"
-                    >
-                      {label}
-                    </button>
-                  ))}
+              {role === 'super_admin' && (
+                <div className="ud-role-change">
+                  <p className="ud-role-label">{t.userDetail.changeRole}</p>
+                  <div className="action-group">
+                    {roleOptions.map(([slug, label]) => (
+                      <button
+                        key={slug}
+                        onClick={() => handleRoleChange(slug, label)}
+                        disabled={user.role_slug === slug || roleChangeMutation.isPending}
+                        className="mini-btn"
+                        style={{ borderRadius: '9999px' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {roleChangeMutation.error && (
+                    <div className="form-error" role="alert">{(roleChangeMutation.error as Error).message}</div>
+                  )}
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -414,16 +480,34 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
           <div className="stack stack--flush">
             {activities && activities.length > 0 ? (
               activities.map((activity, index) => (
-                <div key={index} className="ud-activity">
-                  <div className="ud-activity-icon" aria-hidden="true">
+                <div key={index} className="ud-activity" style={{ borderRadius: 16 }}>
+                  <div
+                    className="ud-activity-icon"
+                    aria-hidden="true"
+                    style={{
+                      background: 'rgba(255, 77, 0, 0.1)',
+                      color: 'var(--accent, #FF4D00)',
+                      borderRadius: '9999px',
+                    }}
+                  >
                     {activity.activity_type === 'lesson_completed' ? 'L' : 'A'}
                   </div>
                   <div className="ud-activity-main">
                     <div className="table-title ud-value">{activity.description}</div>
                     <div className="ud-activity-meta">
-                      <span>{new Date(activity.activity_date).toLocaleDateString('vi-VN')}</span>
+                      <span>{new Date(activity.activity_date).toLocaleDateString(dateLocale)}</span>
                       {activity.xp_earned > 0 && (
-                        <span className="ud-activity-xp">+{activity.xp_earned} XP</span>
+                        <span
+                          className="ud-activity-xp"
+                          style={{
+                            background: 'rgba(255, 122, 0, 0.12)',
+                            color: 'var(--accent-2, #FF7A00)',
+                            borderRadius: '9999px',
+                            padding: '2px 8px',
+                          }}
+                        >
+                          +{activity.xp_earned} XP
+                        </span>
                       )}
                     </div>
                   </div>
@@ -440,8 +524,11 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
 
         {activeTab === 'gift' && (
           <div className="stack">
-            <div className="panel-inner">
+            <div className="panel-inner" style={{ borderRadius: 18 }}>
               <h4 className="ud-section-title ud-section-title--spaced">{t.userDetail.giftTitle}</h4>
+              {giftWallet && (
+                <p className="ud-hint">{t.support.balance}: <strong>{giftWallet.balance.toLocaleString()}</strong></p>
+              )}
 
               {successMessage && <div className="form-success" role="status">{successMessage}</div>}
               {errorMessage && <div className="form-error" role="alert">{errorMessage}</div>}
@@ -558,7 +645,12 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                 )}
 
                 <div className="ud-submit-row">
-                  <button type="submit" className="primary-button" disabled={giftMutation.isPending}>
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={giftMutation.isPending}
+                    style={{ borderRadius: '9999px' }}
+                  >
                     {giftMutation.isPending ? t.userDetail.sending : t.userDetail.sendGift}
                   </button>
                 </div>
@@ -569,7 +661,9 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
       </div>
 
       <div className="ud-footer">
-        <button onClick={onClose} className="ghost-button small">{t.common.close}</button>
+        <button onClick={onClose} className="ghost-button small" style={{ borderRadius: '9999px' }}>
+          {t.common.close}
+        </button>
       </div>
     </Dialog>
   );

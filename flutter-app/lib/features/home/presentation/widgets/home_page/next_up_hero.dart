@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -202,15 +203,7 @@ class _HeroTaskRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: task.color.withValues(alpha: isDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(task.icon, color: task.color, size: 21),
-              ),
+              AppIconTile(icon: task.icon, color: task.color, size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

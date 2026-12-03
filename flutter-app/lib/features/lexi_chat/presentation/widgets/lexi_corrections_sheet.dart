@@ -4,6 +4,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/chat/presentation/helpers/chat_mistake_recorder.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Minimalist bottom sheet showing grammar/vocabulary corrections from Lexi.
 class LexiCorrectionsSheet extends StatelessWidget {
@@ -53,9 +54,7 @@ class LexiCorrectionsSheet extends StatelessWidget {
       errorType: c.errorType,
     );
     if (!saved || !context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('lexiChat.savedToMistakes'.tr())));
+    AppNotifier.success('lexiChat.savedToMistakes'.tr());
   }
 
   @override

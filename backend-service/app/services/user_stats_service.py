@@ -1,44 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.games import GameSession, XPTransaction
-from app.models.gamification import (
-    ActivityFeed,
-    ChallengeRewardClaim,
-    LeaderboardEntry,
-    UserAchievement,
-    UserFollowing,
-    UserInventory,
-    UserWallet,
-    WalletTransaction,
-)
-from app.models.notification import Notification
-from app.models.proficiency import (
-    ExerciseAttempt,
-    LevelAssessmentTest,
-    UserLevelHistory,
-    UserProficiencyProfile,
-    UserSkillScore,
-)
+from app.models.gamification import UserAchievement, UserWallet
 from app.models.progress import (
     DailyActivity,
-    DailyReviewSession,
-    LessonAttempt,
     LessonCompletion,
-    QuestionAttempt,
     Streak,
     UserCourseProgress,
-    UserProgress,
-    UserVocabKnowledge,
 )
-from app.models.rbac import AuditLog
-from app.models.reminder import ReminderDelivery, UserReminderPreference
-from app.models.reward_grant import UserRewardGrant
-from app.models.user import RefreshToken, User, UserDevice
-from app.models.vocabulary import UserVocabulary, VocabularyDeck, VocabularyReview
+from app.models.user import User
+from app.models.vocabulary import UserVocabulary
 from app.schemas.level import (
     UserStatsResponse,
     WeeklyActivityData,
@@ -70,10 +43,10 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
                     LessonCompletion.user_id == user.id,
                     LessonCompletion.is_passed.is_(True),
                 ).label("lessons_completed"),
-                select(func.coalesce(func.sum(LessonAttempt.time_spent_ms), 0))
-                .where(LessonAttempt.user_id == user.id)
+                select(func.coalesce(func.sum(DailyActivity.study_time_minutes), 0))
+                .where(DailyActivity.user_id == user.id)
                 .scalar_subquery()
-                .label("study_time_ms"),
+                .label("study_time_minutes"),
                 select(Streak.current_streak)
                 .where(Streak.user_id == user.id)
                 .scalar_subquery()
@@ -114,7 +87,7 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
         courses_enrolled=stats.courses_enrolled or 0,
         courses_completed=stats.courses_completed or 0,
         lessons_completed=stats.lessons_completed or 0,
-        total_study_time=int((stats.study_time_ms or 0) / 60000),
+        total_study_time=int(stats.study_time_minutes or 0),
         current_streak=stats.current_streak or 0,
         longest_streak=stats.longest_streak or 0,
         words_learned=stats.words_learned or 0,
@@ -171,29 +144,3 @@ async def get_weekly_activity(db: AsyncSession, user: User) -> WeeklyActivityRes
         total_study_time=sum(d.study_time for d in week_data),
         total_vocabulary=sum(d.vocabulary for d in week_data),
     )
-
-
-_DELETE_ORDER = (
-    ReminderDelivery, UserReminderPreference, Notification, AuditLog,
-    ExerciseAttempt, LevelAssessmentTest, UserSkillScore, UserLevelHistory,
-    UserProficiencyProfile, ChallengeRewardClaim, UserRewardGrant,
-    ActivityFeed, UserInventory, WalletTransaction, LeaderboardEntry,
-    UserWallet, UserAchievement, XPTransaction, GameSession,
-    VocabularyReview, VocabularyDeck, UserVocabulary, DailyReviewSession,
-    UserVocabKnowledge, QuestionAttempt, DailyActivity, LessonAttempt,
-    LessonCompletion, UserCourseProgress, UserProgress, Streak,
-    RefreshToken, UserDevice,
-)
-
-
-async def delete_user_permanently(db: AsyncSession, user: User) -> None:
-    uid = user.id
-    for model in _DELETE_ORDER:
-        await db.execute(sa_delete(model).where(model.user_id == uid))
-    await db.execute(
-        sa_delete(UserFollowing).where(
-            (UserFollowing.follower_id == uid) | (UserFollowing.following_id == uid)
-        )
-    )
-    await db.delete(user)
-    await db.commit()

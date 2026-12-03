@@ -75,6 +75,11 @@ class _RecordButtonState extends State<RecordButton>
         : (widget.recordingDuration.inMilliseconds / maxDuration.inMilliseconds)
               .clamp(0.0, 1.0)
               .toDouble();
+    final actionLabel = widget.isProcessing
+        ? 'voice.processing'.tr()
+        : (widget.isRecording
+              ? 'voice.tapToStop'.tr()
+              : 'voice.tapToRecord'.tr());
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -90,9 +95,12 @@ class _RecordButtonState extends State<RecordButton>
               ),
             ),
           ),
-        GestureDetector(
-          onTap: widget.isProcessing ? null : widget.onPressed,
-          child: AnimatedBuilder(
+        IconButton(
+          onPressed: widget.isProcessing ? null : widget.onPressed,
+          tooltip: actionLabel,
+          iconSize: 80,
+          padding: EdgeInsets.zero,
+          icon: AnimatedBuilder(
             animation: _scaleAnimation,
             builder: (context, child) {
               return Transform.scale(
@@ -156,11 +164,7 @@ class _RecordButtonState extends State<RecordButton>
         ],
         const SizedBox(height: AppSpacing.md),
         Text(
-          widget.isProcessing
-              ? 'voice.processing'.tr()
-              : (widget.isRecording
-                    ? 'voice.tapToStop'.tr()
-                    : 'voice.tapToRecord'.tr()),
+          actionLabel,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),

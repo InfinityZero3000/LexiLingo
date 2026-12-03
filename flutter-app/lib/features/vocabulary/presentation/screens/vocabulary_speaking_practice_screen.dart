@@ -18,6 +18,8 @@ import 'package:lexilingo_app/features/voice/presentation/widgets/tts_speed_sele
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class VocabularySpeakingPracticeScreen extends StatefulWidget {
   const VocabularySpeakingPracticeScreen({super.key});
@@ -91,6 +93,7 @@ class _VocabularySpeakingPracticeScreenState
             '${directory.path}/vocab_speaking_${DateTime.now().millisecondsSinceEpoch}.wav';
       }
 
+      PodcastAudioHandler.pauseBackgroundPlayback();
       await _recorder.start(
         const RecordConfig(encoder: AudioEncoder.wav),
         path: kIsWeb
@@ -302,12 +305,7 @@ class _VocabularySpeakingPracticeScreenState
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ),
-    );
+    AppNotifier.error(message);
   }
 
   String _formatDuration(Duration duration) {

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/database_helper.dart';
@@ -52,7 +52,11 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
   final ApiClient _apiClient;
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
-  bool get _useLocalFallback => !kIsWeb;
+  /// Seeded demo courses carry integer ids the backend rejects with a 422, so
+  /// they never stand in for a real answer: not for an empty list (a learner
+  /// with no enrolments is not a learner with demo enrolments), and not in a
+  /// release build at all.
+  bool get _useLocalFallback => !kIsWeb && !kReleaseMode;
 
   CourseBackendDataSourceImpl({required ApiClient apiClient})
     : _apiClient = apiClient;
@@ -68,6 +72,8 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
     required int page,
     required int pageSize,
     String? category,
+    String? language,
+    String? level,
     bool enrolledOnly = false,
   }) async {
     final db = await _dbHelper.database;
@@ -76,18 +82,31 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
     final safePageSize = pageSize < 1 ? 20 : pageSize;
     final offset = (safePage - 1) * safePageSize;
 
-    String whereClause = '';
+    final conditions = <String>[];
     final whereArgs = <Object?>[];
     if (category != null && category.isNotEmpty) {
-      whereClause = 'WHERE c.category = ?';
+      conditions.add('c.category = ?');
       whereArgs.add(category);
     }
+    if (level != null && level.isNotEmpty) {
+      final lvlNorm = level.trim().toUpperCase();
+      conditions.add('UPPER(c.level) = ?');
+      whereArgs.add(lvlNorm);
+    }
+    if (language != null && language.isNotEmpty) {
+      final langNorm = language.trim().toLowerCase();
+      if (langNorm != 'en' && langNorm != 'english') {
+        // Local seeded courses are all English ('en')
+        conditions.add('1 = 0');
+      }
+    }
     if (enrolledOnly) {
-      whereClause = whereClause.isEmpty
-          ? 'WHERE e.userId = ?'
-          : '$whereClause AND e.userId = ?';
+      conditions.add('e.userId = ?');
       whereArgs.add('demo_user_001');
     }
+    final whereClause = conditions.isEmpty
+        ? ''
+        : 'WHERE ${conditions.join(' AND ')}';
 
     final countResult = await db.rawQuery('''
       SELECT COUNT(DISTINCT c.id) as total
@@ -130,15 +149,16 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
 
     final data = rows.map((row) {
       final lessonsCount = (row['lessonsCount'] as int?) ?? 0;
+      final catName = row['category']?.toString();
+      final catSlug = catName?.toLowerCase().replaceAll(' ', '-');
       return CourseModel(
         id: (row['id'] ?? '').toString(),
         title: (row['title'] ?? '').toString(),
         description: row['description']?.toString(),
         language: 'en',
         level: (row['level'] ?? 'A1').toString(),
-        tags: row['category'] == null
-            ? []
-            : [row['category'].toString().toLowerCase()],
+        categoryId: catSlug,
+        tags: catSlug == null ? [] : [catSlug],
         thumbnailUrl: row['imageUrl']?.toString(),
         totalXp: lessonsCount * 50,
         estimatedDuration: lessonsCount * 10,
@@ -301,9 +321,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -311,7 +329,12 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
       // Fall through to local SQLite fallback.
     }
 
-    return _localCoursesPage(page: page, pageSize: pageSize);
+    return _localCoursesPage(
+      page: page,
+      pageSize: pageSize,
+      language: language,
+      level: level,
+    );
   }
 
   @override
@@ -397,9 +420,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
               .toList();
         },
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -430,9 +451,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -470,9 +489,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -184,13 +185,16 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
           child: SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: provider.answers.length == quiz.totalQuestions
-                  ? () {
-                      // submitQuiz awards the XP, proportional to the score and
-                      // under one source_id. Awarding here too sent a second
-                      // request with a different source_id, which the backend's
-                      // dedup could not recognise as the same quiz.
-                      provider.submitQuiz();
+              // The server grades the quiz and pays its XP; nothing else here
+              // may award it.
+              onPressed:
+                  provider.answers.length == quiz.totalQuestions &&
+                      !provider.isSubmittingQuiz
+                  ? () async {
+                      await provider.submitQuiz();
+                      if (!context.mounted || provider.quizError == null)
+                        return;
+                      AppNotifier.error('errors.submitFailed'.tr());
                     }
                   : null,
               style: FilledButton.styleFrom(
@@ -202,7 +206,12 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                   context,
                 ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
-              child: Text('newsQuiz.submitAnswers'.tr()),
+              child: provider.isSubmittingQuiz
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text('newsQuiz.submitAnswers'.tr()),
             ),
           ),
         ),
@@ -518,7 +527,7 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                       ),
                     ],
                   ),
-                  if (!isCorrect) ...[
+                  if (!isCorrect && q.isGraded) ...[
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       'newsQuiz.correct'.tr(

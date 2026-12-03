@@ -120,13 +120,35 @@ class AuthRepositoryImpl implements AuthRepository {
       }
       return Right(user);
     } on ApiErrorException catch (e) {
-      return Left(_mapApiErrorToFailure(e));
+      return Left(_linkRequired(e) ?? _mapApiErrorToFailure(e));
     } on AuthException catch (_) {
       return Left(AuthFailure('auth.facebookLoginFailed'.tr()));
     } catch (e) {
       debugPrint('Facebook login failed: $e');
       return const Left(AuthFailure());
     }
+  }
+
+  @override
+  Future<Either<Failure, void>> linkFacebook(String firebaseIdToken) async {
+    try {
+      await backendDataSource.linkFacebook(firebaseIdToken);
+      return const Right(null);
+    } on ApiErrorException catch (e) {
+      return Left(_mapApiErrorToFailure(e));
+    } catch (e) {
+      debugPrint('Linking Facebook failed: $e');
+      return const Left(ServerFailure());
+    }
+  }
+
+  AccountLinkRequiredFailure? _linkRequired(ApiErrorException e) {
+    if (e.details?['reason'] != 'account_link_required') return null;
+    final methods = e.details?['methods'];
+    return AccountLinkRequiredFailure(
+      methods is List ? methods.whereType<String>().toList() : const [],
+      e.message,
+    );
   }
 
   @override
@@ -171,6 +193,7 @@ class AuthRepositoryImpl implements AuthRepository {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) async {
     try {
       final user = await backendDataSource.updateProfile(
@@ -183,6 +206,7 @@ class AuthRepositoryImpl implements AuthRepository {
         goal: goal,
         interest: interest,
         isOnboardingCompleted: isOnboardingCompleted,
+        onboardingProfile: onboardingProfile,
       );
       return Right(user);
     } on ApiErrorException catch (e) {
@@ -218,7 +242,7 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, void>> verifyEmail(String token) async {
     try {
-      await backendDataSource.verifyEmail(token);
+      await backendDataSource.verifyEmail(token, issueSession: false);
       return const Right(null);
     } on ApiErrorException catch (e) {
       return Left(_mapApiErrorToFailure(e));
@@ -314,6 +338,8 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Map API error codes to specific failures
   Failure _mapApiErrorToFailure(ApiErrorException e) {
+    final taken = _duplicateAccountFailure(e);
+    if (taken != null) return taken;
     switch (e.code) {
       case ErrorCodes.authInvalid:
       case ErrorCodes.authExpired:
@@ -341,6 +367,24 @@ class AuthRepositoryImpl implements AuthRepository {
       default:
         return ServerFailure(e.message);
     }
+  }
+
+  /// Machine codes first; the string match covers a backend that still answers
+  /// a duplicate sign-up with a plain 400 and an English message.
+  Failure? _duplicateAccountFailure(ApiErrorException e) {
+    if (e.code == ErrorCodes.authEmailTaken) return const EmailTakenFailure();
+    if (e.code == ErrorCodes.authUsernameTaken) {
+      return const UsernameTakenFailure();
+    }
+    final message = e.message.toLowerCase();
+    if (message.contains('email already registered') ||
+        message.contains('email or username already registered')) {
+      return const EmailTakenFailure();
+    }
+    if (message.contains('username already taken')) {
+      return const UsernameTakenFailure();
+    }
+    return null;
   }
 
   UserEntity _buildFallbackUser(

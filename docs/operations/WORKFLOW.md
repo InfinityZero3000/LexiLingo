@@ -15,8 +15,10 @@
 
 ## Day to day
 
-1. Branch from the newest `dev` in your own worktree, not in a shared checkout:
-   `git fetch origin && git worktree add ../lexi-<name> -b fix/<short-name> origin/dev`
+1. Branch from the newest `dev` in your own worktree, not in the main checkout (that one is the owner's; see
+   `CLAUDE.md` → *One flow for every change*):
+   `git fetch origin && git worktree add ../LexiLingo-wt/<slug> -b <type>/<slug> origin/dev`
+   After the merge: `git worktree remove ../LexiLingo-wt/<slug> && git branch -D <type>/<slug>`.
 2. Branch names: `feat/`, `fix/`, `perf/`, `refactor/`, `docs/`, `test/`, `chore/`, `ci/`.
 3. Open a PR into `dev` and fill the template, including **Deploy impact**. Keep it small: one reason to merge.
 4. The PR title is what counts, because squash-merge turns it into the commit subject:

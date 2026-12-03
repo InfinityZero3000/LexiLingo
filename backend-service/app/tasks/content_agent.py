@@ -26,6 +26,11 @@ from app.services.content_agent_sources import (
     get_source_catalog,
     resolve_snapshots,
 )
+from app.services.content_agent_validation import (
+    drop_unplayable_exercises,
+    gate_error_lines,
+    validate_artifact,
+)
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -80,6 +85,14 @@ async def _with_transient_retry(
     raise RuntimeError("unreachable")
 
 
+def _service_detail(response: httpx.Response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        return ""
+    return detail.strip()[:240] if isinstance(detail, str) else ""
+
+
 def _public_error_message(exc: Exception) -> str:
     if isinstance(exc, ValidationError):
         return "Generated content failed schema validation"
@@ -91,7 +104,13 @@ def _public_error_message(exc: Exception) -> str:
             "split the list across several jobs"
         )
     if isinstance(exc, httpx.HTTPStatusError):
-        return f"AI content service request failed with status {exc.response.status_code}"
+        message = f"AI content service request failed with status {exc.response.status_code}"
+        reason = _service_detail(exc.response)
+        # Only admins read this. A 4xx from ai-service says what was wrong with the
+        # input; without it the job just showed a status code and invited a retry.
+        if reason and 400 <= exc.response.status_code < 500:
+            message = f"{message}: {reason}"
+        return message
     if isinstance(exc, SourceResolutionError):
         return "Source resolution failed — check that all requested sources are approved and active"
     if isinstance(exc, ValueError):
@@ -188,6 +207,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             # Stage: normalizing_upload — ingest admin upload if present
             # -------------------------------------------------------------------
             records: list[dict] = []
+            admin_upload_context: dict | None = None
             if job.upload_id is not None and "admin_upload" in sources:
                 upload = await db.get(ContentAgentUpload, job.upload_id)
                 if upload is None:
@@ -198,6 +218,10 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                     raise ValueError(
                         "Upload rights attestation is required before use in a job"
                     )
+                admin_upload_context = {
+                    "checksum": upload.checksum,
+                    "row_count": upload.row_count,
+                }
                 records = [
                     {
                         **record,
@@ -267,17 +291,28 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             artifact = ContentAgentArtifact.model_validate(artifact_payload)
+            artifact_json = artifact.model_dump(mode="json")
+            dropped = drop_unplayable_exercises(artifact_json)
+            # The gates apply runs, run now: a preview that apply would refuse used to
+            # show no blocking error, and Apply answered with a bare gate code.
+            gate_errors = gate_error_lines(
+                validate_artifact(
+                    artifact_json,
+                    pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
+                    admin_upload=admin_upload_context,
+                )
+            )
             job = await _locked_active_job(db, job_id)
             await ContentAgentJobService.set_preview(
                 db,
                 job,
-                artifact=artifact.model_dump(mode="json"),
+                artifact=artifact_json,
                 source_manifest=[
                     item.model_dump(mode="json")
                     for item in artifact.source_manifest
                 ],
-                warnings=artifact.quality.warnings,
-                blocking_errors=artifact.quality.blocking_errors,
+                warnings=[*artifact.quality.warnings, *dropped],
+                blocking_errors=[*artifact.quality.blocking_errors, *gate_errors],
             )
             await db.commit()
 

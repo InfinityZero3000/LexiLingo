@@ -146,7 +146,28 @@ class TestAdminCourses:
         assert response.status_code == 409
         assert "Draft lesson" in response.json()["error"]["message"]
 
-        empty_lesson.content = {"exercises": [{"id": "1", "type": "multiple_choice"}]}
+        broken = {
+            "id": "1",
+            "ui_type": "multiple_choice",
+            "question": "Pick one",
+            "options": ["Cat", "cat.", "dog"],
+            "correct_answer": "dog",
+        }
+        empty_lesson.content = {"exercises": [broken]}
+        await db_session.commit()
+
+        response = await async_client.put(
+            f"/api/v1/admin/courses/{course.id}",
+            headers=admin_headers,
+            json={"is_published": True}
+        )
+
+        assert response.status_code == 409
+        message = response.json()["error"]["message"]
+        assert 'lesson "Draft lesson" exercise #1 (multiple_choice)' in message
+        assert "ambiguous" in message
+
+        empty_lesson.content = {"exercises": [{**broken, "options": ["Cat", "dog"]}]}
         await db_session.commit()
 
         response = await async_client.put(
@@ -207,13 +228,13 @@ class TestAdminCourses:
         admin_headers: dict,
         db_session: AsyncSession
     ):
-        """Test deleting a course"""
+        """Test deleting a draft course"""
         course = Course(
             title="To Delete",
             description="Will be deleted",
             language="en",
             level="A1",
-            is_published=True
+            is_published=False
         )
         db_session.add(course)
         await db_session.commit()
@@ -747,7 +768,7 @@ class TestAdminShop:
             json={
                 "name": "Test Shop Item",
                 "description": "Test item",
-                "item_type": "test",
+                "item_type": "streak_freeze",
                 "price_gems": 100
             }
         )
@@ -755,6 +776,26 @@ class TestAdminShop:
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_an_item_nobody_can_use_is_refused(
+        self,
+        async_client: AsyncClient,
+        admin_headers: dict
+    ):
+        """An unknown type sold fine and then failed on use, after the gems were spent."""
+        response = await async_client.post(
+            "/api/v1/admin/shop",
+            headers=admin_headers,
+            json={
+                "name": "Mystery",
+                "description": "Does nothing",
+                "item_type": "test",
+                "price_gems": 100,
+            }
+        )
+        assert response.status_code == 422
+        assert "item_type 'test' has no effect" in response.text
 
     @pytest.mark.asyncio
     async def test_create_shop_item_persists_effects_and_icon_url(

@@ -182,7 +182,7 @@ class LanguageSwitcherButton extends StatelessWidget {
           color: isDark
               ? AppColors.accentMint.withValues(alpha: 0.12)
               : AppColors.accentMint.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

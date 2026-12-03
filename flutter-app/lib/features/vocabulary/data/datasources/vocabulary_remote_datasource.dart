@@ -44,6 +44,7 @@ abstract class VocabularyRemoteDataSource {
     String userVocabularyId,
     int quality, {
     int? timeSpentMs,
+    String? reviewId,
   });
 
   /// Evaluate a pronunciation recording for one vocabulary item
@@ -205,11 +206,13 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
     String userVocabularyId,
     int quality, {
     int? timeSpentMs,
+    String? reviewId,
   }) async {
     try {
       final body = ReviewSubmissionModel(
         quality: quality,
         timeSpentMs: timeSpentMs,
+        reviewId: reviewId,
       ).toJson();
 
       final response = await apiClient.post(

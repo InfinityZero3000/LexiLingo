@@ -8,6 +8,7 @@ import '../models/auth_models.dart';
 import '../models/user_model.dart';
 import 'device_manager.dart';
 import 'token_storage.dart';
+import 'package:lexilingo_app/core/services/locale_service.dart';
 
 const _tag = 'AuthBackendDataSource';
 
@@ -41,7 +42,12 @@ class AuthBackendDataSource {
 
     final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
       '/auth/register',
-      body: request.toJson(),
+      // The verification email goes out before onboarding saves the native
+      // language, so it is written in the UI language instead.
+      body: {
+        ...request.toJson(),
+        'locale': await LocaleService.getSavedLocale(),
+      },
       fromJson: (data) => data as Map<String, dynamic>,
     );
 
@@ -120,23 +126,12 @@ class AuthBackendDataSource {
     return loginResponse;
   }
 
-  /// Refresh access token using refresh token
-  /// POST /auth/refresh-token
-  Future<AuthTokens> refreshToken(String refreshToken) async {
-    final request = RefreshTokenRequest(refreshToken: refreshToken);
-
-    final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
-      '/auth/refresh',
-      body: request.toJson(),
-      fromJson: (data) => data as Map<String, dynamic>,
+  /// POST /auth/facebook/link
+  Future<void> linkFacebook(String firebaseIdToken) async {
+    await apiClient.post(
+      '/auth/facebook/link',
+      body: {'id_token': firebaseIdToken},
     );
-
-    final tokens = AuthTokens.fromJson(envelope.data);
-
-    // Update stored tokens (token rotation)
-    await tokenStorage.saveTokens(tokens);
-
-    return tokens;
   }
 
   /// Logout user
@@ -148,7 +143,6 @@ class AuthBackendDataSource {
       // Even if logout fails, clear local tokens
     } finally {
       await tokenStorage.clearTokens();
-      await UserScopeService.clearActiveUserId();
     }
   }
 
@@ -176,7 +170,9 @@ class AuthBackendDataSource {
       final raw = await tokenStorage.readSessionUser();
       if (raw == null || raw.isEmpty) return null;
       final decoded = jsonDecode(raw);
-      return decoded is Map<String, dynamic> ? UserModel.fromJson(decoded) : null;
+      return decoded is Map<String, dynamic>
+          ? UserModel.fromJson(decoded)
+          : null;
     } catch (e) {
       logWarn(_tag, 'Cached session user unreadable: $e');
       return null;
@@ -203,6 +199,7 @@ class AuthBackendDataSource {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   }) async {
     final envelope = await apiClient.putEnvelope<Map<String, dynamic>>(
       '/users/me',
@@ -217,6 +214,7 @@ class AuthBackendDataSource {
         if (interest != null) 'interest': interest,
         if (isOnboardingCompleted != null)
           'is_onboarding_completed': isOnboardingCompleted,
+        if (onboardingProfile != null) 'onboarding_profile': onboardingProfile,
       },
       fromJson: (data) => data as Map<String, dynamic>,
     );
@@ -274,17 +272,22 @@ class AuthBackendDataSource {
 
   /// Verify email with token
   /// POST /auth/verify-email
-  Future<LoginResponse?> verifyEmail(String token) async {
+  Future<LoginResponse?> verifyEmail(
+    String token, {
+    bool issueSession = true,
+  }) async {
     final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
       '/auth/verify-email',
-      body: {'token': token},
+      body: {'token': token, 'issue_session': issueSession},
       fromJson: (data) => data as Map<String, dynamic>,
     );
     // The first verification also returns a session shaped like /auth/login; a link that was
     // already used returns none. Saved exactly as a login would be.
     final data = envelope.data;
     final accessToken = data['access_token'];
-    if (accessToken is! String || accessToken.isEmpty) return null;
+    if (!issueSession || accessToken is! String || accessToken.isEmpty) {
+      return null;
+    }
     final session = LoginResponse.fromJson(data);
     await tokenStorage.saveTokens(session.tokens);
     await UserScopeService.setActiveUserId(session.userId);

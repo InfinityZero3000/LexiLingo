@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -35,6 +36,18 @@ void main() {
         );
       }
     }
+  });
+
+  test('no translation ships with a placeholder tag', () {
+    final tag = RegExp(r'^[\(\[](Referral|TODO|TRANSLATE)\b');
+    final tagged = [
+      for (final file in Directory('assets/i18n').listSync().whereType<File>())
+        for (final entry in _flatten(
+          jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
+        ).entries)
+          if (tag.hasMatch(entry.value)) '${file.path} ${entry.key}',
+    ];
+    expect(tagged, isEmpty);
   });
 
   test('every literal key the app translates exists in en.json', () {
@@ -81,6 +94,7 @@ void main() {
         'diamond',
       ])
         'leaderboard.rank.$rank',
+      for (final skill in SkillType.values) 'lesson.${skill.name}',
       for (final topic in BookProvider.kTopics) 'books.topic.${_camel(topic)}',
     ];
     expect(expected.where((key) => !english.containsKey(key)), isEmpty);

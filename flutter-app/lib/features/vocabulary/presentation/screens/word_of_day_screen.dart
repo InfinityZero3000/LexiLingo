@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Full-screen Word of the Day view.
 /// Receives [VocabularyItemEntity] via Navigator arguments.
@@ -287,17 +288,9 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
     if (!mounted) return;
     result.fold((_) {}, (_) {
       setState(() => _addedToCollection = true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'vocabulary.addedToFlashcards'.tr(namedArgs: {'word': word.word}),
-          ),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      AppNotifier.success(
+        'vocabulary.addedToFlashcards'.tr(namedArgs: {'word': word.word}),
+        duration: const Duration(seconds: 2),
       );
     });
   }
@@ -311,15 +304,9 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
       namedArgs: {'word': word.word, 'details': details},
     );
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('common.copiedToClipboard'.tr()),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        duration: const Duration(seconds: 2),
-      ),
+    AppNotifier.success(
+      'common.copiedToClipboard'.tr(),
+      duration: const Duration(seconds: 2),
     );
   }
 }

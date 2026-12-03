@@ -8,11 +8,14 @@ import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/gem_counter.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_card.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/wallet_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/active_boosts_bar.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/boost_purchase_animation.dart';
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Shop Screen
 /// Browse and purchase items with gems
@@ -91,12 +94,7 @@ class _ShopScreenState extends State<ShopScreen>
     if (provider.wallet == null) await provider.loadWallet();
     if (!mounted) return;
     if (provider.wallet == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('errors.loadFailed'.tr()),
-          backgroundColor: AppColors.errorBright,
-        ),
-      );
+      AppNotifier.error('errors.loadFailed'.tr());
       return;
     }
 
@@ -127,18 +125,37 @@ class _ShopScreenState extends State<ShopScreen>
         if (!mounted) return;
       }
       _showPurchaseSuccess(item);
+    } else if (provider.purchaseNeedsVerifiedEmail) {
+      _showVerifyEmailPrompt();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('shop.purchaseFailed'.tr()),
-          backgroundColor: AppColors.errorBright,
-        ),
-      );
+      AppNotifier.error('shop.purchaseFailed'.tr());
     }
+  }
+
+  void _showVerifyEmailPrompt() {
+    final auth = context.read<AuthProvider>();
+    final email = auth.currentUser?.email;
+    final canResend = email != null && email.isNotEmpty;
+    AppNotifier.warning(
+      'shop.verifyEmailRequired'.tr(),
+      duration: const Duration(seconds: 8),
+      actionLabel: canResend ? 'shop.verifyEmailAction'.tr() : null,
+      onAction: canResend
+          ? () async {
+              final sent = await auth.resendVerificationEmail(email);
+              if (sent) {
+                AppNotifier.success('auth.emailVerificationResendSuccess'.tr());
+              } else {
+                AppNotifier.error('auth.emailVerificationResendError'.tr());
+              }
+            }
+          : null,
+    );
   }
 
   Future<bool> _showPurchaseConfirmation(ShopItemEntity item) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final usage = shopItemUsage(item);
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -146,79 +163,89 @@ class _ShopScreenState extends State<ShopScreen>
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             title: Text('shop.confirmPurchase'.tr()),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: AppColors.purple.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: AppColors.purple,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: item.isAvatar
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
-                                child: NetworkAvatarImage(
-                                  imageUrl: item.avatarUrl,
-                                ),
-                              )
-                            : Icon(
-                                Icons.card_giftcard,
-                                color: AppColors.surfaceLight,
-                              ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.diamond,
-                                  size: 16,
-                                  color: AppColors.purple,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Text(
-                                  '${item.priceGems}',
-                                  style: const TextStyle(
-                                    color: AppColors.purple,
-                                    fontWeight: FontWeight.bold,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.purple.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.purple,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: item.isAvatar
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
                                   ),
+                                  child: NetworkAvatarImage(
+                                    imageUrl: item.avatarUrl,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.card_giftcard,
+                                  color: AppColors.surfaceLight,
                                 ),
-                              ],
-                            ),
-                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.diamond,
+                                    size: 16,
+                                    color: AppColors.purple,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Text(
+                                    '${item.priceGems}',
+                                    style: const TextStyle(
+                                      color: AppColors.purple,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'shop.confirmPurchaseQuestion'.tr(),
-                  style: TextStyle(color: AppColorRoles.textMuted(isDark)),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'shop.confirmPurchaseQuestion'.tr(),
+                    style: TextStyle(color: AppColorRoles.textMuted(isDark)),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (usage != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(usage, textAlign: TextAlign.center),
+                    Text(
+                      shopItemDescription(item),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -290,7 +317,6 @@ class _ShopScreenState extends State<ShopScreen>
             FilledButton(
               onPressed: () async {
                 final navigator = Navigator.of(context);
-                final messenger = ScaffoldMessenger.of(this.context);
                 final avatarUrl = await this.context
                     .read<GamificationProvider>()
                     .equipAvatar(item.id);
@@ -299,16 +325,9 @@ class _ShopScreenState extends State<ShopScreen>
                   await this.context.read<AuthProvider>().refreshCurrentUser();
                   if (!mounted) return;
                   navigator.pop();
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('shop.avatarEquipped'.tr())),
-                  );
+                  AppNotifier.success('shop.avatarEquipped'.tr());
                 } else {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('shop.avatarEquipFailed'.tr()),
-                      backgroundColor: AppColors.errorBright,
-                    ),
-                  );
+                  AppNotifier.error('shop.avatarEquipFailed'.tr());
                 }
               },
               style: FilledButton.styleFrom(
@@ -318,8 +337,34 @@ class _ShopScreenState extends State<ShopScreen>
               ),
               child: Text('shop.equipNow'.tr()),
             ),
+          if (gamesUsingPowerUp(item.effectType).isNotEmpty)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.of(this.context).pushNamed('/games');
+              },
+              child: Text('shop.openGames'.tr()),
+            ),
+          if (item.effectType == ShopItemEntity.effectDoubleXP ||
+              item.effectType == ShopItemEntity.effectStreakFreeze)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _showInventory();
+              },
+              child: Text('shop.inventoryTitle'.tr()),
+            ),
         ],
       ),
+    );
+  }
+
+  void _showInventory() {
+    context.read<GamificationProvider>().loadInventory();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const ShopInventorySheet(),
     );
   }
 
@@ -390,6 +435,11 @@ class _ShopScreenState extends State<ShopScreen>
         title: Text('shop.title'.tr()),
         centerTitle: true,
         actions: [
+          IconButton(
+            tooltip: 'shop.inventoryTitle'.tr(),
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: _showInventory,
+          ),
           Consumer<GamificationProvider>(
             builder: (context, provider, child) {
               return Padding(
@@ -506,6 +556,7 @@ class _ShopScreenState extends State<ShopScreen>
                         final item = items[index];
                         return ShopItemCard(
                           item: item,
+                          description: shopItemDescription(item),
                           userGems: provider.gems,
                           isOwned: item.isAvatar && provider.ownsItem(item.id),
                           isLoading: _purchasingItemId == item.id,

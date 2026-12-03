@@ -14,6 +14,7 @@ class _Repo implements GamificationRepository {
   _Repo(this.items);
   List<InventoryItemEntity> items;
   int inventoryCalls = 0;
+  String? activatedInventoryId;
 
   @override
   Future<List<InventoryItemEntity>> getInventory() async {
@@ -24,9 +25,7 @@ class _Repo implements GamificationRepository {
   @override
   Future<WalletEntity> getWallet() async => throw UnimplementedError();
   @override
-  Future<List<WalletTransactionEntity>> getTransactions({
-    int limit = 50,
-  }) async => [];
+  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50, int offset = 0}) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
   @override
@@ -36,7 +35,16 @@ class _Repo implements GamificationRepository {
   @override
   Future<bool> purchaseItem(String itemId, {int quantity = 1}) async => false;
   @override
-  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId}) async => null;
+  Future<Map<String, dynamic>?> useItem(
+    String inventoryId, {
+    String? gameSessionId,
+    String? gameItemId,
+  }) async {
+    activatedInventoryId = inventoryId;
+    items = [_boost(DateTime.now().add(const Duration(hours: 2)), quantity: 0)];
+    return {'multiplier': 2};
+  }
+
   @override
   Future<String?> equipAvatar(String inventoryId) async => null;
   @override
@@ -47,7 +55,11 @@ class _Repo implements GamificationRepository {
       throw UnimplementedError();
 }
 
-InventoryItemEntity _boost(DateTime expiresAt) => InventoryItemEntity.fromJson({
+InventoryItemEntity _boost(
+  DateTime expiresAt, {
+  bool active = true,
+  int quantity = 1,
+}) => InventoryItemEntity.fromJson({
   'id': 'inv',
   'item': {
     'id': 'item',
@@ -61,8 +73,8 @@ InventoryItemEntity _boost(DateTime expiresAt) => InventoryItemEntity.fromJson({
     'effects': {},
     'is_available': true,
   },
-  'quantity': 1,
-  'is_active': true,
+  'quantity': quantity,
+  'is_active': active,
   'expires_at': expiresAt.toUtc().toIso8601String(),
   'activated_at': DateTime.now().toUtc().toIso8601String(),
   'purchased_at': DateTime.now().toUtc().toIso8601String(),
@@ -104,6 +116,27 @@ void main() {
     await _pumpShop(tester, _Repo([]), 375);
     expect(find.text('2× XP'), findsNothing);
     expect(find.byType(TabBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens inventory and activates an owned XP boost', (
+    tester,
+  ) async {
+    final repo = _Repo([
+      _boost(DateTime.now().add(const Duration(hours: 2)), active: false),
+    ]);
+    await _pumpShop(tester, repo, 375);
+    expect(find.text('2× XP'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.inventory_2_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Double XP'), findsOneWidget);
+
+    await tester.tap(find.text('shop.activateInventoryItem'));
+    await tester.pumpAndSettle();
+    expect(repo.activatedInventoryId, 'inv');
+    expect(find.text('shop.activateInventoryItem'), findsNothing);
+    expect(find.text('shop.inventoryUsed'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

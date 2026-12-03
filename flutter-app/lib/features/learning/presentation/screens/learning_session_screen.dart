@@ -1,17 +1,21 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:lottie/lottie.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
+import '../../domain/entities/lesson_complete.dart';
 import '../../domain/entities/lesson_entity.dart';
 import '../providers/learning_provider.dart';
 import '../widgets/quiz_widget.dart';
 import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
+import '../widgets/lesson_hint.dart';
 import '../../../gamification/presentation/providers/gamification_provider.dart';
 import '../widgets/lesson_content_widget.dart';
 import '../widgets/premium_exercise_widgets.dart';
@@ -20,6 +24,7 @@ import '../../../progress/presentation/providers/streak_provider.dart';
 import '../../../progress/presentation/widgets/streak_milestone_overlay.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Learning Session Screen
 /// Handles the lesson learning flow with interactive exercises
@@ -43,6 +48,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   LearningProvider? _provider;
   bool _heartsSheetOpen = false;
   int _seenHeartsPrompts = 0;
+  int _seenSubmitFailures = 0;
   bool _streakRecorded = false;
 
   @override
@@ -98,6 +104,44 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     }
   }
 
+  Future<void> _onHintTap() async {
+    final learning = context.read<LearningProvider>();
+    final outcome = await learning.requestHint();
+    if (!mounted) return;
+    switch (outcome) {
+      case HintOutcome.shown:
+        HapticFeedback.lightImpact();
+      case HintOutcome.noHintsLeft:
+        await _showHintsSheet();
+      case HintOutcome.failed:
+        AppNotifier.error('lesson.hintFailed'.tr());
+    }
+  }
+
+  /// Out of hints: offer an owned Hint Pack, or buying one, then show the
+  /// hint the learner asked for.
+  Future<void> _showHintsSheet() async {
+    final learning = context.read<LearningProvider>();
+    final gamification = context.read<GamificationProvider>();
+    try {
+      await gamification.prepareHeartRefill(); // shop, wallet and inventory
+    } catch (_) {}
+    if (!mounted) return;
+    final added = await showOutOfHintsSheet(
+      context,
+      ownedPacks: gamification.ownedHintPacks,
+      packPrice: gamification.hintPackItem?.priceGems,
+      gems: gamification.gems,
+      onRefill: () async {
+        final left = await gamification.refillLessonHints();
+        if (left == null) return false;
+        learning.hintsRefilled(left);
+        return true;
+      },
+    );
+    if (added && mounted) await _onHintTap();
+  }
+
   bool _blockedByHearts(LearningProvider provider) {
     final lastQuestion =
         provider.currentExerciseIndex >= provider.totalExercises - 1;
@@ -112,6 +156,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (provider.outOfHeartsPromptCount != _seenHeartsPrompts) {
       _seenHeartsPrompts = provider.outOfHeartsPromptCount;
       WidgetsBinding.instance.addPostFrameCallback((_) => _showHeartsSheet());
+    }
+
+    if (provider.submitFailureCount != _seenSubmitFailures) {
+      _seenSubmitFailures = provider.submitFailureCount;
+      AppNotifier.error('errors.submitFailed'.tr());
     }
 
     if (!provider.isCompleted) {
@@ -242,9 +291,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         ),
                         const SizedBox(width: 12),
                         LessonHeartsRow(lives: provider.livesRemaining),
+                        if (provider.canRequestHint) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          LessonHintButton(
+                            remaining: provider.hintsRemaining,
+                            loading: provider.isRequestingHint,
+                            used: provider.currentHint != null,
+                            onPressed: _onHintTap,
+                          ),
+                        ],
                       ],
                     ),
                   ),
+
+                  const XpBoostChip(),
 
                   _buildPhaseIndicator(
                     context,
@@ -260,8 +320,24 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       provider.currentLesson?.outcome,
                     ),
 
+                  // A text hint sits above the task; a struck-option hint
+                  // reaches the option cards through LessonHintScope.
+                  if (provider.currentHint?.text case final text?
+                      when !provider.isCurrentAnswered)
+                    LessonHintBanner(
+                      key: ValueKey('hint-${provider.currentExercise?.id}'),
+                      text: text,
+                    ),
+
                   // Content
-                  Expanded(child: _buildExerciseContent(context, provider)),
+                  Expanded(
+                    child: LessonHintScope(
+                      struck: provider.currentHint?.strikesOptions == true
+                          ? provider.currentHint!.eliminated.toSet()
+                          : const {},
+                      child: _buildExerciseContent(context, provider),
+                    ),
+                  ),
 
                   // Action buttons
                   _buildActionButtons(context, provider),
@@ -590,8 +666,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
             key: ValueKey(exercise.id),
             exercise: exercise,
             onAnswer: (answer) => provider.submitAnswer(answer),
+            onInputChanged: provider.updateTypedDraft,
             isAnswered: provider.isCurrentAnswered,
-            userAnswer: provider.currentUserAnswer,
+            userAnswer:
+                provider.currentUserAnswer ?? provider.currentDraftAnswer,
             isCorrect: provider.isCurrentCorrect,
           );
         case 'speaking_repeat':
@@ -799,6 +877,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     final total = provider.totalExercises;
     final percentage = total == 0 ? 0 : (score / total * 100).toInt();
     final saving = provider.isCompleting;
+    final passMark =
+        provider.lessonResult?.passThreshold ?? kDefaultLessonPassMark;
+    final passed = provider.lessonResult?.passed ?? percentage >= passMark;
+    final excellent = passed && percentage >= kDefaultLessonPassMark;
+    final pending = saving && provider.lessonResult == null;
 
     if (!_streakRecorded) {
       _streakRecorded = true;
@@ -807,17 +890,17 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
 
     return Stack(
       children: [
-        // Confetti animation
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Lottie.asset(
-              'animation/Confetti.json',
-              fit: BoxFit.cover,
-              repeat: false,
-              renderCache: RenderCache.raster,
+        if (passed && !pending)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Lottie.asset(
+                'animation/Confetti.json',
+                fit: BoxFit.cover,
+                repeat: false,
+                renderCache: RenderCache.raster,
+              ),
             ),
           ),
-        ),
 
         // Content
         LayoutBuilder(
@@ -846,7 +929,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                           height: 140,
                           decoration: BoxDecoration(
                             color:
-                                (percentage >= 80
+                                (!passed || excellent
                                         ? context.status.warning
                                         : context.status.success)
                                     .withValues(alpha: 0.2),
@@ -854,7 +937,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                             boxShadow: [
                               BoxShadow(
                                 color:
-                                    (percentage >= 80
+                                    (!passed || excellent
                                             ? context.status.warning
                                             : context.status.success)
                                         .withValues(alpha: 0.3),
@@ -864,7 +947,19 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                             ],
                           ),
                         ),
-                        if (percentage >= 80)
+                        if (pending)
+                          const SizedBox(
+                            width: 56,
+                            height: 56,
+                            child: CircularProgressIndicator(),
+                          )
+                        else if (!passed)
+                          Icon(
+                            Icons.replay_rounded,
+                            color: context.status.warning,
+                            size: 72,
+                          )
+                        else if (excellent)
                           const LottieAnimationWidget(
                             animation: LottieAnimation.starBurst,
                             width: 120,
@@ -898,43 +993,53 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                     },
                     child: Column(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              percentage >= 80
-                                  ? Icons.celebration
-                                  : Icons.auto_awesome,
-                              color: percentage >= 80
-                                  ? context.status.warning
-                                  : AppColors.purple,
-                              size: 28,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                percentage >= 80
-                                    ? 'lesson.excellent'.tr()
-                                    : 'lesson.wellDone'.tr(),
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
+                        if (pending)
+                          const SizedBox.shrink()
+                        else if (!passed)
+                          Text(
+                            'lesson.notPassedTitle'.tr(),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          )
+                        else
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                excellent
+                                    ? Icons.celebration
+                                    : Icons.auto_awesome,
+                                color: excellent
+                                    ? context.status.warning
+                                    : AppColors.purple,
+                                size: 28,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              percentage >= 80
-                                  ? Icons.celebration
-                                  : Icons.auto_awesome,
-                              color: percentage >= 80
-                                  ? context.status.warning
-                                  : AppColors.purple,
-                              size: 28,
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  excellent
+                                      ? 'lesson.excellent'.tr()
+                                      : 'lesson.wellDone'.tr(),
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                excellent
+                                    ? Icons.celebration
+                                    : Icons.auto_awesome,
+                                color: excellent
+                                    ? context.status.warning
+                                    : AppColors.purple,
+                                size: 28,
+                              ),
+                            ],
+                          ),
                         const SizedBox(height: 12),
                         Text(
                           textAlign: TextAlign.center,
@@ -953,6 +1058,21 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                                 ),
                               ),
                         ),
+                        if (!passed && !pending) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'lesson.passMarkHint'.tr(
+                              namedArgs: {'passMark': '$passMark'},
+                            ),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1036,7 +1156,52 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                   const SizedBox(height: 24),
 
                   // Action buttons
-                  if (provider.lessonResult?.nextLessonUnlocked != null) ...[
+                  if (!passed) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: saving ? null : provider.restartLesson,
+                        icon: const Icon(Icons.replay_rounded),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.lg,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.mdAll,
+                          ),
+                        ),
+                        label: Text(
+                          'lesson.practiceAgain'.tr(),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: saving
+                            ? null
+                            : () => Navigator.pop(context, true),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.lg,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.mdAll,
+                          ),
+                        ),
+                        child: Text(
+                          'lesson.continueButton'.tr(),
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                      ),
+                    ),
+                  ] else if (provider.lessonResult?.nextLessonUnlocked !=
+                      null) ...[
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -1123,7 +1288,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
 
                   const SizedBox(height: 12),
 
-                  if (percentage < 80)
+                  if (passed && percentage < kDefaultLessonPassMark)
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(

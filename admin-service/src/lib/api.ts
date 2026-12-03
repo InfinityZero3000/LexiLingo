@@ -1,5 +1,6 @@
 import { authStore } from "./auth";
 import { ENV } from "./env";
+import { credentialsFor, sessionTransport } from "./sessionTransport";
 
 export type ApiResponse<T> = {
   success: boolean;
@@ -18,6 +19,13 @@ export class ApiError extends Error {
     this.payload = payload;
   }
 }
+
+export class NoAdminRoleError extends Error {}
+
+/** Whether a failed session check is the server's verdict on this session. */
+export const endsSession = (error: unknown): boolean =>
+  error instanceof NoAdminRoleError ||
+  (error instanceof ApiError && (error.status === 401 || error.status === 403));
 
 type ApiFetchOptions = RequestInit & {
   skipAuth?: boolean;
@@ -111,9 +119,15 @@ async function fetchWithFallback(
 // ─────────────────────────────────────────────────────────────────────────────
 // Refresh token (cũng có fallback)
 // ─────────────────────────────────────────────────────────────────────────────
+const canRefresh = (): boolean => Boolean(authStore.refreshToken) || Boolean(authStore.cookieSession);
+
+// True once the server itself refused the refresh token (401/403), as opposed to being unreachable.
+let lastRefreshRejected = false;
+
 async function tryRefreshToken(): Promise<boolean> {
   const refreshToken = authStore.refreshToken;
-  if (!refreshToken) return false;
+  const accessBefore = authStore.accessToken;
+  if (!canRefresh()) return false;
 
   if (isRefreshing && refreshPromise) {
     return refreshPromise;
@@ -121,6 +135,8 @@ async function tryRefreshToken(): Promise<boolean> {
 
   isRefreshing = true;
   refreshPromise = (async () => {
+    // A token still stored from before is sent once; the server answers with the cookie.
+    const transport = sessionTransport();
     try {
       const response = await fetchWithFallback(`${ENV.backendUrl}/auth/refresh`, {
         method: "POST",
@@ -129,7 +145,11 @@ async function tryRefreshToken(): Promise<boolean> {
           Accept: "application/json",
           ...(ENV.apiKey ? { "X-Api-Key": ENV.apiKey } : {}),
         },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        ...credentialsFor(transport),
+        body: JSON.stringify({
+          ...(refreshToken ? { refresh_token: refreshToken } : {}),
+          ...(transport === "cookie" ? { session: "cookie" } : {}),
+        }),
       });
 
       if (!response.ok) {
@@ -137,19 +157,31 @@ async function tryRefreshToken(): Promise<boolean> {
         // means the server could not answer, not that the refresh token is
         // invalid — clearing on those logged the admin out over a blip and
         // lost whatever they had open.
-        if (response.status === 401 || response.status === 403) {
+        lastRefreshRejected = response.status === 401 || response.status === 403;
+        if (lastRefreshRejected) {
+          // Tabs share localStorage. If another one rotated the token while
+          // this request was in flight, the rejection is about the old one.
+          const stored = authStore.refreshToken;
+          if (stored && stored !== refreshToken) return true;
+          const access = authStore.accessToken;
+          if (access && access !== accessBefore) return true;
           authStore.clear();
         }
         return false;
       }
 
+      lastRefreshRejected = false;
       const data = await response.json();
       authStore.accessToken = data.access_token;
       if (data.refresh_token) {
         authStore.refreshToken = data.refresh_token;
+      } else if (transport === "cookie" && data.refresh_token === "") {
+        authStore.refreshToken = null;
+        authStore.cookieSession = true;
       }
       return true;
     } catch {
+      lastRefreshRejected = false;
       // Network error: the server never answered, so the token is still as
       // valid as it was. Keep it and let the caller surface the failure.
       return false;
@@ -165,7 +197,7 @@ async function tryRefreshToken(): Promise<boolean> {
 async function getUsableAccessToken(): Promise<string | null> {
   const token = authStore.accessToken;
 
-  if (!authStore.refreshToken) {
+  if (!canRefresh()) {
     return token;
   }
 
@@ -211,15 +243,17 @@ export const apiFetch = async <T>(
   let response = await makeRequest(skipAuth ? null : await getUsableAccessToken());
 
   // If 401 and we have a refresh token, try to refresh and retry once
-  if (!skipAuth && response.status === 401 && authStore.refreshToken) {
+  if (!skipAuth && response.status === 401 && canRefresh()) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       response = await makeRequest(authStore.accessToken);
-    } else if (!authStore.refreshToken) {
+    } else if (!lastRefreshRejected && canRefresh()) {
       // tryRefreshToken only clears the store when the server actually
       // rejected the token. Still holding one means the refresh failed for
-      // another reason (network, 503), so keep the session and let the caller
-      // show the error instead of bouncing to /login.
+      // another reason (network, 503, 429): the session is not proven dead, so
+      // surface the failure instead of clearing it and bouncing to /login.
+      throw new ApiError("Could not renew the session right now. Please try again.", 503);
+    } else {
       window.location.href = "/login";
       throw new ApiError("Session expired. Please log in again.", 401);
     }

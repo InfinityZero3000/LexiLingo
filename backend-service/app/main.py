@@ -51,11 +51,14 @@ from app.routes import (
 )
 from app.routes.learning import router as learning_router
 from app.routes.admin_courses import router as admin_courses_router
-from app.routes.admin_ielts import router as admin_ielts_router
+from app.routes.admin_course_quality import router as admin_course_quality_router
+from app.routes.admin_ielts import MAX_AUDIO_REQUEST_BYTES, router as admin_ielts_router
 from app.routes.ielts import router as ielts_router
 from app.routes.admin_gamification import router as admin_gamification_router
 from app.routes.admin_system import router as admin_system_router
 from app.routes.admin_ops import router as admin_ops_router
+from app.routes.admin_ops_errors import router as admin_ops_errors_router
+from app.routes.internal_ops import router as internal_ops_router
 from app.routes.admin_user_support import router as admin_user_support_router
 from app.routes.admin_gem_ledger import router as admin_gem_ledger_router
 from app.routes.admin_partner_keys import router as admin_partner_keys_router
@@ -69,6 +72,8 @@ from app.routes.banners import router as banners_router
 from app.routes.internal_entitlements import router as internal_entitlements_router
 from app.routes.proficiency import router as proficiency_router
 from app.routes.level_exam import router as level_exam_router
+from app.routes.learning_eval import admin_router as learning_eval_admin_router
+from app.routes.learning_eval import router as learning_eval_router
 from app.routes.entitlements import router as entitlements_router
 from app.routes.rbac import router as rbac_router
 from app.routes.admin_ai_proxy import router as admin_ai_proxy_router
@@ -80,12 +85,14 @@ from app.routes.podcasts import router as podcasts_router
 from app.routes.games import router as games_router
 from app.routes.xp import router as xp_router
 from app.routes.books import router as books_router
+from app.routes.content_quiz import router as content_quiz_router
 from app.routes.ai_audit import router as ai_audit_router
 from app.routes.monitoring import router as monitoring_router
 from app.routes.notifications import router as notifications_router
 from app.routes.reminders import router as reminders_router
 from app.routes.email_unsubscribe import router as email_unsubscribe_router
 from app.routes.referral import router as referral_router
+from app.routes.public_stats import router as public_stats_router
 from app.routes.learner_card import router as learner_card_router
 from app.routes.learner_state import router as learner_state_router
 from app.routes.concepts import router as concepts_router
@@ -144,6 +151,16 @@ async def lifespan(app: FastAPI):
         # Running Alembic from inside an active event loop can emit noisy coroutine warnings.
         logger.info("Skipping runtime Alembic check; migrations are managed by entrypoint")
     
+    try:
+        from app.core.database import engine as db_engine
+        from app.services.schema_drift import check_schema_drift
+
+        drift = await check_schema_drift(db_engine)
+        for issue in drift["issues"]:
+            logger.warning("Schema drift: %(kind)s %(table)s %(detail)s", issue)
+    except Exception as e:
+        logger.warning(f"Schema drift check could not run: {e}")
+
     # Initialize Redis (rate limiting, token blacklist, caching)
     try:
         await RedisClient.connect()
@@ -317,12 +334,19 @@ async def forward_proto_middleware(request: Request, call_next):
 
 
 # ===== Request Body Size Limit (Phase 4) =====
+def request_body_limit(path: str) -> int:
+    """Largest body a path may send; every other route gets MAX_REQUEST_BODY_BYTES."""
+    if path.startswith(f"{settings.API_V1_PREFIX}/internal/learner-state"):
+        return settings.LEARNER_STATE_MAX_BODY_BYTES
+    if path == f"{settings.API_V1_PREFIX}/admin/ielts/upload-audio":
+        return MAX_AUDIO_REQUEST_BYTES
+    return settings.MAX_REQUEST_BODY_BYTES
+
+
 @app.middleware("http")
 async def limit_request_body(request: Request, call_next):
-    """Reject requests with bodies larger than MAX_REQUEST_BODY_BYTES."""
-    limit = settings.MAX_REQUEST_BODY_BYTES
-    if request.url.path.startswith(f"{settings.API_V1_PREFIX}/internal/learner-state"):
-        limit = settings.LEARNER_STATE_MAX_BODY_BYTES
+    """Reject requests with bodies larger than request_body_limit(path)."""
+    limit = request_body_limit(request.url.path)
     content_length = request.headers.get("content-length")
     try:
         declared_length = int(content_length) if content_length else None
@@ -411,11 +435,14 @@ app.include_router(concepts_router, prefix=f"{settings.API_V1_PREFIX}/concepts",
 app.include_router(gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Gamification"])
 app.include_router(challenges_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Challenges"])
 app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
+app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin IELTS"])
 app.include_router(ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["IELTS"])
 app.include_router(admin_gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
 app.include_router(admin_system_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
 app.include_router(admin_ops_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(admin_ops_errors_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(internal_ops_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_user_support_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_gem_ledger_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_partner_keys_router, prefix=f"{settings.API_V1_PREFIX}")
@@ -425,6 +452,8 @@ app.include_router(ranking_agent_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(devices_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Devices"])
 app.include_router(proficiency_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Proficiency Assessment"])
 app.include_router(level_exam_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Proficiency Assessment"])
+app.include_router(learning_eval_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Evaluation"])
+app.include_router(learning_eval_admin_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Learning Evaluation"])
 app.include_router(entitlements_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Entitlements"])
 app.include_router(rbac_router, prefix=f"{settings.API_V1_PREFIX}", tags=["RBAC Management"])
 app.include_router(admin_ai_proxy_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin AI Proxy"])
@@ -446,8 +475,10 @@ app.include_router(xp_router, prefix=f"{settings.API_V1_PREFIX}", tags=["XP Syst
 
 # Phase 5: Book Reading
 app.include_router(books_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Books"])
+app.include_router(content_quiz_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(ai_audit_router, prefix=f"{settings.API_V1_PREFIX}", tags=["AI Audit"])
 app.include_router(monitoring_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin Monitoring"])
+app.include_router(public_stats_router, prefix=f"{settings.API_V1_PREFIX}/public", tags=["Public"])
 app.include_router(referral_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Referral"])
 app.include_router(learner_state_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(learner_card_router, prefix=f"{settings.API_V1_PREFIX}")
@@ -495,9 +526,24 @@ except ImportError:
 
 # Images the transactional emails link to (hosted, so Gmail does not list them as attachments)
 from pathlib import Path as _Path
+
+
+class _EmailAssets(StaticFiles):
+    """Cached for a year by Cloudflare and the mail clients' image proxies, so
+    a bulk send does not reach this server once per open. A file is therefore
+    never changed in place: a new image gets a new name, and old names stay so
+    mails already sent keep their pictures."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 app.mount(
     "/email-assets",
-    StaticFiles(directory=_Path(__file__).parent / "templates" / "assets"),
+    _EmailAssets(directory=_Path(__file__).parent / "templates" / "assets"),
     name="email-assets",
 )
 

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
@@ -12,6 +13,10 @@ import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_cours
 
 /// Course Provider
 /// Manages course state and business logic for UI
+/// Discovery shelves group what is loaded, so a small page leaves a shelf
+/// showing a fraction of its category (Grammar showed 1 of 4 at 20).
+const int discoveryPageSize = 100;
+
 class CourseProvider with ChangeNotifier, ResetEpoch {
   final GetCoursesUseCase getCoursesUseCase;
   final GetCourseDetailUseCase getCourseDetailUseCase;
@@ -43,6 +48,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   bool _isLoadingCategoryCourses = false;
   String? _categoryCoursesError;
   int _categoryPage = 1;
+  String? _activeCategoryId;
+  Future<void>? _categoryLoad;
   int _categoryTotalPages = 1;
 
   // Fresh-enough first page is reused instead of refetched on every visit.
@@ -83,6 +90,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   // State: Enrolled Courses
   List<CourseEntity> _enrolledCourses = [];
   bool _isLoadingEnrolled = false;
+  Future<void>? _enrolledLoad;
+  final Map<String, Future<void>> _detailLoads = {};
   String? _enrolledError;
 
   // Getters
@@ -109,9 +118,21 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   List<CourseEntity> get filteredCourses {
     if (_filteredVersion == _dataVersion) return _filteredCache;
     final slug = _selectedCategorySlug?.toLowerCase();
+    CourseCategoryEntity? selectedCategory;
+    if (slug != null) {
+      for (final cat in _categories) {
+        if (cat.slug.toLowerCase() == slug) {
+          selectedCategory = cat;
+          break;
+        }
+      }
+    }
     var result = _courses.where((c) {
-      if (slug != null && !c.tags.any((t) => t.toLowerCase() == slug)) {
-        return false;
+      if (slug != null) {
+        final matchesId =
+            selectedCategory != null && c.categoryId == selectedCategory.id;
+        final matchesTag = c.tags.any((t) => t.toLowerCase() == slug);
+        if (!matchesId && !matchesTag) return false;
       }
       if (_showEnrolledOnly && c.isEnrolled != true) return false;
       return true;
@@ -132,6 +153,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   List<CourseEntity> get categoryCourses => _categoryCourses;
   bool get isLoadingCategoryCourses => _isLoadingCategoryCourses;
   String? get categoryCoursesError => _categoryCoursesError;
+  int get categoryPage => _categoryPage;
   bool get hasMoreCategoryPages => _categoryPage < _categoryTotalPages;
 
   CourseDetailEntity? get courseDetail => _courseDetail;
@@ -191,7 +213,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     final result = await getCoursesUseCase(
       GetCoursesParams(
         page: page,
-        pageSize: 20,
+        pageSize: discoveryPageSize,
         language: language,
         level: level,
       ),
@@ -242,6 +264,51 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       level: _selectedLevel,
       force: true,
     );
+  }
+
+  /// Refresh retained user progress without losing filters or the visible detail.
+  Future<void> refreshProgress() async {
+    final epoch = resetEpoch;
+    await Future.wait([
+      if (_enrolledLoad != null) _enrolledLoad!,
+      if (_categoryLoad != null) _categoryLoad!,
+      ..._detailLoads.values,
+    ]);
+    if (isStale(epoch)) return;
+    await Future.wait([
+      refreshCourses(),
+      loadEnrolledCourses(),
+      if (_activeCategoryId != null) _refreshCategoryProgress(),
+      if (_wantedDetailId != null) loadCourseDetail(_wantedDetailId!),
+    ]);
+  }
+
+  Future<void> _refreshCategoryProgress() async {
+    final categoryId = _activeCategoryId;
+    if (categoryId == null || _isLoadingCategoryCourses) return;
+    final epoch = resetEpoch;
+    _categoryCoursesError = null;
+    final results = await Future.wait([
+      for (var page = 1; page <= _categoryPage; page++)
+        getCoursesByCategoryUseCase(
+          categoryId: categoryId,
+          page: page,
+          pageSize: 20,
+        ),
+    ]);
+    if (isStale(epoch) || _activeCategoryId != categoryId) return;
+    final refreshed = <CourseEntity>[];
+    for (final result in results) {
+      result.fold(
+        (failure) => _categoryCoursesError = _getErrorMessage(failure),
+        (data) {
+          refreshed.addAll(data.$1);
+          _categoryTotalPages = data.$2;
+        },
+      );
+    }
+    if (_categoryCoursesError == null) _categoryCourses = refreshed;
+    notifyListeners();
   }
 
   /// Filter courses by language
@@ -376,19 +443,30 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load course detail with roadmap
-  Future<void> loadCourseDetail(String courseId) async {
-    if (_isLoadingDetail || _refreshingDetailId == courseId) return;
+  Future<void> loadCourseDetail(String courseId) {
+    _wantedDetailId = courseId;
+    final pending = _detailLoads[courseId];
+    if (pending != null) return pending;
+    final run = _loadCourseDetail(courseId);
+    _detailLoads[courseId] = run;
+    return run.whenComplete(() {
+      if (identical(_detailLoads[courseId], run)) _detailLoads.remove(courseId);
+    });
+  }
 
+  Future<void> _loadCourseDetail(String courseId) async {
     // Progress and lesson ticks change whenever the learner studies, so the
     // cache only paints the screen instantly; the fetch below always runs.
     final epoch = resetEpoch;
     final cached = _detailCache[courseId];
     _wantedDetailId = courseId;
     if (cached != null) {
+      _isLoadingDetail = false;
       _refreshingDetailId = courseId;
       _courseDetail = cached;
       _detailError = null;
     } else {
+      _refreshingDetailId = null;
       _isLoadingDetail = true;
       _detailError = null;
       if (_courseDetail?.id != courseId) {
@@ -403,7 +481,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
 
       result.fold(
         (failure) {
-          if (cached == null && _wantedDetailId == courseId) {
+          if (_wantedDetailId == courseId) {
             _detailError = _getErrorMessage(failure);
           }
         },
@@ -416,7 +494,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
         },
       );
     } catch (e) {
-      if (!isStale(epoch) && cached == null && _wantedDetailId == courseId) {
+      if (!isStale(epoch) && _wantedDetailId == courseId) {
         _detailError = e.toString();
       }
     } finally {
@@ -424,7 +502,9 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       // flag of the course the learner opened meanwhile. After a reset the
       // flags already belong to whoever loads next.
       if (!isStale(epoch)) {
-        if (cached == null) _isLoadingDetail = false;
+        if (cached == null && _wantedDetailId == courseId) {
+          _isLoadingDetail = false;
+        }
         if (_refreshingDetailId == courseId) _refreshingDetailId = null;
         notifyListeners();
       }
@@ -529,8 +609,27 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     int page = 1,
     bool append = false,
   }) async {
-    if (_isLoadingCategoryCourses) return;
+    final epoch = resetEpoch;
+    final pending = _categoryLoad;
+    if (pending != null) {
+      await pending;
+      if (isStale(epoch) || _activeCategoryId == categoryId) return;
+    }
+    final run = _loadCoursesByCategory(categoryId, page: page, append: append);
+    _categoryLoad = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_categoryLoad, run)) _categoryLoad = null;
+    }
+  }
 
+  Future<void> _loadCoursesByCategory(
+    String categoryId, {
+    required int page,
+    required bool append,
+  }) async {
+    _activeCategoryId = categoryId;
     _isLoadingCategoryCourses = true;
     _categoryCoursesError = null;
     if (!append) _categoryCourses = [];
@@ -560,15 +659,22 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load enrolled courses
-  Future<void> loadEnrolledCourses({int page = 1, bool append = false}) async {
-    if (_isLoadingEnrolled) return;
+  Future<void> loadEnrolledCourses({int page = 1, bool append = false}) {
+    final pending = _enrolledLoad;
+    if (pending != null) return pending;
+    final run = _loadEnrolledCourses(page: page, append: append);
+    _enrolledLoad = run;
+    return run.whenComplete(() {
+      if (identical(_enrolledLoad, run)) _enrolledLoad = null;
+    });
+  }
 
+  Future<void> _loadEnrolledCourses({
+    required int page,
+    required bool append,
+  }) async {
     _isLoadingEnrolled = true;
     _enrolledError = null;
-
-    if (!append) {
-      _enrolledCourses = [];
-    }
 
     notifyListeners();
 
@@ -598,13 +704,17 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
 
   /// Get user-friendly error message
   String _getErrorMessage(dynamic failure) {
-    return failure.toString().replaceAll('Failure: ', '');
+    return userErrorText(failure as Object);
   }
 
   /// Reset state
   void reset() {
     bumpResetEpoch();
+    _enrolledLoad = null;
+    _detailLoads.clear();
+    _categoryLoad = null;
     _courses = [];
+    _activeCategoryId = null;
     _categoryCourses = [];
     _enrolledCourses = [];
     _enrolledError = null;
@@ -632,6 +742,9 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     _totalPages = 1;
     _selectedLanguage = null;
     _selectedLevel = null;
+    _selectedCategorySlug = null;
+    _showEnrolledOnly = false;
+    _sortOrder = 'default';
     notifyListeners();
   }
 }

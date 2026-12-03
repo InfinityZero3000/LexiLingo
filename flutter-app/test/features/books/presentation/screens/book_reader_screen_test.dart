@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
+import 'package:lexilingo_app/features/books/presentation/layout/reader_typography.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_quiz_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_reader_screen.dart';
@@ -26,22 +28,30 @@ class _DiskAssetLoader extends AssetLoader {
 }
 
 class _FakeRepo extends BookRepository {
-  _FakeRepo({this.fail = false});
+  _FakeRepo({this.fail = false, this.catalog, this.text, this.progress});
+
+  final String? text;
+  final UserBook? progress;
 
   final bool fail;
+  final Completer<List<Book>>? catalog;
   int fetches = 0;
   final savedProgress = <UserBook>[];
+
+  @override
+  Future<List<Book>> getRecommendedBooks({String? cefrLevel}) =>
+      catalog?.future ?? Future.value(const []);
 
   @override
   Future<String> fetchBookText(Book book) async {
     fetches++;
     if (fail) throw Exception('network down');
     // ~7 pages at 2000 characters each.
-    return List.filled(2500, 'reading').join(' ');
+    return text ?? List.filled(2500, 'reading').join(' ');
   }
 
   @override
-  Future<UserBook?> getProgress(String bookId) async => null;
+  Future<UserBook?> getProgress(String bookId) async => progress;
 
   @override
   Future<String?> getDownloadedPath(String bookId) async => null;
@@ -69,17 +79,26 @@ late _FakeRepo _repo;
 Future<void> _pump(
   WidgetTester tester, {
   bool fail = false,
+  Completer<List<Book>>? catalog,
   ThemeData? theme,
   Size size = const Size(375, 812),
   double textScale = 1,
+  String? text,
+  UserBook? progress,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  _repo = _FakeRepo(fail: fail);
+  _repo = _FakeRepo(
+    fail: fail,
+    catalog: catalog,
+    text: text,
+    progress: progress,
+  );
   _provider = BookProvider(repository: _repo);
   await _provider.openBook(_book);
+  if (catalog != null) unawaited(_provider.loadRecommendedBooks());
 
   await tester.pumpWidget(
     EasyLocalization(
@@ -112,8 +131,27 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+final _footer = find.textContaining(RegExp(r'^Page \d+ / \d+$'));
+
+/// The footer counts screens, not the fixed-size pages progress is kept in.
+({int current, int total}) _screens(WidgetTester tester) {
+  final m = RegExp(
+    r'Page (\d+) / (\d+)',
+  ).firstMatch(tester.widget<Text>(_footer).data!)!;
+  return (current: int.parse(m.group(1)!), total: int.parse(m.group(2)!));
+}
+
+Future<void> _toLastScreen(WidgetTester tester) async {
+  final total = _screens(tester).total;
+  for (var i = 0; i < total - 1; i++) {
+    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   setUpAll(() async {
+    ReaderTypography.debugLoaded = false;
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
@@ -132,10 +170,55 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    expect(find.text('Moby Dick'), findsOneWidget);
+    expect(find.text('Moby Dick'), findsWidgets);
     expect(_provider.totalPages, greaterThan(3));
-    expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+    expect(_screens(tester).current, 1);
+    expect(_screens(tester).total, greaterThan(_provider.totalPages));
   });
+
+  testWidgets('a page is cut to fill the screen and shows its number', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final folio = find.text('1');
+    expect(folio, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bigger screen needs fewer pages than a smaller one', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(320, 568));
+    final small = _screens(tester).total;
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, size: const Size(768, 1024));
+    expect(_screens(tester).total, lessThan(small));
+  });
+
+  testWidgets(
+    'ready text stays readable while the library catalog is pending',
+    (tester) async {
+      final catalog = Completer<List<Book>>();
+      await _pump(tester, catalog: catalog);
+
+      expect(catalog.isCompleted, isFalse);
+      expect(_provider.isLoading, isTrue);
+      expect(_provider.isLoadingText, isFalse);
+      expect(_screens(tester).current, 1);
+      expect(find.text('bookReader.loadingBook'.tr()), findsNothing);
+      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      catalog.completeError(Exception('catalog offline'));
+      await tester.pumpAndSettle();
+      expect(_provider.isLoading, isFalse);
+      expect(_provider.error, isNotNull);
+      expect(_provider.textError, isNull);
+      expect(_screens(tester).current, 1);
+      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('next and previous turn the page and save the place', (
     tester,
@@ -149,12 +232,22 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.navigate_next_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 / ${_provider.totalPages}'), findsOneWidget);
-    expect(_repo.savedProgress.last.currentPage, 1);
+    expect(_screens(tester).current, 2);
 
     await tester.tap(previous);
     await tester.pumpAndSettle();
-    expect(find.text('Page 1 / ${_provider.totalPages}'), findsOneWidget);
+    expect(_screens(tester).current, 1);
+  });
+
+  testWidgets('progress is saved when a turn crosses into the next page', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(_repo.savedProgress, isEmpty);
+
+    await _toLastScreen(tester);
+    expect(_provider.currentPage, _provider.totalPages - 1);
+    expect(_repo.savedProgress.last.currentPage, _provider.totalPages - 1);
   });
 
   testWidgets('reaching the end of a section offers its quiz, dismissibly', (
@@ -163,10 +256,7 @@ void main() {
     await _pump(tester);
     expect(find.text('Section 1 quiz is ready'), findsNothing);
 
-    for (var i = 0; i < _provider.totalPages - 1; i++) {
-      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-      await tester.pumpAndSettle();
-    }
+    await _toLastScreen(tester);
     expect(find.text('Section 1 quiz is ready'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close'));
@@ -176,10 +266,7 @@ void main() {
 
   testWidgets('the quiz offer starts that section\'s quiz', (tester) async {
     await _pump(tester);
-    for (var i = 0; i < _provider.totalPages - 1; i++) {
-      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-      await tester.pumpAndSettle();
-    }
+    await _toLastScreen(tester);
     await tester.tap(find.text('Start quiz'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -226,6 +313,151 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove bookmark'), findsOneWidget);
     expect(_provider.bookmarks, hasLength(1));
+  });
+
+  testWidgets('progress keeps the exact place, saved at every turn', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+    await tester.pumpAndSettle();
+
+    final saved = _repo.savedProgress.last;
+    expect(saved.textOffset, isNotNull);
+    expect(saved.textOffset, greaterThan(0));
+    expect(_provider.currentOffset, saved.textOffset);
+  });
+
+  testWidgets('a book reopens on the screen where it was left', (tester) async {
+    await _pump(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+      await tester.pumpAndSettle();
+    }
+    final left = _repo.savedProgress.last;
+    expect(_screens(tester).current, 6);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, progress: left);
+    expect(_screens(tester).current, 6);
+  });
+
+  testWidgets('the edges turn the page and the middle shows the bars', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tapAt(const Offset(350, 400));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, 2);
+
+    await tester.tapAt(const Offset(20, 400));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, 1);
+
+    // Nothing to turn back to on the first page: the edge shows the bars.
+    double topOf() => tester
+        .widget<AnimatedPositioned>(find.byType(AnimatedPositioned).first)
+        .top!;
+    await tester.tapAt(const Offset(20, 400));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, 1);
+    expect(topOf(), lessThan(0));
+
+    await tester.tapAt(const Offset(187, 400));
+    await tester.pumpAndSettle();
+    expect(topOf(), 0);
+  });
+
+  testWidgets('dragging the slider jumps to that page and says what is there', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final total = _screens(tester).total;
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget);
+
+    await tester.drag(slider, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, total);
+    expect(_provider.currentPage, _provider.totalPages - 1);
+  });
+
+  testWidgets('the footer says how long is left', (tester) async {
+    await _pump(tester);
+    expect(find.textContaining('min left'), findsOneWidget);
+
+    await _toLastScreen(tester);
+    expect(find.text('Under 1 min left'), findsOneWidget);
+  });
+
+  testWidgets('a bookmark belongs to one page, not to the whole stretch', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Add bookmark'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add bookmark'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.navigate_before_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+  });
+
+  testWidgets('the bookmark list shows the words and can delete one', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      text: 'Chapter I\n\n${List.filled(900, 'Call me Ishmael.').join(' ')}',
+    );
+    await tester.tap(find.byTooltip('Add bookmark'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('All bookmarks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1'), findsOneWidget);
+    expect(find.textContaining('Chapter I'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(_provider.bookmarks, isEmpty);
+    expect(find.textContaining('No bookmarks yet'), findsOneWidget);
+  });
+
+  testWidgets('a bookmark from before offsets existed still opens its page', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final legacy = Bookmark(
+      id: 'b1_page_4',
+      bookId: 'b1',
+      page: 4,
+      createdAt: DateTime(2026),
+    );
+    await _repo.addBookmark(legacy);
+    await _provider.openBook(_book);
+    await _provider.loadBookText();
+    await tester.pumpAndSettle();
+
+    expect(_provider.bookmarkOffset(_provider.bookmarks.single), isPositive);
+  });
+
+  testWidgets('the running head names the chapter being read', (tester) async {
+    final chapter2 = List.filled(300, 'whale').join(' ');
+    await _pump(
+      tester,
+      text:
+          'Chapter I\n\n${List.filled(300, 'sea').join(' ')}\n\n'
+          'Chapter II\n\n$chapter2',
+    );
+    expect(find.text('Chapter I'), findsWidgets);
+
+    await _toLastScreen(tester);
+    expect(find.text('Chapter II'), findsWidgets);
   });
 
   testWidgets('with no bookmarks the panel says how to add one', (

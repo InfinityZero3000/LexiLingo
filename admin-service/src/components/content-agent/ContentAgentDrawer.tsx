@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useConfirm } from "../ConfirmDialog";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
@@ -23,6 +24,7 @@ import {
   type ContentAgentJob,
   type ContentAgentJobStatus,
   type ContentAgentPreview,
+  type ContentAgentSourceManifestItem,
 } from "../../lib/contentAgentApi";
 import { useI18n } from "../../lib/i18n";
 import { StatusPill } from "../StatusPill";
@@ -33,8 +35,50 @@ const activeStatuses = new Set<string>(CONTENT_AGENT_ACTIVE_STATUSES);
 export const isContentAgentJobActive = (status: ContentAgentJobStatus) =>
   activeStatuses.has(status);
 
+// A preview is not active, but until it is applied or discarded the page keeps
+// reopening it and no new job can start, so it must be dismissable.
+export const canCancelContentAgentJob = (status: ContentAgentJobStatus) =>
+  (isContentAgentJobActive(status) && status !== "applying") ||
+  status === "preview_ready";
+
 export const canApplyContentAgentJob = (job: ContentAgentJob) =>
   job.status === "preview_ready" && job.blocking_errors.length === 0;
+
+// The v2 manifest carries source_version and license_id; the drawer read v1 fields
+// (content_usage, license_mode) and showed "Unknown" for every source.
+export const describeManifestSource = (
+  source: ContentAgentSourceManifestItem,
+  versionLabel: string,
+): string => {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const version = text(source.source_version) || text(source.policy_version);
+  const usage = Array.isArray(source.content_usage)
+    ? source.content_usage.join(", ")
+    : text(source.content_usage);
+  const licence = text(source.license_id) || usage || text(source.license_mode);
+  return [version && `${versionLabel} ${version}`, licence].filter(Boolean).join(" · ");
+};
+
+export const stageHint = (
+  status: ContentAgentJobStatus,
+  copy: {
+    processing: string;
+    stagePreviewReady: string;
+    stageCompleted: string;
+    stageFailed: string;
+    stageCancelled: string;
+  },
+): string =>
+  ({
+    preview_ready: copy.stagePreviewReady,
+    completed: copy.stageCompleted,
+    failed: copy.stageFailed,
+    cancelled: copy.stageCancelled,
+  })[status as string] ?? copy.processing;
+
+export const uniqueLines = (...lists: readonly string[][]): string[] => [
+  ...new Set(lists.flat()),
+];
 
 export type ContentAgentPreviewSummary = {
   courses: number;
@@ -108,6 +152,8 @@ type ContentAgentDrawerProps = {
   initialJob?: ContentAgentJob | null;
   onClose: () => void;
   onApplied: (job: ContentAgentJob) => void;
+  onNewJob?: () => void;
+  onJobChange?: (job: ContentAgentJob) => void;
 };
 
 export function ContentAgentDrawer({
@@ -115,8 +161,11 @@ export function ContentAgentDrawer({
   initialJob = null,
   onClose,
   onApplied,
+  onNewJob,
+  onJobChange,
 }: ContentAgentDrawerProps) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const [job, setJob] = useState<ContentAgentJob | null>(
     initialJob?.id === jobId ? initialJob : null,
   );
@@ -127,19 +176,41 @@ export function ContentAgentDrawer({
   >(null);
   const [error, setError] = useState<string | null>(null);
 
+  const onJobChangeRef = useRef(onJobChange);
+  onJobChangeRef.current = onJobChange;
+  const updateJob = useCallback((next: ContentAgentJob) => {
+    setJob(next);
+    onJobChangeRef.current?.(next);
+  }, []);
+
   const refreshJob = useCallback(async () => {
     const nextJob = await getContentAgentJob(jobId);
-    setJob(nextJob);
+    updateJob(nextJob);
     return nextJob;
-  }, [jobId]);
+  }, [jobId, updateJob]);
+
+  const handleManualRefresh = () => {
+    setError(null);
+    void refreshJob().catch((requestError) => {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : t.contentAgent.loadJobFailed,
+      );
+    });
+  };
+
+  const initialJobRef = useRef(initialJob);
+  initialJobRef.current = initialJob;
+  const hasInitialJob = initialJob?.id === jobId;
 
   useEffect(() => {
     let disposed = false;
     setPreview(null);
     setError(null);
 
-    if (initialJob?.id === jobId) {
-      setJob(initialJob);
+    if (hasInitialJob && initialJobRef.current) {
+      setJob(initialJobRef.current);
       setLoading(false);
       return () => {
         disposed = true;
@@ -164,7 +235,7 @@ export function ContentAgentDrawer({
     return () => {
       disposed = true;
     };
-  }, [initialJob, jobId, refreshJob, t.contentAgent.loadJobFailed]);
+  }, [hasInitialJob, jobId, refreshJob, t.contentAgent.loadJobFailed]);
 
   useEffect(() => {
     if (!job || !isContentAgentJobActive(job.status)) return;
@@ -232,7 +303,7 @@ export function ContentAgentDrawer({
         applyContentAgentJob,
         onApplied,
       );
-      setJob(result);
+      updateJob(result);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -250,7 +321,7 @@ export function ContentAgentDrawer({
     setError(null);
     try {
       const result = await retryContentAgentJob(job.id);
-      setJob(result);
+      updateJob(result);
       setPreview(null);
     } catch (requestError) {
       setError(
@@ -265,10 +336,19 @@ export function ContentAgentDrawer({
 
   const handleCancel = async () => {
     if (!job) return;
+    const discarding = job.status === "preview_ready";
+    const ok = await confirm({
+      message: discarding ? t.deletion.discardPreview : t.deletion.cancelJob,
+      confirmLabel: discarding
+        ? t.deletion.discardPreviewAction
+        : t.deletion.cancelJobAction,
+      danger: true,
+    });
+    if (!ok) return;
     setBusyAction("cancel");
     setError(null);
     try {
-      setJob(await cancelContentAgentJob(job.id));
+      updateJob(await cancelContentAgentJob(job.id));
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -287,14 +367,15 @@ export function ContentAgentDrawer({
       Number(job?.progress.percentage ?? job?.progress.percent ?? 0),
     ),
   );
-  const warnings = [
-    ...(job?.warnings ?? []),
-    ...(preview?.quality.warnings ?? []),
-  ];
-  const blockingErrors = [
-    ...(job?.blocking_errors ?? []),
-    ...(preview?.quality.blocking_errors ?? []),
-  ];
+  // The job stores the artifact's quality report, so the same lines arrive twice.
+  const warnings = uniqueLines(
+    job?.warnings ?? [],
+    preview?.quality.warnings ?? [],
+  );
+  const blockingErrors = uniqueLines(
+    job?.blocking_errors ?? [],
+    preview?.quality.blocking_errors ?? [],
+  );
   const courseIds =
     job?.created_entity_ids.course_ids ??
     job?.created_entity_ids.courses ??
@@ -327,11 +408,23 @@ export function ContentAgentDrawer({
             </div>
           </div>
           <div className="content-agent-drawer__header-actions">
+            {onNewJob && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                disabled={busyAction !== null}
+                onClick={onNewJob}
+                style={{ borderRadius: 999 }}
+                type="button"
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                {t.contentAgent.newJob}
+              </button>
+            )}
             <button
               aria-label={t.contentAgent.refresh}
               className="icon-button"
               disabled={loading}
-              onClick={() => void refreshJob()}
+              onClick={handleManualRefresh}
               type="button"
             >
               <RefreshCw size={17} />
@@ -377,7 +470,7 @@ export function ContentAgentDrawer({
                   <span style={{ width: `${percentage}%` }} />
                 </div>
                 <div className="content-agent-job-status__meta">
-                  <span>{job.progress.message || t.contentAgent.processing}</span>
+                  <span>{job.progress.message || stageHint(job.status, t.contentAgent)}</span>
                   <strong>{percentage}%</strong>
                 </div>
               </section>
@@ -436,16 +529,7 @@ export function ContentAgentDrawer({
                       >
                         <div>
                           <strong>{source.source_name}</strong>
-                          <span>
-                            {typeof source.policy_version === "string" && source.policy_version
-                              ? `${t.contentAgent.snapshotVersion} ${source.policy_version} · `
-                              : ""}
-                            {Array.isArray(source.content_usage)
-                              ? source.content_usage.join(", ")
-                              : source.content_usage ||
-                                source.license_mode ||
-                                t.common.unknown}
-                          </span>
+                          <span>{describeManifestSource(source, t.contentAgent.snapshotVersion) || t.common.unknown}</span>
                         </div>
                         {typeof source.record_count === "number" && (
                           <span>{source.record_count} {t.contentAgent.snapshotRecords}</span>
@@ -581,38 +665,61 @@ export function ContentAgentDrawer({
         {job && (
           <footer className="content-agent-drawer__footer">
             {(job.status === "failed" || job.status === "cancelled") && (
-              <button
-                className="ghost-button"
-                disabled={busyAction !== null}
-                onClick={() => void handleRetry()}
-                type="button"
-              >
-                <RotateCcw size={16} />
-                {busyAction === "retry"
-                  ? t.contentAgent.retrying
-                  : t.contentAgent.retry}
-              </button>
-            )}
-            {isContentAgentJobActive(job.status) &&
-              job.status !== "applying" && (
+              <>
                 <button
-                  className="ghost-button danger"
+                  className="ghost-button"
                   disabled={busyAction !== null}
-                  onClick={() => void handleCancel()}
+                  onClick={() => void handleRetry()}
                   type="button"
                 >
-                  <Ban size={16} />
-                  {busyAction === "cancel"
-                    ? t.contentAgent.cancelling
-                    : t.contentAgent.cancelJob}
+                  <RotateCcw size={16} />
+                  {busyAction === "retry"
+                    ? t.contentAgent.retrying
+                    : t.contentAgent.retry}
                 </button>
-              )}
+                {onNewJob && (
+                  <button
+                    className="primary-button"
+                    disabled={busyAction !== null}
+                    onClick={onNewJob}
+                    type="button"
+                  >
+                    <Sparkles size={16} />
+                    {t.contentAgent.newJob}
+                  </button>
+                )}
+              </>
+            )}
+            {canCancelContentAgentJob(job.status) && (
+              <button
+                className="ghost-button danger"
+                disabled={busyAction !== null}
+                onClick={() => void handleCancel()}
+                type="button"
+              >
+                <Ban size={16} />
+                {busyAction === "cancel"
+                  ? t.contentAgent.cancelling
+                  : job.status === "preview_ready"
+                    ? t.contentAgent.discardPreview
+                    : t.contentAgent.cancelJob}
+              </button>
+            )}
             {job.status === "preview_ready" && (
-              <>
+              <div className="content-agent-drawer__footer-right">
                 {blockingErrors.length > 0 && (
-                  <span className="content-agent-apply-blocked">
-                    {t.contentAgent.validationBlocking}
-                  </span>
+                  <>
+                    <span className="content-agent-apply-blocked">
+                      {t.contentAgent.validationBlocking}
+                    </span>
+                    <a
+                      className="ghost-button small"
+                      href="/admin/content-qa"
+                      style={{ borderRadius: 999 }}
+                    >
+                      {t.nav.contentQaQueue}
+                    </a>
+                  </>
                 )}
                 <button
                   className="primary-button content-agent-apply-button"
@@ -631,7 +738,18 @@ export function ContentAgentDrawer({
                     ? t.contentAgent.applying
                     : t.contentAgent.applyDraft}
                 </button>
-              </>
+              </div>
+            )}
+            {job.status === "completed" && onNewJob && (
+              <button
+                className="primary-button content-agent-apply-button"
+                disabled={busyAction !== null}
+                onClick={onNewJob}
+                type="button"
+              >
+                <Sparkles size={16} />
+                {t.contentAgent.newJob}
+              </button>
             )}
           </footer>
         )}

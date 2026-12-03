@@ -12,8 +12,7 @@ import '../../domain/entities/book_entities.dart';
 import '../providers/book_provider.dart';
 import '../widgets/book_card.dart';
 import '../widgets/book_hero.dart';
-import 'book_detail_screen.dart';
-import 'book_reader_screen.dart';
+import 'book_open_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 /// Library screen: a hero for what to read next, then curated shelves by CEFR
@@ -30,6 +29,7 @@ class BookLibraryScreen extends StatefulWidget {
 class _BookLibraryScreenState extends State<BookLibraryScreen> {
   final _searchController = TextEditingController();
   bool _isSearchMode = false;
+  bool _showSavedBooks = false;
   final Map<String, ScrollController> _scrollControllers = {};
 
   static const _cefrLevels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -44,6 +44,7 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
       _scrollControllers[level] = sc;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<BookProvider>();
       provider.loadRecommendedBooks();
       provider.loadSavedBooks();
@@ -69,6 +70,7 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
 
   void _toggleSearch() {
     setState(() {
+      _showSavedBooks = false;
       _isSearchMode = !_isSearchMode;
       if (!_isSearchMode) {
         _searchController.clear();
@@ -77,11 +79,27 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
     });
   }
 
+  void _toggleSavedBooks() {
+    if (_isSearchMode) {
+      _searchController.clear();
+      context.read<BookProvider>().clearSearch();
+    }
+    setState(() {
+      _isSearchMode = false;
+      _showSavedBooks = !_showSavedBooks;
+    });
+  }
+
   Future<void> _refresh() async {
     final provider = context.read<BookProvider>();
+    if (_showSavedBooks) {
+      await provider.loadSavedBooks();
+      return;
+    }
     await Future.wait([
       provider.loadRecommendedBooks(),
       provider.loadContinueReading(),
+      provider.loadSavedBooks(),
     ]);
   }
 
@@ -92,66 +110,51 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
     provider.loadSavedBooks();
   }
 
-  /// False when the book's progress could not be loaded; the learner is told
-  /// and can retry instead of landing on an empty detail screen.
-  Future<bool> _prepare(Book book) async {
-    final provider = context.read<BookProvider>();
-    await provider.openBook(book);
-    if (!mounted) return false;
-    if (provider.currentBook?.id != book.id || !provider.openFailed) {
-      return provider.currentBook?.id == book.id;
-    }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('bookReader.couldNotLoad'.tr()),
-          behavior: SnackBarBehavior.floating,
-          action: SnackBarAction(
-            label: 'common.retry'.tr(),
-            onPressed: () => _openBook(book),
-          ),
-        ),
-      );
-    return false;
-  }
-
   Future<void> _openBook(Book book) async {
-    if (!await _prepare(book) || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => BookDetailScreen(book: book)),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => BookOpenScreen(book: book),
     );
+    await Navigator.push(context, route);
+    await route.completed;
     _refreshShelves();
   }
 
   /// Straight back into the reader, at the saved page.
   Future<void> _continue(Book book) async {
-    if (!await _prepare(book) || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => BookReaderScreen(book: book)),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => BookOpenScreen(book: book, continueReading: true),
     );
+    await Navigator.push(context, route);
+    await route.completed;
     _refreshShelves();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Consumer<BookProvider>(
-          builder: (context, provider, _) => RefreshIndicator(
-            onRefresh: _refresh,
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(child: _buildHeader(context)),
-                if (_isSearchMode)
-                  SliverToBoxAdapter(child: _buildSearchField(context)),
-                ..._isSearchMode
-                    ? _buildSearchResults(provider)
-                    : _buildLibrary(context, provider),
-              ],
+    return PopScope(
+      canPop: !_showSavedBooks,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _showSavedBooks) _toggleSavedBooks();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Consumer<BookProvider>(
+            builder: (context, provider, _) => RefreshIndicator(
+              onRefresh: _refresh,
+              child: CustomScrollView(
+                key: ValueKey((_showSavedBooks, _isSearchMode)),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(child: _buildHeader(context)),
+                  if (_isSearchMode)
+                    SliverToBoxAdapter(child: _buildSearchField(context)),
+                  ...(_showSavedBooks
+                      ? _buildSavedBooks(provider)
+                      : _isSearchMode
+                      ? _buildSearchResults(provider)
+                      : _buildLibrary(context, provider)),
+                ],
+              ),
             ),
           ),
         ),
@@ -169,14 +172,26 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
       ),
       child: Row(
         children: [
-          AppBackButton(onPressed: () => Navigator.pop(context)),
+          AppBackButton(
+            onPressed: _showSavedBooks
+                ? _toggleSavedBooks
+                : () => Navigator.pop(context),
+          ),
           Expanded(
             child: Text(
-              'books.library'.tr(),
+              (_showSavedBooks ? 'books.savedBooks' : 'books.library').tr(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: contentDisplay(context),
             ),
+          ),
+          IconButton(
+            onPressed: _toggleSavedBooks,
+            tooltip: 'books.savedBooks'.tr(),
+            isSelected: _showSavedBooks,
+            style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+            icon: const Icon(PhosphorIconsBold.heart),
+            selectedIcon: const Icon(PhosphorIconsFill.heart),
           ),
           IconButton(
             onPressed: _toggleSearch,
@@ -231,6 +246,41 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
   // ──────────────────────────────────────
   //  Search results
   // ──────────────────────────────────────
+
+  List<Widget> _buildSavedBooks(BookProvider provider) {
+    if (provider.savedBooks.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyStateWidget(
+            icon: PhosphorIconsBold.heart,
+            title: 'books.noSavedBooks'.tr(),
+            description: 'books.savedBooksHint'.tr(),
+            actionLabel: 'books.library'.tr(),
+            onAction: _toggleSavedBooks,
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.xxl,
+        ),
+        sliver: SliverList.separated(
+          itemCount: provider.savedBooks.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+          itemBuilder: (context, index) {
+            final book = provider.savedBooks[index];
+            return _SearchResultTile(book: book, onTap: () => _openBook(book));
+          },
+        ),
+      ),
+    ];
+  }
 
   List<Widget> _buildSearchResults(BookProvider provider) {
     if (provider.isSearching) {

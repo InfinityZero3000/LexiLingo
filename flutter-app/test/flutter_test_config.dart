@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:easy_localization/src/localization.dart';
 import 'package:easy_localization/src/translations.dart';
 
@@ -12,7 +13,7 @@ import 'package:easy_localization/src/translations.dart';
 /// translated (French and Vietnamese run long, CJK runs wide) fails a test.
 /// Without the variable nothing changes.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
-  final code = Platform.environment['I18N_AUDIT_LOCALE'];
+  final code = kIsWeb ? null : Platform.environment['I18N_AUDIT_LOCALE'];
   if (code != null && code.isNotEmpty) {
     Map<String, dynamic> table(String c) =>
         jsonDecode(File('assets/i18n/$c.json').readAsStringSync())

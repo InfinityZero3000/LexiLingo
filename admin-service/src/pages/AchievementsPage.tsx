@@ -1,9 +1,12 @@
+import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState, useRef } from "react";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
+import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
 import {
   listAchievements,
@@ -14,9 +17,11 @@ import {
   type AchievementItem,
 } from "../lib/adminApi";
 import { ENV } from "../lib/env";
+import { ColorField } from "../components/ColorField";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 const CATEGORIES = [
   "lessons", "streak", "vocabulary", "xp", "quiz", "course",
@@ -122,7 +127,7 @@ const safeDecode = (value: string) => {
   }
 };
 
-const badgeImgUrl = (badge: BadgeSource) => {
+export const badgeImgUrl = (badge: BadgeSource) => {
   const icon = badge.badge_icon?.trim();
   const mappedFile = badge.slug ? BADGE_ASSET_BY_SLUG[badge.slug.toLowerCase()] : null;
 
@@ -134,7 +139,7 @@ const badgeImgUrl = (badge: BadgeSource) => {
   }
 
   if (icon.startsWith("http")) return icon;
-  if (icon.startsWith("/static")) return `${BACKEND_BASE}${icon}`;
+  if (icon.startsWith("/static") || icon.startsWith("/media")) return `${BACKEND_BASE}${icon}`;
   if (isBadgeFilename(icon)) return badgeCdnUrl(icon);
   if (mappedFile) return badgeCdnUrl(mappedFile);
   return null;
@@ -142,8 +147,8 @@ const badgeImgUrl = (badge: BadgeSource) => {
 
 const BadgeFallback = ({ badge, size }: { badge: BadgeSource; size: number }) => (
   <div style={{
-    width: size, height: size, background: badge.badge_color || "var(--panel-soft)",
-    borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center",
+    width: size, height: size, background: badge.badge_color || "var(--accent, #FF4D00)",
+    borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
     fontSize: size <= 44 ? 11 : 12, color: "#fff", fontWeight: 700,
   }}>
     {(badge.name || "BD").substring(0, 2).toUpperCase()}
@@ -198,27 +203,33 @@ const BadgeImage = ({ badge, size = 44 }: { badge: BadgeSource; size?: number })
           loading="lazy"
           onError={handleError}
           style={{
-            width: size, height: size, objectFit: "contain", borderRadius: 8,
-            background: "var(--panel-soft)", padding: 2, display: "block",
+            width: size, height: size, objectFit: "contain", borderRadius: 12,
+            background: "var(--panel-soft-2, #f8fafc)", padding: 4, display: "block",
           }}
         />
       ) : (
         <div style={{
-          width: size, height: size, background: "var(--panel-soft)",
-          borderRadius: 8, opacity: 0.4,
+          width: size, height: size, background: "var(--panel-soft-2, #f8fafc)",
+          borderRadius: 12, opacity: 0.4,
         }} />
       )}
     </div>
   );
 };
 
+const BADGE_COLOR_PRESETS = ["#16A34A", "#137FEC", "#FF4D00", "#F59E0B", "#7C3AED", "#00897B", "#E91E63", "#EF4444"];
+
 export const AchievementsPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<AchievementItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
+  const [rarityFilter, setRarityFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -230,7 +241,7 @@ export const AchievementsPage = () => {
     name: "",
     description: "",
     badge_icon: "",
-    badge_color: "#4CAF50",
+    badge_color: "#FF4D00",
     condition_type: "lesson_complete",
     condition_value: 1,
     category: "lessons",
@@ -242,7 +253,7 @@ export const AchievementsPage = () => {
 
   const resetForm = () => {
     setForm({
-      name: "", description: "", badge_icon: "", badge_color: "#4CAF50",
+      name: "", description: "", badge_icon: "", badge_color: "#FF4D00",
       condition_type: "lesson_complete", condition_value: 1,
       category: "lessons", rarity: "common", xp_reward: 0, gems_reward: 0, is_hidden: false,
     });
@@ -270,7 +281,7 @@ export const AchievementsPage = () => {
       name: item.name,
       description: item.description,
       badge_icon: item.badge_icon || "",
-      badge_color: item.badge_color || "#4CAF50",
+      badge_color: item.badge_color || "#FF4D00",
       condition_type: item.condition_type,
       condition_value: item.condition_value || 1,
       category: item.category,
@@ -302,13 +313,14 @@ export const AchievementsPage = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirm({ message: t.achievements.deleteConfirm, confirmLabel: t.common.delete, danger: true }))) return;
+  const handleDelete = async (row: AchievementItem) => {
+    const message = fillText(t.deletion.one, { name: row.name });
+    if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
     try {
-      await deleteAchievement(id);
+      await deleteAchievement(row.id);
       await loadItems();
-    } catch (err: any) {
-      setError(err?.message || t.common.deleteFailed);
+    } catch (err) {
+      setError(describeDeletionError(err, t));
     }
   };
 
@@ -316,7 +328,7 @@ export const AchievementsPage = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError("File vượt quá 5 MB.");
+      setError("File vượt quá 2 MB.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -334,24 +346,72 @@ export const AchievementsPage = () => {
     }
   };
 
-  const filtered = filter
-    ? items.filter((a) => a.category === filter)
-    : items;
+  const needle = search.trim().toLowerCase();
+  const filtered = items.filter((a) => {
+    if (filter && a.category !== filter) return false;
+    if (rarityFilter && a.rarity !== rarityFilter) return false;
+    if (!matchesDateRange(a.created_at, dateFrom, dateTo)) return false;
+    if (!needle) return true;
+    return (
+      a.name.toLowerCase().includes(needle) ||
+      (a.description || "").toLowerCase().includes(needle) ||
+      (a.slug || "").toLowerCase().includes(needle)
+    );
+  });
+  const hasFilters = Boolean(search || filter || rarityFilter || dateFrom || dateTo);
+  const selection = useRowSelection(filtered, (row) => row.id, (row) => row.name);
 
   // Group counts
   const categoryCounts: Record<string, number> = {};
   items.forEach((a) => { categoryCounts[a.category] = (categoryCounts[a.category] || 0) + 1; });
+  const totalXpReward = items.reduce((sum, a) => sum + (a.xp_reward || 0), 0);
+  const totalGemsReward = items.reduce((sum, a) => sum + (a.gems_reward || 0), 0);
 
   return (
     <div className="stack">
-      <SectionHeader title={t.achievements.title} description={`${items.length} ${t.achievements.description}`} />
+      <SectionHeader
+        title={t.achievements.title}
+        description={`${items.length} ${t.achievements.description}`}
+        action={
+          <button
+            className="primary-button small"
+            style={{ borderRadius: 9999 }}
+            onClick={() => { resetForm(); setShowForm(true); }}
+          >
+            {t.achievements.createAchievement}
+          </button>
+        }
+      />
 
       {error && <div className="form-error">{error}</div>}
+      <BulkBar
+        selection={selection}
+        onDone={loadItems}
+        actions={[
+          { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteAchievement(row.id) },
+        ]}
+      />
+
+      <div className="card-grid">
+        <StatCard label={t.achievements.title} value={items.length.toLocaleString()} variant="blue" />
+        <StatCard label={t.achievements.category} value={String(Object.keys(categoryCounts).length)} accent="teal" />
+        <StatCard label="XP" value={totalXpReward.toLocaleString()} accent="ink" />
+        <StatCard label="Gems" value={totalGemsReward.toLocaleString()} accent="teal" />
+      </div>
 
       <div className="panel filter-panel">
         <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 260 }}
+            placeholder={t.achievements.searchPlaceholder}
+            aria-label={t.achievements.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <select
             className="filter-select"
+            aria-label={t.achievements.category}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
@@ -360,13 +420,55 @@ export const AchievementsPage = () => {
               <option key={c} value={c}>{c} ({categoryCounts[c] || 0})</option>
             ))}
           </select>
-          <button className="primary-button" onClick={() => { resetForm(); setShowForm(true); }}>
-            {t.achievements.createAchievement}
-          </button>
+          <select
+            className="filter-select"
+            aria-label={t.achievements.rarity}
+            value={rarityFilter}
+            onChange={(e) => setRarityFilter(e.target.value)}
+          >
+            <option value="">{t.achievements.allRarities}</option>
+            {RARITIES.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setFilter("");
+                setRarityFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="panel">
+      <div className="panel" style={{ borderRadius: 20 }}>
         {loading ? (
           <div className="loading">{t.common.loading}</div>
         ) : filtered.length === 0 ? (
@@ -374,6 +476,7 @@ export const AchievementsPage = () => {
         ) : (
           <DataTable
             columns={[
+              selection.column,
               {
                 header: "Badge",
                 render: (row) => <BadgeImage badge={row} />,
@@ -386,14 +489,26 @@ export const AchievementsPage = () => {
                   <div>
                     <div className="table-title">{row.name}</div>
                     <div className="table-sub">{row.description}</div>
-                    {row.slug && <div className="table-sub" style={{ opacity: 0.5, fontSize: 11 }}>{row.slug}</div>}
+                    {row.slug && <div className="table-sub" style={{ opacity: 0.6, fontSize: 11 }}>{row.slug}</div>}
                   </div>
                 ),
               },
               {
                 header: t.achievements.category,
                 sortValue: (row) => row.category,
-                render: (row) => <span className="table-meta">{row.category}</span>,
+                render: (row) => (
+                  <span
+                    className="table-meta"
+                    style={{
+                      background: "var(--panel-soft-2, #f1f5f9)",
+                      borderRadius: 9999,
+                      padding: "3px 10px",
+                      display: "inline-block",
+                    }}
+                  >
+                    {row.category}
+                  </span>
+                ),
                 align: "center",
               },
               {
@@ -407,27 +522,78 @@ export const AchievementsPage = () => {
               {
                 header: t.achievements.condition,
                 render: (row) => (
-                  <span className="table-meta">{row.condition_type} &ge; {row.condition_value}</span>
+                  <span
+                    className="table-meta"
+                    style={{
+                      background: "var(--panel-soft-2, #f1f5f9)",
+                      borderRadius: 9999,
+                      padding: "3px 10px",
+                      display: "inline-block",
+                    }}
+                  >
+                    {row.condition_type} &ge; {row.condition_value}
+                  </span>
                 ),
               },
               {
                 header: t.achievements.reward,
                 render: (row) => (
-                  <span className="table-meta">
-                    {row.xp_reward > 0 ? `${row.xp_reward} XP` : ""}
-                    {row.xp_reward > 0 && row.gems_reward > 0 ? " + " : ""}
-                    {row.gems_reward > 0 ? `${row.gems_reward} Gems` : ""}
-                    {row.xp_reward === 0 && row.gems_reward === 0 ? "\u2014" : ""}
-                  </span>
+                  <div style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                    {row.xp_reward > 0 && (
+                      <span
+                        className="table-meta"
+                        style={{
+                          background: "rgba(255, 77, 0, 0.1)",
+                          color: "var(--accent, #FF4D00)",
+                          borderRadius: 9999,
+                          padding: "3px 10px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {row.xp_reward} XP
+                      </span>
+                    )}
+                    {row.gems_reward > 0 && (
+                      <span
+                        className="table-meta"
+                        style={{
+                          background: "rgba(255, 122, 0, 0.12)",
+                          color: "var(--accent-2, #FF7A00)",
+                          borderRadius: 9999,
+                          padding: "3px 10px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {row.gems_reward} Gems
+                      </span>
+                    )}
+                    {row.xp_reward === 0 && row.gems_reward === 0 && (
+                      <span className="table-meta">{"\u2014"}</span>
+                    )}
+                  </div>
                 ),
                 align: "right",
+              },
+              {
+                header: t.common.createdAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
               },
               {
                 header: "",
                 render: (row) => (
                   <div className="table-actions">
-                    <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row.id)}>{t.common.delete}</button>
+                    <button className="ghost-button small" style={{ borderRadius: 9999 }} onClick={() => handleEdit(row)}>
+                      {t.common.edit}
+                    </button>
+                    <button className="ghost-button small danger" style={{ borderRadius: 9999 }} onClick={() => handleDelete(row)}>
+                      {t.common.delete}
+                    </button>
                   </div>
                 ),
                 align: "right",
@@ -440,7 +606,7 @@ export const AchievementsPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={560}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={720}>
           <h3>{editingId ? t.achievements.editAchievement : t.achievements.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
@@ -484,8 +650,8 @@ export const AchievementsPage = () => {
                 </div>
                 {/* Preview */}
                 <div style={{
-                  width: 64, height: 64, borderRadius: 8,
-                  border: "1px solid var(--line)", background: "var(--panel-soft)",
+                  width: 64, height: 64, borderRadius: 12,
+                  border: "1px solid var(--line)", background: "var(--panel-soft-2, #f8fafc)",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   overflow: "hidden", flexShrink: 0,
                 }}>
@@ -497,21 +663,12 @@ export const AchievementsPage = () => {
             <div className="form-row">
               <label>
                 Badge Color
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <input
-                    type="color"
-                    value={form.badge_color}
-                    onChange={(e) => setForm({ ...form, badge_color: e.target.value })}
-                    style={{ width: 40, height: 34, padding: 2, cursor: "pointer" }}
-                  />
-                  <input
-                    type="text"
-                    value={form.badge_color}
-                    onChange={(e) => setForm({ ...form, badge_color: e.target.value })}
-                    style={{ flex: 1 }}
-                    placeholder="#4CAF50"
-                  />
-                </div>
+                <ColorField
+                  value={form.badge_color}
+                  onChange={(hex) => setForm({ ...form, badge_color: hex })}
+                  presets={BADGE_COLOR_PRESETS}
+                  fallback="#FF4D00"
+                />
               </label>
             </div>
 
@@ -556,17 +713,19 @@ export const AchievementsPage = () => {
                 <input type="number" min={0} value={form.gems_reward} onChange={(e) => setForm({ ...form, gems_reward: Number(e.target.value) })} />
               </label>
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label className="checkbox">
               <input
                 type="checkbox"
                 checked={form.is_hidden}
                 onChange={(e) => setForm({ ...form, is_hidden: e.target.checked })}
               />
-              {t.achievements.hiddenUntilUnlocked}
+              <span>{t.achievements.hiddenUntilUnlocked}</span>
             </label>
             <div className="table-actions">
-              <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>
-              <button className="primary-button" type="submit" disabled={saving}>
+              <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={() => setShowForm(false)}>
+                {t.common.cancel}
+              </button>
+              <button className="primary-button" type="submit" style={{ borderRadius: 9999 }} disabled={saving}>
                 {saving ? t.common.saving : editingId ? t.common.update : t.common.create}
               </button>
             </div>

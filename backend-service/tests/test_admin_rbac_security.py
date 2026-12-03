@@ -210,13 +210,13 @@ def regular_headers(regular_user: User) -> dict:
 
 @pytest.fixture
 def admin_headers(admin_user: User) -> dict:
-    token = create_access_token(data={"sub": str(admin_user.id)})
+    token = create_access_token(data={"sub": str(admin_user.id), "amr": "google"})
     return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
 def super_admin_headers(super_admin_user: User) -> dict:
-    token = create_access_token(data={"sub": str(super_admin_user.id)})
+    token = create_access_token(data={"sub": str(super_admin_user.id), "amr": "google"})
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -335,9 +335,11 @@ class TestSuperAdminOnly:
 
     @pytest.mark.asyncio
     async def test_super_admin_can_change_user_role(
-        self, async_client: AsyncClient, super_admin_headers, regular_user
+        self, async_client: AsyncClient, db_session: AsyncSession, super_admin_headers, regular_user
     ):
         """Super admin (level 2) should be able to change user roles."""
+        regular_user.provider = ["google"]  # admin roles go to Google accounts only
+        await db_session.commit()
         response = await async_client.put(
             f"/api/v1/admin/users/{regular_user.id}/role",
             headers=super_admin_headers,
@@ -849,3 +851,58 @@ class TestAnalyticsAccess:
             "/api/v1/admin/analytics/dashboard/kpis", headers=regular_headers
         )
         assert response.status_code == 403
+
+
+class TestTestRole:
+    """'test' shares level 0 with 'user'; the slug is what tells them apart."""
+
+    @pytest.fixture
+    async def test_role(self, db_session: AsyncSession, roles):
+        role = Role(name="Test", slug="test", level=0, is_system=True, is_active=True)
+        db_session.add(role)
+        await db_session.commit()
+        return role
+
+    @pytest.mark.asyncio
+    async def test_slug_marks_a_test_account_and_the_list_finds_it(
+        self, async_client: AsyncClient, super_admin_headers, regular_user, test_role
+    ):
+        response = await async_client.put(
+            f"/api/v1/admin/users/{regular_user.id}/role",
+            headers=super_admin_headers,
+            json={"slug": "test"},
+        )
+        assert response.status_code == 200
+        assert response.json()["data"] == {
+            "user_id": str(regular_user.id), "new_level": 0, "new_role": "test",
+            "password_removed": False,
+        }
+
+        listed = await async_client.get(
+            "/api/v1/admin/users?role_slug=test", headers=super_admin_headers
+        )
+        assert [u["email"] for u in listed.json()["data"]["users"]] == [regular_user.email]
+
+    @pytest.mark.asyncio
+    async def test_level_zero_still_means_user_with_two_level_zero_roles(
+        self, async_client: AsyncClient, super_admin_headers, admin_user, test_role
+    ):
+        response = await async_client.put(
+            f"/api/v1/admin/users/{admin_user.id}/role",
+            headers=super_admin_headers,
+            json={"level": 0},
+        )
+        assert response.status_code == 200
+        assert response.json()["data"]["new_role"] == "user"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("body", [{}, {"level": 0, "slug": "test"}, {"slug": "root"}])
+    async def test_role_body_must_name_exactly_one_known_role(
+        self, async_client: AsyncClient, super_admin_headers, regular_user, test_role, body
+    ):
+        response = await async_client.put(
+            f"/api/v1/admin/users/{regular_user.id}/role",
+            headers=super_admin_headers,
+            json=body,
+        )
+        assert response.status_code == 422

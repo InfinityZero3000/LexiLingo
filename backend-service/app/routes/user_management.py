@@ -2,24 +2,29 @@
 User Management Routes (Admin Panel - Phase 2)
 Provides user CRUD operations, role management, and activity tracking.
 """
-from datetime import datetime, timedelta, timezone
+import uuid
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional, List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, func, or_, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.schemas.response import ApiResponse
 from app.core.dependencies import get_current_super_admin, require_permission
-from app.core.token_blacklist import InactiveUserFlag
+from app.core.firebase_auth import revoke_all_refresh_tokens
+from app.core.refusal import refusal
+from app.core.security import get_password_hash_async
+from app.core.token_blacklist import InactiveUserFlag, SessionCut
 from app.models.user import User
 from app.models.rbac import Role
 from app.models.progress import DailyActivity, LessonCompletion, UserCourseProgress, Streak
 from app.services.admin_audit import record_admin_action
 from app.services.gem_limits import get_gem_limits, reserve_gems
+from app.services.role_guard import ensure_may_change_privileged_account
 from app.services.user_deletion_service import permanently_delete_user
 
 
@@ -88,9 +93,28 @@ class UserUpdateRequest(BaseModel):
     is_active: Optional[bool] = None
 
 
+# Several roles can share a level ('test' has a user's privileges), so a
+# level alone names a role only through this map.
+_ROLE_SLUG_FOR_LEVEL = {0: "user", 1: "admin", 2: "super_admin"}
+
+
 class RoleUpdateRequest(BaseModel):
-    """Update user role (admin level)"""
-    level: int = Field(..., ge=0, le=2, description="0=user, 1=admin, 2=super_admin")
+    """Update user role: by `slug` (any role), or by `level` for the three main roles."""
+    level: Optional[int] = Field(None, ge=0, le=2, description="0=user, 1=admin, 2=super_admin")
+    slug: Optional[str] = Field(None, pattern=r"^[a-z][a-z0-9_]{1,49}$")
+    # Admins sign in with Google only. Granting an admin role to an account that also has
+    # a password removes the password, so the caller confirms that explicitly.
+    remove_password: bool = False
+
+    @model_validator(mode="after")
+    def _one_target(self) -> "RoleUpdateRequest":
+        if (self.level is None) == (self.slug is None):
+            raise ValueError("Give exactly one of level or slug")
+        return self
+
+    @property
+    def role_slug(self) -> str:
+        return self.slug or _ROLE_SLUG_FOR_LEVEL[self.level]
 
 
 class StatusUpdateRequest(BaseModel):
@@ -133,7 +157,10 @@ async def list_users(
     page_size: int = Query(20, ge=1, le=100),
     search: Optional[str] = Query(None, description="Search by name or email"),
     role: Optional[int] = Query(None, ge=0, le=2, description="Filter by role level"),
+    role_slug: Optional[str] = Query(None, max_length=50, description="Filter by role slug, e.g. test"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
+    date_from: Optional[date] = Query(None, description="Joined on or after this date"),
+    date_to: Optional[date] = Query(None, description="Joined on or before this date"),
     sort_by: str = Query("created_at", pattern="^(created_at|last_login|email|role|total_xp)$"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
     admin: User = Depends(require_permission("users:read")),
@@ -166,10 +193,22 @@ async def list_users(
         )
     
     if role is not None:
-        filters.append(Role.level == role)
+        # An account with no role row is a plain user everywhere else (User.role_level).
+        by_level = Role.level == role
+        filters.append(or_(by_level, User.role_id.is_(None)) if role == 0 else by_level)
+    if role_slug:
+        by_slug = Role.slug == role_slug
+        filters.append(or_(by_slug, User.role_id.is_(None)) if role_slug == "user" else by_slug)
     
     if is_active is not None:
         filters.append(User.is_active == is_active)
+
+    if date_from is not None:
+        filters.append(User.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        filters.append(
+            User.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
     
     if filters:
         query = query.where(and_(*filters))
@@ -312,6 +351,20 @@ async def get_user_detail(
     )
 
 
+async def _assert_may_change_status(
+    db: AsyncSession, admin: User, user: User, is_active: bool
+) -> None:
+    """The one rule for both status routes. Switching on is as much a change as off."""
+    if user.id == admin.id:
+        if not is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot deactivate your own account",
+            )
+        return
+    await ensure_may_change_privileged_account(db, admin, user, revoking=not is_active)
+
+
 # ============================================================================
 # User Update
 # ============================================================================
@@ -343,14 +396,9 @@ async def update_user(
             detail="User not found"
         )
     
-    # Prevent modifying users with equal or higher role level (unless you are super_admin)
-    if data.is_active is not None and not data.is_active:
-        if user.role_level >= admin.role_level and user.id != admin.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cannot deactivate users with equal or higher role level"
-            )
-    
+    if data.is_active is not None and data.is_active != user.is_active:
+        await _assert_may_change_status(db, admin, user, data.is_active)
+
     # Update fields
     changes = {}
     if data.display_name is not None:
@@ -360,6 +408,8 @@ async def update_user(
     if data.is_active is not None:
         changes["is_active"] = {"from": user.is_active, "to": data.is_active}
         user.is_active = data.is_active
+        if not data.is_active:
+            await revoke_all_refresh_tokens(db, user.id)
 
     if changes:
         _audit(db, admin, "update", user, changes, request)
@@ -433,11 +483,8 @@ async def update_user_role(
 ):
     """
     Update user role (super_admin only).
-    
-    **Levels:**
-    - 0: Regular user
-    - 1: Admin
-    - 2: Super Admin
+
+    Body: `{"slug": "user|test|admin|super_admin"}` or `{"level": 0|1|2}`.
     """
     # Get user
     result = await db.execute(
@@ -451,45 +498,76 @@ async def update_user_role(
             detail="User not found"
         )
     
+    new_role = (
+        await db.execute(select(Role).where(Role.slug == data.role_slug))
+    ).scalar_one_or_none()
+    if not new_role:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Role {data.role_slug} not found"
+        )
+
     # Prevent self-demotion
-    if user.id == admin.id and data.level < admin.role_level:
+    if user.id == admin.id and new_role.level < admin.role_level:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot demote yourself"
         )
     
-    # A super admin may not rewrite another super admin (or anyone at their level)
-    if user.id != admin.id and user.role_level >= admin.role_level:
+    if not new_role.is_active:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot modify a user with equal or higher role level"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Role {new_role.slug} is not active"
         )
 
-    # Find role by level
-    role_result = await db.execute(
-        select(Role).where(Role.level == data.level)
+    await ensure_may_change_privileged_account(
+        db, admin, user, revoking=new_role.level < user.role_level
     )
-    new_role = role_result.scalar_one_or_none()
-    
-    if not new_role:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Role with level {data.level} not found"
-        )
-    
+
+    providers = list(user.provider or [])
+    password_removed = False
+    if new_role.level >= 1:
+        # Admins sign in with Google only: the account must already have done so.
+        if "google" not in providers or not user.is_verified:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "Admin roles go only to accounts that have signed in with Google. "
+                "Ask this person to sign in with Google once, then try again.",
+                {"reason": "google_sign_in_required"},
+            )
+        if user.has_local_auth:
+            if not data.remove_password:
+                raise refusal(
+                    status.HTTP_409_CONFLICT,
+                    "This account also signs in with a password. Admins sign in with Google "
+                    "only, so granting this role removes the password.",
+                    {"reason": "password_will_be_removed", "email": user.email},
+                )
+            user.hashed_password = await get_password_hash_async(uuid.uuid4().hex)
+            user.provider = [p for p in providers if p != "local"]
+            await revoke_all_refresh_tokens(db, user.id)
+            password_removed = True
+
     old_role = user.role_slug
     user.role_id = new_role.id
-    _audit(db, admin, "assign_role", user, {"from": old_role, "to": new_role.slug}, request)
+    details = {"from": old_role, "to": new_role.slug}
+    if password_removed:
+        details["password_removed"] = True
+    _audit(db, admin, "assign_role", user, details, request)
     await db.commit()
     await db.refresh(user)
+    if password_removed:
+        # The backend refuses old tokens by the password change; ai-service learns it here.
+        await SessionCut.publish(user.id)
     
     return ApiResponse(
         success=True,
         message="User role updated successfully",
         data={
             "user_id": str(user.id),
-            "new_level": data.level,
-            "new_role": user.role_slug
+            "new_level": new_role.level,
+            "new_role": user.role_slug,
+            "password_removed": password_removed,
         }
     )
 
@@ -521,21 +599,12 @@ async def update_user_status(
             detail="User not found"
         )
     
-    # Prevent self-deactivation
-    if user.id == admin.id and not data.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot deactivate your own account"
-        )
-    
-    # Prevent deactivating users with equal or higher role level
-    if not data.is_active and user.role_level >= admin.role_level and user.id != admin.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot modify status of users with equal or higher role level"
-        )
-    
+    await _assert_may_change_status(db, admin, user, data.is_active)
+
     user.is_active = data.is_active
+    if not data.is_active:
+        # Otherwise switching the account back on would revive every old session.
+        await revoke_all_refresh_tokens(db, user.id)
     _audit(
         db,
         admin,
@@ -688,8 +757,7 @@ async def get_user_activity(
             ActivityLogResponse(
                 activity_date=lesson.completed_at.isoformat() if lesson.completed_at else "",
                 activity_type="lesson_completed",
-                description=f"Completed lesson (Score: {lesson.score}%)",
-                xp_earned=lesson.xp_earned,
+                description=f"{'Completed' if lesson.is_passed else 'Attempted'} lesson (best score: {lesson.best_score}%)",
             )
         )
     
@@ -798,6 +866,10 @@ async def bulk_user_action(
             detail=f"Unknown action: {data.action}"
         )
     
+    if data.action in ("deactivate", "delete"):
+        for user in actionable_users:
+            await revoke_all_refresh_tokens(db, user.id)
+
     record_admin_action(
         db, admin, f"bulk_{data.action}", "user", None,
         {

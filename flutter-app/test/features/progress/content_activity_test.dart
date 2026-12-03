@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/features/progress/data/models/content_activity_model.dart';
@@ -5,6 +8,17 @@ import 'package:lexilingo_app/features/progress/domain/entities/content_activity
 import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
 
 import 'content_activity_test_doubles.dart';
+
+class _PendingActivityRepository extends FakeProgressRepository {
+  final response = Completer<Either<Failure, ContentActivityEntity>>();
+  @override
+  Future<Either<Failure, ContentActivityEntity>> getContentActivity({
+    int days = 7,
+  }) {
+    calls++;
+    return response.future;
+  }
+}
 
 /// The Content tab of Progress.
 ///
@@ -66,6 +80,32 @@ void main() {
   });
 
   group('ContentActivityProvider', () {
+    test(
+      'sync awaits an already running content load and observes its failure',
+      () async {
+        final repository = _PendingActivityRepository();
+        final provider = ContentActivityProvider(repository: repository);
+        final first = provider.load();
+        var syncFinished = false;
+        final sync = provider
+            .load(force: true)
+            .then((_) => syncFinished = true);
+        await Future<void>.delayed(Duration.zero);
+        expect(syncFinished, isFalse);
+        expect(repository.calls, 1);
+
+        repository.response.complete(
+          const Left(ServerFailure('refresh unavailable')),
+        );
+        await Future.wait([first, sync]);
+
+        expect(syncFinished, isTrue);
+        expect(provider.errorMessage, 'refresh unavailable');
+        expect(provider.isLoading, isFalse);
+        provider.dispose();
+      },
+    );
+
     test('exposes timed and counted sources separately', () async {
       final provider = ContentActivityProvider(
         repository: FakeProgressRepository(

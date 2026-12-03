@@ -37,7 +37,11 @@ class _DictationWidgetState extends State<DictationWidget> {
     super.dispose();
   }
 
-  int get _wordCount => widget.exercise.correctAnswer.trim().split(' ').length;
+  // Known only once answered: lesson content no longer carries the sentence.
+  int get _wordCount {
+    final answer = widget.exercise.correctAnswer.trim();
+    return answer.isEmpty ? 0 : answer.split(RegExp(r'\s+')).length;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,29 +108,30 @@ class _DictationWidgetState extends State<DictationWidget> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  'lesson.exercise.dictationWordCount'.tr(
-                    namedArgs: {'count': '$_wordCount'},
+          if (_wordCount > 0)
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
                   ),
-                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.textSecondary,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    'lesson.exercise.dictationWordCount'.tr(
+                      namedArgs: {'count': '$_wordCount'},
+                    ),
+                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textSecondary,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           if (!widget.isAnswered) ...[
             const SizedBox(height: 16),
             ElevatedButton(

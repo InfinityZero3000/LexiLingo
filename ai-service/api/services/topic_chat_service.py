@@ -15,6 +15,7 @@ from typing import Any, AsyncGenerator, Callable, Coroutine, Iterable
 from api.repositories.topic_chat_repository import TopicChatRepository
 from api.services.lexi_chat_service import HEARTBEAT_INTERVAL_S
 from api.services.subgraph_hot_cache import get_subgraph
+from api.services.internal_payloads import strip_jit_graph_blocks
 import os
 
 
@@ -67,7 +68,7 @@ def sanitize_topic_response(text: str) -> str:
     (was route-local `_sanitize_topic_response`) so both call sites use the
     exact same cleanup instead of drifting apart.
     """
-    candidate = (text or "").strip()
+    candidate = strip_jit_graph_blocks(text)
     if not candidate:
         return candidate
 
@@ -146,6 +147,7 @@ async def call_tracecag_with_retry(
     kg_seeds: list[str],
     preferred_llm: str,
     topic_system_prompt: str | None = None,
+    external_context: list[dict[str, Any]] | None = None,
     primary_timeout: float = _PRIMARY_TIMEOUT,
     retry_timeout: float = _RETRY_TIMEOUT,
 ) -> TracecagResult:
@@ -168,6 +170,7 @@ async def call_tracecag_with_retry(
                 diagnosis_policy=_TOPIC_DIAGNOSIS_POLICY,
                 generation_policy="auto",
                 topic_system_prompt=topic_system_prompt,
+                external_context=external_context,
                 kg_seed_concepts=kg_seeds or None,
                 # ponytail: topic persona changes output; include prompt in cache key before enabling.
                 cache_policy="off",
@@ -175,7 +178,7 @@ async def call_tracecag_with_retry(
             timeout=primary_timeout,
         )
         ai_response = str(graph_result.get("tutor_response") or "").strip()
-        if not ai_response:
+        if not ai_response or graph_result.get("error") or "safe_tutor_fallback" in (graph_result.get("metadata") or {}).get("models_used", []):
             raise RuntimeError("TraceCAG returned empty tutor_response")
         graph_metadata = graph_result.get("metadata", {}) or {}
         llm_metadata = {
@@ -210,11 +213,12 @@ async def call_tracecag_with_retry(
                 diagnosis_policy=_TOPIC_DIAGNOSIS_POLICY,
                 generation_policy="auto",
                 topic_system_prompt=topic_system_prompt,
+                external_context=external_context,
             ),
             timeout=retry_timeout,
         )
         ai_response = str(retry_result.get("tutor_response") or "").strip()
-        if not ai_response:
+        if not ai_response or retry_result.get("error") or "safe_tutor_fallback" in (retry_result.get("metadata") or {}).get("models_used", []):
             raise RuntimeError("TraceCAG degraded retry returned empty tutor_response")
         retry_meta = retry_result.get("metadata", {}) or {}
         llm_metadata = {
@@ -297,7 +301,9 @@ def build_turn_hints(
     """
     from api.services.educational_hints_parser import EducationalHintsParser
 
-    clean, hints = EducationalHintsParser.parse(response)
+    # Strip internal markers before the educational parser can interpret them
+    # as hint brackets and leave an unmarked JSON fragment behind.
+    clean, hints = EducationalHintsParser.parse(strip_jit_graph_blocks(response))
     if scripted:
         return clean, hints, []
     hints, accepted = EducationalHintsParser.corrections_from_diagnosis(
@@ -352,6 +358,7 @@ async def stream_tracecag_topic_message(
     start_time: float,
     request_id: str,
     scripted: bool = False,
+    external_context: list[dict[str, Any]] | None = None,
     primary_timeout: float = _PRIMARY_TIMEOUT,
     retry_timeout: float = _RETRY_TIMEOUT,
 ) -> AsyncGenerator[str, None]:
@@ -402,6 +409,7 @@ async def stream_tracecag_topic_message(
             retrieval_policy="rapid",
             diagnosis_policy=_TOPIC_DIAGNOSIS_POLICY,
             topic_system_prompt=topic_system_prompt,
+            external_context=external_context,
             cache_policy="off",
         )
 
@@ -493,10 +501,13 @@ async def stream_tracecag_topic_message(
         message,
         scripted,
     )
+    display_response = sanitize_topic_response(clean_response or ai_response)
+    if not display_response:
+        yield 'event: error\ndata: {"error":"No safe response available"}\n\n'
+        return
     if accepted_errors:
         from api.core.redis_client import record_learner_errors
         await record_learner_errors(user_id, accepted_errors)
-    display_response = sanitize_topic_response(clean_response or ai_response)
 
     educational_hints_dict = None
     if parsed_hints and parsed_hints.has_hints():

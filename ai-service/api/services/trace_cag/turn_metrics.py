@@ -20,6 +20,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
     """Numbers and flags only; None for benchmark runs so they never pollute prod stats."""
     if state.get("benchmark_task") or state.get("benchmark_context"):
         return None
+    card = state.get("card_lookup") or {}
     return {
         "ts": datetime.now(UTC),
         "session_id": state.get("session_id"),
@@ -32,10 +33,29 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "latency_ms": state.get("latency_ms"),
         "ttft_ms": state.get("ttft_ms"),
         "first_chunk_ms": state.get("first_chunk_ms"),
+        "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": bool(state.get("learner_state_degraded")),
         "retrieval_policy": state.get("retrieval_policy"),
         "generation_policy": state.get("generation_policy"),
+        "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],
+        "root_causes": list(state.get("diagnosis_root_causes") or [])[:3],
+        "intent": state.get("diagnosis_intent"),
+        "card_key": card.get("key") or None,
+        "card_concept_source": card.get("concept_source"),
+        "card_question_sim": card.get("question_sim"),
+        "card_reason": card.get("reason"),
+        "card_servable": card.get("servable"),
+        "card_map_top": card.get("map_top"),
+        "card_map_sim": card.get("map_sim"),
+        "card_map_margin": card.get("map_margin"),
+        "card_map_vec_source": card.get("map_vec_source"),
+        "card_map_flags": card.get("map_flags") or None,
+        "card_lookup_ms": card.get("lookup_ms"),
+        "card_hit": card.get("hit"),
+        "card_any_status": card.get("would_hit_any_status"),
+        "card_band": card.get("band"),
+        "card_served": bool(card.get("served")),
         "kg_seed": len(state.get("kg_seed_concepts") or []),
         "kg_expanded": len(state.get("kg_expanded_nodes") or []),
         "retrieved": len(state.get("retrieval_trace") or []),

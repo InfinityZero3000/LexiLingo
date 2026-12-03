@@ -6,12 +6,12 @@ Supports filtering, pagination, and user-specific data (enrollment, progress).
 """
 
 from typing import List, Optional
-from sqlalchemy import String, case, cast, select, func, and_
+from sqlalchemy import String, case, cast, select, func, and_, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
-from app.models.course import Course, Unit, Lesson
+from app.models.course import Course, Unit, Lesson, exercise_shape_problems
 from app.models.progress import UserCourseProgress, LessonCompletion
 from app.schemas.course import CourseCreate, CourseUpdate, UnitCreate, UnitUpdate, LessonCreate, LessonUpdate
 
@@ -73,9 +73,35 @@ class CourseCRUD:
         if published_only:
             filters.append(Course.is_published == True)
         if language:
-            filters.append(Course.language == language)
+            lang_norm = language.strip().lower()
+            lang_map = {
+                "english": ["en", "English"],
+                "en": ["en", "English"],
+                "vietnamese": ["vi", "Vietnamese"],
+                "vi": ["vi", "Vietnamese"],
+                "spanish": ["es", "Spanish"],
+                "es": ["es", "Spanish"],
+            }
+            candidates = lang_map.get(lang_norm, [language.strip()])
+            filters.append(Course.language.in_(candidates))
         if level:
-            filters.append(Course.level == level)
+            lvl_norm = level.strip().lower().replace("_", "-")
+            lvl_map = {
+                "a1": ["A1", "Beginner"],
+                "beginner": ["A1", "Beginner"],
+                "a2": ["A2", "Elementary"],
+                "elementary": ["A2", "Elementary"],
+                "b1": ["B1", "Pre-Intermediate", "Intermediate"],
+                "pre-intermediate": ["B1", "Pre-Intermediate"],
+                "intermediate": ["B1", "Intermediate"],
+                "b2": ["B2", "Upper-Intermediate"],
+                "upper-intermediate": ["B2", "Upper-Intermediate"],
+                "c1": ["C1", "Advanced"],
+                "c2": ["C2", "Advanced"],
+                "advanced": ["C1", "C2", "Advanced"],
+            }
+            candidates = lvl_map.get(lvl_norm, [level.strip()])
+            filters.append(Course.level.in_(candidates))
         
         if filters:
             query = query.where(and_(*filters))
@@ -143,22 +169,26 @@ class CourseCRUD:
         lessons = list(result.scalars().all())
         if not lessons:
             return ["the course has no lessons yet"]
-        return [
-            f'lesson "{lesson.title}" has no exercises'
-            for lesson in lessons
-            if lesson.exercise_count == 0
-        ]
+        blockers: List[str] = []
+        for lesson in lessons:
+            if lesson.exercise_count == 0:
+                blockers.append(f'lesson "{lesson.title}" has no exercises')
+                continue
+            for number, exercise in enumerate(lesson.content["exercises"], start=1):
+                ui_type = exercise.get("ui_type") if isinstance(exercise, dict) else "?"
+                blockers.extend(
+                    f'lesson "{lesson.title}" exercise #{number} ({ui_type}): {problem}'
+                    for problem in exercise_shape_problems(exercise)
+                )
+        return blockers
 
     @staticmethod
     async def delete_course(db: AsyncSession, course_id: uuid.UUID) -> bool:
-        """Delete a course (soft delete by unpublishing)."""
-        db_course = await CourseCRUD.get_course(db, course_id)
-        if not db_course:
-            return False
-        
-        db_course.is_published = False
+        """Remove the course and, by cascade, its units and lessons."""
+        # A core delete: the ORM cascade would lazy-load children, which async sessions refuse.
+        result = await db.execute(delete(Course).where(Course.id == course_id))
         await db.commit()
-        return True
+        return result.rowcount > 0
     
     @staticmethod
     async def is_user_enrolled(
@@ -179,24 +209,23 @@ class CourseCRUD:
         return result.scalar_one_or_none() is not None
 
     @staticmethod
-    async def get_enrolled_course_ids(
+    async def get_progress_by_course(
         db: AsyncSession,
         user_id: uuid.UUID,
-        course_ids: List[uuid.UUID]
-    ) -> set[uuid.UUID]:
-        """Batch check enrollment — returns set of enrolled course IDs."""
+        course_ids: List[uuid.UUID],
+    ) -> dict[uuid.UUID, float]:
+        """Progress per enrolled course; a course that is absent is not enrolled."""
         if not course_ids:
-            return set()
-        result = await db.execute(
-            select(UserCourseProgress.course_id)
-            .where(
-                and_(
-                    UserCourseProgress.user_id == user_id,
-                    UserCourseProgress.course_id.in_(course_ids)
-                )
+            return {}
+        rows = await db.execute(
+            select(
+                UserCourseProgress.course_id, UserCourseProgress.progress_percentage
+            ).where(
+                UserCourseProgress.user_id == user_id,
+                UserCourseProgress.course_id.in_(course_ids),
             )
         )
-        return set(result.scalars().all())
+        return {course_id: progress or 0.0 for course_id, progress in rows.all()}
 
 
 # =====================

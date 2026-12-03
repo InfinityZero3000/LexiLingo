@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_screen_factory.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/level_up_dialog.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/streak_milestone_overlay.dart';
@@ -21,12 +22,14 @@ class GameResultScreen extends StatefulWidget {
   final GameResult result;
   final XPAwardResult? xpResult;
   final VoidCallback? onPlayAgain;
+  final WidgetBuilder? reviewBuilder;
 
   const GameResultScreen({
     super.key,
     required this.result,
     this.xpResult,
     this.onPlayAgain,
+    this.reviewBuilder,
   });
 
   @override
@@ -116,6 +119,7 @@ class _GameResultScreenState extends State<GameResultScreen>
   Widget build(BuildContext context) {
     final result = widget.result;
     final xpResult = _xpResult;
+    final reviewBuilder = widget.reviewBuilder;
 
     return Scaffold(
       appBar: AppBar(
@@ -151,6 +155,18 @@ class _GameResultScreenState extends State<GameResultScreen>
           ),
         ),
       ),
+      bottomNavigationBar: reviewBuilder == null
+          ? null
+          : ContentWidth(
+              maxWidth: ContentWidth.reading,
+              child: GameNextBar(
+                label: 'wordScramble.reviewButton'.tr(),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: reviewBuilder),
+                ),
+              ),
+            ),
     );
   }
 
@@ -209,7 +225,10 @@ class _GameResultScreenState extends State<GameResultScreen>
             'gameResult.correctLabel'.tr(),
             '${result.correctAnswers}/${result.totalQuestions}',
           ),
-          _statRow('gameResult.scoreLabel'.tr(), '${result.score}'),
+          _statRow(
+            'gameResult.scoreLabel'.tr(),
+            '${_xpResult?.gameScore ?? result.score}',
+          ),
           _statRow(
             'gameResult.durationLabel'.tr(),
             '${result.durationSeconds}s',
@@ -438,7 +457,10 @@ class _GameResultScreenState extends State<GameResultScreen>
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => gameScreenFor(widget.result.gameType),
+                  builder: (_) => gameScreenFor(
+                    widget.result.gameType,
+                    initialLevel: widget.result.cefrLevel,
+                  ),
                 ),
               );
             },

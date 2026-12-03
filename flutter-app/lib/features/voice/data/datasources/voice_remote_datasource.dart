@@ -38,7 +38,9 @@ class VoiceRemoteDataSourceImpl implements VoiceRemoteDataSource {
     String? language,
   }) async {
     try {
-      final uri = Uri.parse('$baseUrl/stt/transcribe');
+      final uri = Uri.parse('$baseUrl/stt/transcribe').replace(
+        queryParameters: language == null ? null : {'language': language},
+      );
 
       final request = http.MultipartRequest('POST', uri);
 
@@ -50,16 +52,13 @@ class VoiceRemoteDataSourceImpl implements VoiceRemoteDataSource {
         http.MultipartFile.fromBytes('audio', audioData, filename: filename),
       );
 
-      // Add language if provided
-      if (language != null) {
-        request.fields['language'] = language;
-      }
-
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 30),
-        onTimeout: () =>
-            throw ServerException('STT request timed out after 30s'),
-      );
+      final streamedResponse = await client
+          .send(request)
+          .timeout(
+            const Duration(seconds: 30),
+            onTimeout: () =>
+                throw ServerException('STT request timed out after 30s'),
+          );
       final response = await http.Response.fromStream(streamedResponse).timeout(
         const Duration(seconds: 30),
         onTimeout: () =>

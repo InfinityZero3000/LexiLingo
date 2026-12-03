@@ -55,7 +55,10 @@ def test_tampered_or_foreign_tokens_are_refused():
     body, sig = unsub.make_token(uid).split(".")
     other = unsub.make_token(uuid.uuid4()).split(".")[0]
 
-    for bad in ("", "x", "a.b", f"{other}.{sig}", f"{body}.{sig[:-2]}AA", f"{body}.{sig}.x", "é.é"):
+    # The first character: the last one of base64url also holds padding bits the
+    # decoder drops, so changing it can leave the signature bytes unchanged.
+    tampered = ("B" if sig[0] != "B" else "C") + sig[1:]
+    for bad in ("", "x", "a.b", f"{other}.{sig}", f"{body}.{tampered}", f"{body}.{sig}.x", "é.é"):
         assert unsub.read_token(bad) is None
 
 
@@ -189,7 +192,9 @@ async def test_every_nurture_email_carries_working_one_click_headers_and_a_foote
         for part in message.walk():
             if part.get_content_type() in ("text/html", "text/plain"):
                 assert target in part.get_content()
-        assert ">Unsubscribe</a>" in next(p.get_content() for p in message.walk() if p.get_content_type() == "text/html")
+        html_part = next(p.get_content() for p in message.walk() if p.get_content_type() == "text/html")
+        # Worded in the learner's language; what matters is a visible link to it.
+        assert re.search(r'<a href="[^"]*/email/unsubscribe\?token=[^"]*"[^>]*>[^<]+</a>', html_part)
 
 
 async def _no_push(self, **kwargs):

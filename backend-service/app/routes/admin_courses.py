@@ -1,5 +1,6 @@
 """Admin routes — courses, units, lessons, vocabulary, grammar, questions, test exams."""
 import csv
+from datetime import date, datetime, time, timedelta, timezone
 import io
 import json
 import os
@@ -26,7 +27,7 @@ from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.models.course import Course, Lesson, Unit, count_exercises, exercise_shape_problems
 from app.models.course_category import CourseCategory
 from app.models.user import User
-from app.models.vocabulary import VocabularyItem
+from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
 from app.schemas.content import (
     GrammarCreate,
     GrammarResponse,
@@ -51,7 +52,7 @@ from app.schemas.course import (
     UnitUpdate,
 )
 from app.schemas.response import ApiResponse
-from app.services import exercise_generation
+from app.services import content_deletion, exercise_generation
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -211,6 +212,8 @@ async def list_courses_admin(
     level: Optional[str] = Query(None),
     is_published: Optional[bool] = Query(None),
     category_id: Optional[UUID] = Query(None, description="Only courses in this category"),
+    date_from: Optional[date] = Query(None, description="Created on or after this date"),
+    date_to: Optional[date] = Query(None, description="Created on or before this date"),
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -226,6 +229,12 @@ async def list_courses_admin(
         filters.append(Course.is_published == is_published)
     if category_id:
         filters.append(Course.category_id == category_id)
+    if date_from is not None:
+        filters.append(Course.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        filters.append(
+            Course.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
     if filters:
         from sqlalchemy import and_
         query = query.where(and_(*filters))
@@ -385,10 +394,11 @@ async def delete_course(
     admin_user: User = Depends(require_courses)
 ):
     """
-    Delete a course (soft delete - unpublish).
-    
-    Admin only endpoint.
+    Permanently delete an unpublished course nobody has studied.
+
+    To take a course away from learners, unpublish it (PUT is_published=false).
     """
+    await content_deletion.ensure_course_deletable(db, course_id)
     success = await CourseCRUD.delete_course(db, course_id)
     
     if not success:
@@ -603,6 +613,7 @@ async def delete_unit(
     
     Admin only endpoint.
     """
+    await content_deletion.ensure_unit_deletable(db, unit_id)
     success = await UnitCRUD.delete_unit(db, unit_id)
     
     if not success:
@@ -682,6 +693,7 @@ async def delete_lesson(
     
     Admin only endpoint.
     """
+    await content_deletion.ensure_lesson_deletable(db, lesson_id)
     success = await LessonCRUD.delete_lesson(db, lesson_id)
     
     if not success:
@@ -787,36 +799,83 @@ async def generate_lesson_exercises_draft(
         )
 
     _unique_exercise_ids(exercises, taken, lesson_uuid)
-    return ApiResponse(success=True, message="Draft generated", data={"exercises": exercises})
+    return ApiResponse(
+        success=True,
+        message="Draft generated",
+        data={"exercises": exercises, "verification": getattr(exercises, "verification", None)},
+    )
+
+
+async def _assert_word_free(
+    db: AsyncSession, word: str, part_of_speech: PartOfSpeech, own_id: Optional[UUID] = None
+) -> None:
+    query = select(VocabularyItem.id).where(
+        VocabularyItem.word == word, VocabularyItem.part_of_speech == part_of_speech
+    )
+    if own_id:
+        query = query.where(VocabularyItem.id != own_id)
+    if await db.scalar(query.limit(1)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f'"{word}" already exists with this part of speech',
+        )
 
 
 # ============================================================================
 # Vocabulary Admin CRUD
 # ============================================================================
 
-@router.get("/vocabulary", response_model=ApiResponse[List[dict]])
+class VocabularyListResponse(ApiResponse[List[dict]]):
+    total: int = 0
+
+
+@router.get("/vocabulary", response_model=VocabularyListResponse)
 async def list_vocabulary(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    search: Optional[str] = Query(None, max_length=100),
+    level: Optional[DifficultyLevel] = None,
+    part_of_speech: Optional[PartOfSpeech] = None,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
-):
-    """
-    List all vocabulary items.
-    
-    Admin only endpoint.
-    """
+) -> VocabularyListResponse:
+    """List vocabulary items, filtered by word/translation text, CEFR level, POS, and creation date, with the filtered total."""
+    conditions = []
+    if level is not None:
+        conditions.append(VocabularyItem.difficulty_level == level)
+    if part_of_speech is not None:
+        conditions.append(VocabularyItem.part_of_speech == part_of_speech)
+    if date_from is not None:
+        conditions.append(VocabularyItem.created_at >= datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+    if date_to is not None:
+        conditions.append(
+            VocabularyItem.created_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
+    term = (search or "").strip()
+    if term:
+        needle = term.lower()
+        conditions.append(
+            or_(
+                func.lower(VocabularyItem.word).contains(needle, autoescape=True),
+                func.lower(VocabularyItem.translation["vi"].as_string()).contains(needle, autoescape=True),
+            )
+        )
+    total = await db.scalar(select(func.count()).select_from(VocabularyItem).where(*conditions)) or 0
     result = await db.execute(
         select(VocabularyItem)
-        .order_by(VocabularyItem.word)
+        .where(*conditions)
+        .order_by(VocabularyItem.word, VocabularyItem.id)
         .limit(limit)
         .offset(offset)
     )
     items = result.scalars().all()
-    
-    return ApiResponse(
+
+    return VocabularyListResponse(
         success=True,
         message=f"Retrieved {len(items)} vocabulary items",
+        total=total,
         data=[{
             "id": str(item.id),
             "word": item.word,
@@ -825,6 +884,7 @@ async def list_vocabulary(
             "part_of_speech": item.part_of_speech,
             "pronunciation": getattr(item, "pronunciation", None),
             "difficulty_level": item.difficulty_level,
+            "created_at": item.created_at.isoformat() if getattr(item, "created_at", None) else None,
         } for item in items]
     )
 
@@ -833,10 +893,10 @@ async def list_vocabulary(
 async def create_vocabulary(
     word: str,
     definition: str,
-    translation: str,
-    part_of_speech: str = "noun",
+    translation: str = "",
+    part_of_speech: PartOfSpeech = PartOfSpeech.NOUN,
     pronunciation: Optional[str] = None,
-    difficulty_level: str = "A1",
+    difficulty_level: DifficultyLevel = DifficultyLevel.A1,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
 ):
@@ -853,10 +913,11 @@ async def create_vocabulary(
     
     Admin only endpoint.
     """
+    await _assert_word_free(db, word, part_of_speech)
     vocab = VocabularyItem(
         word=word,
         definition=definition,
-        translation={"vi": translation},  # JSON format as per model
+        translation={"vi": translation} if translation else {},
         part_of_speech=part_of_speech,
         pronunciation=pronunciation,
         difficulty_level=difficulty_level
@@ -899,6 +960,7 @@ async def delete_vocabulary(
             detail="Vocabulary not found"
         )
     
+    await content_deletion.ensure_vocabulary_deletable(db, vocab_id)
     await db.delete(vocab)
     await db.commit()
     
@@ -915,9 +977,9 @@ async def update_vocabulary(
     word: Optional[str] = None,
     definition: Optional[str] = None,
     translation: Optional[str] = None,
-    part_of_speech: Optional[str] = None,
+    part_of_speech: Optional[PartOfSpeech] = None,
     pronunciation: Optional[str] = None,
-    difficulty_level: Optional[str] = None,
+    difficulty_level: Optional[DifficultyLevel] = None,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
 ):
@@ -928,7 +990,9 @@ async def update_vocabulary(
     vocab = result.scalar_one_or_none()
     if not vocab:
         raise HTTPException(status_code=404, detail="Vocabulary not found")
-    
+
+    if word is not None or part_of_speech is not None:
+        await _assert_word_free(db, word or vocab.word, part_of_speech or vocab.part_of_speech, vocab_id)
     if word is not None: vocab.word = word
     if definition is not None:
         if definition != vocab.definition and isinstance(vocab.translation, dict):
@@ -987,7 +1051,12 @@ async def bulk_import_vocabulary(
         if not word:
             skipped += 1
             continue
-        part_of_speech = row.get("part_of_speech", "noun").strip() or "noun"
+        try:
+            part_of_speech = PartOfSpeech((row.get("part_of_speech") or "").strip().lower() or "noun")
+            difficulty_level = DifficultyLevel((row.get("difficulty_level") or "").strip().upper() or "A1")
+        except ValueError as exc:
+            errors.append(f"Row {row_num}: {exc}")
+            continue
         key = (word, part_of_speech)
         if key in pending:
             skipped += 1
@@ -998,8 +1067,8 @@ async def bulk_import_vocabulary(
             "definition": definition or word,
             "translation": {"vi": translation} if translation else {},
             "part_of_speech": part_of_speech,
-            "pronunciation": row.get("pronunciation", "").strip() or None,
-            "difficulty_level": row.get("difficulty_level", "A1").strip() or "A1",
+            "pronunciation": (row.get("pronunciation") or "").strip() or None,
+            "difficulty_level": difficulty_level,
         }
 
     if pending:
@@ -1048,8 +1117,23 @@ async def extract_pdf_text(
 
 
 # ============================================================================
-# Badge Image Upload
+# Admin Image Upload
 # ============================================================================
+
+_IMAGE_SIGNATURES: tuple[tuple[bytes, str], ...] = (
+    (b"\x89PNG\r\n\x1a\n", ".png"),
+    (b"\xff\xd8\xff", ".jpg"),
+)
+
+
+def _sniff_image_extension(contents: bytes) -> str | None:
+    for magic, ext in _IMAGE_SIGNATURES:
+        if contents.startswith(magic):
+            return ext
+    if contents[:4] == b"RIFF" and contents[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
 
 async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]:
     """Validate and store an admin image upload; returns (relative url path, filename)."""
@@ -1067,6 +1151,14 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
             detail="File too large. Maximum 2MB allowed."
         )
 
+    # The content type is whatever the client claimed; the bytes decide what is stored.
+    extension = _sniff_image_extension(contents)
+    if extension is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content is not a PNG, JPEG or WEBP image.",
+        )
+
     if os.path.isdir(_MEDIA_DIR):
         target_dir = _MEDIA_DIR / subdir
         url_prefix = f"/media/{subdir}"
@@ -1076,13 +1168,14 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
     target_dir.mkdir(parents=True, exist_ok=True)
 
     import uuid
-    allowed_extensions = {".png", ".jpg", ".jpeg", ".webp"}
-    original_ext = Path(file.filename or "image.png").suffix.lower()
-    if original_ext not in allowed_extensions:
-        original_ext = ".png"
-    filepath = target_dir / f"{uuid.uuid4().hex}{original_ext}"
+    filepath = target_dir / f"{uuid.uuid4().hex}{extension}"
     filepath.write_bytes(contents)
     return f"{url_prefix}/{filepath.name}", filepath.name
+
+
+def _public_media_url(request: Request, path: str) -> str:
+    origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
+    return f"{origin}{path}"
 
 
 @router.post("/upload/badge", response_model=ApiResponse[dict])
@@ -1107,11 +1200,48 @@ async def upload_banner_image(
 ) -> ApiResponse[dict]:
     """Upload a banner image; the URL is absolute because the app renders it without a base URL."""
     path, filename = await _save_uploaded_image(file, "banners")
-    origin = settings.MEDIA_PUBLIC_BASE_URL.rstrip("/") or str(request.base_url).rstrip("/")
     return ApiResponse(
         success=True,
         message="Banner image uploaded successfully",
-        data={"url": f"{origin}{path}", "filename": filename},
+        data={"url": _public_media_url(request, path), "filename": filename},
+    )
+
+
+COURSE_IMAGE_SUBDIRS: dict[str, str] = {
+    "thumbnail": "courses",
+    "unit": "units",
+    "exercise": "exercises",
+}
+
+
+@router.post("/upload/course-image", response_model=ApiResponse[dict])
+async def upload_course_image(
+    request: Request,
+    kind: str = Query("thumbnail", pattern="^(thumbnail|unit|exercise)$"),
+    file: UploadFile = File(...),
+    admin_user: User = Depends(require_courses),
+) -> ApiResponse[dict]:
+    """Upload a course thumbnail, unit icon or exercise image; returns an absolute URL."""
+    path, filename = await _save_uploaded_image(file, COURSE_IMAGE_SUBDIRS[kind])
+    return ApiResponse(
+        success=True,
+        message="Image uploaded successfully",
+        data={"url": _public_media_url(request, path), "filename": filename},
+    )
+
+
+@router.post("/upload/shop-icon", response_model=ApiResponse[dict])
+async def upload_shop_icon(
+    request: Request,
+    file: UploadFile = File(...),
+    admin_user: User = Depends(require_resource("shop")),
+) -> ApiResponse[dict]:
+    """Upload a shop item icon; avatar items render it as a network image, so the URL is absolute."""
+    path, filename = await _save_uploaded_image(file, "shop")
+    return ApiResponse(
+        success=True,
+        message="Shop icon uploaded successfully",
+        data={"url": _public_media_url(request, path), "filename": filename},
     )
 
 
@@ -1189,6 +1319,7 @@ async def delete_grammar_admin(
     item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Grammar item not found")
+    await content_deletion.ensure_grammar_deletable(db, grammar_id)
     await db.delete(item)
     await db.commit()
     return ApiResponse(success=True, message="Grammar deleted", data={"deleted": True, "grammar_id": str(grammar_id)})
@@ -1227,7 +1358,7 @@ async def bulk_import_grammar(
 
         try:
             tags = [t.strip() for t in (row.get("tags") or "").split(";") if t.strip()]
-            pending[title] = {
+            item = {
                 "title": title,
                 "level": (row.get("level") or "A1").strip() or "A1",
                 "topic": (row.get("topic") or "").strip() or None,
@@ -1235,6 +1366,8 @@ async def bulk_import_grammar(
                 "content": content_text,
                 "tags": tags or None,
             }
+            item["level"] = GrammarCreate(**item).level
+            pending[title] = item
         except Exception as e:
             errors.append(f"Row {row_num}: {str(e)}")
 
@@ -1259,6 +1392,11 @@ async def bulk_import_grammar(
 # ============================================================================
 # Question Bank Admin CRUD
 # ============================================================================
+
+async def _require_grammar(db: AsyncSession, grammar_id: Optional[UUID]) -> None:
+    if grammar_id is not None and await db.get(GrammarItem, grammar_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grammar item not found")
+
 
 @router.get("/questions", response_model=ApiResponse[List[QuestionResponse]])
 async def list_questions_admin(
@@ -1294,6 +1432,7 @@ async def create_question_admin(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_content)
 ):
+    await _require_grammar(db, payload.grammar_id)
     item = QuestionItem(
         prompt=payload.prompt,
         question_type=payload.question_type,
@@ -1323,6 +1462,7 @@ async def update_question_admin(
     if not item:
         raise HTTPException(status_code=404, detail="Question not found")
 
+    await _require_grammar(db, payload.grammar_id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
 
@@ -1341,6 +1481,7 @@ async def delete_question_admin(
     item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Question not found")
+    await content_deletion.ensure_question_deletable(db, question_id)
     await db.delete(item)
     await db.commit()
     return ApiResponse(success=True, message="Question deleted", data={"deleted": True, "question_id": str(question_id)})
@@ -1386,6 +1527,7 @@ async def bulk_import_questions(
                 "explanation": (row.get("explanation") or "").strip() or None,
                 "tags": tags or None,
             }
+            parsed_row["difficulty_level"] = QuestionCreate(**parsed_row).difficulty_level
             signature = json.dumps(parsed_row, sort_keys=True)
             if signature in seen_rows:
                 skipped += 1
@@ -1518,7 +1660,7 @@ async def bulk_import_test_exams(
         try:
             question_ids = [q.strip() for q in (row.get("question_ids") or "").split(";") if q.strip()]
             published_raw = (row.get("is_published") or "").strip().lower()
-            pending[title] = {
+            item = {
                 "title": title,
                 "description": (row.get("description") or "").strip() or None,
                 "level": (row.get("level") or "A1").strip() or "A1",
@@ -1527,6 +1669,8 @@ async def bulk_import_test_exams(
                 "question_ids": question_ids or None,
                 "is_published": published_raw in ("true", "1", "yes", "có"),
             }
+            item["level"] = TestExamCreate(**item).level
+            pending[title] = item
         except Exception as e:
             errors.append(f"Row {row_num}: {str(e)}")
 

@@ -27,6 +27,7 @@ import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dar
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _Repo implements AuthRepository {
   final user = UserEntity(
@@ -168,6 +169,7 @@ void main() {
           assetLoader: const _EnglishFromDisk(),
           child: Builder(
             builder: (context) => MaterialApp(
+              scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
               locale: context.locale,
               supportedLocales: context.supportedLocales,
               localizationsDelegates: context.localizationDelegates,

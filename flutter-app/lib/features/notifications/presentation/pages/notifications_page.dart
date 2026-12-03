@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -10,6 +11,8 @@ import '../widgets/empty_notification_widget.dart';
 import '../../domain/entities/notification_entity.dart';
 import '../../domain/services/notification_navigation_service.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Notifications Page
 /// Displays all notifications grouped by date with real-time updates
@@ -209,33 +212,20 @@ class _NotificationsPageState extends State<NotificationsPage> {
     // Delete with undo buffer
     provider.deleteNotification(notification.id, forUndo: true);
 
-    // Show Undo SnackBar
-    final snackBar = SnackBar(
-      content: Text('notifications.removed'.tr()),
+    AppNotifier.info(
+      'notifications.removed'.tr(),
       duration: const Duration(seconds: 4),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: Theme.of(context).colorScheme.inverseSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      action: SnackBarAction(
-        label: 'notifications.undo'.tr(),
-        textColor: context.status.warning,
-        onPressed: () => provider.undoDelete(),
-      ),
-    );
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar).closed.then((reason) {
-        // Only commit (permanent delete) when SnackBar times out or is
-        // manually dismissed — NOT when it is replaced by a newer SnackBar
-        // (SnackBarClosedReason.hide), which would clear the new deletion's
-        // undo buffer before its own SnackBar can be acted upon.
-        if (reason != SnackBarClosedReason.hide) {
-          provider.commitDelete();
-        }
-      });
+      actionLabel: 'notifications.undo'.tr(),
+      onAction: provider.undoDelete,
+    )?.closed.then((reason) {
+      // Only commit (permanent delete) when SnackBar times out or is
+      // manually dismissed — NOT when it is replaced by a newer SnackBar
+      // (SnackBarClosedReason.hide), which would clear the new deletion's
+      // undo buffer before its own SnackBar can be acted upon.
+      if (reason != SnackBarClosedReason.hide) {
+        provider.commitDelete();
+      }
+    });
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {
@@ -332,29 +322,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 )
               else
                 const SizedBox(width: 14),
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: iconColor, size: 24),
-              ),
+              AppIconTile(icon: icon, color: iconColor, size: 48),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      notification.title,
+                      _titleOf(notification),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      notification.body,
+                      _bodyOf(notification),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         height: 1.3,
@@ -395,6 +377,19 @@ class _NotificationsPageState extends State<NotificationsPage> {
     NotificationNavigationService.open(notification);
   }
 
+  // In the UI language now, not the one the server stored it in.
+  String _titleOf(NotificationEntity notification) =>
+      notification.isStarterReward
+      ? '🎁 ${'gamification.starterReward.title'.tr()}'
+      : notification.title;
+
+  String _bodyOf(NotificationEntity notification) =>
+      notification.isStarterReward
+      ? 'gamification.starterReward.confirmation'.tr(
+          namedArgs: {'gems': '${notification.data?['gems'] ?? 100}'},
+        )
+      : notification.body;
+
   IconData _getIconData(String? identifier) {
     switch (identifier) {
       case 'local_fire_department':
@@ -413,21 +408,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
         return Icons.info;
       case 'update':
         return Icons.update;
+      case 'mark_email_unread':
+        return Icons.mark_email_unread_outlined;
       default:
         return Icons.notifications;
     }
   }
 
   Color _getColor(String? hexColor) {
-    if (hexColor == null || hexColor.isEmpty) {
-      return Theme.of(context).colorScheme.primary;
-    }
-
-    try {
-      final hex = hexColor.replaceFirst('#', '');
-      return Color(int.parse('FF$hex', radix: 16));
-    } catch (_) {
-      return Theme.of(context).colorScheme.primary;
-    }
+    return colorFromHex(hexColor) ?? Theme.of(context).colorScheme.primary;
   }
 }

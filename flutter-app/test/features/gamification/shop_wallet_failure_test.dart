@@ -8,6 +8,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart'
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/gem_counter.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_card.dart';
 import 'package:provider/provider.dart';
 
@@ -44,6 +45,7 @@ class _Repo implements GamificationRepository {
   @override
   Future<List<WalletTransactionEntity>> getTransactions({
     int limit = 50,
+    int offset = 0,
   }) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
@@ -53,6 +55,7 @@ class _Repo implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) async => null;
   @override
   Future<String?> equipAvatar(String inventoryId) async => null;
@@ -65,6 +68,36 @@ class _Repo implements GamificationRepository {
 }
 
 void main() {
+  testWidgets('the gem counter announces the currency and exact balance', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: GemCounter(gems: 1250, onTap: () => taps++)),
+        ),
+      );
+
+      expect(find.text('1.3K'), findsOneWidget);
+      final target = find.bySemanticsLabel('gamification.gems, 1250');
+      expect(target, findsOneWidget);
+      expect(
+        tester.getSemantics(target),
+        matchesSemantics(
+          label: 'gamification.gems, 1250',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(target);
+      expect(taps, 1);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('a failed wallet load shows a retry and blocks the purchase', (
     tester,
   ) async {

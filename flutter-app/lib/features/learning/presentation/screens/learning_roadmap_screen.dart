@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
+import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
@@ -13,6 +14,8 @@ import 'package:lexilingo_app/features/learning/presentation/screens/learning_se
 import 'package:lexilingo_app/features/learning/presentation/widgets/roadmap_header_widget.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Layout constants
@@ -32,9 +35,9 @@ const double _kEdgeMargin = 8.0;
 /// ~375px phone unchanged and ~380px of swing on wider screens.
 const double kRoadmapColumnMaxWidth = 520.0;
 
-const String _kBgPortrait = 'assets/background-roadmap/background-roadmap.png';
+const String _kBgPortrait = 'assets/background-roadmap/background-roadmap.webp';
 const String _kBgLandscape =
-    'assets/background-roadmap/background-roadmap-2.png';
+    'assets/background-roadmap/background-roadmap-2.webp';
 
 /// Sine-wave x positions (normalized 0..1).
 /// 8-step cycle gives a smooth winding road from edge to edge.
@@ -110,7 +113,17 @@ class LearningRoadmapScreen extends StatefulWidget {
   State<LearningRoadmapScreen> createState() => _LearningRoadmapScreenState();
 }
 
-class _LearningRoadmapScreenState extends State<LearningRoadmapScreen> {
+class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
+    with ReloadOnReturn {
+  @override
+  void reload() {
+    context.read<LearningProvider>().loadRoadmap(
+      widget.courseId,
+      refresh: true,
+    );
+    context.read<CourseProvider>().loadCourseDetail(widget.courseId);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -317,33 +330,18 @@ class _ZigzagRoadmap extends StatelessWidget {
                           child: _LessonNode(
                             layout: n,
                             onTap: n.lesson.isLocked
-                                ? () => ScaffoldMessenger.of(context)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          LocaleKeys.course_lockedHint.tr(),
-                                        ),
+                                ? () => AppNotifier.info(
+                                    LocaleKeys.course_lockedHint.tr(),
+                                  )
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => LearningSessionScreen(
+                                        lessonId: n.lesson.lessonId,
+                                        courseId: courseId,
                                       ),
-                                    )
-                                : () async {
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => LearningSessionScreen(
-                                          lessonId: n.lesson.lessonId,
-                                          courseId: courseId,
-                                        ),
-                                      ),
-                                    );
-                                    if (!context.mounted) return;
-                                    context
-                                        .read<LearningProvider>()
-                                        .loadRoadmap(courseId, refresh: true);
-                                    context
-                                        .read<CourseProvider>()
-                                        .loadCourseDetail(courseId);
-                                  },
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
@@ -441,6 +439,10 @@ class _LessonNode extends StatefulWidget {
   State<_LessonNode> createState() => _LessonNodeState();
 }
 
+/// The ping draws the eye to the current lesson a few times, then rests: an
+/// endless one repainted the whole roadmap for as long as it stayed open.
+const int _kPingCycles = 3;
+
 class _LessonNodeState extends State<_LessonNode>
     with SingleTickerProviderStateMixin {
   // Single forward-looping controller drives both the flat "radar ping"
@@ -454,7 +456,17 @@ class _LessonNodeState extends State<_LessonNode>
       duration: const Duration(milliseconds: 1600),
       vsync: this,
     );
-    if (widget.layout.lesson.isCurrent) _pulse.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.layout.lesson.isCurrent ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (_pulse.value == 0 && !_pulse.isAnimating) {
+      _pulse.repeat(count: _kPingCycles);
+    }
   }
 
   @override
@@ -959,14 +971,7 @@ class _EmptyView extends StatelessWidget {
 // Helpers
 // ─────────────────────────────────────────────────────────────
 
-Color _parseHex(String hex) {
-  try {
-    final clean = hex.replaceFirst('#', '');
-    return Color(int.parse('FF$clean', radix: 16));
-  } catch (_) {
-    return AppColors.primary;
-  }
-}
+Color _parseHex(String hex) => colorFromHex(hex) ?? AppColors.primary;
 
 Color _mixWithWhite(Color color, double amount) {
   final t = amount.clamp(0.0, 1.0);

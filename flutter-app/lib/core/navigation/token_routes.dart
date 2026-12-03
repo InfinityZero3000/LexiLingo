@@ -22,3 +22,19 @@ Route<dynamic>? queryRoute(
     builder: builder,
   );
 }
+
+const _emailLinkPaths = {'/verify-email', '/reset-password'};
+
+/// The route a mailed link means when it was opened as a path
+/// (`/verify-email?token=…`) instead of a hash route (`/#/verify-email?token=…`).
+///
+/// Flutter web reads only the hash, so a path link lands on `/` and the learner sees the
+/// login page with the token ignored. Mails sent before the hash base was configured, and
+/// environments still overriding it, keep producing path links.
+String? emailLinkInitialRoute(Uri pageUrl) {
+  if (!_emailLinkPaths.contains(pageUrl.path)) return null;
+  if (pageUrl.fragment.isNotEmpty && pageUrl.fragment != '/') return null;
+  final token = pageUrl.queryParameters['token'];
+  if (token == null || token.isEmpty) return null;
+  return Uri(path: pageUrl.path, queryParameters: {'token': token}).toString();
+}

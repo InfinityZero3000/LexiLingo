@@ -13,8 +13,10 @@ from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, has_google_admin_session
 from app.core.token_blacklist import InactiveUserFlag
+from app.core.firebase_auth import revoke_all_refresh_tokens
+from app.services.role_guard import ensure_not_last_super_admin, ensure_recent_sign_in
 from app.crud.user import UserCRUD
 from app.models.user import User
 from app.services.cefr_level_service import (
@@ -41,8 +43,8 @@ from app.services.rank_service import apply_rank_info_to_user, calculate_rank as
 from app.services.user_stats_service import (
     get_user_stats,
     get_weekly_activity,
-    delete_user_permanently,
 )
+from app.services.user_deletion_service import permanently_delete_user
 
 router = APIRouter()
 
@@ -61,6 +63,10 @@ def _safe_int(value, default: int) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _profile_dict(value: object) -> dict | None:
+    return value if isinstance(value, dict) and value else None
 
 
 def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResponse:
@@ -92,6 +98,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResp
         level_verified=level_verified(user),
         goal=getattr(user, "goal", None),
         interest=getattr(user, "interest", None),
+        onboarding_profile=_profile_dict(getattr(user, "onboarding_profile", None)),
         total_xp=_safe_int(getattr(user, "total_xp", None), 0),
         lessons_completed=lessons_completed,
         numeric_level=_safe_int(getattr(user, "numeric_level", None), 1),
@@ -104,8 +111,9 @@ def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResp
         role_id=getattr(user, "role_id", None),
         role_slug=role_slug,
         role_level=role_level,
-        is_admin=role_level >= 50,
-        is_super_admin=role_level >= 100,
+        is_admin=role_level >= 1,
+        is_super_admin=role_level >= 2,
+        admin_access=role_level >= 1 and has_google_admin_session(user),
     )
 
 
@@ -164,7 +172,7 @@ async def update_current_user_profile(
     for field, value in update_dict.items():
         setattr(current_user, field, value)
 
-    if "goal" in update_dict or "interest" in update_dict:
+    if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
         await bump_learner_state_epoch(db, current_user.id, datetime.now(UTC))
 
     rank_info = calc_rank(
@@ -229,6 +237,9 @@ async def upload_current_user_avatar(
     )
 
 
+_DELETE_NEEDS_SIGN_IN = "For your security, sign in again before deleting your account."
+
+
 @router.delete("/me", response_model=MessageResponse)
 async def delete_current_user(
     current_user: User = Depends(get_current_user),
@@ -239,7 +250,10 @@ async def delete_current_user(
     
     This is a soft delete (sets is_active to False).
     """
+    ensure_recent_sign_in(current_user, _DELETE_NEEDS_SIGN_IN)
+    await ensure_not_last_super_admin(db, current_user)
     current_user.is_active = False
+    await revoke_all_refresh_tokens(db, current_user.id)
     await db.commit()
     await InactiveUserFlag.sync(current_user.id, False)
     
@@ -255,8 +269,11 @@ async def permanently_delete_current_user(
     db: AsyncSession = Depends(get_db),
 ):
     """GDPR hard delete — removes all user data permanently."""
+    ensure_recent_sign_in(current_user, _DELETE_NEEDS_SIGN_IN)
+    await ensure_not_last_super_admin(db, current_user)
     user_id = current_user.id
-    await delete_user_permanently(db, current_user)
+    await permanently_delete_user(db, current_user)
+    await db.commit()
     await InactiveUserFlag.sync(user_id, False)
     return MessageResponse(
         message="Account permanently deleted",

@@ -116,6 +116,18 @@ class AnswerSubmitRequest(BaseModel):
     confidence_score: Optional[float] = Field(None, ge=0.0, le=1.0)
 
 
+class LessonHintRequest(BaseModel):
+    question_id: str = Field(..., min_length=1, max_length=100)
+
+
+class LessonHintResponse(BaseModel):
+    """What the hint reveals; ``eliminated`` are option texts to strike out."""
+    kind: str
+    eliminated: List[str] = []
+    text: Optional[str] = None
+    hints_remaining: int
+
+
 class AnswerSubmitResponse(BaseModel):
     """Response after submitting an answer"""
     question_attempt_id: UUID
@@ -140,6 +152,7 @@ class LessonCompleteResponse(BaseModel):
     attempt_id: UUID
     passed: bool
     final_score: float
+    pass_threshold: int = Field(..., ge=0, le=100)
     total_xp_earned: int
     time_spent_seconds: int
     accuracy: float = Field(..., ge=0.0, le=100.0)

@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Application
     APP_NAME: str = "LexiLingo Backend Service"
-    APP_VERSION: str = "1.16.0"
+    APP_VERSION: str = "1.17.0"
     APP_ENV: str = "development"
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
@@ -124,6 +124,11 @@ class Settings(BaseSettings):
     ALLOWED_ORIGINS: str = (
         "https://lexilingo.me,https://www.lexilingo.me,https://admin.lexilingo.me"
     )
+    # The only origins allowed to hold an admin session cookie. Local hosts also pass outside production.
+    ADMIN_WEB_ORIGINS: str = "https://admin.lexilingo.me"
+    # Password and emailed-code sign-in to the admin panel. The admin web signs in with Google,
+    # so these stay off unless an operator needs them.
+    ADMIN_CODE_LOGIN_ENABLED: bool = False
     CORS_ALLOW_ORIGIN_REGEX: str = r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?"
     ALLOWED_HOSTS: list[str] = [
         "api.lexilingo.me",
@@ -138,6 +143,10 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [host.strip() for host in value.split(",") if host.strip()]
         return value
+
+    @property
+    def admin_web_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.ADMIN_WEB_ORIGINS.split(",") if o.strip()]
 
     @property
     def cors_origins(self) -> list[str]:
@@ -246,10 +255,11 @@ class Settings(BaseSettings):
     # Where replies go; leave empty to let replies hit EMAIL_FROM.
     EMAIL_REPLY_TO: str | None = None
     EMAIL_ASSET_BASE_URL: str = "https://api.lexilingo.me/email-assets"
-    PASSWORD_RESET_URL_BASE: str = "lexilingo-app://reset-password"
+    PASSWORD_RESET_URL_BASE: str = "https://www.lexilingo.me/#/reset-password"
     PASSWORD_RESET_URL_BASE_PRODUCTION: str | None = None
-    EMAIL_VERIFICATION_URL_BASE: str = "https://lexilingo.me/verify-email"
+    EMAIL_VERIFICATION_URL_BASE: str = "https://www.lexilingo.me/#/verify-email"
     EMAIL_VERIFICATION_URL_BASE_PRODUCTION: str | None = None
+    EMAIL_VERIFICATION_TTL_DAYS: int = 7
 
     # Dev/test only: treat every user as premium. Rejected when APP_ENV=production.
     PREMIUM_FORCE_ENABLED: bool = False
@@ -258,6 +268,9 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "https://api.lexilingo.me/api/v1"
     AI_AUDIT_INGEST_SECRET: str = ""
     LEARNER_STATE_ENABLED: bool = False
+    # Per-learner cap on server-synthesised exercise/game audio; off until abuse shows up.
+    TTS_RATE_LIMIT_ENABLED: bool = False
+    TTS_RATE_LIMIT_PER_MINUTE: int = 30
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT: datetime | None = None
@@ -354,6 +367,13 @@ class Settings(BaseSettings):
     REMINDER_SCAN_INTERVAL_SECONDS: int = 300
     REMINDER_MAX_LATENESS_MINUTES: int = 180
     REMINDER_DEFAULT_TIMEZONE: str = "Asia/Ho_Chi_Minh"
+
+    # Comma-separated default recipients of error reports; the admin setting overrides it.
+    OPS_ERROR_REPORT_RECIPIENTS: str = "support@lexilingo.me"
+
+    # The sign-up page advertises learner counts only above this floor.
+    PUBLIC_STATS_MIN_LEARNERS: int = 1000
+    PUBLIC_STATS_CACHE_SECONDS: int = 600
 
     # Activation / streak-at-risk / weekly-summary mail. Off: the tasks run and
     # log how many they would have sent, and send nothing.

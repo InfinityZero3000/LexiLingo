@@ -214,3 +214,26 @@ async def test_lesson_candidates_advance_across_units_after_passing(
     candidates = await _lesson_candidates(db_session, test_user.id)
 
     assert [c["title"] for c in candidates] == ["u1l0"]
+
+
+def test_lesson_candidates_carry_the_concepts_their_exercises_test():
+    from types import SimpleNamespace
+
+    from app.services.recommendation_service import MAX_LESSON_CONCEPTS, lesson_concept_ids
+
+    lesson = SimpleNamespace(
+        content={
+            "exercises": [
+                {"concept_id": "concept:grammar.past_simple"},
+                {"concept_id": "grammar:past_simple"},
+                {"concept_id": "vocab:hotel"},
+                {"concept_id": None},
+                {"question": "no concept"},
+                "not a dict",
+            ]
+        }
+    )
+    assert lesson_concept_ids(lesson) == ["grammar:past_simple", "vocab:hotel"]
+    assert lesson_concept_ids(SimpleNamespace(content=None)) == []
+    many = SimpleNamespace(content={"exercises": [{"concept_id": f"vocab:w{i}"} for i in range(40)]})
+    assert len(lesson_concept_ids(many)) == MAX_LESSON_CONCEPTS

@@ -4,7 +4,9 @@ Authentication Schemas
 
 import re
 from typing import Literal, Optional
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+from app.schemas.user import UserResponse
 
 
 def _fits_bcrypt(v: str) -> str:
@@ -20,6 +22,9 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=8, max_length=100)
     display_name: Optional[str] = None
+    # UI language, for the verification email sent before onboarding has
+    # saved the learner's native language.
+    locale: str | None = Field(None, max_length=16)
 
     @field_validator('username')
     @classmethod
@@ -44,6 +49,12 @@ class RegisterRequest(BaseModel):
         return _fits_bcrypt(v)
 
 
+class RegisterResponse(UserResponse):
+    # False when the mail was not attempted (SMTP unset, address undeliverable); the client can
+    # then offer "resend" or say so, instead of promising an email that is not coming.
+    verification_email_queued: bool = False
+
+
 class LoginRequest(BaseModel):
     """Login request."""
     email: EmailStr
@@ -65,14 +76,26 @@ class LoginResponse(TokenResponse):
     role: Optional[str] = "user"  # Role slug: user, admin, super_admin
 
 
+# "cookie": the refresh token travels in an HttpOnly cookie instead of the JSON body.
+SessionTransport = Literal["token", "cookie"]
+
+
 class RefreshTokenRequest(BaseModel):
     """Refresh token request."""
-    refresh_token: str
+    refresh_token: Optional[str] = None
+    session: SessionTransport = "token"
+
+    @model_validator(mode="after")
+    def _token_unless_cookie(self) -> "RefreshTokenRequest":
+        if self.session == "token" and not self.refresh_token:
+            raise ValueError("refresh_token is required")
+        return self
 
 
 class LogoutRequest(BaseModel):
     """Logout request."""
     refresh_token: Optional[str] = None
+    session: str = "token"
 
 
 class ChangePasswordRequest(BaseModel):
@@ -92,11 +115,17 @@ class GoogleLoginRequest(BaseModel):
     """Google OAuth login request."""
     id_token: str = Field(..., description="Google ID token from client")
     source: Literal["app", "admin"] = Field(default="app", description="Login source: 'app' for Flutter, 'admin' for web admin")
+    session: Literal["token", "cookie"] = "token"
 
 class FacebookLoginRequest(BaseModel):
     """Facebook login request (via Firebase)."""
     id_token: str = Field(..., description="Firebase ID token from client")
     source: Literal["app", "admin"] = Field(default="app", description="Login source: 'app' for Flutter, 'admin' for web admin")
+
+
+class FacebookLinkRequest(BaseModel):
+    """Merge a Facebook sign-in into the signed-in account."""
+    id_token: str = Field(..., description="Firebase ID token of a Facebook sign-in")
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -118,6 +147,9 @@ class ResetPasswordRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     """Verify email with token."""
     token: str = Field(..., description="Email verification token")
+    issue_session: bool = Field(
+        True, description="Legacy app sign-in; browser confirmation pages send false"
+    )
 
 
 class VerifyEmailResponse(BaseModel):

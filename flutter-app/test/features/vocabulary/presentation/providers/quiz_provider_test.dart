@@ -103,6 +103,7 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     String userVocabularyId,
     ReviewQuality quality, {
     int? timeSpentMs,
+    String? reviewId,
   }) async {
     submissions.add((userVocabularyId, quality));
     return Right(

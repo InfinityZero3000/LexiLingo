@@ -150,6 +150,7 @@ class ScrambleWord {
 
   /// IPA pronunciation (field: ipa_pronunciation | ipa).
   final String? ipaPronunciation;
+  final String? exampleSentence;
   final int xpValue;
   final int letterCount;
   final String cefrLevel;
@@ -163,6 +164,7 @@ class ScrambleWord {
     this.hint = '',
     this.definition = '',
     this.ipaPronunciation,
+    this.exampleSentence,
     this.xpValue = 10,
     this.letterCount = 0,
     this.cefrLevel = 'A1',
@@ -189,8 +191,10 @@ class ScrambleWord {
       definition: json['definition'] as String? ?? '',
       ipaPronunciation:
           json['ipa_pronunciation'] as String? ?? json['ipa'] as String?,
+      exampleSentence: json['example_sentence'] as String?,
       xpValue: json['xp_value'] as int? ?? 10,
-      letterCount: json['letter_count'] as int? ?? word.length,
+      // Protocol 2 sends no word; its letters are the length.
+      letterCount: json['letter_count'] as int? ?? rawLetters.length,
       cefrLevel: json['cefr_level'] as String? ?? 'A1',
       vietnameseTranslation: json['vietnamese_translation'] as String?,
     );
@@ -204,6 +208,7 @@ class ScrambleWord {
     'hint': hint,
     'definition': definition,
     if (ipaPronunciation != null) 'ipa_pronunciation': ipaPronunciation,
+    if (exampleSentence != null) 'example_sentence': exampleSentence,
     'xp_value': xpValue,
     'letter_count': letterCount,
     'cefr_level': cefrLevel,
@@ -219,6 +224,7 @@ class ScrambleWord {
     String? hint,
     String? definition,
     String? ipaPronunciation,
+    String? exampleSentence,
     int? xpValue,
     int? letterCount,
     String? cefrLevel,
@@ -232,6 +238,7 @@ class ScrambleWord {
       hint: hint ?? this.hint,
       definition: definition ?? this.definition,
       ipaPronunciation: ipaPronunciation ?? this.ipaPronunciation,
+      exampleSentence: exampleSentence ?? this.exampleSentence,
       xpValue: xpValue ?? this.xpValue,
       letterCount: letterCount ?? this.letterCount,
       cefrLevel: cefrLevel ?? this.cefrLevel,
@@ -437,8 +444,10 @@ class MatchingGame {
       timeBonusThreshold:
           (json['time_bonus_threshold'] as num?)?.toDouble() ?? 0.5,
       baseXp: json['base_xp'] as int? ?? 18,
+      // Protocol 2 sends `words` (id and word only): which definition goes
+      // with which word is checked on the server, so matchText starts empty.
       pairs:
-          (json['pairs'] as List<dynamic>?)
+          (json['pairs'] as List<dynamic>? ?? json['words'] as List<dynamic>?)
               ?.map((p) => MatchingPair.fromJson(p as Map<String, dynamic>))
               .toList() ??
           [],
@@ -772,7 +781,16 @@ class HangmanGame {
   final List<String> availableCategories;
   final String? vietnameseTranslation;
 
+  /// Protocol 2: `_` for each letter, other characters as they are. The word
+  /// itself stays on the server until the round ends.
+  final String pattern;
+
+  /// The blanks to draw: [pattern], or derived from [word] (protocol 1).
+  String get shape =>
+      pattern.isNotEmpty ? pattern : word.replaceAll(RegExp(r'[A-Za-z]'), '_');
+
   const HangmanGame({
+    this.pattern = '',
     this.sessionId = '',
     required this.wordId,
     required this.word,
@@ -791,6 +809,7 @@ class HangmanGame {
       sessionId: json['session_id'] as String? ?? '',
       wordId: json['word_id'] as String? ?? '',
       word: json['word'] as String? ?? '',
+      pattern: json['pattern'] as String? ?? '',
       letterCount: json['letter_count'] as int? ?? 0,
       category: json['category'] as String? ?? '',
       cefrLevel: json['cefr_level'] as String? ?? 'A2',
@@ -1463,8 +1482,39 @@ class XPProfile {
 }
 
 /// Result returned from POST /xp/award.
+/// The server's verdict on one answer (game protocol 2).
+///
+/// [reveal] (the answer and what explains it) is filled only once the item
+/// is [resolved]: right, or lost. A miss in a retry game reveals nothing.
+class GameAttempt {
+  final bool resolved;
+  final bool correct;
+  final bool shieldUsed;
+  final Map<String, dynamic> reveal;
+
+  /// The whole reply, for game-specific fields (hangman positions, lives).
+  final Map<String, dynamic> raw;
+
+  const GameAttempt({
+    required this.resolved,
+    required this.correct,
+    this.shieldUsed = false,
+    this.reveal = const {},
+    this.raw = const {},
+  });
+
+  factory GameAttempt.fromJson(Map<String, dynamic> json) => GameAttempt(
+    resolved: json['resolved'] == true,
+    correct: json['correct'] == true,
+    shieldUsed: json['shield_used'] == true,
+    reveal: (json['reveal'] as Map?)?.cast<String, dynamic>() ?? const {},
+    raw: json,
+  );
+}
+
 class XPAwardResult {
   final int xpAwarded;
+  final int? gameScore;
   final int baseXp;
   final double multiplier;
   final int newTotalXp;
@@ -1481,6 +1531,7 @@ class XPAwardResult {
 
   const XPAwardResult({
     required this.xpAwarded,
+    this.gameScore,
     required this.baseXp,
     this.multiplier = 1.0,
     required this.newTotalXp,
@@ -1499,6 +1550,7 @@ class XPAwardResult {
   factory XPAwardResult.fromJson(Map<String, dynamic> json) {
     return XPAwardResult(
       xpAwarded: json['xp_awarded'] as int? ?? 0,
+      gameScore: json['game_score'] as int?,
       baseXp: json['base_xp'] as int? ?? 0,
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
       newTotalXp: json['new_total_xp'] as int? ?? 0,
@@ -1518,6 +1570,7 @@ class XPAwardResult {
 
   Map<String, dynamic> toJson() => {
     'xp_awarded': xpAwarded,
+    if (gameScore != null) 'game_score': gameScore,
     'base_xp': baseXp,
     'multiplier': multiplier,
     'new_total_xp': newTotalXp,
@@ -1535,6 +1588,7 @@ class XPAwardResult {
 
   XPAwardResult copyWith({
     int? xpAwarded,
+    int? gameScore,
     int? baseXp,
     double? multiplier,
     int? newTotalXp,
@@ -1551,6 +1605,7 @@ class XPAwardResult {
   }) {
     return XPAwardResult(
       xpAwarded: xpAwarded ?? this.xpAwarded,
+      gameScore: gameScore ?? this.gameScore,
       baseXp: baseXp ?? this.baseXp,
       multiplier: multiplier ?? this.multiplier,
       newTotalXp: newTotalXp ?? this.newTotalXp,

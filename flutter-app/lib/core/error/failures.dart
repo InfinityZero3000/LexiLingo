@@ -6,6 +6,14 @@ abstract class Failure {
   String toString() => message;
 }
 
+/// Facebook cannot open this account until its owner signs in another way and
+/// merges the two. [methods] holds `google` and/or `password`.
+class AccountLinkRequiredFailure extends Failure {
+  const AccountLinkRequiredFailure(this.methods, [super.message = '']);
+
+  final List<String> methods;
+}
+
 class ServerFailure extends Failure {
   const ServerFailure([super.message = 'Server Failure']);
 }
@@ -36,6 +44,16 @@ class NotFoundFailure extends Failure {
 
 class ConflictFailure extends Failure {
   const ConflictFailure([super.message = 'Resource Already Exists']);
+}
+
+/// Sign-up refused because the address already has an account.
+class EmailTakenFailure extends ConflictFailure {
+  const EmailTakenFailure([super.message = 'Email already registered']);
+}
+
+/// Sign-up refused because the username is in use.
+class UsernameTakenFailure extends ConflictFailure {
+  const UsernameTakenFailure([super.message = 'Username already taken']);
 }
 
 class RateLimitFailure extends Failure {

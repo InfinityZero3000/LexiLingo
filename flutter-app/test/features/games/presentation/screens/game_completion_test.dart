@@ -8,21 +8,39 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dartz/dartz.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
+import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
+import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
+import 'package:lexilingo_app/features/games/data/services/game_pronunciation_service.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_review_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/letter_tile.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/streak_entity.dart';
 import 'package:lexilingo_app/features/progress/domain/repositories/progress_repository.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
 
@@ -50,6 +68,151 @@ class _FakeGamesRepository extends GamesRepository {
   }
 }
 
+class _ScrambleRepository extends _FakeGamesRepository {
+  _ScrambleRepository() : super(outcomes: [_award]);
+
+  final requests = <(String, int)>[];
+  final submittedAnswers = <Map<String, String>>[];
+  final submittedRescues = <String>[];
+
+  @override
+  Future<WordScrambleGame> getWordScramble({
+    String level = 'A2',
+    int count = 10,
+  }) async {
+    requests.add((level, count));
+    return WordScrambleGame(
+      sessionId: 'scramble-test',
+      cefrLevel: level,
+      timerSeconds: 30,
+      baseXpPerWord: 10,
+      streakBonusThreshold: 3,
+      words: [
+        // Protocol 2: no spelling in the session, only the letters.
+        for (final word in ['dog', 'bag', 'cat', 'star', 'bird'])
+          ScrambleWord(
+            wordId: word,
+            word: '',
+            shuffledLetters: word.toUpperCase().split('').reversed.toList(),
+            hint: 'Starts with ${word[0]}',
+            definition: 'Definition of $word',
+            cefrLevel: level,
+          ),
+      ],
+    );
+  }
+
+  // The "server": word ids are the words, and it alone grades them.
+  Map<String, dynamic> _reveal(String id) => {
+    'word': id,
+    'definition': 'Definition of $id',
+  };
+
+  @override
+  Future<GameAttempt> attempt({
+    required String sessionId,
+    required String itemId,
+    required String answer,
+  }) async {
+    final correct = answer.toLowerCase() == itemId;
+    return GameAttempt(
+      resolved: correct,
+      correct: correct,
+      reveal: correct ? _reveal(itemId) : const {},
+    );
+  }
+
+  @override
+  Future<GameAttempt> resolveItem({
+    required String sessionId,
+    required String itemId,
+  }) async =>
+      GameAttempt(resolved: true, correct: false, reveal: _reveal(itemId));
+
+  @override
+  Future<XPAwardResult> completeGameSession({
+    required String sessionId,
+    required List<Map<String, String>> answers,
+    int? clientDurationSeconds,
+    int hintsUsed = 0,
+    List<String> rescuedIds = const [],
+  }) async {
+    submittedAnswers.addAll(answers);
+    submittedRescues.addAll(rescuedIds);
+    return super.completeGameSession(
+      sessionId: sessionId,
+      answers: answers,
+      clientDurationSeconds: clientDurationSeconds,
+      hintsUsed: hintsUsed,
+      rescuedIds: rescuedIds,
+    );
+  }
+}
+
+class _ScramblePowerUps implements GamificationRepository {
+  final skipToken = Completer<Map<String, dynamic>?>();
+  (String, String?)? consumed;
+  int loads = 0;
+
+  @override
+  Future<List<InventoryItemEntity>> getInventory() async {
+    loads++;
+    if (skipToken.isCompleted) return [];
+    return [
+      InventoryItemEntity(
+        id: 'skip-token-inventory',
+        item: const ShopItemEntity(
+          id: 'skip-token',
+          name: 'Skip token',
+          description: '',
+          category: ShopItemEntity.categoryPowerUps,
+          priceGems: 0,
+          iconUrl: '',
+          effectType: ShopItemEntity.effectSkipToken,
+        ),
+        quantity: 1,
+        purchasedAt: DateTime(2026),
+      ),
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>?> useItem(
+    String inventoryId, {
+    String? gameSessionId,
+    String? gameItemId,
+  }) {
+    consumed = (inventoryId, gameSessionId);
+    return skipToken.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ScramblePronunciation implements GamePronunciationService {
+  _ScramblePronunciation(this.playedWords);
+
+  final List<String> playedWords;
+
+  @override
+  Future<int> play({
+    required String text,
+    required int playsLeft,
+    String? audioUrl,
+    required VoidCallback onPlayingChanged,
+  }) async {
+    playedWords.add(text);
+    return playsLeft - 1;
+  }
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeProgressRepository implements ProgressRepository {
   @override
   Future<Either<Failure, StreakUpdateResult>> updateStreak() async =>
@@ -66,6 +229,11 @@ class _FakeProgressRepository implements ProgressRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ConnectedNetworkInfo implements NetworkInfo {
+  @override
+  Future<bool> get isConnected async => true;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -107,7 +275,42 @@ class _GameTestAssetLoader extends AssetLoader {
         'playAgainButton': 'Play Again',
         'backToGamesButton': 'Back to Games',
       },
-      'games': {'retryLoad': 'Try again'},
+      'games': {
+        'retryLoad': 'Try again',
+        'listenToWord': 'Listen to word',
+        'answerFeedback': {
+          'correctTitle': 'Correct!',
+          'timeoutTitle': 'Time is up',
+          'seeResults': 'See results',
+          'correctAnswer': 'Correct answer',
+        },
+      },
+      'wordScramble': {
+        'startButton': 'Start',
+        'wordProgress': 'Word {current} of {total}',
+        'skipButton': 'Skip',
+        'hintButton': 'Hint',
+        'skippedTitle': 'Skipped',
+        'continueButton': 'Continue',
+        'tryAgain': 'Try a different order',
+        'clearLetters': 'Clear letters',
+        'reviewTitle': 'Round review',
+        'reviewButton': 'Review results',
+        'reviewScore': '{level} · {correct}/{total} correct',
+        'reviewSkipped': '{count} skipped',
+        'reviewTimeout': '{count} timed out',
+        'reviewHinted': '{count} with hints',
+        'assessmentReview': 'Review the words you missed.',
+        'addToReview': 'Add {count} to review',
+        'addedToReview': '{count} added to review',
+        'addReviewFailed': 'Some words could not be added.',
+        'practiceMissed': 'Practice missed words',
+        'practiceUntimed': 'Practice without a timer',
+        'practiceTimed': 'Practice with a timer',
+        'finishPractice': 'Finish practice',
+        'practiceResult': '{correct}/{total} words correct in practice',
+        'skipTokenApplied': 'Skip token applied',
+      },
     };
   }
 }
@@ -122,6 +325,7 @@ Widget _localizedApp({required Widget home}) {
     assetLoader: const _GameTestAssetLoader(),
     child: Builder(
       builder: (context) => MaterialApp(
+        scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
         locale: context.locale,
         supportedLocales: context.supportedLocales,
         localizationsDelegates: context.localizationDelegates,
@@ -172,6 +376,336 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     EasyLocalization.logger.enableLevels = [];
     await EasyLocalization.ensureInitialized();
+  });
+
+  testWidgets('word scramble keeps skip visible and reviews the round', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = _ScrambleRepository();
+    final games = GamesProvider(repository: repository);
+    final powerUps = _ScramblePowerUps();
+    final gamification = GamificationProvider(repository: powerUps);
+    final playedWords = <String>[];
+    sl.registerFactory<GamePronunciationService>(
+      () => _ScramblePronunciation(playedWords),
+    );
+    addTearDown(() => sl.unregister<GamePronunciationService>());
+    addTearDown(games.dispose);
+    addTearDown(gamification.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<GamesProvider>.value(value: games),
+          ChangeNotifierProvider(
+            create: (_) =>
+                StreakProvider(repository: _FakeProgressRepository()),
+          ),
+          ChangeNotifierProvider<GamificationProvider>.value(
+            value: gamification,
+          ),
+        ],
+        child: _localizedApp(home: const WordScrambleScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) {
+      expect(find.widgetWithText(ChoiceChip, level), findsOneWidget);
+    }
+    expect(repository.requests, isEmpty);
+    expect(powerUps.loads, 0);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'B2'));
+    await tester.pump();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(repository.requests, [('B2', 5)]);
+    expect(find.text('Word 1 of 5'), findsOneWidget);
+    expect(powerUps.loads, 1);
+    expect(find.byTooltip('Listen to word'), findsNothing);
+
+    await tester.tap(find.text('Hint'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Skip token'));
+    await tester.pump();
+    expect(powerUps.consumed, ('skip-token-inventory', 'scramble-test'));
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Skip'))
+          .onPressed,
+      isNull,
+    );
+    await tester.pump(const Duration(seconds: 31));
+    expect(find.text('Word 1 of 5'), findsOneWidget);
+    expect(find.text('Time is up'), findsNothing);
+    powerUps.skipToken.complete({'skip': true});
+    await tester.pumpAndSettle();
+    expect(find.text('Skipped'), findsOneWidget);
+    expect(find.text('Skip token applied'), findsOneWidget);
+    expect(powerUps.loads, 2);
+    final skippedAnswer = find.text('Correct answer: dog', findRichText: true);
+    expect(skippedAnswer, findsOneWidget);
+    expect(find.text('Definition of dog'), findsOneWidget);
+    await tester.tap(find.byTooltip('Listen to word'));
+    await tester.pumpAndSettle();
+    expect(playedWords, ['dog']);
+    await tester.pump(const Duration(seconds: 31));
+    expect(find.text('Word 1 of 5'), findsOneWidget);
+    expect(skippedAnswer, findsOneWidget);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Word 2 of 5'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('Time is up'), findsOneWidget);
+    expect(find.text('Definition of bag'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    Future<void> tapLetters(String letters) async {
+      for (final letter in letters.split('')) {
+        final tile = find.byWidgetPredicate(
+          (widget) => widget is LetterTile && widget.letter == letter,
+        );
+        await tester.tap(
+          find.descendant(of: tile, matching: find.text(letter)),
+        );
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await tapLetters('TAC');
+    expect(find.text('Try a different order'), findsOneWidget);
+    await tester.tap(find.text('Clear letters'));
+    await tester.pumpAndSettle();
+    await tapLetters('CAT');
+    expect(find.text('Correct!'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Word 4 of 5'), findsOneWidget);
+    expect(
+      find.text('Correct answer: star', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See results'));
+    await tester.pumpAndSettle();
+    await _drainTimers(tester);
+
+    expect(repository.completionCalls, 1);
+    expect(repository.submittedRescues, ['dog']);
+    expect(repository.submittedAnswers, [
+      {'id': 'dog', 'answer': ''},
+      {'id': 'bag', 'answer': ''},
+      {'id': 'cat', 'answer': 'cat'},
+      {'id': 'star', 'answer': ''},
+      {'id': 'bird', 'answer': ''},
+    ]);
+
+    final reviewButton = find.text('Review results');
+    await tester.ensureVisible(reviewButton);
+    await tester.tap(reviewButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Round review'), findsOneWidget);
+    expect(find.text('B2 · 1/5 correct'), findsOneWidget);
+    expect(find.text('3 skipped'), findsOneWidget);
+    expect(find.text('1 timed out'), findsOneWidget);
+    expect(find.text('1 with hints'), findsOneWidget);
+    expect(find.text('Review the words you missed.'), findsOneWidget);
+    final review = tester.widget<WordScrambleReviewScreen>(
+      find.byType(WordScrambleReviewScreen),
+    );
+    expect(review.words.map((word) => word.verdict), [
+      AnswerVerdict.skipped,
+      AnswerVerdict.timeout,
+      AnswerVerdict.correct,
+      AnswerVerdict.skipped,
+      AnswerVerdict.skipped,
+    ]);
+
+    Future<void> startPractice(String label) async {
+      await tester.tap(find.text('Practice missed words'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.text('Word 1 of 4'), findsOneWidget);
+      expect(find.byType(GamePowerUpTray), findsNothing);
+      final practice = tester.widget<WordScrambleScreen>(
+        find.byType(WordScrambleScreen),
+      );
+      expect(practice.practiceWords!.map((word) => word.wordId), [
+        'dog',
+        'bag',
+        'star',
+        'bird',
+      ]);
+    }
+
+    Future<void> finishPractice() async {
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      for (var current = 2; current <= 4; current++) {
+        expect(find.text('Word $current of 4'), findsOneWidget);
+        await tester.tap(find.text('Skip'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(current == 4 ? 'Finish practice' : 'Continue'),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Round review'), findsOneWidget);
+      expect(repository.requests, [('B2', 5)]);
+      expect(repository.completionCalls, 1);
+      expect(powerUps.loads, 2);
+    }
+
+    await startPractice('Practice without a timer');
+    expect(find.text('30s'), findsNothing);
+    await tester.pump(const Duration(seconds: 31));
+    expect(find.text('Word 1 of 4'), findsOneWidget);
+    expect(find.text('Time is up'), findsNothing);
+    await tapLetters('DOG');
+    await finishPractice();
+    expect(find.text('1/4 words correct in practice'), findsOneWidget);
+
+    await startPractice('Practice with a timer');
+    expect(find.text('30s'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('Time is up'), findsOneWidget);
+    await finishPractice();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final replay = find.text('Play Again');
+    await tester.ensureVisible(replay);
+    await tester.tap(replay);
+    await tester.pumpAndSettle();
+    expect(games.selectedLevel, 'A1');
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'B2')).selected,
+      isTrue,
+    );
+    expect(repository.requests, [('B2', 5)]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('word review queues missed words and retries only failures', (
+    tester,
+  ) async {
+    final savedWords = <String>{};
+    final bodies = <Map<String, dynamic>>[];
+    var allowRetry = false;
+    final httpClient = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/vocabulary/collection/quick-save');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      bodies.add(body);
+      final word = body['word'] as String;
+      if (word == 'bag' && !allowRetry) {
+        return http.Response('{"detail":"Could not save word"}', 400);
+      }
+      final isQueued = word != 'star' || allowRetry;
+      if (isQueued) savedWords.add(word);
+      return http.Response(
+        jsonEncode({
+          'normalized_word': word,
+          'already_in_collection': word == 'dog',
+          'in_review_queue': isQueued,
+        }),
+        201,
+      );
+    });
+    final service = QuickSaveVocabularyService(
+      apiClient: ApiClient(
+        client: httpClient,
+        baseUrl: 'https://test.local',
+        networkInfo: _ConnectedNetworkInfo(),
+      ),
+    );
+    sl.registerSingleton<QuickSaveVocabularyService>(service);
+    addTearDown(() async {
+      await sl.unregister<QuickSaveVocabularyService>();
+      service.dispose();
+      httpClient.close();
+    });
+
+    ScrambleWordReview reviewedWord(String name, AnswerVerdict verdict) =>
+        ScrambleWordReview(
+          word: ScrambleWord(
+            wordId: 'word-$name',
+            word: name,
+            shuffledLetters: const [],
+            definition: 'Definition of $name',
+            vietnameseTranslation: 'Translation of $name',
+            exampleSentence: 'An example for $name.',
+            cefrLevel: 'A2',
+          ),
+          verdict: verdict,
+          answer: verdict == AnswerVerdict.correct ? name : '',
+          usedHint: false,
+        );
+
+    await tester.pumpWidget(
+      _localizedApp(
+        home: WordScrambleReviewScreen(
+          result: _makeResult().copyWith(
+            cefrLevel: 'A2',
+            correctAnswers: 1,
+            totalQuestions: 4,
+          ),
+          words: [
+            reviewedWord('dog', AnswerVerdict.skipped),
+            reviewedWord('bag', AnswerVerdict.timeout),
+            reviewedWord('cat', AnswerVerdict.correct),
+            reviewedWord('star', AnswerVerdict.skipped),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add 3 to review'));
+    await tester.pumpAndSettle();
+    expect(bodies.map((body) => body['word']), ['dog', 'bag', 'star']);
+    expect(savedWords, {'dog'});
+    expect(find.text('Some words could not be added.'), findsOneWidget);
+    expect(bodies.first, {
+      'word': 'dog',
+      'source_type': 'word_scramble',
+      'source_reference': 'word-dog',
+      'review_now': true,
+      'context_sentence': 'An example for dog.',
+      'definition': 'Definition of dog',
+      'translation': 'Translation of dog',
+      'difficulty_level': 'A2',
+    });
+
+    allowRetry = true;
+    await tester.tap(find.text('Add 2 to review'));
+    await tester.pumpAndSettle();
+    expect(bodies.map((body) => body['word']), [
+      'dog',
+      'bag',
+      'star',
+      'bag',
+      'star',
+    ]);
+    expect(bodies.every((body) => body['review_now'] == true), isTrue);
+    expect(savedWords, {'dog', 'bag', 'star'});
+    expect(find.text('Some words could not be added.'), findsNothing);
+    final completedButton = find.ancestor(
+      of: find.text('3 added to review'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(tester.widget<FilledButton>(completedButton).onPressed, isNull);
   });
 
   group('GameResultScreen — award succeeded', () {

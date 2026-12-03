@@ -13,7 +13,7 @@ import asyncio
 import logging
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -46,7 +46,7 @@ from app.services.rank_service import (
     rank_proficiency_level,
 )
 from app.services.learner_error_service import record_learner_error
-from app.services.learner_state import record_concept_observation
+from app.services.learner_state import STUDY_CONCEPT_PREFIX, record_concept_observation
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -239,6 +239,14 @@ PLACEMENT_QUESTIONS = [
 # Max possible score: 4*5 + 4*10 + 4*15 + 4*20 + 2*25 + 2*30 = 20+40+60+80+50+60 = 310
 # But we use 305 as stated in docs for slight adjustment
 MAX_PLACEMENT_SCORE = sum(q["points"] for q in PLACEMENT_QUESTIONS)
+CHANCE_PLACEMENT_SCORE = sum(q["points"] / len(q["options"]) for q in PLACEMENT_QUESTIONS)
+
+
+def chance_corrected_percentage(total_score: float) -> float:
+    """Score above what blind guessing earns, as a share of what is left to earn."""
+    if total_score <= CHANCE_PLACEMENT_SCORE:
+        return 0.0
+    return (total_score - CHANCE_PLACEMENT_SCORE) / (MAX_PLACEMENT_SCORE - CHANCE_PLACEMENT_SCORE) * 100
 
 # Level thresholds by percentage of max score
 PLACEMENT_LEVEL_THRESHOLDS = [
@@ -258,6 +266,13 @@ class PlacementAnswer(BaseModel):
 
 class PlacementSubmission(BaseModel):
     answers: List[PlacementAnswer]
+
+    @model_validator(mode="after")
+    def one_answer_per_question(self) -> "PlacementSubmission":
+        ids = [answer.question_id for answer in self.answers]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Each question may be answered only once.")
+        return self
 
 
 @router.get("/profile", response_model=dict)
@@ -547,6 +562,7 @@ async def record_exercise_results_for_user(
                         outcome="correct" if exercise.is_correct else "incorrect",
                         confidence=0.8,
                         source="exercise",
+                        question_format=exercise.question_format,
                     )
             except Exception:
                 logger.exception(
@@ -693,6 +709,7 @@ async def record_exercise_results_for_user(
 # day and dedups on source_id. Without that split a token holder could POST an
 # unbounded list of perfect results and both reach C2 and mint XP.
 MAX_CLIENT_REPORTED_RESULTS = 50
+SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
 
 
 @router.post("/record-exercises", response_model=dict)
@@ -716,6 +733,18 @@ async def record_exercise_results(
                 f"got {len(results)}."
             ),
         )
+    # The learning-eval study's concepts move only through its own routes
+    # (practice cap, 24h freeze, control arm never scheduled).
+    results = [
+        result.model_copy(update={"concept_id": None})
+        if (result.concept_id or "").startswith(STUDY_CONCEPT_PREFIX)
+        else result
+        for result in results
+        # News/Book quizzes are graded and recorded by /content-quiz now. An
+        # installed app still grades them itself, against a key it no longer
+        # receives, so its verdicts would be wrong evidence.
+        if result.exercise_type not in SERVER_GRADED_EXERCISE_TYPES
+    ]
     return await record_exercise_results_for_user(
         db, current_user, results
     )
@@ -816,7 +845,7 @@ async def get_placement_test(
     """
     Get placement test questions (20 questions, A1-C2).
 
-    Returns shuffled questions **without** the correct answer index.
+    Returns the questions **without** the correct answer index.
     """
     questions_out = []
     for q in PLACEMENT_QUESTIONS:
@@ -850,42 +879,66 @@ async def submit_placement_test(
     - Updates user's proficiency profile and user record
     - Updates rank based on new proficiency
     """
-    # Build lookup
     q_map = {q["id"]: q for q in PLACEMENT_QUESTIONS}
+    answered = {answer.question_id for answer in submission.answers}
+    unknown = sorted(answered - q_map.keys())
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unknown question ids: {unknown}",
+        )
+    missing = sorted(q_map.keys() - answered)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Every question must be answered; missing: {missing}",
+        )
 
     total_score = 0
     correct_count = 0
-    details: List[Dict[str, Any]] = []
+    skill_earned: Dict[str, int] = {}
+    skill_possible: Dict[str, int] = {}
 
     for ans in submission.answers:
-        q = q_map.get(ans.question_id)
-        if not q:
-            continue
+        q = q_map[ans.question_id]
         is_correct = ans.selected_option == q["correct"]
         earned = q["points"] if is_correct else 0
         total_score += earned
         if is_correct:
             correct_count += 1
-        details.append({
-            "question_id": q["id"],
-            "correct": is_correct,
-            "points_earned": earned,
-        })
+        skill_earned[q["skill"]] = skill_earned.get(q["skill"], 0) + earned
+        skill_possible[q["skill"]] = skill_possible.get(q["skill"], 0) + q["points"]
+    skill_scores = {
+        skill: round(skill_earned[skill] / possible * 100, 1)
+        for skill, possible in skill_possible.items()
+    }
 
     # Determine level
-    pct = (total_score / MAX_PLACEMENT_SCORE * 100) if MAX_PLACEMENT_SCORE else 0
+    raw_pct = (total_score / MAX_PLACEMENT_SCORE * 100) if MAX_PLACEMENT_SCORE else 0
+    pct = chance_corrected_percentage(total_score)
     assessed_level = "A1"
     for threshold_pct, level in PLACEMENT_LEVEL_THRESHOLDS:
         if pct >= threshold_pct:
             assessed_level = level
             break
 
-    # The first sitting sets both levels outright. Until the level exam ships,
-    # a retake is how a learner gets certified higher, so it may only raise:
-    # a bad day must not take a certified level away, and a working level the
-    # learner chose above the result is theirs to keep.
+    # The first sitting sets both levels outright. A retake is self-assessment:
+    # it may only raise the working level and never touches the certified one,
+    # which the level exam alone raises (readiness gate, 24h cooldown). With
+    # retakes certifying, a fixed 20-question paper was C2 in four tries.
     profile = await get_or_create_profile(db, current_user)
-    first_test = profile.placement_level is None
+    # placement_level is only written when the certified level moves, so a
+    # first sitting that matched the backfilled level left it NULL and every
+    # retake looked like a first one. The sitting record is what counts.
+    sat_before = await db.scalar(
+        select(LevelAssessmentTest.id)
+        .where(
+            LevelAssessmentTest.user_id == current_user.id,
+            LevelAssessmentTest.test_type.in_(("initial", "level_up")),
+        )
+        .limit(1)
+    )
+    first_test = profile.placement_level is None and sat_before is None
     now = datetime.now(timezone.utc)
     old_level = profile.assessed_level or "A1"
     profile.last_assessment_at = now
@@ -899,10 +952,13 @@ async def submit_placement_test(
         profile,
         source="placement",
         working=working,
-        certified=assessed_level,
+        certified=assessed_level if first_test else None,
         score=pct,
         initial=first_test,
     )
+    if first_test and profile.placement_level is None:
+        profile.placement_level = assessed_level
+        profile.placement_at = now
 
     # The test's own percentage belongs to the test record, not to
     # profile.overall_score: that field is the weighted skill total, and
@@ -916,7 +972,7 @@ async def submit_placement_test(
             test_type="initial" if first_test else "level_up",
             assessed_level=assessed_level,
             overall_score=round(pct, 2),
-            skill_scores={},
+            skill_scores=skill_scores,
             questions_count=len(PLACEMENT_QUESTIONS),
             correct_count=correct_count,
             started_at=now,
@@ -935,6 +991,7 @@ async def submit_placement_test(
         "total_score": total_score,
         "max_score": MAX_PLACEMENT_SCORE,
         "score_percentage": round(pct, 1),
+        "raw_score_percentage": round(raw_pct, 1),
         "correct_count": correct_count,
         "total_questions": len(PLACEMENT_QUESTIONS),
         "level_changed": change is not None,
@@ -945,5 +1002,4 @@ async def submit_placement_test(
             numeric_level=current_user.numeric_level or 1,
             proficiency_level=rank_proficiency_level(current_user),
         ).name,
-        "details": details,
     }

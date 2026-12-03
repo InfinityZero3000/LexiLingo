@@ -21,7 +21,11 @@ class _FakeRepository implements GamificationRepository {
   Future<List<InventoryItemEntity>> getInventory() async => items;
 
   @override
-  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId}) async {
+  Future<Map<String, dynamic>?> useItem(
+    String inventoryId, {
+    String? gameSessionId,
+    String? gameItemId,
+  }) async {
     lastUsedInventoryId = inventoryId;
     return useItemEffects;
   }
@@ -31,6 +35,7 @@ class _FakeRepository implements GamificationRepository {
   @override
   Future<List<WalletTransactionEntity>> getTransactions({
     int limit = 50,
+    int offset = 0,
   }) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
@@ -72,13 +77,12 @@ InventoryItemEntity _powerUpItem({
   'purchased_at': DateTime.now().toIso8601String(),
 });
 
-Widget _wrap(GamificationProvider provider, Widget child) =>
-    MaterialApp(
-      home: ChangeNotifierProvider<GamificationProvider>.value(
-        value: provider,
-        child: Scaffold(body: child),
-      ),
-    );
+Widget _wrap(GamificationProvider provider, Widget child) => MaterialApp(
+  home: ChangeNotifierProvider<GamificationProvider>.value(
+    value: provider,
+    child: Scaffold(body: child),
+  ),
+);
 
 void main() {
   testWidgets('renders nothing when no power-ups are owned', (tester) async {
@@ -198,6 +202,76 @@ void main() {
     expect(repository.lastUsedInventoryId, 'a');
     expect(usedType, ShopItemEntity.effectTimeFreeze);
     expect(usedEffects?['seconds'], 10);
+  });
+
+  testWidgets('using a power-up plays a burst that then clears itself', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(
+      items: [
+        _powerUpItem(
+          id: 'a',
+          itemType: ShopItemEntity.effectExtraTime,
+          quantity: 1,
+        ),
+      ],
+      useItemEffects: {'seconds': 20, 'item_type': 'extra_time'},
+    );
+    final provider = GamificationProvider(repository: repository);
+    await provider.loadInventory();
+    await tester.pumpWidget(
+      _wrap(
+        provider,
+        GamePowerUpTray(
+          availableTypes: const [ShopItemEntity.effectExtraTime],
+          onUse: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(GestureDetector).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('games.fx.extraTime'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text('games.fx.extraTime'), findsNothing);
+  });
+
+  testWidgets('reduced motion skips the burst', (tester) async {
+    final repository = _FakeRepository(
+      items: [
+        _powerUpItem(
+          id: 'a',
+          itemType: ShopItemEntity.effectExtraTime,
+          quantity: 1,
+        ),
+      ],
+      useItemEffects: {'seconds': 20},
+    );
+    final provider = GamificationProvider(repository: repository);
+    await provider.loadInventory();
+    var used = false;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: _wrap(
+          provider,
+          GamePowerUpTray(
+            availableTypes: const [ShopItemEntity.effectExtraTime],
+            onUse: (_, _) => used = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(GestureDetector).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(used, isTrue);
+    expect(find.text('games.fx.extraTime'), findsNothing);
   });
 
   testWidgets('tapping does not invoke onUse when the repository fails', (

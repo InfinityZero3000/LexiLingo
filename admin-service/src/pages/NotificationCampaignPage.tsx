@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Bell, Calendar, Loader2, MessageSquare, Plus, Radio } from "lucide-react";
 
 import { NotificationCampaignDrawer } from "../components/notification-campaign/NotificationCampaignDrawer";
@@ -6,6 +6,8 @@ import { NotificationCampaignModal } from "../components/notification-campaign/N
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusPill } from "../components/StatusPill";
+import { matchesDateRange } from "../lib/dateFilter";
+import { useI18n } from "../lib/i18n";
 import {
   JOB_TYPE_LABELS,
   listNotificationCampaignJobs,
@@ -47,11 +49,16 @@ function formatDate(iso: string): string {
 }
 
 export function NotificationCampaignPage() {
+  const { t } = useI18n();
   const [jobs, setJobs] = useState<NotificationCampaignJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [activeJob, setActiveJob] = useState<NotificationCampaignJob | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const loadJobs = useCallback(async () => {
     setLoading(true);
@@ -86,13 +93,29 @@ export function NotificationCampaignPage() {
     setActiveJob(updated);
   }, []);
 
+  const filteredJobs = useMemo(
+    () =>
+      jobs.filter((job) => {
+        if (typeFilter && job.job_type !== typeFilter) return false;
+        if (statusFilter && job.status !== statusFilter) return false;
+        if (!matchesDateRange(job.created_at, dateFrom, dateTo)) return false;
+        return true;
+      }),
+    [jobs, typeFilter, statusFilter, dateFrom, dateTo],
+  );
+  const hasFilters = Boolean(typeFilter || statusFilter || dateFrom || dateTo);
+
   return (
-    <div>
+    <div className="stack">
       <SectionHeader
         title="Notification Campaigns"
         description="Gửi push notification và in-app broadcast đến user segments."
         action={
-          <button className="primary-button" onClick={() => setShowModal(true)}>
+          <button
+            className="primary-button"
+            style={{ borderRadius: 9999 }}
+            onClick={() => setShowModal(true)}
+          >
             <Plus size={16} aria-hidden="true" />
             Tạo Campaign
           </button>
@@ -101,16 +124,76 @@ export function NotificationCampaignPage() {
 
       {error && <div className="form-error" style={{ marginBottom: 16 }}>{error}</div>}
 
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <select
+            className="filter-select"
+            aria-label={t.shop.type}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+          >
+            <option value="">{t.shop.allTypes}</option>
+            {Object.entries(JOB_TYPE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+          <select
+            className="filter-select"
+            aria-label={t.common.status}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t.courses.allStatus}</option>
+            {Object.entries(STATUS_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setTypeFilter("");
+                setStatusFilter("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
+
       {loading && jobs.length === 0 ? (
         <EmptyState icon={<Loader2 className="is-spinning" size={32} />} title="Đang tải..." />
-      ) : jobs.length === 0 ? (
+      ) : filteredJobs.length === 0 ? (
         <EmptyState
           icon={<Radio size={36} />}
           title="Chưa có campaign nào"
           description="Tạo campaign đầu tiên để bắt đầu."
         />
       ) : (
-        <div className="table-wrap">
+        <div className="panel table-wrap" style={{ borderRadius: 20, overflow: "hidden" }}>
           <table>
             <thead>
               <tr>
@@ -124,7 +207,7 @@ export function NotificationCampaignPage() {
               </tr>
             </thead>
             <tbody>
-              {jobs.map((job) => {
+              {filteredJobs.map((job) => {
                 const art = job.artifact as Record<string, unknown> | null;
                 const stats = job.delivery_stats as Record<string, unknown>;
                 return (
@@ -135,7 +218,21 @@ export function NotificationCampaignPage() {
                   >
                     <td>
                       <span className="inline-actions">
-                        {JOB_TYPE_ICONS[job.job_type]}
+                        <span
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 9999,
+                            background: "rgba(255, 77, 0, 0.1)",
+                            color: "var(--accent, #FF4D00)",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {JOB_TYPE_ICONS[job.job_type]}
+                        </span>
                         <span className="table-title">{JOB_TYPE_LABELS[job.job_type]}</span>
                       </span>
                     </td>
@@ -143,7 +240,19 @@ export function NotificationCampaignPage() {
                       <StatusPill tone={STATUS_TONE[job.status]} label={STATUS_LABELS[job.status]} />
                     </td>
                     <td>
-                      <span className="table-meta">{job.progress.percent}%</span>
+                      <span
+                        className="table-meta"
+                        style={{
+                          background: "var(--panel-soft-2, #f1f5f9)",
+                          color: "var(--accent, #FF4D00)",
+                          borderRadius: 9999,
+                          padding: "3px 10px",
+                          fontWeight: 600,
+                          display: "inline-block",
+                        }}
+                      >
+                        {job.progress.percent}%
+                      </span>
                     </td>
                     <td>
                       <span className="table-meta">
@@ -152,7 +261,17 @@ export function NotificationCampaignPage() {
                     </td>
                     <td>
                       {Object.keys(stats).length > 0 ? (
-                        <span className="table-title" style={{ color: "var(--accent-2)" }}>
+                        <span
+                          className="table-title"
+                          style={{
+                            color: "var(--accent-2, #FF7A00)",
+                            background: "rgba(255, 122, 0, 0.12)",
+                            borderRadius: 9999,
+                            padding: "3px 10px",
+                            display: "inline-block",
+                            fontSize: 12,
+                          }}
+                        >
                           {String(stats.sent ?? 0)} sent
                         </span>
                       ) : (
@@ -163,6 +282,7 @@ export function NotificationCampaignPage() {
                     <td>
                       <button
                         className="ghost-button small"
+                        style={{ borderRadius: 9999 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveJob(job);
@@ -188,6 +308,7 @@ export function NotificationCampaignPage() {
 
       {activeJob && (
         <NotificationCampaignDrawer
+          key={activeJob.id}
           job={activeJob}
           onClose={() => setActiveJob(null)}
           onJobUpdated={handleJobUpdated}

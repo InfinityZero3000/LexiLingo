@@ -1,3 +1,5 @@
+import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState } from "react";
@@ -16,14 +18,18 @@ import {
 } from "../components/content-agent/ContentAgentDrawer";
 import {
   listCoursesAdmin,
+  courseImageUploader,
   createCourse,
   updateCourse,
   deleteCourse,
   type CourseItem,
 } from "../lib/adminApi";
 import { CourseImportModal } from "../components/CourseImportModal";
+import { ImageUrlField } from "../components/ImageUrlField";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
+import { formatAdminDate } from "../lib/dateFilter";
+import { usePermissions } from "../lib/usePermissions";
 import { listCategories } from "../lib/categoriesApi";
 import {
   listContentAgentJobs,
@@ -32,15 +38,38 @@ import {
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
+const levelTone = (level: string): "info" | "success" | "warning" | "danger" => {
+  if (level === "B1" || level === "B2") return "success";
+  if (level === "C1") return "warning";
+  if (level === "C2") return "danger";
+  return "info";
+};
+
 // Which CEFR skill this course credits on completion. Leaving it unset falls
 // back to guessing from tags, which is how listening and speaking content
 // ended up scored as vocabulary.
 const SKILLS = ["vocabulary", "grammar", "reading", "listening", "speaking", "writing"];
+const LANGUAGES = [
+  { code: "en", label: "EN · English" },
+  { code: "vi", label: "VI · Tiếng Việt" },
+  { code: "es", label: "ES · Español" },
+  { code: "fr", label: "FR · Français" },
+  { code: "ja", label: "JA · 日本語" },
+  { code: "ko", label: "KO · 한국어" },
+  { code: "zh", label: "ZH · 中文" },
+];
+const DEFAULT_COURSE_TAGS = [
+  "grammar", "vocabulary", "conversation", "speaking",
+  "listening", "reading", "writing", "business", "travel", "ielts",
+];
+
+const uploadThumbnail = courseImageUploader("thumbnail");
 
 export const CoursesPage = () => {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
+  const { can } = usePermissions();
   const [courses, setCourses] = useState<CourseItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -52,9 +81,12 @@ export const CoursesPage = () => {
   const [contentAgentJob, setContentAgentJob] =
     useState<ContentAgentJob | null>(null);
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [filterLevel, setFilterLevel] = useState("");
   const [filterPublished, setFilterPublished] = useState<string>("");
   const [filterCategory, setFilterCategory] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const categories = useQuery({ queryKey: ["admin-categories"], queryFn: listCategories });
 
   // Create/Edit form state
@@ -85,10 +117,12 @@ export const CoursesPage = () => {
       const res = await listCoursesAdmin({
         page,
         page_size: 20,
-        search: search || undefined,
+        search: submittedSearch || undefined,
         level: filterLevel || undefined,
         is_published: filterPublished === "" ? undefined : filterPublished === "true",
         category_id: filterCategory || undefined,
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
       });
       const data = res.data;
       if (data) {
@@ -102,7 +136,7 @@ export const CoursesPage = () => {
     }
   };
 
-  useEffect(() => { void loadCourses(); }, [page, filterLevel, filterPublished, filterCategory]);
+  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory, dateFrom, dateTo]);
 
   useEffect(() => {
     let disposed = false;
@@ -129,8 +163,8 @@ export const CoursesPage = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmittedSearch(search.trim());
     setPage(1);
-    void loadCourses();
   };
 
   const handleEdit = (course: CourseItem) => {
@@ -178,13 +212,27 @@ export const CoursesPage = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirm({ message: t.courses.deleteCourse, confirmLabel: t.common.delete, danger: true }))) return;
+  const selection = useRowSelection(courses, (row) => row.id, (row) => row.title);
+
+  const handleUnpublish = async (row: CourseItem) => {
+    const message = fillText(t.deletion.unpublishOne, { name: row.title });
+    if (!(await confirm({ message, confirmLabel: t.deletion.unpublish }))) return;
     try {
-      await deleteCourse(id);
+      await updateCourse(row.id, { is_published: false });
       await loadCourses();
     } catch (err: any) {
-      setError(err?.message || t.common.deleteFailed);
+      setError(err?.message || t.common.saveFailed);
+    }
+  };
+
+  const handleDelete = async (row: CourseItem) => {
+    const message = `${fillText(t.deletion.one, { name: row.title })} ${t.deletion.withUnits}`;
+    if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+    try {
+      await deleteCourse(row.id);
+      await loadCourses();
+    } catch (err) {
+      setError(describeDeletionError(err, t));
     }
   };
 
@@ -211,11 +259,69 @@ export const CoursesPage = () => {
       <SectionHeader
         title={t.courses.title}
         description={`${total} ${t.courses.description}`}
+        action={
+          <>
+            <button
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => setShowImport(true)}
+            >
+              {t.courses.importData}
+            </button>
+            <button
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={handleExport}
+              disabled={courses.length === 0}
+            >
+              {t.courses.exportCsv}
+            </button>
+            {can("content_agent:read") &&
+              contentAgentJob &&
+              (isContentAgentJobActive(contentAgentJob.status) ||
+                contentAgentJob.status === "preview_ready" ||
+                contentAgentJob.status === "failed") && (
+                <button
+                  className="ghost-button small"
+                  style={{ borderRadius: 999 }}
+                  onClick={() => setShowContentAgentDrawer(true)}
+                >
+                  <Sparkles aria-hidden="true" size={15} />
+                  {t.contentAgent.jobTitle} ({contentAgentJob.status.replace(/_/g, " ")})
+                </button>
+              )}
+            {can("content_agent:create") && (
+              <button
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowContentAgent(true)}
+              >
+                <Sparkles aria-hidden="true" size={15} />
+                {t.contentAgent.generateWithAgent}
+              </button>
+            )}
+            <button
+              className="primary-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => { resetForm(); setShowForm(true); }}
+            >
+              {t.courses.createCourse}
+            </button>
+          </>
+        }
       />
 
       {error && <div className="form-error">{error}</div>}
+      <BulkBar
+        selection={selection}
+        onDone={loadCourses}
+        actions={[
+          { label: t.deletion.unpublish, consequence: t.deletion.unpublishNote, run: (row) => updateCourse(row.id, { is_published: false }) },
+          { label: t.common.delete, consequence: `${t.deletion.withUnits} ${t.deletion.permanent}`, danger: true, run: (row) => deleteCourse(row.id) },
+        ]}
+      />
 
-      {/* Toolbar */}
+      {/* Compact Single-Row Filter Toolbar */}
       <div className="panel filter-panel">
         <div className="filter-bar">
           <form onSubmit={handleSearch} className="filter-search-form">
@@ -226,7 +332,7 @@ export const CoursesPage = () => {
               onChange={(e) => setSearch(e.target.value)}
             />
             <button className="icon-button filter-search-button" type="submit" aria-label={t.common.search} title={t.common.search}>
-              <Search size={18} aria-hidden="true" />
+              <Search size={16} aria-hidden="true" />
             </button>
           </form>
           <select className="filter-select" value={filterLevel} onChange={(e) => { setFilterLevel(e.target.value); setPage(1); }}>
@@ -243,44 +349,43 @@ export const CoursesPage = () => {
             <option value="">{t.courses.allCategories}</option>
             {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button
-            className="ghost-button"
-            onClick={() => setShowImport(true)}
-          >
-            {t.courses.importData}
-          </button>
-          <button
-            className="ghost-button"
-            onClick={handleExport}
-            disabled={courses.length === 0}
-          >
-            Export CSV
-          </button>
-          <button
-            className="ghost-button content-agent-launch-button"
-            onClick={() => {
-              if (
-                contentAgentJob &&
-                (isContentAgentJobActive(contentAgentJob.status) ||
-                  contentAgentJob.status === "preview_ready" ||
-                  contentAgentJob.status === "failed" ||
-                  contentAgentJob.status === "cancelled")
-              ) {
-                setShowContentAgentDrawer(true);
-              } else {
-                setShowContentAgent(true);
-              }
-            }}
-          >
-            <Sparkles aria-hidden="true" size={16} />
-            {t.contentAgent.generateWithAgent}
-          </button>
-          <button
-            className="primary-button"
-            onClick={() => { resetForm(); setShowForm(true); }}
-          >
-            {t.courses.createCourse}
-          </button>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+            />
+          </label>
+          {(search || submittedSearch || filterLevel || filterPublished !== "" || filterCategory || dateFrom || dateTo) && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setSubmittedSearch("");
+                setFilterLevel("");
+                setFilterPublished("");
+                setFilterCategory("");
+                setDateFrom("");
+                setDateTo("");
+                setPage(1);
+              }}
+            >
+              {t.logs.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
@@ -303,29 +408,36 @@ export const CoursesPage = () => {
           <>
             <DataTable
               columns={[
+              selection.column,
                 {
                   header: t.courses.course,
                   sortValue: (row) => row.title,
                   render: (row) => (
-                    <div>
+                    <div style={{ maxWidth: 480 }}>
                       <button type="button" className="link-button link-button--accent table-title"
                         onClick={() => navigate(`/admin/courses/${row.id}/units`)}>
                         {row.title}
                       </button>
-                      <div className="table-sub">{row.description || "—"}</div>
+                      <div className="table-sub table-sub--clamp" title={row.description || undefined}>
+                        {row.description || "—"}
+                      </div>
                     </div>
                   ),
                 },
                 {
                   header: t.courses.level,
                   sortValue: (row) => row.level,
-                  render: (row) => <StatusPill tone="info" label={row.level} />,
+                  render: (row) => <StatusPill tone={levelTone(row.level)} label={row.level} />,
                   align: "center",
                 },
                 {
                   header: t.courses.category,
                   sortValue: (row) => row.category_name ?? "",
-                  render: (row) => <span className="table-meta">{row.category_name || "—"}</span>,
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {row.category_name || "—"}
+                    </span>
+                  ),
                 },
                 {
                   header: t.courses.lessons,
@@ -351,6 +463,16 @@ export const CoursesPage = () => {
                   align: "center",
                 },
                 {
+                  header: t.common.createdAt,
+                  sortValue: (row) => row.created_at ?? "",
+                  render: (row) => (
+                    <span className="table-meta col-nowrap">
+                      {formatAdminDate(row.created_at, locale)}
+                    </span>
+                  ),
+                  align: "center",
+                },
+                {
                   header: t.common.actions,
                   render: (row) => (
                     <div className="table-actions">
@@ -358,7 +480,17 @@ export const CoursesPage = () => {
                         {t.courses.units}
                       </button>
                       <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                      <button className="ghost-button small danger" onClick={() => handleDelete(row.id)}>{t.common.delete}</button>
+                      {row.is_published && (
+                        <button className="ghost-button small" onClick={() => handleUnpublish(row)}>{t.deletion.unpublish}</button>
+                      )}
+                      <button
+                        className="ghost-button small danger"
+                        disabled={row.is_published}
+                        title={row.is_published ? t.deletion.published : undefined}
+                        onClick={() => handleDelete(row)}
+                      >
+                        {t.common.delete}
+                      </button>
                     </div>
                   ),
                   align: "right",
@@ -368,13 +500,13 @@ export const CoursesPage = () => {
             />
             {/* Pagination */}
             <div className="pagination">
-              <button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <button className="ghost-button small" style={{ borderRadius: 999 }} disabled={page <= 1} onClick={() => setPage(page - 1)}>
                 {t.courses.prev}
               </button>
               <span className="page-info">
                 {t.common.page} {page} {t.common.of} {Math.ceil(total / 20) || 1}
               </span>
-              <button disabled={page >= Math.ceil(total / 20)} onClick={() => setPage(page + 1)}>
+              <button className="ghost-button small" style={{ borderRadius: 999 }} disabled={page >= Math.ceil(total / 20)} onClick={() => setPage(page + 1)}>
                 {t.courses.next}
               </button>
             </div>
@@ -383,21 +515,58 @@ export const CoursesPage = () => {
       </div>
 
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={760}>
           <h3>{editingId ? t.courses.editCourse : t.courses.createNew}</h3>
+          {!editingId && can("content_agent:create") && (
+            <div className="form-agent-callout">
+              <div className="form-agent-callout__copy">
+                <span className="form-agent-callout__icon" aria-hidden="true">
+                  <Sparkles size={17} />
+                </span>
+                <div className="form-agent-callout__text">
+                  <strong>{t.contentAgent.generateWithAgent}</strong>
+                  <span>{t.contentAgent.configureDescription}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ghost-button small content-agent-launch-button"
+                style={{ borderRadius: 999 }}
+                onClick={() => {
+                  setShowForm(false);
+                  setShowContentAgent(true);
+                }}
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                {t.contentAgent.generateWithAgent}
+              </button>
+            </div>
+          )}
           <form className="form" onSubmit={handleSave}>
             <label>
               {t.courses.courseTitle}
-              <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+              <input
+                list="course-title-suggestions"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+              />
+              <datalist id="course-title-suggestions">
+                {Array.from(new Set(courses.map((c) => c.title))).map((title) => (
+                  <option key={title} value={title} />
+                ))}
+              </datalist>
             </label>
             <label>
               {t.common.description}
-              <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </label>
-            <div className="form-row">
+            <div className="form-row form-row--3">
               <label>
                 {t.courses.language}
-                <input value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} />
+                <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
+                  {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </select>
               </label>
               <label>
                 {t.courses.level}
@@ -406,38 +575,89 @@ export const CoursesPage = () => {
                 </select>
               </label>
               <label>
-                Kỹ năng chính
+                {t.courses.primarySkill}
                 <select value={form.skill} onChange={(e) => setForm({ ...form, skill: e.target.value })}>
-                  <option value="">— Chưa gắn nhãn —</option>
+                  <option value="">{t.courses.unlabeledSkill}</option>
                   {SKILLS.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
             </div>
-            <label>
-              {t.courses.category}
-              <select value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
-                <option value="">{t.courses.noCategory}</option>
-                {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
-              </select>
-            </label>
+            <div className="form-row">
+              <label>
+                {t.courses.category}
+                <select
+                  value={form.category_id}
+                  onChange={(e) => {
+                    const categoryId = e.target.value;
+                    const cat = (categories.data ?? []).find((c) => c.id === categoryId);
+                    const currentTags = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+                    const nextTags = cat && !currentTags.some((x) => x.toLowerCase() === cat.slug.toLowerCase())
+                      ? [...currentTags, cat.slug].join(", ")
+                      : form.tags;
+                    setForm({ ...form, category_id: categoryId, tags: nextTags });
+                  }}
+                >
+                  <option value="">{t.courses.noCategory}</option>
+                  {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : ` (${t.categoriesPage.hidden})`}</option>)}
+                </select>
+              </label>
+            </div>
+            <ImageUrlField
+              label={t.courses.thumbnailUrl}
+              value={form.thumbnail_url}
+              onChange={(url) => setForm((f) => ({ ...f, thumbnail_url: url }))}
+              upload={uploadThumbnail}
+            />
             <label>
               {t.courses.tags}
-              <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
+              <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="grammar, beginner..." />
             </label>
-            <label>
-              {t.courses.thumbnailUrl}
-              <input value={form.thumbnail_url} onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })} />
-            </label>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={form.is_published}
-                disabled={!editingId}
-                onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
-              />
-              {t.courses.publishNow}
-            </label>
-            <p className="form-hint">{t.courses.publishRequirement}</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="group" aria-label={t.courses.tagSuggestions}>
+              {Array.from(
+                new Set([
+                  ...DEFAULT_COURSE_TAGS,
+                  ...(categories.data ?? []).map((c) => c.slug),
+                  ...courses.flatMap((c) => c.tags || []),
+                ]),
+              )
+                .slice(0, 14)
+                .map((tag) => {
+                  const current = form.tags.split(",").map((x) => x.trim()).filter(Boolean);
+                  const selected = current.some((x) => x.toLowerCase() === tag.toLowerCase());
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className="ghost-button small"
+                      style={{
+                        borderRadius: 999,
+                        borderColor: selected ? "var(--accent, #FF4D00)" : undefined,
+                        color: selected ? "var(--accent, #FF4D00)" : undefined,
+                      }}
+                      onClick={() => {
+                        const next = selected
+                          ? current.filter((x) => x.toLowerCase() !== tag.toLowerCase())
+                          : [...current, tag];
+                        setForm({ ...form, tags: next.join(", ") });
+                      }}
+                    >
+                      {selected ? `✓ ${tag}` : `+ ${tag}`}
+                    </button>
+                  );
+                })}
+            </div>
+            <div className="form-checkbox-card">
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.is_published}
+                  disabled={!editingId}
+                  onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
+                />
+                <span>{t.courses.publishNow}</span>
+              </label>
+              <p className="form-hint">{t.courses.publishRequirement}</p>
+            </div>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>
               <button className="primary-button" type="submit" disabled={saving}>
@@ -470,11 +690,21 @@ export const CoursesPage = () => {
         <ContentAgentDrawer
           initialJob={contentAgentJob}
           jobId={contentAgentJob.id}
+          onJobChange={setContentAgentJob}
           onApplied={(job) => {
             setContentAgentJob(job);
             void loadCourses();
           }}
           onClose={() => setShowContentAgentDrawer(false)}
+          onNewJob={
+            can("content_agent:create")
+              ? () => {
+                  setShowContentAgentDrawer(false);
+                  setContentAgentJob(null);
+                  setShowContentAgent(true);
+                }
+              : undefined
+          }
         />
       )}
     </div>

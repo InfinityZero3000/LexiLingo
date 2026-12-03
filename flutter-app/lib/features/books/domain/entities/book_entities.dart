@@ -119,6 +119,10 @@ class UserBook {
   /// Quiz sections (1-based) the learner has finished.
   final List<int> quizSectionsDone;
 
+  /// Exact place in the book text where the learner stopped, so a book
+  /// reopens on the same line rather than the start of [currentPage].
+  final int? textOffset;
+
   const UserBook({
     required this.bookId,
     this.currentChapter = 1,
@@ -128,6 +132,7 @@ class UserBook {
     this.lastReadAt,
     this.furthestPage = 0,
     this.quizSectionsDone = const [],
+    this.textOffset,
   });
 
   UserBook copyWith({
@@ -138,6 +143,7 @@ class UserBook {
     DateTime? lastReadAt,
     int? furthestPage,
     List<int>? quizSectionsDone,
+    int? textOffset,
   }) => UserBook(
     bookId: bookId,
     currentChapter: currentChapter ?? this.currentChapter,
@@ -147,6 +153,7 @@ class UserBook {
     lastReadAt: lastReadAt ?? this.lastReadAt,
     furthestPage: furthestPage ?? this.furthestPage,
     quizSectionsDone: quizSectionsDone ?? this.quizSectionsDone,
+    textOffset: textOffset ?? this.textOffset,
   );
 
   Map<String, dynamic> toJson() => {
@@ -158,6 +165,7 @@ class UserBook {
     'last_read_at': lastReadAt?.toIso8601String(),
     'furthest_page': furthestPage,
     'quiz_sections_done': quizSectionsDone,
+    if (textOffset != null) 'text_offset': textOffset,
   };
 
   factory UserBook.fromJson(Map<String, dynamic> json) => UserBook(
@@ -178,6 +186,7 @@ class UserBook {
       for (final v in (json['quiz_sections_done'] as List<dynamic>? ?? []))
         if (v is num) v.toInt(),
     ],
+    textOffset: (json['text_offset'] as num?)?.toInt(),
   );
 }
 
@@ -189,12 +198,17 @@ class Bookmark {
   final String note;
   final DateTime createdAt;
 
+  /// Where in the book text the bookmark sits. Bookmarks saved before the
+  /// reader laid out real pages only know [page].
+  final int? offset;
+
   const Bookmark({
     required this.id,
     required this.bookId,
     required this.page,
     this.note = '',
     required this.createdAt,
+    this.offset,
   });
 
   Map<String, dynamic> toJson() => {
@@ -203,6 +217,7 @@ class Bookmark {
     'page': page,
     'note': note,
     'created_at': createdAt.toIso8601String(),
+    if (offset != null) 'offset': offset,
   };
 
   factory Bookmark.fromJson(Map<String, dynamic> json) => Bookmark(
@@ -213,6 +228,7 @@ class Bookmark {
     createdAt: json['created_at'] != null
         ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
         : DateTime.now(),
+    offset: (json['offset'] as num?)?.toInt(),
   );
 }
 
@@ -221,6 +237,8 @@ class BookQuizQuestion {
   final String id;
   final String question;
   final List<String> options;
+
+  /// -1 until the server has graded this question (see [revealed]).
   final int correctIndex;
   final String explanation;
 
@@ -228,9 +246,20 @@ class BookQuizQuestion {
     required this.id,
     required this.question,
     required this.options,
-    required this.correctIndex,
+    this.correctIndex = -1,
     this.explanation = '',
   });
+
+  bool get isGraded => correctIndex >= 0;
+
+  BookQuizQuestion revealed({required int correctIndex, String? explanation}) =>
+      BookQuizQuestion(
+        id: id,
+        question: question,
+        options: options,
+        correctIndex: correctIndex,
+        explanation: explanation ?? this.explanation,
+      );
 
   factory BookQuizQuestion.fromJson(Map<String, dynamic> json) =>
       BookQuizQuestion(
@@ -241,7 +270,7 @@ class BookQuizQuestion {
                 ?.map((e) => e as String)
                 .toList() ??
             const [],
-        correctIndex: (json['correct_index'] as num?)?.toInt() ?? 0,
+        correctIndex: (json['correct_index'] as num?)?.toInt() ?? -1,
         explanation: json['explanation'] as String? ?? '',
       );
 }
@@ -253,12 +282,24 @@ class BookQuiz {
   final List<BookQuizQuestion> questions;
   final int xpReward;
 
+  /// Names the quiz to /content-quiz, which holds its answer key.
+  final String quizKey;
+
   const BookQuiz({
     required this.bookId,
     required this.chapter,
     required this.questions,
     this.xpReward = 25,
+    this.quizKey = '',
   });
+
+  BookQuiz withQuestions(List<BookQuizQuestion> questions) => BookQuiz(
+    bookId: bookId,
+    chapter: chapter,
+    questions: questions,
+    xpReward: xpReward,
+    quizKey: quizKey,
+  );
 
   factory BookQuiz.fromJson(Map<String, dynamic> json) => BookQuiz(
     bookId: json['book_id'] as String? ?? '',
@@ -269,6 +310,7 @@ class BookQuiz {
             .toList() ??
         const [],
     xpReward: (json['xp_reward'] as num?)?.toInt() ?? 25,
+    quizKey: json['quiz_key'] as String? ?? '',
   );
 }
 

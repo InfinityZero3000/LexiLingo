@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -9,8 +10,7 @@ import 'package:lexilingo_app/core/theme/app_tactile_theme.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
-import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
-import 'package:lexilingo_app/features/books/presentation/screens/book_detail_screen.dart';
+import 'package:lexilingo_app/features/books/presentation/screens/book_open_screen.dart';
 import 'package:lexilingo_app/features/books/presentation/widgets/book_card.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
@@ -38,6 +38,15 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   late Future<DiscoverFeed> _future;
 
   @override
+  void initState() {
+    super.initState();
+    // Nothing else loads the profile before Home, and an unloaded one reads A1.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ProficiencyProvider>().loadProfile();
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final level = Provider.of<ProficiencyProvider>(context).assessedLevel;
@@ -46,16 +55,14 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     _future = widget.loader(level).catchError((_) => const DiscoverFeed());
   }
 
-  Future<void> _openBook(Book book) async {
+  void _openBook(Book book) {
     trackContentInteraction(
       itemType: 'book',
       itemId: book.id,
       action: 'open',
       source: 'home_discover',
     );
-    await context.read<BookProvider>().openBook(book);
-    if (!mounted) return;
-    LearnerRoute.push(context, (_) => BookDetailScreen(book: book));
+    LearnerRoute.push(context, (_) => BookOpenScreen(book: book));
   }
 
   void _openPodcast(Podcast podcast) {
@@ -107,7 +114,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
             final rows = [
               if (feed.podcast case final podcast?)
                 _DiscoverRow(
-                  icon: PhosphorIconsBold.headphones,
+                  icon: PhosphorIconsFill.headphones,
                   color: isDark ? AppColors.purpleLight : AppColors.purple,
                   title: podcast.title,
                   subtitle: 'home.discoverPodcastMeta'
@@ -122,7 +129,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                 ),
               if (course != null)
                 _DiscoverRow(
-                  icon: Icons.school_outlined,
+                  icon: PhosphorIconsFill.graduationCap,
                   color: AppColorRoles.primary(isDark),
                   title: course.title,
                   subtitle: 'home.discoverCourseMeta'.tr(
@@ -155,7 +162,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                       AppSpacing.lg,
                       AppSpacing.sm,
                       AppSpacing.lg,
-                      24,
+                      0,
                     ),
                     child: Container(
                       clipBehavior: Clip.antiAlias,
@@ -222,6 +229,9 @@ class _BookOfWeek extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final muted = AppColorRoles.textMuted(isDark);
+    final coverWidth = MediaQuery.sizeOf(context).width < 360
+        ? 68.0
+        : _coverWidth;
 
     return InkWell(
       onTap: onOpen,
@@ -232,8 +242,8 @@ class _BookOfWeek extends StatelessWidget {
           children: [
             BookCover(
               book: book,
-              width: _coverWidth,
-              height: _coverWidth * 3 / 2,
+              width: coverWidth,
+              height: coverWidth * 3 / 2,
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -333,15 +343,7 @@ class _DiscoverRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: isDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
+              AppIconTile(icon: icon, color: color, size: 44),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

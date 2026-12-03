@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/pages/vocab_library_page.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -196,6 +197,8 @@ class _QuickActionTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      // excludeSemantics also drops the child's tap action.
+      onTap: onTap,
       excludeSemantics: true,
       child: InkResponse(
         onTap: onTap,
@@ -209,7 +212,7 @@ class _QuickActionTile extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _ActionGlyph(icon: icon, color: color),
+                AppIconTile(icon: icon, color: color),
                 const SizedBox(height: 8),
                 Text(
                   label,
@@ -227,30 +230,6 @@ class _QuickActionTile extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ActionGlyph extends StatelessWidget {
-  const _ActionGlyph({required this.icon, required this.color});
-
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final glyph = isDark
-        ? color
-        : Color.alphaBlend(Colors.black.withValues(alpha: 0.12), color);
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.22 : 0.14),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: Icon(icon, color: glyph, size: 26),
     );
   }
 }

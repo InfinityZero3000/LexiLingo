@@ -87,6 +87,13 @@ def _valid_definition_conditions():
 class VocabularyCRUD:
     """CRUD operations for vocabulary management"""
 
+    @staticmethod
+    def has_reviewable_definition(definition: str | None) -> bool:
+        return (
+            definition is not None
+            and definition.strip().lower() not in _PLACEHOLDER_DEFINITION_VALUES
+        )
+
     def normalize_word(self, word: str) -> str:
         """Normalize user-selected text for stable vocabulary lookup/creation."""
         cleaned = re.sub(r"[^a-zA-Z0-9'\-\s]", "", (word or "").strip().lower())
@@ -207,6 +214,7 @@ class VocabularyCRUD:
         result = await db.execute(
             select(VocabularyItem)
             .where(func.lower(VocabularyItem.word) == normalized)
+            .order_by(VocabularyItem.id)
             .limit(1)
         )
         return result.scalar_one_or_none()
@@ -366,10 +374,8 @@ class VocabularyCRUD:
             .execution_options(synchronize_session=False)
         )
         await db.commit()
-        if result.rowcount != 1:
-            return False
         await db.refresh(user_vocab)
-        return True
+        return result.rowcount == 1
 
     async def get_user_vocabulary_list(
         self,
@@ -426,14 +432,16 @@ class VocabularyCRUD:
         self,
         db: AsyncSession,
         user_id: uuid.UUID,
-        vocabulary_id: uuid.UUID
+        vocabulary_id: uuid.UUID,
+        *,
+        review_now: bool = False,
     ) -> UserVocabulary:
         """
         Add vocabulary to user's collection using UPSERT (atomic, no race condition).
         Returns existing entry if already added.
         """
         now = datetime.now(timezone.utc)
-        next_review = now + timedelta(days=1)
+        next_review = now if review_now else now + timedelta(days=1)
 
         # Try PostgreSQL INSERT … ON CONFLICT DO NOTHING first
         try:
@@ -605,7 +613,8 @@ class VocabularyCRUD:
         db: AsyncSession,
         user_vocabulary_id: uuid.UUID,
         quality: int,
-        time_spent_ms: int = 0
+        time_spent_ms: int = 0,
+        *, commit: bool = True, review_id: uuid.UUID | None = None,
     ) -> UserVocabulary:
         """
         Submit a vocabulary review.
@@ -663,13 +672,13 @@ class VocabularyCRUD:
             concept_state.stability_days,
         )
 
-        # Award XP (base: 5, bonus for quality and streak)
-        xp_award = 5 + (quality * 2) + min(user_vocab.streak // 5, 10)
-        user_vocab.total_xp_earned += xp_award
+        # total_xp_earned is added by the route, which knows what was paid
+        # (once per card per day, within the daily cap).
 
         # Create review record (ease/interval frozen at their last historical
         # value — no longer recomputed here, kept only for audit continuity)
         review = VocabularyReview(
+            id=review_id or uuid.uuid4(),
             user_vocabulary_id=user_vocabulary_id,
             quality=quality,
             time_spent_ms=time_spent_ms,
@@ -678,8 +687,11 @@ class VocabularyCRUD:
         )
 
         db.add(review)
-        await db.commit()
-        await db.refresh(user_vocab)
+        if commit:
+            await db.commit()
+            await db.refresh(user_vocab)
+        else:
+            await db.flush()
 
         return user_vocab
     

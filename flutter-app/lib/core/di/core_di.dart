@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../services/progress_refresh_coordinator.dart';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
@@ -69,12 +70,23 @@ Future<bool> refreshBackendToken(
   final completer = _tokenRefreshCompleter!;
 
   try {
+    final held = await tokenStorage.getTokens();
+    // Refresh tokens are single-use: sending one another tab already spent makes
+    // the server revoke the whole session, so read what is stored right now.
+    await tokenStorage.reload();
     final tokens = await tokenStorage.getTokens();
     if (tokens == null || tokens.refreshToken.isEmpty) {
       await tokenStorage.clearTokens();
       SessionExpiredService.instance.notifyExpired();
       completer.complete(false);
       return false;
+    }
+
+    if (held != null && held.refreshToken != tokens.refreshToken) {
+      if (!isAccessTokenExpiring(tokens.accessToken)) {
+        completer.complete(true);
+        return true;
+      }
     }
 
     final post = httpClient?.post ?? http.post;
@@ -89,6 +101,13 @@ Future<bool> refreshBackendToken(
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (_refreshTokenWasRejected(response.statusCode)) {
+        await tokenStorage.reload();
+        final latest = await tokenStorage.getTokens();
+        if (latest != null && latest.refreshToken != tokens.refreshToken) {
+          // Another tab rotated the tokens while this request was in flight.
+          completer.complete(true);
+          return true;
+        }
         // Expired, revoked or reused: the only case that ends the session.
         await tokenStorage.clearTokens();
         SessionExpiredService.instance.notifyExpired();
@@ -147,9 +166,14 @@ Future<void> registerCore({required bool skipDatabase}) async {
     ),
   );
 
+  sl.registerLazySingleton<ProgressRefreshCoordinator>(
+    () => ProgressRefreshCoordinator(),
+  );
+
   // Main API Client for Backend Service (Auth, Courses, Gamification)
   sl.registerLazySingleton<ApiClient>(
     () => ApiClient(
+      progressCoordinator: sl<ProgressRefreshCoordinator>(),
       networkInfo: sl<NetworkInfo>(),
       authHeaderProvider: sl<BackendAuthHeaderProvider>().call,
       onUnauthorized: () => refreshBackendToken(sl<TokenStorage>()),

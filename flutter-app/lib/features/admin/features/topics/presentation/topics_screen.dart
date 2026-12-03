@@ -8,7 +8,21 @@ import '../../../shared/widgets/admin_form_sheet.dart';
 import '../../../shared/widgets/admin_item_card.dart';
 import '../../../shared/widgets/admin_page.dart';
 import '../../../shared/widgets/admin_paged_list.dart';
+import '../../../shared/widgets/admin_smart_fields.dart';
 import '../data/topics_repository.dart';
+
+const _topicCategories = [
+  'travel',
+  'work',
+  'daily',
+  'food',
+  'shopping',
+  'health',
+  'education',
+  'technology',
+  'culture',
+  'entertainment',
+];
 
 List<String> _split(String value) => [
   for (final p in value.split(','))
@@ -82,13 +96,24 @@ class _TopicsScreenState extends State<TopicsScreen> {
             onChanged: (v) => set(() => difficulty = v!),
           ),
         ),
-        AppTextField(controller: category, label: 'admin.topics.category'.tr()),
+        AdminSuggestionTextField(
+          controller: category,
+          label: 'admin.topics.category'.tr(),
+          suggestions: <String>{
+            ..._topicCategories,
+            for (final item in _pager.controller.items) item.category,
+          }.toList(),
+        ),
         AppTextField(
           controller: minutes,
           label: 'admin.topics.minutes'.tr(),
           keyboardType: TextInputType.number,
         ),
-        AppTextField(controller: icon, label: 'admin.topics.icon'.tr()),
+        AdminIconPickerField(
+          controller: icon,
+          label: 'admin.topics.icon'.tr(),
+          slugHint: category.text,
+        ),
         AppTextField(
           controller: opening,
           label: 'admin.topics.opening'.tr(),
@@ -99,7 +124,14 @@ class _TopicsScreenState extends State<TopicsScreen> {
           label: 'admin.topics.suggested'.tr(),
           hint: 'admin.content.tagsHint'.tr(),
         ),
-        AppTextField(controller: tags, label: 'admin.content.tags'.tr()),
+        AdminTagSuggestionField(
+          controller: tags,
+          label: 'admin.content.tags'.tr(),
+          suggestions: <String>{
+            ..._topicCategories,
+            for (final item in _pager.controller.items) ...item.tags,
+          }.toList(),
+        ),
       ],
       onSubmit: () => _repo.save(
         storyId: topic?.storyId,

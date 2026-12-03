@@ -10,6 +10,7 @@ library;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
 
 /// Badge artwork palette. Illustration colours stay fixed in both themes.
 abstract final class _BadgeColors {
@@ -127,6 +128,7 @@ class GeneratedBadge extends StatefulWidget {
   State<GeneratedBadge> createState() => _GeneratedBadgeState();
 }
 
+/// One sweep of light per badge: a grid of endless ones repaints constantly.
 class _GeneratedBadgeState extends State<GeneratedBadge>
     with SingleTickerProviderStateMixin {
   late AnimationController _shineController;
@@ -142,9 +144,17 @@ class _GeneratedBadgeState extends State<GeneratedBadge>
     _shineAnimation = Tween<double>(begin: -0.5, end: 1.5).animate(
       CurvedAnimation(parent: _shineController, curve: Curves.easeInOut),
     );
+  }
 
-    if (widget.config.showShine && !widget.config.isLocked) {
-      _shineController.repeat(reverse: false);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.config.showShine &&
+        !widget.config.isLocked &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        _shineController.value == 0 &&
+        !_shineController.isAnimating) {
+      _shineController.forward();
     }
   }
 
@@ -813,10 +823,6 @@ class SmartAchievementBadge extends StatelessWidget {
     }
   }
 
-  Color _parseColor(String colorString) {
-    if (colorString.startsWith('#')) {
-      return Color(int.parse(colorString.replaceFirst('#', 'FF'), radix: 16));
-    }
-    return AppColors.warning;
-  }
+  Color _parseColor(String colorString) =>
+      colorFromHex(colorString) ?? AppColors.warning;
 }

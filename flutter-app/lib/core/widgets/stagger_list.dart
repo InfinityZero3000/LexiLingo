@@ -67,11 +67,19 @@ class _StaggeredListState extends State<StaggeredList>
     _startAnimations();
   }
 
-  void _startAnimations() async {
+  void _startAnimations() {
+    final stepMs = widget.itemDelay.inMilliseconds;
     for (var i = 0; i < _controllers.length; i++) {
-      if (i > 0) await Future.delayed(widget.itemDelay * i);
-      if (_disposed) return;
-      _controllers[i].forward();
+      final delayMs = (i * stepMs).clamp(0, 320);
+      if (delayMs == 0) {
+        if (!_disposed) _controllers[i].forward();
+      } else {
+        Future.delayed(Duration(milliseconds: delayMs), () {
+          if (!_disposed && mounted) {
+            _controllers[i].forward();
+          }
+        });
+      }
     }
   }
 
@@ -95,11 +103,22 @@ class _StaggeredListState extends State<StaggeredList>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: List.generate(widget.children.length, (i) {
-        return SlideTransition(
-          position: _slideAnimations[i],
-          child: FadeTransition(
-            opacity: _fadeAnimations[i],
-            child: widget.children[i],
+        return AnimatedBuilder(
+          animation: _controllers[i],
+          builder: (context, child) => ClipRect(
+            // Contain the slide while entering, then let card shadows paint
+            // beyond the item's layout bounds once it is in place.
+            clipBehavior: _controllers[i].isCompleted
+                ? Clip.none
+                : Clip.hardEdge,
+            child: child,
+          ),
+          child: SlideTransition(
+            position: _slideAnimations[i],
+            child: FadeTransition(
+              opacity: _fadeAnimations[i],
+              child: widget.children[i],
+            ),
           ),
         );
       }),
@@ -158,11 +177,19 @@ class _SliverStaggeredListState extends State<SliverStaggeredList>
     _startAnimations();
   }
 
-  void _startAnimations() async {
+  void _startAnimations() {
+    final stepMs = widget.itemDelay.inMilliseconds;
     for (var i = 0; i < _controllers.length; i++) {
-      if (i > 0) await Future.delayed(widget.itemDelay * i);
-      if (_disposed) return;
-      _controllers[i].forward();
+      final delayMs = (i * stepMs).clamp(0, 320);
+      if (delayMs == 0) {
+        if (!_disposed) _controllers[i].forward();
+      } else {
+        Future.delayed(Duration(milliseconds: delayMs), () {
+          if (!_disposed && mounted) {
+            _controllers[i].forward();
+          }
+        });
+      }
     }
   }
 

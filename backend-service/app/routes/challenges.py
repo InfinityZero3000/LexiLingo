@@ -3,6 +3,7 @@ Daily Challenges Routes
 Phase 4: Gamification - Daily challenge system for user engagement
 """
 
+import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List
 from uuid import UUID
@@ -22,11 +23,10 @@ from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.vocabulary import VocabularyReview, UserVocabulary
 from app.schemas.response import ApiResponse
 from app.crud.gamification import WalletCRUD
-from app.services.streak_service import record_daily_activity
-from app.services.rank_service import rank_proficiency_level
 from app.services.xp_service import (
     MAX_STUDY_MINUTES_PER_AWARD,
     capped_duration_seconds,
+    lock_reward_user, record_xp_reward, invalidate_reward_caches,
 )
 
 
@@ -317,9 +317,8 @@ async def calculate_challenge_progress(
 ) -> int:
     """Calculate current progress for a challenge."""
     
-    local_tz = datetime.now().astimezone().tzinfo
-    today_start = datetime.combine(today, datetime.min.time()).replace(tzinfo=local_tz)
-    today_end = datetime.combine(today + timedelta(days=1), datetime.min.time()).replace(tzinfo=local_tz)
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
+    today_end = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
     
     if challenge["category"] == "lesson":
         if challenge["id"] == "complete_lessons":
@@ -328,6 +327,8 @@ async def calculate_challenge_progress(
                 select(func.count(LessonCompletion.id)).where(
                     and_(
                         LessonCompletion.user_id == user_id,
+                        # A failed attempt leaves a row too.
+                        LessonCompletion.is_passed.is_(True),
                         LessonCompletion.completed_at >= today_start,
                         LessonCompletion.completed_at < today_end,
                     )
@@ -516,12 +517,11 @@ async def get_daily_challenges(
     - XP reward upon completion
     - Expiration time (end of day)
     """
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     challenges = get_challenges_for_user(current_user.id, today)
     
     # Get claimed challenges for today
-    local_tz = datetime.now().astimezone().tzinfo
-    today_start = datetime.combine(today, datetime.min.time()).replace(tzinfo=local_tz)
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
     claims_result = await db.execute(
         select(ChallengeRewardClaim.challenge_id).where(
             and_(
@@ -595,9 +595,9 @@ async def claim_daily_bonus(
     """
     from app.services.item_effects_service import ItemEffectsService
 
-    today = date.today()
-    local_tz = datetime.now().astimezone().tzinfo
-    today_start = datetime.combine(today, datetime.min.time()).replace(tzinfo=local_tz)
+    current_user = await lock_reward_user(db, current_user)
+    today = datetime.now(timezone.utc).date()
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
     challenges = get_challenges_for_user(current_user.id, today)
 
     # Check if bonus already claimed
@@ -657,40 +657,12 @@ async def claim_daily_bonus(
             detail="Bonus already claimed today"
         )
 
-    # Award XP and update numeric level/rank. Lock the user row first —
-    # current_user was loaded unlocked earlier in the request (by the auth
-    # dependency), so mutating it directly here would race with any other
-    # concurrent writer of total_xp (e.g. POST /xp/award). See audit item
-    # #1/#2 (reward/XP atomicity).
-    from app.services.level_service import calculate_numeric_level
-    from app.services.rank_service import apply_rank_info_to_user, calculate_rank as calc_rank
-
-    locked_user_result = await db.execute(
-        select(User).where(User.id == current_user.id).with_for_update()
-    )
-    locked_user = locked_user_result.scalar_one_or_none() or current_user
-
-    new_total_xp = (locked_user.total_xp or 0) + boosted_xp
-    new_numeric_level = calculate_numeric_level(new_total_xp)
-    new_rank_info = calc_rank(new_numeric_level, rank_proficiency_level(locked_user))
-
-    locked_user.total_xp = new_total_xp
-    locked_user.numeric_level = new_numeric_level
-    apply_rank_info_to_user(locked_user, new_rank_info)
-    if locked_user is not current_user:
-        current_user.total_xp = new_total_xp
-        current_user.numeric_level = new_numeric_level
-        apply_rank_info_to_user(current_user, new_rank_info)
-
-    # Claimed challenge XP reached neither today's row nor the weekly
-    # leaderboard, so it did not count toward the "earn XP" challenge this very
-    # file reads back, and never moved the learner's rank.
-    await record_daily_activity(
-        db,
-        current_user.id,
-        xp_earned=boosted_xp,
-        league=new_rank_info.rank.value,
-        today=today,
+    await record_xp_reward(
+        db=db, user=current_user, source="daily_challenge",
+        source_id=f"{claim.challenge_id}:{today.isoformat()}",
+        amount=boosted_xp, source_detail=claim.challenge_id,
+        base_amount=bonus_xp,
+        multiplier=multiplier,
     )
 
     # Award gems
@@ -699,10 +671,12 @@ async def claim_daily_bonus(
         current_user.id,
         bonus_gems,
         source="daily_bonus",
-        description="All daily challenges completed!"
+        description="All daily challenges completed!",
+        commit=False,
     )
 
     await db.commit()
+    await invalidate_reward_caches(current_user.id)
 
     return ApiResponse(
         success=True,
@@ -732,9 +706,9 @@ async def claim_challenge_reward(
     """
     from app.services.item_effects_service import ItemEffectsService
     
-    today = date.today()
-    local_tz = datetime.now().astimezone().tzinfo
-    today_start = datetime.combine(today, datetime.min.time()).replace(tzinfo=local_tz)
+    current_user = await lock_reward_user(db, current_user)
+    today = datetime.now(timezone.utc).date()
+    today_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
     challenges = get_challenges_for_user(current_user.id, today)
     
     # Find the challenge
@@ -794,42 +768,14 @@ async def claim_challenge_reward(
             detail="Reward already claimed today"
         )
     
-    # Award XP and update numeric level/rank. Lock the user row first —
-    # current_user was loaded unlocked earlier in the request (by the auth
-    # dependency), so mutating it directly here would race with any other
-    # concurrent writer of total_xp (e.g. POST /xp/award) and silently lose
-    # one of the two updates. See audit item #1/#2 (reward/XP atomicity).
-    from app.services.level_service import calculate_numeric_level
-    from app.services.rank_service import apply_rank_info_to_user, calculate_rank as calc_rank
-
-    locked_user_result = await db.execute(
-        select(User).where(User.id == current_user.id).with_for_update()
+    await record_xp_reward(
+        db=db, user=current_user, source="daily_challenge",
+        source_id=f"{claim.challenge_id}:{today.isoformat()}",
+        amount=boosted_xp, source_detail=claim.challenge_id,
+        base_amount=xp_reward,
+        multiplier=multiplier,
     )
-    locked_user = locked_user_result.scalar_one_or_none() or current_user
 
-    new_total_xp = (locked_user.total_xp or 0) + boosted_xp
-    new_numeric_level = calculate_numeric_level(new_total_xp)
-    new_rank_info = calc_rank(new_numeric_level, rank_proficiency_level(locked_user))
-
-    locked_user.total_xp = new_total_xp
-    locked_user.numeric_level = new_numeric_level
-    apply_rank_info_to_user(locked_user, new_rank_info)
-    if locked_user is not current_user:
-        current_user.total_xp = new_total_xp
-        current_user.numeric_level = new_numeric_level
-        apply_rank_info_to_user(current_user, new_rank_info)
-
-    # Claimed challenge XP reached neither today's row nor the weekly
-    # leaderboard, so it did not count toward the "earn XP" challenge this very
-    # file reads back, and never moved the learner's rank.
-    await record_daily_activity(
-        db,
-        current_user.id,
-        xp_earned=boosted_xp,
-        league=new_rank_info.rank.value,
-        today=today,
-    )
-    
     # Award gems if any
     if gems_reward > 0:
         await WalletCRUD.add_gems(
@@ -837,15 +783,25 @@ async def claim_challenge_reward(
             current_user.id,
             gems_reward,
             source="daily_challenge",
-            description=f"Challenge completed: {challenge['title']}"
+            description=f"Challenge completed: {challenge['title']}",
+            commit=False,
         )
     
     await db.commit()
+    await invalidate_reward_caches(current_user.id)
     
     # --- Check achievements after claiming challenge ---
     from app.services import check_achievements_for_user
-    await check_achievements_for_user(db, current_user.id, "daily_challenge")
-    await check_achievements_for_user(db, current_user.id, "xp_earned")
+    user_id = current_user.id
+    try:
+        async with db.begin_nested():
+            await check_achievements_for_user(db, user_id, "daily_challenge")
+            await check_achievements_for_user(db, user_id, "xp_earned")
+        await db.commit()
+    except Exception:
+        logging.getLogger(__name__).warning("Challenge achievement evaluation failed", exc_info=True)
+        await db.rollback()
+    await invalidate_reward_caches(user_id)
     
     message = f"Challenge completed! +{boosted_xp} XP"
     if multiplier > 1.0:

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_pr
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 
@@ -129,11 +131,9 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('home.allCaughtUpMessage'.tr()),
-        duration: Duration(seconds: 2),
-      ),
+    AppNotifier.info(
+      'home.allCaughtUpMessage'.tr(),
+      duration: Duration(seconds: 2),
     );
   }
 
@@ -290,15 +290,7 @@ class _ReviewModeTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: accent),
-              ),
+              AppIconTile(icon: icon, color: accent, size: 48),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

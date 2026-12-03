@@ -25,6 +25,12 @@ void main() {
 
     expect(cacheRules, [
       {'source': '/(.*)', 'key': 'Cache-Control', 'value': 'no-cache'},
+      // Pages opened from an emailed link carry a one-time token: never stored.
+      {
+        'source': '/(verify-email|reset-password)?',
+        'key': 'Cache-Control',
+        'value': 'no-store',
+      },
       {
         'source': r'/assets/(.*)\.([0-9a-f]{12})\.(ttf|otf)',
         'key': 'Cache-Control',
@@ -54,6 +60,11 @@ void main() {
     expect(
       byKey['Content-Security-Policy-Report-Only'],
       contains("frame-ancestors 'none'"),
+    );
+    // Vercel's toolbar frames vercel.live on deployments a team member opens.
+    expect(
+      byKey['Content-Security-Policy-Report-Only'],
+      matches(RegExp(r'frame-src [^;]*https://vercel\.live')),
     );
   });
 }

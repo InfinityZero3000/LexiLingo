@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.schemas.common import ErrorResponse, ErrorDetail, RequestMeta, ErrorCodes
 from app.core.logging_config import set_request_id
+from app.services.ops_errors import record_request_error
 
 logger = logging.getLogger(__name__)
 
@@ -282,6 +283,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         "/docs", "/redoc", "/openapi.json",
         "/",
     }
+    # Learner state is ai-service's per-turn read: one container IP for every learner, so a
+    # per-IP budget throttled all of chat at once. The gateway 404s /api/v1/internal/ and the
+    # route checks a service token, so nothing outside the compose network can reach it.
+    _EXEMPT_PREFIXES = ("/email-assets/", "/api/v1/internal/learner-state/")
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """Rate limit based on client IP with Redis → memory fallback."""
@@ -292,6 +297,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS":
             return await call_next(request)
         if request.url.path in self._EXEMPT_PATHS:
+            return await call_next(request)
+        # Email images are fetched by Gmail's and Outlook's image proxies, which
+        # share a few IPs across every recipient: counting them against one
+        # client's budget turned a bulk send into broken images (429).
+        if request.url.path.startswith(self._EXEMPT_PREFIXES):
             return await call_next(request)
 
         client_ip = self._client_ip(request)
@@ -415,6 +425,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             )
             raise
         
+        await record_request_error(request, response.status_code)
+
         # Calculate duration
         duration_ms = (time.time() - start_time) * 1000
         
@@ -490,4 +502,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if request.url.path in {
+            "/api/v1/auth/verify-email",
+            "/api/v1/auth/reset-password",
+            "/api/v1/auth/forgot-password",
+        }:
+            response.headers["Cache-Control"] = "no-store"
         return response

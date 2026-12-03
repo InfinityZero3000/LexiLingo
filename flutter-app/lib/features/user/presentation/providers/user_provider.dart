@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
@@ -89,11 +90,11 @@ class UserProvider with ChangeNotifier, ResetEpoch {
 
       _user = results[0] as User?;
       (results[1] as Either<Failure, Settings>).fold(
-        (failure) => _errorMessage = failure.message,
+        (failure) => _errorMessage = userErrorText(failure),
         (settings) => _settings = settings,
       );
       (results[2] as Either<Failure, DailyGoal?>).fold(
-        (failure) => _errorMessage = failure.message,
+        (failure) => _errorMessage = userErrorText(failure),
         (goal) => _todayGoal = goal,
       );
 
@@ -103,7 +104,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       notifyListeners();
     } catch (e) {
       if (isStale(epoch)) return;
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       _isLoading = false;
       notifyListeners();
     }
@@ -120,13 +121,13 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       );
       if (isStale(epoch)) return;
       result.fold(
-        (failure) => _errorMessage = failure.message,
+        (failure) => _errorMessage = userErrorText(failure),
         (goal) => _todayGoal = goal,
       );
       notifyListeners();
     } catch (e) {
       if (isStale(epoch)) return;
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       notifyListeners();
     }
   }
@@ -156,7 +157,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       if (isStale(epoch)) return false;
       return result.fold(
         (failure) {
-          _errorMessage = failure.message;
+          _errorMessage = userErrorText(failure);
           notifyListeners();
           return false;
         },
@@ -167,7 +168,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
         },
       );
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       notifyListeners();
       return false;
     }
@@ -194,7 +195,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       _user = updatedUser;
       notifyListeners();
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       notifyListeners();
     }
   }
@@ -208,7 +209,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       _settings = newSettings;
       notifyListeners();
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       notifyListeners();
     }
   }
@@ -258,7 +259,7 @@ class UserProvider with ChangeNotifier, ResetEpoch {
       // Reload user data to reflect changes
       await loadUserData();
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = userErrorText(e);
       notifyListeners();
     }
   }

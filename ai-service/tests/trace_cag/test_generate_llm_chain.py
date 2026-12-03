@@ -226,7 +226,7 @@ class TestRequestSent:
         system = rig.payload("groq")["messages"][0]
         assert system["role"] == "system"
         assert "PAST TENSE NOTES" in system["content"]
-        assert "Knowledge Graph Context" in system["content"]
+        assert "Reference material" in system["content"]
 
     @pytest.mark.asyncio
     async def test_user_input_is_the_last_message(self, rig):

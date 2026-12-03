@@ -77,8 +77,11 @@ Future<void> _pumpCard(
           ),
           child: child!,
         ),
+        // Home scrolls, so the card is laid out with no height limit.
         home: Scaffold(
-          body: ContinueLearningCard(rotationInterval: rotationInterval),
+          body: SingleChildScrollView(
+            child: ContinueLearningCard(rotationInterval: rotationInterval),
+          ),
         ),
       ),
     ),
@@ -121,6 +124,16 @@ void main() {
     );
   });
 
+  test('a course with no lessons is not offered as something to start', () {
+    final empty = _course('empty', 0).copyWith(totalLessons: 0);
+
+    expect(ContinueLearningCard.pickUnstarted([empty]), isNull);
+    expect(
+      ContinueLearningCard.pickUnstarted([empty, _course('ready', 0)])?.id,
+      'ready',
+    );
+  });
+
   test('nothing to continue when not enrolled anywhere', () {
     expect(ContinueLearningCard.pick(const []), isNull);
   });
@@ -133,6 +146,18 @@ void main() {
     expect(find.text('home.startLesson'), findsOneWidget);
     expect(find.text('Course new'), findsOneWidget);
     expect(find.text('home.continueLearningSection'), findsNothing);
+  });
+
+  testWidgets('a learner with no course in progress still gets a card', (
+    tester,
+  ) async {
+    await _pumpCard(tester, const []);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('home.enrollCoursePrompt'), findsOneWidget);
+    expect(find.text('home.continueLearningSection'), findsNothing);
+    expect(find.text('home.continueLesson'), findsNothing);
+    expect(tester.getSize(find.byType(ContinueLearningCard)).height, isNot(0));
   });
 
   testWidgets('started course rotates from continue learning to reminder', (

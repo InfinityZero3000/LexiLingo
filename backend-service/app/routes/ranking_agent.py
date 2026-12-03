@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.celery_app import celery_app
-from app.core.cache import invalidate_cache
+from app.services.xp_service import invalidate_reward_caches
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import _get_user_role_level, require_resource
@@ -163,7 +163,7 @@ async def apply_job(
         job, result = await RankingAgentApplyService.apply(db, job_id)
         await db.commit()
         if job.job_type == "achievement_batch" and result.get("granted_count", 0) > 0:
-            await invalidate_cache("leaderboard")
+            await invalidate_reward_caches()
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:

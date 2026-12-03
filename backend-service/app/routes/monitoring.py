@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/monitoring", tags=["Admin Monitoring"])
 
 
+def _ai_service_root(url: str) -> str:
+    """AI_SERVICE_URL carries the API prefix in production; /health lives at the service root."""
+    return url.rstrip("/").removesuffix("/api/v1")
+
+
 def _bytes_to_mb(b: float) -> float:
     return round(b / (1024 * 1024), 2)
 
@@ -123,7 +128,7 @@ async def get_services_health(
     ai_url = getattr(settings, "AI_SERVICE_URL", "http://ai-service:8001")
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            resp = await client.get(f"{ai_url}/health")
+            resp = await client.get(f"{_ai_service_root(ai_url)}/health")
             result["ai_service"] = "healthy" if resp.status_code < 400 else "unhealthy"
     except Exception:
         result["ai_service"] = "unreachable"
@@ -158,7 +163,7 @@ async def get_request_stats(
 ):
     """
     Return request counters from Redis if available.
-    Keys written by RateLimitMiddleware (rl:{ip}:minute / rl:{ip}:hour).
+    Keys written by RateLimitMiddleware (rl:min:{ip}:{minute} / rl:hr:{ip}:{hour}).
     Also returns a simple snapshot of active connections via psutil.
     """
     stats: dict = {
@@ -182,9 +187,10 @@ async def get_request_stats(
         redis = await RedisClient.get_instance()
         if redis:
             stats["redis_available"] = True
-            # Scan for rate-limit minute keys and sum their values
+            # RateLimitMiddleware counts each client in rl:min:{ip}:{minute}; sum the current minute's buckets
             minute_total = 0
-            async for key in redis.scan_iter("rl:*:minute"):
+            current_minute = int(time.time() // 60)
+            async for key in redis.scan_iter(f"rl:min:*:{current_minute}"):
                 try:
                     val = await redis.get(key)
                     if val:

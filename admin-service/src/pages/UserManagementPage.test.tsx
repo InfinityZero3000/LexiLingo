@@ -13,14 +13,13 @@ const api = vi.hoisted(() => ({
   permanentlyDeleteUser: vi.fn(),
 }));
 
-vi.mock("../lib/userManagementApi", () => ({
+vi.mock("../lib/userManagementApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/userManagementApi")>()),
   ...api,
   getUserDetail: vi.fn(),
-  getRoleLabel: (level: number) => (level === 2 ? "Super Admin" : level === 1 ? "Admin" : "User"),
 }));
-vi.mock("../lib/rbacApi", () => ({
-  getDashboardStats: vi.fn().mockResolvedValue({ dashboard: { total_users: 3, active_users: 2 } }),
-}));
+const dashboard = vi.hoisted(() => ({ getDashboardStats: vi.fn() }));
+vi.mock("../lib/rbacApi", () => dashboard);
 vi.mock("../components/AuthProvider", () => ({
   useAuth: () => ({ user: { id: "me" }, role: "super_admin" }),
 }));
@@ -66,6 +65,7 @@ beforeEach(() => {
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
   });
+  dashboard.getDashboardStats.mockResolvedValue({ dashboard: { total_users: 3, active_users: 2 } });
   api.getUsers.mockResolvedValue(page([user("u1", "ann@x.co"), user("u2", "bob@x.co", { is_active: false })]));
 });
 afterEach(() => {
@@ -161,5 +161,35 @@ describe("UserManagementPage", () => {
     expect((screen.getByRole("button", { name: "← Previous" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Next →" }));
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+  });
+
+  it("reports how many users a bulk action really changed", async () => {
+    api.bulkUserAction.mockResolvedValue({ message: "ok", updated_count: 1, requested_count: 2 });
+    mount();
+    await screen.findByText("ann@x.co");
+    fireEvent.click(screen.getByLabelText("Select all users on this page"));
+    fireEvent.click(within(await screen.findByRole("region")).getByRole("button", { name: "Deactivate" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Deactivate" }));
+    expect((await screen.findByText("Updated 1 of 2 users.")).getAttribute("role")).toBe("alert");
+  });
+
+  it("drops the selection when the page changes", async () => {
+    api.getUsers.mockResolvedValue(page([user("u1", "ann@x.co"), user("u2", "bob@x.co")], { total: 40, total_pages: 2 }));
+    mount();
+    await screen.findByText("ann@x.co");
+    fireEvent.click(screen.getByLabelText("Select all users on this page"));
+    expect(await screen.findByText("2 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    await waitFor(() => expect(screen.queryByText("2 selected")).toBeNull());
+  });
+
+  it("hides the active and inactive cards when the dashboard request fails instead of showing 0", async () => {
+    dashboard.getDashboardStats.mockRejectedValue(new Error("403"));
+    mount();
+    await screen.findByText("ann@x.co");
+    expect(screen.getByText("Total users")).toBeTruthy();
+    const cardLabels = Array.from(document.querySelectorAll(".stat-label")).map((n) => n.textContent);
+    expect(cardLabels).not.toContain("Active");
+    expect(cardLabels).not.toContain("Inactive");
   });
 });

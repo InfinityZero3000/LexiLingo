@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/network/course_network_image.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -14,6 +15,8 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
+import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Course Detail Screen
 /// Shows course roadmap with units and lessons
@@ -35,7 +38,12 @@ class CourseDetailScreen extends StatefulWidget {
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
 }
 
-class _CourseDetailScreenState extends State<CourseDetailScreen> {
+class _CourseDetailScreenState extends State<CourseDetailScreen>
+    with ReloadOnReturn {
+  @override
+  void reload() =>
+      context.read<CourseProvider>().loadCourseDetail(widget.courseId);
+
   @override
   void initState() {
     super.initState();
@@ -62,25 +70,13 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         } else if (course == null) {
           body = Center(child: Text('course.notFound'.tr()));
         } else {
-          body = _buildContent(context, provider, course);
+          body = _buildContent(context, course);
         }
 
         return Scaffold(
-          appBar: AppBar(
-            backgroundColor: scheme.surface,
-            surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            titleSpacing: 0,
-            title: Text(
-              course?.title ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          body: ContentWidth(child: body),
+          backgroundColor: scheme.surface,
+          appBar: course == null ? AppBar() : null,
+          body: ContentWidth(maxWidth: ContentWidth.reading, child: body),
           bottomNavigationBar: course == null
               ? null
               : _buildActionBar(context, provider, course),
@@ -89,96 +85,229 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     );
   }
 
-  Widget _buildContent(
-    BuildContext context,
-    CourseProvider provider,
-    CourseDetailEntity course,
-  ) {
+  Widget _buildContent(BuildContext context, CourseDetailEntity course) {
     final theme = Theme.of(context);
     final nextLessonId = course.nextOpenLesson?.id;
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildCourseHeroCard(context, course),
-                const SizedBox(height: AppSpacing.lg),
-                if (course.description != null) ...[
-                  Text(
-                    course.description!,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final topInset = MediaQuery.paddingOf(context).top;
+        // Match a landscape cover to the content width instead of stretching
+        // it to nearly half the screen. The rounded sheet overlaps its bottom.
+        final coverHeight = (constraints.maxWidth * 9 / 16).clamp(
+          kToolbarHeight + AppRadius.xl + topInset,
+          360.0,
+        );
+        final heroHeight = coverHeight - topInset;
+
+        return CustomScrollView(
+          key: const ValueKey('course-detail-scroll'),
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final collapsed = constraints.scrollOffset > heroHeight - 100;
+                return SliverAppBar(
+                  expandedHeight: heroHeight,
+                  pinned: true,
+                  backgroundColor: theme.colorScheme.surface,
+                  surfaceTintColor: Colors.transparent,
+                  scrolledUnderElevation: 0,
+                  leadingWidth: 72,
+                  leading: Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.lg),
+                    child: Center(
+                      child: IconButton.filled(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        style: IconButton.styleFrom(
+                          backgroundColor: theme.colorScheme.surface,
+                          foregroundColor: theme.colorScheme.onSurface,
+                          minimumSize: const Size.square(kMinTapTarget),
+                        ),
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const BackButtonIcon(),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-                ],
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    _StatChip(
-                      icon: Icons.bar_chart_rounded,
-                      label: courseLevelLabel(course.level),
-                    ),
-                    _StatChip(
-                      icon: Icons.menu_book_rounded,
-                      label: 'course.totalLessonsCount'.tr(
-                        namedArgs: {'count': '${course.totalLessons}'},
-                      ),
-                    ),
-                    _StatChip(
-                      icon: Icons.schedule_rounded,
-                      label: 'course.durationMin'.tr(
-                        namedArgs: {'count': '${course.estimatedDuration}'},
-                      ),
-                    ),
-                    _StatChip(
-                      icon: Icons.star_rounded,
-                      label: '${course.totalXp} XP',
-                    ),
-                  ],
-                ),
-                if (course.isEnrolled == true) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  _ProgressPanel(
-                    percent: course.userProgress ?? 0,
-                    onRoadmap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => LearningRoadmapScreen(
-                          courseId: course.id,
-                          courseTitle: course.title,
+                  title: collapsed
+                      ? Text(
+                          course.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      : null,
+                  flexibleSpace: FlexibleSpaceBar(
+                    collapseMode: CollapseMode.parallax,
+                    background: _buildCourseHero(context, course),
+                  ),
+                  bottom: PreferredSize(
+                    preferredSize: const Size.fromHeight(AppRadius.xl),
+                    child: Container(
+                      height: AppRadius.xl,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(AppRadius.xl),
                         ),
                       ),
                     ),
                   ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-                Text(
-                  'course.learningRoadmap'.tr(),
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                );
+              },
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      course.title,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = constraints.maxWidth >= 600 ? 4 : 2;
+                        final width =
+                            (constraints.maxWidth -
+                                AppSpacing.md * (columns - 1)) /
+                            columns;
+                        return Wrap(
+                          spacing: AppSpacing.md,
+                          runSpacing: AppSpacing.lg,
+                          children: [
+                            for (final stat in [
+                              (
+                                Icons.bar_chart_rounded,
+                                courseLevelLabel(course.level),
+                              ),
+                              (
+                                Icons.menu_book_outlined,
+                                'course.totalLessonsCount'.tr(
+                                  namedArgs: {
+                                    'count': '${course.totalLessons}',
+                                  },
+                                ),
+                              ),
+                              (
+                                Icons.schedule_rounded,
+                                'course.durationMin'.tr(
+                                  namedArgs: {
+                                    'count': '${course.estimatedDuration}',
+                                  },
+                                ),
+                              ),
+                              (
+                                Icons.star_outline_rounded,
+                                '${course.totalXp} XP',
+                              ),
+                            ])
+                              SizedBox(
+                                width: width,
+                                child: _CourseStat(
+                                  icon: stat.$1,
+                                  label: stat.$2,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (course.description?.trim().isNotEmpty ?? false) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      Divider(color: theme.colorScheme.outlineVariant),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        'admin.content.description'.tr(),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _CourseDescription(text: course.description!),
+                    ],
+                    if (course.isEnrolled == true) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      _ProgressPanel(
+                        percent: course.userProgress ?? 0,
+                        onRoadmap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => LearningRoadmapScreen(
+                              courseId: course.id,
+                              courseTitle: course.title,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    Text(
+                      'course.learningRoadmap'.tr(),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                ),
+              ),
+            ),
+            if (course.units.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: ContentWidth(
+                    child: AppSurface(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.menu_book_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              'learning.noLessons'.tr(),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-              ],
-            ),
-          ),
-        ),
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            return _UnitCard(
-              unit: course.units[index],
-              unitNumber: index + 1,
-              courseId: course.id,
-              nextLessonId: nextLessonId,
-            );
-          }, childCount: course.units.length),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
-      ],
+              )
+            else
+              SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  return _UnitCard(
+                    unit: course.units[index],
+                    unitNumber: index + 1,
+                    courseId: course.id,
+                    nextLessonId: nextLessonId,
+                  );
+                }, childCount: course.units.length),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+          ],
+        );
+      },
     );
   }
 
@@ -187,6 +316,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     CourseProvider provider,
     CourseDetailEntity course,
   ) {
+    final hasPlayableLessons = course.units.any((u) => u.lessons.isNotEmpty);
+    if (!hasPlayableLessons) return null;
+
     final enrolled = course.isEnrolled == true;
     final next = course.nextOpenLesson;
     if (enrolled && next == null) return null;
@@ -220,24 +352,29 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
           : const Icon(Icons.play_arrow_rounded);
     }
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.md,
-        ),
-        child: ContentWidth(
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onPressed,
-              icon: icon,
-              label: label,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(kMinTapTarget + 8),
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.md,
+            AppSpacing.xl,
+            AppSpacing.md,
+          ),
+          child: ContentWidth(
+            maxWidth: ContentWidth.reading,
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onPressed,
+                icon: icon,
+                label: label,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(kMinTapTarget + 12),
+                  shape: const StadiumBorder(),
+                ),
               ),
             ),
           ),
@@ -255,43 +392,15 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     provider.loadCourseDetail(widget.courseId);
   }
 
-  Widget _buildCourseHeroCard(BuildContext context, CourseDetailEntity course) {
-    final heroImage = ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
-        child: _buildCourseBackground(
-          context,
-          course,
-          cacheScopeKey: widget.heroTag ?? widget.courseId,
-        ),
-      ),
+  Widget _buildCourseHero(BuildContext context, CourseDetailEntity course) {
+    final image = _buildCourseBackground(
+      context,
+      course,
+      cacheScopeKey: widget.heroTag ?? widget.courseId,
     );
-
-    final card = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.slate900.withValues(alpha: 0.18),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: widget.heroTag != null
-          ? Hero(tag: widget.heroTag!, child: heroImage)
-          : heroImage,
-    );
-    // Full width on a tablet makes the cover 400 px tall and pushes the
-    // roadmap off the first screen.
-    if (!ContentWidth.isTablet(MediaQuery.sizeOf(context).width)) return card;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: card,
-      ),
-    );
+    return widget.heroTag == null
+        ? image
+        : Hero(tag: widget.heroTag!, child: image);
   }
 
   Widget _buildCourseBackground(
@@ -321,7 +430,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.transparent,
-                  AppColors.slate900.withValues(alpha: 0.7),
+                  AppColors.slate900.withValues(alpha: 0.12),
                 ],
               ),
             ),
@@ -333,12 +442,21 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 
   Widget _buildCourseImagePlaceholder(BuildContext context) {
-    return Container(
-      color: Theme.of(context).primaryColor,
-      child: Icon(
-        Icons.school,
-        size: 64,
-        color: Theme.of(context).colorScheme.surface,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // These page backgrounds fade to transparency in their lower half.
+    // Crop to the illustrated half so the cover meets the content sheet.
+    return ClipRect(
+      key: const ValueKey('course-detail-fallback-cover'),
+      child: FractionallySizedBox(
+        heightFactor: 2,
+        alignment: Alignment.topCenter,
+        child: Image.asset(
+          isDark
+              ? 'assets/background-course/background-course-dark.webp'
+              : 'assets/background-course/background-course-light.webp',
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+        ),
       ),
     );
   }
@@ -407,8 +525,6 @@ Future<void> _openLesson(
           LearningSessionScreen(lessonId: lessonId, courseId: courseId),
     ),
   );
-  if (!context.mounted) return;
-  context.read<CourseProvider>().loadCourseDetail(courseId);
 }
 
 class _DetailError extends StatelessWidget {
@@ -496,41 +612,93 @@ class _ProgressPanel extends StatelessWidget {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
+class _CourseDescription extends StatefulWidget {
+  final String text;
 
-  const _StatChip({required this.icon, required this.label});
+  const _CourseDescription({required this.text});
+
+  @override
+  State<_CourseDescription> createState() => _CourseDescriptionState();
+}
+
+class _CourseDescriptionState extends State<_CourseDescription> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = AppColorRoles.primary(theme.brightness == Brightness.dark);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      height: 1.6,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 4,
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: AppSpacing.xs),
             Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
+              widget.text,
+              maxLines: _expanded ? null : 4,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+              style: style,
             ),
+            if (overflows)
+              TextButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(
+                  (_expanded ? 'podcast.showLess' : 'podcast.showMore').tr(),
+                ),
+              ),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _CourseStat extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _CourseStat({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Container(
+          width: kMinTapTarget,
+          height: kMinTapTarget,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primaryContainer,
+            borderRadius: AppRadius.mdAll,
+          ),
+          child: Icon(
+            icon,
+            size: 22,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
         ),
-      ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -605,16 +773,8 @@ class _UnitCard extends StatelessWidget {
     );
   }
 
-  Color _parseColor(String? colorString, bool isDark) {
-    if (colorString == null || colorString.isEmpty) {
-      return AppColorRoles.primary(isDark);
-    }
-    try {
-      return Color(int.parse(colorString.replaceFirst('#', '0xFF')));
-    } catch (e) {
-      return AppColorRoles.primary(isDark);
-    }
-  }
+  Color _parseColor(String? colorString, bool isDark) =>
+      colorFromHex(colorString) ?? AppColorRoles.primary(isDark);
 }
 
 class _LessonTile extends StatelessWidget {
@@ -678,11 +838,7 @@ class _LessonTile extends StatelessWidget {
         ],
       ),
       onTap: isLocked
-          ? () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(content: Text(LocaleKeys.course_lockedHint.tr())),
-              )
+          ? () => AppNotifier.info(LocaleKeys.course_lockedHint.tr())
           : () => _openLesson(context, courseId, lesson.id),
     );
   }

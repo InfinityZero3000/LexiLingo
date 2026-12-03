@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -89,18 +90,22 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   /// until the explore screen has been opened.
   Future<void>? _loaded;
 
-  Future<void> _ensureLoaded() => _loaded ?? loadSavedVideos();
+  /// On the web the lists are re-read before each change: writing this tab's
+  /// memory back would undo what another tab saved or removed.
+  Future<void> _ensureLoaded() =>
+      kIsWeb ? loadSavedVideos() : _loaded ?? loadSavedVideos();
 
   Future<void> _loadStored() async {
     final epoch = resetEpoch;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await freshPreferences();
       final raw = prefs.getString(
         await UserScopeService.scopedKey(_prefsSavedKey),
       );
       if (isStale(epoch)) return;
       if (raw != null) {
         final list = jsonDecode(raw) as List<dynamic>;
+        _savedVideos.clear();
         for (final item in list) {
           final v = SavedVideo.fromJson(item as Map<String, dynamic>);
           _savedVideos[v.videoId] = v;
@@ -305,14 +310,20 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   // ── Save / Unsave Videos ──
 
   Future<void> saveVideo(YouTubeVideo video) async {
+    // A sign-out during the load would otherwise write this into the next
+    // account's list and storage.
+    final epoch = resetEpoch;
     await _ensureLoaded();
+    if (isStale(epoch)) return;
     _savedVideos[video.videoId] = SavedVideo.fromVideo(video);
     notifyListeners();
     await _persistSavedVideos();
   }
 
   Future<void> unsaveVideo(String videoId) async {
+    final epoch = resetEpoch;
     await _ensureLoaded();
+    if (isStale(epoch)) return;
     _savedVideos.remove(videoId);
     notifyListeners();
     await _persistSavedVideos();
@@ -382,7 +393,9 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   // ── Watch History Actions ──
 
   Future<void> addToHistory(YouTubeVideo video) async {
+    final epoch = resetEpoch;
     await _ensureLoaded();
+    if (isStale(epoch)) return;
     _watchHistory.removeWhere((v) => v.videoId == video.videoId);
     _watchHistory.insert(0, video);
     if (_watchHistory.length > 20) {
@@ -393,7 +406,9 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   }
 
   Future<void> clearWatchHistory() async {
+    final epoch = resetEpoch;
     await _ensureLoaded();
+    if (isStale(epoch)) return;
     _watchHistory.clear();
     notifyListeners();
     await _persistWatchHistory();

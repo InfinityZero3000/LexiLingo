@@ -9,6 +9,7 @@ import 'package:lexilingo_app/features/social/presentation/providers/social_prov
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Social Screen
 /// Activity feed and friends management
@@ -298,9 +299,7 @@ class _SocialScreenState extends State<SocialScreen>
     }
 
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), behavior: SnackBarBehavior.floating),
-      );
+      AppNotifier.error(error);
     }
   }
 

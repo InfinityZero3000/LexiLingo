@@ -1,11 +1,16 @@
-import React from "react";
+import { useRemoveFromForm } from "../lib/useRemoveFromForm";
+import React, { useState } from "react";
 import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import {
   type Exercise,
   type ExerciseOption,
   type UiType,
   UI_TYPE_TO_TYPE,
+  courseImageUploader,
 } from "../lib/adminApi";
+import { ImageUrlField } from "./ImageUrlField";
+
+const uploadExerciseImage = courseImageUploader("exercise");
 
 interface Props {
   uiType: UiType;
@@ -93,6 +98,7 @@ const OptionsEditor = ({
     }
   };
 
+  const removeFromForm = useRemoveFromForm();
   const addOption = () => onChange([...options, newOption(options.length)]);
   const removeOption = (idx: number) =>
     onChange(options.filter((_, i) => i !== idx).map((o, i) => ({ ...o, id: String(i) })));
@@ -122,7 +128,7 @@ const OptionsEditor = ({
               type="button"
               className="icon-button exercise-remove-button"
               aria-label={`Xóa option ${idx + 1}`}
-              onClick={() => removeOption(idx)}
+              onClick={() => void removeFromForm(opt.text, () => removeOption(idx))}
             >
               <Trash2 size={15} aria-hidden="true" />
             </button>
@@ -159,6 +165,7 @@ const PairsEditor = ({
     onChange(next);
   };
   const add = () => onChange([...pairs, ["", ""]]);
+  const removeFromForm = useRemoveFromForm();
   const remove = (idx: number) => onChange(pairs.filter((_, i) => i !== idx));
 
   // Derive options array: first half = left, second half = right
@@ -192,7 +199,7 @@ const PairsEditor = ({
               type="button"
               className="icon-button exercise-remove-button"
               aria-label={`Xóa cặp ${idx + 1}`}
-              onClick={() => remove(idx)}
+              onClick={() => void removeFromForm([l, r].filter(Boolean).join(" → "), () => remove(idx))}
             >
               <Trash2 size={15} aria-hidden="true" />
             </button>
@@ -214,12 +221,27 @@ const PairsEditor = ({
 
 // ─── parse helpers for pairs ─────────────────────────────────────────────────
 
-const optionsToPairs = (options: ExerciseOption[] | null | undefined): [string, string][] => {
+export const optionsToPairs = (
+  options: ExerciseOption[] | null | undefined,
+  correctAnswer = "",
+): [string, string][] => {
   if (!options || options.length === 0) return [["", ""]];
   const half = Math.floor(options.length / 2);
-  const left = options.slice(0, half);
-  const right = options.slice(half);
-  return left.map((l, i) => [l.text, right[i]?.text ?? ""]);
+  const left = options.slice(0, half).map((o) => o.text);
+  const right = options.slice(half).map((o) => o.text);
+  // The answer key says which value belongs to which key; the value column may be
+  // stored in any order, so pairing by position can match a word to the wrong meaning.
+  const keyed = new Map(
+    correctAnswer
+      .split(",")
+      .map((pair) => pair.split(":"))
+      .filter((parts) => parts.length >= 2)
+      .map(([key, ...value]) => [key.trim(), value.join(":").trim()] as const),
+  );
+  if (left.every((key) => right.includes(keyed.get(key) ?? "\u0000"))) {
+    return left.map((key) => [key, keyed.get(key) as string]);
+  }
+  return left.map((key, i) => [key, right[i] ?? ""]);
 };
 
 const pairsToOptions = (pairs: [string, string][]): ExerciseOption[] => [
@@ -395,10 +417,12 @@ const DialogueForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exer
 
 /** Arrange the sentence: instruction + word array + correct sentence */
 const ArrangeForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
-  const options = value.options ?? [];
-  const wordsText = options.map((o) => o.text).join(" / ");
+  // The typed text is its own state: rebuilding it from the parsed words dropped every
+  // "/" and space as soon as it was typed.
+  const [wordsText, setWordsText] = useState(() => (value.options ?? []).map((o) => o.text).join(" / "));
 
   const handleWordsChange = (raw: string) => {
+    setWordsText(raw);
     const words = raw.split("/").map((w) => w.trim()).filter(Boolean);
     const opts: ExerciseOption[] = words.map((w, i) => ({ id: String(i), text: w, is_correct: false }));
     onChange({ ...value, options: opts });
@@ -451,7 +475,7 @@ const PairsForm = ({
   leftLabel?: string;
   rightLabel?: string;
 }) => {
-  const pairs = optionsToPairs(value.options);
+  const pairs = optionsToPairs(value.options, value.correct_answer);
 
   const handlePairsChange = (newPairs: [string, string][]) => {
     const opts = pairsToOptions(newPairs);
@@ -585,15 +609,12 @@ const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
           onChange={(e) => onChange({ ...value, explanation: e.target.value || null })}
         />
       </div>
-      <div className={fieldCls}>
-        <label className={labelCls}>Image URL (optional)</label>
-        <input
-          className={inputCls}
-          value={value.image_url ?? ""}
-          placeholder="https://..."
-          onChange={(e) => onChange({ ...value, image_url: e.target.value || null })}
-        />
-      </div>
+      <ImageUrlField
+        label="Image (optional)"
+        value={value.image_url ?? ""}
+        onChange={(url) => onChange({ ...value, image_url: url || null })}
+        upload={uploadExerciseImage}
+      />
       <OptionsEditor
         options={options}
         onlyOneCorrect
@@ -655,15 +676,12 @@ const ImageChoiceForm = ({ value, onChange }: { value: Exercise; onChange: (u: E
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
   return (
     <>
-      <div className={fieldCls}>
-        <label className={labelCls}>Image URL</label>
-        <input
-          className={inputCls}
-          value={value.image_url ?? ""}
-          placeholder="https://..."
-          onChange={(e) => onChange({ ...value, image_url: e.target.value || null })}
-        />
-      </div>
+      <ImageUrlField
+        label="Image"
+        value={value.image_url ?? ""}
+        onChange={(url) => onChange({ ...value, image_url: url || null })}
+        upload={uploadExerciseImage}
+      />
       {value.image_url && (
         <img
           src={value.image_url}

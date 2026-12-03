@@ -1,4 +1,7 @@
-import 'package:lexilingo_app/core/widgets/tap_target.dart';
+import 'package:lexilingo_app/features/auth/presentation/auth_navigation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/features/user/presentation/pages/legal_page.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,16 +10,20 @@ import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
-import 'login_page.dart';
 import 'email_verification_pending_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
 
 class RegisterPage extends StatefulWidget {
   /// The name the pre-sign-up questions already asked for.
   final String? initialName;
 
-  const RegisterPage({super.key, this.initialName});
+  /// Reports the name field when the learner signs up by any route, so the
+  /// name they edited here is not overwritten by the starter answer later.
+  final Future<void> Function(String name)? onNameChosen;
+
+  const RegisterPage({super.key, this.initialName, this.onNameChosen});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -28,15 +35,43 @@ class _RegisterPageState extends State<RegisterPage> {
     text: widget.initialName,
   );
   final _emailController = TextEditingController();
+
+  Future<void> _reportName() async =>
+      widget.onNameChosen?.call(_fullNameController.text.trim());
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
   bool _acceptedTerms = false;
   bool _showTermsError = false;
+  late final TapGestureRecognizer _termsTap = TapGestureRecognizer()
+    ..onTap = () => _openLegal(LegalPageType.termsOfService);
+  late final TapGestureRecognizer _privacyTap = TapGestureRecognizer()
+    ..onTap = () => _openLegal(LegalPageType.privacyPolicy);
+
+  void _openLegal(LegalPageType type) {
+    if (!mounted) return;
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => LegalPage(type: type)));
+  }
+
+  void _surfaceAuthError(AuthProvider auth) {
+    final message = auth.errorMessage;
+    if (message == null || !mounted) return;
+    final taken = auth.emailTaken;
+    auth.clearError();
+    AppNotifier.error(
+      message,
+      actionLabel: taken ? 'auth.login'.tr() : null,
+      onAction: taken ? _goToLogin : null,
+    );
+  }
 
   @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _fullNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -99,6 +134,15 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
+  void _goToLogin() {
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    openLogin(Navigator.of(context));
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
@@ -129,17 +173,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     Row(
                       children: [
                         AppBackButton(
-                          onPressed: () {
-                            if (Navigator.of(context).canPop()) {
-                              Navigator.of(context).pop();
-                              return;
-                            }
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                builder: (_) => const LoginPage(),
-                              ),
-                            );
-                          },
+                          onPressed: _goToLogin,
                           icon: Icons.arrow_back,
                           color: strongText,
                         ),
@@ -354,19 +388,24 @@ class _RegisterPageState extends State<RegisterPage> {
                                   TextSpan(text: 'auth.termsPrefix'.tr()),
                                   TextSpan(
                                     text: 'auth.termsOfService'.tr(),
+                                    recognizer: _termsTap,
                                     style: const TextStyle(
                                       color: AppColors.accentMint,
                                       fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
                                     ),
                                   ),
                                   TextSpan(text: 'auth.termsAnd'.tr()),
                                   TextSpan(
                                     text: 'auth.privacyPolicy'.tr(),
+                                    recognizer: _privacyTap,
                                     style: const TextStyle(
                                       color: AppColors.accentMint,
                                       fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
                                     ),
                                   ),
+                                  TextSpan(text: 'auth.termsSuffix'.tr()),
                                 ],
                               ),
                             ),
@@ -379,7 +418,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       Text(
                         'auth.pleaseAcceptTerms'.tr(),
                         style: textTheme.bodyMedium?.copyWith(
-                          color: Colors.red.shade700,
+                          color: theme.colorScheme.error,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -406,6 +445,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                 }
 
                                 final nav = Navigator.of(context);
+                                await _reportName();
                                 await authProvider.register(
                                   email: _emailController.text.trim(),
                                   username: _deriveUsername(
@@ -414,33 +454,34 @@ class _RegisterPageState extends State<RegisterPage> {
                                   password: _passwordController.text,
                                   displayName: _fullNameController.text.trim(),
                                 );
-
-                                if (authProvider.errorMessage == null &&
-                                    mounted) {
-                                  // Sign straight in: an unverified account may learn, and
-                                  // Home keeps asking it to verify. An older backend still
-                                  // refuses, which falls back to the inbox page.
-                                  await authProvider.signInWithEmailPassword(
-                                    _emailController.text.trim(),
-                                    _passwordController.text,
-                                  );
-                                  if (!mounted) return;
-                                  if (authProvider.isAuthenticated) {
-                                    nav.pushNamedAndRemoveUntil(
-                                      '/',
-                                      (_) => false,
-                                    );
-                                    return;
-                                  }
-                                  nav.pushReplacement(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          EmailVerificationPendingPage(
-                                            email: _emailController.text.trim(),
-                                          ),
-                                    ),
-                                  );
+                                if (!mounted) return;
+                                if (authProvider.errorMessage != null) {
+                                  _surfaceAuthError(authProvider);
+                                  return;
                                 }
+                                // Sign straight in: an unverified account may learn, and
+                                // Home keeps asking it to verify. An older backend still
+                                // refuses, which falls back to the inbox page.
+                                await authProvider.signInWithEmailPassword(
+                                  _emailController.text.trim(),
+                                  _passwordController.text,
+                                );
+                                if (!mounted) return;
+                                if (authProvider.isAuthenticated) {
+                                  nav.pushNamedAndRemoveUntil(
+                                    '/',
+                                    (_) => false,
+                                  );
+                                  return;
+                                }
+                                nav.pushReplacement(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        EmailVerificationPendingPage(
+                                          email: _emailController.text.trim(),
+                                        ),
+                                  ),
+                                );
                               },
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.accentMint,
@@ -474,18 +515,22 @@ class _RegisterPageState extends State<RegisterPage> {
                                 : const Color(0xFFD7DEE7),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                          ),
-                          child: Text(
-                            'auth.orContinueWith'.tr(),
-                            style: textTheme.labelLarge?.copyWith(
-                              color: isDark
-                                  ? AppColors.textOnDarkMuted
-                                  : const Color(0xFF8C9AAF),
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.5,
+                        Flexible(
+                          flex: 4,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                            ),
+                            child: Text(
+                              'auth.orContinueWith'.tr(),
+                              textAlign: TextAlign.center,
+                              style: textTheme.labelLarge?.copyWith(
+                                color: isDark
+                                    ? AppColors.textOnDarkMuted
+                                    : const Color(0xFF8C9AAF),
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                              ),
                             ),
                           ),
                         ),
@@ -506,7 +551,16 @@ class _RegisterPageState extends State<RegisterPage> {
                         onPressed: authProvider.isLoading
                             ? null
                             : () async {
+                                final nav = Navigator.of(context);
+                                await _reportName();
                                 await authProvider.signInWithGoogle();
+                                closeAuthPagesWhenSignedIn(
+                                  nav,
+                                  signedIn: authProvider.isAuthenticated,
+                                );
+                                if (!authProvider.isAuthenticated) {
+                                  _surfaceAuthError(authProvider);
+                                }
                               },
                         icon: const Icon(Icons.g_mobiledata, size: 30),
                         label: Text(
@@ -536,7 +590,21 @@ class _RegisterPageState extends State<RegisterPage> {
                         onPressed: authProvider.isLoading
                             ? null
                             : () async {
-                                await authProvider.signInWithFacebook();
+                                final nav = Navigator.of(context);
+                                await _reportName();
+                                if (!context.mounted) return;
+                                await signInWithFacebookOrLink(
+                                  context,
+                                  authProvider,
+                                  toPasswordForm: _goToLogin,
+                                );
+                                closeAuthPagesWhenSignedIn(
+                                  nav,
+                                  signedIn: authProvider.isAuthenticated,
+                                );
+                                if (!authProvider.isAuthenticated) {
+                                  _surfaceAuthError(authProvider);
+                                }
                               },
                         icon: Icon(
                           Icons.facebook,
@@ -561,69 +629,44 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
 
                     const SizedBox(height: 28),
-                    Center(
-                      child: Wrap(
-                        children: [
-                          Text(
-                            'auth.alreadyHaveAccount'.tr(),
-                            style: textTheme.titleMedium?.copyWith(
-                              color: mutedText,
-                            ),
+                    Semantics(
+                      link: true,
+                      label:
+                          '${'auth.alreadyHaveAccount'.tr()} ${'auth.login'.tr()}',
+                      onTap: _goToLogin,
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _goToLogin,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: kMinTapTarget,
                           ),
-                          TapTarget(
-                            onTap: () {
-                              if (Navigator.of(context).canPop()) {
-                                Navigator.of(context).pop();
-                                return;
-                              }
-                              Navigator.of(context).pushReplacement(
-                                MaterialPageRoute(
-                                  builder: (_) => const LoginPage(),
+                          child: Center(
+                            child: Text.rich(
+                              textAlign: TextAlign.center,
+                              TextSpan(
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: mutedText,
                                 ),
-                              );
-                            },
-                            child: Text(
-                              'auth.login'.tr(),
-                              style: textTheme.titleMedium?.copyWith(
-                                color: AppColors.accentMint,
-                                fontWeight: FontWeight.w800,
+                                children: [
+                                  TextSpan(
+                                    text: '${'auth.alreadyHaveAccount'.tr()} ',
+                                  ),
+                                  TextSpan(
+                                    text: 'auth.login'.tr(),
+                                    style: const TextStyle(
+                                      color: AppColors.accentMint,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-
-                    if (authProvider.errorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF3F3),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(color: const Color(0xFFFFCFCF)),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.error_outline,
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: SelectableText(
-                                authProvider.errorMessage!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                     if (kIsWeb) const SizedBox(height: AppSpacing.xl),
                   ],
                 ),

@@ -1,3 +1,6 @@
+import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +25,7 @@ import 'package:lexilingo_app/features/user/presentation/pages/settings_page.dar
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool isActive;
@@ -49,6 +53,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _loadData() async {
     if (!mounted) return;
+    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
+      await sl<ProgressRefreshCoordinator>().refresh();
+      return;
+    }
     final authProvider = context.read<AuthProvider>();
     final levelProvider = context.read<LevelProvider>();
     final progressProvider = context.read<ProgressProvider>();
@@ -113,27 +121,19 @@ class _ProfilePageState extends State<ProfilePage> {
         titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(
-                Icons.person_rounded,
-                color: Theme.of(context).colorScheme.surface,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
+            // Shrinks rather than truncates: beside four actions a longer
+            // translation was cut to a few letters.
             Expanded(
-              child: Text(
-                'profile.title'.tr(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'profile.title'.tr(),
+                  maxLines: 1,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],
@@ -144,6 +144,10 @@ class _ProfilePageState extends State<ProfilePage> {
           Consumer<GamificationProvider>(
             builder: (context, gamification, _) {
               final unavailable = gamification.walletUnavailable;
+              final gems = gamification.wallet?.gems;
+              final balance =
+                  gems?.toString() ??
+                  (unavailable ? 'errors.loadFailed' : 'common.loading').tr();
               return TapTarget(
                 onTap: () => unavailable
                     ? gamification.loadWallet()
@@ -173,14 +177,12 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Semantics(
-                        label: gamification.wallet != null
-                            ? null
-                            : (unavailable
-                                      ? 'errors.loadFailed'
-                                      : 'common.loading')
-                                  .tr(),
+                        label: '${'gamification.gems'.tr()}, $balance',
+                        button: true,
+                        hint: unavailable ? 'common.retry'.tr() : null,
+                        excludeSemantics: true,
                         child: Text(
-                          gamification.wallet?.gems.toString() ?? '—',
+                          gems?.toString() ?? '—',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: AppColors.surfaceLight,
@@ -213,9 +215,14 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           if (_isAdminUser(user))
             IconButton(
-              icon: const Icon(Icons.admin_panel_settings_rounded),
-              color: Theme.of(context).colorScheme.error,
-
+              // The admin panel's own brand orange, so the way in looks
+              // like where it leads.
+              icon: Icon(
+                Icons.admin_panel_settings_rounded,
+                color: isDark
+                    ? AdminBrandColors.orangeDarkMode
+                    : AdminBrandColors.orange,
+              ),
               tooltip: 'profile.adminMobile'.tr(),
               onPressed: _openAdminPanel,
             ),
@@ -226,7 +233,7 @@ class _ProfilePageState extends State<ProfilePage> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            bottom: MainScreen.bottomBarClearance(context),
           ),
           child: Center(
             child: ConstrainedBox(

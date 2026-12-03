@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lexilingo_app/core/navigation/app_page_transitions.dart';
 import 'app_tactile_theme.dart';
 import 'app_tokens.dart';
 
@@ -189,6 +190,7 @@ class AppColors {
   static const Color readingSepiaText = Color(0xFF4B3B2A);
   static const Color readingNight = Color(0xFF1A1A2E);
   static const Color readingNightAlt = Color(0xFFE8E0D0);
+  static const Color readingInk = Color(0xFF2B2926);
 
   // ── Chat specific ─────────────────────────────────────────────────────────
   /// Light mode input / background for chat (maps to 0xFFE8ECEF)
@@ -282,6 +284,18 @@ class AppColorRoles {
 
   static Color textMuted(bool isDark) =>
       isDark ? AppColors.textOnDarkMuted : AppColors.textMuted;
+
+  /// Category accents (orange, teal, purple…) are tuned for white cards and
+  /// read muddy on dark ones; in dark mode push them to full saturation and
+  /// the lightness of the cyan primary so every icon glows the same.
+  static Color accent(Color color, bool isDark) {
+    if (!isDark) return color;
+    final hsl = HSLColor.fromColor(color);
+    return hsl
+        .withSaturation(hsl.saturation < 0.9 ? 0.9 : hsl.saturation)
+        .withLightness(hsl.lightness < 0.64 ? 0.64 : hsl.lightness)
+        .toColor();
+  }
 }
 
 class AppTheme {
@@ -350,6 +364,7 @@ class AppTheme {
   static ThemeData get _lightThemeBase {
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: AppPageTransitions.theme(),
       scaffoldBackgroundColor: AppColors.backgroundLight,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
@@ -421,6 +436,7 @@ class AppTheme {
   static ThemeData get _darkThemeBase {
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: AppPageTransitions.theme(),
       scaffoldBackgroundColor: AppColors.backgroundDark,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primaryDarkMode,

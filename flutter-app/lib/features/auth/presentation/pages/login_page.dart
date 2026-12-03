@@ -12,6 +12,8 @@ import 'forgot_password_page.dart';
 import 'register_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -42,7 +44,22 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _loadSavedCredentials();
+    _loadSavedCredentials().then((_) => _prefillMergeEmail());
+  }
+
+  /// A waiting merge is for one account: start the form on it, without a saved
+  /// password that belongs to another.
+  void _prefillMergeEmail() {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final email = auth.facebookMergeEmail;
+    if (auth.facebookMergeStep != FacebookMergeStep.signInToMerge ||
+        email == null ||
+        _emailController.text.trim().toLowerCase() == email.toLowerCase()) {
+      return;
+    }
+    _emailController.text = email;
+    _passwordController.clear();
   }
 
   @override
@@ -242,6 +259,11 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     SizedBox(height: gap(24, 12)),
 
+                    // Above the form: it says what to type there.
+                    Consumer<AuthProvider>(
+                      builder: (_, auth, _) => FacebookMergeHint(auth: auth),
+                    ),
+
                     Text(
                       'auth.email'.tr(),
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -381,9 +403,6 @@ class _LoginPageState extends State<LoginPage> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
-                                  final messenger = ScaffoldMessenger.of(
-                                    context,
-                                  );
                                   final navigator = Navigator.of(context);
                                   await authProvider.signInWithEmailPassword(
                                     _emailController.text.trim(),
@@ -415,12 +434,8 @@ class _LoginPageState extends State<LoginPage> {
                                     setState(() => _failedAttempts += 1);
 
                                     if (_isLockedAfterFailures) {
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'auth.wrongPasswordFiveTimes'.tr(),
-                                          ),
-                                        ),
+                                      AppNotifier.error(
+                                        'auth.wrongPasswordFiveTimes'.tr(),
                                       );
                                       await _openForgotPassword();
                                     }
@@ -568,7 +583,11 @@ class _LoginPageState extends State<LoginPage> {
                               onPressed: authProvider.isLoading
                                   ? null
                                   : () async {
-                                      await authProvider.signInWithFacebook();
+                                      await signInWithFacebookOrLink(
+                                        context,
+                                        authProvider,
+                                        toPasswordForm: _prefillMergeEmail,
+                                      );
                                     },
                               icon: const Icon(Icons.facebook, size: 22),
                               label: const Text('Facebook'),
@@ -601,12 +620,13 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
+                          onPressed: () async {
+                            await Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => const RegisterPage(),
                               ),
                             );
+                            _prefillMergeEmail();
                           },
                           child: Text(
                             'auth.signUpForFree'.tr(),

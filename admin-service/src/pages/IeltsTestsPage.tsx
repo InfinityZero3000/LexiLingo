@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileAudio, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { describeDeletionError, fillText } from "../lib/deletion";
+import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
+import { useI18n } from "../lib/i18n";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Copy, FileAudio, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { IeltsProvenancePanel } from "../components/IeltsProvenancePanel";
+import { useConfirm } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusPill } from "../components/StatusPill";
@@ -140,6 +144,8 @@ const emptyDraft = (): Draft => ({
 });
 
 export const IeltsTestsPage = () => {
+  const confirm = useConfirm();
+  const { t, locale } = useI18n();
   const [tests, setTests] = useState<IeltsTest[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -150,6 +156,36 @@ export const IeltsTestsPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const [filterScope, setFilterScope] = useState<"all" | IeltsSkillScope>("all");
+  const [filterType, setFilterType] = useState<"all" | IeltsTestType>("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "published" | "draft">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const visibleTests = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return tests.filter((test) => {
+      if (filterScope !== "all" && test.skill_scope !== filterScope) return false;
+      if (filterType !== "all" && test.test_type !== filterType) return false;
+      if (filterStatus === "published" && !test.is_published) return false;
+      if (filterStatus === "draft" && test.is_published) return false;
+      if (!matchesDateRange(test.created_at, dateFrom, dateTo)) return false;
+      if (!needle) return true;
+      return (
+        test.title.toLowerCase().includes(needle) ||
+        (test.description || "").toLowerCase().includes(needle) ||
+        (test.target_band || "").toLowerCase().includes(needle)
+      );
+    });
+  }, [tests, filterScope, filterType, filterStatus, searchQuery, dateFrom, dateTo]);
+
+  const hasFilters = Boolean(
+    filterScope !== "all" || filterType !== "all" || filterStatus !== "all" || searchQuery || dateFrom || dateTo,
+  );
 
   const selected = useMemo(
     () => tests.find((t) => t.id === selectedId) ?? null,
@@ -173,21 +209,15 @@ export const IeltsTestsPage = () => {
     void refresh();
   }, [refresh]);
 
-  const contentError = useMemo(() => {
-    if (!draft.contentText.trim()) return null;
+  const { parsedContent, contentError } = useMemo(() => {
+    if (!draft.contentText.trim()) return { parsedContent: {}, contentError: null };
     try {
-      JSON.parse(draft.contentText);
-      return null;
+      return { parsedContent: JSON.parse(draft.contentText), contentError: null };
     } catch (err) {
-      return err instanceof Error ? err.message : "Invalid JSON";
-    }
-  }, [draft.contentText]);
-
-  const parsedContent = useMemo(() => {
-    try {
-      return JSON.parse(draft.contentText || "{}");
-    } catch {
-      return null;
+      return {
+        parsedContent: null,
+        contentError: err instanceof Error ? err.message : "Invalid JSON",
+      };
     }
   }, [draft.contentText]);
 
@@ -195,6 +225,7 @@ export const IeltsTestsPage = () => {
     setSelectedId(id);
     setValidation(null);
     setNotice(null);
+    setUploadedAudioUrl(null);
     try {
       const [detail, attemptList] = await Promise.all([
         getIeltsTest(id),
@@ -225,6 +256,7 @@ export const IeltsTestsPage = () => {
     setValidation(null);
     setAttempts([]);
     setNotice(null);
+    setUploadedAudioUrl(null);
   };
 
   const save = async () => {
@@ -242,10 +274,14 @@ export const IeltsTestsPage = () => {
       };
       if (selectedId) {
         await updateIeltsTest(selectedId, payload);
+        setValidation(null);
         setNotice("Saved");
       } else {
         const created = await createIeltsTest(payload);
         setSelectedId(created.data?.id ?? null);
+        setProvenance(created.data?.provenance ?? null);
+        setValidation(null);
+        setAttempts([]);
         setNotice("Created as a draft — validate it before publishing");
       }
       await refresh();
@@ -257,15 +293,23 @@ export const IeltsTestsPage = () => {
     }
   };
 
+  const fetchValidation = async (id: string, preserveError = false) => {
+    try {
+      const response = await validateIeltsTest(id);
+      setValidation(response.data ?? null);
+      if (!preserveError) setError(null);
+    } catch (err) {
+      if (!preserveError) {
+        setError(err instanceof Error ? err.message : "Validation failed");
+      }
+    }
+  };
+
   const runValidation = async () => {
     if (!selectedId) return;
     setBusy(true);
     try {
-      const response = await validateIeltsTest(selectedId);
-      setValidation(response.data ?? null);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Validation failed");
+      await fetchValidation(selectedId, false);
     } finally {
       setBusy(false);
     }
@@ -273,44 +317,64 @@ export const IeltsTestsPage = () => {
 
   const togglePublish = async () => {
     if (!selectedId || !selected) return;
+    if (!selected.is_published && (contentError || !draft.title.trim())) return;
     setBusy(true);
     try {
-      await updateIeltsTest(selectedId, {
-        title: draft.title,
-        is_published: !selected.is_published,
-      });
-      setNotice(selected.is_published ? "Unpublished" : "Published");
+      const nextPublished = !selected.is_published;
+      const payload = nextPublished
+        ? {
+            title: draft.title.trim(),
+            description: draft.description.trim() || null,
+            test_type: draft.test_type,
+            skill_scope: draft.skill_scope,
+            target_band: draft.target_band.trim() || null,
+            content: JSON.parse(draft.contentText || "{}"),
+            is_published: true,
+          }
+        : {
+            is_published: false,
+          };
+      await updateIeltsTest(selectedId, payload);
+      setNotice(nextPublished ? "Published" : "Unpublished");
       setError(null);
       await refresh();
     } catch (err) {
       // The publish gate returns the blocking problems — surface them rather
       // than a bare 400, because the whole point is telling the author what to fix.
       setError(err instanceof Error ? err.message : "Publish failed");
-      await runValidation();
+      await fetchValidation(selectedId, true);
     } finally {
       setBusy(false);
     }
   };
 
-  const removeTest = async (id: string) => {
+  const removeTest = async ({ id, title }: IeltsTest) => {
+    const ok = await confirm({
+      message: fillText(t.deletion.one, { name: title }),
+      confirmLabel: t.common.delete,
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteIeltsTest(id);
       if (selectedId === id) startNew();
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed");
+      setError(describeDeletionError(err, t));
     } finally {
       setBusy(false);
     }
   };
 
   const handleAudioUpload = async (file: File) => {
+    setUploadingAudio(true);
     setBusy(true);
     try {
       const response = await uploadIeltsAudio(file);
       const url = response.data?.url;
       if (url) {
+        setUploadedAudioUrl(url);
         await navigator.clipboard?.writeText(url).catch(() => undefined);
         setNotice(`Audio uploaded — URL copied: ${url}`);
       }
@@ -318,8 +382,32 @@ export const IeltsTestsPage = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Audio upload failed");
     } finally {
+      setUploadingAudio(false);
       setBusy(false);
     }
+  };
+
+  const insertAudioUrlIntoListening = (url: string) => {
+    if (contentError || !parsedContent || typeof parsedContent !== "object") return;
+    const sections = Array.isArray((parsedContent as { sections?: unknown[] }).sections)
+      ? ([...(parsedContent as { sections: Record<string, unknown>[] }).sections])
+      : [];
+    const listeningSection = sections.find(
+      (s) => typeof s?.skill === "string" && s.skill.toLowerCase() === "listening"
+    );
+    if (!listeningSection || !Array.isArray(listeningSection.parts) || listeningSection.parts.length === 0) {
+      setError("No listening part found in Paper content JSON");
+      return;
+    }
+    const parts = listeningSection.parts as Record<string, unknown>[];
+    const targetPart = parts.find((p) => !p.audio_url) ?? parts[0];
+    targetPart.audio_url = url;
+    setDraft((prev) => ({
+      ...prev,
+      contentText: JSON.stringify({ ...parsedContent, sections }, null, 2),
+    }));
+    setNotice(`Inserted audio_url into Listening part ${targetPart.order ?? 1}`);
+    setError(null);
   };
 
   return (
@@ -328,7 +416,7 @@ export const IeltsTestsPage = () => {
         title="IELTS mock tests"
         description="Author four-skill papers. Listening and Reading are graded from the answer key; Writing and Speaking are graded by AI against the band descriptors."
         action={
-          <button className="primary-button" onClick={startNew} type="button">
+          <button className="primary-button" style={{ borderRadius: 999 }} onClick={startNew} type="button">
             <Plus size={16} /> New test
           </button>
         }
@@ -339,15 +427,124 @@ export const IeltsTestsPage = () => {
           <AlertTriangle size={16} /> {error}
         </div>
       )}
-      {notice && <div className="panel">{notice}</div>}
+      {notice && (
+        <div
+          className="panel"
+          style={{
+            padding: "12px 16px",
+            background: "var(--accent-soft, #FFF3EC)",
+            border: "1px solid var(--accent, #FF4D00)",
+            color: "var(--accent, #FF4D00)",
+            fontWeight: 500,
+          }}
+        >
+          {notice}
+        </div>
+      )}
+
+      <div className="panel filter-panel">
+        <div className="filter-bar">
+          <input
+            className="search-input"
+            style={{ maxWidth: 240 }}
+            placeholder={`${t.common.search}...`}
+            aria-label={t.common.search}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <div
+            className="tab-row"
+            role="group"
+            aria-label="Filter by skill"
+            style={{
+              display: "inline-flex",
+              gap: 4,
+              padding: 4,
+              borderRadius: 999,
+              background: "var(--panel-soft-2, #F8FAFC)",
+              border: "1px solid var(--line)",
+            }}
+          >
+            {(["all", ...SKILL_SCOPES] as const).map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                className={filterScope === scope ? "tab active" : "tab"}
+                style={{ borderRadius: 999 }}
+                aria-pressed={filterScope === scope}
+                onClick={() => setFilterScope(scope)}
+              >
+                {scope === "all" ? "All skills" : scope.charAt(0).toUpperCase() + scope.slice(1)}
+              </button>
+            ))}
+          </div>
+          <select
+            className="filter-select"
+            style={{ borderRadius: 999 }}
+            aria-label="Filter by test type"
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value as "all" | IeltsTestType)}
+          >
+            <option value="all">All types</option>
+            <option value="academic">Academic</option>
+            <option value="general_training">General Training</option>
+          </select>
+          <select
+            className="filter-select"
+            style={{ borderRadius: 999 }}
+            aria-label="Filter by status"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as "all" | "published" | "draft")}
+          >
+            <option value="all">{t.courses.allStatus}</option>
+            <option value="published">{t.common.published}</option>
+            <option value="draft">{t.common.draft}</option>
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setFilterScope("all");
+                setFilterType("all");
+                setFilterStatus("all");
+                setSearchQuery("");
+                setDateFrom("");
+                setDateTo("");
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="panel">
         {loading ? (
           <TableSkeleton />
-        ) : tests.length === 0 ? (
+        ) : visibleTests.length === 0 ? (
           <EmptyState
-            title="No IELTS tests yet"
-            description="Create one to get a starter paper with all four sections."
+            title={tests.length === 0 ? "No IELTS tests yet" : "No matching IELTS tests"}
+            description={tests.length === 0 ? "Create one to get a starter paper with all four sections." : "Try clearing the skill or type filter."}
           />
         ) : (
           <table>
@@ -359,15 +556,19 @@ export const IeltsTestsPage = () => {
                 <th>Questions</th>
                 <th>Attempts</th>
                 <th>Status</th>
+                <th>{t.common.createdAt}</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {tests.map((test) => (
+              {visibleTests.map((test) => (
                 <tr
                   key={test.id}
                   onClick={() => void openTest(test.id)}
-                  style={{ cursor: "pointer" }}
+                  style={{
+                    cursor: "pointer",
+                    background: test.id === selectedId ? "var(--accent-soft, #FFF3EC)" : undefined,
+                  }}
                   aria-selected={test.id === selectedId}
                 >
                   <td>
@@ -377,7 +578,7 @@ export const IeltsTestsPage = () => {
                     )}
                   </td>
                   <td>{test.test_type === "academic" ? "Academic" : "General Training"}</td>
-                  <td>{test.skill_scope}</td>
+                  <td><StatusPill tone="info" label={test.skill_scope} /></td>
                   <td>{test.question_count}</td>
                   <td>{test.attempt_count}</td>
                   <td>
@@ -386,15 +587,23 @@ export const IeltsTestsPage = () => {
                       label={test.is_published ? "Published" : "Draft"}
                     />
                   </td>
+                  <td className="table-meta">{formatAdminDate(test.created_at, locale)}</td>
                   <td>
                     <button
                       className="ghost-button small"
+                      style={{ borderRadius: 999 }}
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
-                        void removeTest(test.id);
+                        void removeTest(test);
                       }}
                       aria-label={`Delete ${test.title}`}
+                      disabled={test.attempt_count > 0}
+                      title={
+                        test.attempt_count > 0
+                          ? fillText(t.deletion.inUse, { used: `${test.attempt_count} attempt(s)` })
+                          : undefined
+                      }
                     >
                       <Trash2 size={14} />
                     </button>
@@ -406,7 +615,7 @@ export const IeltsTestsPage = () => {
         )}
       </div>
 
-      <div className="panel stack">
+      <div className="panel stack ielts-editor">
         <SectionHeader
           title={selectedId ? "Edit test" : "New test"}
           description={
@@ -479,7 +688,13 @@ export const IeltsTestsPage = () => {
           <textarea
             rows={20}
             spellCheck={false}
-            style={{ fontFamily: "ui-monospace, monospace", fontSize: 13 }}
+            style={{
+              fontFamily: "ui-monospace, monospace",
+              fontSize: 13,
+              background: "var(--panel-soft-2, #F8FAFC)",
+              borderRadius: 12,
+              padding: 12,
+            }}
             value={draft.contentText}
             onChange={(e) => setDraft({ ...draft, contentText: e.target.value })}
           />
@@ -493,6 +708,7 @@ export const IeltsTestsPage = () => {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button
             className="primary-button"
+            style={{ borderRadius: 999 }}
             type="button"
             onClick={() => void save()}
             disabled={busy || !draft.title.trim() || Boolean(contentError)}
@@ -501,6 +717,7 @@ export const IeltsTestsPage = () => {
           </button>
           <button
             className="ghost-button"
+            style={{ borderRadius: 999 }}
             type="button"
             onClick={() => void runValidation()}
             disabled={busy || !selectedId}
@@ -509,35 +726,91 @@ export const IeltsTestsPage = () => {
           </button>
           <button
             className="ghost-button"
+            style={{ borderRadius: 999 }}
             type="button"
             onClick={() => void togglePublish()}
             disabled={busy || !selectedId}
           >
             {selected?.is_published ? "Unpublish" : "Publish"}
           </button>
-          <label className="ghost-button" style={{ cursor: "pointer" }}>
-            <FileAudio size={14} /> Upload listening audio
-            <input
-              type="file"
-              accept="audio/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleAudioUpload(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
+          <button
+            className="ghost-button"
+            style={{ borderRadius: 999 }}
+            type="button"
+            onClick={() => audioInputRef.current?.click()}
+            disabled={busy || uploadingAudio}
+          >
+            <FileAudio size={14} /> {uploadingAudio ? "Uploading audio..." : "Upload listening audio"}
+          </button>
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm"
+            style={{ display: "none" }}
+            aria-label="Listening audio file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleAudioUpload(file);
+              e.target.value = "";
+            }}
+          />
         </div>
+
+        {uploadedAudioUrl && (
+          <div
+            className="panel"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "10px 14px",
+              background: "var(--panel-soft-2, #F8FAFC)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+              <FileAudio size={15} />
+              <span>Uploaded audio URL:</span>
+              <code style={{ wordBreak: "break-all" }}>{uploadedAudioUrl}</code>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="ghost-button small"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(uploadedAudioUrl).catch(() => undefined);
+                  setNotice(`Copied: ${uploadedAudioUrl}`);
+                }}
+              >
+                <Copy size={13} /> Copy URL
+              </button>
+              <button
+                type="button"
+                className="ghost-button small"
+                disabled={Boolean(contentError)}
+                onClick={() => insertAudioUrlIntoListening(uploadedAudioUrl)}
+              >
+                Insert into Listening
+              </button>
+            </div>
+          </div>
+        )}
 
         {selectedId && !contentError && (
           <IeltsProvenancePanel content={parsedContent} provenance={provenance} />
         )}
 
         {validation && (
-          <div className="panel">
+          <div
+            className="panel"
+            style={{
+              background: validation.publishable ? "rgba(255, 77, 0, 0.08)" : "var(--panel-soft-2, #F8FAFC)",
+              borderColor: validation.publishable ? "rgba(255, 77, 0, 0.25)" : "var(--line)",
+            }}
+          >
             {validation.publishable ? (
-              <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--accent-2, #FF7A00)", fontWeight: 500 }}>
                 <CheckCircle2 size={16} /> Ready to publish — Listening{" "}
                 {validation.counts.listening ?? 0} questions, Reading{" "}
                 {validation.counts.reading ?? 0}, {validation.counts.productive_parts ?? 0}{" "}

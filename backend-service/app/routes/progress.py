@@ -6,7 +6,7 @@ Following agent-skills/language-learning-patterns:
 - progress-learning-streaks: Robust streak system with protections (3-5x engagement)
 - gamification-achievement-badges: Meaningful achievements (25-40% engagement boost)
 """
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select, and_, func
@@ -31,7 +31,7 @@ from app.schemas.response import ApiResponse
 from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
-from app.services.streak_service import update_user_streak
+from app.services.streak_service import has_activity_today, update_user_streak
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -100,7 +100,7 @@ async def get_my_progress(
             'last_activity_at': progress.last_activity_at,
         })
     
-    seven_days_ago = date.today() - timedelta(days=7)
+    seven_days_ago = datetime.now(timezone.utc).date() - timedelta(days=7)
     activity_rows = await db.execute(
         select(DailyActivity)
         .where(
@@ -207,7 +207,7 @@ async def get_weekly_progress(
     
     Used for weekly progress visualization in Flutter app.
     """
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     week_start = today - timedelta(days=6)  # Last 7 days including today
     
     # Query daily activities for the week
@@ -327,7 +327,7 @@ async def get_my_streak(
     )
     streak = result.scalar_one_or_none()
     
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     
     if not streak:
         # Create new streak record for user — handle race condition
@@ -441,6 +441,24 @@ async def update_streak(
     - streak_increased: Whether streak went up
     - streak_saved: Whether freeze was used
     """
+    if not await has_activity_today(db, current_user.id):
+        existing = (
+            await db.execute(select(Streak).where(Streak.user_id == current_user.id))
+        ).scalar_one_or_none()
+        return ApiResponse(
+            success=True,
+            message="Streak unchanged: no activity today",
+            data={
+                "current_streak": existing.current_streak if existing else 0,
+                "longest_streak": existing.longest_streak if existing else 0,
+                "total_days_active": existing.total_days_active if existing else 0,
+                "freeze_count": existing.freeze_count if existing else 0,
+                "streak_increased": False,
+                "streak_saved": False,
+                "achievements_unlocked": [],
+            },
+        )
+
     streak, streak_increased, streak_saved, unlocked_achievements = await update_user_streak(db, current_user.id)
     await db.commit()
     await db.refresh(streak)
@@ -463,7 +481,7 @@ async def update_streak(
         'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
         'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
         'can_restore': (streak.previous_streak if isinstance(streak.previous_streak, int) else 0) > 0 and (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0) < 3,
-        'is_daily_reward_available': streak.last_activity_date == date.today() and (streak.last_reward_claim_date != date.today() or streak.last_reward_claim_date is None),
+        'is_daily_reward_available': streak.last_activity_date == datetime.now(timezone.utc).date() and (streak.last_reward_claim_date != datetime.now(timezone.utc).date() or streak.last_reward_claim_date is None),
     }
 
     return ApiResponse(
@@ -507,7 +525,7 @@ async def use_streak_freeze(
             detail="No streak freezes available. Purchase from shop."
         )
     
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     
     # Check if freeze is needed
     if streak.last_activity_date == today:
@@ -553,7 +571,7 @@ async def restore_streak(
             detail="No streak record found to restore"
         )
         
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     
     # Check monthly reset
     if streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
@@ -632,7 +650,7 @@ async def claim_daily_reward(
             detail="No streak record found"
         )
         
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     
     if streak.last_activity_date != today:
         raise HTTPException(

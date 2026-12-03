@@ -16,10 +16,10 @@ from app.models.content_agent import (
     ContentProvenance,
     LessonVocabularyItem,
 )
-from app.models.course import Course, Lesson, Unit
+from app.models.course import Course, Lesson, Unit, retype_misused_writing
 from app.schemas.content_agent import ContentAgentArtifact, VocabularyArtifact
 from app.services.content_agent_jobs import ContentAgentJobService
-from app.services.content_agent_validation import validate_artifact
+from app.services.content_agent_validation import gate_error_lines, validate_artifact
 from app.services.vocabulary_catalog import normalize_word, upsert_vocabulary_batch
 
 _STORABLE_LICENSE_MODES = frozenset(
@@ -111,8 +111,11 @@ class ContentAgentApplyService:
             admin_upload=admin_upload_context,
         )
         if report.is_blocking:
-            codes = ", ".join(e.code for e in report.blocking_errors)
-            raise ValueError(f"Artifact failed validation gates: {codes}")
+            lines = gate_error_lines(report)
+            more = f" (+{len(lines) - 3} more)" if len(lines) > 3 else ""
+            raise ValueError(
+                f"Artifact failed validation gates: {'; '.join(lines[:3])}{more}"
+            )
 
         artifact = ContentAgentArtifact.model_validate(job.artifact)
         if artifact.quality.blocking_errors:
@@ -208,6 +211,10 @@ class ContentAgentApplyService:
                         exercise.model_dump(mode="json")
                         for exercise in lesson_data.exercises
                     ]
+                    # Generators label some True/False and pick-one questions
+                    # as free writing, which the app renders as a bare text box.
+                    for exercise in exercises:
+                        retype_misused_writing(exercise)
                     lesson = Lesson(
                         course_id=course.id,
                         unit_id=unit.id,
@@ -226,6 +233,14 @@ class ContentAgentApplyService:
                             "generated_by": "cefr-content-agent",
                             "source_job_id": str(job.id),
                             "exercises": exercises,
+                            **{
+                                key: value
+                                for key, value in (
+                                    ("generation_mode", lesson_data.generation_mode),
+                                    ("verification", lesson_data.verification),
+                                )
+                                if value is not None
+                            },
                         },
                     )
                     db.add(lesson)

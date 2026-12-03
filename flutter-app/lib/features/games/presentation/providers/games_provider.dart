@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../data/repositories/games_repository.dart';
@@ -34,6 +35,8 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Common State ──────────────────────────────────────────────────────────
   bool _isLoading = false;
   String? _error;
+  String? _leaderboardError;
+  String? get leaderboardError => _leaderboardError;
   String _selectedLevel = 'A1';
   GameType? _currentGame;
   DateTime? _gameStartTime;
@@ -106,7 +109,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -115,6 +118,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Load Leaderboard ──────────────────────────────────────────────────────
 
   Future<void> loadLeaderboard() async {
+    _leaderboardError = null;
     final epoch = resetEpoch;
     try {
       final result = await _repository.getLeaderboard();
@@ -125,14 +129,16 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _currentUserLeaderboard = result['current_user'] as Map<String, dynamic>?;
       notifyListeners();
     } catch (e) {
-      // Non-critical — just log
+      if (isStale(epoch)) return;
+      _leaderboardError = userErrorText(e);
+      notifyListeners();
       debugPrint('Leaderboard load error: $e');
     }
   }
 
   // ── Game Loading ──────────────────────────────────────────────────────────
 
-  Future<void> loadWordScramble({int count = 10}) async {
+  Future<void> loadWordScramble({int count = 10, String? level}) async {
     _resetAwardState();
     _wordScramble = null;
     final epoch = resetEpoch;
@@ -140,7 +146,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     _currentGame = GameType.wordScramble;
     try {
       final loaded = await _repository.getWordScramble(
-        level: _selectedLevel,
+        level: level ?? _selectedLevel,
         count: count,
       );
       if (isStale(epoch)) return;
@@ -149,7 +155,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -172,7 +178,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -195,7 +201,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -218,7 +224,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -242,7 +248,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -265,7 +271,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _error = null;
     } catch (e) {
       if (isStale(epoch)) return;
-      _error = e.toString();
+      _error = userErrorText(e);
     } finally {
       if (!isStale(epoch)) _setLoading(false);
     }
@@ -274,6 +280,55 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   // ── Game Completion & XP Award ────────────────────────────────────────────
 
   /// Called when a game session ends. Awards XP and records result.
+  /// Grade one answer on the server, which holds the key. Null when it
+  /// could not be reached; the screen then lets the learner try again.
+  Future<GameAttempt?> attemptItem(
+    String sessionId,
+    String itemId,
+    String answer,
+  ) async {
+    try {
+      return await _repository.attempt(
+        sessionId: sessionId,
+        itemId: itemId,
+        answer: answer,
+      );
+    } catch (e) {
+      debugPrint('GamesProvider.attemptItem: $e');
+      return null;
+    }
+  }
+
+  /// A skip, timeout or give-up: a miss, and the answer to show for it.
+  Future<GameAttempt?> resolveItem(String sessionId, String itemId) async {
+    try {
+      return await _repository.resolveItem(
+        sessionId: sessionId,
+        itemId: itemId,
+      );
+    } catch (e) {
+      debugPrint('GamesProvider.resolveItem: $e');
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> hangmanHint(
+    String sessionId,
+    String itemId,
+    int level,
+  ) async {
+    try {
+      return await _repository.hangmanHint(
+        sessionId: sessionId,
+        itemId: itemId,
+        level: level,
+      );
+    } catch (e) {
+      debugPrint('GamesProvider.hangmanHint: $e');
+      return null;
+    }
+  }
+
   Future<XPAwardResult?> completeGame({
     required GameType gameType,
     required int score,
@@ -281,6 +336,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     required int correctAnswers,
     required List<Map<String, String>> answers,
     String? sessionId,
+    String? cefrLevel,
     int hintsUsed = 0,
     List<String> rescuedIds = const [],
   }) async {
@@ -298,7 +354,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     // Record local result
     _lastGameResult = GameResult(
       gameType: gameType,
-      cefrLevel: _selectedLevel,
+      cefrLevel: cefrLevel ?? _selectedLevel,
       score: score,
       totalQuestions: totalQuestions,
       correctAnswers: correctAnswers,
@@ -355,7 +411,10 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
       _lastXPResult = result;
       _awardStatus = GameAwardStatus.awarded;
       if (_lastGameResult != null) {
-        _lastGameResult = _lastGameResult!.copyWith(xpEarned: result.xpAwarded);
+        _lastGameResult = _lastGameResult!.copyWith(
+          score: result.gameScore,
+          xpEarned: result.xpAwarded,
+        );
       }
       if (_xpProfile != null) {
         _xpProfile = _xpProfile!.copyWith(
@@ -410,6 +469,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     bumpResetEpoch();
     _isLoading = false;
     _error = null;
+    _leaderboardError = null;
     _selectedLevel = 'A1';
     _currentGame = null;
     _gameStartTime = null;

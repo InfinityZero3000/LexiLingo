@@ -82,6 +82,12 @@ async def _get_retrieval_v3():
             from api.services.kg_service_v3 import get_kg_service
             from api.services.retrieval_service_v3 import RetrievalServiceV3
             _retrieval_v3_instance = await asyncio.to_thread(RetrievalServiceV3, get_kg_service())
+            try:
+                from api.services.trace_cag.concept_cards import schedule_description_warmup
+
+                schedule_description_warmup(_retrieval_v3_instance.embedder)
+            except Exception as exc:
+                logger.debug("[retrieve] card warm-up skipped: %s", exc)
     return _retrieval_v3_instance
 
 
@@ -134,6 +140,16 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     start_time = time.time()
     retrieve_start = time.monotonic()
 
+    card_enabled = bool(
+        settings.TRACECAG_CONCEPT_CARD_MODE != "off"
+        and state.get("user_id")
+        and not state.get("benchmark_metadata")
+        and not state.get("benchmark_task")
+        and not state.get("benchmark_context")
+    )
+    # The vector stage runs as its own task, so it hands the query embedding back through this box.
+    query_vec_box: List[Any] = []
+
     kg_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_KG_MS", 120.0))
     vector_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_VECTOR_MS", 80.0))
     fusion_budget_ms = max(0.0, _env_float("TRACECAG_RETRIEVE_BUDGET_FUSION_MS", 40.0))
@@ -177,7 +193,10 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
 
     kg_concepts = state.get("kg_seed_concepts", [])
     kg_expanded = state.get("kg_expanded_nodes", [])
-    session_turn = len(state.get("conversation_history", []))
+    # No item records when it was last shown, so recency is neutral for every item. The
+    # session length used here before penalised retrieved evidence but never diagnosis
+    # evidence, and only by how long the conversation was.
+    session_turn = 0
     benchmark_candidates, relevant_ids = _build_benchmark_candidates(state)
 
     async def _run_vector_stage(max_hits: int, errors: list, confidence: float) -> tuple:
@@ -202,6 +221,9 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
             user_input=user_input,
             session_id=state.get("session_id", ""),
             user_id=state.get("user_id") or "",
+            # A benchmark turn is scored on retrieval order; a learner's level has no place in it.
+            learner_level=None if (benchmark_task or benchmark_context or benchmark_metadata)
+            else str((state.get("learner_profile") or {}).get("level") or "") or None,
         )
         seed_nodes = [
             c if isinstance(c, str) else c.get("id", "")
@@ -210,6 +232,8 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         try:
             retrieval_v3 = await _get_retrieval_v3()
             bundle = await retrieval_v3.retrieve(user_input, seed_nodes, ctx)
+            if getattr(ctx, "query_vec", None) is not None:
+                query_vec_box.append(ctx.query_vec)
             routed_topics = list(bundle.routed_topics)
             # A routed turn draws its whole prompt from one topic subgraph, so
             # it needs enough hits to fill the evidence budget on its own.
@@ -517,12 +541,13 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                 evidence_items.append({
                     "item_id": f"ext_{hit['id']}",
                     "title": "External Knowledge",
-                    "text": f"Context: {hit['content']}",
+                    "text": str(hit["content"]),
                     "kg_depth": 3, # Tầng sâu hơn KG
                     "vec_sim": hit["score"],
                     "turns_ago": session_turn,
                     "is_external": True,
-                    "chunk_id": hit["id"]
+                    "chunk_id": hit["id"],
+                    "source": str(hit.get("source") or ""),
                 })
             if external_hits:
                 logger.info(f"[retrieve_node] L2 Context injected: {len(external_hits)} chunks")
@@ -620,6 +645,10 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         }
         if "is_relevant" in item:
             trace_item["is_relevant"] = bool(item["is_relevant"])
+        if item.get("is_external"):
+            trace_item["is_external"] = True
+            trace_item["chunk_id"] = str(item.get("chunk_id") or "")
+            trace_item["source"] = str(item.get("source") or "")
         retrieval_trace.append(trace_item)
 
     if benchmark_candidates:
@@ -632,8 +661,37 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     elif benchmark_context and benchmark_task in {"multihop_qa", "retrieval_qa"}:
         retrieved_context = benchmark_context
     else:
-        context_parts = [item["text"] for item in top_evidence]
+        context_parts = [item["text"] for item in top_evidence if not item.get("is_external")]
         retrieved_context = "\n".join(context_parts) if context_parts else ""
+
+    card_lookup: Dict[str, Any] = {}
+    card_served = False
+    if card_enabled:
+        try:
+            from api.services.trace_cag.concept_cards import lookup_for_state
+
+            outcome = await lookup_for_state(state, query_vec_box[0] if query_vec_box else None)
+            if outcome is None:
+                card_lookup = {"reason": "error", "served": False}
+            else:
+                if settings.TRACECAG_CONCEPT_CARD_MODE == "on" and outcome.servable and outcome.card:
+                    from api.services.trace_cag.concept_cards import render_card_context
+
+                    retrieved_context = render_card_context(
+                        {**outcome.card, "concept_id": outcome.concept_id, "band": outcome.band},
+                        top_evidence,
+                    )
+                    card_served = True
+                card_lookup = outcome.as_state(served=card_served)
+        except Exception as exc:
+            card_lookup = {"reason": "error", "served": False}
+            logger.debug("[retrieve_node] concept card skipped: %s", exc)
+
+    external_context = list(state.get("external_context") or []) + [
+        {"text": item["text"], "source": item.get("source", "")}
+        for item in top_evidence
+        if item.get("is_external")
+    ]
 
     jit_soft_graph = str(state.get("jit_soft_graph") or "").strip()
     jit_graph_meta = dict(state.get("jit_graph_meta") or {})
@@ -682,6 +740,8 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     return {
         "vector_hits": vector_hits,
         "retrieved_context": retrieved_context,
+        "card_lookup": card_lookup,
+        "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,
         "jit_graph_meta": jit_graph_meta,
         "retrieval_trace": retrieval_trace,
@@ -713,6 +773,11 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                 "query_cache_size": len(_KG_QUERY_CACHE),
             },
             "jit_graph": jit_graph_meta,
+            **(
+                {"concept_card": {"key": card_lookup["key"], "band": card_lookup["band"], "served": True}}
+                if card_served
+                else {}
+            ),
             "graph_update": {
                 "latency_ms": int(graph_update.get("latency_ms") or 0),
                 "nodes_added": int(graph_update.get("nodes_added") or 0),

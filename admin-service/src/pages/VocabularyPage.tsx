@@ -1,3 +1,5 @@
+import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState, useRef } from "react";
@@ -5,6 +7,7 @@ import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { StatusPill } from "../components/StatusPill";
+import { Pagination } from "../components/Pagination";
 import {
   listVocabulary,
   createVocabulary,
@@ -15,8 +18,11 @@ import {
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
+import { formatAdminDate } from "../lib/dateFilter";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 300;
 
 const POS_OPTIONS = ["noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection"];
 const LEVEL_OPTIONS = ["A1", "A2", "B1", "B2", "C1", "C2"];
@@ -31,12 +37,20 @@ const levelColor: Record<string, "info" | "success" | "warning" | "danger"> = {
 };
 
 export const VocabularyPage = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const confirm = useConfirm();
   const [items, setItems] = useState<VocabItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [levelFilter, setLevelFilter] = useState<string>("");
+  const [posFilter, setPosFilter] = useState<string>("");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const requestRef = useRef(0);
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -62,19 +76,40 @@ export const VocabularyPage = () => {
   };
 
   const loadItems = async () => {
+    const request = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await listVocabulary(100, 0);
+      const res = await listVocabulary({
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        search: debouncedSearch,
+        level: levelFilter,
+        ...(posFilter ? { part_of_speech: posFilter } : {}),
+        ...(dateFrom ? { date_from: dateFrom } : {}),
+        ...(dateTo ? { date_to: dateTo } : {}),
+      });
+      if (request !== requestRef.current) return;
       setItems(res.data || []);
+      setTotal(res.total ?? res.data?.length ?? 0);
+      if (page > 1 && !res.data?.length) setPage(page - 1);
     } catch (err: any) {
+      if (request !== requestRef.current) return;
       setError(err?.message || t.vocabulary.loadFailed);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   };
 
-  useEffect(() => { void loadItems(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => { void loadItems(); }, [page, debouncedSearch, levelFilter, posFilter, dateFrom, dateTo]);
 
   const handleEdit = (item: VocabItem) => {
     setEditingId(item.id);
@@ -109,13 +144,14 @@ export const VocabularyPage = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!(await confirm({ message: t.vocabulary.deleteWord, confirmLabel: t.common.delete, danger: true }))) return;
+  const handleDelete = async (row: VocabItem) => {
+    const message = fillText(t.deletion.one, { name: row.word });
+    if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
     try {
-      await deleteVocabulary(id);
+      await deleteVocabulary(row.id);
       await loadItems();
-    } catch (err: any) {
-      setError(err?.message || t.common.deleteFailed);
+    } catch (err) {
+      setError(describeDeletionError(err, t));
     }
   };
 
@@ -145,7 +181,7 @@ export const VocabularyPage = () => {
   const handleExport = () => {
     downloadCSV(
       "vocabulary.csv",
-      ["word", "definition", "translation", "part_of_speech", "pronunciation", "difficulty_level"],
+      ["word", "definition", "translation", "part_of_speech", "pronunciation", "difficulty_level", "created_at"],
       items.map((v) => [
         v.word,
         v.definition || "",
@@ -153,30 +189,58 @@ export const VocabularyPage = () => {
         v.part_of_speech,
         v.pronunciation || "",
         v.difficulty_level,
+        v.created_at || "",
       ])
     );
   };
 
-  // Client-side search filter
-  const filtered = search
-    ? items.filter(
-        (v) =>
-          v.word.toLowerCase().includes(search.toLowerCase()) ||
-          (v.definition || "").toLowerCase().includes(search.toLowerCase())
-      )
-    : items;
+  const hasFilters = Boolean(search || debouncedSearch || levelFilter || posFilter || dateFrom || dateTo);
+
+  const selection = useRowSelection(items, (row) => row.id, (row) => row.word);
 
   return (
     <div className="stack">
-      <SectionHeader title={t.vocabulary.title} description={`${items.length} ${t.vocabulary.description}`} />
+      <SectionHeader
+        title={t.vocabulary.title}
+        description={`${total} ${t.vocabulary.description}`}
+        action={
+          <>
+            <input type="file" accept=".csv,.pdf" ref={fileRef} onChange={handleBulkImport} hidden />
+            <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={() => fileRef.current?.click()} disabled={importing}>
+              {importing ? "Đang import..." : "Import CSV/PDF"}
+            </button>
+            <button className="ghost-button small" style={{ borderRadius: 999 }} onClick={handleExport} disabled={items.length === 0}>
+              Export CSV
+            </button>
+            <button className="primary-button small" style={{ borderRadius: 999 }} onClick={() => { resetForm(); setShowForm(true); }}>
+              {t.vocabulary.createWord}
+            </button>
+          </>
+        }
+      />
 
       {error && <div className="form-error">{error}</div>}
+      <BulkBar
+        selection={selection}
+        onDone={loadItems}
+        actions={[
+          { label: t.common.delete, consequence: t.deletion.permanent, danger: true, run: (row) => deleteVocabulary(row.id) },
+        ]}
+      />
 
       {importResult && (
-        <div className="panel" style={{ padding: "12px 16px", background: "rgba(34, 197, 94, 0.12)" }}>
+        <div
+          className="panel"
+          style={{
+            padding: "12px 16px",
+            background: "rgba(255, 77, 0, 0.08)",
+            border: "1px solid rgba(255, 77, 0, 0.25)",
+            borderRadius: 14,
+          }}
+        >
           <strong>Import hoàn tất:</strong> {importResult.created} tạo mới, {importResult.skipped} bỏ qua
           {importResult.errors.length > 0 && (
-            <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--ink-red)" }}>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 20, color: "var(--danger, #DC2626)" }}>
               {importResult.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}
             </ul>
           )}
@@ -187,31 +251,96 @@ export const VocabularyPage = () => {
         <div className="filter-bar">
           <input
             className="search-input"
+            style={{ maxWidth: 280 }}
             placeholder={t.vocabulary.searchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <input type="file" accept=".csv,.pdf" ref={fileRef} onChange={handleBulkImport} hidden />
-          <button className="ghost-button" onClick={() => fileRef.current?.click()} disabled={importing}>
-            {importing ? "Đang import..." : "Import CSV/PDF"}
-          </button>
-          <button className="ghost-button" onClick={handleExport} disabled={items.length === 0}>
-            Export CSV
-          </button>
-          <button className="primary-button" onClick={() => { resetForm(); setShowForm(true); }}>
-            {t.vocabulary.createWord}
-          </button>
+          <div
+            className="tab-row"
+            role="group"
+            aria-label="Filter by CEFR level"
+            style={{
+              display: "inline-flex",
+              gap: 4,
+              padding: 4,
+              borderRadius: 999,
+              background: "var(--panel-soft-2, #F8FAFC)",
+              border: "1px solid var(--line)",
+            }}
+          >
+            {["", ...LEVEL_OPTIONS].map((lvl) => (
+              <button
+                key={lvl || "all"}
+                type="button"
+                className={`tab${levelFilter === lvl ? " active" : ""}`}
+                style={{ borderRadius: 999 }}
+                aria-pressed={levelFilter === lvl}
+                onClick={() => { setLevelFilter(lvl); setPage(1); }}
+              >
+                {lvl || "All"}
+              </button>
+            ))}
+          </div>
+          <select
+            className="filter-select"
+            aria-label={t.vocabulary.partOfSpeech}
+            value={posFilter}
+            onChange={(e) => { setPosFilter(e.target.value); setPage(1); }}
+          >
+            <option value="">{t.vocabulary.allPartOfSpeech}</option>
+            {POS_OPTIONS.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <label className="filter-date">
+            <span>{t.common.dateFrom}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateFrom}
+              value={dateFrom}
+              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+            />
+          </label>
+          <label className="filter-date">
+            <span>{t.common.dateTo}</span>
+            <input
+              type="date"
+              aria-label={t.common.dateTo}
+              value={dateTo}
+              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+            />
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="ghost-button small"
+              style={{ borderRadius: 999 }}
+              onClick={() => {
+                setSearch("");
+                setDebouncedSearch("");
+                setLevelFilter("");
+                setPosFilter("");
+                setDateFrom("");
+                setDateTo("");
+                setPage(1);
+              }}
+            >
+              {t.common.clearFilters}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="panel">
         {loading ? (
           <div className="loading">{t.common.loading}</div>
-        ) : filtered.length === 0 ? (
+        ) : items.length === 0 ? (
           <EmptyState title={t.vocabulary.noWords} description={t.vocabulary.noWordsDesc} />
         ) : (
           <DataTable
             columns={[
+              selection.column,
               {
                 header: t.vocabulary.word,
                 sortValue: (row) => row.word,
@@ -253,24 +382,35 @@ export const VocabularyPage = () => {
                 align: "center",
               },
               {
+                header: t.common.addedAt,
+                sortValue: (row) => row.created_at ?? "",
+                render: (row) => (
+                  <span className="table-meta col-nowrap">
+                    {formatAdminDate(row.created_at, locale)}
+                  </span>
+                ),
+                align: "center",
+              },
+              {
                 header: t.common.actions,
                 render: (row) => (
                   <div className="table-actions">
                     <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row.id)}>{t.common.delete}</button>
+                    <button className="ghost-button small danger" onClick={() => handleDelete(row)}>{t.common.delete}</button>
                   </div>
                 ),
                 align: "right",
               },
             ]}
-            rows={filtered}
+            rows={items}
           />
         )}
       </div>
+      <Pagination page={page} pages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} onChange={setPage} />
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={520}>
+        <Dialog onClose={() => setShowForm(false)} maxWidth={680}>
           <h3>{editingId ? t.vocabulary.editWord : t.vocabulary.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
             <label>
@@ -279,16 +419,18 @@ export const VocabularyPage = () => {
             </label>
             <label>
               Định nghĩa *
-              <textarea rows={2} value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} required />
+              <textarea rows={3} value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} required />
             </label>
-            <label>
-              Dịch nghĩa (Tiếng Việt)
-              <input value={form.translation} onChange={(e) => setForm({ ...form, translation: e.target.value })} />
-            </label>
-            <label>
-              Phát âm
-              <input value={form.pronunciation} onChange={(e) => setForm({ ...form, pronunciation: e.target.value })} placeholder="/prəˌnʌnsiˈeɪʃn/" />
-            </label>
+            <div className="form-row">
+              <label>
+                Dịch nghĩa (Tiếng Việt)
+                <input value={form.translation} onChange={(e) => setForm({ ...form, translation: e.target.value })} />
+              </label>
+              <label>
+                Phát âm
+                <input value={form.pronunciation} onChange={(e) => setForm({ ...form, pronunciation: e.target.value })} placeholder="/prəˌnʌnsiˈeɪʃn/" />
+              </label>
+            </div>
             <div className="form-row">
               <label>
                 Loại từ

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 import uuid
 
 from app.schemas.proficiency import SkillType
+from app.schemas.validators import HEX_COLOR_PATTERN, not_null
 
 
 def _validate_skill(v):
@@ -61,6 +62,8 @@ class CourseCreate(CourseBase):
 
 
 class CourseUpdate(BaseModel):
+    _required = not_null("title", "language", "level", "is_published")
+
     """Schema for updating a course (admin only)."""
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
@@ -129,6 +132,7 @@ class CourseListItem(BaseModel):
     description: Optional[str] = None
     language: str
     level: str
+    category_id: Optional[uuid.UUID] = None
     tags: Optional[List[str]] = Field(default_factory=list)
     thumbnail_url: Optional[str] = None
     total_lessons: int = 0
@@ -169,7 +173,7 @@ class UnitBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     order_index: int = Field(..., ge=0)
-    background_color: Optional[str] = Field(None, max_length=20)
+    background_color: Optional[str] = Field(None, max_length=20, pattern=HEX_COLOR_PATTERN)
     icon_url: Optional[str] = Field(None, max_length=500)
 
 
@@ -179,16 +183,20 @@ class UnitCreate(UnitBase):
 
 
 class UnitUpdate(BaseModel):
+    _required = not_null("title", "order_index")
+
     """Schema for updating a unit (admin only)."""
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     order_index: Optional[int] = Field(None, ge=0)
-    background_color: Optional[str] = Field(None, max_length=20)
+    background_color: Optional[str] = Field(None, max_length=20, pattern=HEX_COLOR_PATTERN)
     icon_url: Optional[str] = Field(None, max_length=500)
 
 
 class UnitResponse(UnitBase):
     """Schema for unit response."""
+    # Stored rows must still load, whatever an older writer saved.
+    background_color: Optional[str] = None
     id: uuid.UUID
     course_id: uuid.UUID
     total_lessons: int = 0
@@ -217,6 +225,7 @@ class LessonBase(BaseModel):
     )
     xp_reward: int = Field(default=10, ge=0)
     pass_threshold: int = Field(default=80, ge=0, le=100)
+    estimated_minutes: int = Field(default=10, ge=0)
 
     @field_validator("lesson_type")
     @classmethod
@@ -239,6 +248,8 @@ class LessonCreate(LessonBase):
 
 
 class LessonUpdate(BaseModel):
+    _required = not_null("title", "order_index", "lesson_type", "xp_reward", "pass_threshold")
+
     """Schema for updating a lesson (admin only)."""
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
@@ -250,7 +261,14 @@ class LessonUpdate(BaseModel):
     pass_threshold: Optional[int] = Field(None, ge=0, le=100)
     prerequisites: Optional[List[uuid.UUID]] = None
     estimated_minutes: Optional[int] = Field(None, ge=0)
-    content: Optional[Any] = None
+    content: Optional[dict[str, Any]] = None
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v):
+        if v is not None and "exercises" in v and not isinstance(v["exercises"], list):
+            raise ValueError("content.exercises must be a list")
+        return v
 
     @field_validator("lesson_type")
     @classmethod
@@ -353,7 +371,6 @@ class ExerciseOption(BaseModel):
     """Option for multiple choice exercises."""
     id: str
     text: str
-    is_correct: bool = False
 
 
 class Exercise(BaseModel):
@@ -364,9 +381,12 @@ class Exercise(BaseModel):
     phase: Optional[Literal["pre_task", "task_cycle", "language_focus"]] = None
     question: str
     options: Optional[List[ExerciseOption]] = None
-    correct_answer: str
+    # Empty in what a learner is sent before answering; see _public_exercise.
+    correct_answer: str = ""
     explanation: Optional[str] = None
     hint: Optional[str] = None
+    # "eliminate" | "text" | None: whether the hint button is offered here.
+    hint_kind: Optional[str] = None
     audio_url: Optional[str] = None
     image_url: Optional[str] = None
     difficulty: int = Field(default=1, ge=1, le=5)

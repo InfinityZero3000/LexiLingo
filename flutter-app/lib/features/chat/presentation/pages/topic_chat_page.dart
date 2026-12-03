@@ -34,6 +34,7 @@ import '../widgets/educational_hints_widgets.dart';
 import '../widgets/markdown_message_content.dart';
 import '../widgets/session_summary_dialog.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Topic-Based Chat Page - Enhanced Version (Phase 3)
 class TopicChatPage extends StatefulWidget {
@@ -159,13 +160,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
         detail: provider.sessionError ?? 'topicChat.tryAgainDefault'.tr(),
         progress: null,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            provider.sessionError ?? 'topicChat.failedStartSession'.tr(),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+      AppNotifier.error(
+        provider.sessionError ?? 'topicChat.failedStartSession'.tr(),
       );
       return;
     }
@@ -254,6 +250,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
     if (text == null) _controller.clear();
     _focusNode.requestFocus();
     final userId = _currentUserId(context);
+    final countBefore = provider.messages.length;
 
     final success = await provider.sendMessageStreaming(
       userId: userId,
@@ -263,13 +260,16 @@ class _TopicChatPageState extends State<TopicChatPage> {
     if (!mounted) return;
     if (success) {
       _scrollToBottom();
-    } else if (provider.sessionError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.sessionError!),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      return;
+    }
+    // Nothing was kept, so nothing was saved: give the draft back to re-send.
+    if (text == null &&
+        _controller.text.isEmpty &&
+        provider.messages.length == countBefore) {
+      _controller.text = message;
+    }
+    if (provider.sessionError != null) {
+      AppNotifier.error(provider.sessionError!);
     }
   }
 
@@ -765,6 +765,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
             button: true,
             enabled: canSend,
             label: 'chat.send'.tr(),
+            onTap: canSend ? _sendMessage : null,
             excludeSemantics: true,
             child: TapTarget(
               onTap: canSend ? _sendMessage : null,
@@ -1235,9 +1236,7 @@ class _TopicMessageBubble extends StatelessWidget {
                       );
                   if (!saved || !context.mounted) return;
                   context.read<StoryProvider>().recordMistakeSaved();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('topicChat.savedToMistakes'.tr())),
-                  );
+                  AppNotifier.success('topicChat.savedToMistakes'.tr());
                 },
                 onSaveWord: (hint) {
                   trackProductEvent(

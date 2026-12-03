@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
 import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_palette.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/lesson_hint.dart';
 
 /// Small pill label (e.g. "MULTIPLE CHOICE")
 class ExerciseBadge extends StatelessWidget {
@@ -78,6 +80,10 @@ class ExerciseOptionCard extends StatelessWidget {
 
     final status = context.status;
     final scheme = Theme.of(context).colorScheme;
+    // A lesson hint struck this option out: dimmed, crossed and untappable
+    // until the answer is revealed.
+    final struck = !isAnswered && LessonHintScope.isStruck(context, text);
+    final tap = isAnswered || struck ? null : onTap;
     final revealCorrect = isAnswered && isCorrect;
     final revealWrong = isAnswered && isSelected && !isCorrect;
     if (revealCorrect) {
@@ -115,71 +121,76 @@ class ExerciseOptionCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      enabled: !isAnswered,
+      enabled: tap != null,
       selected: isSelected,
       label: text,
       excludeSemantics: true,
-      onTap: isAnswered ? null : onTap,
+      onTap: tap,
       child: GestureDetector(
-        onTap: isAnswered ? null : onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(radius),
-            boxShadow: isAnswered
-                ? []
-                : [
-                    BoxShadow(
-                      color: colors.shadow,
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+        onTap: tap,
+        child: AnimatedOpacity(
+          opacity: struck ? 0.38 : 1,
+          duration: const Duration(milliseconds: 250),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: isAnswered
+                  ? []
+                  : [
+                      BoxShadow(
+                        color: colors.shadow,
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+            ),
+            child: Row(
+              children: [
+                if (!labelOnRight && labelWidget != null) ...[
+                  labelWidget,
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                      decoration: struck ? TextDecoration.lineThrough : null,
                     ),
-                  ],
-          ),
-          child: Row(
-            children: [
-              if (!labelOnRight && labelWidget != null) ...[
-                labelWidget,
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: Text(
-                  text,
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: fg,
                   ),
                 ),
-              ),
-              if (labelOnRight && labelWidget != null) ...[
-                const SizedBox(width: 14),
-                labelWidget,
-              ],
-              if (showRadio) ...[
-                const SizedBox(width: 10),
-                Icon(
-                  isSelected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  size: 22,
-                  color: isSelected ? fg : colors.border,
-                ),
-              ],
-              if (revealCorrect || revealWrong)
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: Icon(
-                    isCorrect
-                        ? Icons.check_circle_outline
-                        : Icons.cancel_outlined,
-                    size: 20,
-                    color: fg,
+                if (labelOnRight && labelWidget != null) ...[
+                  const SizedBox(width: 14),
+                  labelWidget,
+                ],
+                if (showRadio) ...[
+                  const SizedBox(width: 10),
+                  Icon(
+                    isSelected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    size: 22,
+                    color: isSelected ? fg : colors.border,
                   ),
-                ),
-            ],
+                ],
+                if (revealCorrect || revealWrong)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.sm),
+                    child: Icon(
+                      isCorrect
+                          ? Icons.check_circle_outline
+                          : Icons.cancel_outlined,
+                      size: 20,
+                      color: fg,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -360,11 +371,22 @@ class CircleAudioButton extends StatelessWidget {
   }
 }
 
+/// A single-quoted span, not an apostrophe inside a word: "a model essay's
+/// introduction: '…'" used to yield "s introduction: ", and "didn't" cut the
+/// sentence short.
+final RegExp _singleQuoted = RegExp(
+  r"(?<![A-Za-z])'((?:[^']|(?<=[A-Za-z])'(?=[A-Za-z]))+?)'(?![A-Za-z])",
+);
+
+/// A gap the widget does not turn into an input, shown as a line instead of the
+/// raw "{blank}" token.
+String showGaps(String text) => text.replaceAll('{blank}', '____');
+
 /// The first quoted phrase and the text around it, so a question can be shown
 /// with the phrase highlighted and its own punctuation left where it was.
 /// Single quotes are tried before double, like [extractQuotedWord].
 ({String before, String quoted, String after})? splitAroundQuote(String text) {
-  for (final pattern in [RegExp("'([^']+)'"), RegExp('"([^"]+)"')]) {
+  for (final pattern in [_singleQuoted, RegExp('"([^"]+)"')]) {
     final match = pattern.firstMatch(text);
     if (match != null) {
       return (
@@ -377,9 +399,15 @@ class CircleAudioButton extends StatelessWidget {
   return null;
 }
 
+/// The sentence a speaking exercise is graded against. The question is only the
+/// instruction around it ("Repeat: '…'"), which must not be read aloud.
+String speakingTarget(Exercise exercise) => exercise.correctAnswer.isNotEmpty
+    ? exercise.correctAnswer
+    : exercise.question;
+
 /// Extract first quoted word from text — tries single then double quotes
 String extractQuotedWord(String text) {
-  final s = RegExp("'([^']+)'").firstMatch(text);
+  final s = _singleQuoted.firstMatch(text);
   if (s != null) return s.group(1)!;
   final d = RegExp('"([^"]+)"').firstMatch(text);
   if (d != null) return d.group(1)!;

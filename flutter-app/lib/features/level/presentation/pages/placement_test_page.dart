@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/level/presentation/providers/proficiency_
 import 'package:lexilingo_app/features/level/presentation/widgets/test_answer_option.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class PlacementTestPage extends StatefulWidget {
   const PlacementTestPage({super.key});
@@ -85,9 +86,7 @@ class _PlacementTestPageState extends State<PlacementTestPage> {
     final provider = context.read<PlacementTestProvider>();
     final total = provider.questions.length;
     if (_answers.length < total) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('assessment.answerAllQuestions'.tr())),
-      );
+      AppNotifier.warning('assessment.answerAllQuestions'.tr());
       return;
     }
 
@@ -104,67 +103,84 @@ class _PlacementTestPageState extends State<PlacementTestPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = AppColorRoles.primary(isDark);
+    // The server writes the level when the answers are submitted, so leaving
+    // the result page by any route (back button, gesture) still reports a
+    // finished test; the caller would otherwise take the level for unset.
+    final hasResult = context.select<PlacementTestProvider, bool>(
+      (provider) => provider.result != null,
+    );
 
-    return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.backgroundDark
-          : AppColors.backgroundLight,
-      appBar: AppBar(
-        title: Text('assessment.placementTest'.tr()),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 16),
-            child: Center(
-              child: _MetaChip(
-                icon: Icons.timer_rounded,
-                label: _formatElapsedTime(),
-                color: accent,
+    return PopScope<Object?>(
+      canPop: !hasResult,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(true);
+      },
+      child: Scaffold(
+        backgroundColor: isDark
+            ? AppColors.backgroundDark
+            : AppColors.backgroundLight,
+        appBar: AppBar(
+          title: Text('assessment.placementTest'.tr()),
+          actions: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 16),
+              child: Center(
+                child: _MetaChip(
+                  icon: Icons.timer_rounded,
+                  label: _formatElapsedTime(),
+                  color: accent,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
-        child: SafeArea(
-          child: Consumer<PlacementTestProvider>(
-            builder: (context, provider, _) {
-              if (provider.isLoading && provider.questions.isEmpty) {
-                return const Center(child: CircularProgressIndicator());
-              }
+          ],
+        ),
+        body: ContentWidth(
+          maxWidth: ContentWidth.reading,
+          child: SafeArea(
+            child: Consumer<PlacementTestProvider>(
+              builder: (context, provider, _) {
+                if (provider.isLoading && provider.questions.isEmpty) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-              if (provider.errorMessage != null && provider.questions.isEmpty) {
-                return _ErrorState(
-                  message: provider.errorMessage!,
-                  onRetry: () => _loadTest(reset: true),
+                if (provider.errorMessage != null &&
+                    provider.questions.isEmpty) {
+                  return _ErrorState(
+                    message: provider.errorMessage!,
+                    onRetry: () => _loadTest(reset: true),
+                  );
+                }
+
+                if (provider.result != null) {
+                  return _ResultState(
+                    result: provider.result!,
+                    onRetake: () => _loadTest(reset: true),
+                  );
+                }
+
+                if (provider.questions.isEmpty) {
+                  return _EmptyState(onRetry: () => _loadTest(reset: true));
+                }
+
+                return _QuestionState(
+                  questions: provider.questions,
+                  currentIndex: _currentIndex,
+                  answers: _answers,
+                  isSubmitting: provider.isLoading,
+                  elapsedLabel: _formatElapsedTime(),
+                  onSelectAnswer: _selectAnswer,
+                  onPrevious: () => _goToQuestion(
+                    _currentIndex - 1,
+                    provider.questions.length,
+                  ),
+                  onNext: () => _goToQuestion(
+                    _currentIndex + 1,
+                    provider.questions.length,
+                  ),
+                  onSubmit: _submit,
                 );
-              }
-
-              if (provider.result != null) {
-                return _ResultState(
-                  result: provider.result!,
-                  onRetake: () => _loadTest(reset: true),
-                );
-              }
-
-              if (provider.questions.isEmpty) {
-                return _EmptyState(onRetry: () => _loadTest(reset: true));
-              }
-
-              return _QuestionState(
-                questions: provider.questions,
-                currentIndex: _currentIndex,
-                answers: _answers,
-                isSubmitting: provider.isLoading,
-                elapsedLabel: _formatElapsedTime(),
-                onSelectAnswer: _selectAnswer,
-                onPrevious: () =>
-                    _goToQuestion(_currentIndex - 1, provider.questions.length),
-                onNext: () =>
-                    _goToQuestion(_currentIndex + 1, provider.questions.length),
-                onSubmit: _submit,
-              );
-            },
+              },
+            ),
           ),
         ),
       ),
@@ -465,7 +481,7 @@ class _ResultState extends StatelessWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => Navigator.of(context).pop(true),
                       style: FilledButton.styleFrom(
                         backgroundColor: accent,
                         foregroundColor: AppColors.onGradient,

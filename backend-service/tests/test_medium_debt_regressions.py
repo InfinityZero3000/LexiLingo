@@ -116,8 +116,9 @@ async def test_badge_upload_uses_mounted_media_directory(monkeypatch, tmp_path):
     media_dir = tmp_path / "media"
     media_dir.mkdir()
     monkeypatch.setattr(admin_courses, "_MEDIA_DIR", media_dir)
+    png = b"\x89PNG\r\n\x1a\n" + b"image"
     file = UploadFile(
-        io.BytesIO(b"image"),
+        io.BytesIO(png),
         filename="badge.png",
         headers=Headers({"content-type": "image/png"}),
     )
@@ -127,7 +128,7 @@ async def test_badge_upload_uses_mounted_media_directory(monkeypatch, tmp_path):
     assert result.data["url"].startswith("/media/badges/")
     saved = list((media_dir / "badges").iterdir())
     assert len(saved) == 1
-    assert saved[0].read_bytes() == b"image"
+    assert saved[0].read_bytes() == png
 
 
 @pytest.mark.parametrize(

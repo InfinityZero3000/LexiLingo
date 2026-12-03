@@ -1,7 +1,7 @@
-"""Server-verified Lucky Clover: roll on use, XP rescue on completion."""
+"""Session power-ups and server-verified XP rescue on completion."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -12,12 +12,12 @@ from app.schemas.games import GameSessionCompleteRequest
 from app.services.item_effects_service import ItemEffectsService
 
 
-def _service(user_id, session, roll):
+def _service(item_type="lucky_clover", effects=None):
     inventory = MagicMock(quantity=1)
     shop_item = MagicMock(
-        item_type="lucky_clover", name="Lucky Clover", effects={"chance": 0.3}
+        item_type=item_type, effects={"chance": 0.3} if effects is None else effects
     )
-    shop_item.name = "Lucky Clover"
+    shop_item.name = item_type.replace("_", " ").title()
     results = [MagicMock(), MagicMock()]
     results[0].scalar_one_or_none.return_value = inventory
     results[1].scalar_one_or_none.return_value = shop_item
@@ -42,8 +42,13 @@ def _patched(session, roll):
 
 def _session(user_id, **over):
     s = MagicMock()
+    s.id = uuid.uuid4()
     s.user_id = user_id
+    s.game_type = "grammar_quiz"
+    s.started_at = datetime.now(UTC) - timedelta(seconds=20)
+    s.created_at = s.started_at
     s.completed_at = None
+    s.xp_awarded = False
     s.session_data = {"expected_items": []}
     for k, v in over.items():
         setattr(s, k, v)
@@ -56,7 +61,7 @@ class TestUseCloverWithSession:
     async def test_roll_is_stored_and_item_consumed(self, roll, rescue):
         user_id = uuid.uuid4()
         session = _session(user_id)
-        service, inventory, db = _service(user_id, session, roll)
+        service, inventory, db = _service()
         p1, p2 = _patched(session, roll)
         with p1, p2:
             ok, _, effects = await service.use_item(
@@ -72,8 +77,8 @@ class TestUseCloverWithSession:
     @pytest.mark.asyncio
     async def test_refused_for_completed_session_without_consuming(self):
         user_id = uuid.uuid4()
-        session = _session(user_id, completed_at=datetime.now(timezone.utc))
-        service, inventory, db = _service(user_id, session, 0.1)
+        session = _session(user_id, completed_at=datetime.now(UTC))
+        service, inventory, db = _service()
         p1, p2 = _patched(session, 0.1)
         with p1, p2:
             ok, message, effects = await service.use_item(
@@ -89,7 +94,7 @@ class TestUseCloverWithSession:
     async def test_refused_for_another_users_session(self):
         user_id = uuid.uuid4()
         session = _session(uuid.uuid4())
-        service, inventory, db = _service(user_id, session, 0.1)
+        service, inventory, db = _service()
         p1, p2 = _patched(session, 0.1)
         with p1, p2:
             ok, _, _ = await service.use_item(
@@ -101,11 +106,68 @@ class TestUseCloverWithSession:
     @pytest.mark.asyncio
     async def test_without_session_keeps_legacy_behaviour(self):
         user_id = uuid.uuid4()
-        service, inventory, db = _service(user_id, None, 0.1)
+        service, inventory, db = _service()
         ok, _, effects = await service.use_item(user_id, uuid.uuid4())
         assert ok is True
         assert "rescue" not in effects
         assert inventory.quantity == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("session_values", "message"),
+    [
+        (None, "not found"),
+        ({"game_type": "matching"}, "unavailable"),
+        ({"started_at": datetime.now(UTC) - timedelta(hours=3)}, "expired"),
+        ({"xp_awarded": True}, "completed"),
+    ],
+)
+async def test_invalid_skip_token_session_keeps_inventory(session_values, message):
+    user_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+    session = (
+        _session(user_id, **session_values) if session_values is not None else None
+    )
+    service, inventory, db = _service("skip_token", {"skip": True})
+    with patch(
+        "app.crud.games.get_game_session_for_update",
+        new=AsyncMock(return_value=session),
+    ) as lock:
+        ok, detail, effects = await service.use_item(
+            user_id, uuid.uuid4(), game_session_id=session_id
+        )
+
+    assert not ok
+    assert message in detail
+    assert effects is None
+    assert inventory.quantity == 1
+    db.commit.assert_not_awaited()
+    lock.assert_awaited_once_with(db, session_id=session_id, user_id=user_id)
+    if session is not None:
+        assert "skip_tokens" not in session.session_data
+
+
+@pytest.mark.asyncio
+async def test_reapplying_score_multiplier_keeps_inventory():
+    user_id = uuid.uuid4()
+    session = _session(user_id, game_type="word_scramble")
+    session.session_data["score_multiplier"] = 2
+    service, inventory, db = _service("score_multiplier", {"multiplier": 2})
+    with patch(
+        "app.crud.games.get_game_session_for_update",
+        new=AsyncMock(return_value=session),
+    ):
+        ok, detail, effects = await service.use_item(
+            user_id, uuid.uuid4(), game_session_id=session.id
+        )
+
+    assert not ok
+    assert "already active" in detail
+    assert effects is None
+    assert inventory.quantity == 1
+    assert session.session_data["score_multiplier"] == 2
+    db.commit.assert_not_awaited()
 
 
 def _complete_session(user_id, rolls):
@@ -113,7 +175,7 @@ def _complete_session(user_id, rolls):
     s.id = uuid.uuid4()
     s.user_id = user_id
     s.game_type = "grammar_quiz"
-    s.started_at = datetime.now(timezone.utc) - timedelta(seconds=20)
+    s.started_at = datetime.now(UTC) - timedelta(seconds=20)
     s.created_at = s.started_at
     s.completed_at = None
     s.xp_awarded = False
@@ -128,7 +190,7 @@ def _complete_session(user_id, rolls):
     return s
 
 
-async def _complete(session, user_id, rescued_ids):
+async def _complete(session, user_id, rescued_ids, *, answers=None):
     user = MagicMock()
     user.id = user_id
     db = MagicMock()
@@ -146,6 +208,8 @@ async def _complete(session, user_id, rescued_ids):
     ) as lapse, patch(
         "app.routes.games.record_game_grammar_lapse", new_callable=AsyncMock
     ), patch(
+        "app.routes.games.record_game_vocab_lapse", new_callable=AsyncMock
+    ), patch(
         "app.routes.games.ItemEffectsService.get_xp_multiplier",
         new_callable=AsyncMock, return_value=1.0,
     ), patch(
@@ -155,17 +219,25 @@ async def _complete(session, user_id, rescued_ids):
     ), patch(
         "app.routes.games.check_achievements_for_user",
         new_callable=AsyncMock, return_value=[],
-    ), patch("app.routes.games.invalidate_cache", new_callable=AsyncMock):
+    ), patch("app.routes.games.invalidate_reward_caches", new_callable=AsyncMock):
+        answers = answers if answers is not None else [
+            {"id": "1", "answer": "is"},
+            {"id": "2", "answer": "wrong"},
+            {"id": "3", "answer": "wrong"},
+        ]
+        data = session.session_data
+        if "outcomes" not in data:
+            # Protocol 2: each answer was graded by /attempt as it came in.
+            expected = {i["id"]: i["answer"] for i in data["expected_items"]}
+            data["protocol"] = 2
+            data["outcomes"] = {
+                a["id"]: {"correct": a["answer"].casefold() == expected[a["id"]].casefold(),
+                          "answer": a["answer"]}
+                for a in answers if a["id"] in expected
+            }
         response = await complete_game_session(
             session_id=session.id,
-            body=GameSessionCompleteRequest(
-                answers=[
-                    {"id": "1", "answer": "is"},
-                    {"id": "2", "answer": "wrong"},
-                    {"id": "3", "answer": "wrong"},
-                ],
-                rescued_ids=rescued_ids,
-            ),
+            body=GameSessionCompleteRequest(answers=answers, rescued_ids=rescued_ids),
             db=db,
             current_user=user,
         )
@@ -173,6 +245,75 @@ async def _complete(session, user_id, rescued_ids):
 
 
 class TestCompletionWithRescue:
+    @pytest.mark.asyncio
+    async def test_recent_hangman_round_requires_paid_skip_for_immediate_completion(self):
+        user_id = uuid.uuid4()
+        session = _complete_session(user_id, [])
+        session.game_type = "hangman"
+        session.started_at = datetime.now(UTC)
+        session.session_data = {
+            "expected_items": [{"id": "1", "answer": "cat", "xp_value": 8}],
+        }
+        answers = [{"id": "1", "answer": ""}]
+        with pytest.raises(HTTPException, match="completed too quickly"):
+            await _complete(session, user_id, ["1"], answers=answers)
+
+        session.session_data["skip_tokens"] = 1
+        result, _, _ = await _complete(session, user_id, ["1"], answers=answers)
+        assert (result.correct_count, result.rescued_count, result.base_xp) == (0, 1, 8)
+
+    @pytest.mark.asyncio
+    async def test_skip_token_and_multiplier_persist_in_completion_and_replay(self):
+        user_id = uuid.uuid4()
+        session = _complete_session(user_id, [])
+        session.game_type = "word_scramble"
+        powerups = [
+            ("skip_token", {"skip": True}),
+            ("score_multiplier", {"multiplier": 2}),
+        ]
+        with patch(
+            "app.crud.games.get_game_session_for_update",
+            new=AsyncMock(return_value=session),
+        ):
+            for item_type, effects in powerups:
+                service, inventory, db = _service(item_type, effects)
+                ok, _, applied = await service.use_item(
+                    user_id, uuid.uuid4(), game_session_id=session.id
+                )
+                assert ok
+                assert applied == {**effects, "item_type": item_type}
+                assert inventory.quantity == 0
+                db.commit.assert_awaited_once()
+
+        assert session.session_data["skip_tokens"] == 1
+        assert session.session_data["score_multiplier"] == 2
+        first, award, lapse = await _complete(session, user_id, ["2", "3"])
+        assert (first.score, first.correct_count, first.total_count) == (2, 1, 3)
+        assert (first.base_xp, first.rescued_count) == (17, 1)
+        assert award.await_args.kwargs["base_xp"] == 17
+        assert lapse.await_count == 2
+        assert session.score == session.session_data["score_result"]["score"] == 2
+        assert session.session_data["score_result"]["rescued_ids"] == ["2"]
+
+        awarded = MagicMock(xp_awarded=17, base_xp=17)
+        awarded.to_dict.return_value = {}
+        with patch(
+            "app.routes.games.get_game_session_for_update",
+            new=AsyncMock(return_value=session),
+        ), patch(
+            "app.routes.games.get_existing_xp_award",
+            new=AsyncMock(return_value=awarded),
+        ):
+            replay = await complete_game_session(
+                session_id=session.id,
+                body=GameSessionCompleteRequest(rescued_ids=["3"]),
+                db=MagicMock(),
+                current_user=MagicMock(id=user_id),
+            )
+        assert replay.award_status == "already_awarded"
+        assert (replay.score, replay.correct_count, replay.base_xp) == (2, 1, 17)
+        assert replay.rescued_count == 1
+
     @pytest.mark.asyncio
     async def test_rescued_xp_added_and_evidence_kept(self):
         uid = uuid.uuid4()
@@ -217,7 +358,7 @@ class TestCompletionWithRescue:
         uid = uuid.uuid4()
         s = _complete_session(uid, [True])
         first, _, _ = await _complete(s, uid, ["2"])
-        s.completed_at = datetime.now(timezone.utc)
+        s.completed_at = datetime.now(UTC)
         s.xp_awarded = True
         s.correct_answers = first.correct_count
         s.total_questions = first.total_count

@@ -4,8 +4,12 @@ import type { ContentAgentJob } from "../../lib/contentAgentApi";
 import {
   applyContentAgentPreview,
   canApplyContentAgentJob,
+  canCancelContentAgentJob,
+  describeManifestSource,
+  stageHint,
   isContentAgentJobActive,
   summarizeContentAgentPreview,
+  uniqueLines,
 } from "./ContentAgentDrawer";
 
 const job = (overrides: Partial<ContentAgentJob> = {}): ContentAgentJob => ({
@@ -149,5 +153,57 @@ describe("ContentAgentDrawer state", () => {
     });
     expect(jobWithErrors.blocking_errors).toHaveLength(3);
     expect(canApplyContentAgentJob(jobWithErrors)).toBe(false);
+  });
+});
+
+describe("uniqueLines", () => {
+  it("lists a warning the job and its preview both report once, in first-seen order", () => {
+    expect(
+      uniqueLines(["oewn matched none", "template fallback"], ["template fallback", "new"]),
+    ).toEqual(["oewn matched none", "template fallback", "new"]);
+  });
+});
+
+describe("canCancelContentAgentJob", () => {
+  it("lets an admin discard a preview, which otherwise blocks every new job", () => {
+    expect(canCancelContentAgentJob("preview_ready")).toBe(true);
+    expect(canCancelContentAgentJob("queued")).toBe(true);
+  });
+
+  it("never cancels mid-apply or a finished job", () => {
+    for (const status of ["applying", "completed", "failed", "cancelled"] as const) {
+      expect(canCancelContentAgentJob(status)).toBe(false);
+    }
+  });
+});
+
+describe("describeManifestSource", () => {
+  it("reads the v2 manifest's version and licence instead of showing Unknown", () => {
+    expect(
+      describeManifestSource(
+        { source_name: "cmudict", source_version: "7479+a2", license_id: "LicenseRef-CMUdict" },
+        "Version",
+      ),
+    ).toBe("Version 7479+a2 · LicenseRef-CMUdict");
+  });
+
+  it("still reads a v1 entry and returns nothing when there is nothing to show", () => {
+    expect(describeManifestSource({ source_name: "x", content_usage: ["full_text"] }, "Version")).toBe("full_text");
+    expect(describeManifestSource({ source_name: "x" }, "Version")).toBe("");
+  });
+});
+
+describe("stageHint", () => {
+  const copy = {
+    processing: "processing",
+    stagePreviewReady: "ready",
+    stageCompleted: "done",
+    stageFailed: "failed",
+    stageCancelled: "cancelled",
+  };
+
+  it("does not say the agent is still processing once the preview is ready", () => {
+    expect(stageHint("preview_ready", copy)).toBe("ready");
+    expect(stageHint("generating", copy)).toBe("processing");
   });
 });

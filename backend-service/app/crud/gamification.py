@@ -104,26 +104,6 @@ class AchievementCRUD:
         result = await db.execute(query)
         return list(result.all())
 
-    @staticmethod
-    async def unlock_achievement(
-        db: AsyncSession,
-        user_id: UUID,
-        achievement_id: UUID
-    ) -> Optional[UserAchievement]:
-        """Unlock an achievement for user (idempotent, race-safe)"""
-        user_achievement = UserAchievement(
-            user_id=user_id,
-            achievement_id=achievement_id
-        )
-        db.add(user_achievement)
-        try:
-            await db.commit()
-            await db.refresh(user_achievement)
-            return user_achievement
-        except IntegrityError:
-            await db.rollback()
-            return None  # Already unlocked
-
 
 # ============================================================================
 # Wallet CRUD
@@ -306,13 +286,16 @@ class WalletCRUD:
     async def get_transactions(
         db: AsyncSession,
         user_id: UUID,
-        limit: int = 50
+        limit: int = 50,
+        offset: int = 0,
     ) -> List[WalletTransaction]:
-        """Get user's transaction history"""
+        """Get user's transaction history, newest first."""
         result = await db.execute(
             select(WalletTransaction)
             .where(WalletTransaction.user_id == user_id)
-            .order_by(desc(WalletTransaction.created_at))
+            # id breaks created_at ties so pages never repeat or skip a row.
+            .order_by(desc(WalletTransaction.created_at), desc(WalletTransaction.id))
+            .offset(offset)
             .limit(limit)
         )
         return list(result.scalars().all())

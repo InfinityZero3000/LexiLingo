@@ -15,6 +15,7 @@ import '../widgets/episode_tile.dart';
 import 'podcast_player_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Podcast detail screen: artwork over a blurred copy of itself, the actions
 /// that matter (play the latest episode, follow) and the episode list.
@@ -71,20 +72,15 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
           .read<PodcastProvider>()
           .followedPodcasts
           .any((f) => f.feedUrl == widget.podcast.feedUrl);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isNowFollowed
-                ? 'podcast.followingSnack'.tr(
-                    namedArgs: {'title': widget.podcast.title},
-                  )
-                : 'podcast.unfollowedSnack'.tr(
-                    namedArgs: {'title': widget.podcast.title},
-                  ),
-          ),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppNotifier.info(
+        isNowFollowed
+            ? 'podcast.followingSnack'.tr(
+                namedArgs: {'title': widget.podcast.title},
+              )
+            : 'podcast.unfollowedSnack'.tr(
+                namedArgs: {'title': widget.podcast.title},
+              ),
+        duration: const Duration(seconds: 2),
       );
     } finally {
       if (mounted) setState(() => _followLoading = false);

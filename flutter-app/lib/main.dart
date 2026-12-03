@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/features/progress/presentation/widgets/progress_refresh_gate.dart';
 
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/startup/auth_emulator.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode, debugPrint;
@@ -25,6 +28,7 @@ import 'package:lexilingo_app/core/services/firebase_messaging_service.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import 'package:lexilingo_app/core/services/notification_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/navigation/deferred_page.dart';
 import 'package:lexilingo_app/core/di/injection_container.dart' as di;
@@ -50,15 +54,17 @@ import 'package:lexilingo_app/features/chat/presentation/providers/story_provide
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
-import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart'
-    deferred as placement;
-import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart'
-    deferred as level_exam;
+import 'package:lexilingo_app/features/level/presentation/pages/placement_test_page.dart';
+import 'package:lexilingo_app/features/level/presentation/pages/level_exam_page.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_exam_provider.dart';
+import 'package:lexilingo_app/features/learning_eval/presentation/pages/learning_eval_page.dart'
+    deferred as learning_eval;
+import 'package:lexilingo_app/features/learning_eval/presentation/providers/learning_eval_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/placement_test_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/notifications/presentation/providers/notification_provider.dart';
+import 'package:lexilingo_app/features/profile/presentation/pages/edit_profile_screen.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
 import 'package:lexilingo_app/features/social/presentation/providers/social_provider.dart';
@@ -173,6 +179,7 @@ void main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await connectAuthEmulatorIfConfigured();
     debugPrint('Firebase initialized successfully');
 
     // Crashlytics: route Flutter framework errors to Crashlytics in release
@@ -415,8 +422,8 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/youtube/player': LearnerRoute.builder((context) {
-              final video =
-                  ModalRoute.of(context)!.settings.arguments as YouTubeVideo;
+              final video = ModalRoute.of(context)?.settings.arguments;
+              if (video is! YouTubeVideo) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: yt_player.loadLibrary,
                 builder: (_) => yt_player.YouTubePlayerScreen(video: video),
@@ -429,16 +436,16 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/news/detail': LearnerRoute.builder((context) {
-              final article =
-                  ModalRoute.of(context)!.settings.arguments as NewsArticle;
+              final article = ModalRoute.of(context)?.settings.arguments;
+              if (article is! NewsArticle) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: news_detail.loadLibrary,
                 builder: (_) => news_detail.NewsDetailScreen(article: article),
               );
             }),
             '/news/quiz': LearnerRoute.builder((context) {
-              final article =
-                  ModalRoute.of(context)!.settings.arguments as NewsArticle;
+              final article = ModalRoute.of(context)?.settings.arguments;
+              if (article is! NewsArticle) return const _MissingRouteArgs();
               return DeferredPage(
                 loadLibrary: news_quiz.loadLibrary,
                 builder: (_) => news_quiz.NewsQuizScreen(article: article),
@@ -472,6 +479,9 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             '/profile': LearnerRoute.builder(
               (context) => const MainScreen(initialIndex: 4),
             ),
+            '/profile/edit': LearnerRoute.builder(
+              (context) => const EditProfileScreen(),
+            ),
             '/achievements': LearnerRoute.builder(
               (context) => const AchievementsScreen(),
             ),
@@ -486,20 +496,23 @@ class _LexiLingoAppState extends State<LexiLingoApp>
               ),
             ),
             '/placement-test': LearnerRoute.builder(
-              (context) => DeferredPage(
-                loadLibrary: placement.loadLibrary,
-                builder: (_) => ChangeNotifierProvider(
-                  create: (_) => di.sl<PlacementTestProvider>(),
-                  child: placement.PlacementTestPage(),
-                ),
+              (context) => ChangeNotifierProvider(
+                create: (_) => di.sl<PlacementTestProvider>(),
+                child: const PlacementTestPage(),
               ),
             ),
             '/level-exam': LearnerRoute.builder(
+              (context) => ChangeNotifierProvider(
+                create: (_) => di.sl<LevelExamProvider>(),
+                child: const LevelExamPage(),
+              ),
+            ),
+            '/learning-eval': LearnerRoute.builder(
               (context) => DeferredPage(
-                loadLibrary: level_exam.loadLibrary,
+                loadLibrary: learning_eval.loadLibrary,
                 builder: (_) => ChangeNotifierProvider(
-                  create: (_) => di.sl<LevelExamProvider>(),
-                  child: level_exam.LevelExamPage(),
+                  create: (_) => di.sl<LearningEvalProvider>(),
+                  child: learning_eval.LearningEvalPage(),
                 ),
               ),
             ),
@@ -577,6 +590,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
           return MaterialApp(
             title: 'LexiLingo',
             navigatorKey: AppNavigationService.navigatorKey,
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             navigatorObservers: [AppNavigationService.routeObserver],
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
@@ -591,7 +605,10 @@ class _LexiLingoAppState extends State<LexiLingoApp>
                 child: KeyboardDismisser(
                   child: _TouchTargets(
                     child: LocaleRefresher(
-                      child: child ?? const SizedBox.shrink(),
+                      child: ProgressRefreshGate(
+                        coordinator: di.sl<ProgressRefreshCoordinator>(),
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -602,6 +619,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             supportedLocales: context.supportedLocales,
             localizationsDelegates: context.localizationDelegates,
             home: const AuthWrapper(),
+            initialRoute: kIsWeb ? emailLinkInitialRoute(Uri.base) : null,
             routes: routes,
             onGenerateRoute: (settings) => queryRoute(settings, routes),
           );
@@ -619,11 +637,9 @@ class _MissingRouteArgs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: ErrorDisplayWidget(
-          errorType: ErrorType.notFound,
-          onRetry: () => Navigator.of(context).pop(),
-        ),
+      appBar: AppBar(),
+      body: const SafeArea(
+        child: ErrorDisplayWidget(errorType: ErrorType.notFound),
       ),
     );
   }

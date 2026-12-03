@@ -16,6 +16,7 @@ class ShopItemCard extends StatelessWidget {
   final VoidCallback? onPurchase;
   final bool isLoading;
   final bool isOwned;
+  final String? description;
 
   const ShopItemCard({
     super.key,
@@ -24,6 +25,7 @@ class ShopItemCard extends StatelessWidget {
     this.onPurchase,
     this.isLoading = false,
     this.isOwned = false,
+    this.description,
   });
 
   bool get canAfford => userGems >= item.priceGems;
@@ -171,7 +173,7 @@ class ShopItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  item.description,
+                  description ?? item.description,
                   style: Theme.of(
                     context,
                   ).textTheme.labelSmall?.copyWith(color: AppColors.grey600),
@@ -251,10 +253,10 @@ class ShopItemCard extends StatelessWidget {
                               )
                             : Text(
                                 isOwned
-                                    ? 'OWNED'
+                                    ? 'shop.owned'.tr()
                                     : item.isOutOfStock
-                                    ? 'SOLD'
-                                    : 'BUY',
+                                    ? 'shop.sold'.tr()
+                                    : 'shop.buy'.tr(),
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       fontWeight: FontWeight.bold,

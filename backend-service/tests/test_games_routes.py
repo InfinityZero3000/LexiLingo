@@ -50,10 +50,11 @@ async def auth_client():
 
         mock_session = MagicMock()
 
-        async def fake_execute(query):
+        async def fake_execute(query, params=None):
             return mock_result
 
         mock_session.execute = fake_execute
+        mock_session.get_bind.return_value.dialect.name = "sqlite"
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()
         yield mock_session
@@ -157,7 +158,7 @@ class TestFillBlank:
 
     @pytest.mark.asyncio
     async def test_returns_fill_blank_structure(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=A1")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
@@ -169,14 +170,14 @@ class TestFillBlank:
 
     @pytest.mark.asyncio
     async def test_default_level_a1(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2")
         assert response.status_code == 200
         data = response.json()
         assert data["cefr_level"] == "A1"
 
     @pytest.mark.asyncio
     async def test_returns_correct_count(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=A1&count=5")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=A1&count=5")
         assert response.status_code == 200
         data = response.json()
         assert data["total"] <= 5
@@ -184,32 +185,25 @@ class TestFillBlank:
 
     @pytest.mark.asyncio
     async def test_each_question_has_required_fields(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=B1")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=B1")
         assert response.status_code == 200
         for q in response.json()["questions"]:
             assert "id" in q
             assert "sentence" in q
             assert "options" in q
-            assert "correct_answer" in q
-            assert "grammar_tip" in q
+            assert "correct_answer" not in q and "grammar_tip" not in q
             assert len(q["options"]) == 4
 
-    @pytest.mark.asyncio
-    async def test_correct_answer_in_shuffled_options(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=A2")
-        assert response.status_code == 200
-        for q in response.json()["questions"]:
-            assert q["correct_answer"] in q["options"]
 
     @pytest.mark.asyncio
     async def test_unknown_level_falls_back_to_b1(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=Z9")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=Z9")
         assert response.status_code == 200
         assert response.json()["total"] > 0
 
     @pytest.mark.asyncio
     async def test_b2_level_returns_questions(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?level=B2&count=13")
+        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=B2&count=13")
         assert response.status_code == 200
         data = response.json()
         assert data["total"] > 0
@@ -225,7 +219,7 @@ class TestGrammarQuiz:
 
     @pytest.mark.asyncio
     async def test_returns_grammar_quiz_structure(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=A1")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
@@ -238,14 +232,13 @@ class TestGrammarQuiz:
 
     @pytest.mark.asyncio
     async def test_each_question_has_required_fields(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=B1")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=B1")
         assert response.status_code == 200
         for q in response.json()["questions"]:
             assert "id" in q
             assert "question" in q
             assert "options" in q
-            assert "correct_answer" in q
-            assert "explanation" in q
+            assert "correct_answer" not in q and "explanation" not in q
             assert "topic" in q
             assert len(q["options"]) == 4
 
@@ -261,7 +254,7 @@ class TestGrammarQuiz:
             return_value=session,
         ) as create_mock:
             response = await auth_client.get(
-                f"{BASE}/grammar-quiz?level=A1&count=3"
+                f"{BASE}/grammar-quiz?protocol=2&level=A1&count=3"
             )
 
         assert response.status_code == 200
@@ -270,16 +263,10 @@ class TestGrammarQuiz:
             question["topic"] for question in response.json()["questions"]
         ]
 
-    @pytest.mark.asyncio
-    async def test_correct_answer_in_options(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=A2")
-        assert response.status_code == 200
-        for q in response.json()["questions"]:
-            assert q["correct_answer"] in q["options"]
 
     @pytest.mark.asyncio
     async def test_topic_filter_to_be(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=A1&topic=to_be")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=A1&topic=to_be")
         assert response.status_code == 200
         data = response.json()
         for q in data["questions"]:
@@ -287,20 +274,20 @@ class TestGrammarQuiz:
 
     @pytest.mark.asyncio
     async def test_invalid_topic_falls_back_to_full_pool(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=A1&topic=nonexistent_topic")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=A1&topic=nonexistent_topic")
         assert response.status_code == 200
         assert response.json()["total"] > 0
 
     @pytest.mark.asyncio
     async def test_count_parameter_limits_questions(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=B1&count=3")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=B1&count=3")
         assert response.status_code == 200
         data = response.json()
         assert data["total"] <= 3
 
     @pytest.mark.asyncio
     async def test_b2_level_returns_questions(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/grammar-quiz?level=B2&count=11")
+        response = await auth_client.get(f"{BASE}/grammar-quiz?protocol=2&level=B2&count=11")
         assert response.status_code == 200
         assert response.json()["total"] > 0
 
@@ -316,7 +303,7 @@ class TestWordScramble:
     async def test_returns_word_scramble_structure(self, auth_client: AsyncClient):
         from app.routes.games import XP_BY_LEVEL
 
-        response = await auth_client.get(f"{BASE}/word-scramble?level=A1&count=3")
+        response = await auth_client.get(f"{BASE}/word-scramble?protocol=2&level=A1&count=3")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
@@ -329,17 +316,17 @@ class TestWordScramble:
 
     @pytest.mark.asyncio
     async def test_count_below_minimum_fails_validation(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/word-scramble?level=A1&count=1")
+        response = await auth_client.get(f"{BASE}/word-scramble?protocol=2&level=A1&count=1")
         assert response.status_code == 422
 
     @pytest.mark.asyncio
     async def test_count_above_maximum_fails_validation(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/word-scramble?level=A1&count=25")
+        response = await auth_client.get(f"{BASE}/word-scramble?protocol=2&level=A1&count=25")
         assert response.status_code == 422
 
     @pytest.mark.asyncio
     async def test_default_level_is_a1(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/word-scramble")
+        response = await auth_client.get(f"{BASE}/word-scramble?protocol=2")
         assert response.status_code == 200
         assert response.json()["cefr_level"] == "A1"
 
@@ -347,9 +334,89 @@ class TestWordScramble:
     async def test_timer_matches_cefr_level(self, auth_client: AsyncClient):
         from app.routes.games import TIMER_BY_LEVEL
         for level, expected_timer in TIMER_BY_LEVEL.items():
-            response = await auth_client.get(f"{BASE}/word-scramble?level={level}")
+            response = await auth_client.get(f"{BASE}/word-scramble?protocol=2&level={level}&count=5")
             assert response.status_code == 200
-            assert response.json()["timer_seconds"] == expected_timer
+            data = response.json()
+            assert data["timer_seconds"] == expected_timer
+            assert data["cefr_level"] == level
+            assert data["total"] == len(data["words"]) == 5
+            assert {word["cefr_level"] for word in data["words"]} == {level}
+
+    @pytest.mark.asyncio
+    async def test_unsupported_level_fails_validation(self, auth_client: AsyncClient):
+        response = await auth_client.get(f"{BASE}/word-scramble?protocol=2&level=D1&count=5")
+        assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_word_scramble_supplements_sparse_level_with_persisted_words(monkeypatch):
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.database import Base
+    from app.models.games import GameSession, GameWord
+    from app.routes import games
+
+    monkeypatch.setattr(games, "_seed_done", False)
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda sync_conn: Base.metadata.create_all(
+                    sync_conn, tables=[GameWord.__table__, GameSession.__table__]
+                )
+            )
+
+        user = MagicMock(id=uuid.uuid4())
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            db.add_all([
+                GameWord(
+                    word="collaborate",
+                    definition="Work together",
+                    cefr_level="A1",
+                    category="work",
+                ),
+                GameWord(
+                    word="obfuscate",
+                    definition="Make unclear",
+                    cefr_level="C2",
+                    category="work",
+                ),
+            ])
+            await db.commit()
+
+            beginner_round = await games.get_word_scramble(
+                protocol=2, level=" a1 ", count=5, db=db, current_user=user,
+            )
+            assert beginner_round["cefr_level"] == "A1"
+            assert beginner_round["total"] == 5
+            for word in beginner_round["words"]:
+                assert word["cefr_level"] == "A1"
+                assert "word" not in word
+                assert len(word["shuffled_letters"]) <= 6
+
+            first_round = await games.get_word_scramble(
+                protocol=2, level="C2", count=5, db=db, current_user=user,
+            )
+            second_round = await games.get_word_scramble(
+                protocol=2, level="C2", count=5, db=db, current_user=user,
+            )
+            first_ids = {word["word_id"] for word in first_round["words"]}
+            second_ids = {word["word_id"] for word in second_round["words"]}
+            assert first_ids == second_ids
+            assert len(first_ids) == first_round["total"] == 5
+            assert {word["cefr_level"] for word in first_round["words"]} == {"C2"}
+
+            persisted = (
+                await db.scalars(select(GameWord).where(GameWord.cefr_level == "C2"))
+            ).all()
+            assert {str(word.id) for word in persisted} == first_ids
+            session = await db.get(GameSession, uuid.UUID(first_round["session_id"]))
+            assert {
+                item["id"] for item in session.session_data["expected_items"]
+            } == first_ids
+    finally:
+        await engine.dispose()
 
 
 # ============================================================================
@@ -361,7 +428,7 @@ class TestSpellingBee:
 
     @pytest.mark.asyncio
     async def test_returns_spelling_bee_structure(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/spelling-bee?level=A1&count=3")
+        response = await auth_client.get(f"{BASE}/spelling-bee?protocol=2&level=A1&count=3")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
@@ -372,12 +439,12 @@ class TestSpellingBee:
 
     @pytest.mark.asyncio
     async def test_count_below_minimum_fails_validation(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/spelling-bee?level=A1&count=1")
+        response = await auth_client.get(f"{BASE}/spelling-bee?protocol=2&level=A1&count=1")
         assert response.status_code == 422
 
     @pytest.mark.asyncio
     async def test_count_above_maximum_fails_validation(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/spelling-bee?level=A1&count=20")
+        response = await auth_client.get(f"{BASE}/spelling-bee?protocol=2&level=A1&count=20")
         assert response.status_code == 422
 
 
@@ -390,39 +457,38 @@ class TestHangman:
 
     @pytest.mark.asyncio
     async def test_returns_hangman_structure(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/hangman?level=A1")
+        response = await auth_client.get(f"{BASE}/hangman?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
         assert "word_id" in data
-        assert "word" in data
+        assert "word" not in data and "definition" not in data
         assert "category" in data
         assert "hint" in data
-        assert "definition" in data
         assert "letter_count" in data
         assert "xp_value" in data
         assert "cefr_level" in data
         assert data["base_xp"] == data["xp_value"]
         assert data["max_lives"] == 6
         assert data["hints"]["hint1_free"] == data["hint"]
-        assert data["hints"]["hint2_definition"] == data["definition"]
+        assert "hint2_definition" not in data["hints"]
         assert data["hints"]["hint2_xp_cost"] >= 0
         assert data["hints"]["hint3_xp_cost"] >= 0
 
     @pytest.mark.asyncio
     async def test_letter_count_matches_word_length(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/hangman?level=A1")
+        response = await auth_client.get(f"{BASE}/hangman?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
-        assert data["letter_count"] == len(data["word"])
+        assert data["letter_count"] == sum(c == "_" for c in data["pattern"])
 
     @pytest.mark.asyncio
     async def test_returns_word_for_multiple_cefr_levels(self, auth_client: AsyncClient):
         for level in ["A1", "A2", "B1", "B2"]:
-            response = await auth_client.get(f"{BASE}/hangman?level={level}")
+            response = await auth_client.get(f"{BASE}/hangman?protocol=2&level={level}")
             assert response.status_code == 200
             data = response.json()
-            assert len(data["word"]) > 0
+            assert len(data["pattern"]) > 0
 
 
 # ============================================================================
@@ -434,12 +500,12 @@ class TestMatchingGame:
 
     @pytest.mark.asyncio
     async def test_returns_matching_structure(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/matching?level=A1")
+        response = await auth_client.get(f"{BASE}/matching?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
         assert uuid.UUID(data["session_id"])
         assert data["game"] == "matching"
-        assert "pairs" in data
+        assert "pairs" not in data and "words" in data
         assert "words_column" in data
         assert "definitions_column" in data
         assert "timer_seconds" in data
@@ -449,23 +515,23 @@ class TestMatchingGame:
 
     @pytest.mark.asyncio
     async def test_columns_have_same_length(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/matching?level=A1")
+        response = await auth_client.get(f"{BASE}/matching?protocol=2&level=A1")
         assert response.status_code == 200
         data = response.json()
         assert len(data["words_column"]) == len(data["definitions_column"])
 
     @pytest.mark.asyncio
     async def test_variant_default_is_definition(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/matching?level=A1")
+        response = await auth_client.get(f"{BASE}/matching?protocol=2&level=A1")
         assert response.status_code == 200
         assert response.json()["variant"] == "definition"
 
     @pytest.mark.asyncio
     async def test_non_standard_count_clamped(self, auth_client: AsyncClient):
         """count=5 is not in {4,6,8} -> clamped to 6."""
-        response = await auth_client.get(f"{BASE}/matching?level=A1&count=5")
+        response = await auth_client.get(f"{BASE}/matching?protocol=2&level=A1&count=5")
         assert response.status_code == 200
-        assert "pairs" in response.json()
+        assert "words" in response.json()
 
 
 # ============================================================================
@@ -513,7 +579,11 @@ class TestGameSessionCompletion:
         session.created_at = session.started_at
         session.completed_at = None
         session.xp_awarded = False
-        session.session_data = {"expected_items": [expected_item]}
+        session.session_data = {
+            "expected_items": [expected_item],
+            "protocol": 2,
+            "outcomes": {expected_item["id"]: {"correct": False, "answer": "wrong"}},
+        }
         xp_result = MagicMock()
         xp_result.xp_awarded = 0
         xp_result.to_dict.return_value = {"xp_awarded": 0}
@@ -540,7 +610,7 @@ class TestGameSessionCompletion:
             new_callable=AsyncMock,
             return_value=[],
         ), patch(
-            "app.routes.games.invalidate_cache",
+            "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await auth_client.post(
@@ -578,7 +648,13 @@ class TestGameSessionCompletion:
             "expected_items": [
                 {"id": "1", "answer": "is", "xp_value": 10},
                 {"id": "2", "answer": "are", "xp_value": 10},
-            ]
+            ],
+            "protocol": 2,
+            # Graded by /attempt as each answer came in.
+            "outcomes": {
+                "1": {"correct": True, "answer": "is"},
+                "2": {"correct": False, "answer": "wrong"},
+            },
         }
         user = MagicMock()
         user.id = user_id
@@ -608,15 +684,16 @@ class TestGameSessionCompletion:
             new_callable=AsyncMock,
             return_value=[],
         ) as achievement_mock, patch(
-            "app.routes.games.invalidate_cache",
+            "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,
         ):
             response = await complete_game_session(
                 session_id=session_id,
+                # Claiming both right changes nothing: the outcomes decide.
                 body=GameSessionCompleteRequest(
                     answers=[
                         {"id": "1", "answer": "is"},
-                        {"id": "2", "answer": "wrong"},
+                        {"id": "2", "answer": "are"},
                     ]
                 ),
                 db=db,

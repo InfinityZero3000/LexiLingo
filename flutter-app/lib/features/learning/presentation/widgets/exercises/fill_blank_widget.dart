@@ -46,7 +46,11 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
 
   // Dash-style blank for text-input questions (one underscore per letter, spaced)
   Widget _buildDashPlaceholder(ExercisePalette colors) {
-    final answer = widget.exercise.correctAnswer.trim();
+    // Before answering there is no answer to measure: a fixed-width blank,
+    // so its length gives nothing away.
+    final answer = widget.exercise.correctAnswer.trim().isEmpty
+        ? '_____'
+        : widget.exercise.correctAnswer.trim();
     // Build "_ _ _" per word, words separated by two spaces
     final dashes = answer
         .split(' ')

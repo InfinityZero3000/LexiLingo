@@ -91,6 +91,31 @@ def create_access_token(data: Dict[str, Any], expires_delta: Optional[timedelta]
     return encoded_jwt
 
 
+def create_user_access_token(
+    user_id: Any,
+    hashed_password: Optional[str],
+    auth_time: Optional[int] = None,
+    amr: Optional[str] = None,
+) -> str:
+    """Access token that stops working once the account's password changes.
+
+    auth_time is when the holder last proved who they are, and amr how ("google",
+    "password", ...); a refresh carries both over.
+    """
+    claims = {"sub": str(user_id), "pwv": password_fingerprint(hashed_password)}
+    if auth_time is not None:
+        claims["auth_time"] = auth_time
+    if amr is not None:
+        claims["amr"] = amr
+    return create_access_token(claims)
+
+
+def password_still_matches(payload: Dict[str, Any], hashed_password: Optional[str]) -> bool:
+    # Tokens issued before the claim existed carry none; they expire on their own.
+    claim = payload.get("pwv")
+    return claim is None or claim == password_fingerprint(hashed_password)
+
+
 def create_refresh_token(data: Dict[str, Any], expires_days: Optional[int] = None) -> str:
     """Create JWT refresh token with longer expiration."""
     to_encode = data.copy()

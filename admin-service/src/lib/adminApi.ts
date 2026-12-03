@@ -44,6 +44,8 @@ export type TopicItem = {
   tags?: string[];
   /** custom = saved from this panel; builtin = bundled with the service, read-only. */
   source?: TopicSource;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type TopicsAdminPayload = {
@@ -166,6 +168,8 @@ export type GrammarItem = {
   examples?: any[] | null;
   tags?: string[] | null;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export const listGrammar = async () =>
@@ -209,6 +213,8 @@ export type QuestionItem = {
   tags?: string[] | null;
   grammar_id?: string | null;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type QuestionFilter = { level?: string; q?: string; question_type?: string; limit?: number };
@@ -257,6 +263,8 @@ export type TestExam = {
   passing_score: number;
   question_ids?: string[] | null;
   is_published: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export const listTestExams = async () =>
@@ -306,6 +314,7 @@ export type AchievementItem = {
   is_hidden: boolean;
   badge_icon?: string | null;
   badge_color?: string | null;
+  created_at?: string | null;
 };
 
 export const listAchievements = async () =>
@@ -369,7 +378,29 @@ export type ShopItemType = {
   stock_quantity?: number | null;
   icon_url?: string | null;
   effects?: ShopItemEffects | null;
+  created_at?: string | null;
 };
+
+/** One entry of the backend's ITEM_TYPE_REGISTRY. */
+export type ItemTypeParam = {
+  kind: "int" | "float" | "str";
+  default: unknown;
+  min: number | null;
+  max: number | null;
+  choices: string[] | null;
+};
+
+export type ItemTypeSpec = {
+  item_type: string;
+  category: "boost" | "power_up" | "cosmetic";
+  usable_in: string[];
+  consumable: boolean;
+  params: Record<string, ItemTypeParam>;
+};
+
+/** Every item type the backend can use; the shop form builds from it. */
+export const listItemTypes = async () =>
+  apiFetch<AdminResponse<ItemTypeSpec[]>>(`${ENV.backendUrl}/gamification/item-types`);
 
 export const listShopItems = async (includeUnavailable = true) =>
   apiFetch<AdminResponse<ShopItemType[]>>(
@@ -488,6 +519,8 @@ export const listCoursesAdmin = async (params?: {
   level?: string;
   is_published?: boolean;
   category_id?: string;
+  date_from?: string;
+  date_to?: string;
 }) => {
   const url = new URL(`${ENV.backendUrl}/admin/courses`);
   if (params?.page) url.searchParams.set("page", String(params.page));
@@ -496,6 +529,8 @@ export const listCoursesAdmin = async (params?: {
   if (params?.level) url.searchParams.set("level", params.level);
   if (params?.is_published !== undefined) url.searchParams.set("is_published", String(params.is_published));
   if (params?.category_id) url.searchParams.set("category_id", params.category_id);
+  if (params?.date_from) url.searchParams.set("date_from", params.date_from);
+  if (params?.date_to) url.searchParams.set("date_to", params.date_to);
   return apiFetch<AdminResponse<CoursesPaginated>>(url.toString());
 };
 
@@ -623,6 +658,28 @@ export type ExerciseOption = {
   is_correct: boolean;
 };
 
+// Generated content (content agent, scripts) stores options as plain strings; the
+// editor reads `.text`, so every option and every pair showed up empty and a save
+// could wipe them. Normalised once, when a lesson is loaded for editing.
+export const normalizeExerciseOptions = (exercise: Exercise): Exercise => {
+  const raw = exercise.options as unknown;
+  if (!Array.isArray(raw) || raw.every((o) => typeof o === "object" && o !== null)) {
+    return exercise;
+  }
+  return {
+    ...exercise,
+    options: raw.map((option, index) =>
+      typeof option === "object" && option !== null
+        ? (option as ExerciseOption)
+        : {
+            id: String(index),
+            text: String(option),
+            is_correct: String(option) === exercise.correct_answer,
+          },
+    ),
+  };
+};
+
 export type Exercise = {
   id: string;
   type: string;
@@ -734,10 +791,30 @@ export type VocabItem = {
   part_of_speech: string;
   pronunciation?: string;
   difficulty_level: string;
+  created_at?: string | null;
 };
 
-export const listVocabulary = async (limit = 100, offset = 0) =>
-  apiFetch<AdminResponse<VocabItem[]>>(`${ENV.backendUrl}/admin/vocabulary?limit=${limit}&offset=${offset}`);
+export type VocabularyList = AdminResponse<VocabItem[]> & { total?: number };
+
+export const listVocabulary = async (params: {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  level?: string;
+  part_of_speech?: string;
+  date_from?: string;
+  date_to?: string;
+} = {}) => {
+  const url = new URL(`${ENV.backendUrl}/admin/vocabulary`, window.location.origin);
+  url.searchParams.set("limit", String(params.limit ?? 50));
+  url.searchParams.set("offset", String(params.offset ?? 0));
+  if (params.search?.trim()) url.searchParams.set("search", params.search.trim());
+  if (params.level) url.searchParams.set("level", params.level);
+  if (params.part_of_speech) url.searchParams.set("part_of_speech", params.part_of_speech);
+  if (params.date_from) url.searchParams.set("date_from", params.date_from);
+  if (params.date_to) url.searchParams.set("date_to", params.date_to);
+  return apiFetch<VocabularyList>(url.toString());
+};
 
 export const createVocabulary = async (params: {
   word: string;
@@ -958,6 +1035,35 @@ export const uploadBannerImage = async (file: File): Promise<AdminResponse<{ url
     { method: "POST", body: formData }
   );
 };
+
+export type CourseImageKind = "thumbnail" | "unit" | "exercise";
+
+export const uploadCourseImage = async (
+  file: File,
+  kind: CourseImageKind,
+): Promise<AdminResponse<{ url: string; filename: string }>> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<AdminResponse<{ url: string; filename: string }>>(
+    `${ENV.backendUrl}/admin/upload/course-image?kind=${kind}`,
+    { method: "POST", body: formData }
+  );
+};
+
+/** Resolve an upload to its stored URL, the shape ImageUrlField expects. */
+export const courseImageUploader = (kind: CourseImageKind) => async (file: File): Promise<string> =>
+  (await uploadCourseImage(file, kind)).data?.url ?? "";
+
+export const uploadShopIcon = async (file: File): Promise<AdminResponse<{ url: string; filename: string }>> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<AdminResponse<{ url: string; filename: string }>>(
+    `${ENV.backendUrl}/admin/upload/shop-icon`,
+    { method: "POST", body: formData }
+  );
+};
+
+export const shopIconUploader = async (file: File): Promise<string> => (await uploadShopIcon(file)).data?.url ?? "";
 
 // ============================================================================
 // AI exercise drafts

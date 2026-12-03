@@ -6,7 +6,10 @@ import 'package:lexilingo_app/features/gamification/domain/entities/starter_rewa
 
 abstract class GamificationRepository {
   Future<WalletEntity> getWallet();
-  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50});
+  Future<List<WalletTransactionEntity>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  });
   Future<StarterRewardEntity?> getPendingStarterReward();
   Future<bool> acknowledgeStarterReward();
   Future<List<ShopItemEntity>> getShopItems();
@@ -18,6 +21,7 @@ abstract class GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   });
   Future<String?> equipAvatar(String inventoryId);
   Future<LeaderboardEntity> getLeaderboard(String league);

@@ -4,6 +4,7 @@ import 'package:lexilingo_app/features/admin/core/permissions/admin_permissions.
 import 'package:lexilingo_app/features/admin/features/ads/data/banner_repository.dart';
 import 'package:lexilingo_app/features/admin/features/ads/presentation/ads_screen.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _Repo extends BannerRepository {
   _Repo({this.failToggle = false});
@@ -44,7 +45,10 @@ Future<void> _pump(WidgetTester tester, BannerRepository repo) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: p,
-      child: MaterialApp(home: AdsScreen(repository: repo)),
+      child: MaterialApp(
+        scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+        home: AdsScreen(repository: repo),
+      ),
     ),
   );
   await tester.pump();
@@ -86,7 +90,9 @@ void main() {
       endAt: DateTime(2026, 5, 1),
     );
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: BannerForm(item: item))),
+      MaterialApp(
+        home: Scaffold(body: BannerForm(item: item)),
+      ),
     );
     await tester.tap(find.byType(FilledButton));
     await tester.pump();
