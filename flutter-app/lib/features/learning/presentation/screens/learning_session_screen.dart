@@ -669,8 +669,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
             key: ValueKey(exercise.id),
             exercise: exercise,
             onAnswer: (answer) => provider.submitAnswer(answer),
+            onInputChanged: provider.updateTypedDraft,
             isAnswered: provider.isCurrentAnswered,
-            userAnswer: provider.currentUserAnswer,
+            userAnswer:
+                provider.currentUserAnswer ?? provider.currentDraftAnswer,
             isCorrect: provider.isCurrentCorrect,
           );
         case 'speaking_repeat':

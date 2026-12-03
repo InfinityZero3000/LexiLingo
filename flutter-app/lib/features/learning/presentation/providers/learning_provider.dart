@@ -340,13 +340,24 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
   void updateDraftAnswer(String answer) {
     if (isCurrentAnswered) return;
+    _setDraft(answer);
+    notifyListeners();
+  }
 
+  /// A typed answer: the field holds its own text, so only empty/non-empty rebuilds.
+  void updateTypedDraft(String answer) {
+    if (isCurrentAnswered) return;
+    final hadDraft = hasCurrentDraftAnswer;
+    _setDraft(answer);
+    if (hadDraft != hasCurrentDraftAnswer) notifyListeners();
+  }
+
+  void _setDraft(String answer) {
     if (answer.trim().isEmpty) {
       _draftAnswers.remove(_currentExerciseIndex);
     } else {
       _draftAnswers[_currentExerciseIndex] = answer;
     }
-    notifyListeners();
   }
 
   Future<void> submitCurrentDraftAnswer() async {

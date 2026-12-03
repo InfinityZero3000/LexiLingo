@@ -1360,6 +1360,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                       ],
                     ),
                     child: IconButton(
+                      tooltip: 'chat.send'.tr(),
                       icon: Icon(
                         provider.isSending
                             ? Icons.hourglass_empty_rounded
@@ -1446,16 +1447,30 @@ class _LexiChatPageState extends State<LexiChatPage>
     }
 
     if (isWebSpeech) {
-      // Web: tap to toggle on/off
-      return GestureDetector(
-        onTap: () {
-          if (_isWebSpeechActive) {
-            _stopWebSpeech();
-          } else if (!_isTranscribing) {
-            _startWebSpeech();
-          }
-        },
-        child: button,
+      return Semantics(
+        button: true,
+        label:
+            (_isWebSpeechActive
+                    ? 'voice.stopRecording'
+                    : 'voice.startRecording')
+                .tr(),
+        // The ink sits above the button: under it, the opaque fill hid every ripple.
+        child: Stack(
+          children: [
+            button,
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: _isWebSpeechActive
+                      ? _stopWebSpeech
+                      : (_isTranscribing ? null : _startWebSpeech),
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     }
 
