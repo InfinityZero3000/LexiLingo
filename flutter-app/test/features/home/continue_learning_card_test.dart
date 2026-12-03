@@ -124,6 +124,16 @@ void main() {
     );
   });
 
+  test('a course with no lessons is not offered as something to start', () {
+    final empty = _course('empty', 0).copyWith(totalLessons: 0);
+
+    expect(ContinueLearningCard.pickUnstarted([empty]), isNull);
+    expect(
+      ContinueLearningCard.pickUnstarted([empty, _course('ready', 0)])?.id,
+      'ready',
+    );
+  });
+
   test('nothing to continue when not enrolled anywhere', () {
     expect(ContinueLearningCard.pick(const []), isNull);
   });
