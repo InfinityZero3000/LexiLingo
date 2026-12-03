@@ -284,10 +284,7 @@ class ItemEffectsService:
 
         effects = {**(shop_item.effects or {}), "item_type": item_type}
         data = dict(session.session_data or {})
-        if (
-            data.get("protocol") == game_play.PROTOCOL
-            and item_type not in {"lucky_clover", "skip_token", "score_multiplier"}
-        ):
+        if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
             # The answers live here, so hints are worked out here too.
             try:
                 data, extra = game_play.apply_powerup(
@@ -298,8 +295,6 @@ class ItemEffectsService:
                 return False, str(exc), None
             session.session_data = data
             return True, f"{shop_item.name} ready!", {**effects, **extra}
-        if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
-            return True, f"{shop_item.name} ready!", effects
 
         if item_type == "lucky_clover":
             chance = float(effects.get("chance", 0.3))
