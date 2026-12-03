@@ -861,6 +861,9 @@ abstract class LocaleKeys {
   static const bookReader_allBookmarks = 'bookReader.allBookmarks';
   static const bookReader_readerSettings = 'bookReader.readerSettings';
   static const bookReader_page = 'bookReader.page';
+  static const bookReader_minutesLeft = 'bookReader.minutesLeft';
+  static const bookReader_underAMinute = 'bookReader.underAMinute';
+  static const bookReader_goToPage = 'bookReader.goToPage';
   static const bookReader_noBookmarksYet = 'bookReader.noBookmarksYet';
   static const bookReader_bookmarks = 'bookReader.bookmarks';
   static const bookReader_bookmarkPage = 'bookReader.bookmarkPage';

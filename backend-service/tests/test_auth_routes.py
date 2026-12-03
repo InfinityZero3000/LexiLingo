@@ -7,7 +7,7 @@ Covers:
 - POST /auth/refresh    — valid token, invalid token, wrong token type
 - GET  /auth/me         — authenticated returns user
 - POST /auth/logout     — success message
-- POST /auth/forgot-password — always-success anti-enumeration response
+- POST /auth/forgot-password — explicit unknown account and delivery feedback
 - POST /auth/reset-password  — valid token, invalid token, weak password
 - POST /auth/verify-email    — valid token, invalid token, already verified
 - POST /auth/google          — invalid token, new user, link to unverified local account, blocked link
@@ -618,22 +618,22 @@ class TestLogout:
 
 class TestForgotPassword:
 
-    async def test_forgot_password_nonexistent_email_still_200(self, client):
-        """Forgot password with unknown email returns 200 (anti-enumeration)."""
+    async def test_forgot_password_nonexistent_email_returns_404(self, client):
+        """Unknown accounts must not display a successful email delivery."""
         response = await client.post(
             f"{BASE}/forgot-password",
             json={"email": "nobody@example.com"},
         )
-        assert response.status_code == 200
+        assert response.status_code == 404
 
     async def test_forgot_password_response_has_message(self, client):
-        """Response always contains a 'message' field."""
+        """The unknown-account error contains a clear message."""
         response = await client.post(
             f"{BASE}/forgot-password",
             json={"email": "nobody@example.com"},
         )
         data = response.json()
-        assert "message" in data
+        assert data["error"]["message"] == "Account does not exist"
 
     async def test_forgot_password_existing_user_returns_200(self):
         """Forgot password for a real email returns 200."""

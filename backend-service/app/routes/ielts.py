@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, and_, desc
+from sqlalchemy import select, and_, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.content_licenses import find_passage_entry, license_url
@@ -337,7 +337,26 @@ async def submit_attempt(
     until they land.
     """
     attempt = await _load_attempt(db, attempt_id, current_user)
-    if attempt.status not in {"in_progress", "submitted"}:
+    if attempt.status == "submitted":
+        # A retry of a submit whose reply was lost. Answers are not merged
+        # again: the result page has shown the key by now.
+        pending = await db.scalar(
+            select(func.count(IeltsGrading.id)).where(
+                IeltsGrading.attempt_id == attempt.id, IeltsGrading.status == "pending"
+            )
+        )
+        return ApiResponse(
+            message="Already submitted",
+            data={
+                "attempt_id": str(attempt.id),
+                "status": attempt.status,
+                "listening_band": float(attempt.listening_band) if attempt.listening_band is not None else None,
+                "reading_band": float(attempt.reading_band) if attempt.reading_band is not None else None,
+                "pending_gradings": pending or 0,
+                "raw_scores": attempt.raw_scores or {},
+            },
+        )
+    if attempt.status != "in_progress":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Attempt already graded")
 
     test = await db.get(IeltsTest, attempt.test_id)
@@ -410,6 +429,9 @@ async def get_result(
     current_user: User = Depends(get_current_user),
 ):
     attempt = await _load_attempt(db, attempt_id, current_user)
+    if attempt.status == "in_progress":
+        # The result carries the answer key.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Submit the attempt first")
     test = await db.get(IeltsTest, attempt.test_id)
 
     bands = {

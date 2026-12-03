@@ -46,7 +46,7 @@ from app.services.rank_service import (
     rank_proficiency_level,
 )
 from app.services.learner_error_service import record_learner_error
-from app.services.learner_state import record_concept_observation
+from app.services.learner_state import STUDY_CONCEPT_PREFIX, record_concept_observation
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -709,6 +709,7 @@ async def record_exercise_results_for_user(
 # day and dedups on source_id. Without that split a token holder could POST an
 # unbounded list of perfect results and both reach C2 and mint XP.
 MAX_CLIENT_REPORTED_RESULTS = 50
+SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
 
 
 @router.post("/record-exercises", response_model=dict)
@@ -732,6 +733,18 @@ async def record_exercise_results(
                 f"got {len(results)}."
             ),
         )
+    # The learning-eval study's concepts move only through its own routes
+    # (practice cap, 24h freeze, control arm never scheduled).
+    results = [
+        result.model_copy(update={"concept_id": None})
+        if (result.concept_id or "").startswith(STUDY_CONCEPT_PREFIX)
+        else result
+        for result in results
+        # News/Book quizzes are graded and recorded by /content-quiz now. An
+        # installed app still grades them itself, against a key it no longer
+        # receives, so its verdicts would be wrong evidence.
+        if result.exercise_type not in SERVER_GRADED_EXERCISE_TYPES
+    ]
     return await record_exercise_results_for_user(
         db, current_user, results
     )
@@ -832,7 +845,7 @@ async def get_placement_test(
     """
     Get placement test questions (20 questions, A1-C2).
 
-    Returns shuffled questions **without** the correct answer index.
+    Returns the questions **without** the correct answer index.
     """
     questions_out = []
     for q in PLACEMENT_QUESTIONS:
@@ -871,7 +884,6 @@ async def submit_placement_test(
 
     total_score = 0
     correct_count = 0
-    details: List[Dict[str, Any]] = []
 
     for ans in submission.answers:
         q = q_map.get(ans.question_id)
@@ -882,11 +894,6 @@ async def submit_placement_test(
         total_score += earned
         if is_correct:
             correct_count += 1
-        details.append({
-            "question_id": q["id"],
-            "correct": is_correct,
-            "points_earned": earned,
-        })
 
     # Determine level
     raw_pct = (total_score / MAX_PLACEMENT_SCORE * 100) if MAX_PLACEMENT_SCORE else 0
@@ -897,12 +904,23 @@ async def submit_placement_test(
             assessed_level = level
             break
 
-    # The first sitting sets both levels outright. Until the level exam ships,
-    # a retake is how a learner gets certified higher, so it may only raise:
-    # a bad day must not take a certified level away, and a working level the
-    # learner chose above the result is theirs to keep.
+    # The first sitting sets both levels outright. A retake is self-assessment:
+    # it may only raise the working level and never touches the certified one,
+    # which the level exam alone raises (readiness gate, 24h cooldown). With
+    # retakes certifying, a fixed 20-question paper was C2 in four tries.
     profile = await get_or_create_profile(db, current_user)
-    first_test = profile.placement_level is None
+    # placement_level is only written when the certified level moves, so a
+    # first sitting that matched the backfilled level left it NULL and every
+    # retake looked like a first one. The sitting record is what counts.
+    sat_before = await db.scalar(
+        select(LevelAssessmentTest.id)
+        .where(
+            LevelAssessmentTest.user_id == current_user.id,
+            LevelAssessmentTest.test_type.in_(("initial", "level_up")),
+        )
+        .limit(1)
+    )
+    first_test = profile.placement_level is None and sat_before is None
     now = datetime.now(timezone.utc)
     old_level = profile.assessed_level or "A1"
     profile.last_assessment_at = now
@@ -916,10 +934,13 @@ async def submit_placement_test(
         profile,
         source="placement",
         working=working,
-        certified=assessed_level,
+        certified=assessed_level if first_test else None,
         score=pct,
         initial=first_test,
     )
+    if first_test and profile.placement_level is None:
+        profile.placement_level = assessed_level
+        profile.placement_at = now
 
     # The test's own percentage belongs to the test record, not to
     # profile.overall_score: that field is the weighted skill total, and
@@ -963,5 +984,4 @@ async def submit_placement_test(
             numeric_level=current_user.numeric_level or 1,
             proficiency_level=rank_proficiency_level(current_user),
         ).name,
-        "details": details,
     }

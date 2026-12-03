@@ -34,4 +34,38 @@ void main() {
     expect(queryRoute(const RouteSettings(name: '/x'), routes), isNull);
     expect(queryRoute(const RouteSettings(name: '/y?token=1'), routes), isNull);
   });
+
+  emailLinkInitialRouteTests();
+}
+
+void emailLinkInitialRouteTests() {
+  group('emailLinkInitialRoute', () {
+    test('a path link opens its page with the token', () {
+      expect(
+        emailLinkInitialRoute(
+          Uri.parse('https://www.lexilingo.me/verify-email?token=a.b-c_d'),
+        ),
+        '/verify-email?token=a.b-c_d',
+      );
+      expect(
+        emailLinkInitialRoute(
+          Uri.parse('https://www.lexilingo.me/reset-password?token=xyz'),
+        ),
+        '/reset-password?token=xyz',
+      );
+    });
+
+    test('leaves hash links, other paths and token-less links alone', () {
+      for (final url in [
+        'https://www.lexilingo.me/#/verify-email?token=a',
+        'https://www.lexilingo.me/verify-email?token=a#/home',
+        'https://www.lexilingo.me/verify-email',
+        'https://www.lexilingo.me/verify-email?token=',
+        'https://www.lexilingo.me/courses?token=a',
+        'https://www.lexilingo.me/',
+      ]) {
+        expect(emailLinkInitialRoute(Uri.parse(url)), isNull, reason: url);
+      }
+    });
+  });
 }

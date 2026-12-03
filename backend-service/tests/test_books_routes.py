@@ -574,7 +574,7 @@ class TestGetBookQuiz:
             await no_db_client.get(f"{BASE}/gutenberg-1342/quiz?chapter=5")
 
         call_kwargs = mock_cache.get_or_fetch.call_args.kwargs
-        assert call_kwargs["cache_key"] == "books:quiz:gutenberg-1342:ch:5"
+        assert call_kwargs["cache_key"] == "books:quiz:v2:gutenberg-1342:ch:5"
 
     def test_contextual_generator_uses_chapter_excerpt(self):
         from app.routes.books import _generate_contextual_book_quiz
@@ -628,7 +628,7 @@ class TestGetBookQuiz:
         assert data["source"] == "chapter_excerpt"
         assert data["book_id"] == "gutenberg-11"
         call_kwargs = mock_cache.get_or_fetch.call_args.kwargs
-        assert call_kwargs["cache_key"].startswith("books:quiz:gutenberg-11:ch:2:ctx:")
+        assert call_kwargs["cache_key"].startswith("books:quiz:v2:gutenberg-11:ch:2:ctx:")
 
 
 # ============================================================================

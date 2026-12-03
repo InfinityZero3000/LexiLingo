@@ -1,6 +1,5 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'dart:math';
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -44,12 +43,15 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   String? _masteryNote;
   final _scroll = ScrollController();
   final Map<String, String> _submittedAnswers = {};
+
+  /// The server's verdicts: the quiz arrives without its answers.
+  final Map<String, GameAttempt> _graded = {};
+  bool _grading = false;
   final Set<int> _eliminatedIndices = {};
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
   final List<String> _rescuedIds = [];
   int _scoreMultiplier = 1;
-  final _random = Random();
 
   // Per-topic correct tracking for mastery message
   final Map<String, int> _topicCorrect = {};
@@ -96,7 +98,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         t.cancel();
         return;
       }
-      if (_powerUpPending) return;
+      // The clock waits while an answer is being graded.
+      if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         return;
@@ -109,12 +112,19 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     });
   }
 
-  List<int> _availableWrongOptions(GrammarQuizQuestion question) => [
-    for (final (index, option) in question.options.indexed)
-      if (option != question.correctAnswer &&
-          !_eliminatedIndices.contains(index))
-        index,
-  ];
+  String _answerOf(GrammarQuizQuestion q) =>
+      _graded[q.id]?.reveal['correct_answer'] as String? ?? '';
+  String _explanationOf(GrammarQuizQuestion q) =>
+      _graded[q.id]?.reveal['explanation'] as String? ?? '';
+
+  /// Records a miss with the server and shows the answer it sends back.
+  Future<void> _resolveOnServer(GrammarQuizQuestion q, String sessionId) async {
+    final result = await context.read<GamesProvider>().resolveItem(
+      sessionId,
+      q.id,
+    );
+    if (result != null && mounted) setState(() => _graded[q.id] = result);
+  }
 
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
     if (_answered || _isFinishing) return;
@@ -140,12 +150,18 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
           _verdict = AnswerVerdict.skipped;
           _masteryNote = _buildMasteryMessage(q.topic);
         });
+        unawaited(_resolveOnServer(q, game.sessionId));
         _revealFeedback();
         break;
       case ShopItemEntity.effectRevealHint:
-        final wrongIndices = _availableWrongOptions(q)..shuffle(_random);
+        // The server knows which options are wrong and names two.
+        final eliminate = (effects['eliminate'] as List? ?? const [])
+            .map((e) => '$e')
+            .toSet();
         setState(() {
-          _eliminatedIndices.addAll(wrongIndices.take(2));
+          for (final (i, option) in q.options.indexed) {
+            if (eliminate.contains(option)) _eliminatedIndices.add(i);
+          }
         });
         break;
       case ShopItemEntity.effectLuckyClover:
@@ -162,7 +178,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   }
 
   void _handleTimeout() {
-    if (_answered) return;
+    if (_answered || _grading) return;
     final game = context.read<GamesProvider>().grammarQuiz!;
     final q = game.questions[_questionIndex];
     _submittedAnswers[q.id] = '';
@@ -172,6 +188,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
       _verdict = AnswerVerdict.timeout;
       _masteryNote = _buildMasteryMessage(q.topic);
     });
+    unawaited(_resolveOnServer(q, game.sessionId));
     _revealFeedback();
   }
 
@@ -186,17 +203,41 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     });
   }
 
-  void _selectAnswer(int index) {
+  Future<void> _selectAnswer(int index) async {
     if (_answered ||
+        _grading ||
         _isFinishing ||
         _powerUpPending ||
         _eliminatedIndices.contains(index)) {
       return;
     }
-    _timer?.cancel();
-    final game = context.read<GamesProvider>().grammarQuiz!;
+    final provider = context.read<GamesProvider>();
+    final game = provider.grammarQuiz!;
     final q = game.questions[_questionIndex];
-    final correct = q.options[index] == q.correctAnswer;
+    final questionIndex = _questionIndex;
+    setState(() {
+      _grading = true;
+      _selectedIndex = index;
+    });
+    final result = await provider.attemptItem(
+      game.sessionId,
+      q.id,
+      q.options[index],
+    );
+    if (!mounted) return;
+    setState(() => _grading = false);
+    // A reply for a question no longer on screen must not land on this one.
+    if (questionIndex != _questionIndex) return;
+    if (result == null) {
+      setState(() => _selectedIndex = null);
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      return;
+    }
+    _timer?.cancel();
+    _graded[q.id] = result;
+    final correct = result.correct;
     if (!correct && _luckyCloverActive) {
       if (_luckyCloverRescue) _rescuedIds.add(q.id);
       _luckyCloverActive = false;
@@ -389,7 +430,9 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
             );
           }
           final q = game.questions[_questionIndex];
-          final canRevealWrongOptions = _availableWrongOptions(q).isNotEmpty;
+          // One elimination per question: the server names two wrong options.
+          final canRevealWrongOptions =
+              _eliminatedIndices.isEmpty && q.options.length > 2;
 
           return Scaffold(
             appBar: AppBar(
@@ -445,8 +488,10 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                   GameType.grammarQuiz,
                                 ),
                                 gameSessionId: game.sessionId,
+                                gameItemId: q.id,
                                 enabled:
                                     !_answered &&
+                                    !_grading &&
                                     !_isFinishing &&
                                     !_powerUpPending,
                                 disabledTypes: {
@@ -571,7 +616,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                 ).colorScheme.onSurface;
                                 IconData? icon;
                                 if (_answered) {
-                                  if (q.options[i] == q.correctAnswer) {
+                                  if (q.options[i] == _answerOf(q)) {
                                     bg = AppColors.greenSuccess.withValues(
                                       alpha: 0.1,
                                     );
@@ -652,8 +697,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                   chosen: _selectedIndex == null
                                       ? ''
                                       : q.options[_selectedIndex!],
-                                  correctAnswer: q.correctAnswer,
-                                  explanation: q.explanation,
+                                  correctAnswer: _answerOf(q),
+                                  explanation: _explanationOf(q),
                                   extra: _masteryNote,
                                 ),
                               ],

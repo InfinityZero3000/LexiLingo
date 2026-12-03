@@ -1,6 +1,5 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'dart:math';
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -48,8 +47,11 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   // A rescued pair submits the learner's real pick so the server grades it
   // wrong; the clover only buys its XP.
   final Map<String, String> _rescuedPicks = {};
+
+  /// wordId → the definition the server confirmed for it.
+  final Map<String, String> _matchedTexts = {};
+  bool _checking = false;
   int _scoreMultiplier = 1;
-  final _random = Random();
 
   @override
   void initState() {
@@ -121,15 +123,30 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     });
   }
 
-  void _selectMatchItem(String matchText) {
-    if (_isFinishing || _powerUpPending || _roundSolved) return;
+  /// The pairing is checked on the server, which holds the answers; a miss
+  /// reveals nothing and the learner may try another definition.
+  Future<void> _selectMatchItem(String matchText) async {
+    if (_isFinishing || _powerUpPending || _roundSolved || _checking) return;
     final wordId = _selectedWord;
     if (wordId == null || _matchState[wordId] == _PairState.wrong) return;
-    final game = context.read<GamesProvider>().matching!;
-    final pair = game.pairs.firstWhere((p) => p.wordId == wordId);
-    final correctMatch = pair.matchText;
+    final provider = context.read<GamesProvider>();
+    final game = provider.matching!;
+    setState(() => _checking = true);
+    final result = await provider.attemptItem(
+      game.sessionId,
+      wordId,
+      matchText,
+    );
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (result == null) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      return;
+    }
 
-    final correct = matchText == correctMatch;
+    final correct = result.correct;
     final rescued = !correct && _luckyCloverActive && _luckyCloverRescue;
     if (rescued) {
       _rescuedIds.add(wordId);
@@ -143,6 +160,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     if (correct || rescued) {
       if (correct) _correctCount++;
       setState(() {
+        _matchedTexts[wordId] = matchText;
         _matchedIds.add(wordId);
         _matchState[wordId] = _PairState.correct;
         _selectedWord = null;
@@ -192,16 +210,16 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         setState(() => _timeLeft += seconds);
         break;
       case ShopItemEntity.effectPairSwap:
-        final remaining = game.pairs
-            .where((p) => !_matchedIds.contains(p.wordId))
-            .toList();
-        if (remaining.isEmpty) return;
-        final pair = remaining[_random.nextInt(remaining.length)];
+        // The server picked the pair, and has already counted it right.
+        final pair = effects['pair'] as Map?;
+        final wordId = pair?['word_id'] as String?;
+        if (wordId == null || _matchedIds.contains(wordId)) return;
         _correctCount++;
         setState(() {
-          _matchedIds.add(pair.wordId);
-          _matchState[pair.wordId] = _PairState.correct;
-          if (_selectedWord == pair.wordId) {
+          _matchedTexts[wordId] = '${pair!['match_text']}';
+          _matchedIds.add(wordId);
+          _matchState[wordId] = _PairState.correct;
+          if (_selectedWord == wordId) {
             _selectedWord = null;
             _selectedMatch = null;
           }
@@ -265,7 +283,8 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
               'id': pair.wordId,
               'answer':
                   _rescuedPicks[pair.wordId] ??
-                  (_matchedIds.contains(pair.wordId) ? pair.matchText : ''),
+                  _matchedTexts[pair.wordId] ??
+                  '',
             },
         ],
       );
@@ -293,8 +312,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
           {
             'id': pair.wordId,
             'answer':
-                _rescuedPicks[pair.wordId] ??
-                (_matchedIds.contains(pair.wordId) ? pair.matchText : ''),
+                _rescuedPicks[pair.wordId] ?? _matchedTexts[pair.wordId] ?? '',
           },
       ],
     );
@@ -403,16 +421,12 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                           availableTypes: gamePowerUpsFor(GameType.matching),
                           gameSessionId: game.sessionId,
                           enabled:
+                              !_checking &&
                               !_isFinishing &&
                               !_powerUpPending &&
                               !_roundSolved,
                           disabledTypes: {
-                            if (_luckyCloverActive ||
-                                remaining
-                                        .map((pair) => pair.matchText)
-                                        .toSet()
-                                        .length <
-                                    2)
+                            if (_luckyCloverActive || remaining.length < 2)
                               ShopItemEntity.effectLuckyClover,
                             if (_scoreMultiplier > 1)
                               ShopItemEntity.effectScoreMultiplier,
@@ -501,18 +515,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                                 child: _ColumnList(
                                   items: game.definitionsColumn
                                       .where(
-                                        (m) => !_matchedIds.any((id) {
-                                          try {
-                                            return game.pairs
-                                                    .firstWhere(
-                                                      (p) => p.wordId == id,
-                                                    )
-                                                    .matchText ==
-                                                m;
-                                          } catch (_) {
-                                            return false;
-                                          }
-                                        }),
+                                        (m) => !_matchedTexts.containsValue(m),
                                       )
                                       .toList(),
                                   selectedItem: _selectedMatch,

@@ -47,6 +47,7 @@ class ItemEffectsService:
         user_id: UUID, 
         inventory_id: UUID,
         game_session_id: Optional[UUID] = None,
+        game_item_id: Optional[str] = None,
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """
         Use an item from inventory.
@@ -110,6 +111,7 @@ class ItemEffectsService:
                 user_id=user_id,
                 shop_item=shop_item,
                 game_session_id=game_session_id,
+                game_item_id=game_item_id,
             )
         else:
             success, message, effects = await handler(
@@ -257,9 +259,11 @@ class ItemEffectsService:
         user_id: UUID,
         shop_item: ShopItem,
         game_session_id: UUID,
+        game_item_id: Optional[str] = None,
     ) -> Tuple[bool, str, Optional[Dict]]:
         """Validate and apply a power-up in the inventory-consumption transaction."""
         from app.crud.games import GAME_SESSION_TTL_SECONDS, get_game_session_for_update
+        from app.services import game_play_service as game_play
 
         session = await get_game_session_for_update(
             self.db, session_id=game_session_id, user_id=user_id
@@ -279,10 +283,24 @@ class ItemEffectsService:
             return False, "Game session has expired", None
 
         effects = {**(shop_item.effects or {}), "item_type": item_type}
+        data = dict(session.session_data or {})
+        if (
+            data.get("protocol") == game_play.PROTOCOL
+            and item_type not in {"lucky_clover", "skip_token", "score_multiplier"}
+        ):
+            # The answers live here, so hints are worked out here too.
+            try:
+                data, extra = game_play.apply_powerup(
+                    session.game_type, data, item_type, game_item_id,
+                    secrets.SystemRandom(), effects,
+                )
+            except game_play.PlayError as exc:
+                return False, str(exc), None
+            session.session_data = data
+            return True, f"{shop_item.name} ready!", {**effects, **extra}
         if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
             return True, f"{shop_item.name} ready!", effects
 
-        data = dict(session.session_data or {})
         if item_type == "lucky_clover":
             chance = float(effects.get("chance", 0.3))
             rescue = secrets.SystemRandom().random() < chance

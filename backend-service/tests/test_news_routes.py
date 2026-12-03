@@ -542,7 +542,7 @@ class TestGetArticleQuiz:
             await no_db_client.get("/api/v1/news/myArticle001/quiz")
 
         call_kwargs = mock_cache.get_or_fetch.call_args.kwargs
-        assert call_kwargs["cache_key"] == "news:quiz:v3:bare:myArticle001"
+        assert call_kwargs["cache_key"] == "news:quiz:v4:bare:myArticle001"
 
     @pytest.mark.asyncio
     async def test_quiz_with_article_text_uses_its_own_cache_key_and_topic(
@@ -559,13 +559,17 @@ class TestGetArticleQuiz:
             mock_cache = AsyncMock()
             mock_cache.get_or_fetch.return_value = mock_result
             MockCache.return_value = mock_cache
+            mock_generate.return_value = {"questions": []}
 
             await no_db_client.get(
                 "/api/v1/news/eebe9e48414b/quiz", params={"title": "Solar Panels Power School"}
             )
             await mock_cache.get_or_fetch.call_args.kwargs["fetch_fn"]()
 
-        assert mock_cache.get_or_fetch.call_args.kwargs["cache_key"] == "news:quiz:v3:eebe9e48414b"
+        # Keyed by the text too, so the first caller cannot decide everyone's quiz.
+        assert mock_cache.get_or_fetch.call_args.kwargs["cache_key"] == (
+            "news:quiz:v4:eebe9e48414b:ctx:af7dfe33302c"
+        )
         assert mock_generate.call_args.args[1]["title"] == "Solar Panels Power School"
 
     @pytest.mark.asyncio

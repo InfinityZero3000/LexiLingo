@@ -267,13 +267,15 @@ void main() {
       expect(q.options[3], 'Conflict');
     });
 
-    test('fromJson defaults correctIndex to 0 when missing', () {
+    // The quiz ships without its key; -1 means "not graded yet".
+    test('fromJson defaults correctIndex to -1 (ungraded) when missing', () {
       final q = BookQuizQuestion.fromJson({
         'id': 'q1',
         'question': 'Q?',
         'options': ['A', 'B'],
       });
-      expect(q.correctIndex, 0);
+      expect(q.correctIndex, -1);
+      expect(q.isGraded, isFalse);
     });
 
     test('fromJson defaults explanation to empty string when missing', () {

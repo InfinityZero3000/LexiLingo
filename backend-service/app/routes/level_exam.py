@@ -95,7 +95,9 @@ async def start_exam(
         raise refusal(status.HTTP_403_FORBIDDEN, f"Level exam unavailable: {gate['reason']}", gate)
 
     from_level = rank_proficiency_level(current_user)
-    sections = await exam.build_paper(db, from_level)
+    sections = await exam.build_paper(
+        db, from_level, seen=await exam.seen_question_ids(db, current_user.id)
+    )
     if not sections:
         await db.commit()
         raise refusal(

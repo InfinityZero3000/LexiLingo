@@ -743,6 +743,41 @@ class TestSubmitReview:
         assert paid.amount == response.json()['xp_awarded'] == 13
 
     @pytest.mark.asyncio
+    async def test_one_card_pays_once_a_day(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.vocabulary import UserVocabulary
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        paid = []
+        for _ in range(3):
+            response = await async_client.post(
+                f"{BASE}/review/{word.id}", headers=auth_headers,
+                json={"quality": 5, "time_spent_ms": 2000},
+            )
+            assert response.status_code == 200, response.text
+            paid.append(response.json()["xp_awarded"])
+        assert paid[0] > 0 and paid[1:] == [0, 0]
+        await db_session.refresh(word)
+        assert word.total_reviews == 3 and word.total_xp_earned == paid[0]
+
+    @pytest.mark.asyncio
+    async def test_review_xp_stops_at_the_daily_cap(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+        from app.models.games import XPTransaction
+        from app.models.vocabulary import UserVocabulary
+        from app.services.xp_service import DAILY_XP_CAP
+        db_session.add(XPTransaction(
+            user_id=test_user.id, amount=DAILY_XP_CAP - 4, base_amount=DAILY_XP_CAP - 4,
+            source="news", source_id="earlier", counts_toward_daily_cap=True,
+        ))
+        word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
+        db_session.add(word)
+        await db_session.commit()
+        response = await async_client.post(
+            f"{BASE}/review/{word.id}", headers=auth_headers, json={"quality": 5, "time_spent_ms": 2000},
+        )
+        assert response.json()["xp_awarded"] == 4
+
+    @pytest.mark.asyncio
     async def test_missing_quality_returns_422(self, auth_client):
         client, _, _, _ = auth_client
         response = await client.post(

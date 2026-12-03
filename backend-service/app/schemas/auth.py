@@ -139,6 +139,9 @@ class ResetPasswordRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     """Verify email with token."""
     token: str = Field(..., description="Email verification token")
+    issue_session: bool = Field(
+        True, description="Legacy app sign-in; browser confirmation pages send false"
+    )
 
 
 class VerifyEmailResponse(BaseModel):

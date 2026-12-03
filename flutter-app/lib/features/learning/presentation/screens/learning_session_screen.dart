@@ -47,6 +47,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   LearningProvider? _provider;
   bool _heartsSheetOpen = false;
   int _seenHeartsPrompts = 0;
+  int _seenSubmitFailures = 0;
   bool _streakRecorded = false;
 
   @override
@@ -156,6 +157,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (provider.outOfHeartsPromptCount != _seenHeartsPrompts) {
       _seenHeartsPrompts = provider.outOfHeartsPromptCount;
       WidgetsBinding.instance.addPostFrameCallback((_) => _showHeartsSheet());
+    }
+
+    if (provider.submitFailureCount != _seenSubmitFailures) {
+      _seenSubmitFailures = provider.submitFailureCount;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
     }
 
     if (!provider.isCompleted) {
@@ -661,8 +669,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
             key: ValueKey(exercise.id),
             exercise: exercise,
             onAnswer: (answer) => provider.submitAnswer(answer),
+            onInputChanged: provider.updateTypedDraft,
             isAnswered: provider.isCurrentAnswered,
-            userAnswer: provider.currentUserAnswer,
+            userAnswer:
+                provider.currentUserAnswer ?? provider.currentDraftAnswer,
             isCorrect: provider.isCurrentCorrect,
           );
         case 'speaking_repeat':

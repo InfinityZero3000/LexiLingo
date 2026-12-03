@@ -87,10 +87,11 @@ class _ScrambleRepository extends _FakeGamesRepository {
       baseXpPerWord: 10,
       streakBonusThreshold: 3,
       words: [
+        // Protocol 2: no spelling in the session, only the letters.
         for (final word in ['dog', 'bag', 'cat', 'star', 'bird'])
           ScrambleWord(
             wordId: word,
-            word: word,
+            word: '',
             shuffledLetters: word.toUpperCase().split('').reversed.toList(),
             hint: 'Starts with ${word[0]}',
             definition: 'Definition of $word',
@@ -99,6 +100,33 @@ class _ScrambleRepository extends _FakeGamesRepository {
       ],
     );
   }
+
+  // The "server": word ids are the words, and it alone grades them.
+  Map<String, dynamic> _reveal(String id) => {
+    'word': id,
+    'definition': 'Definition of $id',
+  };
+
+  @override
+  Future<GameAttempt> attempt({
+    required String sessionId,
+    required String itemId,
+    required String answer,
+  }) async {
+    final correct = answer.toLowerCase() == itemId;
+    return GameAttempt(
+      resolved: correct,
+      correct: correct,
+      reveal: correct ? _reveal(itemId) : const {},
+    );
+  }
+
+  @override
+  Future<GameAttempt> resolveItem({
+    required String sessionId,
+    required String itemId,
+  }) async =>
+      GameAttempt(resolved: true, correct: false, reveal: _reveal(itemId));
 
   @override
   Future<XPAwardResult> completeGameSession({
@@ -151,6 +179,7 @@ class _ScramblePowerUps implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) {
     consumed = (inventoryId, gameSessionId);
     return skipToken.future;

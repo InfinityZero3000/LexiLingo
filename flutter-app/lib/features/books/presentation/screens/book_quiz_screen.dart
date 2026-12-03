@@ -28,6 +28,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
   int? _selectedAnswer;
   bool _answered = false;
   bool _requested = false;
+  bool _grading = false;
 
   @override
   void initState() {
@@ -47,15 +48,29 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
     context.read<BookProvider>().loadChapterQuiz(widget.section);
   }
 
-  void _selectAnswer(int index) {
-    if (_answered) return;
+  /// The answer is graded on the server; until it replies the option stays
+  /// selected but neither right nor wrong.
+  Future<void> _selectAnswer(int index) async {
+    if (_answered || _grading) return;
     setState(() {
       _selectedAnswer = index;
-      _answered = true;
+      _grading = true;
     });
-
-    final provider = context.read<BookProvider>();
-    provider.submitQuizAnswer(_currentQuestion, index);
+    final ok = await context.read<BookProvider>().submitQuizAnswer(
+      _currentQuestion,
+      index,
+    );
+    if (!mounted) return;
+    setState(() {
+      _grading = false;
+      _answered = ok;
+      if (!ok) _selectedAnswer = null;
+    });
+    if (!ok) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+    }
   }
 
   void _nextQuestion(BookProvider provider) {

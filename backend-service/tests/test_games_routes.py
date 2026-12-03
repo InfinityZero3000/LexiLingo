@@ -594,7 +594,11 @@ class TestGameSessionCompletion:
         session.created_at = session.started_at
         session.completed_at = None
         session.xp_awarded = False
-        session.session_data = {"expected_items": [expected_item]}
+        session.session_data = {
+            "expected_items": [expected_item],
+            "protocol": 2,
+            "outcomes": {expected_item["id"]: {"correct": False, "answer": "wrong"}},
+        }
         xp_result = MagicMock()
         xp_result.xp_awarded = 0
         xp_result.to_dict.return_value = {"xp_awarded": 0}
@@ -659,7 +663,13 @@ class TestGameSessionCompletion:
             "expected_items": [
                 {"id": "1", "answer": "is", "xp_value": 10},
                 {"id": "2", "answer": "are", "xp_value": 10},
-            ]
+            ],
+            "protocol": 2,
+            # Graded by /attempt as each answer came in.
+            "outcomes": {
+                "1": {"correct": True, "answer": "is"},
+                "2": {"correct": False, "answer": "wrong"},
+            },
         }
         user = MagicMock()
         user.id = user_id
@@ -694,10 +704,11 @@ class TestGameSessionCompletion:
         ):
             response = await complete_game_session(
                 session_id=session_id,
+                # Claiming both right changes nothing: the outcomes decide.
                 body=GameSessionCompleteRequest(
                     answers=[
                         {"id": "1", "answer": "is"},
-                        {"id": "2", "answer": "wrong"},
+                        {"id": "2", "answer": "are"},
                     ]
                 ),
                 db=db,

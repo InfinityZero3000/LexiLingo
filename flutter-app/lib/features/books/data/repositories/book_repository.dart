@@ -151,9 +151,10 @@ class BookRepository {
     String? chapterExcerpt,
   }) async {
     final hasContext = chapterExcerpt?.trim().isNotEmpty == true;
+    // v2: quizzes now ship without their key and carry a quiz_key.
     final cacheKey = hasContext
-        ? 'books:quiz:$bookId:ch:$chapter:ctx:${_stableFingerprint(chapterExcerpt!.trim())}'
-        : 'books:quiz:$bookId:ch:$chapter';
+        ? 'books:quiz:v2:$bookId:ch:$chapter:ctx:${_stableFingerprint(chapterExcerpt!.trim())}'
+        : 'books:quiz:v2:$bookId:ch:$chapter';
 
     final data = await _cache.getOrFetch(
       key: cacheKey,
@@ -344,15 +345,26 @@ class BookRepository {
 
   Future<void> addBookmark(Bookmark bookmark) async {
     final bookmarks = await getBookmarks(bookmark.bookId);
-    // Prevent duplicates at same page
-    final updated = [
-      ...bookmarks.where((b) => b.page != bookmark.page),
-      bookmark,
-    ]..sort((a, b) => a.page.compareTo(b.page));
+    final updated = [...bookmarks.where((b) => b.id != bookmark.id), bookmark]
+      ..sort(
+        (a, b) => (a.offset ?? 0) != (b.offset ?? 0)
+            ? (a.offset ?? 0).compareTo(b.offset ?? 0)
+            : a.page.compareTo(b.page),
+      );
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       await _k('$_bookmarksKeyPrefix${bookmark.bookId}'),
+      jsonEncode(updated.map((b) => b.toJson()).toList()),
+    );
+  }
+
+  Future<void> removeBookmarks(String bookId, Set<String> ids) async {
+    final bookmarks = await getBookmarks(bookId);
+    final updated = bookmarks.where((b) => !ids.contains(b.id)).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      await _k('$_bookmarksKeyPrefix$bookId'),
       jsonEncode(updated.map((b) => b.toJson()).toList()),
     );
   }
@@ -457,6 +469,42 @@ class BookRepository {
 
   bool isDownloaded(String bookId, {required String downloadedPath}) =>
       !kIsWeb && downloadedPath.isNotEmpty && File(downloadedPath).existsSync();
+
+  /// Grade one quiz answer on the server. The first answer to a question is
+  /// the one that counts; the result carries `correct`, `correct_index` and
+  /// `explanation`.
+  Future<Map<String, dynamic>> answerQuizQuestion({
+    required String quizKey,
+    required String questionId,
+    required int selectedIndex,
+  }) async {
+    final client = _apiClient;
+    if (client == null) throw StateError('BookRepository has no ApiClient');
+    return client.post(
+      '/content-quiz/answer',
+      body: {
+        'quiz_key': quizKey,
+        'question_id': questionId,
+        'selected_index': selectedIndex,
+      },
+    );
+  }
+
+  /// Close a section quiz: the server pays its XP and records the evidence.
+  Future<Map<String, dynamic>> completeQuiz({
+    required String quizKey,
+    String? cefrLevel,
+  }) async {
+    final client = _apiClient;
+    if (client == null) throw StateError('BookRepository has no ApiClient');
+    return client.post(
+      '/content-quiz/complete',
+      body: {
+        'quiz_key': quizKey,
+        if (cefrLevel != null && cefrLevel.isNotEmpty) 'cefr_level': cefrLevel,
+      },
+    );
+  }
 
   // ── XP Award ─────────────────────────────────────────────────
 

@@ -85,6 +85,7 @@ from app.routes.podcasts import router as podcasts_router
 from app.routes.games import router as games_router
 from app.routes.xp import router as xp_router
 from app.routes.books import router as books_router
+from app.routes.content_quiz import router as content_quiz_router
 from app.routes.ai_audit import router as ai_audit_router
 from app.routes.monitoring import router as monitoring_router
 from app.routes.notifications import router as notifications_router
@@ -474,6 +475,7 @@ app.include_router(xp_router, prefix=f"{settings.API_V1_PREFIX}", tags=["XP Syst
 
 # Phase 5: Book Reading
 app.include_router(books_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Books"])
+app.include_router(content_quiz_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(ai_audit_router, prefix=f"{settings.API_V1_PREFIX}", tags=["AI Audit"])
 app.include_router(monitoring_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin Monitoring"])
 app.include_router(public_stats_router, prefix=f"{settings.API_V1_PREFIX}/public", tags=["Public"])

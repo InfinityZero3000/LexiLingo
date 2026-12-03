@@ -295,3 +295,41 @@ async def test_publish_is_blocked_until_the_paper_is_sittable(
     assert "answer key" in problems
     assert "audio_url" in problems
     assert "missing" in problems.lower()
+
+
+async def test_the_answer_key_waits_for_the_submit(
+    async_client: AsyncClient, auth_headers: dict, published_test: IeltsTest
+):
+    start = await async_client.post(
+        f"/api/v1/ielts/tests/{published_test.id}/start", json={}, headers=auth_headers
+    )
+    attempt_id = start.json()["data"]["attempt_id"]
+    early = await async_client.get(
+        f"/api/v1/ielts/attempts/{attempt_id}/result", headers=auth_headers
+    )
+    assert early.status_code == 409
+    assert "six" not in early.text
+
+
+async def test_a_second_submit_cannot_replace_the_answers(
+    async_client: AsyncClient, auth_headers: dict, published_test: IeltsTest
+):
+    start = await async_client.post(
+        f"/api/v1/ielts/tests/{published_test.id}/start", json={}, headers=auth_headers
+    )
+    attempt_id = start.json()["data"]["attempt_id"]
+    url = f"/api/v1/ielts/attempts/{attempt_id}/submit"
+    # Writing stays pending, so the attempt is `submitted` when the retry lands.
+    with patch("app.routes.ielts._grade_productive_in_background", autospec=True):
+        first = await async_client.post(
+            url,
+            json={"answers": {"L1": "wrong", "L2": "wrong", "R1": "wrong",
+                              "writing_task_2": "An essay about cities."}},
+            headers=auth_headers,
+        )
+        retry = await async_client.post(
+            url, json={"answers": {"L1": "library", "L2": "six", "R1": "false"}}, headers=auth_headers
+        )
+    assert first.json()["data"]["status"] == "submitted"
+    assert retry.status_code == 200
+    assert retry.json()["data"]["listening_band"] == first.json()["data"]["listening_band"]
