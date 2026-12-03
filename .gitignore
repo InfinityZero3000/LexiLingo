@@ -206,3 +206,7 @@ output/
 
 # Browser automation logs (may hold personal data)
 .playwright-mcp/
+
+# Local-only iOS signing for a free personal Apple team (no Associated Domains).
+# The committed project points at Runner.entitlements; keep a personal copy beside it.
+flutter-app/ios/Runner/RunnerPersonalTeam.entitlements
