@@ -33,28 +33,60 @@ abstract final class AppNotifier {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-  }) => _show(AppNoticeKind.success, message, actionLabel, onAction, duration);
+    bool queue = false,
+  }) => _show(
+    AppNoticeKind.success,
+    message,
+    actionLabel,
+    onAction,
+    duration,
+    queue,
+  );
 
   static AppNoticeController? error(
     Object message, {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-  }) => _show(AppNoticeKind.error, message, actionLabel, onAction, duration);
+    bool queue = false,
+  }) => _show(
+    AppNoticeKind.error,
+    message,
+    actionLabel,
+    onAction,
+    duration,
+    queue,
+  );
 
   static AppNoticeController? info(
     Object message, {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-  }) => _show(AppNoticeKind.info, message, actionLabel, onAction, duration);
+    bool queue = false,
+  }) => _show(
+    AppNoticeKind.info,
+    message,
+    actionLabel,
+    onAction,
+    duration,
+    queue,
+  );
 
   static AppNoticeController? warning(
     Object message, {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-  }) => _show(AppNoticeKind.warning, message, actionLabel, onAction, duration);
+    bool queue = false,
+  }) => _show(
+    AppNoticeKind.warning,
+    message,
+    actionLabel,
+    onAction,
+    duration,
+    queue,
+  );
 
   static void hide() => scaffoldMessengerKey.currentState
       ?.removeCurrentSnackBar(reason: SnackBarClosedReason.hide);
@@ -86,6 +118,7 @@ abstract final class AppNotifier {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
+    bool queue,
   ) {
     final messenger = scaffoldMessengerKey.currentState;
     if (messenger == null) return null;
@@ -116,7 +149,8 @@ abstract final class AppNotifier {
     );
     // A notice with an action (Undo) is not swept away by an unrelated one;
     // that one waits its turn. Another actionable notice does replace it.
-    final queued = _currentHasAction && !hasAction;
+    // `queue` asks to wait behind whatever is showing, action or not.
+    final queued = queue ? _current != null : _currentHasAction && !hasAction;
     if (!queued) {
       messenger
         ..clearSnackBars()
@@ -198,6 +232,7 @@ abstract final class AppNotifier {
       backgroundColor: container,
       elevation: 3,
       duration: duration,
+      persist: false,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadius.mdAll,
         side: BorderSide(color: accent.withValues(alpha: 0.5)),
