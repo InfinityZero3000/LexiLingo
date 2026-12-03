@@ -48,6 +48,7 @@ abstract class AuthRepository {
     String? goal,
     String? interest,
     bool? isOnboardingCompleted,
+    Map<String, dynamic>? onboardingProfile,
   });
 
   /// Upload a picked image as the avatar; returns the updated user

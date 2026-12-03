@@ -27,6 +27,7 @@ import 'package:lexilingo_app/features/user/domain/repositories/user_repository.
 import 'package:lexilingo_app/features/user/domain/usecases/get_user_stats_usecase.dart';
 import 'package:lexilingo_app/features/user/domain/usecases/get_weekly_activity_usecase.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 UserEntity _user({required bool isVerified}) => UserEntity(
   id: 'user-1',
@@ -131,7 +132,10 @@ Future<void> _pumpEditProfile(
           value: gamificationProvider,
         ),
       ],
-      child: const MaterialApp(home: EditProfileScreen()),
+      child: MaterialApp(
+        scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+        home: const EditProfileScreen(),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -140,35 +144,39 @@ Future<void> _pumpEditProfile(
 void main() {
   setUpAll(initializeDateFormatting);
 
-  testWidgets('email stays readable on the dark hero (token, not a fixed grey)', (
-    tester,
-  ) async {
-    final levelProvider = LevelProvider(apiClient: _ApiClientStub());
-    final profileProvider = _createProfileProvider();
-    final user = _user(isVerified: true);
+  testWidgets(
+    'email stays readable on the dark hero (token, not a fixed grey)',
+    (tester) async {
+      final levelProvider = LevelProvider(apiClient: _ApiClientStub());
+      final profileProvider = _createProfileProvider();
+      final user = _user(isVerified: true);
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<LevelProvider>.value(value: levelProvider),
-          ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
-        ],
-        child: MaterialApp(
-          theme: ThemeData(brightness: Brightness.dark),
-          home: SingleChildScrollView(
-            child: ProfileHeader(user: user, onProfileEdited: () {}),
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<LevelProvider>.value(value: levelProvider),
+            ChangeNotifierProvider<ProfileProvider>.value(
+              value: profileProvider,
+            ),
+          ],
+          child: MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+            theme: ThemeData(brightness: Brightness.dark),
+            home: SingleChildScrollView(
+              child: ProfileHeader(user: user, onProfileEdited: () {}),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 700));
+      );
+      await tester.pump(const Duration(milliseconds: 700));
 
-    final email = tester.widget<Text>(find.text(user.email));
-    expect(email.style?.color, AppColorRoles.textSecondary(true));
+      final email = tester.widget<Text>(find.text(user.email));
+      expect(email.style?.color, AppColorRoles.textSecondary(true));
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    levelProvider.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      levelProvider.dispose();
+    },
+  );
 
   group('ProfileHeader email verification badge', () {
     testWidgets('shows verified icon only for a verified user', (tester) async {
@@ -184,6 +192,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             home: SingleChildScrollView(
               child: ProfileHeader(
                 user: _user(isVerified: true),
@@ -206,6 +215,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             home: SingleChildScrollView(
               child: ProfileHeader(
                 user: _user(isVerified: false),
@@ -322,10 +332,7 @@ void main() {
       await tester.tap(checkButton);
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('errors.networkRetry'),
-        findsOneWidget,
-      );
+      expect(find.text('errors.networkRetry'), findsOneWidget);
       expect(find.text('profile.emailVerificationPending'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/progress_refresh_gate.dart';
 
 Future<ProgressRefreshCoordinator> _pump(
@@ -11,6 +12,7 @@ Future<ProgressRefreshCoordinator> _pump(
   addTearDown(coordinator.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
       home: Scaffold(
         body: ProgressRefreshGate(
           coordinator: coordinator,
@@ -26,6 +28,8 @@ Future<ProgressRefreshCoordinator> _pump(
 }
 
 void main() {
+  setUp(AppNotifier.resetForTest);
+
   testWidgets('a single failed reload is retried quietly and never shown', (
     tester,
   ) async {
@@ -87,9 +91,11 @@ void main() {
       tester,
       () async => throw StateError('down'),
     );
-    final context = tester.element(find.text('content'));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Undo'), duration: Duration(seconds: 10)),
+    AppNotifier.info(
+      'Saved',
+      actionLabel: 'Undo',
+      onAction: () {},
+      duration: const Duration(seconds: 10),
     );
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();

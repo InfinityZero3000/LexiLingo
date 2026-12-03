@@ -6,6 +6,8 @@ import re
 from typing import Literal, Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.schemas.user import UserResponse
+
 
 def _fits_bcrypt(v: str) -> str:
     # bcrypt hashes at most 72 bytes and bcrypt 5 raises past that, which surfaced as a 500.
@@ -45,6 +47,12 @@ class RegisterRequest(BaseModel):
         if not re.search(r'[!@#$%^&*(),.?":{}|<>_\-+=\[\]\\/~`]', v):
             raise ValueError('Password must contain at least 1 special character')
         return _fits_bcrypt(v)
+
+
+class RegisterResponse(UserResponse):
+    # False when the mail was not attempted (SMTP unset, address undeliverable); the client can
+    # then offer "resend" or say so, instead of promising an email that is not coming.
+    verification_email_queued: bool = False
 
 
 class LoginRequest(BaseModel):

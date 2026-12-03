@@ -74,10 +74,10 @@ services:
       - key: LOG_LEVEL
         value: INFO
 
-      # Email (SMTP) — required for forgot-password / verify-email to actually send.
-      # Without these, EmailService logs a warning and skips sending, but the
-      # /forgot-password endpoint still returns success (by design, to avoid
-      # leaking which emails are registered).
+      # Email (SMTP) — required for verify-email, forgot-password and welcome mail to send.
+      # Without these, EmailService logs a warning and skips sending. /register still returns
+      # 201 with verification_email_queued=false; /forgot-password answers 503 ("Unable to
+      # send reset email") because it reports delivery honestly.
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

@@ -18,6 +18,7 @@ import '../widgets/reader_controls.dart';
 import 'book_quiz_screen.dart';
 import 'package:lexilingo_app/core/services/content_time_tracker.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import '../layout/book_page_view.dart';
 import '../layout/book_paginator.dart';
 import '../layout/reader_typography.dart';
@@ -966,22 +967,10 @@ class _DictionarySheetState extends State<_DictionarySheet> {
               namedArgs: {'word': result.normalizedWord},
             );
 
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.status.success,
-        ),
-      );
+      AppNotifier.success(message);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text('bookReader.couldNotSaveWord'.tr()),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      AppNotifier.error('bookReader.couldNotSaveWord'.tr());
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

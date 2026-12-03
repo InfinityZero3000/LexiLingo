@@ -16,6 +16,7 @@ import 'gift_gems_sheet.dart';
 import 'user_detail_tabs.dart';
 import 'user_format.dart';
 import 'users_screen.dart' show adminRoleLabelKey;
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 enum _UserTab { overview, wallet, xp, items }
 
@@ -66,19 +67,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
 
   void _notice(String text, {bool error = false}) {
     if (!mounted) return;
-    final scheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          text,
-          style: TextStyle(
-            color: error ? scheme.onError : scheme.onInverseSurface,
-          ),
-        ),
-        backgroundColor: error ? scheme.error : scheme.inverseSurface,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    (error ? AppNotifier.error : AppNotifier.info)(text);
   }
 
   Future<void> _toggleActive(AdminUserDetail user) async {

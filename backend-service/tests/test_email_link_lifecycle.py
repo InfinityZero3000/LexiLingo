@@ -171,8 +171,8 @@ async def test_reset_email_does_not_log_credentials_without_smtp(monkeypatch, ca
         sent = await EmailService.send_password_reset_email(
             to_email="learner@gmail.com", reset_token=secret, display_name="Learner"
         )
-    assert sent is False
-    assert "Password reset email was not sent" in caplog.text
+    assert not sent
+    assert "not sent (skipped_not_configured)" in caplog.text
     assert secret not in caplog.text
     assert "learner@gmail.com" not in caplog.text
 

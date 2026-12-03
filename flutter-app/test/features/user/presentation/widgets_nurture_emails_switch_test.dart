@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/user/domain/repositories/settings_reposit
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
 import 'package:lexilingo_app/features/user/presentation/widgets/nurture_emails_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class _Repo implements SettingsRepository {
   Either<Failure, void> result = const Right(null);
@@ -48,6 +49,8 @@ Future<(SettingsProvider, _Repo)> _provider() async {
 }
 
 Widget _host(SettingsProvider provider) => MaterialApp(
+  scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
+
   home: Scaffold(
     body: ListenableBuilder(
       listenable: provider,

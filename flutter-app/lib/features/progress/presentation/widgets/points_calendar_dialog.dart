@@ -9,6 +9,7 @@ import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import '../../domain/entities/streak_entity.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/progress/presentation/theme/progress_palette.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 const _kCalendarCellCount = 42;
 
@@ -95,16 +96,11 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
 
   Future<void> _saveReminderPrefs() async {
     final notificationService = sl<NotificationService>();
-    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       if (_reminderEnabled && !await notificationService.requestPermissions()) {
         if (!mounted) return;
         setState(() => _reminderEnabled = false);
-        messenger?.showSnackBar(
-          SnackBar(
-            content: Text('notifications.checkin.permissionDenied'.tr()),
-          ),
-        );
+        AppNotifier.error('notifications.checkin.permissionDenied'.tr());
       }
 
       final prefs = await SharedPreferences.getInstance();
@@ -135,9 +131,7 @@ class _PointsCalendarContentState extends State<_PointsCalendarContent> {
       debugPrint('Check-in reminder failed: $e');
       if (!mounted) return;
       setState(() => _reminderEnabled = false);
-      messenger?.showSnackBar(
-        SnackBar(content: Text('notifications.checkin.scheduleFailed'.tr())),
-      );
+      AppNotifier.error('notifications.checkin.scheduleFailed'.tr());
     }
   }
 

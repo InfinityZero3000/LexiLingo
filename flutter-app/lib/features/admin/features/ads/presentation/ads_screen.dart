@@ -8,6 +8,7 @@ import '../../../shared/widgets/growth_form.dart';
 import '../../../shared/widgets/growth_state_body.dart';
 import '../data/banner_repository.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 const _kPositions = ['hero', 'sidebar', 'interstitial'];
 const _kLevels = ['Any', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -56,11 +57,7 @@ class _AdsScreenState extends State<AdsScreen> {
     } catch (e) {
       final api = AdminApiError.from(e);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(api.isForbidden ? api.message.resolve() : failKey.tr()),
-        ),
-      );
+      AppNotifier.error(api.isForbidden ? api.message.resolve() : failKey.tr());
     }
   }
 
@@ -76,14 +73,10 @@ class _AdsScreenState extends State<AdsScreen> {
       _setActive(item.id, !next);
       final api = AdminApiError.from(e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              api.isForbidden
-                  ? api.message.resolve()
-                  : 'adminGrowth.common.updateFailed'.tr(),
-            ),
-          ),
+        AppNotifier.error(
+          api.isForbidden
+              ? api.message.resolve()
+              : 'adminGrowth.common.updateFailed'.tr(),
         );
       }
     } finally {

@@ -154,3 +154,20 @@ async def test_nothing_playable_is_404_and_auth_required(async_client, db_sessio
 
     assert (await async_client.post(URL, headers=auth_headers)).status_code == 404
     assert (await async_client.post(URL)).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_start_learning_enrolls_but_opens_no_lesson_attempt(
+    async_client, db_session, test_user, auth_headers
+):
+    from app.models.progress import LessonAttempt
+
+    await _course(db_session, "A1 course", "A1")
+
+    res = await async_client.post(URL, headers=auth_headers)
+
+    assert res.status_code == 200, res.text
+    attempts = (await db_session.execute(
+        select(func.count()).select_from(LessonAttempt).where(LessonAttempt.user_id == test_user.id)
+    )).scalar_one()
+    assert attempts == 0

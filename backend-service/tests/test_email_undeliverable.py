@@ -46,7 +46,7 @@ async def test_verification_to_a_fake_address_never_reaches_smtp(smtp):
         to_email="preview_home@lexilingo.dev", token="t", display_name="Minh Anh"
     )
 
-    assert sent is False
+    assert not (sent)
     smtp.assert_not_called()
 
 
@@ -56,5 +56,5 @@ async def test_verification_to_a_real_address_is_sent(smtp):
         to_email="nhthang.dev@gmail.com", token="t", display_name="Minh Anh"
     )
 
-    assert sent is True
+    assert sent
     smtp.assert_called_once()

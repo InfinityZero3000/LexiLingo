@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
 import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import '../data/lesson_exercises_repository.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 const _uiTypeLabels = <String, String>{
   'multiple_choice': 'Multiple Choice',
@@ -157,11 +158,7 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
         _saving = false;
         if (_revision == revision) _dirty = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('adminUi.exercises.exercisesSavedSuccessfully'.tr()),
-        ),
-      );
+      AppNotifier.success('adminUi.exercises.exercisesSavedSuccessfully'.tr());
     } catch (error) {
       if (!mounted) return;
       // The server names the exercise it refused; a generic message would
@@ -619,12 +616,8 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
     if (_choiceTypes.contains(_uiType)) {
       final correct = _options.where((option) => option.isCorrect).toList();
       if (_options.isEmpty || correct.length != 1) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'adminUi.exercises.selectExactlyOneCorrectOption'.tr(),
-            ),
-          ),
+        AppNotifier.info(
+          'adminUi.exercises.selectExactlyOneCorrectOption'.tr(),
         );
         return;
       }

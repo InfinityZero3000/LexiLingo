@@ -879,21 +879,39 @@ async def submit_placement_test(
     - Updates user's proficiency profile and user record
     - Updates rank based on new proficiency
     """
-    # Build lookup
     q_map = {q["id"]: q for q in PLACEMENT_QUESTIONS}
+    answered = {answer.question_id for answer in submission.answers}
+    unknown = sorted(answered - q_map.keys())
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unknown question ids: {unknown}",
+        )
+    missing = sorted(q_map.keys() - answered)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Every question must be answered; missing: {missing}",
+        )
 
     total_score = 0
     correct_count = 0
+    skill_earned: Dict[str, int] = {}
+    skill_possible: Dict[str, int] = {}
 
     for ans in submission.answers:
-        q = q_map.get(ans.question_id)
-        if not q:
-            continue
+        q = q_map[ans.question_id]
         is_correct = ans.selected_option == q["correct"]
         earned = q["points"] if is_correct else 0
         total_score += earned
         if is_correct:
             correct_count += 1
+        skill_earned[q["skill"]] = skill_earned.get(q["skill"], 0) + earned
+        skill_possible[q["skill"]] = skill_possible.get(q["skill"], 0) + q["points"]
+    skill_scores = {
+        skill: round(skill_earned[skill] / possible * 100, 1)
+        for skill, possible in skill_possible.items()
+    }
 
     # Determine level
     raw_pct = (total_score / MAX_PLACEMENT_SCORE * 100) if MAX_PLACEMENT_SCORE else 0
@@ -954,7 +972,7 @@ async def submit_placement_test(
             test_type="initial" if first_test else "level_up",
             assessed_level=assessed_level,
             overall_score=round(pct, 2),
-            skill_scores={},
+            skill_scores=skill_scores,
             questions_count=len(PLACEMENT_QUESTIONS),
             correct_count=correct_count,
             started_at=now,

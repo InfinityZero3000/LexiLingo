@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'package:confetti/confetti.dart';
@@ -147,9 +148,7 @@ class _HangmanScreenState extends State<HangmanScreen>
     if (!mounted) return;
     setState(() => _checking = false);
     if (result == null) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
     setState(() {

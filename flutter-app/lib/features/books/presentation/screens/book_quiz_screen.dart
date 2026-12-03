@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -67,9 +68,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
       if (!ok) _selectedAnswer = null;
     });
     if (!ok) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      AppNotifier.error('errors.submitFailed'.tr());
     }
   }
 

@@ -13,6 +13,7 @@ import 'package:lexilingo_app/features/progress/presentation/widgets/course_prog
 import 'package:lexilingo_app/features/progress/presentation/widgets/content_activity_tab.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/xp_line_chart.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// My Progress Screen
 /// Displays user's overall progress statistics
@@ -109,13 +110,10 @@ class _MyProgressScreenState extends State<MyProgressScreen>
 
             return RefreshIndicator(
               onRefresh: () async {
-                final messenger = ScaffoldMessenger.of(context);
                 await _refresh();
                 final error = progressProvider.errorMessage;
                 if (mounted && error != null) {
-                  messenger
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(content: Text(error)));
+                  AppNotifier.error(error);
                 }
               },
               child: SingleChildScrollView(

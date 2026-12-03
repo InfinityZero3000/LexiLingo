@@ -5,6 +5,7 @@ import 'package:lexilingo_app/features/lexi_chat/domain/repositories/lexi_chat_r
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_memory_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Bottom sheet listing what Lexi remembers from chat, with a way to forget it.
 class LexiMemorySheet extends StatelessWidget {
@@ -189,9 +190,7 @@ class _Body extends StatelessWidget {
   }
 
   void _showFailure(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('lexiChat.memory.actionFailed'.tr())),
-    );
+    AppNotifier.error('lexiChat.memory.actionFailed'.tr());
   }
 }
 

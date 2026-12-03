@@ -155,6 +155,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('home.enrollCoursePrompt'), findsOneWidget);
+    expect(find.text('home.continueLearningSection'), findsNothing);
+    expect(find.text('home.continueLesson'), findsNothing);
     expect(tester.getSize(find.byType(ContinueLearningCard)).height, isNot(0));
   });
 

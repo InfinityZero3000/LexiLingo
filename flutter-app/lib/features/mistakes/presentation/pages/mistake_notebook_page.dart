@@ -7,6 +7,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/mistakes/data/mistake_notebook_repository.dart';
 import 'package:lexilingo_app/features/mistakes/domain/mistake_notebook_entry.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 enum _MistakeFilter { all, unreviewed, reviewed }
 
@@ -56,9 +57,7 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
       await change();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      AppNotifier.error('errors.submitFailed'.tr());
     }
     if (!mounted) return;
     await _loadEntries(showSpinner: false);

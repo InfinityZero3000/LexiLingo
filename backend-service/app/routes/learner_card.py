@@ -142,6 +142,7 @@ async def get_learner_card(
         "overall_score": round(float(profile.overall_score or 0.0), 1) if profile else 0.0,
         "goal": user.goal,
         "interest": user.interest,
+        "onboarding_profile": user.onboarding_profile or None,
         "total_xp": int(user.total_xp or 0),
         "numeric_level": int(user.numeric_level or 1),
         "rank": user.rank,

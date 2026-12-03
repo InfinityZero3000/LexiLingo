@@ -323,7 +323,7 @@ async def test_email_letter_case_does_not_matter(async_client, db_session, monke
     second = await async_client.post(
         f"{API}/auth/register", json={**body, "email": "mixed.case@EXAMPLE.com", "username": "mixedtwo"}
     )
-    assert second.status_code == 400
+    assert second.status_code == 409
 
 
 async def test_an_older_mixed_case_account_still_signs_in(async_client, db_session):

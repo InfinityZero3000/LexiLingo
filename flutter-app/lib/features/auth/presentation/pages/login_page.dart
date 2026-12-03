@@ -13,6 +13,7 @@ import 'register_page.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/auth/presentation/widgets/facebook_sign_in.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -402,9 +403,6 @@ class _LoginPageState extends State<LoginPage> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
-                                  final messenger = ScaffoldMessenger.of(
-                                    context,
-                                  );
                                   final navigator = Navigator.of(context);
                                   await authProvider.signInWithEmailPassword(
                                     _emailController.text.trim(),
@@ -436,12 +434,8 @@ class _LoginPageState extends State<LoginPage> {
                                     setState(() => _failedAttempts += 1);
 
                                     if (_isLockedAfterFailures) {
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'auth.wrongPasswordFiveTimes'.tr(),
-                                          ),
-                                        ),
+                                      AppNotifier.error(
+                                        'auth.wrongPasswordFiveTimes'.tr(),
                                       );
                                       await _openForgotPassword();
                                     }

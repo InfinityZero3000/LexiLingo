@@ -16,6 +16,7 @@ import 'package:lexilingo_app/features/onboarding/presentation/start_learning_la
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Course Detail Screen
 /// Shows course roadmap with units and lessons
@@ -837,11 +838,7 @@ class _LessonTile extends StatelessWidget {
         ],
       ),
       onTap: isLocked
-          ? () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(content: Text(LocaleKeys.course_lockedHint.tr())),
-              )
+          ? () => AppNotifier.info(LocaleKeys.course_lockedHint.tr())
           : () => _openLesson(context, courseId, lesson.id),
     );
   }

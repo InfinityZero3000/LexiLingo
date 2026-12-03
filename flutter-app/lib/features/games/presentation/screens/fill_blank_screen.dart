@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'package:confetti/confetti.dart';
@@ -220,9 +221,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     if (questionIndex != _questionIndex) return;
     if (result == null) {
       setState(() => _selectedIndex = null);
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
     _timer?.cancel();

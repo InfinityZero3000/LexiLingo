@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/services/progress_refresh_coordinator.dart';
@@ -73,20 +74,13 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
 
   void _announce() {
     if (!mounted || widget.coordinator.lastError == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
     // Queued behind whatever another screen shows (an Undo), never replacing it.
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('progress.syncRetry'.tr()),
-        duration: _noticeFor,
-        persist: false,
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'common.retry'.tr(),
-          onPressed: () => unawaited(widget.coordinator.refresh()),
-        ),
-      ),
+    AppNotifier.warning(
+      'progress.syncRetry'.tr(),
+      actionLabel: 'common.retry'.tr(),
+      onAction: () => unawaited(widget.coordinator.refresh()),
+      duration: _noticeFor,
+      queue: true,
     );
   }
 

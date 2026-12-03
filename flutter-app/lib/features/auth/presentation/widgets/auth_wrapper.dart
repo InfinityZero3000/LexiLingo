@@ -21,12 +21,8 @@ import '../pages/onboarding_page.dart';
 import '../pages/pre_auth_questions_page.dart';
 import 'package:lexilingo_app/features/level/presentation/level_sync.dart';
 import 'session_sync_gate.dart';
-import 'package:lexilingo_app/core/navigation/learner_route.dart';
-import 'package:lexilingo_app/features/onboarding/domain/entities/start_learning_target.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/pages/start_learning_page.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/providers/start_learning_provider.dart';
-import 'package:lexilingo_app/features/onboarding/presentation/start_learning_launcher.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -37,7 +33,6 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   bool _showOnboarding = false;
-  bool _startingLearning = false;
   bool _showPreAuthWelcome = false;
   bool _showPreAuthQuestions = false;
   bool _isResolvingFlow = false;
@@ -52,6 +47,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
   String? _entitlementSyncedForUserId;
   bool _isSyncingEntitlements = false;
   PreAuthAnswers? _pendingPreAuthAnswers;
+
+  bool get _hadPreAuthSteps => _pendingPreAuthAnswers != null;
 
   static const String _preAuthAnswersKey = 'pre_auth_answers_pending';
 
@@ -264,29 +261,18 @@ class _AuthWrapperState extends State<AuthWrapper> {
     }
 
     if (!mounted) return;
-    setState(() {
-      _showOnboarding = false;
-      _startingLearning = true;
-    });
+    // Home, not a lesson: nothing enrols the learner until they ask to start.
+    setState(() => _showOnboarding = false);
     authProvider.clearJustLoggedIn();
   }
 
-  void _finishStartLearning(StartLearningTarget? target) {
-    if (!mounted) return;
-    setState(() => _startingLearning = false);
-    if (target == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      LearnerRoute.push<void>(
-        context,
-        (_) => StartLearningLauncher.sessionFor(target),
-      );
-    });
-  }
-
+  /// The level the placement test set, or null when the learner left before
+  /// finishing it (the result page pops `true` from its Done button).
   Future<String?> _takePlacementTest(AuthProvider authProvider) async {
-    await Navigator.of(context).pushNamed('/placement-test');
-    if (!mounted) return null;
+    final finished = await Navigator.of(
+      context,
+    ).pushNamed<Object?>('/placement-test');
+    if (!mounted || finished != true) return null;
     await authProvider.refreshCurrentUser();
     return authProvider.currentUser?.cefrLevel;
   }
@@ -303,7 +289,6 @@ class _AuthWrapperState extends State<AuthWrapper> {
       ),
       onSignedOut: () {
         _showOnboarding = false;
-        _startingLearning = false;
         _flowResolvedForUserId = null;
         _entitlementSyncedForUserId = null;
         _preAuthFlowResolved = false;
@@ -354,9 +339,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final notice = authProvider.takeAccountNotice();
         if (notice == null || !context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(notice)));
+        AppNotifier.info(notice);
       });
     }
 
@@ -382,16 +365,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
         currentPage = const Scaffold(body: AppSplash());
       } else if (_showOnboarding) {
         currentPage = OnboardingPage(
+          stepsBefore: _hadPreAuthSteps ? kPreAuthSurveySteps : 0,
           onComplete: (answers) => _completeOnboarding(authProvider, answers),
           onTakePlacementTest: () => _takePlacementTest(authProvider),
-        );
-      } else if (_startingLearning) {
-        currentPage = ChangeNotifierProvider<StartLearningProvider>(
-          create: (_) => di.sl<StartLearningProvider>(),
-          child: StartLearningPage(
-            onStarted: _finishStartLearning,
-            onSkip: () => _finishStartLearning(null),
-          ),
         );
       } else {
         currentPage = const LearnerTheme(child: MainScreen());
@@ -470,9 +446,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       child: KeyedSubtree(
         key: ValueKey<String>(
           authProvider.isAuthenticated
-              ? (_showOnboarding
-                    ? 'onboarding'
-                    : (_startingLearning ? 'start-learning' : 'main'))
+              ? (_showOnboarding ? 'onboarding' : 'main')
               : (_showPreAuthWelcome
                     ? 'welcome'
                     : (_isShowingRegister ? 'register' : 'login')),

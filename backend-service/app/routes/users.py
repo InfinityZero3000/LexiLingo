@@ -65,6 +65,10 @@ def _safe_int(value, default: int) -> int:
         return default
 
 
+def _profile_dict(value: object) -> dict | None:
+    return value if isinstance(value, dict) and value else None
+
+
 def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResponse:
     normalized_level = _safe_str(getattr(user, "level", None), "A1").upper()
     role_slug = _safe_str(getattr(user, "role_slug", None), "user")
@@ -94,6 +98,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResp
         level_verified=level_verified(user),
         goal=getattr(user, "goal", None),
         interest=getattr(user, "interest", None),
+        onboarding_profile=_profile_dict(getattr(user, "onboarding_profile", None)),
         total_xp=_safe_int(getattr(user, "total_xp", None), 0),
         lessons_completed=lessons_completed,
         numeric_level=_safe_int(getattr(user, "numeric_level", None), 1),
@@ -167,7 +172,7 @@ async def update_current_user_profile(
     for field, value in update_dict.items():
         setattr(current_user, field, value)
 
-    if "goal" in update_dict or "interest" in update_dict:
+    if {"goal", "interest", "onboarding_profile"} & update_dict.keys():
         await bump_learner_state_epoch(db, current_user.id, datetime.now(UTC))
 
     rank_info = calc_rank(

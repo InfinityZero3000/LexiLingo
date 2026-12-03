@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Horizontal tray of owned in-game power-ups (Time Freeze, Skip Token,
 /// Magnifying Glass, Shield, ...) for a mini-game screen to consume mid-play.
@@ -204,9 +205,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
       if (effects != null) {
         onUsed(itemType, effects);
       } else if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text('games.powerUpFailed'.tr())));
+        AppNotifier.error('games.powerUpFailed'.tr());
       }
     } finally {
       onPendingChanged?.call(false);

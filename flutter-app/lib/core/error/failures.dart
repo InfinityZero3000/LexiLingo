@@ -46,6 +46,16 @@ class ConflictFailure extends Failure {
   const ConflictFailure([super.message = 'Resource Already Exists']);
 }
 
+/// Sign-up refused because the address already has an account.
+class EmailTakenFailure extends ConflictFailure {
+  const EmailTakenFailure([super.message = 'Email already registered']);
+}
+
+/// Sign-up refused because the username is in use.
+class UsernameTakenFailure extends ConflictFailure {
+  const UsernameTakenFailure([super.message = 'Username already taken']);
+}
+
 class RateLimitFailure extends Failure {
   const RateLimitFailure([super.message = 'Rate Limit Exceeded']);
 }

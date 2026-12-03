@@ -34,6 +34,7 @@ import '../widgets/educational_hints_widgets.dart';
 import '../widgets/markdown_message_content.dart';
 import '../widgets/session_summary_dialog.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Topic-Based Chat Page - Enhanced Version (Phase 3)
 class TopicChatPage extends StatefulWidget {
@@ -159,13 +160,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
         detail: provider.sessionError ?? 'topicChat.tryAgainDefault'.tr(),
         progress: null,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            provider.sessionError ?? 'topicChat.failedStartSession'.tr(),
-          ),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+      AppNotifier.error(
+        provider.sessionError ?? 'topicChat.failedStartSession'.tr(),
       );
       return;
     }
@@ -273,12 +269,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
       _controller.text = message;
     }
     if (provider.sessionError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.sessionError!),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      AppNotifier.error(provider.sessionError!);
     }
   }
 
@@ -1245,9 +1236,7 @@ class _TopicMessageBubble extends StatelessWidget {
                       );
                   if (!saved || !context.mounted) return;
                   context.read<StoryProvider>().recordMistakeSaved();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('topicChat.savedToMistakes'.tr())),
-                  );
+                  AppNotifier.success('topicChat.savedToMistakes'.tr());
                 },
                 onSaveWord: (hint) {
                   trackProductEvent(

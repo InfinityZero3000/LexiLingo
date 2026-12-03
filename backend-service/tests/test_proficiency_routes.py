@@ -630,8 +630,8 @@ class TestSubmitPlacementTest:
         for field in ("assessed_level", "total_score", "max_score", "correct_count"):
             assert field in data, f"Missing field: {field}"
 
-    async def test_submit_empty_answers_returns_a1(self, auth_client):
-        """Empty answer list gives zero score → A1."""
+    async def test_submit_empty_answers_is_refused(self, auth_client):
+        """A paper with no answers is refused rather than certified at A1."""
         mock_rank = MagicMock()
         mock_rank.rank.value = "bronze"
         mock_rank.name = "Bronze I"
@@ -640,8 +640,7 @@ class TestSubmitPlacementTest:
                 f"{BASE}/placement-test/submit",
                 json={"answers": []},
             )
-        assert response.status_code == 200
-        assert response.json()["assessed_level"] == "A1"
+        assert response.status_code == 422
 
     async def test_submit_without_auth_returns_401_or_403(self, no_auth_client):
         """Unauthenticated submission is rejected."""

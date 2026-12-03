@@ -15,6 +15,7 @@ import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_play
 import 'package:lexilingo_app/features/podcast/presentation/widgets/episode_tile.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Reads the shipped en.json so a missing key shows up here, not on a device.
 class _DiskAssetLoader extends AssetLoader {
@@ -123,6 +124,7 @@ Future<void> _pump(
         builder: (context) => ChangeNotifierProvider.value(
           value: _provider,
           child: MaterialApp(
+            scaffoldMessengerKey: AppNotifier.scaffoldMessengerKey,
             theme: theme ?? AppTheme.lightTheme,
             locale: context.locale,
             supportedLocales: context.supportedLocales,
@@ -433,7 +435,9 @@ void main() {
           ],
         ),
         prefs: {
-          'u:anonymous:podcast_listening_history': [_historyJson('g1', position: 200)],
+          'u:anonymous:podcast_listening_history': [
+            _historyJson('g1', position: 200),
+          ],
         },
         theme: buildTheme(),
         size: const Size(320, 640),

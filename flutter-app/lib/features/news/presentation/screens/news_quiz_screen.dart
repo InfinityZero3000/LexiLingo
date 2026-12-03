@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -193,9 +194,7 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                       await provider.submitQuiz();
                       if (!context.mounted || provider.quizError == null)
                         return;
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        SnackBar(content: Text('errors.submitFailed'.tr())),
-                      );
+                      AppNotifier.error('errors.submitFailed'.tr());
                     }
                   : null,
               style: FilledButton.styleFrom(

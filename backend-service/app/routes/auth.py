@@ -57,7 +57,7 @@ from app.services.auth_service import (
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, LoginResponse, RefreshTokenRequest, TokenResponse,
     ChangePasswordRequest, GoogleLoginRequest, FacebookLoginRequest, FacebookLinkRequest, ForgotPasswordRequest,
-    ResetPasswordRequest, VerifyEmailRequest, VerifyEmailResponse, LogoutRequest
+    ResetPasswordRequest, VerifyEmailRequest, RegisterResponse, VerifyEmailResponse, LogoutRequest
 )
 from app.schemas.user import UserResponse, lexi_reply_language_of
 from app.schemas.common import MessageResponse, ErrorCodes, ErrorDetail, ErrorResponse
@@ -208,33 +208,42 @@ def _email_verification_token(user: User) -> str:
     )
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     request: RegisterRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     if await find_user_by_email(db, request.email):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+        raise refusal(status.HTTP_409_CONFLICT, "Email already registered", code=ErrorCodes.AUTH_EMAIL_TAKEN)
     if (await db.execute(select(User).where(User.username == request.username))).scalar_one_or_none():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken")
+        raise refusal(status.HTTP_409_CONFLICT, "Username already taken", code=ErrorCodes.AUTH_USERNAME_TAKEN)
 
     try:
         user = await register_user(db, request)
     except IntegrityError:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email or username already registered")
+        await db.rollback()
+        if await find_user_by_email(db, request.email):
+            raise refusal(status.HTTP_409_CONFLICT, "Email already registered", code=ErrorCodes.AUTH_EMAIL_TAKEN)
+        raise refusal(status.HTTP_409_CONFLICT, "Username already taken", code=ErrorCodes.AUTH_USERNAME_TAKEN)
 
-    try:
-        token = _email_verification_token(user)
-        await EmailService.send_verification_email(
-            to_email=user.email,
-            token=token,
-            display_name=user.display_name,
-            lang=request.locale or user.native_language,
+    queued = False
+    skipped = EmailService.precheck(user.email, credentials=True)
+    if skipped is not None:
+        logger.warning(
+            "Verification email not queued for user %s (%s): %s", user.id, skipped.status.value, skipped.reason
         )
-    except Exception as exc:
-        logger.warning("Could not send verification email: %s", exc)
+    else:
+        background_tasks.add_task(
+            EmailService.send_verification_email,
+            user.email,
+            _email_verification_token(user),
+            user.display_name,
+            request.locale or user.native_language,
+        )
+        queued = True
 
-    return _build_user_response(user)
+    return RegisterResponse(**_build_user_response(user).model_dump(), verification_email_queued=queued)
 
 
 @router.post("/resend-verification")

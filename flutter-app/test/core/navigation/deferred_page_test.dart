@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/navigation/deferred_prefetch.dart';
 void main() {
   Widget host(DeferredLibraryLoader load) => MaterialApp(
     home: DeferredPage(
+      retryDelay: Duration.zero,
       loadLibrary: load,
       builder: (_) => const Scaffold(body: Text('loaded page')),
     ),
@@ -25,29 +26,59 @@ void main() {
     expect(find.text('loaded page'), findsOneWidget);
   });
 
-  testWidgets('shows retry when the chunk fails, and loads on retry', (
-    tester,
-  ) async {
+  testWidgets('a first failure is retried once on its own', (tester) async {
     var calls = 0;
     await tester.pumpWidget(
-      host(() async {
-        calls++;
-        if (calls == 1) throw Exception('chunk fetch failed');
-      }),
+      MaterialApp(
+        home: DeferredPage(
+          retryDelay: Duration.zero,
+          loadLibrary: () async {
+            calls++;
+            if (calls == 1) throw Exception('chunk fetch failed');
+          },
+          builder: (_) => const Scaffold(body: Text('loaded page')),
+        ),
+      ),
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('loaded page'), findsNothing);
-    expect(find.text('common.tryAgain'), findsOneWidget);
-
-    await tester.tap(find.text('common.tryAgain'));
     await tester.pumpAndSettle();
 
     expect(calls, 2);
     expect(find.text('loaded page'), findsOneWidget);
   });
 
-  testWidgets('offers a full reload after a second failure on the web', (
+  testWidgets(
+    'off the web a persistent failure is a network error with retry',
+    (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DeferredPage(
+            retryDelay: Duration.zero,
+            offerReload: false,
+            loadLibrary: () async {
+              calls++;
+              if (calls <= 2) throw Exception('socket closed');
+            },
+            builder: (_) => const Scaffold(body: Text('loaded page')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(calls, 2);
+      expect(find.text('errors.networkRetry'), findsOneWidget);
+      expect(find.text('errors.appUpdatedReload'), findsNothing);
+      expect(find.text('home.reload'), findsNothing);
+
+      await tester.tap(find.text('common.tryAgain'));
+      await tester.pumpAndSettle();
+
+      expect(calls, 3);
+      expect(find.text('loaded page'), findsOneWidget);
+    },
+  );
+
+  testWidgets('on the web a persistent failure says the app was updated', (
     tester,
   ) async {
     var calls = 0;
@@ -55,6 +86,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: DeferredPage(
+          retryDelay: Duration.zero,
           loadLibrary: () async {
             calls++;
             throw Exception('hash mismatch');
@@ -67,19 +99,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('common.tryAgain'), findsOneWidget);
-    expect(find.text('home.reload'), findsNothing);
-
-    await tester.tap(find.text('common.tryAgain'));
-    await tester.pumpAndSettle();
-
-    expect(calls, 2);
-    expect(find.text('common.tryAgain'), findsNothing);
-    expect(find.text('home.reload'), findsOneWidget);
+    expect(calls, 2, reason: 'one automatic retry, then the message');
+    expect(find.text('errors.appUpdatedReload'), findsOneWidget);
+    expect(find.text('errors.networkRetry'), findsNothing);
 
     await tester.tap(find.text('home.reload'));
     expect(reloads, 1);
-    expect(calls, 2);
+
+    await tester.tap(find.text('common.tryAgain'));
+    await tester.pumpAndSettle();
+    expect(calls, 3);
+  });
+
+  test('classifies chunk and network failures', () {
+    expect(
+      classifyDeferredFailure(
+        Exception('Loading deferred library x failed'),
+        isWeb: false,
+      ),
+      DeferredFailure.chunk,
+    );
+    expect(
+      classifyDeferredFailure(Exception('anything'), isWeb: true),
+      DeferredFailure.chunk,
+    );
+    expect(
+      classifyDeferredFailure(Exception('anything'), isWeb: false),
+      DeferredFailure.network,
+    );
   });
 
   testWidgets(

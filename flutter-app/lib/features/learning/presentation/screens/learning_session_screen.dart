@@ -24,6 +24,7 @@ import '../../../progress/presentation/providers/streak_provider.dart';
 import '../../../progress/presentation/widgets/streak_milestone_overlay.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 /// Learning Session Screen
 /// Handles the lesson learning flow with interactive exercises
@@ -113,9 +114,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       case HintOutcome.noHintsLeft:
         await _showHintsSheet();
       case HintOutcome.failed:
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text('lesson.hintFailed'.tr())));
+        AppNotifier.error('lesson.hintFailed'.tr());
     }
   }
 
@@ -161,9 +160,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
 
     if (provider.submitFailureCount != _seenSubmitFailures) {
       _seenSubmitFailures = provider.submitFailureCount;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('errors.submitFailed'.tr())));
+      AppNotifier.error('errors.submitFailed'.tr());
     }
 
     if (!provider.isCompleted) {

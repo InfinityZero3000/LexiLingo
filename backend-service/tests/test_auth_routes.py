@@ -2,7 +2,7 @@
 Tests for Authentication API Routes
 
 Covers:
-- POST /auth/register   — success (201), duplicate email/username (400), validation (422)
+- POST /auth/register   — success (201), duplicate email/username (409 AUTH_EMAIL_TAKEN / AUTH_USERNAME_TAKEN), validation (422)
 - POST /auth/login      — success, wrong password (401), user not found (401), inactive (403)
 - POST /auth/refresh    — valid token, invalid token, wrong token type
 - GET  /auth/me         — authenticated returns user
@@ -30,6 +30,16 @@ from app.core.security import create_access_token
 
 
 BASE = "/api/v1/auth"
+
+
+@pytest.fixture(autouse=True)
+def smtp_configured(monkeypatch):
+    """Mail is always mocked here; the routes only queue a mail when SMTP looks configured."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test.invalid")
+    monkeypatch.setattr(settings, "SMTP_USERNAME", "mailer")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "not-a-real-password")
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -246,8 +256,8 @@ class TestRegister:
         assert data["email"] == "another@example.com"
         assert data["username"] == "anotheruser"
 
-    async def test_register_duplicate_email_returns_400(self):
-        """Registration with an already-used email returns 400."""
+    async def test_register_duplicate_email_returns_409(self):
+        """Registration with an already-used email is a 409 with a machine-readable code."""
         from app.main import app
         from app.core.database import get_db
 
@@ -270,11 +280,13 @@ class TestRegister:
             )
         app.dependency_overrides.clear()
 
-        assert response.status_code == 400
-        assert "Email already registered" in response.json()["error"]["message"]
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "AUTH_EMAIL_TAKEN"
+        assert "Email already registered" in error["message"]
 
-    async def test_register_duplicate_username_returns_400(self):
-        """Registration with an already-taken username returns 400."""
+    async def test_register_duplicate_username_returns_409(self):
+        """Registration with an already-taken username is a 409 with a machine-readable code."""
         from app.main import app
         from app.core.database import get_db
 
@@ -306,8 +318,10 @@ class TestRegister:
             )
         app.dependency_overrides.clear()
 
-        assert response.status_code == 400
-        assert "Username already taken" in response.json()["error"]["message"]
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "AUTH_USERNAME_TAKEN"
+        assert "Username already taken" in error["message"]
 
     async def test_register_invalid_email_returns_422(self, client):
         """Invalid email format triggers 422 validation error."""
@@ -826,12 +840,12 @@ class TestEmailVerificationEndToEnd:
         ):
             response = await async_client.post(
                 f"{BASE}/register",
-                json={"email": "fresh@example.com", "username": "fresh", "password": "SecurePass123!"},
+                json={"email": "fresh@gmail.com", "username": "fresh", "password": "SecurePass123!"},
             )
             assert response.status_code == 201
 
             # Unverified, the account still signs in and its session renews.
-            login = {"email": "fresh@example.com", "password": "SecurePass123!"}
+            login = {"email": "fresh@gmail.com", "password": "SecurePass123!"}
             early = await async_client.post(f"{BASE}/login", json=login)
             assert early.status_code == 200
             renewed = await async_client.post(
@@ -840,7 +854,7 @@ class TestEmailVerificationEndToEnd:
             assert renewed.status_code == 200
 
             assert sent.call_count == 1
-            token = sent.call_args.kwargs["token"]
+            token = sent.call_args.args[1]
             verified = await async_client.post(f"{BASE}/verify-email", json={"token": token})
 
         assert verified.status_code == 200
@@ -853,7 +867,7 @@ class TestEmailVerificationEndToEnd:
             f"{BASE}/me", headers={"Authorization": f"Bearer {body['access_token']}"}
         )
         assert me.status_code == 200
-        assert body["email"] == "fresh@example.com" and body["refresh_token"]
+        assert body["email"] == "fresh@gmail.com" and body["refresh_token"]
 
         # A second click verifies nothing new and hands out no session.
         with patch.object(EmailService, "send_welcome_email", autospec=True, return_value=True):
@@ -875,9 +889,9 @@ class TestEmailVerificationEndToEnd:
         ):
             await async_client.post(
                 f"{BASE}/register",
-                json={"email": "again@example.com", "username": "again", "password": "SecurePass123!"},
+                json={"email": "again@gmail.com", "username": "again", "password": "SecurePass123!"},
             )
-            await async_client.post(f"{BASE}/resend-verification", json={"email": "again@example.com"})
+            await async_client.post(f"{BASE}/resend-verification", json={"email": "again@gmail.com"})
             assert sent.call_count == 2
             # Resend schedules the mail as a background task with (email, token, name) positionally.
             token = sent.call_args.args[1]

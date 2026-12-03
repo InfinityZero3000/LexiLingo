@@ -214,6 +214,8 @@ class ErrorCodes {
   static const String authMissing = 'AUTH_MISSING';
   static const String authForbidden = 'AUTH_FORBIDDEN';
   static const String permissionDenied = 'PERMISSION_DENIED';
+  static const String authEmailTaken = 'AUTH_EMAIL_TAKEN';
+  static const String authUsernameTaken = 'AUTH_USERNAME_TAKEN';
 
   // Resource Errors
   static const String notFound = 'NOT_FOUND';
