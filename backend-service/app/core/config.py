@@ -267,6 +267,9 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "https://api.lexilingo.me/api/v1"
     AI_AUDIT_INGEST_SECRET: str = ""
     LEARNER_STATE_ENABLED: bool = False
+    # Per-learner cap on server-synthesised exercise/game audio; off until abuse shows up.
+    TTS_RATE_LIMIT_ENABLED: bool = False
+    TTS_RATE_LIMIT_PER_MINUTE: int = 30
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS: str = ""
     LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT: datetime | None = None
