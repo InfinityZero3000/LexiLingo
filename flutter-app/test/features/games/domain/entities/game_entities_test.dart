@@ -679,4 +679,49 @@ void main() {
       expect(game.hints.hint2Definition, 'A small furry animal');
     });
   });
+
+  // Protocol 2: a session ships without its answers.
+  group('protocol 2 payloads', () {
+    test('matching reads `words` when there are no pairs', () {
+      final game = MatchingGame.fromJson({
+        'session_id': 's',
+        'words': [
+          {'word_id': 'w1', 'word': 'apple'},
+        ],
+        'definitions_column': ['a fruit'],
+      });
+      expect(game.pairs.single.wordId, 'w1');
+      expect(game.pairs.single.matchText, isEmpty);
+    });
+
+    test('hangman draws blanks from the pattern', () {
+      final game = HangmanGame.fromJson({'word_id': 'w', 'pattern': '___-__'});
+      expect(game.word, isEmpty);
+      expect(game.shape, '___-__');
+    });
+
+    test('a scramble word counts its letters without the word', () {
+      final word = ScrambleWord.fromJson({
+        'word_id': 'w',
+        'shuffled_letters': ['T', 'A', 'C'],
+      });
+      expect(word.word, isEmpty);
+      expect(word.letterCount, 3);
+    });
+
+    test('an attempt carries the verdict and, once resolved, the reveal', () {
+      final miss = GameAttempt.fromJson({'resolved': false, 'correct': false});
+      expect(miss.reveal, isEmpty);
+      final done = GameAttempt.fromJson({
+        'resolved': true,
+        'correct': true,
+        'reveal': {'word': 'cat'},
+        'positions': {
+          'c': [0],
+        },
+      });
+      expect(done.reveal['word'], 'cat');
+      expect(done.raw['positions'], isNotNull);
+    });
+  });
 }

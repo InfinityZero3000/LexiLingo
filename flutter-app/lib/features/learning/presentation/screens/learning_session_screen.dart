@@ -48,6 +48,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   LearningProvider? _provider;
   bool _heartsSheetOpen = false;
   int _seenHeartsPrompts = 0;
+  int _seenSubmitFailures = 0;
   bool _streakRecorded = false;
 
   @override
@@ -155,6 +156,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (provider.outOfHeartsPromptCount != _seenHeartsPrompts) {
       _seenHeartsPrompts = provider.outOfHeartsPromptCount;
       WidgetsBinding.instance.addPostFrameCallback((_) => _showHeartsSheet());
+    }
+
+    if (provider.submitFailureCount != _seenSubmitFailures) {
+      _seenSubmitFailures = provider.submitFailureCount;
+      AppNotifier.error('errors.submitFailed'.tr());
     }
 
     if (!provider.isCompleted) {

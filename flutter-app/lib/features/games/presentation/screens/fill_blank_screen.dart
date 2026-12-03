@@ -1,6 +1,6 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'dart:math';
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -43,12 +43,15 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   AnswerVerdict? _verdict;
   final _scroll = ScrollController();
   final Map<String, String> _submittedAnswers = {};
+
+  /// The server's verdicts: questions arrive without their answers.
+  final Map<String, GameAttempt> _graded = {};
+  bool _grading = false;
   final Set<int> _eliminatedIndices = {};
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
   final List<String> _rescuedIds = [];
   int _scoreMultiplier = 1;
-  final _random = Random();
 
   @override
   void initState() {
@@ -92,7 +95,8 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         t.cancel();
         return;
       }
-      if (_powerUpPending) return;
+      // The clock waits while an answer is being graded.
+      if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         return;
@@ -105,12 +109,17 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     });
   }
 
-  List<int> _availableWrongOptions(FillBlankQuestion question) => [
-    for (final (index, option) in question.options.indexed)
-      if (option != question.correctAnswer &&
-          !_eliminatedIndices.contains(index))
-        index,
-  ];
+  String _answerOf(FillBlankQuestion q) =>
+      _graded[q.id]?.reveal['correct_answer'] as String? ?? '';
+
+  /// Records a miss with the server and shows the answer it sends back.
+  Future<void> _resolveOnServer(FillBlankQuestion q, String sessionId) async {
+    final result = await context.read<GamesProvider>().resolveItem(
+      sessionId,
+      q.id,
+    );
+    if (result != null && mounted) setState(() => _graded[q.id] = result);
+  }
 
   void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
     if (_answered || _isFinishing) return;
@@ -134,12 +143,18 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
           _answered = true;
           _verdict = AnswerVerdict.skipped;
         });
+        unawaited(_resolveOnServer(q, game.sessionId));
         _revealFeedback();
         break;
       case ShopItemEntity.effectRevealHint:
-        final wrongIndices = _availableWrongOptions(q)..shuffle(_random);
+        // The server knows which options are wrong and names two.
+        final eliminate = (effects['eliminate'] as List? ?? const [])
+            .map((e) => '$e')
+            .toSet();
         setState(() {
-          _eliminatedIndices.addAll(wrongIndices.take(2));
+          for (final (i, option) in q.options.indexed) {
+            if (eliminate.contains(option)) _eliminatedIndices.add(i);
+          }
         });
         break;
       case ShopItemEntity.effectLuckyClover:
@@ -156,7 +171,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   }
 
   void _handleTimeout() {
-    if (_answered) return;
+    if (_answered || _grading) return;
     final game = context.read<GamesProvider>().fillBlank!;
     final q = game.questions[_questionIndex];
     _submittedAnswers[q.id] = '';
@@ -164,6 +179,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       _answered = true;
       _verdict = AnswerVerdict.timeout;
     });
+    unawaited(_resolveOnServer(q, game.sessionId));
     _revealFeedback();
   }
 
@@ -178,17 +194,39 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     });
   }
 
-  void _selectAnswer(int index) {
+  Future<void> _selectAnswer(int index) async {
     if (_answered ||
+        _grading ||
         _isFinishing ||
         _powerUpPending ||
         _eliminatedIndices.contains(index)) {
       return;
     }
-    _timer?.cancel();
-    final game = context.read<GamesProvider>().fillBlank!;
+    final provider = context.read<GamesProvider>();
+    final game = provider.fillBlank!;
     final q = game.questions[_questionIndex];
-    final correct = q.options[index] == q.correctAnswer;
+    final questionIndex = _questionIndex;
+    setState(() {
+      _grading = true;
+      _selectedIndex = index;
+    });
+    final result = await provider.attemptItem(
+      game.sessionId,
+      q.id,
+      q.options[index],
+    );
+    if (!mounted) return;
+    setState(() => _grading = false);
+    // A reply for a question no longer on screen must not land on this one.
+    if (questionIndex != _questionIndex) return;
+    if (result == null) {
+      setState(() => _selectedIndex = null);
+      AppNotifier.error('errors.submitFailed'.tr());
+      return;
+    }
+    _timer?.cancel();
+    _graded[q.id] = result;
+    final correct = result.correct;
     if (!correct && _luckyCloverActive) {
       if (_luckyCloverRescue) _rescuedIds.add(q.id);
       _luckyCloverActive = false;
@@ -344,7 +382,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
             );
           }
           final q = game.questions[_questionIndex];
-          final canRevealWrongOptions = _availableWrongOptions(q).isNotEmpty;
+          // One elimination per question: the server names two wrong options.
+          final canRevealWrongOptions =
+              _eliminatedIndices.isEmpty && q.options.length > 2;
 
           return Scaffold(
             appBar: AppBar(
@@ -385,8 +425,12 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                         child: GamePowerUpTray(
                           availableTypes: gamePowerUpsFor(GameType.fillBlank),
                           gameSessionId: game.sessionId,
+                          gameItemId: q.id,
                           enabled:
-                              !_answered && !_isFinishing && !_powerUpPending,
+                              !_answered &&
+                              !_grading &&
+                              !_isFinishing &&
+                              !_powerUpPending,
                           disabledTypes: {
                             if (!canRevealWrongOptions)
                               ShopItemEntity.effectRevealHint,
@@ -531,7 +575,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                     context,
                                   ).colorScheme.onSurface;
                                   if (_answered) {
-                                    if (q.options[i] == q.correctAnswer) {
+                                    if (q.options[i] == _answerOf(q)) {
                                       bg = AppColors.greenSuccess.withValues(
                                         alpha: 0.1,
                                       );
@@ -602,13 +646,19 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                   chosen: _selectedIndex == null
                                       ? ''
                                       : q.options[_selectedIndex!],
-                                  correctAnswer: q.correctAnswer,
+                                  correctAnswer: _answerOf(q),
                                   completedText: q.sentence.replaceFirst(
                                     RegExp(r'_{2,}'),
-                                    q.correctAnswer,
+                                    _answerOf(q),
                                   ),
-                                  explanation: q.explanation,
-                                  ruleTip: q.grammarTip,
+                                  explanation:
+                                      _graded[q.id]?.reveal['explanation']
+                                          as String? ??
+                                      '',
+                                  ruleTip:
+                                      _graded[q.id]?.reveal['grammar_tip']
+                                          as String? ??
+                                      '',
                                 ),
                               ],
                             ],

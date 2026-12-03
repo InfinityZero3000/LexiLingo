@@ -22,6 +22,10 @@ class GamePowerUpTray extends StatefulWidget {
   final void Function(String itemType, Map<String, dynamic> effects) onUse;
   final bool enabled;
   final String? gameSessionId;
+
+  /// The word or question on screen: hints are worked out on the server,
+  /// which holds its answer.
+  final String? gameItemId;
   final ValueChanged<bool>? onUsePendingChanged;
   final Set<String> disabledTypes;
 
@@ -31,6 +35,7 @@ class GamePowerUpTray extends StatefulWidget {
     required this.onUse,
     this.enabled = true,
     this.gameSessionId,
+    this.gameItemId,
     this.onUsePendingChanged,
     this.disabledTypes = const {},
   });
@@ -125,6 +130,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                         !_using &&
                         !widget.disabledTypes.contains(entry.type),
                     gameSessionId: widget.gameSessionId,
+                    gameItemId: widget.gameItemId,
                     tryBeginUse: _beginUse,
                     onUsed: (type, effects) {
                       if (!context.mounted) return;
@@ -154,6 +160,7 @@ class _PowerUpButton extends StatefulWidget {
   final int quantity;
   final bool enabled;
   final String? gameSessionId;
+  final String? gameItemId;
   final void Function(String itemType, Map<String, dynamic> effects) onUsed;
   final ValueChanged<bool>? onUsePendingChanged;
   final bool Function() tryBeginUse;
@@ -167,6 +174,7 @@ class _PowerUpButton extends StatefulWidget {
     required this.quantity,
     required this.enabled,
     required this.gameSessionId,
+    required this.gameItemId,
     required this.onUsed,
     required this.onUsePendingChanged,
     required this.tryBeginUse,
@@ -192,6 +200,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
           .useItemWithEffects(
             widget.inventoryId,
             gameSessionId: widget.gameSessionId,
+            gameItemId: widget.gameItemId,
           );
       if (effects != null) {
         onUsed(itemType, effects);

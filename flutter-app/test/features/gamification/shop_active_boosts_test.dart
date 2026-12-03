@@ -38,6 +38,7 @@ class _Repo implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
+    String? gameItemId,
   }) async {
     activatedInventoryId = inventoryId;
     items = [_boost(DateTime.now().add(const Duration(hours: 2)), quantity: 0)];

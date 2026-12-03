@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -41,6 +42,10 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   bool _isFinishing = false;
   bool _powerUpPending = false;
   bool _shieldActive = false;
+
+  /// wordId → the spelling, once the server has resolved the word.
+  final Map<String, String> _revealedWord = {};
+  bool _checking = false;
   bool _shieldUsedOnWord = false;
   String? _audioErrorMessage;
   String? _translationReveal;
@@ -91,12 +96,16 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
         setState(() => _shieldActive = true);
         break;
       case ShopItemEntity.effectTranslateHint:
-        setState(() => _translationReveal = word.vietnameseTranslation);
+        setState(
+          () => _translationReveal =
+              effects['translation'] as String? ?? word.vietnameseTranslation,
+        );
         break;
       case ShopItemEntity.effectSkipToken:
         _submittedAnswers[word.wordId] = '';
         _rescuedIds.add(word.wordId);
         setState(() => _answered = true);
+        unawaited(_resolveOnServer(game.sessionId, word.wordId));
         break;
       case ShopItemEntity.effectScoreMultiplier:
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
@@ -133,19 +142,46 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     });
   }
 
-  void _submitAnswer() {
+  /// A skipped word: the server records the miss and sends its spelling.
+  Future<void> _resolveOnServer(String sessionId, String wordId) async {
+    final result = await context.read<GamesProvider>().resolveItem(
+      sessionId,
+      wordId,
+    );
+    final spelled = result?.reveal['word'] as String?;
+    if (spelled != null && mounted) {
+      setState(() => _revealedWord[wordId] = spelled);
+    }
+  }
+
+  /// Graded on the server, which also spends a Shield on a miss.
+  Future<void> _submitAnswer() async {
     if (_answered ||
+        _checking ||
         _isFinishing ||
         _powerUpPending ||
         _inputController.text.trim().isEmpty) {
       return;
     }
-    final game = context.read<GamesProvider>().spellingBee!;
+    final provider = context.read<GamesProvider>();
+    final game = provider.spellingBee!;
     final word = game.words[_wordIndex];
-    final input = _inputController.text.trim().toLowerCase();
-    final correct = word.word.toLowerCase();
-    final isCorrect = input == correct;
-    if (!isCorrect && _shieldActive) {
+    setState(() => _checking = true);
+    final result = await provider.attemptItem(
+      game.sessionId,
+      word.wordId,
+      _inputController.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (result == null) {
+      AppNotifier.error('errors.submitFailed'.tr());
+      return;
+    }
+    final spelled = result.reveal['word'] as String?;
+    if (spelled != null) _revealedWord[word.wordId] = spelled;
+    final isCorrect = result.correct;
+    if (result.shieldUsed) {
       setState(() {
         _shieldActive = false;
         _shieldUsedOnWord = true;
@@ -335,16 +371,17 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                     child: GamePowerUpTray(
                       availableTypes: gamePowerUpsFor(GameType.spellingBee),
                       gameSessionId: game.sessionId,
+                      gameItemId: word.wordId,
                       enabled:
                           !_answered &&
+                          !_checking &&
                           !_isFinishing &&
                           !_powerUpPending &&
                           !isPlaying,
                       disabledTypes: {
                         if (_shieldActive) ShopItemEntity.effectMistakeShield,
-                        if (_translationReveal != null ||
-                            (word.vietnameseTranslation?.trim().isEmpty ??
-                                true))
+                        // The translation comes from the server when used.
+                        if (_translationReveal != null)
                           ShopItemEntity.effectTranslateHint,
                         if (_scoreMultiplier > 1)
                           ShopItemEntity.effectScoreMultiplier,
@@ -664,7 +701,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                   if (!_isCorrect) ...[
                                     const SizedBox(height: AppSpacing.xs),
                                     Text(
-                                      word.word,
+                                      _revealedWord[word.wordId] ?? '',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleLarge

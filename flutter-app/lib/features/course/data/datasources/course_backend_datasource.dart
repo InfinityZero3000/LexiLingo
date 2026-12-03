@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/core/services/database_helper.dart';
@@ -52,7 +52,11 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
   final ApiClient _apiClient;
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
-  bool get _useLocalFallback => !kIsWeb;
+  /// Seeded demo courses carry integer ids the backend rejects with a 422, so
+  /// they never stand in for a real answer: not for an empty list (a learner
+  /// with no enrolments is not a learner with demo enrolments), and not in a
+  /// release build at all.
+  bool get _useLocalFallback => !kIsWeb && !kReleaseMode;
 
   CourseBackendDataSourceImpl({required ApiClient apiClient})
     : _apiClient = apiClient;
@@ -317,9 +321,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -418,9 +420,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
               .toList();
         },
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -451,9 +451,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;
@@ -491,9 +489,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
         response,
         (json) => CourseModel.fromJson(json),
       );
-      if (parsed.data.isNotEmpty || !_useLocalFallback) {
-        return parsed;
-      }
+      return parsed;
     } catch (_) {
       if (!_useLocalFallback) {
         rethrow;

@@ -1,7 +1,7 @@
 """users.onboarding_profile: JSON for onboarding answers without a column
 
 Revision ID: f1a2b3c4d5e6
-Revises: e5a7c9b1d3f2
+Revises: f1b3d5e7a9c2
 Create Date: 2026-12-03
 """
 
@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "f1a2b3c4d5e6"
-down_revision: str | None = "e5a7c9b1d3f2"
+down_revision: str | None = "f1b3d5e7a9c2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

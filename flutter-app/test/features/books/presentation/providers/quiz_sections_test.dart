@@ -44,15 +44,28 @@ class _Repo extends BookRepository {
       bookId: bookId,
       chapter: chapter,
       xpReward: 40,
+      quizKey: 'books:quiz:v2:$bookId:ch:$chapter',
       questions: const [
-        BookQuizQuestion(
-          id: 'q',
-          question: 'Q?',
-          options: ['A', 'B'],
-          correctIndex: 0,
-        ),
+        BookQuizQuestion(id: 'q', question: 'Q?', options: ['A', 'B']),
       ],
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>> answerQuizQuestion({
+    required String quizKey,
+    required String questionId,
+    required int selectedIndex,
+  }) async => {'correct': selectedIndex == 0, 'correct_index': 0};
+
+  // The server pays the section's XP when the quiz is completed.
+  @override
+  Future<Map<String, dynamic>> completeQuiz({
+    required String quizKey,
+    String? cefrLevel,
+  }) async {
+    awards.add(quizKey);
+    return const {};
   }
 
   @override
@@ -227,8 +240,7 @@ void main() {
       expect(provider.currentQuiz, isNotNull);
     });
 
-    test('xp source id is per section and completion is remembered', () async {
-      expect(BookProvider.quizSourceId('b1', 2), 'book_quiz_b1_ch2');
+    test('completion is remembered per section', () async {
       final repo = _Repo(
         text: 'word ' * 6000,
         progress: const UserBook(
@@ -241,12 +253,13 @@ void main() {
       final provider = BookProvider(repository: repo);
       await provider.openBook(_book);
       await provider.loadChapterQuiz(1);
-      provider.submitQuizAnswer(0, 0);
+      await provider.submitQuizAnswer(0, 0);
       provider.completeQuiz();
       provider.completeQuiz();
       await Future<void>.delayed(Duration.zero);
 
-      expect(repo.awards, ['book_quiz_b1_ch1|chapter_quiz']);
+      expect(repo.awards, ['books:quiz:v2:b1:ch:1']);
+      expect(provider.quizScore, 1);
       expect(provider.completedQuizSections, {1});
       expect(repo.saved.last.quizSectionsDone, [1]);
     });

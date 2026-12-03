@@ -1,4 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart'
+    show isServerAudioPath;
 import 'package:just_audio/just_audio.dart';
 import 'package:lexilingo_app/features/voice/data/datasources/voice_remote_datasource.dart';
 
@@ -62,11 +66,15 @@ class GamePronunciationService {
   final VoiceRemoteDataSource _voiceDataSource;
   final AudioPlayerAdapter _player;
 
+  final Future<Uint8List> Function(String path) _serverAudio;
+
   GamePronunciationService({
     required VoiceRemoteDataSource voiceDataSource,
     AudioPlayerAdapter? player,
+    Future<Uint8List> Function(String path)? serverAudio,
   }) : _voiceDataSource = voiceDataSource,
-       _player = player ?? JustAudioPlayerAdapter();
+       _player = player ?? JustAudioPlayerAdapter(),
+       _serverAudio = serverAudio ?? ((path) => sl<ApiClient>().getBytes(path));
 
   bool _isPlaying = false;
   bool _disposed = false;
@@ -107,6 +115,14 @@ class GamePronunciationService {
   }
 
   Future<int> _playFromUrl(String url, int playsLeft) async {
+    if (isServerAudioPath(url)) {
+      // The word is the answer, so the server speaks it; fetched with the
+      // learner's session.
+      final bytes = await _serverAudio(url);
+      if (_disposed) return playsLeft;
+      await _observePlayback(() => _player.playBytes(bytes));
+      return playsLeft - 1;
+    }
     await _observePlayback(() => _player.playUrl(url));
     return playsLeft - 1;
   }

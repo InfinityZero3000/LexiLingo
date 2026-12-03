@@ -56,7 +56,12 @@ class GamificationRepositoryImpl implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-  }) => _remote.useItem(inventoryId, gameSessionId: gameSessionId);
+    String? gameItemId,
+  }) => _remote.useItem(
+    inventoryId,
+    gameSessionId: gameSessionId,
+    gameItemId: gameItemId,
+  );
 
   @override
   Future<String?> equipAvatar(String inventoryId) async {

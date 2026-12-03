@@ -221,6 +221,8 @@ class BookQuizQuestion {
   final String id;
   final String question;
   final List<String> options;
+
+  /// -1 until the server has graded this question (see [revealed]).
   final int correctIndex;
   final String explanation;
 
@@ -228,9 +230,20 @@ class BookQuizQuestion {
     required this.id,
     required this.question,
     required this.options,
-    required this.correctIndex,
+    this.correctIndex = -1,
     this.explanation = '',
   });
+
+  bool get isGraded => correctIndex >= 0;
+
+  BookQuizQuestion revealed({required int correctIndex, String? explanation}) =>
+      BookQuizQuestion(
+        id: id,
+        question: question,
+        options: options,
+        correctIndex: correctIndex,
+        explanation: explanation ?? this.explanation,
+      );
 
   factory BookQuizQuestion.fromJson(Map<String, dynamic> json) =>
       BookQuizQuestion(
@@ -241,7 +254,7 @@ class BookQuizQuestion {
                 ?.map((e) => e as String)
                 .toList() ??
             const [],
-        correctIndex: (json['correct_index'] as num?)?.toInt() ?? 0,
+        correctIndex: (json['correct_index'] as num?)?.toInt() ?? -1,
         explanation: json['explanation'] as String? ?? '',
       );
 }
@@ -253,12 +266,24 @@ class BookQuiz {
   final List<BookQuizQuestion> questions;
   final int xpReward;
 
+  /// Names the quiz to /content-quiz, which holds its answer key.
+  final String quizKey;
+
   const BookQuiz({
     required this.bookId,
     required this.chapter,
     required this.questions,
     this.xpReward = 25,
+    this.quizKey = '',
   });
+
+  BookQuiz withQuestions(List<BookQuizQuestion> questions) => BookQuiz(
+    bookId: bookId,
+    chapter: chapter,
+    questions: questions,
+    xpReward: xpReward,
+    quizKey: quizKey,
+  );
 
   factory BookQuiz.fromJson(Map<String, dynamic> json) => BookQuiz(
     bookId: json['book_id'] as String? ?? '',
@@ -269,6 +294,7 @@ class BookQuiz {
             .toList() ??
         const [],
     xpReward: (json['xp_reward'] as num?)?.toInt() ?? 25,
+    quizKey: json['quiz_key'] as String? ?? '',
   );
 }
 

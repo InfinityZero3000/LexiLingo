@@ -5,7 +5,8 @@ Endpoints for lesson attempts and learning sessions (Start/Submit/Complete)
 
 import logging
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -16,6 +17,8 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.core.free_form_writing import grade_free_form
+from app.clients.ai_service_client import AIServiceClient
+from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
 from app.services.xp_service import (
@@ -74,16 +77,69 @@ OUT_OF_HEARTS_DETAIL = "out_of_hearts"
 router = APIRouter(prefix="/learning", tags=["Learning Sessions"])
 
 
+# Keys that state or imply an answer; never sent to a learner before grading.
+_ANSWER_KEYS = {
+    "correct_answer", "is_correct", "answer", "answers", "accepted_answers",
+    "correct", "correct_index", "explanation", "pairs", "expected_items",
+}
+
+
 def _sanitize_lesson_context(value):
     if isinstance(value, dict):
         return {
             key: _sanitize_lesson_context(item)
             for key, item in value.items()
-            if key not in {"correct_answer", "is_correct", "answer"}
+            if key not in _ANSWER_KEYS
         }
     if isinstance(value, list):
         return [_sanitize_lesson_context(item) for item in value]
     return value
+
+
+# The learner reads or says this sentence, so it is the prompt, not a secret.
+_PROMPT_IS_ANSWER_UI_TYPES = {"speaking_repeat", "pronunciation_practice"}
+# The learner hears the answer; its audio is made here, so the text stays on the server.
+_HEARD_ANSWER_UI_TYPES = {"dictation", "listen_and_choose"}
+
+
+def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
+    """What a learner may see before answering; the answer comes back from /answer."""
+    if (ex.ui_type or "") in _PROMPT_IS_ANSWER_UI_TYPES:
+        return ex
+    update: dict = {"correct_answer": "", "explanation": None}
+    if (ex.ui_type or "") in _HEARD_ANSWER_UI_TYPES and not ex.audio_url:
+        update["audio_url"] = f"/learning/lessons/{lesson_id}/exercises/{ex.id}/audio"
+    return ex.model_copy(update=update)
+
+
+@router.get("/lessons/{lesson_id}/exercises/{exercise_id}/audio")
+async def get_exercise_audio(
+    lesson_id: UUID,
+    exercise_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Speech for a listening exercise whose answer is what is spoken."""
+    lesson = (await db.execute(select(Lesson).where(Lesson.id == lesson_id))).scalar_one_or_none()
+    if not lesson:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
+    if await is_lesson_locked(db, current_user.id, lesson):
+        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    await enforce_tts_rate_limit(current_user.id)
+    raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
+    ex = next((e for e in raw if str(e.get("id", "")) == exercise_id), None)
+    text = str((ex or {}).get("correct_answer") or "").strip()
+    if not ex or str(ex.get("ui_type") or "") not in _HEARD_ANSWER_UI_TYPES or not text:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this exercise")
+    try:
+        audio, media_type = await AIServiceClient().synthesize_speech(
+            text=text, authorization=request.headers.get("authorization")
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("Exercise audio synthesis failed: %s", exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Audio unavailable") from exc
+    return Response(content=audio, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post("/lessons/{lesson_id}/start", response_model=ApiResponse[LessonStartResponse])
@@ -188,7 +244,14 @@ async def get_lesson_content(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Get lesson content with exercises for learning session"""
+    """Lesson content for a learner: exercises without their answers."""
+    return await lesson_content(lesson_id, db, current_user)
+
+
+async def lesson_content(
+    lesson_id: UUID, db: AsyncSession, current_user: Optional[User], *, public: bool = True
+) -> ApiResponse[LessonContentResponse]:
+    """Lesson content; `public=False` keeps the key for a partner that grades itself."""
     
     # Get lesson
     result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
@@ -196,7 +259,8 @@ async def get_lesson_content(
     
     if not lesson:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-    if await is_lesson_locked(db, current_user.id, lesson):
+    # Partner integrations call this with no learner, so there is no sequence to lock.
+    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
         raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
 
     # Parse exercises from lesson.content (JSON field)
@@ -211,7 +275,6 @@ async def get_lesson_content(
                     ExerciseOption(
                         id=str(i),
                         text=opt if isinstance(opt, str) else opt.get('text', ''),
-                        is_correct=(opt == ex.get('correct_answer')) if isinstance(opt, str) else opt.get('is_correct', False)
                     )
                     for i, opt in enumerate(
                         learner_option_order(ex.get('id', str(idx + 1)), ex.get('ui_type'), ex['options'])
@@ -243,7 +306,9 @@ async def get_lesson_content(
                 "Lesson content is missing exercises",
             )
         exercises = _generate_demo_exercises(lesson.title)
-    
+    if public:
+        exercises = [_public_exercise(ex, lesson.id) for ex in exercises]
+
     return ApiResponse(
         success=True,
         message="Lesson content retrieved",
@@ -275,8 +340,16 @@ async def get_lesson_context(
     if not lesson:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
 
+    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
+        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
     content = _sanitize_lesson_context(raw_content)
+    for ex in content.get("exercises") or []:
+        if isinstance(ex, dict) and isinstance(ex.get("options"), list):
+            ex["options"] = learner_option_order(
+                str(ex.get("id", "")), ex.get("ui_type"), ex["options"]
+            )
     return ApiResponse(
         success=True,
         message="Lesson context retrieved",
@@ -307,10 +380,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="multiple_choice",
                 question="Choose the correct verb form: 'She ___ to work every day.'",
                 options=[
-                    ExerciseOption(id="0", text="go", is_correct=False),
-                    ExerciseOption(id="1", text="goes", is_correct=True),
-                    ExerciseOption(id="2", text="going", is_correct=False),
-                    ExerciseOption(id="3", text="gone", is_correct=False),
+                    ExerciseOption(id="0", text="go"),
+                    ExerciseOption(id="1", text="goes"),
+                    ExerciseOption(id="2", text="going"),
+                    ExerciseOption(id="3", text="gone"),
                 ],
                 correct_answer="goes",
                 explanation="Third-person singular (she/he/it) takes verb+s/es in simple present.",
@@ -319,7 +392,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="2", type="true_false", ui_type="true_or_false",
                 question="'They goes to school' is grammatically correct.",
-                options=[ExerciseOption(id="0", text="True", is_correct=False), ExerciseOption(id="1", text="False", is_correct=True)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="False",
                 explanation="'They' is plural and takes the base verb 'go', not 'goes'.",
                 difficulty=1, points=10
@@ -336,9 +409,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="4", type="translate", ui_type="translation_choice",
                 question="Choose the correct translation: 'Anh ấy là giáo viên.'",
                 options=[
-                    ExerciseOption(id="0", text="He is a teacher.", is_correct=True),
-                    ExerciseOption(id="1", text="She is a teacher.", is_correct=False),
-                    ExerciseOption(id="2", text="They are teachers.", is_correct=False),
+                    ExerciseOption(id="0", text="He is a teacher."),
+                    ExerciseOption(id="1", text="She is a teacher."),
+                    ExerciseOption(id="2", text="They are teachers."),
                 ],
                 correct_answer="He is a teacher.",
                 explanation="'Anh ấy' means 'He' in Vietnamese.",
@@ -360,10 +433,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 # Never a lone "Got it!": that grades itself correct and pays XP
                 # for a tap.
                 options=[
-                    ExerciseOption(id="0", text="Kiên trì theo đuổi", is_correct=True),
-                    ExerciseOption(id="1", text="Bỏ cuộc sớm", is_correct=False),
-                    ExerciseOption(id="2", text="Nghỉ ngơi đầy đủ", is_correct=False),
-                    ExerciseOption(id="3", text="Thay đổi kế hoạch", is_correct=False),
+                    ExerciseOption(id="0", text="Kiên trì theo đuổi"),
+                    ExerciseOption(id="1", text="Bỏ cuộc sớm"),
+                    ExerciseOption(id="2", text="Nghỉ ngơi đầy đủ"),
+                    ExerciseOption(id="3", text="Thay đổi kế hoạch"),
                 ],
                 correct_answer="Kiên trì theo đuổi",
                 explanation="To persevere means to continue in spite of difficulty.",
@@ -393,7 +466,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="'Enormous' and 'huge' are synonyms.",
-                options=[ExerciseOption(id="0", text="True", is_correct=True), ExerciseOption(id="1", text="False", is_correct=False)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="True",
                 explanation="Both 'enormous' and 'huge' mean very large in size.",
                 difficulty=1, points=10
@@ -402,9 +475,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="5", type="multiple_choice", ui_type="collocation_choice",
                 question="Complete the phrase: '___ a decision'",
                 options=[
-                    ExerciseOption(id="0", text="make", is_correct=True),
-                    ExerciseOption(id="1", text="do", is_correct=False),
-                    ExerciseOption(id="2", text="take", is_correct=False),
+                    ExerciseOption(id="0", text="make"),
+                    ExerciseOption(id="1", text="do"),
+                    ExerciseOption(id="2", text="take"),
                 ],
                 correct_answer="make",
                 explanation="The correct collocation is 'make a decision'.",
@@ -417,10 +490,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="multiple_choice",
                 question="Which word has a different vowel sound? 'cat / bat / care / hat'",
                 options=[
-                    ExerciseOption(id="0", text="cat", is_correct=False),
-                    ExerciseOption(id="1", text="bat", is_correct=False),
-                    ExerciseOption(id="2", text="care", is_correct=True),
-                    ExerciseOption(id="3", text="hat", is_correct=False),
+                    ExerciseOption(id="0", text="cat"),
+                    ExerciseOption(id="1", text="bat"),
+                    ExerciseOption(id="2", text="care"),
+                    ExerciseOption(id="3", text="hat"),
                 ],
                 correct_answer="care",
                 explanation="'care' has the /eər/ sound; the others have the short /æ/ vowel sound.",
@@ -443,7 +516,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="In English, the letter 'c' always sounds like /k/.",
-                options=[ExerciseOption(id="0", text="True", is_correct=False), ExerciseOption(id="1", text="False", is_correct=True)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="False",
                 explanation="'c' can sound like /s/ (as in 'city') or /k/ (as in 'cat').",
                 difficulty=2, points=15
@@ -462,9 +535,9 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="1", type="multiple_choice", ui_type="reading_comprehension",
                 question="Read and answer: 'Anna wakes up at 7am. She has breakfast and then goes to work.' What does Anna do first after waking up?",
                 options=[
-                    ExerciseOption(id="0", text="Goes to work", is_correct=False),
-                    ExerciseOption(id="1", text="Has breakfast", is_correct=True),
-                    ExerciseOption(id="2", text="Takes a shower", is_correct=False),
+                    ExerciseOption(id="0", text="Goes to work"),
+                    ExerciseOption(id="1", text="Has breakfast"),
+                    ExerciseOption(id="2", text="Takes a shower"),
                 ],
                 correct_answer="Has breakfast",
                 explanation="The text states she has breakfast before going to work.",
@@ -482,10 +555,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="3", type="multiple_choice", ui_type="multiple_choice",
                 question="Which linking word shows contrast?",
                 options=[
-                    ExerciseOption(id="0", text="therefore", is_correct=False),
-                    ExerciseOption(id="1", text="furthermore", is_correct=False),
-                    ExerciseOption(id="2", text="however", is_correct=True),
-                    ExerciseOption(id="3", text="consequently", is_correct=False),
+                    ExerciseOption(id="0", text="therefore"),
+                    ExerciseOption(id="1", text="furthermore"),
+                    ExerciseOption(id="2", text="however"),
+                    ExerciseOption(id="3", text="consequently"),
                 ],
                 correct_answer="however",
                 explanation="'However' introduces a contrasting idea, unlike 'therefore' (result) or 'furthermore' (addition).",
@@ -527,10 +600,10 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
                 id="2", type="multiple_choice", ui_type="multiple_choice",
                 question="Which response is most polite when someone thanks you?",
                 options=[
-                    ExerciseOption(id="0", text="Yeah, whatever.", is_correct=False),
-                    ExerciseOption(id="1", text="You're welcome!", is_correct=True),
-                    ExerciseOption(id="2", text="I know.", is_correct=False),
-                    ExerciseOption(id="3", text="So what?", is_correct=False),
+                    ExerciseOption(id="0", text="Yeah, whatever."),
+                    ExerciseOption(id="1", text="You're welcome!"),
+                    ExerciseOption(id="2", text="I know."),
+                    ExerciseOption(id="3", text="So what?"),
                 ],
                 correct_answer="You're welcome!",
                 explanation="'You're welcome!' is the standard polite response to 'Thank you'.",
@@ -552,7 +625,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
             Exercise(
                 id="4", type="true_false", ui_type="true_or_false",
                 question="'Could you help me?' is more polite than 'Help me!'",
-                options=[ExerciseOption(id="0", text="True", is_correct=True), ExerciseOption(id="1", text="False", is_correct=False)],
+                options=[ExerciseOption(id="0", text="True"), ExerciseOption(id="1", text="False")],
                 correct_answer="True",
                 explanation="Using 'Could you…?' adds politeness and formality compared to a direct command.",
                 difficulty=1, points=10
@@ -602,26 +675,34 @@ async def submit_answer(
     lesson_result = await db.execute(select(Lesson).where(Lesson.id == attempt.lesson_id))
     lesson = lesson_result.scalar_one_or_none()
 
-    already_correct = (
+    # One answer per question. Re-answering after the answer was revealed
+    # would turn a wrong submission into a free look-up of the right one.
+    previous = (
         await db.execute(
-            select(QuestionAttempt.id)
+            select(QuestionAttempt)
             .where(
                 QuestionAttempt.lesson_attempt_id == attempt_id,
                 QuestionAttempt.question_id == str(request.question_id),
-                QuestionAttempt.is_correct.is_(True),
             )
+            .order_by(QuestionAttempt.is_correct.desc())
             .limit(1)
         )
     ).scalar_one_or_none()
-    if already_correct is not None:
+    if previous is not None:
+        _, correct_answer, explanation, _ = await _validate_answer(
+            lesson=lesson,
+            question_id=str(request.question_id),
+            question_type=request.question_type.value,
+            user_answer=previous.user_answer,
+        )
         return ApiResponse(
             success=True,
-            message="Already answered correctly.",
+            message="Already answered.",
             data=AnswerSubmitResponse(
-                question_attempt_id=already_correct,
-                is_correct=True,
-                correct_answer=None,
-                explanation=None,
+                question_attempt_id=previous.id,
+                is_correct=bool(previous.is_correct),
+                correct_answer=correct_answer,
+                explanation=explanation,
                 xp_earned=0,
                 lives_remaining=attempt.lives_remaining,
                 hints_remaining=hints_remaining(attempt.bonus_hints, attempt.hints_used),
@@ -690,7 +771,7 @@ async def submit_answer(
         data=AnswerSubmitResponse(
             question_attempt_id=qa.id,
             is_correct=is_correct,
-            correct_answer=correct_answer if not is_correct else None,
+            correct_answer=correct_answer,
             explanation=explanation,
             xp_earned=xp,
             lives_remaining=attempt.lives_remaining,
