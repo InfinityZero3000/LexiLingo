@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +18,9 @@ import '../widgets/reader_controls.dart';
 import 'book_quiz_screen.dart';
 import 'package:lexilingo_app/core/services/content_time_tracker.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import '../layout/book_page_view.dart';
+import '../layout/book_paginator.dart';
+import '../layout/reader_typography.dart';
 
 /// Paginated plain-text reader with font controls, theme, bookmarks, and XP.
 ///
@@ -31,14 +35,27 @@ class BookReaderScreen extends StatefulWidget {
 }
 
 class _BookReaderScreenState extends State<BookReaderScreen> {
-  final PageController _pageController = PageController();
+  PageController _pageController = PageController();
+
+  /// The book cut into screens. Progress, bookmarks and quiz sections still
+  /// count the provider's fixed-size pages; a screen maps to one by where it
+  /// starts in the text.
+  List<BookScreenPage> _screens = const [];
+  BookLayoutSpec? _spec;
+  Object? _layoutKey;
+  int _layoutToken = 0;
+  int _layoutVersion = 0;
+  int _screen = 0;
+  List<BookBlock>? _blocks;
+  String? _blocksFor;
 
   /// Time with the book open is practice, credited in idempotent chunks and
   /// only while the learner is actually turning pages.
   late final ContentTimeTracker _readingTime;
 
-  bool _isCurrentPageBookmarked = false;
   bool _showControls = true;
+  int? _dragScreen;
+  List<({int start, String title})> _chapters = const [];
   final Set<int> _dismissedQuizSections = {};
 
   @override
@@ -53,14 +70,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       final provider = context.read<BookProvider>();
       await provider.loadBookText();
       if (!mounted) return;
-      // The PageView only exists once the loaded pages have been built.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (provider.currentPage > 0 && _pageController.hasClients) {
-          _pageController.jumpToPage(provider.currentPage);
-        }
-      });
-      _refreshBookmarkState();
     });
   }
 
@@ -71,17 +80,148 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     super.dispose();
   }
 
-  Future<void> _refreshBookmarkState() async {
-    final marked = await context.read<BookProvider>().isCurrentPageBookmarked();
-    if (mounted) setState(() => _isCurrentPageBookmarked = marked);
+  /// The screen that shows [offset]: the last one that begins at or before it.
+  int _screenAt(int offset) {
+    var lo = 0;
+    var hi = _screens.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) ~/ 2;
+      if (_screens[mid].sourceStart <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
   }
 
-  Future<void> _onPageChanged(int page) async {
+  /// The stretch of book text screen [i] covers.
+  (int, int) _range(BookProvider provider, int i) => (
+    _screens[i].sourceStart,
+    i + 1 < _screens.length
+        ? _screens[i + 1].sourceStart
+        : (provider.bookText?.length ?? _screens[i].sourceStart + 1),
+  );
+
+  String _chapterAt(int offset) {
+    String? title;
+    for (final c in _chapters) {
+      if (c.start > offset) break;
+      title = c.title;
+    }
+    return title ?? widget.book.title;
+  }
+
+  String _snippet(BookProvider provider, int offset) {
+    final text = provider.bookText;
+    if (text == null || offset >= text.length) return '';
+    final raw = text.substring(offset, (offset + 140).clamp(0, text.length));
+    final line = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return line.length > 72 ? '${line.substring(0, 72).trimRight()}…' : line;
+  }
+
+  /// Reading time left at the pace of someone reading a second language.
+  String _timeLeft(BookProvider provider, int offset) {
+    final length = provider.bookText?.length ?? 0;
+    final words = (length - offset) / 6;
+    final minutes = (words / 170).ceil();
+    return minutes <= 1
+        ? 'bookReader.underAMinute'.tr()
+        : 'bookReader.minutesLeft'.tr(namedArgs: {'minutes': '$minutes'});
+  }
+
+  void _turn(int delta) {
+    final target = _screen + delta;
+    if (target < 0 || target >= _screens.length) return;
+    _readingTime.markActive();
+    _pageController.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _onTap(TapUpDetails details, double width) {
+    final x = details.localPosition.dx / width;
+    if (x < 0.26 && _screen > 0) {
+      _turn(-1);
+    } else if (x > 0.74 && _screen < _screens.length - 1) {
+      _turn(1);
+    } else {
+      _toggleControls();
+    }
+  }
+
+  Future<void> _onPageChanged(int screen) async {
     // Turning a page is the proof someone is reading.
     _readingTime.markActive();
-    await context.read<BookProvider>().goToPage(page);
-    if (!mounted) return;
-    _refreshBookmarkState();
+    setState(() => _screen = screen);
+    final provider = context.read<BookProvider>();
+    final (start, end) = _range(provider, screen);
+    // Progress counts the furthest text on screen: a screen can end past a
+    // short last page, or span several fixed pages on a large display.
+    await provider.goToPosition(start, reached: end - 1);
+  }
+
+  Future<void> _layOut(
+    BookProvider provider,
+    ReaderSettings settings,
+    Color textColor,
+    Size size,
+    EdgeInsets margins,
+    TextScaler scaler,
+  ) async {
+    final text = provider.bookText;
+    if (text == null || provider.pageStarts.isEmpty) return;
+    final token = ++_layoutToken;
+    final width = size.width - margins.horizontal;
+    final height = size.height - margins.vertical;
+    if (width < 120 || height < 160) return;
+
+    final typography = await ReaderTypography.resolve(
+      fontSize: settings.fontSize,
+      lineSpacing: settings.lineSpacing,
+      color: textColor,
+    );
+    if (!mounted || token != _layoutToken) return;
+    final spec = BookLayoutSpec(
+      width: width,
+      height: height,
+      body: typography.body,
+      heading: typography.heading,
+      textScaler: scaler,
+    );
+
+    if (_blocksFor != text) {
+      _blocks = BookPaginator.parse(text);
+      _chapters = BookPaginator.chapters(_blocks!);
+      _blocksFor = text;
+    }
+    final screens = await BookPaginator.paginate(
+      _blocks!,
+      spec,
+      isCancelled: () => !mounted || token != _layoutToken,
+    );
+    if (!mounted || token != _layoutToken || screens.isEmpty) return;
+    // Read after the layout: the learner may have turned pages while it ran.
+    final anchor = _screens.isNotEmpty
+        ? _screens[_screen].sourceStart
+        : provider.currentOffset ?? 0;
+
+    final old = _pageController;
+    final previous = _screens;
+    _screens = screens;
+    _screen = _screenAt(anchor);
+    setState(() {
+      _spec = spec;
+      _layoutVersion++;
+      _pageController = PageController(initialPage: _screen);
+    });
+    if (previous.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    } else {
+      old.dispose();
+    }
   }
 
   void _toggleControls() {
@@ -116,55 +256,89 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
-      builder: (_) {
-        if (provider.bookmarks.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(AppSpacing.xxl),
-            child: Center(
-              child: Text(
-                'bookReader.noBookmarksYet'.tr(),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
-            ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.xxl,
-          ),
-          children: [
-            Text(
-              'bookReader.bookmarks'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            ...provider.bookmarks.map(
-              (b) => ListTile(
-                leading: Icon(
-                  Icons.bookmark_rounded,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: Text(
-                  'bookReader.bookmarkPage'.tr(
-                    namedArgs: {'page': '${b.page + 1}'},
+      builder: (_) => ListenableBuilder(
+        listenable: provider,
+        builder: (context, _) {
+          final marks = [...provider.bookmarks]
+            ..sort(
+              (a, b) => provider
+                  .bookmarkOffset(a)
+                  .compareTo(provider.bookmarkOffset(b)),
+            );
+          if (marks.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              child: Center(
+                child: Text(
+                  'bookReader.noBookmarksYet'.tr(),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
-                subtitle: b.note.isNotEmpty ? Text(b.note) : null,
-                onTap: () {
-                  Navigator.pop(context);
-                  _pageController.jumpToPage(b.page);
-                },
               ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xxl,
             ),
-          ],
-        );
-      },
+            children: [
+              Text(
+                'bookReader.bookmarks'.tr(),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              for (final b in marks)
+                ListTile(
+                  leading: Icon(
+                    Icons.bookmark_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: Text(
+                    'bookReader.bookmarkPage'.tr(
+                      namedArgs: {
+                        'page': _screens.isEmpty
+                            ? '${b.page + 1}'
+                            : '${_screenAt(provider.bookmarkOffset(b)) + 1}',
+                      },
+                    ),
+                  ),
+                  subtitle: Text(
+                    b.note.isNotEmpty
+                        ? b.note
+                        : _snippet(provider, provider.bookmarkOffset(b)),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'books.removeBookmark'.tr(),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(kMinTapTarget),
+                    ),
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () => provider.removeBookmark(b),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (_screens.isEmpty) return;
+                    _pageController.jumpToPage(
+                      _screenAt(provider.bookmarkOffset(b)),
+                    );
+                  },
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -205,137 +379,216 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         final bgColor = _readerBg(settings.theme);
         final textColor = _readerText(settings.theme);
 
-        return Scaffold(
-          backgroundColor: bgColor,
-          body: ContentWidth(
-            maxWidth: ContentWidth.reading,
-            child: Stack(
-              children: [
-                // ── Content ────────────────────────────────────
-                if (provider.isLoadingText)
-                  Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const LottieLoadingWidget.medium(),
-                        const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'bookReader.loadingBook'.tr(),
-                          style: TextStyle(
-                            color: textColor.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (provider.textError != null)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.xxl),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: settings.theme == ReaderTheme.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: Scaffold(
+            backgroundColor: bgColor,
+            body: ContentWidth(
+              maxWidth: ContentWidth.reading,
+              child: Stack(
+                children: [
+                  // ── Content ────────────────────────────────────
+                  if (provider.isLoadingText)
+                    Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: 48,
-                            color: textColor.withValues(alpha: 0.6),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'bookReader.couldNotLoad'.tr() +
-                                (provider.textError != null
-                                    ? '\n${provider.textError}'
-                                    : ''),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: textColor.withValues(alpha: 0.7),
-                            ),
-                          ),
+                          const LottieLoadingWidget.medium(),
                           const SizedBox(height: AppSpacing.lg),
-                          FilledButton(
-                            onPressed: () => provider.loadBookText(),
-                            child: Text('bookReader.retry'.tr()),
+                          Text(
+                            'bookReader.loadingBook'.tr(),
+                            style: TextStyle(
+                              color: textColor.withValues(alpha: 0.6),
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  )
-                else if (provider.pages.isNotEmpty)
-                  GestureDetector(
-                    onTap: _toggleControls,
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (_) {
-                        _readingTime.markActive();
-                        return false;
-                      },
-                      child: PageView.builder(
-                        controller: _pageController,
-                        onPageChanged: _onPageChanged,
-                        itemCount: provider.pages.length,
-                        itemBuilder: (context, pageIndex) {
-                          return _buildPage(
-                            context,
-                            provider.pages[pageIndex],
-                            settings,
-                            textColor,
-                            bgColor,
-                          );
-                        },
+                    )
+                  else if (provider.textError != null)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xxl),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 48,
+                              color: textColor.withValues(alpha: 0.6),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'bookReader.couldNotLoad'.tr() +
+                                  (provider.textError != null
+                                      ? '\n${provider.textError}'
+                                      : ''),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: textColor.withValues(alpha: 0.7),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            FilledButton(
+                              onPressed: () => provider.loadBookText(),
+                              child: Text('bookReader.retry'.tr()),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
-
-                // ── Top bar (show/hide on tap) ──────────────────
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 200),
-                  top: _showControls
-                      ? 0
-                      : -(MediaQuery.of(context).padding.top + 60),
-                  left: 0,
-                  right: 0,
-                  child: _buildTopBar(context, provider, settings, textColor),
-                ),
-
-                // ── Section quiz offer ─────────────────────────
-                if (_quizOffer(provider) case final section?)
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    left: AppSpacing.lg,
-                    right: AppSpacing.lg,
-                    bottom:
-                        MediaQuery.of(context).padding.bottom +
-                        (_showControls ? 88 : AppSpacing.lg),
-                    child: _SectionQuizBanner(
-                      section: section,
-                      onStart: () {
-                        _readingTime.markActive();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => BookQuizScreen(section: section),
+                    )
+                  else if (provider.pages.isNotEmpty)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final media = MediaQuery.of(context);
+                        final sideMargin = constraints.maxWidth > 560
+                            ? 40.0
+                            : 24.0;
+                        final margins = EdgeInsets.fromLTRB(
+                          sideMargin,
+                          media.padding.top + 52,
+                          sideMargin,
+                          media.padding.bottom + 52,
+                        );
+                        final size = constraints.biggest;
+                        if (size.width - margins.horizontal < 120 ||
+                            size.height - margins.vertical < 160) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              child: Text(
+                                'bookReader.screenTooSmall'.tr(),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: textColor.withValues(alpha: 0.7),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final key = (
+                          size,
+                          settings.fontSize,
+                          settings.lineSpacing,
+                          media.textScaler,
+                          provider.bookText,
+                          margins,
+                        );
+                        if (_layoutKey != key) {
+                          _layoutKey = key;
+                          final scaler = media.textScaler;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            _layOut(
+                              provider,
+                              settings,
+                              textColor,
+                              size,
+                              margins,
+                              scaler,
+                            );
+                          });
+                        }
+                        final spec = _spec?.withColor(textColor);
+                        if (spec == null || _screens.isEmpty) {
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const LottieLoadingWidget.medium(),
+                                const SizedBox(height: AppSpacing.lg),
+                                Text(
+                                  'bookReader.loadingBook'.tr(),
+                                  style: TextStyle(
+                                    color: textColor.withValues(alpha: 0.6),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        return GestureDetector(
+                          onTapUp: (d) => _onTap(d, constraints.maxWidth),
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: (_) {
+                              _readingTime.markActive();
+                              return false;
+                            },
+                            child: PageView.builder(
+                              key: ValueKey(_layoutVersion),
+                              controller: _pageController,
+                              onPageChanged: _onPageChanged,
+                              itemCount: _screens.length,
+                              itemBuilder: (context, index) => BookPageView(
+                                page: _screens[index],
+                                spec: spec,
+                                runningHead: _chapterAt(
+                                  _screens[index].sourceStart,
+                                ),
+                                folio: index + 1,
+                                margins: margins,
+                                color: textColor,
+                                onLookup: _showWordDefinition,
+                              ),
+                            ),
                           ),
                         );
                       },
-                      onDismiss: () =>
-                          setState(() => _dismissedQuizSections.add(section)),
                     ),
+
+                  // ── Top bar (show/hide on tap) ──────────────────
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 200),
+                    top: _showControls
+                        ? 0
+                        : -(MediaQuery.of(context).padding.top + 60),
+                    left: 0,
+                    right: 0,
+                    child: _buildTopBar(context, provider, settings, textColor),
                   ),
 
-                // ── Bottom bar ─────────────────────────────────
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 200),
-                  bottom: _showControls ? 0 : -80,
-                  left: 0,
-                  right: 0,
-                  child: _buildBottomBar(
-                    context,
-                    provider,
-                    settings,
-                    textColor,
+                  // ── Section quiz offer ─────────────────────────
+                  if (_quizOffer(provider) case final section?)
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      left: AppSpacing.lg,
+                      right: AppSpacing.lg,
+                      bottom:
+                          MediaQuery.of(context).padding.bottom +
+                          (_showControls ? 88 : AppSpacing.lg),
+                      child: _SectionQuizBanner(
+                        section: section,
+                        onStart: () {
+                          _readingTime.markActive();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => BookQuizScreen(section: section),
+                            ),
+                          );
+                        },
+                        onDismiss: () =>
+                            setState(() => _dismissedQuizSections.add(section)),
+                      ),
+                    ),
+
+                  // ── Bottom bar ─────────────────────────────────
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 200),
+                    bottom: _showControls ? 0 : -80,
+                    left: 0,
+                    right: 0,
+                    child: _buildBottomBar(
+                      context,
+                      provider,
+                      settings,
+                      textColor,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -352,75 +605,15 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     if (access.kind != QuizAccessKind.take || section == null) return null;
     if (_dismissedQuizSections.contains(section)) return null;
     final unlock = QuizSections.unlockPage(section, provider.totalPages);
-    final page = provider.currentPage;
-    return page >= unlock && page <= unlock + 1 ? section : null;
-  }
-
-  Widget _buildPage(
-    BuildContext context,
-    String pageText,
-    ReaderSettings settings,
-    Color textColor,
-    Color bgColor,
-  ) {
-    final matches = RegExp(r'(\s+|[^\s]+)').allMatches(pageText);
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 68,
-        20,
-        100,
-      ),
-      child: RichText(
-        text: TextSpan(
-          children: matches.map((match) {
-            final val = match.group(0)!;
-            final isWhitespace = RegExp(r'\s').hasMatch(val);
-            if (isWhitespace) {
-              return TextSpan(
-                text: val,
-                style: TextStyle(
-                  fontSize: settings.fontSize,
-                  height: settings.lineSpacing,
-                  color: textColor,
-                ),
-              );
-            }
-
-            final clean = val.replaceAll(RegExp(r'[^\w]'), '');
-            if (clean.isEmpty) {
-              return TextSpan(
-                text: val,
-                style: TextStyle(
-                  fontSize: settings.fontSize,
-                  height: settings.lineSpacing,
-                  color: textColor,
-                ),
-              );
-            }
-
-            return WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: GestureDetector(
-                onLongPress: clean.length > 2
-                    ? () => _showWordDefinition(clean)
-                    : null,
-                child: Text(
-                  val,
-                  style: TextStyle(
-                    fontSize: settings.fontSize,
-                    height: settings.lineSpacing,
-                    color: textColor,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
+    var first = provider.currentPage;
+    var last = first;
+    if (_screens.isNotEmpty) {
+      // One screen can cover several fixed pages and step past the window.
+      final (start, end) = _range(provider, _screen);
+      first = provider.pageIndexAt(start);
+      last = provider.pageIndexAt(end - 1);
+    }
+    return last >= unlock && first <= unlock + 1 ? section : null;
   }
 
   Widget _buildTopBar(
@@ -458,11 +651,16 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             ),
           ),
           BookmarkButton(
-            isBookmarked: _isCurrentPageBookmarked,
-            onToggle: () async {
-              await provider.toggleBookmark();
-              if (!mounted) return;
-              _refreshBookmarkState();
+            isBookmarked:
+                _screens.isNotEmpty &&
+                provider.isBookmarkedBetween(
+                  _range(provider, _screen).$1,
+                  _range(provider, _screen).$2,
+                ),
+            onToggle: () {
+              if (_screens.isEmpty) return;
+              final (start, end) = _range(provider, _screen);
+              provider.toggleBookmarkAt(start, end);
             },
           ),
           IconButton(
@@ -486,15 +684,21 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     ReaderSettings settings,
     Color textColor,
   ) {
-    final totalPages = provider.totalPages;
-    final cur = provider.currentPage;
+    final totalPages = _screens.length;
+    final shown = (_dragScreen ?? _screen).clamp(
+      0,
+      totalPages == 0 ? 0 : totalPages - 1,
+    );
+    final dragging = _dragScreen != null && totalPages > 0;
+    final offset = totalPages == 0 ? 0 : _screens[shown].sourceStart;
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
       padding: EdgeInsets.fromLTRB(
-        16,
-        10,
-        16,
-        MediaQuery.of(context).padding.bottom + 10,
+        8,
+        6,
+        8,
+        MediaQuery.of(context).padding.bottom + 8,
       ),
       decoration: BoxDecoration(
         color: _readerBg(settings.theme).withValues(alpha: 0.95),
@@ -502,59 +706,97 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Progress bar
-          if (totalPages > 0)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: totalPages > 1 ? cur / (totalPages - 1) : 1.0,
-                minHeight: 3,
-                backgroundColor: textColor.withValues(alpha: 0.15),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  Theme.of(context).colorScheme.primary,
+          // While scrubbing, show where the thumb would land.
+          if (dragging)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                0,
+              ),
+              child: Text(
+                _snippet(provider, offset),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: textColor.withValues(alpha: 0.8),
+                  fontStyle: FontStyle.italic,
                 ),
               ),
             ),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Page counter + navigation
+          if (totalPages > 1)
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                activeTrackColor: scheme.primary,
+                inactiveTrackColor: textColor.withValues(alpha: 0.15),
+                thumbColor: scheme.primary,
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              ),
+              child: Semantics(
+                label: 'bookReader.goToPage'.tr(),
+                child: Slider(
+                  value: shown.toDouble(),
+                  min: 0,
+                  max: (totalPages - 1).toDouble(),
+                  onChangeStart: (_) => _readingTime.markActive(),
+                  onChanged: (v) => setState(() => _dragScreen = v.round()),
+                  onChangeEnd: (v) {
+                    final target = v.round();
+                    setState(() => _dragScreen = null);
+                    if (target != _screen) _pageController.jumpToPage(target);
+                  },
+                ),
+              ),
+            ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
-                onPressed: cur > 0
-                    ? () => _pageController.previousPage(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
-                      )
-                    : null,
+                onPressed: _screen > 0 ? () => _turn(-1) : null,
+                tooltip: MaterialLocalizations.of(context).previousPageTooltip,
                 icon: Icon(Icons.navigate_before_rounded, color: textColor),
               ),
               Expanded(
-                child: Text(
-                  totalPages > 0
-                      ? 'bookReader.page'.tr(
-                          namedArgs: {
-                            'current': '${cur + 1}',
-                            'total': '$totalPages',
-                          },
-                        )
-                      : '',
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: textColor.withValues(alpha: 0.7),
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      totalPages > 0
+                          ? 'bookReader.page'.tr(
+                              namedArgs: {
+                                'current': '${shown + 1}',
+                                'total': '$totalPages',
+                              },
+                            )
+                          : '',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: textColor.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (totalPages > 0)
+                      Text(
+                        _timeLeft(provider, offset),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: textColor.withValues(alpha: 0.6),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               IconButton(
-                onPressed: cur < totalPages - 1
-                    ? () => _pageController.nextPage(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
-                      )
-                    : null,
+                onPressed: _screen < totalPages - 1 ? () => _turn(1) : null,
+                tooltip: MaterialLocalizations.of(context).nextPageTooltip,
                 icon: Icon(Icons.navigate_next_rounded, color: textColor),
               ),
             ],
@@ -578,7 +820,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   Color _readerText(ReaderTheme theme) {
     switch (theme) {
       case ReaderTheme.light:
-        return Colors.black87;
+        return AppColors.readingInk;
       case ReaderTheme.sepia:
         return AppColors.readingSepiaText;
       case ReaderTheme.dark:
