@@ -44,7 +44,10 @@ class AuthBackendDataSource {
       '/auth/register',
       // The verification email goes out before onboarding saves the native
       // language, so it is written in the UI language instead.
-      body: {...request.toJson(), 'locale': await LocaleService.getSavedLocale()},
+      body: {
+        ...request.toJson(),
+        'locale': await LocaleService.getSavedLocale(),
+      },
       fromJson: (data) => data as Map<String, dynamic>,
     );
 
@@ -267,17 +270,22 @@ class AuthBackendDataSource {
 
   /// Verify email with token
   /// POST /auth/verify-email
-  Future<LoginResponse?> verifyEmail(String token) async {
+  Future<LoginResponse?> verifyEmail(
+    String token, {
+    bool issueSession = true,
+  }) async {
     final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
       '/auth/verify-email',
-      body: {'token': token},
+      body: {'token': token, 'issue_session': issueSession},
       fromJson: (data) => data as Map<String, dynamic>,
     );
     // The first verification also returns a session shaped like /auth/login; a link that was
     // already used returns none. Saved exactly as a login would be.
     final data = envelope.data;
     final accessToken = data['access_token'];
-    if (accessToken is! String || accessToken.isEmpty) return null;
+    if (!issueSession || accessToken is! String || accessToken.isEmpty) {
+      return null;
+    }
     final session = LoginResponse.fromJson(data);
     await tokenStorage.saveTokens(session.tokens);
     await UserScopeService.setActiveUserId(session.userId);

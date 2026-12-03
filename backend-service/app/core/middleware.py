@@ -502,4 +502,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if request.url.path in {
+            "/api/v1/auth/verify-email",
+            "/api/v1/auth/reset-password",
+            "/api/v1/auth/forgot-password",
+        }:
+            response.headers["Cache-Control"] = "no-store"
         return response

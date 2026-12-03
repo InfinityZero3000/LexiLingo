@@ -95,7 +95,7 @@
     "resetYourPassword": "Restablece tu contraseña",
     "resetPasswordInstructions": "Ingresa el correo de tu cuenta. Te enviaremos instrucciones para restablecer tu contraseña.",
     "sendResetInstructions": "Enviar instrucciones de restablecimiento",
-    "resetEmailSent": "Si tu correo existe, se enviaron las instrucciones de restablecimiento.",
+    "resetEmailSent": "Enviamos las instrucciones. Revisa tu bandeja de entrada y la carpeta de spam.",
     "requestRecorded": "Solicitud registrada. Revisa tu bandeja de entrada.",
     "setNewPassword": "Configura una nueva contraseña",
     "useResetToken": "Usa el token de restablecimiento de tu correo y elige una nueva contraseña.",
@@ -167,7 +167,13 @@
     "fbMergeOtherAccount": "Entraste en otra cuenta, así que Facebook no se unió.",
     "errFacebookInUse": "Esta cuenta de Facebook ya está vinculada a otra cuenta.",
     "fbMergeUsePassword": "Usar contraseña",
-    "errPopupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permite las ventanas emergentes de este sitio e inténtalo de nuevo."
+    "errPopupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permite las ventanas emergentes de este sitio e inténtalo de nuevo.",
+    "emailActionComplete": "Vuelve a la aplicación LexiLingo. Puedes cerrar esta página.",
+    "passwordResetDoneTitle": "Contraseña actualizada",
+    "chooseNewPassword": "Elige una nueva contraseña para tu cuenta de LexiLingo.",
+    "errResetSocialAccount": "Esta cuenta usa inicio de sesión social. Inicia sesión con Google o Facebook.",
+    "errResetEmailDelivery": "No pudimos enviar el correo. Inténtalo más tarde.",
+    "resetLinkInvalid": "Este enlace falta, ha caducado o ya se usó. Solicita uno nuevo desde Olvidé mi contraseña en la aplicación LexiLingo."
   },
   "home": {
     "wordsLeftToReview": "palabras por repasar",
@@ -428,6 +434,7 @@
     "enrollFailed": "No se pudo inscribir",
     "discoverCourses": "Descubrir cursos",
     "exploreCourses": "Explora los cursos",
+    "exploreSubtitle": "¡Aprende inglés, paso a paso!",
     "searchPlaceholder": "Buscar cursos...",
     "filterCourses": "Filtrar cursos",
     "noCourses": "Aún no hay cursos en esta categoría",
