@@ -80,4 +80,49 @@ void main() {
     );
     expect(await cachePodcastArtwork('not a url', cacheDir: dir), isNull);
   });
+
+  test('refuses a page that is not an image', () async {
+    final client = MockClient(
+      (_) async => http.Response(
+        '<html>portal</html>',
+        200,
+        headers: {'content-type': 'text/html'},
+      ),
+    );
+
+    final uri = await cachePodcastArtwork(
+      'https://cdn.example.com/a.png',
+      client: client,
+      cacheDir: dir,
+    );
+
+    expect(uri, isNull);
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('fetches again once the saved cover is a week old', () async {
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return http.Response.bytes([calls], 200);
+    });
+    final first = await cachePodcastArtwork(
+      'https://cdn.example.com/a.png',
+      client: client,
+      cacheDir: dir,
+    );
+    File.fromUri(
+      first!,
+    ).setLastModifiedSync(DateTime.now().subtract(const Duration(days: 8)));
+
+    final second = await cachePodcastArtwork(
+      'https://cdn.example.com/a.png',
+      client: client,
+      cacheDir: dir,
+    );
+
+    expect(calls, 2);
+    expect(File.fromUri(second!).readAsBytesSync(), [2]);
+    expect(dir.listSync().where((f) => f.path.endsWith('.part')), isEmpty);
+  });
 }
