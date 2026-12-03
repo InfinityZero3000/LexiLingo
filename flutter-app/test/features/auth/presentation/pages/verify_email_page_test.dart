@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/auth/presentation/pages/verify_email_page.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
@@ -15,41 +16,48 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => EasyLocalization.logger.enableLevels = []);
 
-  testWidgets('a first verification signs in and leaves for the root route', (
-    tester,
-  ) async {
-    String? used;
-    await tester.pumpWidget(
-      _app(
-        VerifyEmailPage(
-          token: 'tok',
-          verify: (t) async {
-            used = t;
-            return VerifyEmailOutcome.signedIn;
-          },
+  testWidgets(
+    'first verification completes on web and returns to the app root on native',
+    (tester) async {
+      String? used;
+      await tester.pumpWidget(
+        _app(
+          VerifyEmailPage(
+            token: 'tok',
+            verify: (t) async {
+              used = t;
+              return VerifyEmailOutcome.signedIn;
+            },
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(used, 'tok');
-    expect(find.text('root'), findsOneWidget);
-  });
+      expect(used, 'tok');
+      expect(find.text('root'), kIsWeb ? findsNothing : findsOneWidget);
+      if (kIsWeb) {
+        expect(find.text('auth.emailActionComplete'), findsOneWidget);
+      }
+    },
+  );
 
-  testWidgets('an already-used link offers the login form', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        VerifyEmailPage(
-          token: 'tok',
-          verify: (_) async => VerifyEmailOutcome.verified,
+  testWidgets(
+    'an already-used link stays complete and offers login only on native',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          VerifyEmailPage(
+            token: 'tok',
+            verify: (_) async => VerifyEmailOutcome.verified,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byType(FilledButton), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
-  });
+      expect(find.byType(FilledButton), kIsWeb ? findsNothing : findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    },
+  );
 
   testWidgets('a dead link asks for the email to send a new one', (
     tester,

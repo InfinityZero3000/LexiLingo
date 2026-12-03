@@ -240,7 +240,7 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, void>> verifyEmail(String token) async {
     try {
-      await backendDataSource.verifyEmail(token);
+      await backendDataSource.verifyEmail(token, issueSession: false);
       return const Right(null);
     } on ApiErrorException catch (e) {
       return Left(_mapApiErrorToFailure(e));

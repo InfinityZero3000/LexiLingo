@@ -625,6 +625,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
             supportedLocales: context.supportedLocales,
             localizationsDelegates: context.localizationDelegates,
             home: const AuthWrapper(),
+            initialRoute: kIsWeb ? emailLinkInitialRoute(Uri.base) : null,
             routes: routes,
             onGenerateRoute: (settings) => queryRoute(settings, routes),
           );

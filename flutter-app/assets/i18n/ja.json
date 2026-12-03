@@ -95,7 +95,7 @@
     "resetYourPassword": "パスワードをリセット",
     "resetPasswordInstructions": "アカウントのメールアドレスを入力してください。パスワード再設定の案内を送信します。",
     "sendResetInstructions": "再設定の案内を送信",
-    "resetEmailSent": "メールアドレスが存在する場合、再設定の案内を送信しました。",
+    "resetEmailSent": "再設定の案内を送信しました。受信トレイと迷惑メールを確認してください。",
     "requestRecorded": "リクエストを受け付けました。受信トレイを確認してください。",
     "setNewPassword": "新しいパスワードを設定",
     "useResetToken": "メールのリセットトークンを使って新しいパスワードを設定してください。",
@@ -167,7 +167,13 @@
     "fbMergeOtherAccount": "別のアカウントにログインしたため、Facebookは統合されませんでした。",
     "errFacebookInUse": "このFacebookアカウントはすでに別のアカウントに紐付けられています。",
     "fbMergeUsePassword": "パスワードを使う",
-    "errPopupBlocked": "ブラウザがログイン画面をブロックしました。このサイトのポップアップを許可して、もう一度お試しください。"
+    "errPopupBlocked": "ブラウザがログイン画面をブロックしました。このサイトのポップアップを許可して、もう一度お試しください。",
+    "emailActionComplete": "LexiLingoアプリに戻ってください。このページは閉じて構いません。",
+    "passwordResetDoneTitle": "パスワードを更新しました",
+    "chooseNewPassword": "LexiLingoアカウントの新しいパスワードを設定してください。",
+    "errResetSocialAccount": "このアカウントはソーシャルログインを使用しています。GoogleまたはFacebookでログインしてください。",
+    "errResetEmailDelivery": "再設定メールを送信できませんでした。後でもう一度お試しください。",
+    "resetLinkInvalid": "再設定リンクがないか、有効期限が切れているか、使用済みです。LexiLingoアプリの「パスワードを忘れた場合」から新しいリンクをリクエストしてください。"
   },
   "home": {
     "wordsLeftToReview": "復習する単語",
@@ -428,6 +434,7 @@
     "enrollFailed": "登録に失敗しました",
     "discoverCourses": "コースを発見する",
     "exploreCourses": "コースを探す",
+    "exploreSubtitle": "一歩ずつ英語を学ぼう！",
     "searchPlaceholder": "コースを検索...",
     "filterCourses": "コースをフィルターする",
     "noCourses": "このカテゴリにはまだコースがありません",
