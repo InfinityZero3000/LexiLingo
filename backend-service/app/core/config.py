@@ -259,6 +259,7 @@ class Settings(BaseSettings):
     PASSWORD_RESET_URL_BASE_PRODUCTION: str | None = None
     EMAIL_VERIFICATION_URL_BASE: str = "https://www.lexilingo.me/#/verify-email"
     EMAIL_VERIFICATION_URL_BASE_PRODUCTION: str | None = None
+    EMAIL_VERIFICATION_TTL_DAYS: int = 7
 
     # Dev/test only: treat every user as premium. Rejected when APP_ENV=production.
     PREMIUM_FORCE_ENABLED: bool = False
