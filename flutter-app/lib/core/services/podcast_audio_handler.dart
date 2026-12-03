@@ -7,6 +7,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/podcast/data/repositories/podcast_repository.dart'
     show podcastAudioUri;
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
+import 'podcast_artwork_cache.dart';
 import 'sleep_timer_countdown.dart';
 import 'spoken_audio_session.dart';
 
@@ -100,6 +101,16 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
       artUri: art.isEmpty ? null : Uri.tryParse(art),
     );
     mediaItem.add(item);
+    if (!kIsWeb && art.isNotEmpty) {
+      unawaited(
+        cachePodcastArtwork(art).then((uri) {
+          final current = mediaItem.value;
+          if (uri != null && current != null && current.id == item.id) {
+            mediaItem.add(current.copyWith(artUri: uri));
+          }
+        }),
+      );
+    }
 
     final useLocal =
         !kIsWeb &&
