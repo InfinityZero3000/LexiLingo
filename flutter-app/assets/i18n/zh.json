@@ -1510,6 +1510,7 @@
   },
   "bookReader": {
     "loadingBook": "正在加载图书...",
+    "screenTooSmall": "请放大窗口以阅读本书。",
     "couldNotLoad": "无法加载书籍。",
     "retry": "重试",
     "allBookmarks": "所有书签",

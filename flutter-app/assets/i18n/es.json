@@ -1510,6 +1510,7 @@
   },
   "bookReader": {
     "loadingBook": "Cargando libro...",
+    "screenTooSmall": "Amplía la ventana para leer este libro.",
     "couldNotLoad": "No se pudo cargar el libro.",
     "retry": "Rever",
     "allBookmarks": "Todos los marcadores",

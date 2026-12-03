@@ -87,6 +87,22 @@ void main() {
     expect(repo.saved.last.textOffset, inPage3 + 100);
   });
 
+  test('a screen reaching the last page completes the book', () async {
+    final (provider, repo) = await _open();
+    final last = provider.totalPages - 1;
+    final start = provider.pageStarts[last - 1] + 10;
+
+    await provider.goToPosition(start, reached: provider.bookText!.length - 1);
+
+    expect(provider.currentPage, last);
+    expect(
+      provider.currentOffset,
+      start,
+      reason: 'resume where the screen begins',
+    );
+    expect(repo.saved.last.textOffset, start);
+  });
+
   test('the saved place comes back when it still lies in its page', () async {
     final probe = (await _open()).$1;
     final offset = probe.pageStarts[4] + 55;

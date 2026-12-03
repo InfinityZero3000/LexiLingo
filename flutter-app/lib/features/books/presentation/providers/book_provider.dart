@@ -638,9 +638,10 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   /// Record that the learner is now reading at [offset] of the text. Only a
   /// move into another fixed-size page notifies; the place is saved every time.
-  Future<void> goToPosition(int offset) async {
+  /// [offset] is where reading resumes; [reached] the furthest text read.
+  Future<void> goToPosition(int offset, {int? reached}) async {
     if (_pages.isEmpty) return;
-    final page = pageIndexAt(offset);
+    final page = pageIndexAt(reached ?? offset);
     final moved = page != _currentPage;
     _currentPage = page;
     _currentOffset = offset;

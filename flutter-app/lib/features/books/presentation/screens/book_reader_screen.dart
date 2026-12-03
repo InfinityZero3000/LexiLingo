@@ -156,9 +156,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     // Turning a page is the proof someone is reading.
     _readingTime.markActive();
     setState(() => _screen = screen);
-    await context.read<BookProvider>().goToPosition(
-      _screens[screen].sourceStart,
-    );
+    final provider = context.read<BookProvider>();
+    final (start, end) = _range(provider, screen);
+    // Progress counts the furthest text on screen: a screen can end past a
+    // short last page, or span several fixed pages on a large display.
+    await provider.goToPosition(start, reached: end - 1);
   }
 
   Future<void> _layOut(
@@ -195,15 +197,16 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       _chapters = BookPaginator.chapters(_blocks!);
       _blocksFor = text;
     }
-    final anchor = _screens.isNotEmpty
-        ? _screens[_screen].sourceStart
-        : provider.currentOffset ?? 0;
     final screens = await BookPaginator.paginate(
       _blocks!,
       spec,
       isCancelled: () => !mounted || token != _layoutToken,
     );
     if (!mounted || token != _layoutToken || screens.isEmpty) return;
+    // Read after the layout: the learner may have turned pages while it ran.
+    final anchor = _screens.isNotEmpty
+        ? _screens[_screen].sourceStart
+        : provider.currentOffset ?? 0;
 
     final old = _pageController;
     final previous = _screens;
@@ -449,6 +452,21 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                           media.padding.bottom + 52,
                         );
                         final size = constraints.biggest;
+                        if (size.width - margins.horizontal < 120 ||
+                            size.height - margins.vertical < 160) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              child: Text(
+                                'bookReader.screenTooSmall'.tr(),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: textColor.withValues(alpha: 0.7),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
                         final key = (
                           size,
                           settings.fontSize,
@@ -587,8 +605,15 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     if (access.kind != QuizAccessKind.take || section == null) return null;
     if (_dismissedQuizSections.contains(section)) return null;
     final unlock = QuizSections.unlockPage(section, provider.totalPages);
-    final page = provider.currentPage;
-    return page >= unlock && page <= unlock + 1 ? section : null;
+    var first = provider.currentPage;
+    var last = first;
+    if (_screens.isNotEmpty) {
+      // One screen can cover several fixed pages and step past the window.
+      final (start, end) = _range(provider, _screen);
+      first = provider.pageIndexAt(start);
+      last = provider.pageIndexAt(end - 1);
+    }
+    return last >= unlock && first <= unlock + 1 ? section : null;
   }
 
   Widget _buildTopBar(

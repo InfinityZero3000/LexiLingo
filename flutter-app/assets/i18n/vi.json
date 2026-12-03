@@ -1646,6 +1646,7 @@
   },
   "bookReader": {
     "loadingBook": "Đang tải sách...",
+    "screenTooSmall": "Hãy mở rộng cửa sổ để đọc sách này.",
     "couldNotLoad": "Không thể tải sách.",
     "retry": "Thử lại",
     "allBookmarks": "Tất cả dấu trang",

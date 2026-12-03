@@ -1646,6 +1646,7 @@
   },
   "bookReader": {
     "loadingBook": "Loading book...",
+    "screenTooSmall": "Make the window larger to read this book.",
     "couldNotLoad": "Could not load book.",
     "retry": "Retry",
     "allBookmarks": "All bookmarks",

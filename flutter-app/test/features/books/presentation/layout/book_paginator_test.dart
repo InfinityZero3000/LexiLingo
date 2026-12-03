@@ -67,6 +67,23 @@ void main() {
       ]);
     });
 
+    test('a chapter word starts a heading only with a number or alone', () {
+      final blocks = BookPaginator.parse(
+        'CHAPTER I. Loomings.\n\nPart of the roof had fallen in.\n\nPROLOGUE\n\nPart of it',
+      );
+
+      expect(blocks.map((b) => b.kind), [
+        BookBlockKind.heading,
+        BookBlockKind.paragraph,
+        BookBlockKind.heading,
+        BookBlockKind.heading,
+      ]);
+      expect(BookPaginator.chapters(blocks).map((c) => c.title), [
+        'CHAPTER I. Loomings.',
+        'PROLOGUE',
+      ]);
+    });
+
     test('short lines in a stanza keep their breaks', () {
       final blocks = BookPaginator.parse(
         'Two roads diverged in a yellow\n  wood and sorry I could\n  not travel both',

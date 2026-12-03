@@ -1510,6 +1510,7 @@
   },
   "bookReader": {
     "loadingBook": "책 로드 중...",
+    "screenTooSmall": "이 책을 읽으려면 창을 더 크게 하세요.",
     "couldNotLoad": "책을 로드할 수 없습니다.",
     "retry": "다시 해 보다",
     "allBookmarks": "모든 북마크",

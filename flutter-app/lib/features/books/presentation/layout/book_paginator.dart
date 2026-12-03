@@ -112,8 +112,10 @@ class BookLayoutSpec {
 abstract final class BookPaginator {
   static final _paragraphBreak = RegExp(r'\n[ \t]*\n');
   static final _whitespace = RegExp(r'\s+');
+  // The word alone or followed by a number: "Part of the roof had fallen in." is prose.
   static final _headingWord = RegExp(
-    r'^(chapter|book|part|section|volume|act|scene|canto|prologue|epilogue|preface|introduction|contents|appendix|letter)\b',
+    r'^(chapter|book|part|section|volume|act|scene|canto|prologue|epilogue|preface|introduction|contents|appendix|letter)'
+    r'(\s+([0-9]+|[ivxlcdm]+|the|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|last)\b.*)?[.:]?$',
     caseSensitive: false,
   );
   static final _sentenceEnd = RegExp(r'''[.!?,;:"'“”‘’]$''');

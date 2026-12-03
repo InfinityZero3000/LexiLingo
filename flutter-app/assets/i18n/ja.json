@@ -1510,6 +1510,7 @@
   },
   "bookReader": {
     "loadingBook": "本を読み込んでいます...",
+    "screenTooSmall": "この本を読むにはウィンドウを大きくしてください。",
     "couldNotLoad": "本を読み込めませんでした。",
     "retry": "リトライ",
     "allBookmarks": "すべてのブックマーク",
