@@ -178,6 +178,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       const SizedBox(width: AppSpacing.xs),
                       Semantics(
                         label: '${'gamification.gems'.tr()}, $balance',
+                        button: true,
+                        hint: unavailable ? 'common.retry'.tr() : null,
                         excludeSemantics: true,
                         child: Text(
                           gems?.toString() ?? '—',

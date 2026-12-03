@@ -81,6 +81,8 @@ class _GemCounterState extends State<GemCounter>
         (widget.failed ? 'errors.loadFailed' : 'common.loading').tr();
     return Semantics(
       label: '${'gamification.gems'.tr()}, $balance',
+      button: widget.onTap != null,
+      hint: widget.failed ? 'common.retry'.tr() : null,
       child: TapTarget(
         onTap: widget.onTap,
         child: AnimatedBuilder(

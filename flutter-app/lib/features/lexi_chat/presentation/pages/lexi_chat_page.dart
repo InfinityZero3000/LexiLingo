@@ -1454,12 +1454,22 @@ class _LexiChatPageState extends State<LexiChatPage>
                     ? 'voice.stopRecording'
                     : 'voice.startRecording')
                 .tr(),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: _isWebSpeechActive
-              ? _stopWebSpeech
-              : (_isTranscribing ? null : _startWebSpeech),
-          child: button,
+        // The ink sits above the button: under it, the opaque fill hid every ripple.
+        child: Stack(
+          children: [
+            button,
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: _isWebSpeechActive
+                      ? _stopWebSpeech
+                      : (_isTranscribing ? null : _startWebSpeech),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }

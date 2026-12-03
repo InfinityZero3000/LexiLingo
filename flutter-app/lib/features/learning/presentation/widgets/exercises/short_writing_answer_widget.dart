@@ -36,7 +36,17 @@ class ShortWritingAnswerWidget extends StatefulWidget {
 }
 
 class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
-  final _ctrl = TextEditingController();
+  // Starts from the saved draft, so a rebuilt field shows what Check will send.
+  late final _ctrl = TextEditingController(text: widget.userAnswer ?? '');
+
+  @override
+  void didUpdateWidget(ShortWritingAnswerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final saved = widget.userAnswer;
+    if (saved != null && saved != oldWidget.userAnswer && saved != _ctrl.text) {
+      _ctrl.text = saved;
+    }
+  }
 
   @override
   void dispose() {

@@ -43,7 +43,10 @@ class _Repo implements GamificationRepository {
   @override
   Future<List<InventoryItemEntity>> getInventory() async => [];
   @override
-  Future<List<WalletTransactionEntity>> getTransactions({int limit = 50, int offset = 0}) async => [];
+  Future<List<WalletTransactionEntity>> getTransactions({
+    int limit = 50,
+    int offset = 0,
+  }) async => [];
   @override
   Future<StarterRewardEntity?> getPendingStarterReward() async => null;
   @override
@@ -81,7 +84,11 @@ void main() {
       expect(target, findsOneWidget);
       expect(
         tester.getSemantics(target),
-        matchesSemantics(label: 'gamification.gems, 1250', hasTapAction: true),
+        matchesSemantics(
+          label: 'gamification.gems, 1250',
+          isButton: true,
+          hasTapAction: true,
+        ),
       );
       await tester.tap(target);
       expect(taps, 1);
