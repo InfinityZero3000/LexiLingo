@@ -20,6 +20,8 @@ class ApiClient {
   final NetworkInfo _networkInfo;
   final Future<Map<String, String>> Function()? _authHeaderProvider;
   final Future<bool> Function()? _onUnauthorized;
+  final DateTime Function() _now;
+  final Map<String, ({DateTime until, String body})> _readCooldowns = {};
 
   ApiClient({
     this.progressCoordinator,
@@ -30,6 +32,7 @@ class ApiClient {
     bool enableLogging = false,
     Future<Map<String, String>> Function()? authHeaderProvider,
     Future<bool> Function()? onUnauthorized,
+    DateTime Function()? now,
   }) : _client = client ?? http.Client(),
        _baseUrl = (baseUrl ?? ApiConfig.baseUrl).replaceAll(RegExp(r'/+$'), ''),
        _interceptors = [
@@ -38,7 +41,8 @@ class ApiClient {
        ],
        _networkInfo = networkInfo ?? NetworkInfoImpl(),
        _authHeaderProvider = authHeaderProvider,
-       _onUnauthorized = onUnauthorized;
+       _onUnauthorized = onUnauthorized,
+       _now = now ?? DateTime.now;
 
   Future<Map<String, String>> _buildHeaders(
     Map<String, String>? headers,
@@ -368,6 +372,18 @@ class ApiClient {
     final requestEpoch =
         expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
     final readRevision = progressCoordinator?.revision;
+    _requireSessionEpoch(requestEpoch);
+    // The backend's global per-IP limit covers all reads. Honor its cooldown
+    // locally so repeated retry taps and tab changes do not prolong a burst.
+    // Writes (including login) keep their own server-side protection.
+    final origin = uri.origin;
+    final cooldown = _readCooldowns[origin];
+    if (method == 'GET' && cooldown != null) {
+      if (_now().isBefore(cooldown.until)) {
+        return ApiResponse(statusCode: 429, uri: uri, body: cooldown.body);
+      }
+      _readCooldowns.remove(origin);
+    }
     if (!await _networkInfo.isConnected) {
       throw ServerException('No network connection');
     }
@@ -400,12 +416,26 @@ class ApiClient {
           req.headers,
           body,
         ).timeout(timeout ?? ApiConfig.receiveTimeout);
+        _requireSessionEpoch(requestEpoch);
 
         final apiResponse = ApiResponse(
           statusCode: response.statusCode,
           uri: uri,
           body: response.body,
         );
+        if (method == 'GET' && response.statusCode == 429) {
+          // Our API sends Retry-After as delta-seconds. If an upstream omits
+          // it, retain the backend's documented 60-second default.
+          final retryAfter = int.tryParse(
+            response.headers['retry-after'] ?? '',
+          );
+          final seconds = (retryAfter ?? 60).clamp(1, 3600);
+          final until = _now().add(Duration(seconds: seconds));
+          final previous = _readCooldowns[origin];
+          if (previous == null || until.isAfter(previous.until)) {
+            _readCooldowns[origin] = (until: until, body: response.body);
+          }
+        }
 
         if (method == 'GET' && _gatewayStatuses.contains(response.statusCode)) {
           maxRetries = _maxGatewayRetries;
