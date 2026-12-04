@@ -26,7 +26,7 @@ class LearningStatsSection extends StatelessWidget {
         final avgScore = stats?.averageTestScore ?? 0.0;
 
         // Show loading state
-        if (profileProvider.isLoadingStats && stats == null) {
+        if (stats == null && profileProvider.statsError == null) {
           return const _LoadingStats();
         }
 

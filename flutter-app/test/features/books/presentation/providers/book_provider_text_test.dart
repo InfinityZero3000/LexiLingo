@@ -50,6 +50,43 @@ void main() {
     },
   );
 
+  test(
+    'long chapter entries keep line breaks and saved text offsets',
+    () async {
+      const first =
+          'CHAPTER I. Down the Rabbit-Hole and a rather lengthy description';
+      const second =
+          'CHAPTER II. The Pool of Tears and another long chapter description';
+      const text = '$first\n$second\nCHAPTER III. A Caucus-Race';
+      final provider = BookProvider(repository: _Repo((_) async => text));
+      await provider.openBook(_book);
+      await provider.loadBookText();
+      expect(provider.bookText, text);
+      expect(provider.bookText!.length, text.replaceAll('\n', ' ').length);
+      expect(
+        provider.bookText!.indexOf('CHAPTER III'),
+        text.indexOf('CHAPTER III'),
+      );
+    },
+  );
+
+  test('short indented contents preserve offsets in following prose', () async {
+    const text =
+        'CONTENTS\n\n  CHAPTER I. A beginning\n    CHAPTER II. An ending\n\nFollowing paragraph.';
+    const normalized =
+        'CONTENTS\n\nCHAPTER I. A beginning\n    CHAPTER II. An ending\n\nFollowing paragraph.';
+    final provider = BookProvider(repository: _Repo((_) async => text));
+    await provider.openBook(_book);
+    await provider.loadBookText();
+    // Same trim-per-paragraph behavior as before the formatting fix.
+    expect(provider.bookText, normalized);
+    expect(provider.bookText!.length, normalized.length);
+    expect(
+      provider.bookText!.indexOf('Following paragraph.'),
+      normalized.indexOf('Following paragraph.'),
+    );
+  });
+
   test('reusing loaded text keeps the separate download error', () async {
     final repo = _Repo((_) async => 'Already loaded book');
     final provider = BookProvider(repository: repo);

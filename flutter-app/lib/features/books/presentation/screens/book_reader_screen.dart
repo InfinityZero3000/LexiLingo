@@ -741,6 +741,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                 label: 'bookReader.goToPage'.tr(),
                 child: Slider(
                   value: shown.toDouble(),
+                  semanticFormatterCallback: (value) => 'bookReader.page'.tr(
+                    namedArgs: {
+                      'current': '${value.round() + 1}',
+                      'total': '$totalPages',
+                    },
+                  ),
                   min: 0,
                   max: (totalPages - 1).toDouble(),
                   onChangeStart: (_) => _readingTime.markActive(),
