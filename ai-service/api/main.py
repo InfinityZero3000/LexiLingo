@@ -492,9 +492,10 @@ app.add_middleware(
 )
 
 
+# Added first so RequestClockMiddleware (added last) stays the outermost layer.
+enable_metrics(app)
 app.add_middleware(OpsErrorMiddleware)
 app.add_middleware(RequestClockMiddleware)
-enable_metrics(app)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 
