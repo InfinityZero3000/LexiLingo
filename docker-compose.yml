@@ -139,8 +139,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 1G
+          cpus: "2.0"
+          memory: 1536M
         reservations:
           cpus: "0.25"
           memory: 256M
@@ -148,6 +148,9 @@ services:
       - .env.production
       - .env.production.secrets
     environment:
+      # Uvicorn workers share one listening socket, so the kernel spreads connections across them.
+      # Pool per worker is 25+10 (app/core/config.py): workers x 35 must stay under postgres max_connections.
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
