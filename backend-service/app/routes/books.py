@@ -9,6 +9,7 @@ Curated recommendations are served from hardcoded data (no API cost).
 Phase 5: Book Reading Feature.
 """
 
+import asyncio
 import hashlib
 import logging
 import re
@@ -658,6 +659,7 @@ ALLOWED_PROXY_DOMAINS = {
 
 GUTENBERG_MIRROR = "gutenberg.pglaf.org"
 _TEXT_PROXY_HEADERS = {"Cache-Control": "public, max-age=86400"}
+_TEXT_PROXY_TIMEOUT_SECONDS = 15.0
 
 
 async def _get_with_mirror(
@@ -760,12 +762,17 @@ async def proxy_text(url: str = Query(..., description="The text URL to proxy"))
     cached = await get_cached_body("txt", url, _TEXT_PROXY_HEADERS)
     if cached is not None:
         return cached
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    # httpx timeouts apply per operation, so redirects and a mirror retry could
+    # previously leave the reader waiting much longer than fifteen seconds.
+    async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
         try:
-            resp = await _get_with_mirror(
-                client,
-                url,
-                {"User-Agent": "LexiLingo/1.0 (English learning app; text-proxy)"},
+            resp = await asyncio.wait_for(
+                _get_with_mirror(
+                    client,
+                    url,
+                    {"User-Agent": "LexiLingo/1.0 (English learning app; text-proxy)"},
+                ),
+                timeout=_TEXT_PROXY_TIMEOUT_SECONDS,
             )
             if resp.status_code != 200:
                 raise HTTPException(
@@ -784,6 +791,11 @@ async def proxy_text(url: str = Query(..., description="The text URL to proxy"))
             return out
         except HTTPException:
             raise
+        except (asyncio.TimeoutError, httpx.TimeoutException):
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Book source took too long to respond. Please try again.",
+            )
         except httpx.RequestError as e:
             logger.error("HTTP request error proxying text %s: %s", url, e)
             raise HTTPException(

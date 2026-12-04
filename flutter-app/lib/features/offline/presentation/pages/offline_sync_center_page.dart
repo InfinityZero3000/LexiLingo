@@ -4,12 +4,14 @@ import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/background_sync_queue_service.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 
 class OfflineSyncCenterPage extends StatefulWidget {
   const OfflineSyncCenterPage({super.key});
@@ -125,6 +127,9 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
 
     setState(() => _isMutating = true);
     try {
+      if (sl.isRegistered<BookRepository>()) {
+        sl<BookRepository>().clearTextCache();
+      }
       await _cacheService.clearAll();
       if (!mounted) return;
       AppNotifier.success('offlineSync.allCacheCleared'.tr());

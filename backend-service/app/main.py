@@ -10,11 +10,12 @@ Architecture: Clean Architecture
 - Middleware: Rate limiting, error handling, request logging
 """
 
+import asyncio
 import logging
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -22,6 +23,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.core.cache import sweep_fallback_caches
 from app.core.database import init_db, close_db
 from app.core.redis import RedisClient
 from app.core.logging_config import RedactSecretsLogFilter, RequestIDLogFilter
@@ -183,11 +185,15 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Could not pre-warm OpenAPI schema: {e}")
 
     AIServiceClient.start()
+    cache_sweeper = asyncio.create_task(sweep_fallback_caches())
     try:
         yield
     finally:
         # Shutdown
         logger.info("Shutting down...")
+        cache_sweeper.cancel()
+        with suppress(asyncio.CancelledError):
+            await cache_sweeper
         if settings.LEARNER_STATE_ENABLED:
             from app.services.learner_state_outbox import stop_learner_state_outbox_worker
 
