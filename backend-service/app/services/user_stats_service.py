@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.streak_state import effective_streak_days
+
 from app.models.gamification import UserAchievement, UserWallet
 from app.models.progress import (
     DailyActivity,
@@ -51,6 +53,10 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
                 .where(Streak.user_id == user.id)
                 .scalar_subquery()
                 .label("current_streak"),
+                select(Streak.last_activity_date)
+                .where(Streak.user_id == user.id)
+                .scalar_subquery()
+                .label("last_activity_date"),
                 select(Streak.longest_streak)
                 .where(Streak.user_id == user.id)
                 .scalar_subquery()
@@ -88,7 +94,7 @@ async def get_user_stats(db: AsyncSession, user: User) -> UserStatsResponse:
         courses_completed=stats.courses_completed or 0,
         lessons_completed=stats.lessons_completed or 0,
         total_study_time=int(stats.study_time_minutes or 0),
-        current_streak=stats.current_streak or 0,
+        current_streak=effective_streak_days(stats.current_streak, stats.last_activity_date),
         longest_streak=stats.longest_streak or 0,
         words_learned=stats.words_learned or 0,
         words_reviewed=stats.words_reviewed or 0,

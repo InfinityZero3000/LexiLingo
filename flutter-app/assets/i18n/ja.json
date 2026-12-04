@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "パスワードを5回間違えました。パスワードをリセットしてください。",
     "wrongCredentialsAttempts": "認証情報が正しくありません {count}/{max} 回。",
     "loginTemporarilyDisabled": "5回失敗したため、ログインは一時的に無効です。パスワードをお忘れですか？をご利用ください。",
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを隠す",
     "rememberPassword": "パスワードを保存",
     "orLoginWith": "または次でログイン",
     "signUpForFree": "無料で登録",

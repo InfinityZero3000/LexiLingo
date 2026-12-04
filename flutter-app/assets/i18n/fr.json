@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "Vous avez saisi un mauvais mot de passe 5 fois. Veuillez réinitialiser votre mot de passe.",
     "wrongCredentialsAttempts": "Identifiants incorrects {count}/{max} fois.",
     "loginTemporarilyDisabled": "La connexion est temporairement désactivée après 5 échecs. Veuillez utiliser Mot de passe oublié.",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
     "rememberPassword": "Mémoriser le mot de passe",
     "orLoginWith": "Ou se connecter avec",
     "signUpForFree": "S'inscrire gratuitement",

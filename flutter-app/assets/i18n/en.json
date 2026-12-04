@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "You entered the wrong password 5 times. Please reset your password.",
     "wrongCredentialsAttempts": "Wrong credentials {count}/{max} times.",
     "loginTemporarilyDisabled": "Login is temporarily disabled after 5 failed attempts. Please use Forgot password.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "rememberPassword": "Remember password",
     "orLoginWith": "Or login with",
     "signUpForFree": "Sign up for free",

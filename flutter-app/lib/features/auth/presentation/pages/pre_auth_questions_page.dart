@@ -151,6 +151,7 @@ class _PreAuthQuestionsPageState extends State<PreAuthQuestionsPage>
                       children: [
                         IconButton(
                           onPressed: _goBack,
+                          tooltip: 'common.back'.tr(),
                           icon: Icon(
                             Icons.arrow_back_rounded,
                             color: isDark

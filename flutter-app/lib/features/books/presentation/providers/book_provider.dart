@@ -1,3 +1,4 @@
+import '../layout/book_text_structure.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
 
@@ -533,11 +534,17 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         .split(RegExp(r'\n[ \t]*\n+'))
         .map((paragraph) {
           final lines = paragraph.split('\n');
-          if (lines.length > 1 &&
+          // Keep list/chapter boundaries even when their titles are long.
+          // Replacing a previous join-space by a newline preserves saved offsets.
+          final canReflow =
+              lines.length > 1 &&
               lines
                   .take(lines.length - 1)
-                  .every((line) => line.trim().length >= 45)) {
-            return lines.map((line) => line.trim()).join(' ');
+                  .every((line) => line.trim().length >= 45);
+          if (canReflow) {
+            return lines
+                .map((line) => line.trim())
+                .join(hasBookListStructure(lines) ? '\n' : ' ');
           }
           return paragraph.trim();
         })

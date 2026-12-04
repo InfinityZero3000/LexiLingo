@@ -1,6 +1,6 @@
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
-import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
@@ -37,26 +37,104 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  Future<void>? _profileLoad;
+  DateTime? _lastSuccessfulLoad;
+  String? _loadedUserId;
+  String? _loadingUserId;
+  int? _loadedSessionEpoch;
+  int? _loadingSessionEpoch;
+  bool _loadingForced = false;
+
+  int? get _sessionEpoch => sl.isRegistered<ProgressRefreshCoordinator>()
+      ? sl<ProgressRefreshCoordinator>().sessionEpoch
+      : null;
+
+  bool get _hasLoadError {
+    final profile = context.read<ProfileProvider>();
+    return context.read<AuthProvider>().errorMessage != null ||
+        context.read<LevelProvider>().errorMessage != null ||
+        context.read<ProgressProvider>().errorMessage != null ||
+        profile.statsError != null ||
+        profile.activityError != null ||
+        profile.badgesError != null ||
+        context.read<GamificationProvider>().walletError != null ||
+        context.read<ProficiencyProvider>().errorMessage != null;
+  }
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadData();
-    });
+    _schedulePassiveLoad();
   }
 
   @override
   void didUpdateWidget(covariant ProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.isActive && widget.isActive) _loadData();
+    if (!oldWidget.isActive && widget.isActive) _schedulePassiveLoad();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
-    if (sl.isRegistered<ProgressRefreshCoordinator>()) {
-      await sl<ProgressRefreshCoordinator>().refresh();
-      return;
+  void _schedulePassiveLoad() {
+    // Provider loads notify listeners. Activation happens during the parent's
+    // build, so wait until that frame is complete before starting any loads.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.isActive) _loadData();
+    });
+  }
+
+  Future<void> _loadData({bool force = false}) {
+    if (!mounted) return Future<void>.value();
+    final auth = context.read<AuthProvider>();
+    final userId = auth.currentUser?.id;
+    if (!auth.isAuthenticated || userId == null) return Future<void>.value();
+    final epoch = _sessionEpoch;
+    final pending = _profileLoad;
+    if (pending != null &&
+        _loadingUserId == userId &&
+        _loadingSessionEpoch == epoch) {
+      if (force && !_loadingForced) {
+        return pending.then((_) async {
+          if (!mounted ||
+              context.read<AuthProvider>().currentUser?.id != userId ||
+              _sessionEpoch != epoch) {
+            return;
+          }
+          await _loadData(force: true);
+        });
+      }
+      return pending;
     }
+    final last = _lastSuccessfulLoad;
+    if (!force &&
+        _loadedUserId == userId &&
+        _loadedSessionEpoch == epoch &&
+        context.read<ProfileProvider>().stats != null &&
+        !_hasLoadError &&
+        last != null &&
+        DateTime.now().difference(last) < kPassiveReloadWindow) {
+      return Future<void>.value();
+    }
+    final run = _loadProfile(force: force, userId: userId, epoch: epoch);
+    _profileLoad = run;
+    _loadingUserId = userId;
+    _loadingSessionEpoch = epoch;
+    _loadingForced = force;
+    return run.whenComplete(() {
+      if (identical(_profileLoad, run)) {
+        _profileLoad = null;
+        _loadingUserId = null;
+        _loadingSessionEpoch = null;
+        _loadingForced = false;
+      }
+    });
+  }
+
+  Future<void> _loadProfile({
+    required bool force,
+    required String userId,
+    required int? epoch,
+  }) async {
+    // Tab activation loads this page, not every retained feature. Confirmed
+    // writes already synchronize the other tabs through the coordinator.
     final authProvider = context.read<AuthProvider>();
     final levelProvider = context.read<LevelProvider>();
     final progressProvider = context.read<ProgressProvider>();
@@ -65,30 +143,46 @@ class _ProfilePageState extends State<ProfilePage> {
     final proficiencyProvider = context.read<ProficiencyProvider>();
 
     // Independent loads: one failing must not hold back the wallet or the rest.
+    var failed = false;
     Future<void> guarded(Future<void> Function() load) async {
       try {
         await load();
       } catch (e) {
+        failed = true;
         debugPrint('Profile load step failed: $e');
       }
     }
 
-    await Future.wait([
-      guarded(gamificationProvider.loadWallet),
-      guarded(() async {
-        // Refresh the authoritative account state so email verification
-        // changes show after returning from the email link.
-        if (authProvider.currentUser != null) {
-          await authProvider.refreshCurrentUser(maxAge: kPassiveReloadWindow);
-          await levelProvider.fetchLevelFull(maxAge: kPassiveReloadWindow);
-        }
-      }),
-      guarded(
-        () => progressProvider.fetchMyProgress(maxAge: kPassiveReloadWindow),
-      ),
-      guarded(profileProvider.loadProfileData),
-      guarded(proficiencyProvider.loadProfile),
-    ]);
+    final maxAge = force ? null : kPassiveReloadWindow;
+    if (force && sl.isRegistered<ProgressRefreshCoordinator>()) {
+      final coordinator = sl<ProgressRefreshCoordinator>();
+      await guarded(coordinator.refresh);
+      if (coordinator.lastError != null) failed = true;
+    } else {
+      await Future.wait([
+        guarded(gamificationProvider.loadWallet),
+        guarded(() async {
+          // Refresh the authoritative account state so email verification
+          // changes show after returning from the email link.
+          if (authProvider.currentUser != null) {
+            await authProvider.refreshCurrentUser(maxAge: maxAge);
+            await levelProvider.fetchLevelFull(maxAge: maxAge);
+          }
+        }),
+        guarded(() => progressProvider.fetchMyProgress(maxAge: maxAge)),
+        guarded(profileProvider.loadProfileData),
+        guarded(proficiencyProvider.loadProfile),
+      ]);
+    }
+    if (mounted &&
+        authProvider.currentUser?.id == userId &&
+        _sessionEpoch == epoch &&
+        !failed &&
+        !_hasLoadError) {
+      _lastSuccessfulLoad = DateTime.now();
+      _loadedUserId = userId;
+      _loadedSessionEpoch = epoch;
+    }
   }
 
   bool _isAdminUser(UserEntity? user) {
@@ -229,7 +323,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadData,
+        onRefresh: () => _loadData(force: true),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(
@@ -241,7 +335,10 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Column(
                 children: [
                   // Profile Header
-                  ProfileHeader(user: user, onProfileEdited: _loadData),
+                  ProfileHeader(
+                    user: user,
+                    onProfileEdited: () => _loadData(force: true),
+                  ),
 
                   // Quick Actions (Shop, Leaderboard, Social, Wallet)
                   const QuickActionsRow(),

@@ -169,7 +169,12 @@ class _LoginPageState extends State<LoginPage> {
     double gap(double full, double compact) =>
         compact + (full - compact) * fitT;
     final logoHeight = gap(64, 48);
-    final heroHeight = isKeyboardOpen ? 0.0 : gap(320, 185);
+    // Mobile reserves room for the complete sign-in form and signup link.
+    final heroHeight = isKeyboardOpen
+        ? 0.0
+        : mediaQuery.size.width < 600
+        ? gap(140, 96)
+        : gap(320, 185);
 
     return Scaffold(
       key: ValueKey<String>('login-page-$localeCode'),
@@ -198,6 +203,7 @@ class _LoginPageState extends State<LoginPage> {
                       children: [
                         Image.asset(
                           'assets/out-app/lexilingo-text.png',
+                          excludeFromSemantics: true,
                           height: logoHeight,
                           fit: BoxFit.contain,
                           color: isDark ? AppColors.onGradient : null,
@@ -283,6 +289,8 @@ class _LoginPageState extends State<LoginPage> {
                         }
                       },
                       decoration: InputDecoration(
+                        labelText: 'auth.email'.tr(),
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
                         hintText: 'auth.emailHint'.tr(),
                         prefixIcon: Icon(
                           Icons.email_outlined,
@@ -312,17 +320,17 @@ class _LoginPageState extends State<LoginPage> {
                     ),
 
                     SizedBox(height: gap(16, 10)),
-                    Row(
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.end,
                       children: [
-                        Expanded(
-                          child: Text(
-                            'auth.password'.tr(),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? AppColors.onGradient
-                                  : AppColors.surfaceDarkInput,
-                            ),
+                        Text(
+                          'auth.password'.tr(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? AppColors.onGradient
+                                : AppColors.surfaceDarkInput,
                           ),
                         ),
                         TextButton(
@@ -340,9 +348,16 @@ class _LoginPageState extends State<LoginPage> {
                         }
                       },
                       decoration: InputDecoration(
+                        labelText: 'auth.password'.tr(),
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
                         hintText: 'auth.enterYourPassword'.tr(),
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
+                          tooltip:
+                              (_isPasswordVisible
+                                      ? 'auth.hidePassword'
+                                      : 'auth.showPassword')
+                                  .tr(),
                           icon: Icon(
                             _isPasswordVisible
                                 ? Icons.visibility_outlined
@@ -374,6 +389,7 @@ class _LoginPageState extends State<LoginPage> {
                     Row(
                       children: [
                         Checkbox(
+                          semanticLabel: 'auth.rememberPassword'.tr(),
                           value: _rememberPassword,
                           onChanged: (value) {
                             setState(() {
@@ -528,16 +544,20 @@ class _LoginPageState extends State<LoginPage> {
                                 : AppColors.slate200,
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                          ),
-                          child: Text(
-                            'auth.orLoginWith'.tr(),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: isDark
-                                  ? AppColors.textMuted
-                                  : AppColors.textMuted,
+                        Flexible(
+                          flex: 3,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                            ),
+                            child: Text(
+                              'auth.orLoginWith'.tr(),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: isDark
+                                    ? AppColors.textMuted
+                                    : AppColors.textMuted,
+                              ),
                             ),
                           ),
                         ),

@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "Ingresaste la contraseña incorrecta 5 veces. Restablece tu contraseña.",
     "wrongCredentialsAttempts": "Credenciales incorrectas {count}/{max} veces.",
     "loginTemporarilyDisabled": "El inicio de sesión está deshabilitado temporalmente después de 5 intentos fallidos. Usa Olvidé mi contraseña.",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
     "rememberPassword": "Recordar contraseña",
     "orLoginWith": "O iniciar sesión con",
     "signUpForFree": "Regístrate gratis",
