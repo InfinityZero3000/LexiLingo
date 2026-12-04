@@ -40,6 +40,8 @@ import 'package:lexilingo_app/core/startup/startup_coordinator.dart';
 import 'package:lexilingo_app/core/startup/startup_task.dart';
 import 'package:lexilingo_app/core/startup/local_state_migration_service.dart';
 import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
+import 'package:lexilingo_app/core/services/encrypted_local_cache_service.dart';
+import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
@@ -113,6 +115,7 @@ import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_play
     deferred as pod_player;
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
+import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_library_screen.dart'
     deferred as book_library;
 import 'package:lexilingo_app/features/mistakes/presentation/pages/mistake_notebook_page.dart'
@@ -317,8 +320,23 @@ class _LexiLingoAppState extends State<LexiLingoApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      LocalCacheService.instance.pruneMemory();
+      EncryptedLocalCacheService.instance.pruneMemory();
+      if (di.sl.isRegistered<BookRepository>()) {
+        di.sl<BookRepository>().pruneTextCache();
+      }
       _syncQueueRunner?.onAppResumed();
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    LocalCacheService.instance.clearMemory();
+    EncryptedLocalCacheService.instance.clearMemory();
+    if (di.sl.isRegistered<BookRepository>()) {
+      di.sl<BookRepository>().clearTextCache();
+    }
+    // PaintingBinding already clears its decoded image cache on this signal.
   }
 
   String? _extractResetTokenFromDeepLink() {

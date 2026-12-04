@@ -158,6 +158,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   bool _isLoading = false;
   bool _isLoadingText = false;
+  int _textLoadToken = 0;
   bool _isQuizLoading = false;
   String? _quizError;
   bool _isSearching = false;
@@ -384,6 +385,8 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   /// Set the active book and load its progress + bookmarks.
   Future<void> openBook(Book book) async {
+    final token = ++_textLoadToken;
+    final epoch = resetEpoch;
     _isLoadingText = false;
     _textError = null;
     _currentBook = book;
@@ -408,14 +411,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         _repository.getDownloadedPath(book.id),
       ]);
     } catch (e) {
-      if (_currentBook?.id != book.id) return;
+      if (isStale(epoch) || token != _textLoadToken) return;
       _error = userErrorText(e);
       _openFailed = true;
       notifyListeners();
       return;
     }
 
-    if (_currentBook?.id != book.id) return;
+    if (isStale(epoch) || token != _textLoadToken) return;
     _currentProgress = results[0] as UserBook?;
     _bookmarks = (results[1] as List<Bookmark>?) ?? [];
     _downloadedPath = results[2] as String?;
@@ -432,6 +435,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     final book = _currentBook;
     if (book == null) return;
 
+    if (_bookText != null && _pages.isNotEmpty) {
+      if (_textError != null) {
+        _textError = null;
+        notifyListeners();
+      }
+      return;
+    }
+    final token = ++_textLoadToken;
     final epoch = resetEpoch;
     _isLoadingText = true;
     _textError = null;
@@ -440,10 +451,10 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     try {
       await _loadText(book, charsPerPage, epoch);
     } catch (e) {
-      if (isStale(epoch) || _currentBook?.id != book.id) return;
+      if (isStale(epoch) || token != _textLoadToken) return;
       _textError = userErrorText(e);
     } finally {
-      if (!isStale(epoch) && _currentBook?.id == book.id) {
+      if (!isStale(epoch) && token == _textLoadToken) {
         _isLoadingText = false;
         notifyListeners();
       }
@@ -451,17 +462,18 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   }
 
   Future<void> _loadText(Book book, int charsPerPage, int epoch) async {
+    final token = _textLoadToken;
     var text = await _repository.fetchBookText(book);
-    if (isStale(epoch) || _currentBook?.id != book.id) return;
+    if (isStale(epoch) || token != _textLoadToken) return;
 
     // Strip Project Gutenberg header/footer boilerplate
     text = _stripGutenbergBoilerplate(text);
 
-    // Normalize Gutenberg's plain-text ALL CAPS convention to readable case
+    // Reflow prose without changing the author's capitalization.
     text = _normalizeGutenbergFormatting(text);
 
     final paged = await _paginateText(text, charsPerPage: charsPerPage);
-    if (isStale(epoch) || _currentBook?.id != book.id) return;
+    if (isStale(epoch) || token != _textLoadToken) return;
     _bookText = text;
     _pages = paged.pages;
     _pageStarts = paged.starts;
@@ -495,68 +507,41 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   }
 
   String _stripGutenbergBoilerplate(String text) {
-    const startMarker = '*** START OF THE PROJECT GUTENBERG EBOOK';
-    const endMarker = '*** END OF THE PROJECT GUTENBERG EBOOK';
-    final startIdx = text.indexOf(startMarker);
-    final endIdx = text.indexOf(endMarker);
-    if (startIdx != -1) {
-      // Skip past the marker line itself
-      final afterMarker = text.indexOf('\n', startIdx) + 1;
-      final bodyEnd = endIdx != -1 ? endIdx : text.length;
-      var body = text.substring(afterMarker, bodyEnd).trim();
-
-      // Skip Gutenberg's title/TOC block: look for the first actual paragraph
-      // which follows a blank line and is not entirely uppercase.
-      // Gutenberg books often have 20-50 lines of title/production notes first.
-      final lines = body.split('\n');
-      var contentStart = 0;
-      int blankCount = 0;
-      for (var i = 0; i < lines.length && i < 200; i++) {
-        final line = lines[i].trim();
-        if (line.isEmpty) {
-          blankCount++;
-        } else {
-          // A "content" line: mixed case, longer than 40 chars (real prose)
-          final letters = line.replaceAll(RegExp(r'[^A-Za-z]'), '');
-          if (letters.length > 40 && blankCount >= 1) {
-            final upperCount = letters
-                .split('')
-                .where((c) => c == c.toUpperCase())
-                .length;
-            final upperRatio = upperCount / letters.length;
-            if (upperRatio < 0.7) {
-              contentStart = lines.sublist(0, i).join('\n').length;
-              break;
-            }
-          }
-          blankCount = 0;
-        }
-      }
-      if (contentStart > 0) {
-        body = body.substring(contentStart).trim();
-      }
-
-      return body;
-    }
+    text = text
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceFirst('\uFEFF', '');
+    final start = RegExp(
+      r'^\*\*\* START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*(?:\n|$)',
+      multiLine: true,
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (start != null) text = text.substring(start.end);
+    final end = RegExp(
+      r'^\*\*\* END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK',
+      multiLine: true,
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (end != null) text = text.substring(0, end.start);
     return text.trim();
   }
 
-  // Regex for Roman numerals (I–XXXIX range sufficient for chapters)
-  static final _romanNumeralRe = RegExp(
-    r'^M{0,4}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$',
-  );
-
-  /// Convert all-caps words (2+ letters) to title case.
-  ///
-  /// Project Gutenberg plain-text files use ALL CAPS for chapter headings and
-  /// section titles. This makes them readable without altering normal prose.
+  /// Reflow hard-wrapped prose, preserving headings, paragraphs and verse.
+  /// Capitalization belongs to the author (including acronyms and names).
   String _normalizeGutenbergFormatting(String text) {
-    return text.replaceAllMapped(RegExp(r'\b[A-Z]{2,}\b'), (match) {
-      final word = match.group(0)!;
-      // Preserve valid Roman numerals so "Chapter II" stays "Chapter II"
-      if (_romanNumeralRe.hasMatch(word)) return word;
-      return word[0] + word.substring(1).toLowerCase();
-    });
+    return text
+        .split(RegExp(r'\n[ \t]*\n+'))
+        .map((paragraph) {
+          final lines = paragraph.split('\n');
+          if (lines.length > 1 &&
+              lines
+                  .take(lines.length - 1)
+                  .every((line) => line.trim().length >= 45)) {
+            return lines.map((line) => line.trim()).join(' ');
+          }
+          return paragraph.trim();
+        })
+        .join('\n\n');
   }
 
   Future<({List<String> pages, List<int> starts})> _paginateText(
@@ -1030,6 +1015,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   }
 
   void reset() {
+    _textLoadToken++;
     _textError = null;
     bumpResetEpoch();
     _searchDebounce?.cancel();

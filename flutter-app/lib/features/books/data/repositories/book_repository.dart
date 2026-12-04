@@ -1,4 +1,5 @@
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,6 +12,7 @@ import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_config.dart';
 import '../../../../core/services/local_cache_service.dart';
+import '../../../../core/services/ram_cache.dart';
 import '../../domain/entities/book_entities.dart';
 
 /// Data access layer for books.
@@ -28,9 +30,15 @@ class BookRepository {
     http.Client? client,
     LocalCacheService? cache,
     ApiClient? apiClient,
+    DateTime Function()? now,
   }) : _client = client ?? http.Client(),
        _cache = cache ?? LocalCacheService.instance,
-       _apiClient = apiClient;
+       _apiClient = apiClient,
+       _textCache = RamCache<String>(
+         maxEntries: 3,
+         maxBytes: 4 * 1024 * 1024,
+         now: now,
+       );
 
   String get _baseUrl => '${ApiConfig.baseUrl}/books';
 
@@ -536,68 +544,81 @@ class BookRepository {
 
   // ── Text Content ──────────────────────────────────────────────
 
-  /// Fetch plain-text content for [book].
-  ///
-  /// Resolves: local downloaded file → streaming network fetch.
+  // Public-domain text is shared across accounts; reading state remains scoped.
+  final RamCache<String> _textCache;
+  final _textRequests = <String, Future<String>>{};
+  static const textFetchTimeout = Duration(seconds: 25);
+  static const _textRetention = Duration(minutes: 30);
+
+  void clearTextCache() {
+    _textCache.clear();
+    _textRequests.clear();
+  }
+
+  void pruneTextCache() => _textCache.prune();
+
+  /// Reuse recently read books and coalesce concurrent opens of the same URL.
   Future<String> fetchBookText(Book book) async {
-    if (kIsWeb) {
-      final response = await _client.get(Uri.parse(book.downloadUrl));
-      if (response.statusCode >= 400) {
-        throw Exception(
-          'Failed to fetch book text: HTTP ${response.statusCode}',
+    final key = '${book.id}:${book.downloadUrl}';
+    final cached = _textCache.get(key);
+    if (cached != null) return cached;
+    final pending = _textRequests[key];
+    if (pending != null) return pending;
+
+    final generation = _textCache.generation;
+    final request = _fetchBookText(book);
+    _textRequests[key] = request;
+    try {
+      final text = await request;
+      if (_textCache.generation == generation) {
+        _textCache.put(
+          key,
+          text,
+          sizeBytes: text.length * 2,
+          retention: _textRetention,
         );
       }
-      final text = utf8.decode(response.bodyBytes, allowMalformed: true);
-      _assertPlainText(text, book.downloadUrl);
       return text;
+    } finally {
+      if (identical(_textRequests[key], request)) {
+        _textRequests.remove(key);
+      }
     }
+  }
 
-    final localPath = await getDownloadedPath(book.id);
-    if (localPath != null && File(localPath).existsSync()) {
-      return File(localPath).readAsString();
-    }
-
-    final request = http.Request('GET', Uri.parse(book.downloadUrl))
-      ..followRedirects = true
-      ..maxRedirects = 5
-      ..headers['User-Agent'] = 'LexiLingo/1.0 (English learning app)';
-    final streamed = await _client.send(request);
-    if (streamed.statusCode == 301 || streamed.statusCode == 302) {
-      // Manual redirect follow if auto-redirect didn't work
-      final location = streamed.headers['location'];
-      if (location != null) {
-        final redirectRequest = http.Request('GET', Uri.parse(location))
-          ..followRedirects = true
-          ..maxRedirects = 5
-          ..headers['User-Agent'] = 'LexiLingo/1.0 (English learning app)';
-        final redirected = await _client.send(redirectRequest);
-        if (redirected.statusCode >= 400) {
-          throw Exception(
-            'Failed to fetch book text: HTTP ${redirected.statusCode}',
-          );
-        }
-        final bytes = await redirected.stream.toBytes();
-        final text = utf8.decode(bytes, allowMalformed: true);
-        _assertPlainText(text, location);
+  Future<String> _fetchBookText(Book book) async {
+    if (!kIsWeb) {
+      final localPath = await getDownloadedPath(book.id);
+      if (localPath != null) {
+        final text = await File(localPath).readAsString();
+        _assertPlainText(text, book.downloadUrl);
         return text;
       }
     }
-    if (streamed.statusCode >= 400) {
-      throw Exception('Failed to fetch book text: HTTP ${streamed.statusCode}');
+    final response = await _client
+        .get(
+          Uri.parse(book.downloadUrl),
+          headers: kIsWeb
+              ? null
+              : {'User-Agent': 'LexiLingo/1.0 (English learning app)'},
+        )
+        .timeout(textFetchTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('Failed to fetch book text: HTTP ${response.statusCode}');
     }
-    final bytes = await streamed.stream.toBytes();
-    // Gutenberg serves UTF-8; decode manually to handle BOMs
-    final text = utf8.decode(bytes, allowMalformed: true);
+    final text = utf8.decode(response.bodyBytes);
     _assertPlainText(text, book.downloadUrl);
+    if (text.trim().isEmpty) throw const FormatException('Empty book text');
     return text;
   }
 
   /// Throws if the content appears to be HTML rather than plain text.
   void _assertPlainText(String content, String url) {
-    final trimmed = content.trimLeft();
-    if (trimmed.startsWith('<!DOCTYPE') ||
-        trimmed.startsWith('<html') ||
-        trimmed.startsWith('<HTML')) {
+    final trimmed = content.replaceFirst('\uFEFF', '').trimLeft();
+    if (RegExp(
+      r'^<(?:!doctype|html|head|body)\b',
+      caseSensitive: false,
+    ).hasMatch(trimmed)) {
       throw Exception(
         'Book source returned HTML instead of plain text. '
         'The server may be rate-limiting requests. Please try again later.',
