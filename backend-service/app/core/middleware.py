@@ -3,6 +3,7 @@ Middleware for Rate Limiting, Error Handling, and Request Logging
 Phase 1 & 5: System Reliability & Security
 """
 
+import re
 import time
 import logging
 from typing import Callable, Dict, List, Optional
@@ -450,17 +451,21 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         return response
 
 
+_INCOMING_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
 class RequestIDMiddleware(BaseHTTPMiddleware):
     """
-    Add unique request ID to each request.
-    Phase 1: Essential for tracking and debugging.
+    Give each request an ID. A well-formed X-Request-ID from the gateway is kept so
+    one id follows a request from the client through nginx to the backend and AI.
     """
-    
+
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """Add request ID to request state."""
         import uuid
-        
-        request_id = str(uuid.uuid4())
+
+        incoming = request.headers.get("x-request-id", "")
+        request_id = incoming if _INCOMING_REQUEST_ID.match(incoming) else str(uuid.uuid4())
         request.state.request_id = request_id
         set_request_id(request_id)
 
