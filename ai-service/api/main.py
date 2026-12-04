@@ -32,6 +32,7 @@ from api.core.redis_client import RedisClient, get_redis
 from api.core.groq_key_pool import build_groq_key_pool, GroqKeyPool
 from api.core.config import get_settings
 from api.services.lexi_session_store import LEXI_RETENTION_SECONDS
+from api.core.metrics import enable_metrics
 from api.core.request_clock import RequestClockMiddleware
 from api.services.ops_error_reporter import OpsErrorMiddleware, unhandled_exception_handler
 
@@ -493,6 +494,7 @@ app.add_middleware(
 
 app.add_middleware(OpsErrorMiddleware)
 app.add_middleware(RequestClockMiddleware)
+enable_metrics(app)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 

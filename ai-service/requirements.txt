@@ -84,3 +84,4 @@ gliner>=0.2.30
 # Optional: Redis (if needed later)
 # redis>=7.4.1
 # aioredis>=2.0.1
+prometheus-fastapi-instrumentator>=7.1.0
