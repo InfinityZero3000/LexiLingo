@@ -179,7 +179,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         except Exception as exc:
             raise _RedisUnavailable(str(exc)) from exc
 
-    async def _check_redis(self, client_ip: str, path: str):
+    async def _check_redis(self, client_ip: str, path: str, checked_at: float | None = None):
         """
         Check global + strict limits via Redis.
         Returns (allowed, minute_remaining, hour_remaining) or None if Redis
@@ -191,8 +191,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return None
 
         try:
-            now_minute = int(time.time() // 60)
-            now_hour = int(time.time() // 3600)
+            counter_time = time.time() if checked_at is None else checked_at
+            now_minute = int(counter_time // 60)
+            now_hour = int(counter_time // 3600)
 
             min_key = f"rl:min:{client_ip}:{now_minute}"
             hr_key = f"rl:hr:{client_ip}:{now_hour}"
@@ -277,17 +278,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     def _retry_after_seconds(
         self, client_ip: str, path: str, minute_remaining: int, hour_remaining: int,
-        *, distributed: bool,
+        *, distributed: bool, checked_at: float | None = None,
     ) -> int:
         """Wait for the binding budget, using the same windows as its counter."""
         if distributed:
             now = time.time()
+            counter_time = now if checked_at is None else checked_at
             windows = []
             if minute_remaining == 0:
                 windows.append(60)
             if hour_remaining == 0:
                 windows.append(3600)
-            return max(1, math.ceil(max((w - now % w for w in windows), default=60)))
+            # Redis may finish after the original minute/hour has rolled over.
+            # Keep its original window: a slow check must not impose a new hour.
+            waits = ((math.floor(counter_time / w) + 1) * w - now for w in windows)
+            return max(1, math.ceil(max(waits, default=60)))
 
         now = datetime.now(timezone.utc)
         waits = []
@@ -341,7 +346,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # Try Redis first, fallback to memory — except for sensitive routes,
         # which fail closed instead: a per-process memory fallback across
         # multiple worker replicas effectively multiplies the intended limit.
-        result = await self._check_redis(client_ip, path)
+        checked_at = time.time()
+        result = await self._check_redis(client_ip, path, checked_at)
         distributed = result is not None
         if result is None:
             if _is_sensitive_route(method, path):
@@ -357,7 +363,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not allowed:
             logger.warning(f"Rate limit exceeded for IP: {client_ip} on {path}")
             retry_after = self._retry_after_seconds(
-                client_ip, path, min_remaining, hr_remaining, distributed=distributed,
+                client_ip, path, min_remaining, hr_remaining,
+                distributed=distributed, checked_at=checked_at,
             )
             response = self._rate_limit_response(
                 "Too many requests. Please try again later.",

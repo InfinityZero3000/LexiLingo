@@ -220,3 +220,34 @@ async def test_public_app_cors_exposes_retry_and_hour_budget_only_to_allowed_ori
     exposed = {name.strip().lower() for name in allowed.headers["Access-Control-Expose-Headers"].split(",")}
     assert {"retry-after", "x-ratelimit-limit-hour", "x-ratelimit-remaining-hour"} <= exposed
     assert "Access-Control-Allow-Origin" not in rejected.headers
+
+
+@pytest.mark.parametrize(("window", "prefix"), [(60, "min"), (3600, "hr")], ids=["minute", "hour"])
+async def test_redis_await_crossing_boundary_does_not_impose_a_new_window(clock, monkeypatch, window, prefix):
+    import asyncio
+
+    boundary = (int(clock.timestamp() // window) + 1) * window
+    now = [boundary - 0.1]
+    monkeypatch.setattr(module.time, "time", lambda: now[0])
+    redis = _Redis()
+    original_key = f"rl:{prefix}:{IP}:{int(now[0] // window)}"
+    next_window_key = f"rl:{prefix}:{IP}:{int(boundary // window)}"
+    redis.counts[original_key] = 1
+
+    async def delayed_connection():
+        await asyncio.sleep(0)
+        now[0] += 0.2
+        return redis
+
+    monkeypatch.setattr(RedisClient, "get_instance", delayed_connection)
+    limiter = RateLimitMiddleware(
+        _app,
+        requests_per_minute=1 if window == 60 else 100,
+        requests_per_hour=1 if window == 3600 else 100,
+    )
+
+    response = await limiter.dispatch(_request(), _next)
+
+    _assert_wait(response, 1)
+    assert redis.counts[original_key] == 2
+    assert next_window_key not in redis.counts
