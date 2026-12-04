@@ -89,13 +89,13 @@ class Settings(BaseSettings):
 
     @property
     def effective_pool_size(self) -> int:
-        """Production pool; pool + overflow must stay below postgres max_connections (100)."""
-        return 50 if self.is_production else self.DB_POOL_SIZE
+        """Per-worker pool; UVICORN_WORKERS x (pool + overflow) must stay below postgres max_connections (100)."""
+        return 25 if self.is_production else self.DB_POOL_SIZE
 
     @property
     def effective_max_overflow(self) -> int:
         """Return larger overflow in production."""
-        return 25 if self.is_production else self.DB_MAX_OVERFLOW
+        return 10 if self.is_production else self.DB_MAX_OVERFLOW
 
     # Security
     SECRET_KEY: str
