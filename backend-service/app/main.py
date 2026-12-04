@@ -280,8 +280,8 @@ app.add_middleware(RequestIDMiddleware)
 
 # 4. Rate Limiting - Prevent abuse (Phase 1: Security)
 # Higher limits in development to avoid blocking local testing
-_rate_rpm = 300 if settings.is_development else 120
-_rate_rph = 5000 if settings.is_development else 1000
+_rate_rpm = 300 if settings.is_development else settings.RATE_LIMIT_PER_MINUTE
+_rate_rph = 5000 if settings.is_development else settings.RATE_LIMIT_PER_HOUR
 app.add_middleware(
     RateLimitMiddleware,
     requests_per_minute=_rate_rpm,

@@ -140,6 +140,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     # ── helpers ──────────────────────────────────────────────
 
     @staticmethod
+    def _allowlist() -> set[str]:
+        from app.core.config import settings
+        return {ip.strip() for ip in settings.RATE_LIMIT_ALLOWLIST.split(",") if ip.strip()}
+
+    @staticmethod
     def _client_ip(request: Request) -> str:
         # Only trust X-Forwarded-For when the direct peer is a configured trusted proxy.
         # Accepting the header unconditionally lets any client spoof their IP and
@@ -307,6 +312,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_ip = self._client_ip(request)
 
         path = request.url.path
+        if client_ip in self._allowlist() and not _is_sensitive_route(request.method, path):
+            return await call_next(request)
         method = request.method
 
         # Try Redis first, fallback to memory — except for sensitive routes,

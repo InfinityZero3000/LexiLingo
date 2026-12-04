@@ -89,13 +89,13 @@ class Settings(BaseSettings):
 
     @property
     def effective_pool_size(self) -> int:
-        """Return larger pool in production (sized for 10k concurrent users)."""
-        return 100 if self.is_production else self.DB_POOL_SIZE
+        """Production pool; pool + overflow must stay below postgres max_connections (100)."""
+        return 50 if self.is_production else self.DB_POOL_SIZE
 
     @property
     def effective_max_overflow(self) -> int:
         """Return larger overflow in production."""
-        return 50 if self.is_production else self.DB_MAX_OVERFLOW
+        return 25 if self.is_production else self.DB_MAX_OVERFLOW
 
     # Security
     SECRET_KEY: str
@@ -349,6 +349,9 @@ class Settings(BaseSettings):
     # Trusted reverse-proxy IPs (comma-separated) allowed to set X-Forwarded-For.
     # Set to your load balancer IP(s) in production; leave empty for dev/direct deployments.
     TRUSTED_PROXIES: str = ""
+    RATE_LIMIT_PER_MINUTE: int = 600
+    RATE_LIMIT_PER_HOUR: int = 20000
+    RATE_LIMIT_ALLOWLIST: str = ""
 
     # Groq (vocabulary auto-translation; comma-separated pool like ai-service)
     GROQ_API_KEYS: str | None = None

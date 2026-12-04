@@ -94,7 +94,17 @@ log_format security_json escape=json
 #   - A logged-in user refreshing the page ~5-10 times/min is normal
 #   - Auth refresh is triggered on every cold page load
 # ---------------------------------------------------------------------------
-limit_req_zone $binary_remote_addr zone=api_default_per_ip:10m rate=30r/s;
+# IPs listed in snippets/rate-limit-allowlist.conf (empty by default; used for load tests)
+# get an empty key, which nginx does not count.
+geo $rate_limit_exempt {
+    default 0;
+    include /etc/nginx/snippets/rate-limit-allowlist.conf;
+}
+map $rate_limit_exempt $api_limit_key {
+    1 "";
+    default $binary_remote_addr;
+}
+limit_req_zone $api_limit_key zone=api_default_per_ip:10m rate=100r/s;
 limit_req_zone $binary_remote_addr zone=auth_login_per_ip:10m rate=10r/m;
 limit_req_zone $binary_remote_addr zone=auth_refresh_per_ip:10m rate=40r/m;
 limit_req_zone $binary_remote_addr zone=ai_general_per_ip:10m rate=8r/s;
@@ -103,7 +113,7 @@ limit_req_zone $binary_remote_addr zone=ai_stt_per_ip:10m rate=1r/s;
 limit_req_zone $binary_remote_addr zone=ai_tts_per_ip:10m rate=1r/s;
 limit_req_zone $binary_remote_addr zone=ws_per_ip:10m rate=2r/s;
 
-limit_conn_zone $binary_remote_addr zone=conn_per_ip:10m;
+limit_conn_zone $api_limit_key zone=conn_per_ip:10m;
 limit_conn_zone $binary_remote_addr zone=auth_conn_per_ip:10m;
 # Global server-wide connection cap — all IPs combined
 limit_conn_zone $server_name zone=conn_global:1m;
@@ -254,9 +264,9 @@ server {
 
     client_max_body_size 10m;
     limit_req_status 429;
-    # 60 concurrent connections per IP — allows parallel asset/API requests
-    # during a normal Flutter web app page load (~20-40 parallel fetches)
-    limit_conn conn_per_ip 60;
+    # 200 concurrent connections per IP: a Flutter web page load opens 20-40
+    # parallel fetches, and offices/schools share one NAT address.
+    limit_conn conn_per_ip 200;
     # Global cap: max 2000 concurrent connections across all IPs to the server
     limit_conn conn_global 2000;
 
@@ -511,14 +521,14 @@ server {
     # cap answered 413 for anything between 10 and 20 MB. Same proxying as `/`.
     location = /api/v1/admin/ielts/upload-audio {
         client_max_body_size 21m;
-        limit_req zone=api_default_per_ip burst=80 nodelay;
+        limit_req zone=api_default_per_ip burst=200 nodelay;
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_pass http://backend_upstream;
     }
 
     location / {
         # burst=80: a complex SPA page load can issue 40-60 parallel requests
-        limit_req zone=api_default_per_ip burst=80 nodelay;
+        limit_req zone=api_default_per_ip burst=200 nodelay;
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_pass http://backend_upstream;
     }
