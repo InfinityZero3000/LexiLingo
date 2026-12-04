@@ -31,6 +31,7 @@ from app.services.xp_service import (
     capped_duration_seconds,
     get_daily_activity_xp,
     get_daily_xp,
+    get_streak_days,
 )
 from app.crud.leaderboard import competition_ranks
 
@@ -123,18 +124,7 @@ def _calculate_streak_multiplier(streak_days: int) -> float:
 
 async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
     """Get current streak days for a user."""
-    result = await db.execute(
-        select(Streak).where(Streak.user_id == user_id)
-    )
-    streak_obj = result.scalar_one_or_none()
-    if not streak_obj:
-        return 0
-    # Check if streak is still active (last activity was today or yesterday)
-    if streak_obj.last_activity_date:
-        delta = datetime.now(timezone.utc).date() - streak_obj.last_activity_date
-        if delta.days <= 1:
-            return streak_obj.current_streak
-    return 0
+    return await get_streak_days(user_id, db)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────

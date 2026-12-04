@@ -15,6 +15,7 @@ from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
 from app.models.user import User
 from app.core.cache import invalidate_cache, build_cache_key, delete_cached
+from app.services.streak_state import effective_streak_days
 from app.services.level_service import (
     check_numeric_level_up,
     get_numeric_level_progress,
@@ -113,12 +114,10 @@ def calculate_streak_multiplier(streak_days: int) -> float:
 async def get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
     result = await db.execute(select(Streak).where(Streak.user_id == user_id))
     streak = result.scalar_one_or_none()
-    if not streak or not streak.last_activity_date:
-        return 0
-    utc_today = datetime.now(timezone.utc).date()
-    if (utc_today - streak.last_activity_date).days <= 1:
-        return streak.current_streak
-    return 0
+    return effective_streak_days(
+        streak.current_streak if streak else 0,
+        streak.last_activity_date if streak else None,
+    )
 
 
 # A client reports how long it spent, and nothing verifies it. One award is

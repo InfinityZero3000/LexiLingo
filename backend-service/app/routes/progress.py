@@ -32,6 +32,7 @@ from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
 from app.services.streak_service import has_activity_today, update_user_streak
+from app.services.streak_state import effective_streak_days, utc_today
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -53,8 +54,12 @@ async def get_my_progress(
     - Course progress: Progress for all enrolled courses
     """
     uid = str(current_user.id)
+    today = utc_today()
     cache_key = build_cache_key("progress_me", user_id=uid)
-    cached = await get_cached(cache_key)
+    # Keep the payload compatible with previous workers and rollback. The
+    # date marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:utc_date")
+    cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
         response.headers["X-Cache-Version"] = compute_cache_version(cached)
         response.headers["X-Cache-Source"] = "redis"
@@ -129,6 +134,7 @@ async def get_my_progress(
     }
 
     await set_cached(cache_key, response_data, ttl=30)
+    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
     response.headers["X-Cache-Version"] = compute_cache_version(response_data)
     response.headers["X-Cache-Source"] = "origin"
 
@@ -283,7 +289,7 @@ async def get_weekly_progress(
         'total_lessons': total_lessons,
         'total_study_time': total_study_time,
         'week_goal_progress': round(goals_met_count / 7, 2),
-        'current_streak': streak.current_streak if streak else 0,
+        'current_streak': effective_streak_days(streak.current_streak if streak else 0, streak.last_activity_date if streak else None),
         'longest_streak': streak.longest_streak if streak else 0,
     }
     
@@ -316,8 +322,12 @@ async def get_my_streak(
     - streak_at_risk: Whether streak will be lost if no activity today
     """
     uid = str(current_user.id)
+    today = utc_today()
     cache_key = build_cache_key("progress_streak", user_id=uid)
-    cached = await get_cached(cache_key)
+    # Keep the payload compatible with previous workers and rollback. The
+    # date marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:utc_date")
+    cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
         if all(k in cached for k in ['previous_streak', 'restores_used_this_month', 'restores_remaining', 'can_restore', 'is_daily_reward_available']):
             return ApiResponse(success=True, message="Streak retrieved successfully", data=cached)
@@ -326,9 +336,7 @@ async def get_my_streak(
         select(Streak).where(Streak.user_id == current_user.id)
     )
     streak = result.scalar_one_or_none()
-    
-    today = datetime.now(timezone.utc).date()
-    
+
     if not streak:
         # Create new streak record for user — handle race condition
         try:
@@ -396,7 +404,7 @@ async def get_my_streak(
         weekly_activity[i] = day in active_dates
 
     response_data = {
-        'current_streak': streak.current_streak,
+        'current_streak': effective_streak_days(streak.current_streak, streak.last_activity_date, today=today),
         'longest_streak': streak.longest_streak,
         'total_days_active': streak.total_days_active,
         'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
@@ -412,6 +420,7 @@ async def get_my_streak(
     }
 
     await set_cached(cache_key, response_data, ttl=30)
+    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
 
     return ApiResponse(
         success=True,
@@ -449,7 +458,7 @@ async def update_streak(
             success=True,
             message="Streak unchanged: no activity today",
             data={
-                "current_streak": existing.current_streak if existing else 0,
+                "current_streak": effective_streak_days(existing.current_streak if existing else 0, existing.last_activity_date if existing else None),
                 "longest_streak": existing.longest_streak if existing else 0,
                 "total_days_active": existing.total_days_active if existing else 0,
                 "freeze_count": existing.freeze_count if existing else 0,
@@ -540,6 +549,10 @@ async def use_streak_freeze(
     
     await db.commit()
     await db.refresh(streak)
+
+    uid = str(current_user.id)
+    await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_me", user_id=uid))
     
     return ApiResponse(
         success=True,

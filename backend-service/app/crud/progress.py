@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select, func, and_, desc, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.streak_state import effective_streak_days
+
 from app.models.progress import LessonCompletion, Streak, UserCourseProgress
 from app.models.gamification import UserAchievement
 from app.models.user import User
@@ -352,6 +354,7 @@ class ProgressCRUD:
                     .label("total_xp"),
                     of_user(Streak.current_streak, Streak).label("current_streak"),
                     of_user(Streak.longest_streak, Streak).label("longest_streak"),
+                    of_user(Streak.last_activity_date, Streak).label("last_activity_date"),
                     of_user(func.count(UserAchievement.id), UserAchievement).label(
                         "achievements"
                     ),
@@ -364,7 +367,7 @@ class ProgressCRUD:
             'courses_enrolled': int(row.courses_enrolled or 0),
             'courses_completed': int(row.courses_completed or 0),
             'lessons_completed': lessons_completed,
-            'current_streak': int(account.current_streak or 0),
+            'current_streak': effective_streak_days(account.current_streak, account.last_activity_date),
             'longest_streak': int(account.longest_streak or 0),
             'achievements_unlocked': int(account.achievements or 0),
         }
