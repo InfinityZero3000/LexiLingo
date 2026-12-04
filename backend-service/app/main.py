@@ -312,6 +312,11 @@ if settings.enable_app_cors:
             "X-Idempotency-Key",
             "X-AI-Service-Secret",
         ],
+        expose_headers=[
+            "X-Request-Id", "Retry-After",
+            "X-RateLimit-Limit-Minute", "X-RateLimit-Remaining-Minute",
+            "X-RateLimit-Limit-Hour", "X-RateLimit-Remaining-Hour",
+        ],
         allow_private_network=True,
     )
     logger.info("App-level CORS middleware enabled")

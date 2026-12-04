@@ -4,6 +4,7 @@ Phase 1 & 5: System Reliability & Security
 """
 
 import time
+import math
 import logging
 from typing import Callable, Dict, List, Optional
 from collections import defaultdict
@@ -274,6 +275,34 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             max(0, self.requests_per_hour - hr_count - 1),
         )
 
+    def _retry_after_seconds(
+        self, client_ip: str, path: str, minute_remaining: int, hour_remaining: int,
+        *, distributed: bool,
+    ) -> int:
+        """Wait for the binding budget, using the same windows as its counter."""
+        if distributed:
+            now = time.time()
+            windows = []
+            if minute_remaining == 0:
+                windows.append(60)
+            if hour_remaining == 0:
+                windows.append(3600)
+            return max(1, math.ceil(max((w - now % w for w in windows), default=60)))
+
+        now = datetime.now(timezone.utc)
+        waits = []
+        buckets = [
+            (self._mem_minute.get(client_ip, []), self.requests_per_minute, 60),
+            (self._mem_hour.get(client_ip, []), self.requests_per_hour, 3600),
+        ]
+        strict = _STRICT_RATE_LIMITS.get(path)
+        if strict is not None:
+            buckets.append((self._mem_minute.get(f"{client_ip}:{path}", []), strict, 60))
+        for entries, limit, window in buckets:
+            if limit > 0 and len(entries) >= limit:
+                waits.append(window - (now - entries[-limit]).total_seconds())
+        return max(1, math.ceil(max(waits, default=60)))
+
     # ── dispatch ─────────────────────────────────────────────
 
     # Paths exempt from rate limiting
@@ -313,6 +342,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # which fail closed instead: a per-process memory fallback across
         # multiple worker replicas effectively multiplies the intended limit.
         result = await self._check_redis(client_ip, path)
+        distributed = result is not None
         if result is None:
             if _is_sensitive_route(method, path):
                 logger.error(
@@ -326,9 +356,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         if not allowed:
             logger.warning(f"Rate limit exceeded for IP: {client_ip} on {path}")
-            return self._rate_limit_response(
-                "Too many requests. Please try again later."
+            retry_after = self._retry_after_seconds(
+                client_ip, path, min_remaining, hr_remaining, distributed=distributed,
             )
+            response = self._rate_limit_response(
+                "Too many requests. Please try again later.",
+                retry_after_seconds=retry_after,
+            )
+            response.headers["X-RateLimit-Limit-Minute"] = str(self.requests_per_minute)
+            response.headers["X-RateLimit-Remaining-Minute"] = str(min_remaining)
+            response.headers["X-RateLimit-Limit-Hour"] = str(self.requests_per_hour)
+            response.headers["X-RateLimit-Remaining-Hour"] = str(hr_remaining)
+            return response
 
         response = await call_next(request)
         response.headers["X-RateLimit-Limit-Minute"] = str(self.requests_per_minute)
@@ -352,19 +391,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             headers={"Retry-After": "5"},
         )
 
-    def _rate_limit_response(self, message: str) -> JSONResponse:
+    def _rate_limit_response(
+        self, message: str, retry_after_seconds: int = 60,
+    ) -> JSONResponse:
         """Return standardized rate limit error response."""
         error_response = ErrorResponse(
             error=ErrorDetail(
                 code=ErrorCodes.RATE_LIMITED,
                 message=message,
-                details={"retry_after_seconds": 60}
+                details={"retry_after_seconds": retry_after_seconds}
             )
         )
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             content=error_response.model_dump(mode="json"),
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after_seconds)},
         )
 
 
