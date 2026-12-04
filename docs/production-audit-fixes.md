@@ -52,6 +52,44 @@ were fixtures; these checks do not certify authenticated production behavior.
 Large-text/keyboard behavior is covered by Flutter widget tests, not a physical
 mobile keyboard or screen reader.
 
+## Follow-up: request amplification
+
+A paced production trace measured 50 API requests after one login, including
+five vocabulary-stat reads, four proficiency-profile reads and four notification
+reads. There were no additional requests during a 15-second idle interval.
+The trace did not establish an idle polling loop.
+
+Profile activation called the global progress coordinator, which reloaded all
+retained features. Browser resumes also changed the progress revision during
+pending reads, forcing refetches. A failed full refresh retried after 3/6/12/24
+seconds, amplifying a shared 120/minute and 1000/hour per-IP budget.
+
+The follow-up patch:
+
+- Shares only identical pending GETs, separated by resolved headers, session,
+  progress revision and timeout. Responses are not cached after completion;
+  writes and custom request-interceptor behavior remain independent.
+- Loads Profile locally on passive activation, reusing successful results for
+  30 seconds per user/session. Explicit pull/edit retains global refresh.
+- Reuses successful global refreshes for two minutes on passive browser resume;
+  foreground retries back off by 60/120/240/300 seconds without revision churn.
+  Confirmed writes and explicit refresh still synchronize immediately.
+- Returns Retry-After for the actual binding minute/hour/sliding-memory budget,
+  and exposes retry/budget metadata through CORS. The client also accepts the
+  structured retry delay when a gateway hides that header.
+
+Limits, counting of rejected attempts, trusted proxies and fail-closed protection
+are unchanged. A full hourly budget can require longer than 60 seconds to reset.
+
+A controlled local-release-build trace against the same production API observed
+34 login/Home requests versus 50 in the original production-web trace (32% fewer).
+Vocabulary stats and proficiency profile each fell to one request. Three Profile
+visits within the freshness window produced 6, 0 and 0 requests; five browser focus
+hops and an idle interval produced none. No 429 occurred. This is one before/after
+sample, not a production-deployment claim. Chrome web security was disabled only
+for this localhost-to-production measurement; CORS was verified separately with
+ASGI allowed-origin and disallowed-origin tests. No learning activity was submitted.
+
 ## Release verification
 
 Merge/deploy remains an owner action. After deployment:
