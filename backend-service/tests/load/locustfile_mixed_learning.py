@@ -117,7 +117,7 @@ class LessonUser(_Learner):
         for ex in exercises:
             self.wait_time_think()
             opts = ex.get("options") or []
-            self.call(
+            reply = self.call(
                 "POST", f"{API}/learning/attempts/{attempt}/answer", "POST /attempt/answer",
                 json={
                     "question_id": str(ex.get("id")),
@@ -126,6 +126,9 @@ class LessonUser(_Learner):
                     "time_spent_ms": 4000,
                 },
             )
+            lives = ((reply or {}).get("data") or {}).get("lives_remaining")
+            if reply is None or (lives is not None and lives <= 0):
+                break
         self.call("POST", f"{API}/learning/attempts/{attempt}/complete", "POST /attempt/complete")
         self.call("GET", f"{API}/progress/me", "GET /progress/me")
 

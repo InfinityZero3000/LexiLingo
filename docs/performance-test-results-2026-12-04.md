@@ -35,3 +35,19 @@ Bậc 200 VU ở thang này bị 429 vì gateway chưa áp dụng cấu hình m�
 - `nginx -s reload` **không** áp dụng được thay đổi khóa của một `limit_req_zone`/`limit_conn_zone` đang tồn tại ("uses the $x key while previously it used the $y key"). Cần `docker restart lexilingo-gateway`. `deploy-one-shot.sh` chỉ reload, nên không tự làm việc này.
 - Kiểm tra tiến trình đang chạy (`error.log`), không chỉ file cấu hình trên đĩa.
 - Dọn dẹp: `python -m scripts.generate_perf_identities --cleanup --allow-production` trong container backend xóa các tài khoản thử.
+
+## Sau khi chạy 2 worker và 2 CPU (PR #962), cùng bài giữ 200 VU, 10 phút
+| | 1 worker, 1 CPU | 2 worker, 2 CPU |
+|---|---:|---:|
+| Request | 20.129 | 20.429 |
+| p50 / p95 / p99 | 560 / 1.500 / 2.400 ms | 490 / 1.100 / 1.800 ms |
+| `GET /courses` p95 | 1.400 ms | 1.000 ms |
+| `POST /attempt/complete` p95 | 2.500 ms | 1.900 ms |
+| Lỗi khác 409 | 2 (502) | 0 |
+| CPU backend trung bình / tối đa | 77% / 102% (trần 100%) | 89% / 138% (trần 200%) |
+| RAM backend tối đa | 182 MiB | 355 MiB |
+
+Kết nối postgres đang mở sau bài: 49/100 (pool 2 × (25+10)). Mọi lỗi của cả hai lần (1.465 và 1.508) là HTTP 409 `OUT_OF_HEARTS`, xem bên dưới. Khoảng 300 ms của p50 là độ trễ mạng từ máy phát.
+
+## Cảnh báo email "351 errors ... POST /learning/attempts/{id}/answer 409"
+Toàn bộ 3.145 lần 409 đến từ IP máy test, 0 lần từ IP khác, trong khi người dùng thật gửi 263 câu trả lời không bị 409. 409 là `OUT_OF_HEARTS`: mỗi bài có 3 mạng và kịch bản cố tình trả lời sai, nên sau 3 câu mọi câu sau đều bị từ chối. Ứng dụng thật dừng bài khi hết mạng. Kịch bản nay dừng khi `lives_remaining` về 0. Hệ thống giám sát (nhóm 4xx vượt ngưỡng thì báo mail) hoạt động đúng thiết kế.
