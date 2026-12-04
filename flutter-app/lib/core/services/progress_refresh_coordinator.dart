@@ -5,6 +5,11 @@ import 'package:flutter/foundation.dart';
 /// Coordinates server-confirmed progress changes without depending on pages.
 /// A revision also lets the HTTP client discard reads started before a write.
 class ProgressRefreshCoordinator extends ChangeNotifier {
+  ProgressRefreshCoordinator({DateTime Function()? now})
+    : _now = now ?? DateTime.now;
+
+  final DateTime Function() _now;
+  DateTime? _lastSuccessfulRefresh;
   String? _userId;
   int _sessionEpoch = 0;
   int _revision = 0;
@@ -33,6 +38,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     _revision++;
     _dirty = userId != null;
     _lastError = null;
+    _lastSuccessfulRefresh = null;
     // An old run may still finish, but cannot own the new session's state.
     _running = null;
     _notify();
@@ -58,6 +64,30 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     if (!hasSession || _disposed) return Future<void>.value();
     _revision++;
     _dirty = true;
+    return _start();
+  }
+
+  /// Browser focus is passive: it must not invalidate reads already running
+  /// or fan out to every retained page each time the user switches tabs.
+  Future<void> refreshIfStale({Duration maxAge = const Duration(minutes: 2)}) {
+    if (!hasSession || _disposed) return Future<void>.value();
+    final running = _running;
+    if (running != null) return running;
+    // The refresh gate owns the retry backoff after a failure. Refocusing the
+    // window must not bypass it; explicit refresh and real writes still can.
+    if (_lastError != null) return Future<void>.value();
+    final last = _lastSuccessfulRefresh;
+    if (!_dirty && last != null && _now().difference(last) < maxAge) {
+      return Future<void>.value();
+    }
+    if (!_dirty) _revision++;
+    _dirty = true;
+    return _start();
+  }
+
+  /// Retry the failed projection without claiming another progress mutation.
+  Future<void> retryPending() {
+    if (!hasSession || _disposed || !_dirty) return Future<void>.value();
     return _start();
   }
 
@@ -88,6 +118,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
         await _reload!();
         if (epoch != _sessionEpoch) return;
         _lastError = null;
+        _lastSuccessfulRefresh = _now();
       } catch (error) {
         if (epoch != _sessionEpoch) return;
         _lastError = error;

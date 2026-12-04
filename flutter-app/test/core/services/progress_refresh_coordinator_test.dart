@@ -9,6 +9,91 @@ void main() {
   setUp(() => coordinator = ProgressRefreshCoordinator());
   tearDown(() => coordinator.dispose());
 
+  test(
+    'passive refresh reuses successful data and loads again only when stale',
+    () async {
+      var now = DateTime.utc(2026, 12, 4);
+      coordinator.dispose();
+      coordinator = ProgressRefreshCoordinator(now: () => now);
+      var loads = 0;
+      coordinator.attach(() async => loads++);
+      coordinator.setSession('learner');
+      await Future<void>.delayed(Duration.zero);
+      final revision = coordinator.revision;
+      for (var i = 0; i < 10; i++) {
+        await coordinator.refreshIfStale();
+      }
+      expect(loads, 1);
+      expect(coordinator.revision, revision);
+      now = now.add(const Duration(minutes: 2));
+      await coordinator.refreshIfStale();
+      expect(loads, 2);
+      expect(coordinator.revision, revision + 1);
+      await coordinator.refresh();
+      expect(
+        loads,
+        3,
+      ); // An explicit pull-to-refresh bypasses the passive window.
+    },
+  );
+
+  test('passive refresh joins an in-flight run without dirtying it', () async {
+    final pending = Completer<void>();
+    var loads = 0;
+    coordinator.attach(() async {
+      loads++;
+      await pending.future;
+    });
+    coordinator.setSession('learner');
+    await Future<void>.delayed(Duration.zero);
+    final revision = coordinator.revision;
+    final passive = coordinator.refreshIfStale();
+    expect(coordinator.revision, revision);
+    pending.complete();
+    await passive;
+    expect(loads, 1);
+    expect(coordinator.needsRefresh, isFalse);
+  });
+
+  test(
+    'passive focus does not bypass a failure; retry keeps the same revision',
+    () async {
+      var loads = 0;
+      coordinator.attach(() async {
+        if (++loads == 1) throw StateError('offline');
+      });
+      coordinator.setSession('learner');
+      await Future<void>.delayed(Duration.zero);
+      final revision = coordinator.revision;
+      await coordinator.refreshIfStale();
+      expect(loads, 1);
+      expect(coordinator.needsRefresh, isTrue);
+      await coordinator.retryPending();
+      expect(loads, 2);
+      expect(coordinator.revision, revision);
+      expect(coordinator.needsRefresh, isFalse);
+      await coordinator.retryPending();
+      expect(loads, 2);
+    },
+  );
+
+  test(
+    'account switch cannot reuse another learner successful freshness',
+    () async {
+      var loads = 0;
+      coordinator.attach(() async => loads++);
+      coordinator.setSession('first');
+      await Future<void>.delayed(Duration.zero);
+      coordinator.setSession('second');
+      await coordinator.refreshIfStale();
+      expect(loads, 2);
+      coordinator.setSession(null);
+      await coordinator.refreshIfStale();
+      await coordinator.retryPending();
+      expect(loads, 2);
+    },
+  );
+
   test('a mutation before a page attaches remains pending', () async {
     coordinator.setSession('learner');
     coordinator.mutationCommitted(sessionEpoch: coordinator.sessionEpoch);
@@ -112,15 +197,18 @@ void main() {
     expect(coordinator.needsRefresh, isFalse);
   });
 
-  test('signing in after the refresh gate attaches loads the new account', () async {
-    var loads = 0;
-    coordinator.attach(() async => loads++);
-    expect(loads, 0);
+  test(
+    'signing in after the refresh gate attaches loads the new account',
+    () async {
+      var loads = 0;
+      coordinator.attach(() async => loads++);
+      expect(loads, 0);
 
-    coordinator.setSession('learner');
-    await Future<void>.delayed(Duration.zero);
+      coordinator.setSession('learner');
+      await Future<void>.delayed(Duration.zero);
 
-    expect(loads, 1);
-    expect(coordinator.needsRefresh, isFalse);
-  });
+      expect(loads, 1);
+      expect(coordinator.needsRefresh, isFalse);
+    },
+  );
 }

@@ -21,6 +21,7 @@ class ApiClient {
   final Future<Map<String, String>> Function()? _authHeaderProvider;
   final Future<bool> Function()? _onUnauthorized;
   final DateTime Function() _now;
+  final Map<String, Future<ApiResponse>> _pendingReads = {};
   final Map<String, ({DateTime until, String body})> _readCooldowns = {};
 
   ApiClient({
@@ -369,6 +370,65 @@ class ApiClient {
     int progressRetries = 0,
     int? expectedSessionEpoch,
   }) async {
+    // Custom request hooks may mutate identity/headers after this boundary.
+    // Preserve their per-request behavior instead of sharing an unsafe key.
+    if (method != 'GET' ||
+        body != null ||
+        _interceptors.any((hook) => hook is! LoggingInterceptor)) {
+      return _sendRawUnshared(
+        method,
+        uri,
+        headers: headers,
+        body: body,
+        timeout: timeout,
+        progressRetries: progressRetries,
+        expectedSessionEpoch: expectedSessionEpoch,
+      );
+    }
+    final epoch = expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
+    _requireSessionEpoch(epoch);
+    final resolved = await _buildHeaders(headers);
+    _requireSessionEpoch(epoch);
+    final names = resolved.keys.toList()..sort();
+    // Only concurrent identical reads share a response. Identity, language and
+    // progress revision remain boundaries; completed reads are never cached.
+    final key = jsonEncode([
+      uri.toString(),
+      epoch,
+      progressCoordinator?.revision,
+      timeout?.inMicroseconds,
+      progressRetries,
+      [
+        for (final name in names) [name, resolved[name]],
+      ],
+    ]);
+    final pending = _pendingReads[key];
+    if (pending != null) return pending;
+    final run = _sendRawUnshared(
+      method,
+      uri,
+      headers: headers,
+      timeout: timeout,
+      progressRetries: progressRetries,
+      expectedSessionEpoch: epoch,
+      resolvedHeaders: resolved,
+    );
+    _pendingReads[key] = run;
+    return run.whenComplete(() {
+      if (identical(_pendingReads[key], run)) _pendingReads.remove(key);
+    });
+  }
+
+  Future<ApiResponse> _sendRawUnshared(
+    String method,
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+    int progressRetries = 0,
+    int? expectedSessionEpoch,
+    Map<String, String>? resolvedHeaders,
+  }) async {
     final requestEpoch =
         expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
     final readRevision = progressCoordinator?.revision;
@@ -389,13 +449,13 @@ class ApiClient {
     }
 
     _requireSessionEpoch(requestEpoch);
-    final resolvedHeaders = await _buildHeaders(headers);
+    final requestHeaders = resolvedHeaders ?? await _buildHeaders(headers);
     _requireSessionEpoch(requestEpoch);
 
     final req = ApiRequest(
       method: method,
       uri: uri,
-      headers: resolvedHeaders,
+      headers: requestHeaders,
       body: body,
     );
 
@@ -426,9 +486,17 @@ class ApiClient {
         if (method == 'GET' && response.statusCode == 429) {
           // Our API sends Retry-After as delta-seconds. If an upstream omits
           // it, retain the backend's documented 60-second default.
-          final retryAfter = int.tryParse(
-            response.headers['retry-after'] ?? '',
-          );
+          int? retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
+          if (retryAfter == null) {
+            try {
+              final payload = jsonDecode(response.body);
+              final seconds =
+                  payload['error']?['details']?['retry_after_seconds'];
+              if (seconds is num) retryAfter = seconds.toInt();
+            } catch (_) {
+              // Non-JSON upstream errors retain the conservative default.
+            }
+          }
           final seconds = (retryAfter ?? 60).clamp(1, 3600);
           final until = _now().add(Duration(seconds: seconds));
           final previous = _readCooldowns[origin];
