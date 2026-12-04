@@ -15,6 +15,7 @@ from collections import Counter
 from typing import Any, AsyncGenerator, Dict, List
 
 from api.core.groq_key_pool import resolve_groq_model
+from api.core.groq_endpoint import groq_chat_url
 from api.services.trace_cag.state import TraceCAGState
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
 from api.services.document_intelligence import get_doc_intel_service
@@ -508,7 +509,7 @@ async def stream_llm_tokens(
             try:
                 async with asyncio.timeout(30.0), _get_httpx_client("groq").stream(
                     "POST",
-                    "https://api.groq.com/openai/v1/chat/completions",
+                    groq_chat_url(),
                     headers={
                         "Authorization": f"Bearer {groq_key}",
                         "Content-Type": "application/json",
@@ -867,7 +868,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                     _started = time.monotonic()
                     resp = await _throttled_post_json(
                         provider="groq",
-                        url="https://api.groq.com/openai/v1/chat/completions",
+                        url=groq_chat_url(),
                         headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                         payload={
                             "model": groq_model,
