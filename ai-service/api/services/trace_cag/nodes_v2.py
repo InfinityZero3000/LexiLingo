@@ -22,6 +22,7 @@ import unicodedata
 from typing import Dict, Any, List, Optional, Sequence
 
 from api.core.groq_key_pool import resolve_groq_model
+from api.core.groq_endpoint import groq_chat_url
 from api.core.config import settings
 from api.services.trace_cag.state import TraceCAGState, DiagnosisError
 from api.services.lexi_memory import clean_facts
@@ -828,7 +829,7 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     _started = time.monotonic()
                     resp = await _throttled_post_json(
                         provider="groq",
-                        url="https://api.groq.com/openai/v1/chat/completions",
+                        url=groq_chat_url(),
                         headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                         payload={
                             "model": groq_model,
