@@ -135,13 +135,11 @@ class LessonUser(_Learner):
 
     @staticmethod
     def _first_lesson(road):
-        stack = [road]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, dict):
-                if node.get("lesson_id") or (node.get("id") and "order_index" in node and "exercise_count" in node):
-                    return node.get("lesson_id") or node["id"]
-                stack.extend(node.values())
-            elif isinstance(node, list):
-                stack.extend(node)
-        return None
+        lessons = [
+            les
+            for unit in (road or {}).get("units", [])
+            for les in unit.get("lessons", [])
+            if les.get("lesson_id") and not les.get("is_locked")
+        ]
+        lessons.sort(key=lambda x: not x.get("is_current"))
+        return lessons[0]["lesson_id"] if lessons else None
