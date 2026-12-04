@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "비밀번호를 5번 잘못 입력했습니다. 비밀번호를 재설정해 주세요.",
     "wrongCredentialsAttempts": "잘못된 인증 정보 {count}/{max}회.",
     "loginTemporarilyDisabled": "5회 실패 후 로그인은 일시적으로 비활성화되었습니다. 비밀번호 찾기를 이용하세요.",
+    "showPassword": "비밀번호 표시",
+    "hidePassword": "비밀번호 숨기기",
     "rememberPassword": "비밀번호 저장",
     "orLoginWith": "또는 다음으로 로그인",
     "signUpForFree": "무료로 가입하기",

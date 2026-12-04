@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "你已连续 5 次输入错误密码，请重置密码。",
     "wrongCredentialsAttempts": "登录信息错误 {count}/{max} 次。",
     "loginTemporarilyDisabled": "连续 5 次失败后，登录已被临时禁用。请使用忘记密码。",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
     "rememberPassword": "记住密码",
     "orLoginWith": "或使用以下方式登录",
     "signUpForFree": "免费注册",

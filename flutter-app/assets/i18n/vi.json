@@ -111,6 +111,8 @@
     "wrongPasswordFiveTimes": "Bạn đã nhập sai mật khẩu 5 lần. Vui lòng đặt lại mật khẩu.",
     "wrongCredentialsAttempts": "Sai thông tin đăng nhập {count}/{max} lần.",
     "loginTemporarilyDisabled": "Đăng nhập tạm thời bị khóa sau 5 lần thất bại. Vui lòng dùng Quên mật khẩu.",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
     "rememberPassword": "Lưu mật khẩu",
     "orLoginWith": "Hoặc đăng nhập với",
     "signUpForFree": "Đăng ký miễn phí",
