@@ -175,6 +175,13 @@ async def start_lesson(
         existing = None
 
     if existing:
+        answered = (
+            await db.execute(
+                select(QuestionAttempt.question_id)
+                .where(QuestionAttempt.lesson_attempt_id == existing.id)
+                .distinct()
+            )
+        ).scalars().all()
         return ApiResponse(
             success=True,
             message="Resumed lesson",
@@ -187,7 +194,8 @@ async def start_lesson(
                 hints_available=max(
                     0,
                     hints_remaining(existing.bonus_hints, existing.hints_used),
-                )
+                ),
+                answered_question_ids=[str(q) for q in answered],
             )
         )
     

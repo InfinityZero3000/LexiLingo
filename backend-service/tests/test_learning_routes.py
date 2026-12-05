@@ -112,6 +112,53 @@ class TestLearningSession:
         assert data["data"]["lives_remaining"] == 2
         assert data["data"]["hints_available"] == 2  # 3 - 1 used
     
+    async def test_resume_lists_the_questions_already_graded(
+        self,
+        async_client: AsyncClient,
+        db_session: AsyncSession,
+        auth_headers: dict,
+        test_user: User,
+        test_lesson: Lesson,
+    ):
+        """A client that restarts at question 1 must know which ones are done: the
+        server grades each question once, so re-asking returns the old verdict."""
+        from app.models.progress import QuestionAttempt
+
+        first_id = test_lesson.content["exercises"][0]["id"]
+        attempt = LessonAttempt(
+            user_id=test_user.id, lesson_id=test_lesson.id,
+            started_at=datetime.now(UTC), total_questions=2, lives_remaining=1,
+            hints_used=0, passed=False, score=0, xp_earned=0, time_spent_ms=0,
+            correct_answers=0,
+        )
+        db_session.add(attempt)
+        await db_session.flush()
+        db_session.add(QuestionAttempt(
+            lesson_attempt_id=attempt.id, question_id=first_id,
+            question_type="multiple_choice", user_answer="Advanced vocabulary",
+            is_correct=False, time_spent_ms=1000,
+        ))
+        await db_session.commit()
+
+        response = await async_client.post(
+            f"/api/v1/learning/lessons/{test_lesson.id}/start", headers=auth_headers
+        )
+
+        data = response.json()["data"]
+        assert data["answered_question_ids"] == [first_id]
+        assert data["lives_remaining"] == 1
+
+    async def test_fresh_start_has_no_answered_questions(
+        self,
+        async_client: AsyncClient,
+        auth_headers: dict,
+        test_lesson: Lesson,
+    ):
+        response = await async_client.post(
+            f"/api/v1/learning/lessons/{test_lesson.id}/start", headers=auth_headers
+        )
+        assert response.json()["data"]["answered_question_ids"] == []
+
     async def test_start_lesson_not_found(
         self,
         async_client: AsyncClient,
