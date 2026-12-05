@@ -16,6 +16,7 @@ import 'package:lexilingo_app/features/gamification/presentation/widgets/active_
 import 'package:lexilingo_app/features/gamification/presentation/widgets/boost_purchase_animation.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Shop Screen
 /// Browse and purchase items with gems
@@ -70,8 +71,8 @@ class _ShopScreenState extends State<ShopScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<GamificationProvider>();
       provider.loadShopItems();
-      provider.loadWallet();
-      provider.loadInventory();
+      provider.loadWallet(maxAge: kPassiveReloadWindow);
+      provider.loadInventory(maxAge: kPassiveReloadWindow);
     });
   }
 

@@ -17,6 +17,7 @@ import 'package:lexilingo_app/features/course/presentation/utils/course_thumbnai
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Course List Screen
 /// Displays courses in horizontal scrolling sections grouped by category
@@ -58,7 +59,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
       final provider = context.read<CourseProvider>();
       _courseProvider = provider;
       provider.addListener(_onCoursesChanged);
-      provider.loadCategories();
+      provider.loadCategories(maxAge: const Duration(minutes: 5));
       provider.loadCourses();
     });
   }

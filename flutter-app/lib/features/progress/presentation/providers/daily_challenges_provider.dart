@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
 import 'package:lexilingo_app/features/progress/domain/repositories/progress_repository.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Daily Challenges Provider
 /// Manages daily challenges state for gamification UI
@@ -72,7 +73,13 @@ class DailyChallengesProvider extends ChangeNotifier {
       challenges.any((c) => c.id == challengeId && c.isClaimed);
 
   /// Load daily challenges from API
-  Future<void> loadChallenges() {
+  final Freshness _challengesFreshness = Freshness();
+
+  /// [maxAge] lets passive callers (a screen opening) skip a reload of challenges read that recently.
+  Future<void> loadChallenges({Duration? maxAge}) {
+    if (_challengesResponse != null && _challengesFreshness.isFresh(maxAge)) {
+      return Future<void>.value();
+    }
     final inFlight = _challengesLoad;
     if (inFlight != null) return inFlight;
     final run = _loadChallenges();
@@ -97,6 +104,7 @@ class DailyChallengesProvider extends ChangeNotifier {
       },
       (response) {
         _challengesResponse = response;
+        _challengesFreshness.mark();
         // The server reports is_claimed / bonus_claimed, so local claims only
         // bridge the gap until this fresh response arrives.
         _claimedRewards.clear();
@@ -189,6 +197,7 @@ class DailyChallengesProvider extends ChangeNotifier {
   /// Reset state (for logout)
   void reset() {
     _generation++;
+    _challengesFreshness.invalidate();
     _challengesLoad = null;
     _challengesResponse = null;
     _isLoading = false;

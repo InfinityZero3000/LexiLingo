@@ -12,6 +12,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/starter_reward.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Manages Shop, Wallet, Leaderboard, and Inventory state.
 class GamificationProvider extends ChangeNotifier {
@@ -137,6 +138,8 @@ class GamificationProvider extends ChangeNotifier {
   void reset() {
     _epoch++;
     _walletRequest++;
+    _walletFreshness.invalidate();
+    _inventoryFreshness.invalidate();
     _purchaseNeedsVerifiedEmail = false;
     _wallet = null;
     _transactions = [];
@@ -167,14 +170,23 @@ class GamificationProvider extends ChangeNotifier {
   // ============== Wallet Methods ==============
   int _walletRequest = 0;
 
-  Future<void> loadWallet() async {
+  final Freshness _walletFreshness = Freshness();
+  final Freshness _inventoryFreshness = Freshness();
+
+  /// [maxAge] lets passive callers skip a reload of a balance read that recently;
+  /// purchases and rewards reload without it.
+  Future<void> loadWallet({Duration? maxAge}) async {
+    if (_wallet != null && _walletFreshness.isFresh(maxAge)) return;
     final request = ++_walletRequest;
     _isLoadingWallet = true;
     _walletError = null;
     notifyListeners();
     try {
       final wallet = await _repository.getWallet();
-      if (request == _walletRequest) _wallet = wallet;
+      if (request == _walletRequest) {
+        _wallet = wallet;
+        _walletFreshness.mark();
+      }
     } catch (e) {
       if (request == _walletRequest) _walletError = userErrorText(e);
       debugPrint('Error loading wallet: $e');
@@ -385,7 +397,8 @@ class GamificationProvider extends ChangeNotifier {
     if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
   }
 
-  Future<void> loadInventory() async {
+  Future<void> loadInventory({Duration? maxAge}) async {
+    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return;
     final epoch = _epoch;
     final request = ++_inventoryRequest;
     _isLoadingInventory = true;
@@ -396,6 +409,7 @@ class GamificationProvider extends ChangeNotifier {
       if (epoch == _epoch && request == _inventoryRequest) {
         _inventory = inventory;
         _hasLoadedInventory = true;
+        _inventoryFreshness.mark();
       }
     } catch (e) {
       if (epoch == _epoch && request == _inventoryRequest) {

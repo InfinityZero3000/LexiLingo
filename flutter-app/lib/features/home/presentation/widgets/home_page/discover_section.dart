@@ -21,6 +21,7 @@ import 'package:lexilingo_app/features/home/presentation/widgets/home_page/secti
 import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// One card at the foot of Home: the book of the week, plus a podcast and a
 /// course the learner has not started, all picked for their level.
@@ -42,7 +43,10 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     super.initState();
     // Nothing else loads the profile before Home, and an unloaded one reads A1.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ProficiencyProvider>().loadProfile();
+      if (mounted)
+        context.read<ProficiencyProvider>().loadProfile(
+          maxAge: kPassiveReloadWindow,
+        );
     });
   }
 

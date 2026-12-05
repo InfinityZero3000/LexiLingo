@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/course/domain/usecases/enroll_in_course_u
 import 'package:lexilingo_app/features/course/domain/usecases/get_categories_usecase.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_courses_by_category_usecase.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Course Provider
 /// Manages course state and business logic for UI
@@ -610,8 +611,15 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load all categories
-  Future<void> loadCategories({bool activeOnly = true}) async {
+  final Freshness _categoriesFreshness = Freshness();
+
+  /// Categories change when an admin edits them, so passive callers may reuse a recent read.
+  Future<void> loadCategories({
+    bool activeOnly = true,
+    Duration? maxAge,
+  }) async {
     if (_isLoadingCategories) return;
+    if (_categories.isNotEmpty && _categoriesFreshness.isFresh(maxAge)) return;
 
     _isLoadingCategories = true;
     _categoriesError = null;
@@ -629,6 +637,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       },
       (categories) {
         _categories = categories;
+        _categoriesFreshness.mark();
         _categoriesError = null;
         _isLoadingCategories = false;
         notifyListeners();
@@ -743,6 +752,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   /// Reset state
   void reset() {
     bumpResetEpoch();
+    _categoriesFreshness.invalidate();
     _enrolledLoad = null;
     _detailLoads.clear();
     _categoryLoad = null;
