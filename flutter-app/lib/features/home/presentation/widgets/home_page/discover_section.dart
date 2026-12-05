@@ -43,10 +43,11 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     super.initState();
     // Nothing else loads the profile before Home, and an unloaded one reads A1.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted)
+      if (mounted) {
         context.read<ProficiencyProvider>().loadProfile(
           maxAge: kPassiveReloadWindow,
         );
+      }
     });
   }
 

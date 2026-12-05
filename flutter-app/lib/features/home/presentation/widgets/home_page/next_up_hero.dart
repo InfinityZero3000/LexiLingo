@@ -33,10 +33,11 @@ class _NextUpHeroState extends State<NextUpHero> {
     super.initState();
     _loadVocabularyStats();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted)
+      if (mounted) {
         context.read<DailyChallengesProvider>().loadChallenges(
           maxAge: kPassiveReloadWindow,
         );
+      }
     });
   }
 
