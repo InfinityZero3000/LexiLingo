@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "C'est l'heure de réviser votre vocabulaire",
     "reviewChannelName": "Rappels quotidiens",
     "reviewChannelDescription": "Vous rappelle de réviser votre vocabulaire chaque jour",
-    "reviewTitle": "📚 Petite révision ?",
-    "reviewBodyStreak": "Deux minutes maintenant pour retenir vos mots… et garder votre série ! 🔥",
+    "reviewTitle": "Petite révision ?",
+    "reviewBodyStreak": "Deux minutes maintenant pour retenir vos mots… et garder votre série !",
     "reviewWaitingBody": "{count} mots attendent d'être révisés.",
-    "verifyEmailTitle": "✉️ Vérifiez votre e-mail",
+    "verifyEmailTitle": "Vérifiez votre e-mail",
     "verifyEmailBody": "Ouvrez le lien envoyé à {email} pour débloquer la boutique et les récompenses de parrainage.",
     "checkin": {
       "channelName": "Rappels de présence",

@@ -370,8 +370,13 @@ async def get_leaderboard(
     # Join with users table
     result = await db.execute(
         select(User, weekly_subq.c.weekly_xp)
-        .outerjoin(weekly_subq, User.id == weekly_subq.c.user_id)
-        .order_by((weekly_subq.c.weekly_xp).desc().nullslast())
+        .join(weekly_subq, User.id == weekly_subq.c.user_id)
+        .where(weekly_subq.c.weekly_xp > 0)
+        .order_by(
+            (weekly_subq.c.weekly_xp).desc().nullslast(),
+            User.total_xp.desc().nullslast(),
+            User.username,
+        )
         .limit(limit)
     )
     rows = result.all()
@@ -385,9 +390,10 @@ async def get_leaderboard(
                 "rank": rank,
                 "user_id": str(user.id),
                 "username": user.username,
+                "display_name": user.display_name or user.username,
                 "total_xp": user.total_xp or 0,
                 "numeric_level": user.numeric_level or 1,
-                "weekly_xp": weekly_xp or 0,
+                "weekly_xp": int(weekly_xp or 0),
             }
         )
 
@@ -422,6 +428,7 @@ async def get_leaderboard(
         "current_user": {
             "user_id": str(current_user.id),
             "username": current_user.username,
+            "display_name": current_user.display_name or current_user.username,
             "total_xp": current_user.total_xp or 0,
             "numeric_level": current_user.numeric_level or 1,
             "weekly_xp": current_weekly_xp,

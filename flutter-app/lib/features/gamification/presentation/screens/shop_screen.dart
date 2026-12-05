@@ -16,6 +16,7 @@ import 'package:lexilingo_app/features/gamification/presentation/widgets/active_
 import 'package:lexilingo_app/features/gamification/presentation/widgets/boost_purchase_animation.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Shop Screen
 /// Browse and purchase items with gems
@@ -70,8 +71,8 @@ class _ShopScreenState extends State<ShopScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<GamificationProvider>();
       provider.loadShopItems();
-      provider.loadWallet();
-      provider.loadInventory();
+      provider.loadWallet(maxAge: kPassiveReloadWindow);
+      provider.loadInventory(maxAge: kPassiveReloadWindow);
     });
   }
 
@@ -166,6 +167,7 @@ class _ShopScreenState extends State<ShopScreen>
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.lg),
@@ -233,15 +235,24 @@ class _ShopScreenState extends State<ShopScreen>
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'shop.confirmPurchaseQuestion'.tr(),
-                    style: TextStyle(color: AppColorRoles.textMuted(isDark)),
-                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColorRoles.textMuted(isDark),
+                    ),
                   ),
                   if (usage != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(usage, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      usage,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       shopItemDescription(item),
-                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColorRoles.textMuted(isDark),
+                      ),
                     ),
                   ],
                 ],

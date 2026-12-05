@@ -432,7 +432,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     } catch (e) {
       if (isStale(epoch)) return null;
       _awardStatus = GameAwardStatus.failed;
-      _awardError = e.toString();
+      _awardError = userErrorText(e);
       debugPrint('XP award error: $e');
       return null;
     } finally {

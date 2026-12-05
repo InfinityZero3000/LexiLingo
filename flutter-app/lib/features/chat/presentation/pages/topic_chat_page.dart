@@ -35,6 +35,7 @@ import '../widgets/markdown_message_content.dart';
 import '../widgets/session_summary_dialog.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Topic-Based Chat Page - Enhanced Version (Phase 3)
 class TopicChatPage extends StatefulWidget {
@@ -81,7 +82,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
     // StreakProvider), so the AppBar level badge needs its own fetch.
     final proficiency = context.read<ProficiencyProvider>();
     unawaited(
-      proficiency.loadProfile().then((_) {
+      proficiency.loadProfile(maxAge: kPassiveReloadWindow).then((_) {
         if (!mounted) return;
         final streak = context.read<StreakProvider>().currentStreak;
         if (streak > 0 || proficiency.levelCode.isNotEmpty) {

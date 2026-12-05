@@ -126,6 +126,7 @@ import 'package:lexilingo_app/features/premium/presentation/screens/paywall_scre
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/pages/lexi_chat_page.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
+import 'package:lexilingo_app/core/services/image_cache_limits.dart';
 
 String? _lastFlutterError;
 bool _announcedRepeat = false;
@@ -154,6 +155,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
   await initializeDateFormatting();
+
+  if (kIsWeb) applyWebImageCacheLimits(PaintingBinding.instance.imageCache);
 
   if (kIsWeb) {
     // Avoid sqflite web worker boot failures when sqflite_sw.js is not deployed.

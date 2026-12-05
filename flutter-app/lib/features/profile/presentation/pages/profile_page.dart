@@ -26,6 +26,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
+import 'package:lexilingo_app/core/network/bootstrap_prime.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool isActive;
@@ -159,6 +160,7 @@ class _ProfilePageState extends State<ProfilePage> {
       await guarded(coordinator.refresh);
       if (coordinator.lastError != null) failed = true;
     } else {
+      await primeBootstrap();
       await Future.wait([
         guarded(gamificationProvider.loadWallet),
         guarded(() async {

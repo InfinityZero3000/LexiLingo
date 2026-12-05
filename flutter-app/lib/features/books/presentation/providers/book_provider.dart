@@ -841,7 +841,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       _currentQuiz = quiz;
     } catch (e) {
       if (token != _quizLoadToken) return;
-      _quizError = e.toString();
+      _quizError = userErrorText(e);
     } finally {
       if (token == _quizLoadToken) {
         _isQuizLoading = false;

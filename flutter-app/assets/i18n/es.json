@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "Es hora de repasar tu vocabulario",
     "reviewChannelName": "Recordatorios diarios",
     "reviewChannelDescription": "Te recuerda repasar vocabulario cada día",
-    "reviewTitle": "📚 Hora de un repaso rápido",
-    "reviewBodyStreak": "Dos minutos ahora mantienen tus palabras frescas… ¡y tu racha viva! 🔥",
+    "reviewTitle": "Hora de un repaso rápido",
+    "reviewBodyStreak": "Dos minutos ahora mantienen tus palabras frescas… ¡y tu racha viva!",
     "reviewWaitingBody": "{count} palabras esperan tu repaso.",
-    "verifyEmailTitle": "✉️ Verifica tu correo",
+    "verifyEmailTitle": "Verifica tu correo",
     "verifyEmailBody": "Abre el enlace que enviamos a {email} para desbloquear la tienda y las recompensas por referidos.",
     "checkin": {
       "channelName": "Recordatorios de asistencia",

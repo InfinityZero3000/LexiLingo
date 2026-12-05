@@ -1755,6 +1755,7 @@ class LeaderboardUser {
   final int rank;
   final String userId;
   final String username;
+  final String displayName;
   final int totalXp;
   final int numericLevel;
   final int weeklyXp;
@@ -1763,6 +1764,7 @@ class LeaderboardUser {
     required this.rank,
     required this.userId,
     required this.username,
+    this.displayName = '',
     required this.totalXp,
     required this.numericLevel,
     required this.weeklyXp,
@@ -1773,16 +1775,23 @@ class LeaderboardUser {
       rank: json['rank'] as int? ?? 0,
       userId: json['user_id'] as String? ?? '',
       username: json['username'] as String? ?? '',
+      displayName: json['display_name'] as String? ?? '',
       totalXp: json['total_xp'] as int? ?? 0,
       numericLevel: json['numeric_level'] as int? ?? 1,
       weeklyXp: json['weekly_xp'] as int? ?? 0,
     );
   }
 
+  String get shownName {
+    final name = displayName.trim();
+    return name.isNotEmpty ? name : username;
+  }
+
   Map<String, dynamic> toJson() => {
     'rank': rank,
     'user_id': userId,
     'username': username,
+    'display_name': displayName,
     'total_xp': totalXp,
     'numeric_level': numericLevel,
     'weekly_xp': weeklyXp,
@@ -1792,6 +1801,7 @@ class LeaderboardUser {
     int? rank,
     String? userId,
     String? username,
+    String? displayName,
     int? totalXp,
     int? numericLevel,
     int? weeklyXp,
@@ -1800,6 +1810,7 @@ class LeaderboardUser {
       rank: rank ?? this.rank,
       userId: userId ?? this.userId,
       username: username ?? this.username,
+      displayName: displayName ?? this.displayName,
       totalXp: totalXp ?? this.totalXp,
       numericLevel: numericLevel ?? this.numericLevel,
       weeklyXp: weeklyXp ?? this.weeklyXp,

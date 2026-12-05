@@ -29,6 +29,7 @@ class ShopItemCard extends StatelessWidget {
   });
 
   bool get canAfford => userGems >= item.priceGems;
+  bool get _active => canAfford && !item.isOutOfStock && !isOwned;
 
   @override
   Widget build(BuildContext context) {
@@ -186,88 +187,88 @@ class ShopItemCard extends StatelessWidget {
                 Row(
                   children: [
                     // Price
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: AppSpacing.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.purple.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.diamond,
-                              size: 14,
-                              color: AppColors.purple,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.purple.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.diamond,
+                            size: 14,
+                            color: AppColors.purple,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              '${item.priceGems}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.purple,
+                                  ),
                             ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Flexible(
-                              child: Text(
-                                '${item.priceGems}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.purple,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
 
-                    // Buy Button
-                    GestureDetector(
-                      onTap:
-                          canAfford &&
-                              !item.isOutOfStock &&
-                              !isLoading &&
-                              !isOwned
-                          ? onPurchase
-                          : null,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: canAfford && !item.isOutOfStock && !isOwned
+                    // Buy Button: fills the row so every card's button has the
+                    // same width whatever the price is.
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        enabled: _active && !isLoading,
+                        child: Material(
+                          color: _active
                               ? AppColors.greenSuccessBright
                               : AppColors.grey300,
                           borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: isLoading
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: LottieLoadingWidget.tiny(),
-                              )
-                            : Text(
-                                isOwned
-                                    ? 'shop.owned'.tr()
-                                    : item.isOutOfStock
-                                    ? 'shop.sold'.tr()
-                                    : 'shop.buy'.tr(),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color:
-                                          canAfford &&
-                                              !item.isOutOfStock &&
-                                              !isOwned
-                                          ? AppColors.surfaceLight
-                                          : AppColors.grey600,
-                                    ),
+                          child: InkWell(
+                            onTap: _active && !isLoading ? onPurchase : null,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: kMinTapTarget,
                               ),
+                              child: Center(
+                                child: isLoading
+                                    ? SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: LottieLoadingWidget.tiny(),
+                                      )
+                                    : Text(
+                                        isOwned
+                                            ? 'shop.owned'.tr()
+                                            : item.isOutOfStock
+                                            ? 'shop.sold'.tr()
+                                            : 'shop.buy'.tr(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: _active
+                                                  ? AppColors.surfaceLight
+                                                  : AppColors.grey600,
+                                            ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],

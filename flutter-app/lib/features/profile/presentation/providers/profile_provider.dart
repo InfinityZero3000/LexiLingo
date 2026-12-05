@@ -5,6 +5,7 @@ import 'package:lexilingo_app/features/user/domain/entities/user_stats_entity.da
 import 'package:lexilingo_app/features/user/domain/entities/weekly_activity_entity.dart';
 import 'package:lexilingo_app/features/user/domain/usecases/get_user_stats_usecase.dart';
 import 'package:lexilingo_app/features/user/domain/usecases/get_weekly_activity_usecase.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// Provider for Profile page data management
 ///
@@ -67,7 +68,7 @@ class ProfileProvider with ChangeNotifier {
 
     result.fold(
       (failure) {
-        _statsError = failure.message;
+        _statsError = userErrorText(failure);
         _isLoadingStats = false;
         notifyListeners();
       },
@@ -92,7 +93,7 @@ class ProfileProvider with ChangeNotifier {
 
     result.fold(
       (failure) {
-        _activityError = failure.message;
+        _activityError = userErrorText(failure);
         _isLoadingActivity = false;
         notifyListeners();
       },
@@ -128,7 +129,7 @@ class ProfileProvider with ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (epoch != _epoch || request != _badgesRequest) return;
-      _badgesError = e.toString();
+      _badgesError = userErrorText(e);
       _isLoadingBadges = false;
       notifyListeners();
     }
