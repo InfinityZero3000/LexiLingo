@@ -370,7 +370,8 @@ async def get_leaderboard(
     # Join with users table
     result = await db.execute(
         select(User, weekly_subq.c.weekly_xp)
-        .outerjoin(weekly_subq, User.id == weekly_subq.c.user_id)
+        .join(weekly_subq, User.id == weekly_subq.c.user_id)
+        .where(weekly_subq.c.weekly_xp > 0)
         .order_by(
             (weekly_subq.c.weekly_xp).desc().nullslast(),
             User.total_xp.desc().nullslast(),

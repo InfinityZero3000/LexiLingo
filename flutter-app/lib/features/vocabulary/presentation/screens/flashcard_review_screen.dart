@@ -296,8 +296,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 16),
                 ],
               ),
             );
