@@ -10,7 +10,7 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 // ═══════════════════════════════════════════════════════════════
 /// Writing prompts sometimes name the word to use as a gap ("…what you usually
 /// eat for {blank}."); the learner saw the literal token, so it reads as a line.
-String writingPrompt(String question) => question.replaceAll('{blank}', '____');
+String writingPrompt(String question) => showGaps(question);
 
 class ShortWritingAnswerWidget extends StatefulWidget {
   final Exercise exercise;

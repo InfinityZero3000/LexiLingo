@@ -92,7 +92,7 @@ void main() {
         ),
       );
       final text = _allText(tester);
-      expect(text, contains('____ too many bags'));
+      expect(text, contains('$kGapText too many bags'));
       expect(text, isNot(contains('lesson.exercise.meaningQuestion')));
       expect(text, isNot(contains('{blank}')));
     },
@@ -116,7 +116,7 @@ void main() {
       );
       expect(
         _allText(tester),
-        allOf(contains('I ____ up at 7'), isNot(contains('{blank}'))),
+        allOf(contains('I $kGapText up at 7'), isNot(contains('{blank}'))),
       );
 
       await _pump(

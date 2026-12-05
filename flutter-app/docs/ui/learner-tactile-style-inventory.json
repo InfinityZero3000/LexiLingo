@@ -12653,6 +12653,32 @@
       }
     },
     {
+      "id": "lib/features/learning/presentation/widgets/exercises/exercise_chrome.dart::ExerciseBlankLine::BoxDecoration::0",
+      "path": "lib/features/learning/presentation/widgets/exercises/exercise_chrome.dart",
+      "entryPoint": "surface",
+      "symbol": "ExerciseBlankLine",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 25,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
       "id": "lib/features/learning/presentation/widgets/exercises/exercise_chrome.dart::ExerciseBadge::BoxDecoration::0",
       "path": "lib/features/learning/presentation/widgets/exercises/exercise_chrome.dart",
       "entryPoint": "surface",
