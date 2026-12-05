@@ -249,7 +249,7 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
               color: widget.isAnswered ? Colors.white : colors.textPrimary,
             ),
             decoration: InputDecoration(
-              hintText: '____',
+              hintText: kGapText,
               hintStyle: TextStyle(
                 color: colors.primary,
                 fontWeight: FontWeight.w700,

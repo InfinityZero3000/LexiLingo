@@ -102,7 +102,10 @@ class LessonStartResponse(BaseModel):
     total_questions: int
     lives_remaining: int = 3
     hints_available: int = 3
-    
+    # On resume: the questions this attempt already graded. A client that starts
+    # again at question 1 would be told the old verdict for whatever it picked.
+    answered_question_ids: List[str] = Field(default_factory=list)
+
     model_config = ConfigDict(from_attributes=True)
 
 

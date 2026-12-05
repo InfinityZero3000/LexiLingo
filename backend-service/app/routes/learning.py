@@ -4,6 +4,8 @@ Endpoints for lesson attempts and learning sessions (Start/Submit/Complete)
 """
 
 import logging
+import re
+import unicodedata
 from typing import List, Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -28,7 +30,7 @@ from app.services.xp_service import (
     record_xp_reward,
 )
 from app.models.user import User
-from app.models.course import Course, Unit, Lesson
+from app.models.course import Course, Unit, Lesson, base_type_for
 from app.models.progress import (
     UserProgress,
     UserCourseProgress,
@@ -175,6 +177,13 @@ async def start_lesson(
         existing = None
 
     if existing:
+        answered = (
+            await db.execute(
+                select(QuestionAttempt.question_id)
+                .where(QuestionAttempt.lesson_attempt_id == existing.id)
+                .distinct()
+            )
+        ).scalars().all()
         return ApiResponse(
             success=True,
             message="Resumed lesson",
@@ -187,7 +196,8 @@ async def start_lesson(
                 hints_available=max(
                     0,
                     hints_remaining(existing.bonus_hints, existing.hints_used),
-                )
+                ),
+                answered_question_ids=[str(q) for q in answered],
             )
         )
     
@@ -900,10 +910,13 @@ async def _validate_answer(
                 explanation = ex.get('explanation', 'Check the correct answer and try again.')
 
                 ui_type = ex.get("ui_type")
+                # The stored exercise decides how it is graded; the client's
+                # question_type is only a fallback for content with no ui_type.
+                graded_as = base_type_for(ui_type) or question_type
                 is_correct = _answers_match(
                     user_answer,
                     correct_answer,
-                    question_type,
+                    graded_as,
                     ui_type,
                     str(ex.get("question") or ""),
                 )
@@ -1026,16 +1039,17 @@ def _normalize_answer(answer: any, question_type: str) -> str:
     if answer is None:
         return ""
 
-    ans_str = str(answer).strip().lower()
+    ans_str = unicodedata.normalize("NFC", str(answer)).strip().lower()
 
     if question_type in _FREE_TEXT_QUESTION_TYPES:
         import re
         return " ".join(re.sub(r'[^\w\s]', '', ans_str).split())
 
-    # Pair types: order of pairs is irrelevant. Not applied to free text, where
-    # a ":" and a "," in an ordinary sentence would be misread as pairs and the
-    # rest of it silently dropped.
-    if question_type == 'matching' or (':' in ans_str and (',' in ans_str or len(ans_str.split(':')) > 2)):
+    # Pair types only: order of pairs is irrelevant. Never inferred from the
+    # text, because a choice such as "Why: Magic, fun, friends." contains a ":"
+    # and a "," too, and reading it as pairs dropped everything after the first
+    # comma, so two different options graded as the same answer.
+    if question_type == 'matching':
         try:
             pairs = []
             for part in ans_str.split(','):
@@ -1055,6 +1069,14 @@ def _normalize_answer(answer: any, question_type: str) -> str:
             return 'false'
 
     return ans_str
+
+
+def _hyphen_forms(text: str) -> set[str]:
+    """A typed answer reads the same with a hyphen as a space or closed up."""
+    return {
+        " ".join(re.sub(r"[-\u2010-\u2015]", " ", text).split()),
+        re.sub(r"[-\u2010-\u2015]", "", text),
+    }
 
 
 # Exercises whose answer is the learner's own words. A model answer exists, but
@@ -1088,10 +1110,31 @@ def _answers_match(
         # meaning and that a named word was used; see free_form_writing.
         return grade_free_form(str(user_answer or ""), str(correct_answer or ""), question)
 
+    if question_type in _CHOICE_QUESTION_TYPES:
+        # The learner picked one of the listed options, so the text is compared
+        # as it is: options that differ only in capitals (stress marks, "US"/"us")
+        # are different answers.
+        return _exact_choice(user_answer) == _exact_choice(correct_answer)
+
+    if question_type in _FREE_TEXT_QUESTION_TYPES:
+        raw_user = unicodedata.normalize("NFC", str(user_answer or "")).lower()
+        raw_correct = unicodedata.normalize("NFC", str(correct_answer or "")).lower()
+        return bool(
+            {_normalize_answer(f, question_type) for f in _hyphen_forms(raw_user)}
+            & {_normalize_answer(f, question_type) for f in _hyphen_forms(raw_correct)}
+        )
+
     return _normalize_answer(user_answer, question_type) == _normalize_answer(
         correct_answer,
         question_type,
     )
+
+
+_CHOICE_QUESTION_TYPES = {"multiple_choice"}
+
+
+def _exact_choice(value: any) -> str:
+    return " ".join(unicodedata.normalize("NFC", str(value or "")).split())
 
 
 def _speaking_answers_match(

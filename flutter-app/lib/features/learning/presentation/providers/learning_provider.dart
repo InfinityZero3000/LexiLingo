@@ -258,7 +258,17 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         });
       }
 
-      _currentExerciseIndex = 0;
+      // A resumed attempt has graded some questions already, and the server
+      // answers each question once: asking one again returns the old verdict
+      // whatever is picked now. Carry on after the last graded one.
+      final answered = (attempt?.answeredQuestionIds ?? const <String>[]).toSet();
+      final lesson = _currentLesson;
+      var resumeAt = 0;
+      if (lesson != null && answered.isNotEmpty) {
+        resumeAt = lesson.exercises.indexWhere((e) => !answered.contains(e.id));
+        if (resumeAt < 0) resumeAt = lesson.exercises.length;
+      }
+      _currentExerciseIndex = resumeAt;
       _userAnswers = {};
       _draftAnswers = {};
       _answerResults = {};
@@ -269,6 +279,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _exerciseStartTime = DateTime.now();
       _isLoading = false;
       notifyListeners();
+      if (lesson != null && resumeAt >= lesson.exercises.length) {
+        unawaited(_completeLesson());
+      }
     } catch (e) {
       if (isStale(epoch)) return;
       _error = userErrorText(e);

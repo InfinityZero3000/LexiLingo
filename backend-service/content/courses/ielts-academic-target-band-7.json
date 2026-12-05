@@ -497,7 +497,7 @@
             "explanation": "The text states that the variation was 'attributed to the composition of the underlying bedrock.' The word 'composition' fits grammatically and semantically into the summary sentence and is taken verbatim from the source text.",
             "id": "ex_7a1b2c3d-e4f5-6789-0abc-def123456789_2",
             "options": [],
-            "question": "Read the following summary of the paragraph regarding soil composition. Complete the note below using NO MORE THAN THREE WORDS from the text.\n\nText: The analysis revealed that while nitrogen levels were consistent across all samples, the phosphorus content varied significantly. This variation was attributed to the {blank} of the underlying bedrock, which determines the baseline mineral availability in the topsoil.\n\nNote: The {blank} of the bedrock explains the fluctuation in phosphorus levels.",
+            "question": "Read the following summary of the paragraph regarding soil composition. Complete the note below using NO MORE THAN THREE WORDS from the text.\n\nText: The analysis revealed that while nitrogen levels were consistent across all samples, the phosphorus content varied significantly. This variation was attributed to the composition of the underlying bedrock, which determines the baseline mineral availability in the topsoil.\n\nNote: The {blank} of the bedrock explains the fluctuation in phosphorus levels.",
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank"
           },
@@ -520,7 +520,7 @@
             "explanation": "The text refers to 'advanced storage systems' required to handle intermittent power. The word 'storage' is the exact term used in the text to complete the concept of what the systems are for.",
             "id": "ex_7a1b2c3d-e4f5-6789-0abc-def123456789_4",
             "options": [],
-            "question": "Complete the summary below using NO MORE THAN THREE WORDS from the text.\n\nText: The integration of renewable energy sources into the national grid presents significant technical challenges. One major issue is the intermittent nature of wind and solar power, which requires the development of advanced {blank} systems to store excess energy generated during peak production times.\n\nSummary: A key challenge of renewable energy is its intermittency, necessitating advanced {blank} systems for energy storage.",
+            "question": "Complete the summary below using NO MORE THAN THREE WORDS from the text.\n\nText: The integration of renewable energy sources into the national grid presents significant technical challenges. One major issue is the intermittent nature of wind and solar power, which requires the development of advanced storage systems to store excess energy generated during peak production times.\n\nSummary: A key challenge of renewable energy is its intermittency, necessitating advanced {blank} systems for energy storage.",
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank"
           },
@@ -1755,8 +1755,8 @@
               "I believe that the arts are a vital component of a nation's identity, and without public subsidy, many traditional forms of expression would face extinction."
             ],
             "question": "Examiner: 'To what extent do you agree that governments should subsidize the arts?' Select the response that best demonstrates a Band 7+ level of fluency, coherence, and lexical resource.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "preservation",
@@ -1792,8 +1792,8 @@
               "I think offices are too expensive, so companies will stop using them."
             ],
             "question": "Examiner: 'Do you think that remote work will eventually replace office-based work entirely?' Select the response that best uses abstract concepts and hedging language appropriate for Part 3.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "evolution",
@@ -1861,8 +1861,8 @@
               "Traditional schooling is rigid; In contrast, because homeschooling offers a flexible curriculum tailored to individual needs."
             ],
             "question": "Which sentence best demonstrates the use of 'In contrast' to compare two distinct educational approaches in a Part 3 discussion?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "Initial opinion: disliked the subject; New evidence: read a compelling article; However: perspective shifted; Current view: appreciate the complexity.",
@@ -1911,18 +1911,17 @@
       "content": {
         "exercises": [
           {
-            "correct_answer": "PHO-to-gra-phy",
-            "explanation": "The primary stress in 'photograph' falls on the first syllable (PHO-to-gra-phy). Note that in the derived noun 'photography', the stress shifts to the second syllable, but for the base noun, it remains initial. Misplacing this stress can signal a lack of phonological control to the examiner.",
+            "correct_answer": "The first syllable (PHO)",
+            "explanation": "'Photograph' (PHO-to-graph) is stressed on the first syllable. In the derived word 'photography' the stress shifts to the second syllable. Misplacing stress can signal a lack of phonological control to the examiner.",
             "id": "ex_001",
             "options": [
-              "pho-TO-gra-ph",
-              "PHO-to-gra-phy",
-              "pho-to-GRAPH",
-              "pho-to-gra-PHY"
+              "The first syllable (PHO)",
+              "The second syllable (to)",
+              "The third syllable (graph)"
             ],
-            "question": "Identify the correct primary stress pattern for the word 'photograph'. In a band 7+ response, precise word stress distinguishes content words from function words. Which syllable receives the primary stress?",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "question": "Which syllable receives the primary stress in the word 'photograph'? In a band 7+ response, precise word stress distinguishes content words from function words.",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "drastically alter",
@@ -1942,8 +1941,8 @@
               "False"
             ],
             "question": "True or False: In the phrase 'an interesting opportunity', a Band 7+ candidate should pronounce the first syllable of 'interesting' with a clear /i/ (as in 'see') rather than a schwa /ə/ to ensure maximum clarity.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           },
           {
             "correct_answer": "globalization, local, cultures",
@@ -1970,8 +1969,8 @@
               "Rise on 'efficiency', fall on 'costs', rise on 'morale'."
             ],
             "question": "Select the option that best demonstrates the correct use of intonation contour for a list of three items in a Part 2 long turn: 'The benefits include increased efficiency, reduced costs, and improved morale.' How should the pitch change on each item?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -2012,8 +2011,8 @@
               "I have a regular schedule for visiting them."
             ],
             "question": "Select the most natural Band 7+ idiomatic response to the Part 1 question: 'How often do you visit your grandparents?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "on the fence",
@@ -2051,8 +2050,8 @@
               "False"
             ],
             "question": "True or False: The idiom 'cost an arm and a leg' is appropriate for describing the price of a luxury item in a Part 2 speaking task about a valuable possession.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           }
         ],
         "version": 1
@@ -2107,8 +2106,8 @@
               "The result was positive. I learned a lot of new things and met interesting people."
             ],
             "question": "In Part 2, you are describing an important decision you made. Which of the following model sentences best demonstrates the grammatical range and lexical resource required for a Band 7-8 score when discussing the consequences of that decision?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": " the",
@@ -2128,8 +2127,8 @@
               "False"
             ],
             "question": "True or False: In a Band 7-8 Part 3 response, it is acceptable to give a short, one-sentence answer if you are unsure of the topic, as long as your pronunciation is perfect.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           },
           {
             "correct_answer": "While there are undeniable benefits, I would argue that...",
