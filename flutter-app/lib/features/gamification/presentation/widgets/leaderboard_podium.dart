@@ -6,6 +6,50 @@ import 'package:lexilingo_app/core/widgets/network_avatar_image.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_asset_icon.dart';
 
+const _podiumBackgroundAspectRatio = 941 / 1672;
+const _podiumLabelGap = 13.0;
+const _podiumLabelHeight = 36.0;
+const _sheetHandleAndHeader = 96.0;
+const _sheetGapBelowPodium = 6.0;
+
+/// Slot centres as fractions of the background height, carefully fitted to the background art.
+const _podiumSlots = {1: (0.5, 0.17), 2: (0.265, 0.368), 3: (0.735, 0.368)};
+
+double _podiumAvatarSize(double canvasWidth, int rank) =>
+    (canvasWidth * (rank == 1 ? 0.255 : 0.185))
+        .clamp(rank == 1 ? 86.0 : 64.0, rank == 1 ? 150.0 : 98.0)
+        .toDouble();
+
+/// Lowest pixel any of the top-3 labels reaches, measured from the canvas top.
+double podiumBottom(double canvasWidth) {
+  final backgroundHeight = canvasWidth / _podiumBackgroundAspectRatio;
+  var bottom = 0.0;
+  for (final entry in _podiumSlots.entries) {
+    final avatar = _podiumAvatarSize(canvasWidth, entry.key);
+    final slotBottom =
+        backgroundHeight * entry.value.$2 +
+        avatar / 2 +
+        _podiumLabelGap +
+        _podiumLabelHeight;
+    if (slotBottom > bottom) bottom = slotBottom;
+  }
+  return bottom;
+}
+
+/// Sheet sizes (fractions of [canvasHeight]) so the sheet starts just under the podium and
+/// never covers 2nd/3rd place, however short the screen is.
+({double min, double max}) podiumSheetExtents({
+  required double canvasWidth,
+  required double canvasHeight,
+}) {
+  if (canvasHeight <= 0 || canvasWidth <= 0) return (min: 0.38, max: 0.67);
+  final sheetTop = podiumBottom(canvasWidth) + _sheetGapBelowPodium;
+  final floor = (_sheetHandleAndHeader / canvasHeight).clamp(0.08, 0.3);
+  final min = (1 - sheetTop / canvasHeight).clamp(floor, 0.6).toDouble();
+  final max = (min + 0.25 > 0.67 ? min + 0.25 : 0.67).clamp(min + 0.1, 0.95);
+  return (min: min, max: max.toDouble());
+}
+
 /// Leaderboard Podium Widget
 /// Displays the top 3 users on a podium
 class LeaderboardPodium extends StatefulWidget {
@@ -73,7 +117,7 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
     widget.onEntrySelected?.call(entry);
   }
 
-  static const _backgroundAspectRatio = 941 / 1672;
+  static const _backgroundAspectRatio = _podiumBackgroundAspectRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +129,10 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final backgroundHeight = width / _backgroundAspectRatio;
+        final sheet = podiumSheetExtents(
+          canvasWidth: width,
+          canvasHeight: constraints.maxHeight,
+        );
 
         return SizedBox(
           width: width,
@@ -99,8 +147,8 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                 backgroundHeight: backgroundHeight,
                 entry: first,
                 rank: 1,
-                centerX: 0.5,
-                centerY: 0.17,
+                centerX: _podiumSlots[1]!.$1,
+                centerY: _podiumSlots[1]!.$2,
               ),
               _buildHonorSlot(
                 context,
@@ -108,8 +156,8 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                 backgroundHeight: backgroundHeight,
                 entry: second,
                 rank: 2,
-                centerX: 0.265,
-                centerY: 0.368,
+                centerX: _podiumSlots[2]!.$1,
+                centerY: _podiumSlots[2]!.$2,
               ),
               _buildHonorSlot(
                 context,
@@ -117,15 +165,16 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                 backgroundHeight: backgroundHeight,
                 entry: third,
                 rank: 3,
-                centerX: 0.735,
-                centerY: 0.368,
+                centerX: _podiumSlots[3]!.$1,
+                centerY: _podiumSlots[3]!.$2,
               ),
               DraggableScrollableSheet(
-                initialChildSize: 0.38,
-                minChildSize: 0.38,
-                maxChildSize: 0.67,
+                key: ValueKey('${sheet.min}-${sheet.max}'),
+                initialChildSize: sheet.min,
+                minChildSize: sheet.min,
+                maxChildSize: sheet.max,
                 snap: true,
-                snapSizes: const [0.38, 0.67],
+                snapSizes: [sheet.min, sheet.max],
                 builder: (context, scrollController) {
                   return _buildRankingListPanel(context, scrollController);
                 },
