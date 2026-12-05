@@ -8,6 +8,7 @@ import '../../domain/usecases/get_chat_history_usecase.dart';
 import '../../domain/usecases/get_paged_chat_history_usecase.dart';
 import '../../domain/usecases/get_sessions_usecase.dart';
 import '../../domain/usecases/send_message_usecase.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// State management for chat feature using Provider
 class ChatProvider extends ChangeNotifier {
@@ -75,7 +76,7 @@ class ChatProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -99,7 +100,7 @@ class ChatProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -130,7 +131,7 @@ class ChatProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
     } finally {
       _isLoadingMoreSessions = false;
       notifyListeners();
@@ -186,7 +187,7 @@ class ChatProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -261,7 +262,7 @@ class ChatProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
     } finally {
       _isLoadingMoreMessages = false;
       notifyListeners();
@@ -328,10 +329,10 @@ class ChatProvider extends ChangeNotifier {
       if (index != -1) {
         _messages[index] = tempUserMessage.copyWith(
           status: MessageStatus.error,
-          error: e.toString(),
+          error: userErrorText(e),
         );
       }
-      _error = UiText.raw(e.toString());
+      _error = UiText.raw(userErrorText(e));
       _isSending = false;
       notifyListeners();
     }

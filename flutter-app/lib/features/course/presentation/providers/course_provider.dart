@@ -528,7 +528,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       );
     } catch (e) {
       if (!isStale(epoch) && _wantedDetailId == courseId) {
-        _detailError = e.toString();
+        _detailError = userErrorText(e);
       }
     } finally {
       // A background refresh never set the flag, so it must not clear the

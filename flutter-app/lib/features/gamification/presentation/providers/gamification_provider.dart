@@ -11,6 +11,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart'
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/starter_reward.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// Manages Shop, Wallet, Leaderboard, and Inventory state.
 class GamificationProvider extends ChangeNotifier {
@@ -175,7 +176,7 @@ class GamificationProvider extends ChangeNotifier {
       final wallet = await _repository.getWallet();
       if (request == _walletRequest) _wallet = wallet;
     } catch (e) {
-      if (request == _walletRequest) _walletError = e.toString();
+      if (request == _walletRequest) _walletError = userErrorText(e);
       debugPrint('Error loading wallet: $e');
     } finally {
       if (request == _walletRequest) {
@@ -257,7 +258,7 @@ class GamificationProvider extends ChangeNotifier {
         _shopItems = items.where((item) => item.isSupportedByApp).toList();
       }
     } catch (e) {
-      if (epoch == _epoch) _shopError = e.toString();
+      if (epoch == _epoch) _shopError = userErrorText(e);
       debugPrint('Error loading shop items: $e');
     } finally {
       if (epoch == _epoch) {
@@ -398,7 +399,7 @@ class GamificationProvider extends ChangeNotifier {
       }
     } catch (e) {
       if (epoch == _epoch && request == _inventoryRequest) {
-        _inventoryError = e.toString();
+        _inventoryError = userErrorText(e);
         _hasLoadedInventory = false;
       }
       debugPrint('Error loading inventory: $e');
@@ -469,7 +470,7 @@ class GamificationProvider extends ChangeNotifier {
       final data = await _repository.getLeaderboard(targetLeague);
       if (epoch == _epoch) _leaderboards[targetKey] = data;
     } catch (e) {
-      if (epoch == _epoch) _leaderboardError = e.toString();
+      if (epoch == _epoch) _leaderboardError = userErrorText(e);
       debugPrint('Error loading leaderboard: $e');
     } finally {
       if (epoch == _epoch) {
@@ -504,7 +505,7 @@ class GamificationProvider extends ChangeNotifier {
       _leagueStatus = status;
       await _detectLeagueChange(status.league, epoch);
     } catch (e) {
-      if (epoch == _epoch) _leagueStatusError = e.toString();
+      if (epoch == _epoch) _leagueStatusError = userErrorText(e);
       debugPrint('Error loading league status: $e');
     } finally {
       if (epoch == _epoch) {

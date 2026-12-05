@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:lexilingo_app/features/social/data/repositories/social_repository.dart';
 import 'package:lexilingo_app/features/social/domain/entities/social_entities.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// Social Provider
 /// Manages followers, following, and activity feed state
@@ -97,7 +98,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
       _hasMoreFeed = result.hasMore;
     } catch (e) {
       if (isStale(epoch)) return;
-      _feedError = e.toString();
+      _feedError = userErrorText(e);
       debugPrint('Error loading activity feed: $e');
     } finally {
       if (!isStale(epoch)) {
@@ -342,7 +343,7 @@ class SocialProvider extends ChangeNotifier with ResetEpoch {
       _hasMoreSuggestions = users.length >= limit;
     } catch (e) {
       if (isStale(epoch)) return;
-      _suggestionsError = e.toString();
+      _suggestionsError = userErrorText(e);
       debugPrint('Error loading friend suggestions: $e');
     } finally {
       if (!isStale(epoch)) {

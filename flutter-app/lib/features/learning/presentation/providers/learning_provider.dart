@@ -73,7 +73,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
 
     result.fold(
       (failure) {
-        _roadmapError = failure.message;
+        _roadmapError = userErrorText(failure);
         _isLoadingRoadmap = false;
       },
       (roadmap) {
