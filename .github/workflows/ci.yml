@@ -503,6 +503,8 @@ jobs:
         run: bash scripts/tests/test_auto_deploy.sh
       - name: deploy-one-shot never builds on the VPS
         run: bash scripts/tests/test_deploy_one_shot.sh
+      - name: staging scripts refuse to run outside the staging container
+        run: bash scripts/tests/test_staging_guard.sh
       - name: every service declares one product version
         run: bash scripts/check-versions.sh
       - name: release scripts (version bump, release notes)

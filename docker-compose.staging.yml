@@ -1,0 +1,124 @@
+# Load-test staging. Runs INSIDE its own LXD container (scripts/staging-lxd-create.sh), which has its
+# own docker daemon, so container names, ports and the 172.30.0.0/24 network never clash with prod.
+#   scripts/staging-up.sh --tag sha-<commit>
+# Same images and the same gateway/nginx config (limits included) as prod. Differences, on purpose:
+#   - AI replies come from tools/fake-groq (GROQ_BASE_URL), STT/TTS stay real
+#   - per-user AI quotas are raised so they do not hide capacity
+#   - RAM: ai-service keeps real RAM only; databases, caches and monitoring may use swap
+#   - plain HTTP on :80 (the load generators are the clients), own secrets, reminders off
+x-staging-env: &staging-env
+  env_file: !override
+    - .env.staging
+    - .env.staging.secrets
+
+services:
+  gateway:
+    environment:
+      GATEWAY_TLS: "off"
+    ports: !override
+      - "80:80"
+
+  postgres:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    memswap_limit: 1024m
+    ports: !override []
+
+  mongodb:
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    memswap_limit: 768m
+
+  redis:
+    mem_limit: 256m
+    memswap_limit: 512m
+    command: /bin/sh -c 'redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"'
+    ports: !override []
+
+  backend-service:
+    <<: *staging-env
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    memswap_limit: 1536m
+    volumes: !override
+      - ./backend-service/data/media:/app/data/media
+
+  backend-reminder-worker:
+    <<: *staging-env
+    profiles: [reminders]
+    volumes: !override []
+
+  backend-reminder-beat:
+    <<: *staging-env
+    profiles: [reminders]
+
+  ai-service:
+    <<: *staging-env
+    depends_on:
+      fake-groq:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+        reservations:
+          memory: 1024M
+    # Equal to the memory limit: no swap. Models stay resident; this is the latency-critical part.
+    memswap_limit: 1536m
+    environment:
+      GROQ_BASE_URL: http://fake-groq:9000/openai/v1
+      GEMINI_API_KEY: ""
+      TRACECAG_GROQ_RPM: ${TRACECAG_GROQ_RPM:-6000}
+      AI_USER_RPM_LIMIT: ${AI_USER_RPM_LIMIT:-600}
+      AI_USER_RPD_LIMIT: ${AI_USER_RPD_LIMIT:-100000}
+      AI_USER_TPM_LIMIT: ${AI_USER_TPM_LIMIT:-1000000}
+      AI_USER_TPD_LIMIT: ${AI_USER_TPD_LIMIT:-100000000}
+    volumes: !override
+      - ai_models:/app/models
+      - ./ai-service/data:/app/data
+      - ./backend-service/data/media:/app/data/media:ro
+      - content_etl_data:/data/content-etl
+
+  fake-groq:
+    build:
+      context: ./tools/fake-groq
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      FAKE_GROQ_TTFT_MS_MIN: ${FAKE_GROQ_TTFT_MS_MIN:-300}
+      FAKE_GROQ_TTFT_MS_MAX: ${FAKE_GROQ_TTFT_MS_MAX:-800}
+      FAKE_GROQ_TOKENS_PER_SECOND: ${FAKE_GROQ_TOKENS_PER_SECOND:-40}
+      FAKE_GROQ_REPLY_TOKENS: ${FAKE_GROQ_REPLY_TOKENS:-60}
+      FAKE_GROQ_RATE_429: ${FAKE_GROQ_RATE_429:-0}
+      FAKE_GROQ_RATE_5XX: ${FAKE_GROQ_RATE_5XX:-0}
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=2)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - lexilingo-prod
+
+  prometheus:
+    profiles: [monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    memswap_limit: 768m
+
+  grafana:
+    profiles: [monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    memswap_limit: 512m
