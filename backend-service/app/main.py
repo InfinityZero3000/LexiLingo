@@ -429,6 +429,8 @@ async def integrations_openapi() -> JSONResponse:
 app.include_router(well_known_router)
 app.include_router(health_router, tags=["Health"])
 app.include_router(auth_router, prefix=f"{settings.API_V1_PREFIX}/auth", tags=["Authentication"])
+from app.routes.bootstrap import router as bootstrap_router
+app.include_router(bootstrap_router, prefix=f"{settings.API_V1_PREFIX}/users", tags=["Users"])
 app.include_router(users_router, prefix=f"{settings.API_V1_PREFIX}/users", tags=["Users"])
 app.include_router(courses_router, prefix=f"{settings.API_V1_PREFIX}/courses", tags=["Courses"])
 app.include_router(

@@ -5,6 +5,7 @@ import '../services/progress_refresh_coordinator.dart';
 import 'package:http/http.dart' as http;
 import '../error/exceptions.dart';
 import 'api_config.dart';
+import 'bootstrap_seed.dart';
 import 'interceptors/api_interceptor.dart';
 import 'interceptors/logging_interceptor.dart';
 import 'models.dart';
@@ -23,6 +24,10 @@ class ApiClient {
   final DateTime Function() _now;
   final Map<String, Future<ApiResponse>> _pendingReads = {};
   final Map<String, ({DateTime until, String body})> _readCooldowns = {};
+  late final BootstrapSeedStore _seeds = BootstrapSeedStore(now: _now);
+  ({int? epoch, int? revision, DateTime at})? _lastPrime;
+  static const _primeEvery = Duration(seconds: 20);
+  int _writes = 0;
 
   ApiClient({
     this.progressCoordinator,
@@ -72,6 +77,64 @@ class ApiClient {
     if (path.startsWith('http')) return Uri.parse(path);
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$_baseUrl$normalizedPath');
+  }
+
+  String _seedKey(Uri uri) {
+    final basePath = Uri.parse(_baseUrl).path;
+    final path = uri.path.startsWith(basePath)
+        ? uri.path.substring(basePath.length)
+        : uri.path;
+    return BootstrapSeedStore.keyFor(path, uri.queryParameters);
+  }
+
+  /// One request for the reads Home and Profile make separately; later GETs of those paths are
+  /// served from it once. Fails open: an older server (404) or any error just means no seeds.
+  Future<void> primeBootstrap() async {
+    final coordinator = progressCoordinator;
+    final last = _lastPrime;
+    if (last != null &&
+        last.epoch == coordinator?.sessionEpoch &&
+        last.revision == coordinator?.revision &&
+        _now().difference(last.at) < _primeEvery) {
+      return;
+    }
+    _lastPrime = (
+      epoch: coordinator?.sessionEpoch,
+      revision: coordinator?.revision,
+      at: _now(),
+    );
+    final writesAtStart = _writes;
+    try {
+      final response = await _sendRaw(
+        'GET',
+        _resolve('/users/me/bootstrap'),
+        timeout: const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200 || _writes != writesAtStart) {
+        _lastPrime = null;
+        return;
+      }
+      final sections =
+          (jsonDecode(response.body) as Map)['data']['sections'] as Map;
+      for (final section in sections.values) {
+        if (section is! Map ||
+            section['status'] != 200 ||
+            section['body'] == null) {
+          continue;
+        }
+        final target = Uri.parse(
+          _resolve(section['path'] as String).toString(),
+        );
+        _seeds.put(
+          _seedKey(target),
+          jsonEncode(section['body']),
+          epoch: coordinator?.sessionEpoch,
+          revision: coordinator?.revision,
+        );
+      }
+    } catch (_) {
+      _lastPrime = null;
+    }
   }
 
   /// GET request returning unwrapped data
@@ -370,6 +433,21 @@ class ApiClient {
     int progressRetries = 0,
     int? expectedSessionEpoch,
   }) async {
+    if (method != 'GET') {
+      // Any write may change what a seeded read would say (a profile edit is not a progress mutation).
+      _writes++;
+      _seeds.clear();
+    }
+    if (method == 'GET' && body == null) {
+      final seeded = _seeds.take(
+        _seedKey(uri),
+        epoch: expectedSessionEpoch ?? progressCoordinator?.sessionEpoch,
+        revision: progressCoordinator?.revision,
+      );
+      if (seeded != null) {
+        return ApiResponse(statusCode: 200, uri: uri, body: seeded);
+      }
+    }
     // Custom request hooks may mutate identity/headers after this boundary.
     // Preserve their per-request behavior instead of sharing an unsafe key.
     if (method != 'GET' ||
