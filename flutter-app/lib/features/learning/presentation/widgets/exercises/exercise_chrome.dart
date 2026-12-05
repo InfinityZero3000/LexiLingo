@@ -380,7 +380,35 @@ final RegExp _singleQuoted = RegExp(
 
 /// A gap the widget does not turn into an input, shown as a line instead of the
 /// raw "{blank}" token.
-String showGaps(String text) => text.replaceAll('{blank}', '____');
+String showGaps(String text) => text.replaceAll('{blank}', kGapText);
+
+/// The one way a gap is written as text. Its length is fixed on purpose: a run of
+/// underscores reads as "one per letter", and the answer is never that long for
+/// every question.
+const String kGapText = '(…)';
+
+/// The one blank drawn inside a sentence: a fixed-width line that says nothing
+/// about the length of the answer. Every exercise template uses it.
+class ExerciseBlankLine extends StatelessWidget {
+  const ExerciseBlankLine({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('exercise-blank-line'),
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      width: 72,
+      height: 28,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: color, width: AppBorderWidth.regular),
+        ),
+      ),
+    );
+  }
+}
 
 /// The first quoted phrase and the text around it, so a question can be shown
 /// with the phrase highlighted and its own punctuation left where it was.

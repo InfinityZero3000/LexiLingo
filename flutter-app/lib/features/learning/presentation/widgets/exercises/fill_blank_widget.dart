@@ -5,13 +5,6 @@ import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/e
 import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_chrome.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-String formatFillBlankPrompt(String question, String correctAnswer) {
-  if (!question.contains('{blank}')) return question;
-  final words = correctAnswer.split(' ');
-  final blankRep = words.map((w) => '_' * w.length).join(' ');
-  return question.replaceAll('{blank}', blankRep);
-}
-
 // ═══════════════════════════════════════════════════════════════
 // 3. Fill in the Blank
 // ═══════════════════════════════════════════════════════════════
@@ -44,39 +37,8 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
     super.dispose();
   }
 
-  // Dash-style blank for text-input questions (one underscore per letter, spaced)
-  Widget _buildDashPlaceholder(ExercisePalette colors) {
-    // Before answering there is no answer to measure: a fixed-width blank,
-    // so its length gives nothing away.
-    final answer = widget.exercise.correctAnswer.trim().isEmpty
-        ? '_____'
-        : widget.exercise.correctAnswer.trim();
-    // Build "_ _ _" per word, words separated by two spaces
-    final dashes = answer
-        .split(' ')
-        .map((w) {
-          return List.generate(w.length.clamp(1, 12), (_) => '_').join(' ');
-        })
-        .join('   ');
-    return Container(
-      margin: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xs,
-        vertical: 2,
-      ),
-      child: Text(
-        dashes,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: colors.primary,
-          letterSpacing: 1,
-        ),
-      ),
-    );
-  }
-
   // Build sentence with a highlighted slot for the blank
-  Widget _buildSentence(String? selected, {bool hasOptions = true}) {
+  Widget _buildSentence(String? selected) {
     final colors = ExercisePalette.of(context);
     final q = widget.exercise.question;
     if (!q.contains('{blank}')) {
@@ -122,24 +84,8 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
               ),
             ),
           )
-        else if (hasOptions)
-          // Choose-answer: continuous underline
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            width: 72,
-            height: 28,
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: colors.primary,
-                  width: AppBorderWidth.regular,
-                ),
-              ),
-            ),
-          )
         else
-          // Text-input: dash-per-letter style
-          _buildDashPlaceholder(colors),
+          ExerciseBlankLine(color: colors.primary),
         Text(
           after,
           style: TextStyle(
@@ -188,7 +134,7 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
               borderRadius: BorderRadius.circular(AppRadius.lg),
               border: Border.all(color: colors.border),
             ),
-            child: _buildSentence(widget.userAnswer, hasOptions: hasOptions),
+            child: _buildSentence(widget.userAnswer),
           ),
           const SizedBox(height: 24),
           if (hasOptions) ...[
