@@ -30,7 +30,7 @@ async def test_bootstrap_returns_every_section_ok(async_client: AsyncClient, aut
 
 def _without_clock(value):
     if isinstance(value, dict):
-        return {k: _without_clock(v) for k, v in value.items() if k not in {"timestamp", "server_time"}}
+        return {k: _without_clock(v) for k, v in value.items() if k not in {"timestamp", "server_time", "request_id"}}
     if isinstance(value, list):
         return [_without_clock(v) for v in value]
     return value
