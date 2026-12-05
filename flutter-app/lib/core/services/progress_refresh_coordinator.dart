@@ -5,8 +5,17 @@ import 'package:flutter/foundation.dart';
 /// Coordinates server-confirmed progress changes without depending on pages.
 /// A revision also lets the HTTP client discard reads started before a write.
 class ProgressRefreshCoordinator extends ChangeNotifier {
-  ProgressRefreshCoordinator({DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  ProgressRefreshCoordinator({
+    DateTime Function()? now,
+    this.burstPasses = 3,
+    this.burstWindow = const Duration(minutes: 1),
+  }) : _now = now ?? DateTime.now;
+
+  /// One pass re-reads ~25 endpoints. A review session commits a write per card, and
+  /// before this budget it reran the whole pass back to back until the per-IP limiter
+  /// answered 429. Writes past the budget are merged into one pass when it frees up.
+  final int burstPasses;
+  final Duration burstWindow;
 
   final DateTime Function() _now;
   DateTime? _lastSuccessfulRefresh;
@@ -18,6 +27,9 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   Future<void>? _running;
   Future<void> Function()? _reload;
   bool _disposed = false;
+  final List<DateTime> _passStarts = [];
+  Timer? _deferred;
+  bool _bypassBudget = false;
 
   int get sessionEpoch => _sessionEpoch;
   int get revision => _revision;
@@ -39,6 +51,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     _dirty = userId != null;
     _lastError = null;
     _lastSuccessfulRefresh = null;
+    _cancelDeferred();
     // An old run may still finish, but cannot own the new session's state.
     _running = null;
     _notify();
@@ -56,7 +69,29 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     if (!hasSession || sessionEpoch != _sessionEpoch || _disposed) return;
     _revision++;
     _dirty = true;
-    unawaited(_start());
+    if (!_deferIfOverBudget()) unawaited(_start());
+  }
+
+  Duration? _waitForBudget() {
+    final now = _now();
+    _passStarts.removeWhere((t) => now.difference(t) >= burstWindow);
+    if (_passStarts.length < burstPasses) return null;
+    return burstWindow - now.difference(_passStarts.first);
+  }
+
+  bool _deferIfOverBudget() {
+    final wait = _waitForBudget();
+    if (wait == null) return false;
+    _deferred ??= Timer(wait, () {
+      _deferred = null;
+      if (_dirty) unawaited(_start());
+    });
+    return true;
+  }
+
+  void _cancelDeferred() {
+    _deferred?.cancel();
+    _deferred = null;
   }
 
   /// Explicit refresh also invalidates reads which were already in flight.
@@ -64,6 +99,8 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     if (!hasSession || _disposed) return Future<void>.value();
     _revision++;
     _dirty = true;
+    _cancelDeferred();
+    _bypassBudget = true;
     return _start();
   }
 
@@ -113,6 +150,10 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
 
   Future<void> _drain(int epoch) async {
     while (!_disposed && epoch == _sessionEpoch && _dirty && _reload != null) {
+      final bypass = _bypassBudget;
+      _bypassBudget = false;
+      if (!bypass && _deferIfOverBudget()) return;
+      _passStarts.add(_now());
       _dirty = false;
       try {
         await _reload!();
@@ -136,6 +177,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelDeferred();
     _reload = null;
     super.dispose();
   }

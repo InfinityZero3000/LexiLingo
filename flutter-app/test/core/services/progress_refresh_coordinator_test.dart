@@ -211,4 +211,77 @@ void main() {
       expect(coordinator.needsRefresh, isFalse);
     },
   );
+
+  group('refresh budget', () {
+    test(
+      'a 37-card review session cannot rerun the pass for every card',
+      () async {
+        coordinator = ProgressRefreshCoordinator(
+          burstWindow: const Duration(milliseconds: 300),
+        )..setSession('learner');
+        var loads = 0;
+        coordinator.attach(() async {
+          loads++;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final epoch = coordinator.sessionEpoch;
+        loads = 0;
+
+        for (var card = 0; card < 37; card++) {
+          coordinator.mutationCommitted(sessionEpoch: epoch);
+          await Future<void>.delayed(const Duration(milliseconds: 4));
+        }
+
+        expect(
+          loads,
+          lessThanOrEqualTo(3),
+          reason: 'one pass per card is ~1000 requests',
+        );
+        expect(coordinator.needsRefresh, isTrue);
+
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        expect(
+          coordinator.needsRefresh,
+          isFalse,
+          reason: 'the merged pass still runs',
+        );
+        expect(loads, lessThanOrEqualTo(4));
+      },
+    );
+
+    test('an explicit refresh is never throttled', () async {
+      coordinator = ProgressRefreshCoordinator(
+        burstWindow: const Duration(seconds: 30),
+      )..setSession('learner');
+      var loads = 0;
+      coordinator.attach(() async => loads++);
+      await Future<void>.delayed(Duration.zero);
+      for (var i = 0; i < 6; i++) {
+        await coordinator.refresh();
+      }
+      expect(loads, 7);
+    });
+
+    test(
+      'a new session starts with a fresh budget and no stale timer',
+      () async {
+        coordinator = ProgressRefreshCoordinator(
+          burstWindow: const Duration(milliseconds: 200),
+        )..setSession('a');
+        var loads = 0;
+        coordinator.attach(() async => loads++);
+        await Future<void>.delayed(Duration.zero);
+        final epoch = coordinator.sessionEpoch;
+        for (var i = 0; i < 8; i++) {
+          coordinator.mutationCommitted(sessionEpoch: epoch);
+          await Future<void>.delayed(Duration.zero);
+        }
+        coordinator.setSession('b');
+        loads = 0;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        expect(loads, lessThanOrEqualTo(1));
+      },
+    );
+  });
 }
