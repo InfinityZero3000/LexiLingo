@@ -1575,9 +1575,9 @@
             "explanation": "The word 'whereas' is a cohesive device used to introduce a contrasting fact, which is essential for Band 6+ Task 1 analysis. 'Although' would require a different sentence structure (e.g., 'Although the number of car users increased...').",
             "id": "ex_001_linking_contrast",
             "options": [],
-            "question": "Complete the sentence to show a contrast between two trends in Task 1. Use {blank} to connect the clauses.\n\n\"The number of car users increased significantly, _____ the number of cyclists declined slightly.\"",
+            "question": "Complete the sentence to show a contrast between two trends in Task 1. Use a linking word to connect the clauses.\n\n\"The number of car users increased significantly, {blank} the number of cyclists declined slightly.\"",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Although online education offers flexibility, it often lacks the social interaction found in traditional classrooms.",

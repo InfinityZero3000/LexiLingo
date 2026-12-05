@@ -613,7 +613,7 @@
               "regards",
               "compliments"
             ],
-            "question": "Choose the most appropriate sign-off for an informal letter to a close family member, replacing the formal {blank} in the sentence: 'Please accept my {blank}, and I look forward to seeing you soon.'",
+            "question": "Choose the most appropriate sign-off for an informal letter to a close family member, replacing the formal closing in the sentence: 'Please accept my {blank}, and I look forward to seeing you soon.'",
             "type": "fill_blank",
             "ui_type": "grammar_correction"
           }

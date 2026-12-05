@@ -75,11 +75,11 @@
             "ui_type": "true_or_false"
           },
           {
-            "correct_answer": "rains, stay",
-            "explanation": "In zero conditional we use present simple 'rains' in the if‑clause and present simple 'stay' in the main clause.",
+            "correct_answer": "rains",
+            "explanation": "In zero conditional we use present simple 'rains' in the if‑clause.",
             "id": "ex_af3b8b33-b793-4dc4-9b78-0b58a055b32e_3",
             "options": [],
-            "question": "Complete the sentence with the correct verb form: If it {blank} (rain) today, we {blank} (stay) indoors.",
+            "question": "Complete the sentence with the correct verb form: If it {blank} (rain) today, we stay indoors.",
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank"
           },
