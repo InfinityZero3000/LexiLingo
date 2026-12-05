@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "단어를 복습할 시간이에요",
     "reviewChannelName": "일일 알림",
     "reviewChannelDescription": "매일 단어를 복습하도록 알려 줍니다",
-    "reviewTitle": "📚 단어 복습할 시간이에요",
-    "reviewBodyStreak": "지금 2분만 복습하면 오래 기억하고 연속 기록도 지킬 수 있어요! 🔥",
+    "reviewTitle": "단어 복습할 시간이에요",
+    "reviewBodyStreak": "지금 2분만 복습하면 오래 기억하고 연속 기록도 지킬 수 있어요!",
     "reviewWaitingBody": "{count}개 단어가 복습을 기다리고 있습니다.",
-    "verifyEmailTitle": "✉️ 이메일을 인증해 주세요",
+    "verifyEmailTitle": "이메일을 인증해 주세요",
     "verifyEmailBody": "{email}(으)로 보낸 링크를 열면 상점과 추천 보상이 열려요.",
     "checkin": {
       "channelName": "출석 알림",

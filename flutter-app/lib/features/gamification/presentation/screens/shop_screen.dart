@@ -167,6 +167,7 @@ class _ShopScreenState extends State<ShopScreen>
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.lg),
@@ -234,15 +235,24 @@ class _ShopScreenState extends State<ShopScreen>
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'shop.confirmPurchaseQuestion'.tr(),
-                    style: TextStyle(color: AppColorRoles.textMuted(isDark)),
-                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColorRoles.textMuted(isDark),
+                    ),
                   ),
                   if (usage != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(usage, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      usage,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       shopItemDescription(item),
-                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColorRoles.textMuted(isDark),
+                      ),
                     ),
                   ],
                 ],

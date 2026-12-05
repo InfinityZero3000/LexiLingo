@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "Đến giờ ôn từ vựng",
     "reviewChannelName": "Nhắc nhở hàng ngày",
     "reviewChannelDescription": "Nhắc bạn ôn tập từ vựng mỗi ngày",
-    "reviewTitle": "📚 Đến giờ ôn từ vựng rồi",
-    "reviewBodyStreak": "Ôn 2 phút để nhớ lâu hơn và giữ vững chuỗi ngày học nhé! 🔥",
+    "reviewTitle": "Đến giờ ôn từ vựng rồi",
+    "reviewBodyStreak": "Ôn 2 phút để nhớ lâu hơn và giữ vững chuỗi ngày học nhé!",
     "reviewWaitingBody": "{count} từ đang đợi bạn ôn tập.",
-    "verifyEmailTitle": "✉️ Xác minh email của bạn",
+    "verifyEmailTitle": "Xác minh email của bạn",
     "verifyEmailBody": "Mở liên kết đã gửi tới {email} để mở khoá cửa hàng và thưởng giới thiệu.",
     "checkin": {
       "channelName": "Nhắc điểm danh",

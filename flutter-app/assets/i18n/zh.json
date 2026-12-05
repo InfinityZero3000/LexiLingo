@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "该复习词汇了",
     "reviewChannelName": "每日提醒",
     "reviewChannelDescription": "每天提醒你复习词汇",
-    "reviewTitle": "📚 来快速复习一下吧",
-    "reviewBodyStreak": "花 2 分钟复习，单词记得更牢，连续记录也不断！🔥",
+    "reviewTitle": "来快速复习一下吧",
+    "reviewBodyStreak": "花 2 分钟复习，单词记得更牢，连续记录也不断！",
     "reviewWaitingBody": "有 {count} 个单词等你复习。",
-    "verifyEmailTitle": "✉️ 请验证你的邮箱",
+    "verifyEmailTitle": "请验证你的邮箱",
     "verifyEmailBody": "打开发送到 {email} 的链接，即可解锁商店和邀请奖励。",
     "checkin": {
       "channelName": "签到提醒",

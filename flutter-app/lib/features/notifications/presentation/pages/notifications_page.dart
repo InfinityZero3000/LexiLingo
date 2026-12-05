@@ -380,7 +380,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   // In the UI language now, not the one the server stored it in.
   String _titleOf(NotificationEntity notification) =>
       notification.isStarterReward
-      ? '🎁 ${'gamification.starterReward.title'.tr()}'
+      ? 'gamification.starterReward.title'.tr()
       : notification.title;
 
   String _bodyOf(NotificationEntity notification) =>

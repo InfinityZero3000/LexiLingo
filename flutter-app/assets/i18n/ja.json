@@ -1084,10 +1084,10 @@
     "reviewReminderTitle": "単語を復習する時間です",
     "reviewChannelName": "毎日のリマインダー",
     "reviewChannelDescription": "毎日単語を復習するようリマインドします",
-    "reviewTitle": "📚 単語の復習タイム",
-    "reviewBodyStreak": "2分の復習で記憶に定着。連続記録も守りましょう！🔥",
+    "reviewTitle": "単語の復習タイム",
+    "reviewBodyStreak": "2分の復習で記憶に定着。連続記録も守りましょう！",
     "reviewWaitingBody": "{count}語が復習を待っています。",
-    "verifyEmailTitle": "✉️ メールアドレスを確認してください",
+    "verifyEmailTitle": "メールアドレスを確認してください",
     "verifyEmailBody": "{email} に送ったリンクを開くと、ショップと紹介特典が使えるようになります。",
     "checkin": {
       "channelName": "チェックインのリマインダー",
