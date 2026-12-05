@@ -1800,8 +1800,8 @@
               "I live in an apartment. It has two bedrooms."
             ],
             "question": "Which response demonstrates the 'Answer + Reason + Example' structure required for Band 6.5+ in Part 1?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "use my",
@@ -1823,8 +1823,8 @@
               "I like sports very much."
             ],
             "question": "For the question 'How often do you exercise?', which answer naturally extends the response without sounding memorized?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "Yes, I love trying new recipes from different cultures, especially Italian food.",
@@ -1878,8 +1878,8 @@
               "The question asks about lateness, so I will tell you about being late for school."
             ],
             "question": "Select the most natural and cohesive opening strategy for a Part 2 cue card about 'A time you were late'.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "however",
@@ -1900,8 +1900,8 @@
               "quently"
             ],
             "question": "Identify the word that carries the primary stress in the phrase 'consequently, the project was delayed', which is crucial for conveying the causal relationship in your explanation.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "Jotting down key nouns, verbs, and adjectives in a chronological order to create a mental timeline.",
@@ -1925,8 +1925,8 @@
               "False"
             ],
             "question": "True or False: A strong conclusion for a Part 2 response should introduce new, detailed information that was not mentioned in the main body to ensure the candidate speaks for the full two minutes.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           }
         ],
         "version": 1
@@ -2050,8 +2050,8 @@
               "tea"
             ],
             "question": "In the phrase 'Would you like a cup of tea?', which word is typically reduced to a weak form /wəd/ or /wʊd/ in natural connected speech?",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "/n/",
@@ -2063,18 +2063,18 @@
             "ui_type": "pronunciation_practice"
           },
           {
-            "correct_answer": "I really enjoy reading books about history.",
-            "explanation": "Correct English rhythm stresses content words (nouns, main verbs, adjectives, adverbs). In this sentence, 'really', 'enjoy', 'reading', 'books', and 'history' receive primary or secondary stress, while 'I' and 'about' are unstressed. Capitalization in option 1 implies shouting, not stress; option 3 stresses function words incorrectly.",
+            "correct_answer": "The content words: really, enjoy, reading, books, history",
+            "explanation": "Correct English rhythm stresses content words (nouns, main verbs, adjectives, adverbs) and leaves function words such as 'I' and 'about' unstressed.",
             "id": "ex_b6_speaking_03",
             "options": [
-              "I REALLY ENJOY READING BOOKS ABOUT HISTORY.",
-              "I really enjoy reading books about history.",
-              "i Really Enjoy Reading Books About History.",
-              "I really enjoy READING books ABOUT history."
+              "The content words: really, enjoy, reading, books, history",
+              "The function words: I, about",
+              "Every word, equally",
+              "Only the first and last words"
             ],
-            "question": "Select the sentence that demonstrates correct sentence stress rhythm for a Band 7+ response to 'Do you enjoy reading?', where content words are stressed and function words are unstressed.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "question": "Which words carry the main stress in a natural answer to 'Do you enjoy reading?': 'I really enjoy reading books about history.'?",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "1. 'I was waiting for' -> Link /ŋ/ to /f/ (or intrusive /z/ if 'waiting a'). 2. 'It was so long' -> Reduce 'was' to /wəz/. 3. 'Because I was' -> Link /z/ to /a/.",
@@ -2096,8 +2096,8 @@
               "funding"
             ],
             "question": "In the Part 3 answer 'Governments should provide funding for the arts,' which word is most likely to carry the primary nuclear stress to emphasize the agent of action?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -2161,8 +2161,8 @@
               "ANcient ruins (primary on AN, weak on ruins)"
             ],
             "question": "In the B6 Mock Interview Part 2 (Cue Card: Describe a memorable journey), identify the correct stress pattern for the phrase 'ancient ruins' to avoid sounding robotic. Match the phrase to its correct phonetic stress representation.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "P: Economic boost vs. Cultural erosion. E: Revenue funds infrastructure but over-tourism dilutes traditions. Ex: Venice's resident decline due to Airbnb.",

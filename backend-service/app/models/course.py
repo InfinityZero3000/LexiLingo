@@ -203,6 +203,12 @@ def exercise_shape_problems(exercise) -> list[str]:
         if len([o for o in options if o]) >= 2 and answer in options:
             # The writing widget shows a text box and hides the options.
             problems.append("has options to choose from: use multiple_choice")
+    if ui_type in {"speaking_repeat", "pronunciation_practice"} and len(
+        [o for o in options if o]
+    ) >= 2 and answer in options:
+        # The speaking widget shows only the sentence to say, so the question and
+        # the other options are never on screen.
+        problems.append("has options to choose from: use multiple_choice")
     if not answer and ui_type != "short_writing_answer":
         problems.append("correct_answer is empty")
         return problems

@@ -1789,8 +1789,8 @@
               "I live with my grandparents."
             ],
             "question": "Which statement best describes a typical family structure in IELTS Speaking Part 1?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "thirty",
@@ -1840,8 +1840,8 @@
               "I read every day."
             ],
             "question": "What is the most natural and grammatically correct way to answer the Part 1 question: 'Do you have any hobbies?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "shopping",
@@ -1874,8 +1874,8 @@
               "Q: 'What do you do to relax?' -> A: 'I am tired so I rest.'"
             ],
             "question": "Match the Part 1 question with the most appropriate Band 7+ model answer that demonstrates appropriate register and length.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "I'm gonna go to work at eight.",
@@ -1887,8 +1887,8 @@
               "I will go to work at eight."
             ],
             "question": "Identify the phrase that contains a weak form reduction commonly used in spoken English when discussing daily schedules.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -1919,18 +1919,18 @@
       "content": {
         "exercises": [
           {
-            "correct_answer": "com-FOR-ta-ble",
-            "explanation": "In IELTS Speaking, accurate word stress is crucial for intelligibility. 'Comfortable' is a three-syllable word where the primary stress falls on the second syllable (/ˈkʌm.fə.tə.bəl/). Stressing the first syllable is a common error for A1 learners.",
+            "correct_answer": "The first syllable (COM)",
+            "explanation": "'Comfortable' is stressed on the first syllable (/ˈkʌm.fə.tə.bəl/). Stressing the second syllable is a common error for A1 learners.",
             "id": "ex_001_vowel_stress",
             "options": [
-              "COM-for-ta-ble",
-              "com-FOR-ta-ble",
-              "com-for-TA-ble",
-              "com-for-ta-BLE"
+              "The first syllable (COM)",
+              "The second syllable (for)",
+              "The third syllable (ta)",
+              "The fourth syllable (ble)"
             ],
-            "question": "Identify the correct word stress for the word 'comfortable'. The stressed syllable is marked with an apostrophe (').",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "question": "Which syllable receives the primary stress in the word 'comfortable'?",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "/ɒ/ as in 'hot'",
@@ -1943,22 +1943,22 @@
               "/ʌ/ as in 'cup'"
             ],
             "question": "Listen to this model answer for Part 1: 'Yes, I do. I really like listening to pop music because it is very relaxing.' Which vowel sound is the focus of the word 'pop'?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
-            "correct_answer": "1-CAM-era, 2-de-VEL-op, 3-FAM-ily",
-            "explanation": "Nouns often have stress on the first syllable (Camera, Family), while verbs often have stress on the second syllable (Develop). Mastering these patterns helps you sound more natural in Part 1 answers about your home and family.",
+            "correct_answer": "Camera: 1st syllable, Develop: 2nd, Family: 1st",
+            "explanation": "Nouns often have stress on the first syllable (CAM-era, FAM-ily), while verbs often have stress on the second syllable (de-VEL-op). Mastering these patterns helps you sound more natural in Part 1 answers about your home and family.",
             "id": "ex_003_stress_pattern",
             "options": [
-              "1-CAM-era, 2-de-VEL-op, 3-FAM-ily",
-              "1-ca-ME-ra, 2-DE-vel-op, 3-fa-MI-ly",
-              "1-CAM-era, 2-DE-vel-op, 3-FAM-ily",
-              "1-ca-ME-ra, 2-de-VEL-op, 3-fa-MI-ly"
+              "Camera: 1st syllable, Develop: 2nd, Family: 1st",
+              "Camera: 2nd syllable, Develop: 1st, Family: 2nd",
+              "Camera: 1st syllable, Develop: 1st, Family: 1st",
+              "Camera: 2nd syllable, Develop: 2nd, Family: 2nd"
             ],
-            "question": "Match the word to its correct stress pattern. 1. Camera 2. Develop 3. Family",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "question": "Where does the stress fall in these words? 1. Camera 2. Develop 3. Family",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "False",
@@ -1969,8 +1969,8 @@
               "False"
             ],
             "question": "In the sentence 'I live in a small house near the park,' the vowel sound in 'live' is the same as the vowel sound in 'like'.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           },
           {
             "correct_answer": "de-LI-cious (second syllable)",
@@ -2024,8 +2024,8 @@
               "I like studying."
             ],
             "question": "Do you work or are you a student?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "very",
@@ -2056,8 +2056,8 @@
               "Pizza is good."
             ],
             "question": "What is your favourite food?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "False",
@@ -2068,8 +2068,8 @@
               "False"
             ],
             "question": "True or False: For the question 'What is the weather like in your country?', saying 'It is hot' is a sufficient Band 6 answer.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           }
         ],
         "version": 1
@@ -2109,8 +2109,8 @@
               "I do not know where I live."
             ],
             "question": "Listen to this model answer for Part 1: 'Do you like your hometown?'. The speaker says: 'Well, I think it is a very quiet place, so I enjoy living there.' Which sentence best matches the meaning of this answer?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "t",
@@ -2131,8 +2131,8 @@
               "The speaker has no money."
             ],
             "question": "Listen to this model answer for Part 1: 'What is your favorite season?'. The speaker says: 'I suppose I prefer summer because I can go swimming.' What is the main reason given?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "Book: 'Harry Potter'. Why: Magic, fun, friends.",
@@ -2157,8 +2157,8 @@
               "To write a book."
             ],
             "question": "Listen to this model answer for Part 3: 'Is reading important for children?'. The speaker says: 'Absolutely, it helps them learn new words and imagine things.' What does 'imagine things' mean?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1

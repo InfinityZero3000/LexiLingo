@@ -652,7 +652,7 @@
             "options": [],
             "question": "Correct the tone of this sentence to make it appropriate for a formal complaint letter: I'm really annoyed about the late delivery of my order. {blank} about the late delivery of my order.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Yours faithfully,",
@@ -992,8 +992,8 @@
               "I go with friends. We eat and see things."
             ],
             "question": "Listen to the model answer for Part 1: 'Do you prefer traveling alone or with others?' and repeat the sentence that demonstrates natural phrasing and appropriate register for a Band 7 candidate.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "fundamentally",
@@ -1029,8 +1029,8 @@
               "I will get a job soon."
             ],
             "question": "Listen to the model answer for Part 1: 'What are your future career plans?' and repeat the sentence that uses appropriate future forms and hedging language for a Band 7 candidate.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -1080,8 +1080,8 @@
               "I use Facebook every day."
             ],
             "question": "Which of the following responses best demonstrates a high-level extension of an answer to the question: 'How has social media affected political discourse?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "global_warming_is_a_serious_concern",
