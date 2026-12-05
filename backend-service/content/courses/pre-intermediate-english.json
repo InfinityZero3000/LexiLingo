@@ -346,7 +346,7 @@
             "options": [],
             "question": "When I was a child, I {blank} ride a bike without training wheels.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "He can do this work on weekends.",
@@ -1316,7 +1316,7 @@
             "options": [],
             "question": "I {blank} (finish) my homework already.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Cô ấy đã học tiếng Anh được ba năm.",

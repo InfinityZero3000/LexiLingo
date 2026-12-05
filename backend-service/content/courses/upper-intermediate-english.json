@@ -1224,7 +1224,7 @@
             "options": [],
             "question": "Identify the error and rewrite the sentence correctly: The results of the experiment was inconclusive. Correct version: {blank}",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Insert:Thêm, Delete:Xóa",

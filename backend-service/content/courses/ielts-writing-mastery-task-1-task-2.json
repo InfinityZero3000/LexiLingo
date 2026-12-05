@@ -236,7 +236,7 @@
             "options": [],
             "question": "Complete the sentence to compare two sections of a pie chart. You need a comparative structure to show that one section is larger than another.\n\nSentence: The proportion of students studying science is {blank} than those studying arts.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Overall, coal was the dominant source of energy, while other sources made up a smaller proportion.",
@@ -603,7 +603,7 @@
             "options": [],
             "question": "In the 1990 map, the old library was {blank} to make space for a new sports center.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "relocated",
@@ -612,7 +612,7 @@
             "options": [],
             "question": "The park in the north-east corner was {blank} from its original position to the south-west.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "The most significant change is the replacement of the residential houses with a large shopping center.",
@@ -644,7 +644,7 @@
             "options": [],
             "question": "The area to the west of the lake, which was previously farmland, has {blank} a residential estate.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           }
         ],
         "version": 1
@@ -1007,7 +1007,7 @@
             "options": [],
             "question": "Correct the error in this sentence regarding a proposed solution for traffic congestion. The government plans to {blank} a new subway system to reduce the number of cars on the road.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "The air quality will deteriorate significantly if emissions are not regulated.",
@@ -1336,7 +1336,7 @@
             "options": [],
             "question": "Correct the sentence to improve grammatical range by using a complex structure with a relative clause. The government spends billions on healthcare, {blank} is essential for public well-being.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Although",
@@ -1345,7 +1345,7 @@
             "options": [],
             "question": "Improve the following simple sentence by adding a concessive clause. People drive cars. {blank} this causes pollution.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Governments should fund public transport because it significantly reduces traffic congestion and carbon emissions.",
@@ -1372,7 +1372,7 @@
             "options": [],
             "question": "Combine these ideas into a complex sentence using a result clause. The internet is widely available. {blank} this has changed how we communicate.",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           }
         ],
         "version": 1
