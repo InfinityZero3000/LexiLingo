@@ -497,7 +497,7 @@
             "explanation": "The text states that the variation was 'attributed to the composition of the underlying bedrock.' The word 'composition' fits grammatically and semantically into the summary sentence and is taken verbatim from the source text.",
             "id": "ex_7a1b2c3d-e4f5-6789-0abc-def123456789_2",
             "options": [],
-            "question": "Read the following summary of the paragraph regarding soil composition. Complete the note below using NO MORE THAN THREE WORDS from the text.\n\nText: The analysis revealed that while nitrogen levels were consistent across all samples, the phosphorus content varied significantly. This variation was attributed to the {blank} of the underlying bedrock, which determines the baseline mineral availability in the topsoil.\n\nNote: The {blank} of the bedrock explains the fluctuation in phosphorus levels.",
+            "question": "Read the following summary of the paragraph regarding soil composition. Complete the note below using NO MORE THAN THREE WORDS from the text.\n\nText: The analysis revealed that while nitrogen levels were consistent across all samples, the phosphorus content varied significantly. This variation was attributed to the composition of the underlying bedrock, which determines the baseline mineral availability in the topsoil.\n\nNote: The {blank} of the bedrock explains the fluctuation in phosphorus levels.",
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank"
           },
@@ -520,7 +520,7 @@
             "explanation": "The text refers to 'advanced storage systems' required to handle intermittent power. The word 'storage' is the exact term used in the text to complete the concept of what the systems are for.",
             "id": "ex_7a1b2c3d-e4f5-6789-0abc-def123456789_4",
             "options": [],
-            "question": "Complete the summary below using NO MORE THAN THREE WORDS from the text.\n\nText: The integration of renewable energy sources into the national grid presents significant technical challenges. One major issue is the intermittent nature of wind and solar power, which requires the development of advanced {blank} systems to store excess energy generated during peak production times.\n\nSummary: A key challenge of renewable energy is its intermittency, necessitating advanced {blank} systems for energy storage.",
+            "question": "Complete the summary below using NO MORE THAN THREE WORDS from the text.\n\nText: The integration of renewable energy sources into the national grid presents significant technical challenges. One major issue is the intermittent nature of wind and solar power, which requires the development of advanced storage systems to store excess energy generated during peak production times.\n\nSummary: A key challenge of renewable energy is its intermittency, necessitating advanced {blank} systems for energy storage.",
             "type": "fill_blank",
             "ui_type": "fill_in_the_blank"
           },

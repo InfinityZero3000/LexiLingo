@@ -24,6 +24,7 @@ from app.core.dependencies import require_resource
 from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
 from app.models.content import GrammarItem, QuestionItem, TestExam
+from app.core.blank_contract import question_bank_problems
 from app.models.course import Course, Lesson, Unit, count_exercises, exercise_shape_problems
 from app.models.course_category import CourseCategory
 from app.models.user import User
@@ -1463,7 +1464,19 @@ async def update_question_admin(
         raise HTTPException(status_code=404, detail="Question not found")
 
     await _require_grammar(db, payload.grammar_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    problems = question_bank_problems(
+        changes.get("prompt", item.prompt),
+        changes.get("question_type", item.question_type),
+        changes.get("options", item.options),
+        changes.get("answer", item.answer),
+    )
+    if problems:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid question: " + "; ".join(problems),
+        )
+    for field, value in changes.items():
         setattr(item, field, value)
 
     await db.commit()

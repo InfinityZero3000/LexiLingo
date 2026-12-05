@@ -11,6 +11,7 @@ from sqlalchemy import String, Integer, Boolean, Text, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from typing import Any, List
 
+from app.core.blank_contract import blank_problems
 from app.core.database import Base
 from app.core.db_types import GUID, GUIDArray, TZDateTime, PortableJSON
 from app.core.free_form_writing import shape_problems as free_form_shape_problems
@@ -194,6 +195,8 @@ def exercise_shape_problems(exercise) -> list[str]:
         problems.append("question is empty")
     if "{blank}" in answer:
         problems.append("correct_answer holds the {blank}: question and answer are swapped")
+    else:
+        problems.extend(blank_problems(ui_type, question, answer, options))
     if _PICTURE_REFERENCE.search(question) and not exercise.get("image_url"):
         problems.append("refers to a picture the exercise does not have")
     if ui_type == "short_writing_answer":
