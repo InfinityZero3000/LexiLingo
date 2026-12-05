@@ -55,7 +55,9 @@ def blank_problems(ui_type: str, question: str, answer: str, options: list[str])
 
     if _RAW_GAP.search(answer):
         problems.append("correct_answer holds underscores: it must be the word(s) that fill the gap")
-    if gaps > 1 and ui_type != "short_writing_answer":
+    # With options to pick from, one option can fill every gap ("rains / will stay");
+    # a typed answer has one box for however many gaps there are.
+    if gaps > 1 and ui_type != "short_writing_answer" and not picks_from_options:
         problems.append(
             f"question has {gaps} gaps but one correct_answer: split it into one exercise per gap"
         )
@@ -100,12 +102,12 @@ def question_bank_problems(
     """The same rule for a `question_bank` row (admin create/update)."""
     problems: list[str] = []
     gaps = count_gaps(prompt or "")
-    if gaps > 1:
+    kind = (question_type or "mcq").lower()
+    option_list = [o for o in (options or []) if isinstance(o, (str, int, float))]
+    if gaps > 1 and len(option_list) < 2:
         problems.append(
             f"prompt has {gaps} gaps but one answer: split it into one question per gap"
         )
-    kind = (question_type or "mcq").lower()
-    option_list = [o for o in (options or []) if isinstance(o, (str, int, float))]
     if kind in {"mcq", "multiple_choice", "single_choice"}:
         if len(option_list) >= 2 and choice_answer_text(answer, option_list) is None:
             problems.append("answer must be exactly one of the options")

@@ -27,6 +27,8 @@ def _gap(question, answer, ui_type="fill_in_the_blank", options=None):
         _gap("She {blank} to work.", "goes", options=["go", "goes", "went"]),
         _gap("Please {blank}.", "sit down"),
         _gap("I ___ coffee.", "drink", ui_type="multiple_choice", options=["drink", "drinks"]),
+        _gap("If it ___, we ___ inside.", "rains, will stay", ui_type="multiple_choice",
+             options=["rains, will stay", "rained, stay"]),
     ],
 )
 def test_answers_that_fit_their_gap_are_accepted(exercise):
@@ -44,7 +46,6 @@ def test_answers_that_fit_their_gap_are_accepted(exercise):
         (_gap("We {blank} in a big city.", "live in a"), "repeats the words"),
         (_gap("It is {blank}.", "very good.") , "punctuation"),
         (_gap("We {blank} in a big city.", "live ___"), "underscores"),
-        (_gap("I ___ and ___ coffee.", "drink", ui_type="multiple_choice", options=["drink", "drinks"]), "2 gaps"),
     ],
 )
 def test_answers_that_do_not_fit_are_named(exercise, expected):
@@ -102,6 +103,7 @@ def test_long_dialogue_reply_is_not_treated_as_a_gap_word():
     "prompt, options, answer, expected",
     [
         ("I ___ and ___ tea.", None, None, "2 gaps"),
+        ("If it ___, we ___ inside.", ["rains, will stay", "rained, stay"], "rains, will stay", None),
         ("She ___ to work.", ["go", "goes"], "went", "exactly one of the options"),
         ("She ___ to work.", ["go", "goes"], "goes", None),
         ("She ___ to work.", ["go", "goes"], 1, None),
