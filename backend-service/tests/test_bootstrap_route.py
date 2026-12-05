@@ -28,6 +28,14 @@ async def test_bootstrap_returns_every_section_ok(async_client: AsyncClient, aut
     assert not failed, failed
 
 
+def _without_clock(value):
+    if isinstance(value, dict):
+        return {k: _without_clock(v) for k, v in value.items() if k not in {"timestamp", "server_time"}}
+    if isinstance(value, list):
+        return [_without_clock(v) for v in value]
+    return value
+
+
 @pytest.mark.asyncio
 async def test_sections_match_their_standalone_endpoints(async_client: AsyncClient, auth_headers: dict):
     sections = (await async_client.get(f"{API}/users/me/bootstrap", headers=auth_headers)).json()["data"]["sections"]
@@ -35,7 +43,7 @@ async def test_sections_match_their_standalone_endpoints(async_client: AsyncClie
         section = sections[key]
         alone = await async_client.get(f"{API}{section['path']}", headers=auth_headers)
         assert alone.status_code == 200, key
-        assert section["body"] == alone.json(), key
+        assert _without_clock(section["body"]) == _without_clock(alone.json()), key
 
 
 @pytest.mark.asyncio

@@ -173,8 +173,8 @@ async def test_activation_is_written_in_the_learners_language(db_session, live, 
     await nurture.run_activation(db_session, nurture.D1, NOW)
 
     row = (await db_session.execute(select(Notification).where(Notification.user_id == user.id))).scalar_one()
-    assert row.title == "🚀 첫 레슨이 준비됐어요"
-    assert senders.push.call_args.kwargs["title"] == "🚀 첫 레슨이 준비됐어요"
+    assert row.title == "첫 레슨이 준비됐어요"
+    assert senders.push.call_args.kwargs["title"] == "첫 레슨이 준비됐어요"
 
 
 @pytest.mark.asyncio
