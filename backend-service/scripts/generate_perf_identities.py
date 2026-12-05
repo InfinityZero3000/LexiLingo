@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Create labelled perf-test users (any database) and write a 600-mode token file.
 
-Users are `perf-load-<hex>@loadtest.invalid`, so `--cleanup` removes exactly them.
+Users are `perf-load-<hex>@loadtest.example.com` (a reserved-name TLD such as .invalid fails the
+response e-mail validation, so /users/me would 500), and `--cleanup` removes exactly them,
+also the older `@loadtest.invalid` ones.
 Refuses a database without `_test` unless --allow-production is given.
 """
 
@@ -15,7 +17,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import delete
+from sqlalchemy import delete, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import make_url
 
@@ -27,7 +29,8 @@ from app.core.database import AsyncSessionLocal  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.models.user import User  # noqa: E402
 
-DOMAIN = "@loadtest.invalid"
+DOMAIN = "@loadtest.example.com"
+LEGACY_DOMAINS = ("@loadtest.invalid",)
 
 
 async def _seed(ids: list[uuid.UUID]) -> None:
@@ -53,7 +56,8 @@ async def _seed(ids: list[uuid.UUID]) -> None:
 
 async def _cleanup() -> int:
     async with AsyncSessionLocal() as s:
-        r = await s.execute(delete(User).where(User.email.like(f"perf-load-%{DOMAIN}")))
+        pattern = or_(*(User.email.like(f"perf-load-%{d}") for d in (DOMAIN, *LEGACY_DOMAINS)))
+        r = await s.execute(delete(User).where(pattern))
         await s.commit()
         return r.rowcount
 

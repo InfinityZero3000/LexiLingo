@@ -34,7 +34,7 @@ HOME_FIRST = [
 
 HOME_SECOND = [
     ("GET", f"{API}/users/me/level-full", "home /users/me/level-full"),
-    ("GET", f"{API}/banners/active?position=home", "home /banners/active"),
+    ("GET", f"{API}/banners/active?position=hero", "home /banners/active"),
     ("GET", f"{API}/progress/streak", "home /progress/streak"),
     ("GET", f"{API}/progress/weekly", "home /progress/weekly#2"),
 ]

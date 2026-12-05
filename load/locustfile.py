@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 import gevent
-from locust import between, events, task
+from locust import LoadTestShape, between, events, task
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import API, Learner, items_of, think  # noqa: E402
@@ -33,7 +33,7 @@ DOUBLE_COMPLETE_RATE = 0.05
 
 @events.init_command_line_parser.add_listener
 def _more_args(parser):
-    parser.add_argument("--answers-file", default="", help="JSON {exercise_id: correct_answer} from load/export_answers.sh")
+    parser.add_argument("--answers-file", default="", help="JSON {lesson_id:exercise_id: correct_answer} from load/export_answers.sh")
 
 
 @events.test_start.add_listener
@@ -128,7 +128,7 @@ class LessonUser(Learner):
                 json={
                     "question_id": str(ex.get("id")),
                     "question_type": ex.get("type") or ex.get("ui_type") or "multiple_choice",
-                    "user_answer": self._answer(ex),
+                    "user_answer": self._answer(lesson_id, ex),
                     "time_spent_ms": random.randint(2500, 9000),
                 },
             )
@@ -144,8 +144,8 @@ class LessonUser(Learner):
             _integrity_fail(self, f"total_xp went down {xp_before} -> {xp_after}")
         refresh_after_lesson(self)
 
-    def _answer(self, ex: dict) -> str:
-        key = _ANSWERS.get(str(ex.get("id")))
+    def _answer(self, lesson_id: str, ex: dict) -> str:
+        key = _ANSWERS.get(f"{lesson_id}:{ex.get('id')}")
         options = ex.get("options") or []
         if key is None:
             return options[0] if options else "x"
@@ -238,3 +238,22 @@ def _expect_equal(user, what: str, a, b) -> None:
 def _integrity_fail(user, message: str) -> None:
     events.request.fire(request_type="INTEGRITY", name=message.split(":")[0][:60], response_time=0,
                         response_length=0, exception=RuntimeError(message), context={})
+
+
+def _stages() -> list[tuple[int, int]]:
+    """LOAD_STAGES="25:180,50:180,75:180,100:180" = hold 25 users 180 s, then 50 for 180 s, ..."""
+    raw = os.environ.get("LOAD_STAGES", "")
+    return [(int(a), int(b)) for a, b in (x.split(":") for x in raw.split(",") if x)]
+
+
+if _stages():
+
+    class StagedShape(LoadTestShape):
+        def tick(self):
+            elapsed = self.get_run_time()
+            end = 0
+            for users, seconds in _stages():
+                end += seconds
+                if elapsed < end:
+                    return users, max(1, users // 10)
+            return None
