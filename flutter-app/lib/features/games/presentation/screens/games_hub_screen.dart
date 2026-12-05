@@ -536,32 +536,18 @@ class _GamesHubScreenState extends State<GamesHubScreen>
                   ),
                 ),
                 title: Text(
-                  user.username,
+                  user.shownName,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: usernameColor,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${user.totalXp} XP',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    Text(
-                      'games.weeklyXp'.tr(
-                        namedArgs: {'xp': '${user.weeklyXp}'},
-                      ),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.textGrey,
-                      ),
-                    ),
-                  ],
+                trailing: Text(
+                  'games.weeklyXp'.tr(namedArgs: {'xp': '${user.weeklyXp}'}),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
                 ),
               );
             }),
@@ -618,7 +604,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
             ),
             child: Center(
               child: Text(
-                user.username.isNotEmpty ? user.username[0].toUpperCase() : '?',
+                user.shownName.isNotEmpty ? user.shownName[0].toUpperCase() : '?',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: textColor,
@@ -628,7 +614,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            user.username,
+            user.shownName,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w700,
               color: usernameColor,
@@ -639,7 +625,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
           ),
           const SizedBox(height: 2),
           Text(
-            '${user.totalXp} XP',
+            'games.weeklyXp'.tr(namedArgs: {'xp': '${user.weeklyXp}'}),
             style: Theme.of(
               context,
             ).textTheme.labelSmall?.copyWith(color: AppColors.textGrey),
