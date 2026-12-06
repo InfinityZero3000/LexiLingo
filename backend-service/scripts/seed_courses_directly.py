@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.core.database import AsyncSessionLocal
+from app.core.config import settings
 from app.services import admin_seed_service
 
 
@@ -28,7 +29,7 @@ async def run_seed():
             shop_items = await admin_seed_service.seed_shop_items(db)
             categories, category_ids = await admin_seed_service.seed_course_categories(db)
             courses, units, lessons = await admin_seed_service.seed_courses(
-                db, category_ids
+                db, category_ids, publish=not settings.is_production
             )
             await db.commit()
             print(

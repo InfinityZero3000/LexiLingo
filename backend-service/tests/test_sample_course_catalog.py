@@ -87,8 +87,7 @@ async def test_admin_seed_is_idempotent_for_travel_course(
     )
 
     assert len(categories) == 1
-    # Seeded lessons are unreviewed, so the gate leaves the course a draft.
-    assert categories[0].course_count == 0
+    assert categories[0].course_count == 1
     assert (course_count, unit_count, lesson_count) == (1, 1, 3)
 
 
@@ -160,3 +159,27 @@ async def test_seeded_courses_stay_drafts_until_their_lessons_are_reviewed(db_se
     lessons = (await db_session.execute(select(Lesson))).scalars().all()
     assert {lesson.review_status for lesson in lessons} == {"needs_review"}
     assert {lesson.content["provenance"]["origin"] for lesson in lessons} == {"seed"}
+
+
+@pytest.mark.asyncio
+async def test_seed_publish_goes_through_a_publish_record_and_is_refused_in_production(
+    db_session: AsyncSession, monkeypatch
+):
+    from app.core.config import settings
+    from app.models.course import CoursePublishRecord
+    from app.services import admin_seed_service
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    monkeypatch.setattr(type(settings), "is_production", property(lambda self: True))
+    with pytest.raises(RuntimeError):
+        await admin_seed_service.seed_courses(db_session, category_ids, publish=True)
+    await db_session.rollback()
+    monkeypatch.undo()
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    await admin_seed_service.seed_courses(db_session, category_ids, publish=True)
+    await db_session.commit()
+
+    assert all((await db_session.execute(select(Course.is_published))).scalars().all())
+    records = (await db_session.execute(select(CoursePublishRecord))).scalars().all()
+    assert records and records[0].overrides == [{"check": "seed", "reason": "development seed"}]

@@ -15,6 +15,7 @@ from pypdf import PdfReader
 from sqlalchemy import delete, desc, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import invalidate_cache
@@ -129,22 +130,41 @@ def _lesson_update_of(body: "LessonSave") -> LessonUpdate:
     return LessonUpdate(**body.model_dump(exclude={"draft_id"}, exclude_unset=True))
 
 
-async def _usable_draft(
+async def _matching_draft(
     db: AsyncSession, lesson_id: UUID, content: dict, draft_id: Optional[UUID]
-) -> Optional[LessonGenerationDraft]:
-    """The AI draft `content` is a byte-for-byte save of, or None: an expired draft,
-    another lesson's, or exercises the admin changed since are plain edits."""
-    if draft_id is None:
-        return None
-    draft = await db.get(LessonGenerationDraft, draft_id)
-    if (
-        draft is None
-        or draft.lesson_id != lesson_id
-        or draft.expires_at <= datetime.now(timezone.utc)
-        or draft.exercises_hash != content_evidence.draft_hash(exercises_of(content))
-    ):
-        return None
-    return draft
+) -> tuple[Optional[LessonGenerationDraft], dict, int]:
+    """The AI draft these exercises come from (all or some of them), with the content
+    carrying its provenance and the number of exercises that are exactly the draft's.
+
+    A named `draft_id` that is gone, expired or another lesson's is refused: the usual
+    cause is a second save of a draft that was already consumed. Without a `draft_id`
+    the lesson's unexpired drafts are searched, so pasting a draft's exercises into the
+    editor does not turn them into human work.
+    """
+    now = datetime.now(timezone.utc)
+    if draft_id is not None:
+        named = await db.get(LessonGenerationDraft, draft_id, with_for_update=True)
+        if named is None or named.lesson_id != lesson_id or named.expires_at <= now:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "This AI draft was already saved or has expired — generate it again.",
+                {"reason": "draft_unavailable"},
+            )
+        candidates = [named]
+    else:
+        rows = await db.execute(
+            select(LessonGenerationDraft)
+            .where(LessonGenerationDraft.lesson_id == lesson_id, LessonGenerationDraft.expires_at > now)
+            .order_by(desc(LessonGenerationDraft.created_at))
+            .with_for_update()
+        )
+        candidates = list(rows.scalars().all())
+    best: tuple[Optional[LessonGenerationDraft], dict, int] = (None, content, 0)
+    for draft in candidates:
+        saved, matched = content_evidence.content_from_draft(content, draft.provenance, draft.exercise_hashes)
+        if matched > best[2]:
+            best = (draft, saved, matched)
+    return best
 
 
 async def _apply_lesson_update(
@@ -171,7 +191,8 @@ async def _apply_lesson_update(
     fields = lesson_update.model_dump(exclude_unset=True)
     if "content" in fields:
         _assert_exercises_playable(fields["content"])
-        course = await CourseCRUD.get_course(db, lesson.course_id)
+        # Lock the course row: a save and a publish of the same course must not interleave.
+        course = await CourseCRUD.get_course_for_update(db, lesson.course_id)
         published = bool(course and course.is_published)
         if not count_exercises(fields["content"]) and published:
             raise HTTPException(
@@ -181,7 +202,7 @@ async def _apply_lesson_update(
                     "course — unpublish the course first."
                 ),
             )
-        draft = await _usable_draft(db, lesson_id, fields["content"], draft_id)
+        draft, drafted, _ = await _matching_draft(db, lesson_id, fields["content"], draft_id)
         if draft is not None:
             if published:
                 raise refusal(
@@ -189,8 +210,17 @@ async def _apply_lesson_update(
                     "AI-generated exercises cannot be saved into a published course — unpublish it first.",
                     {"reason": "ai_content_in_published_course"},
                 )
-            stored = content_evidence.content_from_draft(fields["content"], draft.provenance)
-            await db.delete(draft)
+            stored = drafted
+            try:
+                await db.delete(draft)
+                await db.flush()
+            except StaleDataError:
+                await db.rollback()
+                raise refusal(
+                    status.HTTP_409_CONFLICT,
+                    "This AI draft was already saved — generate it again.",
+                    {"reason": "draft_unavailable"},
+                )
         else:
             stored = content_evidence.merge_on_edit(lesson.content, fields["content"])
         lesson_update.content = stored
@@ -448,7 +478,7 @@ async def update_course(
     # whole form (is_published included) on every edit, so gating "payload says
     # published" would block routine edits to an already-live course.
     if course_update.is_published:
-        existing = await CourseCRUD.get_course(db, course_id)
+        existing = await CourseCRUD.get_course_for_update(db, course_id)
         if existing is not None and not existing.is_published:
             report, applied = await _assert_publishable(db, course_id, body.overrides)
             # Same transaction as the status change: no published course without its record.
@@ -891,7 +921,7 @@ async def review_lesson(
         lesson.review_status = content_evidence.APPROVED
         lesson.reviewed_by = admin_user.id
         lesson.reviewed_at = datetime.now(timezone.utc)
-        lesson.reviewed_content_hash = content_evidence.exercises_hash(exercises)
+        lesson.reviewed_content_hash = content_evidence.content_hash(lesson.content)
     else:
         lesson.review_status = content_evidence.NEEDS_REVIEW
         lesson.reviewed_by = None
@@ -981,6 +1011,7 @@ async def generate_lesson_exercises_draft(
         created_by=admin_id,
         expires_at=datetime.now(timezone.utc) + timedelta(hours=DRAFT_TTL_HOURS),
         exercises_hash=content_evidence.draft_hash(list(exercises)),
+        exercise_hashes=[content_evidence.exercise_hash(e) for e in exercises],
         provenance=exercise_generation.ai_provenance(exercises, origin="ai_admin_draft"),
     )
     db.add(draft)

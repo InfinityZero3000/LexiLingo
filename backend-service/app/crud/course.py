@@ -131,6 +131,14 @@ class CourseCRUD:
         return db_course
     
     @staticmethod
+    async def get_course_for_update(db: AsyncSession, course_id: uuid.UUID) -> Optional[Course]:
+        """The course row, locked until the transaction ends (SELECT ... FOR UPDATE; a no-op on SQLite)."""
+        result = await db.execute(
+            select(Course).where(Course.id == course_id).with_for_update().execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
     async def update_course(
         db: AsyncSession,
         course_id: uuid.UUID,

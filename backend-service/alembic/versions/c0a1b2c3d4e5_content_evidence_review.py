@@ -87,6 +87,7 @@ def upgrade() -> None:
             sa.Column("created_at", TZDateTime(), nullable=False),
             sa.Column("expires_at", TZDateTime(), nullable=False),
             sa.Column("exercises_hash", sa.String(length=64), nullable=False),
+            sa.Column("exercise_hashes", PortableJSON(), nullable=False),
             sa.Column("provenance", PortableJSON(), nullable=False),
         )
         op.create_index("ix_lesson_generation_drafts_lesson_id", "lesson_generation_drafts", ["lesson_id"])

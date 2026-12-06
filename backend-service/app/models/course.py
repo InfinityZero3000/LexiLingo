@@ -521,6 +521,7 @@ class LessonGenerationDraft(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, index=True)
     exercises_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    exercise_hashes: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=list)
     provenance: Mapped[dict] = mapped_column(PortableJSON, nullable=False)
 
 

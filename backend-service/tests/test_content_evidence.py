@@ -33,10 +33,17 @@ def test_build_provenance_rejects_unknown_origin_and_stamps_ai_time():
 
 def test_verification_from_stats_maps_status_and_exercises():
     exercises = [mc("1"), {"id": "2", "ui_type": "short_writing_answer", "question": "q", "correct_answer": "x"}]
-    stats = {"method": "blind-answer-v1", "status": "verified", "checked": 1, "agreed": 1, "dropped": ["9"]}
+    stats = {
+        "method": "blind-answer-v1", "status": "verified", "checked": 1, "agreed": 1, "dropped": ["9"],
+        "exercises": {"1": "verified"},
+    }
     verification = ce.verification_from_stats(stats, exercises)
     assert verification["status"] == "verified"
     assert verification["exercises"] == {"1": "verified", "2": "unverifiable", "9": "dropped"}
+    unnamed = ce.verification_from_stats({"status": "verified", "method": "m"}, exercises)
+    assert unnamed["exercises"] == {"1": "unverifiable", "2": "unverifiable"}
+    refused = ce.verification_from_stats({"status": "unverified", "exercises": {"1": "verified"}}, exercises)
+    assert refused["exercises"]["1"] == "unverifiable"
     assert ce.verification_from_stats({"status": "unverified"}, exercises)["status"] == "unavailable"
     assert ce.verification_from_stats(None, exercises)["status"] == "none"
 
@@ -45,8 +52,8 @@ def test_effective_provenance_falls_back_to_legacy_keys():
     batch = ce.effective_provenance(
         {"exercises": [mc("1")], "generated_by": "exercise-generation", "model": "m", "verification": {"status": "verified"}}
     )
-    assert batch["origin"] == "ai_batch" and batch["model"] == "m"
-    assert batch["verification"]["exercises"] == {"1": "verified"}
+    assert batch["origin"] == "ai_batch" and batch["model"] == "m" and batch["legacy_derived"] is True
+    assert batch["verification"]["exercises"] == {"1": "unverifiable"}
 
     agent = ce.effective_provenance(
         {"exercises": [mc("1")], "generated_by": "cefr-content-agent", "generation_mode": "template", "source_job_id": "j"}
@@ -98,7 +105,7 @@ def test_merge_on_edit_removed_exercise_leaves_the_map_and_marks_human_edit():
     old = {"exercises": [mc("1"), mc("2")], "generated_by": "exercise-generation", "model": "m",
            "verification": {"status": "verified"}}
     merged = ce.merge_on_edit(old, {"exercises": [mc("1")]})
-    assert merged["provenance"]["verification"]["exercises"] == {"1": "verified"}
+    assert merged["provenance"]["verification"]["exercises"] == {"1": "unverifiable"}
     assert merged["provenance"]["human_edited"] is True
     assert merged["generated_by"] == "exercise-generation"
 
@@ -131,14 +138,17 @@ def test_unmet_applies_overrides_only_to_overridable_items():
 def approved_lesson(exercises: list) -> Lesson:
     lesson = Lesson(title="t", order_index=0, content={"exercises": exercises})
     lesson.review_status = "approved"
-    lesson.reviewed_content_hash = ce.exercises_hash(lesson.content["exercises"])
+    lesson.reviewed_content_hash = ce.content_hash(lesson.content)
     return lesson
 
 
 def test_assigning_changed_exercises_resets_approval_but_same_exercises_do_not():
     lesson = approved_lesson([mc("1")])
-    lesson.content = {"exercises": [mc("1")], "extra": 1}
+    lesson.content = {"exercises": [mc("1")], "provenance": {"origin": "human"}}
     assert lesson.review_status == "approved"
+    lesson.content = {"exercises": [mc("1")], "extra": 1}
+    assert lesson.review_status == "needs_review"
+    lesson.review_status = "approved"
     lesson.content = {"exercises": [mc("1", "b")]}
     assert lesson.review_status == "needs_review"
     assert lesson.reviewed_content_hash is None and lesson.reviewed_by is None
@@ -149,3 +159,27 @@ def test_legacy_mark_is_cleared_by_an_exercise_change():
     lesson.review_status = "legacy"
     lesson.content = {"exercises": [mc("1"), mc("2")]}
     assert lesson.review_status == "needs_review"
+
+
+def test_draft_content_marks_matched_exercises_from_the_draft_and_the_rest_edited():
+    draft = ce.build_provenance(
+        "ai_admin_draft", generator="g", model="m", prompt_version="p",
+        verification={"status": "verified", "exercises": {"1": "verified", "2": "verified"}},
+    )
+    hashes = [ce.exercise_hash(mc("1")), ce.exercise_hash(mc("2"))]
+    whole, matched = ce.content_from_draft({"exercises": [mc("1"), mc("2")]}, draft, hashes)
+    assert matched == 2 and whole["provenance"]["human_edited"] is False
+    partial, matched = ce.content_from_draft({"exercises": [mc("1"), mc("3")]}, draft, hashes)
+    assert matched == 1
+    assert partial["provenance"]["verification"]["exercises"] == {"1": "verified", "3": "edited"}
+    assert partial["provenance"]["origin"] == "ai_admin_draft" and partial["provenance"]["human_edited"] is True
+    none, matched = ce.content_from_draft({"exercises": [mc("9")]}, draft, hashes)
+    assert matched == 0
+
+
+def test_one_definition_of_a_verifiable_choice_for_producer_and_gate():
+    from app.services.exercise_generation import is_verifiable
+
+    dict_options = {**mc("1"), "options": [{"text": "a"}, {"text": "b"}]}
+    assert is_verifiable(dict_options) and ce._is_choice(dict_options)
+    assert not is_verifiable({"id": "x"}) and not ce._is_choice({"id": "x"})

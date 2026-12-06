@@ -18,8 +18,10 @@ total_lessons and categories.course_count.
 
 A course the file calls published goes live only through the publish gate (reviewed
 lessons, evidence); otherwise it lands as a draft and the summary lists why.
---restore-published is the disaster-recovery escape: it puts back what was live,
-as the files say, and marks those lessons `legacy` (they predate review).
+--restore-published --reason "..." is the disaster-recovery escape for courses MISSING from
+the target database: it puts back what was live, as the files say, marks those lessons
+`legacy` (they predate review) and records the reason in a publish record. Courses that
+already exist are gated normally.
 
 Dry run unless --apply: everything executes, then the transaction rolls back.
 
@@ -56,13 +58,22 @@ def _async_dsn(dsn: str) -> str:
 
 
 async def main(
-    dsn: str, documents: list[dict], apply: bool, overwrite: bool, restore_published: bool = False
+    dsn: str,
+    documents: list[dict],
+    apply: bool,
+    overwrite: bool,
+    restore_published: bool = False,
+    restore_reason: str | None = None,
 ) -> None:
     engine = create_async_engine(_async_dsn(dsn))
     try:
         async with AsyncSession(engine) as session:
             report = await import_documents(
-                session, documents, overwrite=overwrite, restore_published=restore_published
+                session,
+                documents,
+                overwrite=overwrite,
+                restore_published=restore_published,
+                restore_reason=restore_reason,
             )
             print("\n".join(report.lines()))
             if apply:
@@ -87,10 +98,13 @@ if __name__ == "__main__":
         action="store_true",
         help="disaster recovery: keep is_published as the files say instead of running the publish gate",
     )
+    p.add_argument("--reason", help="why the courses are restored as published (required with --restore-published)")
     p.add_argument("--dsn", default=os.getenv("DATABASE_URL", ""))
     args = p.parse_args()
     if not args.dsn:
         sys.exit("set --dsn or DATABASE_URL")
+    if args.restore_published and not (args.reason or "").strip():
+        sys.exit("--restore-published needs --reason")
     docs = (
         load_course_dir(args.dir)
         if args.dir
@@ -98,4 +112,4 @@ if __name__ == "__main__":
     )
     if not docs:
         sys.exit("no course files found")
-    asyncio.run(main(args.dsn, docs, args.apply, args.update, args.restore_published))
+    asyncio.run(main(args.dsn, docs, args.apply, args.update, args.restore_published, args.reason))

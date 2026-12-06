@@ -67,9 +67,14 @@ async def seed_course_categories(db: AsyncSession) -> tuple[int, dict[str, UUID]
 
 
 async def seed_courses(
-    db: AsyncSession, category_ids: dict[str, UUID]
+    db: AsyncSession, category_ids: dict[str, UUID], *, publish: bool = False
 ) -> tuple[int, int, int]:
-    """Returns (courses_created, units_created, lessons_created)."""
+    """Returns (courses_created, units_created, lessons_created).
+
+    Courses land as drafts and go live only through the publish gate. `publish=True` is
+    the development path: playable courses are published through a publish record that
+    carries the `seed` override. It raises in production.
+    """
     courses_created = 0
     units_created = 0
     lessons_created = 0
@@ -130,7 +135,11 @@ async def seed_courses(
         # Seeding must not create what admin publishing rejects: playable lessons,
         # reviewed by a named admin. A blocked course stays a draft.
         await db.flush()
-        blockers = await content_evidence.publish_if_ready(db, course.id)
+        blockers = (
+            await content_evidence.publish_seeded(db, course.id)
+            if publish
+            else await content_evidence.publish_if_ready(db, course.id)
+        )
         if blockers:
             logger.warning(
                 "Seeded course %r left unpublished: %s%s",

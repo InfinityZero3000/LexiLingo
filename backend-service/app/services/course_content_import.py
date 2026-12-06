@@ -3,7 +3,7 @@ import json
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db_types import GUID, GUIDArray, PortableJSON
 from app.models.course import (
     Course,
+    CoursePublishRecord,
     Lesson,
     Unit,
     count_exercises,
@@ -107,9 +108,15 @@ def _coerce(column_type: Any, value: Any) -> Any:
     return value
 
 
-def _prepare(table: Table, row: dict[str, Any], report: ImportReport) -> dict[str, Any]:
+# Review state is the target database's own; a file (or an export that carried it) cannot grant it.
+REVIEW_COLUMNS = {"review_status", "reviewed_by", "reviewed_at", "reviewed_content_hash"}
+
+
+def _prepare(
+    table: Table, row: dict[str, Any], report: ImportReport, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     report.ignored_columns |= row.keys() - table.c.keys()
-    skipped = DERIVED_COLUMNS.get(table.name, set())
+    skipped = DERIVED_COLUMNS.get(table.name, set()) | (REVIEW_COLUMNS if table.name == "lessons" else set())
     values = {k: _coerce(table.c[k].type, v) for k, v in row.items() if k in table.c and k not in skipped}
     if table.name == "lessons":
         content = sync_exercise_types(copy.deepcopy(values.get("content")))
@@ -119,6 +126,7 @@ def _prepare(table: Table, row: dict[str, Any], report: ImportReport) -> dict[st
             content["provenance"] = content_evidence.build_provenance("import")
         values["content"] = content
         values["total_exercises"] = count_exercises(content)
+        values.update(extra or {})
     return values
 
 
@@ -210,6 +218,7 @@ async def import_documents(
     *,
     overwrite: bool = False,
     restore_published: bool = False,
+    restore_reason: str | None = None,
 ) -> ImportReport:
     """Insert course files by their own ids; with overwrite, upsert on id.
 
@@ -219,16 +228,20 @@ async def import_documents(
     A course the file calls published goes live only through the publish gate (every
     lesson reviewed, evidence in place); one that fails stays a draft and is listed in
     `report.held_back`. A course already live keeps its state. `restore_published`
-    is the disaster-recovery path: it puts back what was live, as the file says, and
-    marks those lessons `legacy` (they predate review) rather than approved.
+    is the disaster-recovery path for a course MISSING from the target database: it
+    puts back what was live, as the file says, marks its lessons `legacy` (they predate
+    review) rather than approved, and writes a publish record naming `restore_reason`.
+    A course that already exists, published or not, is gated like any other.
     """
+    if restore_published and not (restore_reason or "").strip():
+        raise ValueError("restore_published needs a reason, recorded in the publish record")
     report = ImportReport()
     touched_courses: set[uuid.UUID] = set()
     touched_categories: set[uuid.UUID] = set()
     category_map: dict[str, uuid.UUID] = {}
 
-    async def put(name: str, row: dict[str, Any], course_id: Any) -> str:
-        outcome = await _upsert(session, TABLES[name], _prepare(TABLES[name], row, report), overwrite)
+    async def put(name: str, row: dict[str, Any], course_id: Any, extra: dict[str, Any] | None = None) -> str:
+        outcome = await _upsert(session, TABLES[name], _prepare(TABLES[name], row, report, extra), overwrite)
         report.counts[name][outcome] += 1
         if outcome != "skipped" and course_id is not None:
             touched_courses.add(uuid.UUID(str(course_id)))
@@ -261,6 +274,14 @@ async def import_documents(
             )
         ).all()
     )
+    present = set(
+        (
+            await session.scalars(
+                select(Course.__table__.c.id).where(Course.__table__.c.id.in_(file_course_ids))
+            )
+        ).all()
+    )
+    restoring = {cid for cid in file_course_ids if restore_published and cid not in present}
     to_gate: list[tuple[uuid.UUID, str]] = []
 
     for document in documents:
@@ -268,7 +289,7 @@ async def import_documents(
         if course.get("category_id") in category_map:
             course["category_id"] = str(category_map[course["category_id"]])
         course_id = uuid.UUID(course["id"])
-        if course.get("is_published") and not restore_published:
+        if course.get("is_published") and course_id not in restoring:
             course["is_published"] = course_id in live
             if course_id not in live:
                 to_gate.append((course_id, course.get("title", str(course_id))))
@@ -278,12 +299,30 @@ async def import_documents(
             await put("units", unit, unit["course_id"])
     for document in documents:
         for lesson in document["lessons"]:
-            if restore_published and document["course"].get("is_published"):
-                lesson = {**lesson, "review_status": "legacy"}
-            await put("lessons", lesson, lesson["course_id"])
+            restored = uuid.UUID(document["course"]["id"]) in restoring and document["course"].get("is_published")
+            await put("lessons", lesson, lesson["course_id"], {"review_status": "legacy"} if restored else None)
 
     if touched_courses:
         await _withdraw_stale_approvals(session, touched_courses)
+    for document in documents:
+        course_id = uuid.UUID(document["course"]["id"])
+        if course_id in restoring and document["course"].get("is_published"):
+            session.add(
+                CoursePublishRecord(
+                    course_id=course_id,
+                    published_by=None,
+                    published_at=datetime.now(timezone.utc),
+                    gate_report={"mode": "restore_published", "ready": False},
+                    overrides=[{"check": "restore_published", "reason": restore_reason.strip()}],
+                    lesson_hashes={
+                        lesson["id"]: content_evidence.content_hash(
+                            sync_exercise_types(copy.deepcopy(_coerce(Lesson.__table__.c.content.type, lesson.get("content"))))
+                        )
+                        for lesson in document["lessons"]
+                    },
+                )
+            )
+            report.published.append(document["course"].get("title", str(course_id)))
     for course_id, title in to_gate:
         blockers = await content_evidence.publish_if_ready(session, course_id)
         if blockers:

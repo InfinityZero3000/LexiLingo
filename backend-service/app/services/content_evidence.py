@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.content_hash import content_hash, exercises_hash, exercises_of
+from app.core.content_hash import SERVER_KEYS, content_hash, exercises_hash, exercises_of
 from app.models.course import (
     Course,
     CoursePublishRecord,
@@ -37,6 +37,7 @@ __all__ = [
     "content_from_draft",
     "content_hash",
     "draft_hash",
+    "exercise_hash",
     "course_readiness",
     "effective_provenance",
     "exercises_hash",
@@ -45,6 +46,7 @@ __all__ = [
     "merge_on_edit",
     "publish_if_ready",
     "publish_record",
+    "publish_seeded",
     "stamp_new_content",
     "unmet",
     "verification_from_stats",
@@ -63,11 +65,7 @@ UNVERIFIABLE = "unverifiable"
 DROPPED = "dropped"
 
 OVERRIDE_REASON_MIN_CHARS = 20
-OVERRIDABLE_CHECKS = frozenset({"level_fit"})
-
-# Keys of `Lesson.content` the server owns: a client copy of any of them is replaced
-# by the stored one (or dropped), so a PUT cannot forge "verified" evidence.
-SERVER_KEYS = ("provenance", "generated_by", "generation_mode", "verification", "model", "generated_at", "source_job_id", "prompt_version")
+OVERRIDABLE_CHECKS = frozenset({"level_fit", "ai_evidence_legacy"})
 
 
 def _now_iso() -> str:
@@ -80,22 +78,19 @@ def _exercise_key(exercise: Any, index: int) -> str:
 
 
 def _is_choice(exercise: Any) -> bool:
-    """A question with a stored key among its options, which a blind pass can answer."""
-    if not isinstance(exercise, dict):
-        return False
-    from app.services.exercise_generation import UNVERIFIABLE_UI_TYPES
+    """A question with a stored key among its options, which a blind pass can answer.
+    One definition for the producer and the gate: `exercise_generation.is_verifiable`."""
+    from app.services.exercise_generation import is_verifiable
 
-    options = exercise.get("options") or []
-    texts = [o.get("text", "") if isinstance(o, dict) else o for o in options]
-    return (
-        exercise.get("ui_type") not in UNVERIFIABLE_UI_TYPES
-        and len(texts) >= 2
-        and exercise.get("correct_answer") in texts
-    )
+    return isinstance(exercise, dict) and is_verifiable(exercise)
 
 
 def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) -> dict[str, Any]:
-    """Provenance `verification` from the blind-pass stats `exercise_generation` returns."""
+    """Provenance `verification` from what a producer reported.
+
+    Only a producer's own per-exercise map (`stats["exercises"]`, plus its `dropped` ids)
+    can make an exercise `verified`; anything it does not name is `unverifiable`.
+    """
     if not isinstance(stats, Mapping) or not stats:
         return {"method": None, "status": "none", "exercises": {}}
     raw = str(stats.get("status") or "")
@@ -107,10 +102,16 @@ def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) ->
         status = "none"
     else:
         status = "unavailable"
+    reported = stats.get("exercises") if isinstance(stats.get("exercises"), Mapping) else {}
     per_exercise: dict[str, str] = {}
     for index, exercise in enumerate(exercises):
         key = _exercise_key(exercise, index)
-        per_exercise[key] = VERIFIED if status == VERIFIED and _is_choice(exercise) else UNVERIFIABLE
+        outcome = reported.get(key)
+        counts = status in (VERIFIED, "partial") and outcome == VERIFIED
+        per_exercise[key] = VERIFIED if counts else UNVERIFIABLE
+    for key, outcome in reported.items():
+        if outcome == DROPPED:
+            per_exercise[str(key)] = DROPPED
     for dropped in stats.get("dropped") or []:
         if dropped is not None:
             per_exercise[str(dropped)] = DROPPED
@@ -171,7 +172,7 @@ def effective_provenance(content: Any) -> dict[str, Any]:
         origin, generator = "legacy", None
 
     verification = verification_from_stats(content.get("verification"), exercises) if origin in AI_ORIGINS else None
-    return build_provenance(
+    derived = build_provenance(
         origin,
         generator=generator,
         model=content.get("model"),
@@ -180,6 +181,10 @@ def effective_provenance(content: Any) -> dict[str, Any]:
         source_job_id=content.get("source_job_id"),
         verification=verification,
     )
+    if origin in AI_ORIGINS:
+        # Rebuilt from keys older writers left, not stored evidence: its gaps are overridable.
+        derived["legacy_derived"] = True
+    return derived
 
 
 def is_ai_origin(content: Any) -> bool:
@@ -235,11 +240,38 @@ def draft_hash(exercises: Any) -> str:
     return exercises_hash(sync_exercise_types({"exercises": copy.deepcopy(exercises)})["exercises"])
 
 
-def content_from_draft(content: Any, draft_provenance: Mapping[str, Any]) -> dict[str, Any]:
-    """`content` with the server-held provenance of the AI draft it was saved from."""
+def exercise_hash(exercise: Any) -> str:
+    return draft_hash([exercise])
+
+
+def content_from_draft(
+    content: Any, draft_provenance: Mapping[str, Any], draft_hashes: list[str]
+) -> tuple[dict[str, Any], int]:
+    """`content` carrying the server-held provenance of the AI draft it was saved from,
+    and how many of its exercises are exactly the draft's.
+
+    Exercises the draft produced keep the draft's per-exercise verification; the rest
+    (the admin's edits or additions) are marked `edited`.
+    """
+    exercises = exercises_of(content)
+    known = set(draft_hashes)
+    provenance = copy.deepcopy(dict(draft_provenance))
+    verification = provenance.setdefault("verification", {})
+    reported = verification.get("exercises") or {}
+    marks: dict[str, str] = {}
+    matched = 0
+    for index, exercise in enumerate(exercises):
+        key = _exercise_key(exercise, index)
+        if exercise_hash(exercise) in known:
+            matched += 1
+            marks[key] = reported.get(key, UNVERIFIABLE)
+        else:
+            marks[key] = EDITED
+    verification["exercises"] = marks
+    provenance["human_edited"] = matched < len(exercises) or matched < len(known)
     saved = {key: value for key, value in (content or {}).items() if key not in SERVER_KEYS}
-    saved["provenance"] = copy.deepcopy(dict(draft_provenance))
-    return saved
+    saved["provenance"] = provenance
+    return saved, matched
 
 
 def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str], list[str]]:
@@ -284,27 +316,28 @@ def _lesson_issues(lesson: Lesson) -> list[tuple[str, str]]:
 
     status = lesson.review_status or NEEDS_REVIEW
     if status == APPROVED:
-        if lesson.reviewed_content_hash != exercises_hash(exercises):
+        if lesson.reviewed_content_hash != content_hash(lesson.content):
             issues.append(("review", f'lesson "{title}" changed after it was approved'))
     else:
         issues.append(("review", f'lesson "{title}" is not approved yet ({status})'))
 
     provenance = effective_provenance(lesson.content)
     if provenance["origin"] in AI_ORIGINS:
+        evidence = "ai_evidence_legacy" if provenance.get("legacy_derived") else "ai_evidence"
         deterministic = provenance.get("generator") == "deterministic"
         if not provenance.get("generator"):
-            issues.append(("ai_evidence", f'lesson "{title}" is AI-written but records no generator'))
+            issues.append((evidence, f'lesson "{title}" is AI-written but records no generator'))
         elif not deterministic and not (provenance.get("model") and provenance.get("prompt_version")):
-            issues.append(("ai_evidence", f'lesson "{title}" is AI-written but records no model and prompt version'))
+            issues.append((evidence, f'lesson "{title}" is AI-written but records no model and prompt version'))
         verification = provenance["verification"]
         if verification.get("status") not in (VERIFIED, "partial"):
-            issues.append(("ai_evidence", f'lesson "{title}" answer keys were never verified'))
+            issues.append((evidence, f'lesson "{title}" answer keys were never verified'))
         else:
             marks = verification.get("exercises") or {}
             for index, exercise in enumerate(exercises):
                 if _is_choice(exercise) and marks.get(_exercise_key(exercise, index)) not in (VERIFIED, EDITED):
                     issues.append(
-                        ("ai_evidence", f'lesson "{title}" exercise #{index + 1} has no verified answer key')
+                        (evidence, f'lesson "{title}" exercise #{index + 1} has no verified answer key')
                     )
         if not str(lesson.outcome or "").strip().startswith("You can"):
             issues.append(("ai_outcome", f'lesson "{title}" is AI-written and needs a can-do outcome ("You can ...")'))
@@ -372,7 +405,15 @@ async def course_readiness(
 
     blockers: list[dict[str, Any]] = []
     overridable: list[dict[str, Any]] = []
-    counts = {"playable": 0, "review": 0, "ai_evidence": 0, "ai_outcome": 0, "source_licence": 0, "level_fit": 0}
+    counts = {
+        "playable": 0,
+        "review": 0,
+        "ai_evidence": 0,
+        "ai_evidence_legacy": 0,
+        "ai_outcome": 0,
+        "source_licence": 0,
+        "level_fit": 0,
+    }
 
     if not lessons:
         blockers.append({"check": "playable", "message": "the course has no lessons yet", "lesson_id": None})
@@ -381,7 +422,8 @@ async def course_readiness(
     for lesson in lessons:
         for check_id, message in _lesson_issues(lesson):
             counts[check_id] += 1
-            blockers.append({"check": check_id, "message": message, "lesson_id": str(lesson.id)})
+            item = {"check": check_id, "message": message, "lesson_id": str(lesson.id)}
+            (overridable if check_id in OVERRIDABLE_CHECKS else blockers).append(item)
 
     if any(effective_provenance(lesson.content)["origin"] == "ai_agent" for lesson in lessons):
         for message in await _licence_issues(db, course_id, lessons):
@@ -427,6 +469,12 @@ async def course_readiness(
         _check("playable", "Every lesson is playable", counts["playable"]),
         _check("review", "Every lesson is approved and unchanged since", counts["review"]),
         _check("ai_evidence", "AI lessons record generator, model, prompt version and verified answer keys", counts["ai_evidence"]),
+        _check(
+            "ai_evidence_legacy",
+            "AI lessons written before evidence tracking record model, prompt version and verified answer keys",
+            counts["ai_evidence_legacy"],
+            overridable=True,
+        ),
         _check("ai_outcome", "AI lessons have a can-do outcome", counts["ai_outcome"]),
         _check("source_licence", "Content-agent sources carry a licence and attribution", counts["source_licence"]),
         _check("level_fit", "Vocabulary fits the declared CEFR level", counts["level_fit"], overridable=True),
@@ -487,4 +535,27 @@ async def publish_if_ready(
         return ["course not found"]
     course.is_published = True
     db.add(publish_record(course_id, published_by, report, {c: r for c, r in valid.items() if c in needed}))
+    return []
+
+
+SEED_REASON = "development seed"
+
+
+async def publish_seeded(db: AsyncSession, course_id: uuid.UUID) -> list[str]:
+    """Publish a development seed course through a publish record carrying the `seed`
+    override. Only playability is still enforced. Refused in production; the caller commits.
+    Returns what blocks it (empty = published)."""
+    from app.core.config import settings
+
+    if settings.is_production:
+        raise RuntimeError("seed publishing is refused in production")
+    report = await course_readiness(db, course_id, lexicon={})
+    playable = [item["message"] for item in report["blockers"] if item["check"] == "playable"]
+    if playable:
+        return playable
+    course = await db.get(Course, course_id)
+    if course is None:
+        return ["course not found"]
+    course.is_published = True
+    db.add(publish_record(course_id, None, report, {"seed": SEED_REASON}))
     return []
