@@ -13,7 +13,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
-from app.core.database import get_db
+from app.core.cache import build_cache_key, get_cached, set_cached
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.models.progress import Streak, LessonCompletion, LessonAttempt, DailyActivity
@@ -305,6 +306,13 @@ def get_challenges_for_user(user_id: UUID, date_seed: date) -> List[dict]:
     return challenges
 
 
+# Progress numbers per learner and UTC day. Writes that go through `invalidate_reward_caches`
+# drop the entry; the TTL bounds the writers that do not (vocabulary saves, chat skill
+# evidence, streak updates).
+DAILY_CACHE_NAMESPACE = "challenges_daily"
+DAILY_CACHE_TTL_SECONDS = 15
+
+
 # ============================================================================
 # Challenge Progress Calculation
 # ============================================================================
@@ -518,6 +526,7 @@ async def get_daily_challenges(
     - Expiration time (end of day)
     """
     today = datetime.now(timezone.utc).date()
+    cache_key = build_cache_key(DAILY_CACHE_NAMESPACE, user_id=str(current_user.id), day=today.isoformat())
     challenges = get_challenges_for_user(current_user.id, today)
     
     # Get claimed challenges for today
@@ -537,8 +546,21 @@ async def get_daily_challenges(
     total_completed = 0
     total_claimed = 0
     
+    # Claim state is always read fresh above. Only the progress numbers are cached: within a
+    # day they only grow, and the claim endpoints recompute them from the database, so a
+    # stale number can delay a "done" tick but never lets a reward through.
+    progress = await get_cached(cache_key)
+    if not isinstance(progress, dict) or any(c["id"] not in progress for c in challenges):
+        progress = {}
+        for challenge in challenges:
+            progress[challenge["id"]] = await calculate_challenge_progress(
+                db, current_user.id, challenge, today
+            )
+        await release_read_transaction(db)
+        await set_cached(cache_key, progress, ttl=DAILY_CACHE_TTL_SECONDS)
+
     for challenge in challenges:
-        current = await calculate_challenge_progress(db, current_user.id, challenge, today)
+        current = progress[challenge["id"]]
         is_completed = current >= challenge["target"]
         is_claimed = challenge["id"] in claimed_ids
         
@@ -565,7 +587,7 @@ async def get_daily_challenges(
     # Bonus XP for completing all challenges
     bonus_xp = DAILY_BONUS_XP
     bonus_claimed = "daily_bonus" in claimed_ids
-    
+
     return ApiResponse(
         success=True,
         message="Daily challenges retrieved",
