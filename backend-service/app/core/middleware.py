@@ -160,6 +160,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return forwarded.split(",")[0].strip()
         return peer_ip or "unknown"
 
+    @staticmethod
+    def _limit_key(request: Request, client_ip: str) -> str:
+        """Verified learner id when the bearer token is ours, else the client IP.
+
+        Many learners share one IP (school, office, carrier NAT), so a per-IP budget
+        throttled all of them at once. The signature is verified here, never trusted
+        from the unverified claims, so a forged token falls back to the IP budget.
+        """
+        header = request.headers.get("authorization", "")
+        if header[:7].lower() != "bearer ":
+            return client_ip
+        from app.core.security import decode_token
+        payload = decode_token(header[7:].strip())
+        sub = payload.get("sub") if payload else None
+        if not payload or payload.get("type") != "access" or payload.get("purpose") or not isinstance(sub, str) or not sub:
+            return client_ip
+        return f"u:{sub}"
+
     # ── Redis-backed counting ────────────────────────────────
 
     async def _redis_check_and_increment(
@@ -237,6 +255,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     # ── In-memory fallback ───────────────────────────────────
 
+    def _sweep_memory(self, now: datetime, one_hr_ago: datetime) -> None:
+        """Drop buckets of idle keys so per-user keys cannot grow without bound."""
+        last = getattr(self, "_mem_swept", None)
+        if last is not None and (now - last).total_seconds() < 60:
+            return
+        self._mem_swept = now
+        for store, cutoff in ((self._mem_minute, now - timedelta(minutes=1)), (self._mem_hour, one_hr_ago)):
+            for key in [k for k, v in store.items() if not v or v[-1] <= cutoff]:
+                del store[key]
+
     def _check_memory(self, client_ip: str, path: str):
         """
         Fallback in-memory rate limiting (single-instance only).
@@ -245,6 +273,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         now = datetime.now(timezone.utc)
         one_min_ago = now - timedelta(minutes=1)
         one_hr_ago = now - timedelta(hours=1)
+
+        self._sweep_memory(now, one_hr_ago)
 
         # Prune stale entries
         self._mem_minute[client_ip] = [
@@ -350,6 +380,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if client_ip in self._allowlist() and not _is_sensitive_route(request.method, path):
             return await call_next(request)
         method = request.method
+        if not _is_sensitive_route(method, path) and path not in _STRICT_RATE_LIMITS:
+            client_ip = self._limit_key(request, client_ip)
 
         # Try Redis first, fallback to memory — except for sensitive routes,
         # which fail closed instead: a per-process memory fallback across
@@ -369,7 +401,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         allowed, min_remaining, hr_remaining = result
 
         if not allowed:
-            logger.warning(f"Rate limit exceeded for IP: {client_ip} on {path}")
+            logger.warning(f"Rate limit exceeded for {client_ip} on {path}")
             retry_after = self._retry_after_seconds(
                 client_ip, path, min_remaining, hr_remaining,
                 distributed=distributed, checked_at=checked_at,
