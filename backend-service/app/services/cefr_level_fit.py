@@ -11,10 +11,12 @@ against a course, so a thin lexicon makes verdicts "unknown", not wrong.
 
 from __future__ import annotations
 
+import functools
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from app.core.free_form_writing import is_vietnamese
@@ -320,6 +322,16 @@ def load_lexicon_file(path: str | Path) -> dict[str, str]:
             for spelling in {row.get("word"), *(row.get("variants") or [])}:
                 _keep_lowest(lexicon, spelling, level)
     return lexicon
+
+
+LEXICON_PATH = Path(__file__).resolve().parent.parent / "data" / "lexicon" / "cefr_vocabulary.jsonl"
+
+
+@functools.lru_cache(maxsize=1)
+def reference_lexicon() -> Mapping[str, str]:
+    """The vendored word list (a copy of the ai-service one; a test pins both to one hash).
+    Used to measure level fit only; it is never returned by any endpoint."""
+    return MappingProxyType(load_lexicon_file(LEXICON_PATH))
 
 
 def _keep_lowest(lexicon: dict[str, str], spelling: Any, level: str) -> None:

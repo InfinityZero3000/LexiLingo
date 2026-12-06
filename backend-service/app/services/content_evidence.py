@@ -293,9 +293,9 @@ def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str]
 
 async def load_gate_lexicon(db: AsyncSession) -> Mapping[str, str]:
     """The word -> CEFR lexicon the level-fit check measures against."""
-    from app.services.cefr_level_fit import load_lexicon
+    from app.services.cefr_level_fit import load_lexicon, reference_lexicon
 
-    return await load_lexicon(db)
+    return reference_lexicon() or await load_lexicon(db)
 
 
 def _check(check_id: str, label: str, issues: int, *, overridable: bool = False) -> dict[str, Any]:

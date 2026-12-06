@@ -68,6 +68,7 @@ seed_*.json
 seed_*.csv
 !tests/seed_*
 data/
+!app/data/
 
 # Logs
 *.log
