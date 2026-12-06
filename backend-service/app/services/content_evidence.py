@@ -1,0 +1,425 @@
+"""Evidence an AI-written lesson must carry before a course reaches learners.
+
+Pure helpers (hash, provenance, edit merge) first, then `course_readiness`, the
+single publish gate: shape, per-lesson human review, AI provenance, licence and
+CEFR level fit. Provenance lives in `Lesson.content["provenance"]` and is only
+ever written by the server; a client copy is dropped on every write.
+"""
+from __future__ import annotations
+
+import copy
+import uuid
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.content_hash import content_hash, exercises_hash, exercises_of
+from app.models.course import Course, Lesson, Unit, exercise_shape_problems, sync_exercise_types
+
+__all__ = [
+    "AI_ORIGINS",
+    "APPROVED",
+    "LEGACY",
+    "NEEDS_REVIEW",
+    "OVERRIDE_REASON_MIN_CHARS",
+    "build_provenance",
+    "clean_overrides",
+    "content_hash",
+    "course_readiness",
+    "effective_provenance",
+    "exercises_hash",
+    "is_ai_origin",
+    "load_gate_lexicon",
+    "merge_on_edit",
+    "stamp_new_content",
+    "unmet",
+    "verification_from_stats",
+]
+
+NEEDS_REVIEW = "needs_review"
+APPROVED = "approved"
+LEGACY = "legacy"
+
+AI_ORIGINS = frozenset({"ai_agent", "ai_admin_draft", "ai_batch"})
+ORIGINS = AI_ORIGINS | {"human", "import", "seed", "legacy"}
+
+VERIFIED = "verified"
+EDITED = "edited"
+UNVERIFIABLE = "unverifiable"
+DROPPED = "dropped"
+
+OVERRIDE_REASON_MIN_CHARS = 20
+OVERRIDABLE_CHECKS = frozenset({"level_fit"})
+
+# Keys of `Lesson.content` the server owns: a client copy of any of them is replaced
+# by the stored one (or dropped), so a PUT cannot forge "verified" evidence.
+SERVER_KEYS = ("provenance", "generated_by", "generation_mode", "verification", "model", "generated_at", "source_job_id", "prompt_version")
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _exercise_key(exercise: Any, index: int) -> str:
+    exercise_id = exercise.get("id") if isinstance(exercise, dict) else None
+    return str(exercise_id) if exercise_id else f"#{index}"
+
+
+def _is_choice(exercise: Any) -> bool:
+    """A question with a stored key among its options, which a blind pass can answer."""
+    if not isinstance(exercise, dict):
+        return False
+    from app.services.exercise_generation import UNVERIFIABLE_UI_TYPES
+
+    options = exercise.get("options") or []
+    texts = [o.get("text", "") if isinstance(o, dict) else o for o in options]
+    return (
+        exercise.get("ui_type") not in UNVERIFIABLE_UI_TYPES
+        and len(texts) >= 2
+        and exercise.get("correct_answer") in texts
+    )
+
+
+def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) -> dict[str, Any]:
+    """Provenance `verification` from the blind-pass stats `exercise_generation` returns."""
+    if not isinstance(stats, Mapping) or not stats:
+        return {"method": None, "status": "none", "exercises": {}}
+    raw = str(stats.get("status") or "")
+    if raw == "verified":
+        status = VERIFIED
+    elif raw in ("partial", "unavailable", "none"):
+        status = raw
+    else:
+        status = "unavailable"
+    per_exercise: dict[str, str] = {}
+    for index, exercise in enumerate(exercises):
+        key = _exercise_key(exercise, index)
+        per_exercise[key] = VERIFIED if status == VERIFIED and _is_choice(exercise) else UNVERIFIABLE
+    for dropped in stats.get("dropped") or []:
+        if dropped is not None:
+            per_exercise[str(dropped)] = DROPPED
+    return {"method": stats.get("method"), "status": status, "exercises": per_exercise}
+
+
+def build_provenance(
+    origin: str,
+    *,
+    generator: str | None = None,
+    model: str | None = None,
+    prompt_version: str | None = None,
+    generated_at: str | None = None,
+    source_job_id: str | None = None,
+    verification: Mapping[str, Any] | None = None,
+    human_edited: bool = False,
+) -> dict[str, Any]:
+    if origin not in ORIGINS:
+        raise ValueError(f"unknown provenance origin: {origin}")
+    return {
+        "origin": origin,
+        "generator": generator,
+        "model": model,
+        "prompt_version": prompt_version,
+        "generated_at": generated_at or (_now_iso() if origin in AI_ORIGINS else None),
+        "source_job_id": source_job_id,
+        "verification": copy.deepcopy(dict(verification))
+        if verification
+        else {"method": None, "status": "none", "exercises": {}},
+        "human_edited": human_edited,
+    }
+
+
+def effective_provenance(content: Any) -> dict[str, Any]:
+    """The stored provenance, or one derived from the keys older writers left."""
+    content = content if isinstance(content, dict) else {}
+    stored = content.get("provenance")
+    if isinstance(stored, dict) and stored.get("origin") in ORIGINS:
+        merged = build_provenance(stored["origin"])
+        merged.update(copy.deepcopy(stored))
+        merged.setdefault("verification", {})
+        verification = merged["verification"] if isinstance(merged["verification"], dict) else {}
+        verification.setdefault("status", "none")
+        verification.setdefault("exercises", {})
+        merged["verification"] = verification
+        return merged
+
+    exercises = exercises_of(content)
+    generated_by = content.get("generated_by")
+    if generated_by == "exercise-generation":
+        origin, generator = "ai_batch", "exercise-generation"
+    elif generated_by == "cefr-content-agent":
+        mode = content.get("generation_mode")
+        origin, generator = "ai_agent", "deterministic" if mode == "template" else (mode or "llm")
+    elif not exercises:
+        origin, generator = "human", None
+    else:
+        origin, generator = "legacy", None
+
+    verification = verification_from_stats(content.get("verification"), exercises) if origin in AI_ORIGINS else None
+    return build_provenance(
+        origin,
+        generator=generator,
+        model=content.get("model"),
+        prompt_version=content.get("prompt_version"),
+        generated_at=content.get("generated_at"),
+        source_job_id=content.get("source_job_id"),
+        verification=verification,
+    )
+
+
+def is_ai_origin(content: Any) -> bool:
+    return effective_provenance(content)["origin"] in AI_ORIGINS
+
+
+def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
+    """The content to store when an admin saves `new_content` over `old_content`.
+
+    Server-owned keys come from the stored lesson (never from the client); each
+    exercise that differs from the stored one is marked `edited`.
+    """
+    old = old_content if isinstance(old_content, dict) else {}
+    merged = sync_exercise_types(copy.deepcopy(new_content) if isinstance(new_content, dict) else {})
+    for key in SERVER_KEYS:
+        merged.pop(key, None)
+        if key in old:
+            merged[key] = copy.deepcopy(old[key])
+
+    provenance = effective_provenance(old)
+    verification = provenance["verification"]
+    marks: dict[str, str] = dict(verification.get("exercises") or {})
+
+    old_by_key = {_exercise_key(e, i): e for i, e in enumerate(exercises_of(old))}
+    new_by_key = {_exercise_key(e, i): e for i, e in enumerate(exercises_of(merged))}
+    changed = {key for key, exercise in new_by_key.items() if old_by_key.get(key) != exercise}
+    removed = set(old_by_key) - set(new_by_key)
+
+    for key in removed:
+        marks.pop(key, None)
+    for key in changed:
+        marks[key] = EDITED
+    verification["exercises"] = marks
+    if changed or removed:
+        provenance["human_edited"] = True
+    merged["provenance"] = provenance
+    return merged
+
+
+def stamp_new_content(content: Any, origin: str = "human") -> Any:
+    """Content for a brand-new lesson: a client-sent evidence block is dropped and
+    the server stamps its own origin (`human` unless the caller says otherwise)."""
+    if not isinstance(content, dict):
+        return content
+    stamped = {key: value for key, value in content.items() if key not in SERVER_KEYS}
+    stamped["provenance"] = build_provenance(origin)
+    return stamped
+
+
+def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str], list[str]]:
+    """(valid `{check: reason}`, problems). Only overridable checks may be overridden."""
+    valid: dict[str, str] = {}
+    problems: list[str] = []
+    for check, reason in (overrides or {}).items():
+        if check not in OVERRIDABLE_CHECKS:
+            problems.append(f"{check} cannot be overridden")
+        elif len(str(reason or "").strip()) < OVERRIDE_REASON_MIN_CHARS:
+            problems.append(f"the {check} override needs a reason of at least {OVERRIDE_REASON_MIN_CHARS} characters")
+        else:
+            valid[check] = str(reason).strip()
+    return valid, problems
+
+
+async def load_gate_lexicon(db: AsyncSession) -> Mapping[str, str]:
+    """The word -> CEFR lexicon the level-fit check measures against."""
+    from app.services.cefr_level_fit import load_lexicon
+
+    return await load_lexicon(db)
+
+
+def _check(check_id: str, label: str, issues: int, *, overridable: bool = False) -> dict[str, Any]:
+    return {"id": check_id, "label": label, "passed": issues == 0, "overridable": overridable, "issue_count": issues}
+
+
+def _lesson_issues(lesson: Lesson) -> list[tuple[str, str]]:
+    """(check id, message) for one lesson."""
+    issues: list[tuple[str, str]] = []
+    title = lesson.title
+    exercises = exercises_of(lesson.content)
+
+    if not exercises:
+        return [("playable", f'lesson "{title}" has no exercises')]
+    for number, exercise in enumerate(exercises, start=1):
+        ui_type = exercise.get("ui_type") if isinstance(exercise, dict) else "?"
+        issues.extend(
+            ("playable", f'lesson "{title}" exercise #{number} ({ui_type}): {problem}')
+            for problem in exercise_shape_problems(exercise)
+        )
+
+    status = lesson.review_status or NEEDS_REVIEW
+    if status == APPROVED:
+        if lesson.reviewed_content_hash != exercises_hash(exercises):
+            issues.append(("review", f'lesson "{title}" changed after it was approved'))
+    else:
+        issues.append(("review", f'lesson "{title}" is not approved yet ({status})'))
+
+    provenance = effective_provenance(lesson.content)
+    if provenance["origin"] in AI_ORIGINS:
+        deterministic = provenance.get("generator") == "deterministic"
+        if not provenance.get("generator"):
+            issues.append(("ai_evidence", f'lesson "{title}" is AI-written but records no generator'))
+        elif not deterministic and not (provenance.get("model") and provenance.get("prompt_version")):
+            issues.append(("ai_evidence", f'lesson "{title}" is AI-written but records no model and prompt version'))
+        verification = provenance["verification"]
+        if verification.get("status") not in (VERIFIED, "partial"):
+            issues.append(("ai_evidence", f'lesson "{title}" answer keys were never verified'))
+        else:
+            marks = verification.get("exercises") or {}
+            for index, exercise in enumerate(exercises):
+                if _is_choice(exercise) and marks.get(_exercise_key(exercise, index)) not in (VERIFIED, EDITED):
+                    issues.append(
+                        ("ai_evidence", f'lesson "{title}" exercise #{index + 1} has no verified answer key')
+                    )
+        if not str(lesson.outcome or "").strip().startswith("You can"):
+            issues.append(("ai_outcome", f'lesson "{title}" is AI-written and needs a can-do outcome ("You can ...")'))
+    return issues
+
+
+async def _licence_issues(db: AsyncSession, course_id: uuid.UUID, lessons: list[Lesson]) -> list[str]:
+    from app.models.content_agent import ContentProvenance, LessonVocabularyItem
+
+    issues: list[str] = []
+    course_row = await db.scalar(
+        select(ContentProvenance.id).where(
+            ContentProvenance.entity_type == "course", ContentProvenance.entity_id == course_id
+        )
+    )
+    if course_row is None:
+        issues.append("the course has no content-agent provenance record")
+    rows = await db.execute(
+        select(
+            ContentProvenance.source_name,
+            ContentProvenance.license_mode,
+            ContentProvenance.license_id,
+            ContentProvenance.attribution_text,
+        )
+        .join(
+            LessonVocabularyItem,
+            (LessonVocabularyItem.vocabulary_id == ContentProvenance.entity_id)
+            & (LessonVocabularyItem.source_job_id == ContentProvenance.job_id),
+        )
+        .where(
+            ContentProvenance.entity_type == "vocabulary",
+            LessonVocabularyItem.lesson_id.in_([lesson.id for lesson in lessons]),
+        )
+        .distinct()
+    )
+    for source, mode, license_id, attribution in rows.all():
+        if mode == "generated":
+            continue
+        if not license_id:
+            issues.append(f"vocabulary from {source} has no licence id")
+        elif license_id != "LicenseRef-Admin-Owned" and not str(attribution or "").strip():
+            issues.append(f"vocabulary from {source} ({license_id}) has no attribution text")
+    return issues
+
+
+async def course_readiness(
+    db: AsyncSession,
+    course_id: uuid.UUID,
+    *,
+    lexicon: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Everything standing between this course and publication.
+
+    Walks course -> unit -> lesson, the chain learners and the roadmap use
+    (`Lesson.course_id` is a denormalized copy that can disagree).
+    """
+    result = await db.execute(
+        select(Lesson)
+        .join(Unit, Unit.id == Lesson.unit_id)
+        .where(Unit.course_id == course_id)
+        .order_by(Unit.order_index, Lesson.order_index)
+    )
+    lessons = list(result.scalars().all())
+    course = await db.get(Course, course_id)
+
+    blockers: list[dict[str, Any]] = []
+    overridable: list[dict[str, Any]] = []
+    counts = {"playable": 0, "review": 0, "ai_evidence": 0, "ai_outcome": 0, "source_licence": 0, "level_fit": 0}
+
+    if not lessons:
+        blockers.append({"check": "playable", "message": "the course has no lessons yet", "lesson_id": None})
+        counts["playable"] += 1
+
+    for lesson in lessons:
+        for check_id, message in _lesson_issues(lesson):
+            counts[check_id] += 1
+            blockers.append({"check": check_id, "message": message, "lesson_id": str(lesson.id)})
+
+    if any(effective_provenance(lesson.content)["origin"] == "ai_agent" for lesson in lessons):
+        for message in await _licence_issues(db, course_id, lessons):
+            counts["source_licence"] += 1
+            blockers.append({"check": "source_licence", "message": message, "lesson_id": None})
+
+    level_fit_summary: dict[str, Any] | None = None
+    if lessons and course is not None:
+        from app.services.cefr_level_fit import MIN_LISTED_WORDS, course_level_fit
+
+        words = lexicon if lexicon is not None else await load_gate_lexicon(db)
+        view = {
+            "title": course.title,
+            "level": course.level,
+            "lessons": [
+                {"title": lesson.title, "exercises": exercises_of(lesson.content)} for lesson in lessons
+            ],
+        }
+        fit = course_level_fit(view, words)
+        profile = fit.pop("profile")
+        level_fit_summary = {**fit, "unlisted": profile["unlisted"], "counts": profile["counts"]}
+        verdict = fit["verdict"]
+        if verdict != "fits":
+            if verdict == "unknown":
+                message = (
+                    f"level fit is unknown: only {fit['listed']} listed words "
+                    f"(needs {MIN_LISTED_WORDS}) or no declared CEFR level"
+                )
+            elif verdict == "too_hard":
+                message = (
+                    f"too hard for {fit['declared']}: {fit['above_share'] * 100:.1f}% of listed words "
+                    "sit above the declared level"
+                )
+            else:
+                message = (
+                    f"too easy for {fit['declared']}: only {fit['near_or_above_share'] * 100:.1f}% of listed "
+                    "words are at or just below the declared level"
+                )
+            counts["level_fit"] += 1
+            overridable.append({"check": "level_fit", "message": message, "detail": level_fit_summary})
+
+    checks = [
+        _check("playable", "Every lesson is playable", counts["playable"]),
+        _check("review", "Every lesson is approved and unchanged since", counts["review"]),
+        _check("ai_evidence", "AI lessons record generator, model, prompt version and verified answer keys", counts["ai_evidence"]),
+        _check("ai_outcome", "AI lessons have a can-do outcome", counts["ai_outcome"]),
+        _check("source_licence", "Content-agent sources carry a licence and attribution", counts["source_licence"]),
+        _check("level_fit", "Vocabulary fits the declared CEFR level", counts["level_fit"], overridable=True),
+    ]
+    return {
+        "course_id": str(course_id),
+        "lesson_count": len(lessons),
+        "checks": checks,
+        "blockers": blockers,
+        "overridable": overridable,
+        "level_fit": level_fit_summary,
+        "lesson_hashes": {str(lesson.id): content_hash(lesson.content) for lesson in lessons},
+        "ready": not blockers and not overridable,
+    }
+
+
+def unmet(report: Mapping[str, Any], overrides: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """What still blocks publication once `overrides` (already `clean_overrides`-ed) are applied."""
+    given = overrides or {}
+    remaining = list(report["blockers"])
+    remaining.extend(item for item in report["overridable"] if item["check"] not in given)
+    return remaining

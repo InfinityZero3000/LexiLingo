@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from typing import Any, List
 
 from app.core.blank_contract import blank_problems
+from app.core.content_hash import content_hash, exercises_of
 from app.core.database import Base
 from app.core.db_types import GUID, GUIDArray, TZDateTime, PortableJSON
 from app.core.free_form_writing import shape_problems as free_form_shape_problems
@@ -427,6 +428,16 @@ class Lesson(Base):
     # grammar course). NULL = inherit from the course.
     skill: Mapped[str] = mapped_column(String(20), nullable=True)
 
+    # needs_review | approved | legacy. Approval is bound to `reviewed_content_hash`
+    # (sha256 of the exercises), so any later change to them stops it counting.
+    review_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="needs_review", server_default="needs_review"
+    )
+    reviewed_by: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=True)
+    reviewed_content_hash: Mapped[str] = mapped_column(String(64), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
@@ -450,10 +461,67 @@ class Lesson(Base):
         (admin routes, CRUD, content agent, seeds, scripts) — it used to be
         set by hand in some paths and left at 0 in others."""
         self.total_exercises = count_exercises(content)
-        return sync_exercise_types(content)
+        content = sync_exercise_types(content)
+        # Whoever writes the exercises, an approval (or the legacy mark) no longer
+        # describes what learners will get; a first write has nothing to reset.
+        previous = self.__dict__.get("content")
+        if (
+            exercises_of(previous)
+            and self.__dict__.get("review_status") in ("approved", "legacy")
+            and content_hash(previous) != content_hash(content)
+        ):
+            self.review_status = "needs_review"
+            self.reviewed_by = None
+            self.reviewed_at = None
+            self.reviewed_content_hash = None
+        return content
 
     def __repr__(self) -> str:
         return f"<Lesson {self.title}>"
+
+
+class CoursePublishRecord(Base):
+    """Append-only evidence of one draft -> published transition."""
+
+    __tablename__ = "course_publish_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    course_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    published_by: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    published_at: Mapped[datetime] = mapped_column(
+        TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    gate_report: Mapped[dict] = mapped_column(PortableJSON, nullable=False)
+    overrides: Mapped[list] = mapped_column(PortableJSON, nullable=False, default=list)
+    lesson_hashes: Mapped[dict] = mapped_column(PortableJSON, nullable=False, default=dict)
+
+
+class LessonGenerationDraft(Base):
+    """Server-held evidence for an AI draft the admin has not saved yet.
+
+    The draft route returns only `draft_id`; saving the same exercises with that id
+    is the one way a client gets AI provenance onto a lesson.
+    """
+
+    __tablename__ = "lesson_generation_drafts"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, index=True)
+    exercises_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    provenance: Mapped[dict] = mapped_column(PortableJSON, nullable=False)
 
 
 class MediaResource(Base):
