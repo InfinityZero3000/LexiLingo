@@ -57,6 +57,7 @@ async def test_returns_draft_and_does_not_write(
 
     assert response.status_code == 200
     assert [e["id"] for e in response.json()["data"]["exercises"]] == ["g1", "g2"]
+    assert response.json()["data"]["draft_id"]
     kwargs = gen.call_args.kwargs
     assert (kwargs["course_title"], kwargs["level"], kwargs["unit_title"], kwargs["lesson_title"]) == (
         "Kitchen English",

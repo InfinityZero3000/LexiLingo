@@ -16,6 +16,11 @@ never users, enrolments or progress. After inserting it fixes what raw SQL
 bypasses: exercise `type` from `ui_type`, lessons.total_exercises, units/courses
 total_lessons and categories.course_count.
 
+A course the file calls published goes live only through the publish gate (reviewed
+lessons, evidence); otherwise it lands as a draft and the summary lists why.
+--restore-published is the disaster-recovery escape: it puts back what was live,
+as the files say, and marks those lessons `legacy` (they predate review).
+
 Dry run unless --apply: everything executes, then the transaction rolls back.
 
 Run (inside the backend-service container, or with DATABASE_URL set):
@@ -50,11 +55,15 @@ def _async_dsn(dsn: str) -> str:
     return dsn
 
 
-async def main(dsn: str, documents: list[dict], apply: bool, overwrite: bool) -> None:
+async def main(
+    dsn: str, documents: list[dict], apply: bool, overwrite: bool, restore_published: bool = False
+) -> None:
     engine = create_async_engine(_async_dsn(dsn))
     try:
         async with AsyncSession(engine) as session:
-            report = await import_documents(session, documents, overwrite=overwrite)
+            report = await import_documents(
+                session, documents, overwrite=overwrite, restore_published=restore_published
+            )
             print("\n".join(report.lines()))
             if apply:
                 await session.commit()
@@ -73,6 +82,11 @@ if __name__ == "__main__":
     source.add_argument("--file", type=Path, help="single file from export_course_content.py -o")
     p.add_argument("--apply", action="store_true", help="write (default is dry run)")
     p.add_argument("--update", action="store_true", help="overwrite rows that already exist")
+    p.add_argument(
+        "--restore-published",
+        action="store_true",
+        help="disaster recovery: keep is_published as the files say instead of running the publish gate",
+    )
     p.add_argument("--dsn", default=os.getenv("DATABASE_URL", ""))
     args = p.parse_args()
     if not args.dsn:
@@ -84,4 +98,4 @@ if __name__ == "__main__":
     )
     if not docs:
         sys.exit("no course files found")
-    asyncio.run(main(args.dsn, docs, args.apply, args.update))
+    asyncio.run(main(args.dsn, docs, args.apply, args.update, args.restore_published))

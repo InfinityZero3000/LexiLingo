@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
-from app.models.course import Course, Unit, Lesson, exercise_shape_problems
+from app.models.course import Course, Unit, Lesson
 from app.models.progress import UserCourseProgress, LessonCompletion
 from app.schemas.course import CourseCreate, CourseUpdate, UnitCreate, UnitUpdate, LessonCreate, LessonUpdate
 

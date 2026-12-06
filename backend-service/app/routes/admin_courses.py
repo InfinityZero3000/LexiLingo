@@ -12,7 +12,7 @@ import anyio
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
-from sqlalchemy import desc, func, insert, or_, select
+from sqlalchemy import delete, desc, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,6 +58,7 @@ from app.schemas.course import (
     LessonCreate,
     LessonDetailResponse,
     LessonResponse,
+    LessonSave,
     LessonUpdate,
     UnitCreate,
     UnitResponse,
@@ -67,6 +68,8 @@ from app.schemas.response import ApiResponse
 from app.services import content_deletion, content_evidence, exercise_generation
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+DRAFT_TTL_HOURS = 24
 
 require_courses = require_resource("courses")
 require_content = require_resource("content")
@@ -122,12 +125,42 @@ def _assert_exercises_playable(content) -> None:
         )
 
 
+def _lesson_update_of(body: "LessonSave") -> LessonUpdate:
+    return LessonUpdate(**body.model_dump(exclude={"draft_id"}, exclude_unset=True))
+
+
+async def _usable_draft(
+    db: AsyncSession, lesson_id: UUID, content: dict, draft_id: Optional[UUID]
+) -> Optional[LessonGenerationDraft]:
+    """The AI draft `content` is a byte-for-byte save of, or None: an expired draft,
+    another lesson's, or exercises the admin changed since are plain edits."""
+    if draft_id is None:
+        return None
+    draft = await db.get(LessonGenerationDraft, draft_id)
+    if (
+        draft is None
+        or draft.lesson_id != lesson_id
+        or draft.expires_at <= datetime.now(timezone.utc)
+        or draft.exercises_hash != content_evidence.draft_hash(exercises_of(content))
+    ):
+        return None
+    return draft
+
+
 async def _apply_lesson_update(
-    db: AsyncSession, lesson_id: UUID, lesson_update: LessonUpdate
+    db: AsyncSession,
+    lesson_id: UUID,
+    lesson_update: LessonUpdate,
+    draft_id: Optional[UUID] = None,
 ) -> Lesson:
     """The one write path for lesson edits — both PUT /lessons/{id} and
     PUT /lessons/{id}/content go through here so guards can't be bypassed
-    by picking the other endpoint."""
+    by picking the other endpoint.
+
+    Evidence is the server's: provenance keys in the client's content are replaced
+    by the stored ones (or by an AI draft's, when `draft_id` names the draft these
+    exact exercises came from), and a change to the exercises withdraws any approval.
+    """
     lesson = await LessonCRUD.get_lesson(db, lesson_id)
     if not lesson:
         raise HTTPException(
@@ -138,9 +171,9 @@ async def _apply_lesson_update(
     fields = lesson_update.model_dump(exclude_unset=True)
     if "content" in fields:
         _assert_exercises_playable(fields["content"])
-    if "content" in fields and not count_exercises(fields["content"]):
         course = await CourseCRUD.get_course(db, lesson.course_id)
-        if course and course.is_published:
+        published = bool(course and course.is_published)
+        if not count_exercises(fields["content"]) and published:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
@@ -148,6 +181,24 @@ async def _apply_lesson_update(
                     "course — unpublish the course first."
                 ),
             )
+        draft = await _usable_draft(db, lesson_id, fields["content"], draft_id)
+        if draft is not None:
+            if published:
+                raise refusal(
+                    status.HTTP_409_CONFLICT,
+                    "AI-generated exercises cannot be saved into a published course — unpublish it first.",
+                    {"reason": "ai_content_in_published_course"},
+                )
+            stored = content_evidence.content_from_draft(fields["content"], draft.provenance)
+            await db.delete(draft)
+        else:
+            stored = content_evidence.merge_on_edit(lesson.content, fields["content"])
+        lesson_update.content = stored
+        if content_evidence.content_hash(lesson.content) != content_evidence.content_hash(stored):
+            lesson.review_status = content_evidence.NEEDS_REVIEW
+            lesson.reviewed_by = None
+            lesson.reviewed_at = None
+            lesson.reviewed_content_hash = None
 
     updated = await LessonCRUD.update_lesson(db, lesson_id, lesson_update)
     if not updated:
@@ -401,15 +452,7 @@ async def update_course(
         if existing is not None and not existing.is_published:
             report, applied = await _assert_publishable(db, course_id, body.overrides)
             # Same transaction as the status change: no published course without its record.
-            db.add(
-                CoursePublishRecord(
-                    course_id=course_id,
-                    published_by=admin_user.id,
-                    gate_report={key: value for key, value in report.items() if key != "lesson_hashes"},
-                    overrides=[{"check": check, "reason": reason} for check, reason in applied.items()],
-                    lesson_hashes=report["lesson_hashes"],
-                )
-            )
+            db.add(content_evidence.publish_record(course_id, admin_user.id, report, applied))
     if "category_id" in course_update.model_fields_set:
         await _require_category(db, course_update.category_id)
 
@@ -734,7 +777,7 @@ async def create_lesson(
 @router.put("/lessons/{lesson_id}", response_model=ApiResponse[LessonResponse])
 async def update_lesson(
     lesson_id: UUID,
-    lesson_update: LessonUpdate,
+    body: LessonSave,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -743,7 +786,7 @@ async def update_lesson(
 
     Admin only endpoint.
     """
-    updated_lesson = await _apply_lesson_update(db, lesson_id, lesson_update)
+    updated_lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(body), body.draft_id)
 
     return ApiResponse(
         success=True,
@@ -797,7 +840,7 @@ async def get_lesson_detail(
 @router.put("/lessons/{lesson_id}/content", response_model=ApiResponse[dict])
 async def update_lesson_content(
     lesson_id: UUID,
-    payload: LessonUpdate,
+    payload: LessonSave,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -807,7 +850,7 @@ async def update_lesson_content(
     because the admin dashboard's exercise editor calls this URL. It returns
     the full content so the editor can re-render from the saved state.
     """
-    lesson = await _apply_lesson_update(db, lesson_id, payload)
+    lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(payload), payload.draft_id)
     data = LessonDetailResponse.model_validate(lesson).model_dump()
     return ApiResponse(success=True, message="Lesson content updated", data=data)
 
@@ -887,11 +930,18 @@ async def generate_lesson_exercises_draft(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses),
 ):
-    """AI-draft 5 exercises for a lesson. Returns them without saving; the editor saves via PUT."""
+    """AI-draft 5 exercises for a lesson. Returns them without saving; the editor saves via PUT,
+    sending back `draft_id` so the server attaches the evidence it holds for this draft."""
     lesson = await LessonCRUD.get_lesson(db, lesson_id)
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
     course = await CourseCRUD.get_course(db, lesson.course_id)
+    if course is not None and course.is_published:
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "AI-generated exercises cannot go into a published course — unpublish it first.",
+            {"reason": "ai_content_in_published_course"},
+        )
     unit = await UnitCRUD.get_unit(db, lesson.unit_id) if lesson.unit_id else None
 
     course_title = course.title if course else ""
@@ -899,6 +949,7 @@ async def generate_lesson_exercises_draft(
     unit_title = unit.title if unit else ""
     lesson_title = lesson.title
     lesson_uuid = lesson.id
+    admin_id = admin_user.id
     existing = (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
     taken = {str(e["id"]) for e in existing or [] if isinstance(e, dict) and e.get("id")}
     # Nothing was written; release the pooled connection before the ~90s AI call.
@@ -925,10 +976,26 @@ async def generate_lesson_exercises_draft(
         )
 
     _unique_exercise_ids(exercises, taken, lesson_uuid)
+    draft = LessonGenerationDraft(
+        lesson_id=lesson_uuid,
+        created_by=admin_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=DRAFT_TTL_HOURS),
+        exercises_hash=content_evidence.draft_hash(list(exercises)),
+        provenance=exercise_generation.ai_provenance(exercises, origin="ai_admin_draft"),
+    )
+    db.add(draft)
+    await db.execute(
+        delete(LessonGenerationDraft).where(LessonGenerationDraft.expires_at <= datetime.now(timezone.utc))
+    )
+    await db.commit()
     return ApiResponse(
         success=True,
         message="Draft generated",
-        data={"exercises": exercises, "verification": getattr(exercises, "verification", None)},
+        data={
+            "exercises": exercises,
+            "verification": getattr(exercises, "verification", None),
+            "draft_id": str(draft.id),
+        },
     )
 
 

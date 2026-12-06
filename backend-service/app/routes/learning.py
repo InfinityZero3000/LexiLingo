@@ -354,7 +354,8 @@ async def get_lesson_context(
         raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
 
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
-    content = _sanitize_lesson_context(raw_content)
+    # Evidence about how a lesson was made is for admins, not for the learner's response.
+    content = _sanitize_lesson_context({k: v for k, v in raw_content.items() if k != "provenance"})
     for ex in content.get("exercises") or []:
         if isinstance(ex, dict) and isinstance(ex.get("options"), list):
             ex["options"] = learner_option_order(

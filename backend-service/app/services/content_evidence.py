@@ -17,7 +17,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.content_hash import content_hash, exercises_hash, exercises_of
-from app.models.course import Course, Lesson, Unit, exercise_shape_problems, sync_exercise_types
+from app.models.course import (
+    Course,
+    CoursePublishRecord,
+    Lesson,
+    Unit,
+    exercise_shape_problems,
+    sync_exercise_types,
+)
 
 __all__ = [
     "AI_ORIGINS",
@@ -27,13 +34,17 @@ __all__ = [
     "OVERRIDE_REASON_MIN_CHARS",
     "build_provenance",
     "clean_overrides",
+    "content_from_draft",
     "content_hash",
+    "draft_hash",
     "course_readiness",
     "effective_provenance",
     "exercises_hash",
     "is_ai_origin",
     "load_gate_lexicon",
     "merge_on_edit",
+    "publish_if_ready",
+    "publish_record",
     "stamp_new_content",
     "unmet",
     "verification_from_stats",
@@ -92,6 +103,8 @@ def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) ->
         status = VERIFIED
     elif raw in ("partial", "unavailable", "none"):
         status = raw
+    elif not raw:
+        status = "none"
     else:
         status = "unavailable"
     per_exercise: dict[str, str] = {}
@@ -195,13 +208,14 @@ def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
     changed = {key for key, exercise in new_by_key.items() if old_by_key.get(key) != exercise}
     removed = set(old_by_key) - set(new_by_key)
 
-    for key in removed:
-        marks.pop(key, None)
-    for key in changed:
-        marks[key] = EDITED
+    if old_by_key:
+        for key in removed:
+            marks.pop(key, None)
+        for key in changed:
+            marks[key] = EDITED
+        if changed or removed:
+            provenance["human_edited"] = True
     verification["exercises"] = marks
-    if changed or removed:
-        provenance["human_edited"] = True
     merged["provenance"] = provenance
     return merged
 
@@ -214,6 +228,18 @@ def stamp_new_content(content: Any, origin: str = "human") -> Any:
     stamped = {key: value for key, value in content.items() if key not in SERVER_KEYS}
     stamped["provenance"] = build_provenance(origin)
     return stamped
+
+
+def draft_hash(exercises: Any) -> str:
+    """Hash of exercises as the grader will store them (`type` derived from `ui_type`)."""
+    return exercises_hash(sync_exercise_types({"exercises": copy.deepcopy(exercises)})["exercises"])
+
+
+def content_from_draft(content: Any, draft_provenance: Mapping[str, Any]) -> dict[str, Any]:
+    """`content` with the server-held provenance of the AI draft it was saved from."""
+    saved = {key: value for key, value in (content or {}).items() if key not in SERVER_KEYS}
+    saved["provenance"] = copy.deepcopy(dict(draft_provenance))
+    return saved
 
 
 def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str], list[str]]:
@@ -423,3 +449,42 @@ def unmet(report: Mapping[str, Any], overrides: Mapping[str, str] | None = None)
     remaining = list(report["blockers"])
     remaining.extend(item for item in report["overridable"] if item["check"] not in given)
     return remaining
+
+
+def publish_record(
+    course_id: uuid.UUID,
+    published_by: uuid.UUID | None,
+    report: Mapping[str, Any],
+    applied: Mapping[str, str],
+) -> CoursePublishRecord:
+    """The append-only evidence row for a draft -> published transition."""
+    return CoursePublishRecord(
+        course_id=course_id,
+        published_by=published_by,
+        gate_report={key: value for key, value in report.items() if key != "lesson_hashes"},
+        overrides=[{"check": check, "reason": reason} for check, reason in applied.items()],
+        lesson_hashes=dict(report["lesson_hashes"]),
+    )
+
+
+async def publish_if_ready(
+    db: AsyncSession,
+    course_id: uuid.UUID,
+    *,
+    published_by: uuid.UUID | None = None,
+    overrides: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Publish the course through the gate. Returns what still blocks it (empty = published);
+    a blocked course is left exactly as it was. The caller commits."""
+    valid, problems = clean_overrides(overrides)
+    report = await course_readiness(db, course_id)
+    remaining = unmet(report, valid)
+    if problems or remaining:
+        return problems + [item["message"] for item in remaining]
+    needed = {item["check"] for item in report["overridable"]}
+    course = await db.get(Course, course_id)
+    if course is None:
+        return ["course not found"]
+    course.is_published = True
+    db.add(publish_record(course_id, published_by, report, {c: r for c, r in valid.items() if c in needed}))
+    return []

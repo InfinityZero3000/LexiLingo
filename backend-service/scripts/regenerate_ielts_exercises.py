@@ -11,6 +11,9 @@ A replacement is only saved once it passes **both** gates: `sanitize_exercises`
 (will the app render it) and `exercise_problems` from the audit (is it
 IELTS-shaped). So the rules that condemned the old content are the rules the
 new content is held to, and a failed generation leaves the lesson untouched.
+Lessons of a published course are never rewritten: AI output reaches learners
+only through a draft course and a named reviewer's approval, so unpublish the
+course first.
 
 The previous content of every lesson it rewrites is written to a backup file
 first. There is no other copy — the large courses exist only in the database.
@@ -38,6 +41,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import AsyncSessionLocal
 from app.models.course import Course, Unit
+from app.services.content_evidence import build_provenance
 
 from audit_ielts_realism import exercise_problems, skill_from_title
 from generate_exercises_ai import (
@@ -243,7 +247,11 @@ async def run(args) -> int:
         ]
         targets = []
         skipped_no_skill = 0
+        skipped_published = 0
         for course in courses:
+            if course.is_published:
+                skipped_published += sum(len(unit.lessons) for unit in course.units)
+                continue
             for unit in course.units:
                 for lesson in unit.lessons:
                     skill = lesson.skill or skill_from_title(lesson.title)
@@ -265,7 +273,8 @@ async def run(args) -> int:
 
         print(
             f"{len(courses)} IELTS course(s); {len(targets)} lesson(s) to rewrite, "
-            f"{skipped_no_skill} skipped for having no skill label"
+            f"{skipped_no_skill} skipped for having no skill label, "
+            f"{skipped_published} skipped because their course is published"
         )
         if not targets:
             return 0
@@ -306,7 +315,18 @@ async def run(args) -> int:
                         print(f"      e.g. {exercises[0]['question'][:120]}")
                         rewritten += 1
                         return
-                    lesson.content = {"version": 1, "exercises": exercises}
+                    lesson.content = {
+                        "version": 1,
+                        "exercises": exercises,
+                        "provenance": build_provenance(
+                            "ai_batch",
+                            generator="regenerate-ielts-exercises",
+                            model=GROQ_MODEL,
+                            prompt_version="ielts-regen-v1",
+                        ),
+                    }
+                    lesson.review_status = "needs_review"
+                    lesson.reviewed_by = lesson.reviewed_at = lesson.reviewed_content_hash = None
                     if not lesson.skill:
                         lesson.skill = skill
                     # Commit per lesson. A run over 136 lessons takes the best

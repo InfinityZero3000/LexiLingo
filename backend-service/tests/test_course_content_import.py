@@ -48,7 +48,7 @@ async def _drill(engine: AsyncEngine, restore: Callable[[], Awaitable[None]] | N
     if restore:
         await restore()
     else:
-        first = await _import(engine, documents)
+        first = await _import(engine, documents, restore_published=True)
         assert first.counts["lessons"]["inserted"] == lesson_total
     async with AsyncSession(engine) as session:
         before = await _snapshot(session)
@@ -84,7 +84,7 @@ async def test_restore_drill_on_migrated_schema() -> None:
         async def restore_with_the_script() -> None:
             done = await asyncio.to_thread(
                 subprocess.run,
-                [sys.executable, str(SCRIPT), "--dir", str(COURSES_DIR), "--apply"],
+                [sys.executable, str(SCRIPT), "--dir", str(COURSES_DIR), "--apply", "--restore-published"],
                 env={**os.environ, "DATABASE_URL": DRILL_URL},
                 capture_output=True,
                 text=True,
@@ -144,7 +144,7 @@ async def test_derived_fields_are_recomputed_not_trusted(
     doc["units"][0]["total_lessons"] = 999
     doc["category"]["course_count"] = 999
 
-    report = await _import(db_engine, [doc])
+    report = await _import(db_engine, [doc], restore_published=True)
     assert report.derived_rows >= 3
 
     async with AsyncSession(db_engine) as session:
@@ -186,3 +186,54 @@ async def test_dry_run_changes_nothing(db_engine: AsyncEngine, documents: list[d
         await session.rollback()
     async with AsyncSession(db_engine) as session:
         assert (await session.execute(select(Course))).first() is None
+
+
+async def test_published_courses_in_files_go_through_the_gate(
+    db_engine: AsyncEngine, documents: list[dict]
+) -> None:
+    report = await _import(db_engine, documents)
+
+    assert report.published == []
+    assert [title for title, _ in report.held_back] == [d["course"]["title"] for d in documents]
+    assert any("not approved yet" in blocker for _, blockers in report.held_back for blocker in blockers)
+    async with AsyncSession(db_engine) as session:
+        courses = (await session.execute(select(Course))).scalars().all()
+        assert courses and not any(c.is_published for c in courses)
+        lessons = (await session.execute(select(Lesson))).scalars().all()
+        assert {l.review_status for l in lessons} == {"needs_review"}
+        categories = (await session.execute(select(CourseCategory))).scalars().all()
+        assert all(c.course_count == 0 for c in categories)
+
+
+async def test_restore_published_keeps_live_state_and_marks_lessons_legacy(
+    db_engine: AsyncEngine, documents: list[dict]
+) -> None:
+    report = await _import(db_engine, documents, restore_published=True)
+
+    assert report.held_back == []
+    async with AsyncSession(db_engine) as session:
+        assert all(c.is_published for c in (await session.execute(select(Course))).scalars().all())
+        lessons = (await session.execute(select(Lesson))).scalars().all()
+        assert {l.review_status for l in lessons} == {"legacy"}
+
+
+async def test_overwriting_content_under_an_approval_withdraws_it(
+    db_engine: AsyncEngine, documents: list[dict]
+) -> None:
+    from app.services.content_evidence import exercises_hash
+
+    doc = documents[0]
+    await _import(db_engine, [doc])
+    lesson_id = uuid.UUID(doc["lessons"][0]["id"])
+    async with AsyncSession(db_engine) as session:
+        lesson = await session.get(Lesson, lesson_id)
+        lesson.review_status = "approved"
+        lesson.reviewed_content_hash = exercises_hash(lesson.content["exercises"])
+        await session.commit()
+
+    doc["lessons"][0]["content"]["exercises"][0]["question"] += " (revised)"
+    await _import(db_engine, [doc], overwrite=True)
+
+    async with AsyncSession(db_engine) as session:
+        stored = await session.get(Lesson, lesson_id)
+        assert stored.review_status == "needs_review" and stored.reviewed_content_hash is None

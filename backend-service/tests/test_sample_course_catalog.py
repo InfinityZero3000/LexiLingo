@@ -87,7 +87,8 @@ async def test_admin_seed_is_idempotent_for_travel_course(
     )
 
     assert len(categories) == 1
-    assert categories[0].course_count == 1
+    # Seeded lessons are unreviewed, so the gate leaves the course a draft.
+    assert categories[0].course_count == 0
     assert (course_count, unit_count, lesson_count) == (1, 1, 3)
 
 
@@ -143,3 +144,19 @@ async def test_seed_leaves_a_course_with_an_ambiguous_exercise_as_a_draft(
         (await db_session.execute(select(Course.title, Course.is_published))).all()
     )
     assert flags[catalog[0]["title"]] is False
+
+
+@pytest.mark.asyncio
+async def test_seeded_courses_stay_drafts_until_their_lessons_are_reviewed(db_session: AsyncSession):
+    from app.services import admin_seed_service
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    await admin_seed_service.seed_courses(db_session, category_ids)
+    await db_session.commit()
+
+    assert not any(
+        (await db_session.execute(select(Course.is_published))).scalars().all()
+    )
+    lessons = (await db_session.execute(select(Lesson))).scalars().all()
+    assert {lesson.review_status for lesson in lessons} == {"needs_review"}
+    assert {lesson.content["provenance"]["origin"] for lesson in lessons} == {"seed"}

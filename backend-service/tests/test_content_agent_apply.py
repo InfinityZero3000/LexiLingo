@@ -399,6 +399,12 @@ async def test_apply_records_how_each_lesson_was_generated_and_verified(content_
     content = (await content_agent_db.scalar(select(Lesson))).content
     assert content["generation_mode"] == "template"
     assert content["verification"] == verification
+    provenance = content["provenance"]
+    assert provenance["origin"] == "ai_agent"
+    assert provenance["generator"] == "deterministic"
+    assert provenance["source_job_id"] == str(job.id)
+    assert provenance["verification"]["status"] == "none"
+    assert (await content_agent_db.scalar(select(Lesson))).review_status == "needs_review"
 
 
 async def test_apply_leaves_provenance_out_when_the_artifact_has_none(content_agent_db):

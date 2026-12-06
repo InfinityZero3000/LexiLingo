@@ -18,6 +18,7 @@ from app.models.content_agent import (
 )
 from app.models.course import Course, Lesson, Unit, retype_misused_writing
 from app.schemas.content_agent import ContentAgentArtifact, VocabularyArtifact
+from app.services import content_evidence
 from app.services.content_agent_jobs import ContentAgentJobService
 from app.services.content_agent_validation import gate_error_lines, validate_artifact
 from app.services.vocabulary_catalog import normalize_word, upsert_vocabulary_batch
@@ -241,6 +242,16 @@ class ContentAgentApplyService:
                                 )
                                 if value is not None
                             },
+                            "provenance": content_evidence.build_provenance(
+                                "ai_agent",
+                                generator="deterministic"
+                                if lesson_data.generation_mode == "template"
+                                else (lesson_data.generation_mode or "llm"),
+                                source_job_id=str(job.id),
+                                verification=content_evidence.verification_from_stats(
+                                    lesson_data.verification, exercises
+                                ),
+                            ),
                         },
                     )
                     db.add(lesson)

@@ -291,6 +291,12 @@ class LessonUpdate(BaseModel):
         return _validate_skill(v)
 
 
+class LessonSave(LessonUpdate):
+    """PUT body of the admin lesson editor: the update, plus the id of the AI draft it saves."""
+
+    draft_id: Optional[uuid.UUID] = None
+
+
 class LessonResponse(LessonBase):
     """Schema for lesson response."""
     id: uuid.UUID

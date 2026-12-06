@@ -1,5 +1,6 @@
 """The publish gate over HTTP: review, evidence, level fit, publish record, write locks."""
 import uuid
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course, CoursePublishRecord, Lesson, LessonGenerationDraft, Unit
 from app.services import content_evidence as ce
+from app.services.exercise_generation import VerifiedExercises
 
 WORDS = (
     "apple banana cherry grape lemon mango melon olive peach pear plum berry bread butter cheese "
@@ -338,3 +340,173 @@ async def test_readiness_endpoint_reports_checks_and_publish_history(
     assert [c["id"] for c in data["checks"]][0] == "playable"
     assert data["publish_history"][0]["overrides"] == [{"check": "level_fit", "reason": REASON}]
     assert (await async_client.get(f"/api/v1/admin/courses/{uuid.uuid4()}/publish-readiness", headers=admin_headers)).status_code == 404
+
+
+GENERATE = "app.services.exercise_generation.generate_lesson_exercises"
+
+
+def generated(*ids: str) -> VerifiedExercises:
+    return VerifiedExercises(
+        [mc(i) for i in ids],
+        {"method": "blind-answer-v1", "status": "verified", "checked": len(ids), "agreed": len(ids), "dropped": []},
+    )
+
+
+async def draft_for(client: AsyncClient, headers: dict, db: AsyncSession, lesson: Lesson, *ids: str) -> dict:
+    with patch(GENERATE, autospec=True, return_value=generated(*ids)):
+        response = await client.post(f"/api/v1/admin/lessons/{lesson.id}/generate-exercises", headers=headers)
+    assert response.status_code == 200, response.text
+    await db.refresh(lesson)
+    return response.json()["data"]
+
+
+@pytest.mark.asyncio
+async def test_forged_client_provenance_is_ignored_on_save(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session)
+    forged = ce.build_provenance(
+        "ai_batch", generator="g", model="m", prompt_version="p",
+        verification={"status": "verified", "exercises": {"e1": "verified", "e2": "verified"}},
+    )
+    response = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": lesson.content["exercises"], "provenance": forged, "verification": {"status": "verified"}}},
+    )
+    assert response.status_code == 200
+    stored = response.json()["data"]["content"]
+    assert stored["provenance"]["origin"] == "legacy"
+    assert stored["provenance"]["model"] is None
+    assert "verification" not in stored
+
+
+@pytest.mark.asyncio
+async def test_a_client_cannot_claim_a_draft_it_never_generated(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session)
+    response = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": [mc("zz")]}, "draft_id": str(uuid.uuid4())},
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["content"]["provenance"]["origin"] == "legacy"
+
+
+@pytest.mark.asyncio
+async def test_draft_id_attaches_server_provenance_only_when_the_exercises_match(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session)
+    data = await draft_for(async_client, admin_headers, db_session, lesson, "g1", "g2")
+    assert (await db_session.get(LessonGenerationDraft, uuid.UUID(data["draft_id"]))).lesson_id == lesson.id
+    await db_session.refresh(lesson)
+    original = lesson.content
+
+    changed = [data["exercises"][0], {**data["exercises"][1], "question": "Which is bread: bread?"}]
+    mismatch = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": changed}, "draft_id": data["draft_id"]},
+    )
+    assert mismatch.status_code == 200
+    assert mismatch.json()["data"]["content"]["provenance"]["origin"] == "legacy"
+    assert lesson.content["exercises"] != original["exercises"]
+
+    match = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": data["exercises"]}, "draft_id": data["draft_id"]},
+    )
+    assert match.status_code == 200
+    provenance = match.json()["data"]["content"]["provenance"]
+    assert provenance["origin"] == "ai_admin_draft"
+    assert provenance["model"] and provenance["prompt_version"]
+    assert provenance["verification"]["status"] == "verified"
+    assert provenance["verification"]["exercises"] == {"g1": "verified", "g2": "verified"}
+    assert await db_session.get(LessonGenerationDraft, uuid.UUID(data["draft_id"])) is None
+
+
+@pytest.mark.asyncio
+async def test_a_draft_from_another_lesson_or_past_its_expiry_attaches_nothing(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session)
+    _, other = await make_course(db_session)
+    data = await draft_for(async_client, admin_headers, db_session, lesson, "g1")
+    await db_session.refresh(other)
+
+    wrong = await async_client.put(
+        f"/api/v1/admin/lessons/{other.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": data["exercises"]}, "draft_id": data["draft_id"]},
+    )
+    assert wrong.json()["data"]["content"]["provenance"]["origin"] == "legacy"
+
+    draft = await db_session.get(LessonGenerationDraft, uuid.UUID(data["draft_id"]))
+    draft.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    await db_session.commit()
+    late = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": data["exercises"]}, "draft_id": data["draft_id"]},
+    )
+    assert late.json()["data"]["content"]["provenance"]["origin"] == "legacy"
+
+
+@pytest.mark.asyncio
+async def test_ai_drafts_are_refused_for_published_courses(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    course, lesson = await make_course(db_session)
+    data = await draft_for(async_client, admin_headers, db_session, lesson, "g1")
+    course.is_published = True
+    await db_session.commit()
+
+    save = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": data["exercises"]}, "draft_id": data["draft_id"]},
+    )
+    assert save.status_code == 409
+    assert save.json()["error"]["details"]["reason"] == "ai_content_in_published_course"
+    assert "unpublish" in save.json()["error"]["message"]
+
+    with patch(GENERATE, autospec=True, return_value=generated("g2")) as generate:
+        generate_again = await async_client.post(
+            f"/api/v1/admin/lessons/{lesson.id}/generate-exercises", headers=admin_headers
+        )
+    assert generate_again.status_code == 409
+    generate.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_hand_edits_to_a_live_lesson_are_allowed_and_withdraw_the_approval(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    course, lesson = await make_course(db_session, published=True, review_status="legacy")
+    edited = [mc("e1", WORDS), {**mc("e2", WORDS), "question": "Which is a food: bread?"}]
+    response = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content", headers=admin_headers, json={"content": {"exercises": edited}}
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "needs_review"
+    await db_session.refresh(course)
+    assert course.is_published is True
+    provenance = response.json()["data"]["content"]["provenance"]
+    assert provenance["human_edited"] is True
+    assert provenance["verification"]["exercises"]["e2"] == "edited"
+
+
+@pytest.mark.asyncio
+async def test_learners_do_not_receive_the_evidence_block(
+    async_client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+):
+    content = {"exercises": [mc("e1")], "provenance": ce.build_provenance("ai_batch", generator="g", model="secret-model")}
+    _, lesson = await make_course(db_session, published=True, content=content)
+    response = await async_client.get(f"/api/v1/learning/lessons/{lesson.id}/context", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert "provenance" not in response.json()["data"]["content"]
+    assert "secret-model" not in response.text

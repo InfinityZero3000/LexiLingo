@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # llama-3.3-70b-versatile and openai/gpt-oss-120b are gone/quota-bound on Groq.
 GROQ_MODEL = os.getenv("EXERCISE_GEN_MODEL", "qwen/qwen3.8-27b")
+# Bump when _build_prompt or the verification prompt changes: lessons record which one wrote them.
+PROMPT_VERSION = "exercise-gen-v1"
 
 # One admin request must finish inside the gateway's 300s read timeout, and
 # under 100s so a Cloudflare-style proxy in front of the API does not cut it first.
@@ -169,6 +171,19 @@ def lesson_is_varied(exercises: list) -> bool:
     )
 
 
+def ai_provenance(exercises: list, model: str = GROQ_MODEL, origin: str = "ai_batch") -> dict:
+    """Server-side evidence for exercises this module generated and verified."""
+    from app.services.content_evidence import build_provenance, verification_from_stats
+
+    return build_provenance(
+        origin,
+        generator="exercise-generation",
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        verification=verification_from_stats(getattr(exercises, "verification", None), exercises),
+    )
+
+
 def generated_content(exercises: list, model: str = GROQ_MODEL) -> dict:
     """The lesson `content` a generation run writes, stamped with where it came from."""
     content = {
@@ -176,7 +191,9 @@ def generated_content(exercises: list, model: str = GROQ_MODEL) -> dict:
         "version": 1,
         "generated_by": "exercise-generation",
         "model": model,
+        "prompt_version": PROMPT_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "provenance": ai_provenance(exercises, model),
     }
     verification = getattr(exercises, "verification", None)
     if verification:

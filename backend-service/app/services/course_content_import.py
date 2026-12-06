@@ -20,6 +20,7 @@ from app.models.course import (
     sync_exercise_types,
 )
 from app.models.course_category import CourseCategory
+from app.services import content_evidence
 
 FILE_FORMAT = 1
 TABLES: dict[str, Table] = {
@@ -45,6 +46,8 @@ class ImportReport:
     remapped_categories: int = 0
     ignored_columns: set[str] = field(default_factory=set)
     derived_rows: int = 0
+    published: list[str] = field(default_factory=list)
+    held_back: list[tuple[str, list[str]]] = field(default_factory=list)
 
     def total(self, outcome: str) -> int:
         return sum(c[outcome] for c in self.counts.values())
@@ -58,6 +61,9 @@ class ImportReport:
         out.append(f"  derived counters corrected: {self.derived_rows}")
         if self.ignored_columns:
             out.append(f"  columns in files but not in the schema (ignored): {sorted(self.ignored_columns)}")
+        out.append(f"  courses published through the gate: {len(self.published)}")
+        for title, blockers in self.held_back:
+            out.append(f"  left unpublished: {title}: {'; '.join(blockers[:3])}" + (" ..." if len(blockers) > 3 else ""))
         return out
 
 
@@ -107,6 +113,10 @@ def _prepare(table: Table, row: dict[str, Any], report: ImportReport) -> dict[st
     values = {k: _coerce(table.c[k].type, v) for k, v in row.items() if k in table.c and k not in skipped}
     if table.name == "lessons":
         content = sync_exercise_types(copy.deepcopy(values.get("content")))
+        # Content that says nothing about where it came from is recorded as an import;
+        # one that names a generator keeps what effective_provenance reads from it.
+        if isinstance(content, dict) and content_evidence.effective_provenance(content)["origin"] == "legacy":
+            content["provenance"] = content_evidence.build_provenance("import")
         values["content"] = content
         values["total_exercises"] = count_exercises(content)
     return values
@@ -177,13 +187,40 @@ async def refresh_derived_fields(
     return fixed
 
 
+async def _withdraw_stale_approvals(session: AsyncSession, course_ids: set[uuid.UUID]) -> None:
+    """An upsert replaces content under an approval; the stored hash no longer matches, so clear it."""
+    lesson = Lesson.__table__
+    rows = await session.execute(
+        select(lesson.c.id, lesson.c.content, lesson.c.reviewed_content_hash).where(
+            lesson.c.course_id.in_(course_ids), lesson.c.review_status == "approved"
+        )
+    )
+    stale = [row.id for row in rows if row.reviewed_content_hash != content_evidence.content_hash(row.content)]
+    if stale:
+        await session.execute(
+            update(lesson)
+            .where(lesson.c.id.in_(stale))
+            .values(review_status="needs_review", reviewed_by=None, reviewed_at=None, reviewed_content_hash=None)
+        )
+
+
 async def import_documents(
-    session: AsyncSession, documents: list[dict[str, Any]], *, overwrite: bool = False
+    session: AsyncSession,
+    documents: list[dict[str, Any]],
+    *,
+    overwrite: bool = False,
+    restore_published: bool = False,
 ) -> ImportReport:
     """Insert course files by their own ids; with overwrite, upsert on id.
 
     Caller owns the transaction. Rows are never deleted, and users, enrolments and
     progress are never touched.
+
+    A course the file calls published goes live only through the publish gate (every
+    lesson reviewed, evidence in place); one that fails stays a draft and is listed in
+    `report.held_back`. A course already live keeps its state. `restore_published`
+    is the disaster-recovery path: it puts back what was live, as the file says, and
+    marks those lessons `legacy` (they predate review) rather than approved.
     """
     report = ImportReport()
     touched_courses: set[uuid.UUID] = set()
@@ -214,17 +251,47 @@ async def import_documents(
         if outcome != "skipped":
             touched_categories.add(category_map[category["id"]])
 
+    file_course_ids = [uuid.UUID(document["course"]["id"]) for document in documents]
+    live = set(
+        (
+            await session.scalars(
+                select(Course.__table__.c.id).where(
+                    Course.__table__.c.id.in_(file_course_ids), Course.__table__.c.is_published.is_(True)
+                )
+            )
+        ).all()
+    )
+    to_gate: list[tuple[uuid.UUID, str]] = []
+
     for document in documents:
         course = dict(document["course"])
         if course.get("category_id") in category_map:
             course["category_id"] = str(category_map[course["category_id"]])
+        course_id = uuid.UUID(course["id"])
+        if course.get("is_published") and not restore_published:
+            course["is_published"] = course_id in live
+            if course_id not in live:
+                to_gate.append((course_id, course.get("title", str(course_id))))
         await put("courses", course, course["id"])
     for document in documents:
         for unit in document["units"]:
             await put("units", unit, unit["course_id"])
     for document in documents:
         for lesson in document["lessons"]:
+            if restore_published and document["course"].get("is_published"):
+                lesson = {**lesson, "review_status": "legacy"}
             await put("lessons", lesson, lesson["course_id"])
+
+    if touched_courses:
+        await _withdraw_stale_approvals(session, touched_courses)
+    for course_id, title in to_gate:
+        blockers = await content_evidence.publish_if_ready(session, course_id)
+        if blockers:
+            report.held_back.append((title, blockers))
+        else:
+            report.published.append(title)
+            touched_courses.add(course_id)
+        await session.flush()
 
     for document in documents:
         mapped = category_map.get(document["course"].get("category_id"))
