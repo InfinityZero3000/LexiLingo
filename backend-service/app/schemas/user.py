@@ -49,6 +49,7 @@ class UserUpdate(BaseModel):
 
 class UserResponse(UserBase):
     """Schema for user response (public info)."""
+    email: str
     id: UUID
     avatar_url: Optional[str] = None
     is_active: bool
@@ -106,7 +107,7 @@ class AdminUserUpdate(BaseModel):
 class AdminUserListItem(BaseModel):
     """Admin view of user list."""
     id: UUID
-    email: EmailStr
+    email: str
     username: str
     display_name: Optional[str] = None
     is_active: bool
