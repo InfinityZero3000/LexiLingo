@@ -713,6 +713,8 @@ refused once `image-tags.env` exists. `scripts/tests/test_deploy_one_shot.sh` (i
 "Deploy Script Tests" CI job) fails if the script ever builds outside that flag.
 Rollback is putting the saved `image-tags.env.pre-<ts>` (in `.deploy/`) back.
 
+Capacity (host budget, 2026-12-04 load results, pool math, the 2026-12-05 quota incident, `capacity-watch` install, phase-2 triggers): `docs/operations/CAPACITY.md`. Never create a container or snapshot on the prod VPS without a fresh backup and a quiet window.
+
 These three mistakes took ai-service down on 2026-08-14 and destroyed the
 rollback image. Each is banned on its own:
 

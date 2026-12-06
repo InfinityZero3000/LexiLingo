@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# capacity-watch.sh against fake docker/df/vmstat/log inputs: each breach, dedup,
+# recovery, and that --report sends nothing. Runs on GNU and BSD userland.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SCRIPT="${ROOT}/scripts/capacity-watch.sh"
+pass=0; failn=0
+ok()  { pass=$((pass + 1)); echo "ok   $1"; }
+bad() { failn=$((failn + 1)); echo "FAIL $1${2:+: $2}"; }
+expect_contains() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else bad "$1" "missing '$3' in: $2"; fi; }
+expect_lacks()    { if grep -qF -- "$3" <<<"$2"; then bad "$1" "unexpected '$3' in: $2"; else ok "$1"; fi; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+FIX="${WORK}/fix"; STATE="${WORK}/state"; OUT="${WORK}/out"
+mkdir -p "${FIX}" "${STATE}" "${OUT}" "${WORK}/bin"
+
+NOW=1796533000
+iso_of() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S; }
+
+# ---- fakes: they read their answers from ${FIX}
+cat > "${WORK}/bin/docker" <<'E'
+#!/usr/bin/env bash
+case "$1" in
+  stats)   cat "${FIX}/stats" ;;
+  ps)      echo "id1 id2" ;;
+  inspect) cat "${FIX}/inspect" ;;
+  exec)    case "$*" in *python*) cat > "${OUT}/ops_body"; echo 200 ;; esac ;;
+esac
+E
+cat > "${WORK}/bin/df" <<'E'
+#!/usr/bin/env bash
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% /"
+E
+cat > "${WORK}/bin/psql" <<'E'
+#!/usr/bin/env bash
+cat "${FIX}/pg"
+E
+cat > "${WORK}/bin/logger" <<'E'
+#!/usr/bin/env bash
+echo "$*" >> "${OUT}/logger"
+E
+cat > "${WORK}/bin/curl" <<'E'
+#!/usr/bin/env bash
+echo "$*" >> "${OUT}/curl"
+E
+cat > "${WORK}/bin/opspush" <<'E'
+#!/usr/bin/env bash
+cat >> "${OUT}/ops_body"
+E
+chmod +x "${WORK}"/bin/*
+
+healthy() {
+  echo "35651584 12000000" > "${FIX}/df"                 # ~66% free
+  printf 'lexilingo-backend-service 23.2%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
+  printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
+  echo "38 100" > "${FIX}/pg"
+  printf 'pswpin 1000\npswpout 5\n' > "${FIX}/vmstat"
+  : > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"
+}
+# Gateway log: $1 requests at NOW-60s, of which $2 are 502, plus old lines that must be ignored.
+write_log() {
+  local total="$1" errs="$2" t i st old
+  t="$(iso_of $((NOW - 60)))+00:00"; old="$(iso_of $((NOW - 3600)))+00:00"
+  : > "${FIX}/access.log"
+  for ((i = 0; i < 40; i++)); do
+    echo "{\"time\":\"${old}\",\"method\":\"GET\",\"uri\":\"/x\",\"status\":502,\"request_time\":0.1}" >> "${FIX}/access.log"
+  done
+  for ((i = 0; i < total; i++)); do
+    st=200; ((i < errs)) && st=502
+    echo "{\"time\":\"${t}\",\"method\":\"GET\",\"uri\":\"/x\",\"status\":${st},\"request_time\":0.1,\"user_agent\":\"a \\\"status\\\":500\"}" >> "${FIX}/access.log"
+  done
+}
+
+run() {
+  FIX="${FIX}" OUT="${OUT}" STATE_DIR="${STATE}" NOW_EPOCH="${NOW}" \
+  DOCKER="${WORK}/bin/docker" DF="${WORK}/bin/df" PSQL_CMD="${WORK}/bin/psql" \
+  LOGGER="${WORK}/bin/logger" CURL="${WORK}/bin/curl" OPS_PUSH_CMD="${WORK}/bin/opspush" \
+  VMSTAT_FILE="${FIX}/vmstat" GATEWAY_LOG="${FIX}/access.log" ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL-http://hook.invalid/x}" \
+  "$@"
+}
+reset() { rm -rf "${STATE}"; mkdir -p "${STATE}"; healthy; write_log 100 0; }
+
+# ---- 1. healthy: baseline run alerts nothing
+reset
+out="$(run bash "${SCRIPT}")"
+expect_contains "healthy run reports no change" "${out}" "no change"
+[[ ! -s "${OUT}/logger" ]] && ok "healthy run logs nothing" || bad "healthy run logs nothing" "$(cat "${OUT}/logger")"
+[[ ! -e "${STATE}/capacity-alert.state" ]] && ok "no marker while healthy" || bad "no marker while healthy"
+[[ -s "${STATE}/capacity-watch.state" ]] && ok "state file written" || bad "state file written"
+
+# ---- 2. disk: warn, crit, quota override
+reset; echo "35651584 28500000" > "${FIX}/df"            # ~20.1% free: ok
+run bash "${SCRIPT}" >/dev/null; [[ ! -s "${OUT}/logger" ]] && ok "disk at 20.1% free is ok" || bad "disk at 20.1% free is ok"
+reset; echo "35651584 30000000" > "${FIX}/df"            # 15.9% free: warn
+out="$(run bash "${SCRIPT}")"
+expect_contains "disk warn alerts" "$(cat "${OUT}/logger")" "BREACH [warn] disk"
+expect_contains "disk warn reaches webhook" "$(cat "${OUT}/curl")" "BREACH [warn] disk"
+expect_contains "disk warn reaches ops pipeline" "$(cat "${OUT}/ops_body")" '"route":"/capacity/disk"'
+expect_contains "ops event is a 503 for service capacity-watch" "$(cat "${OUT}/ops_body")" '"service":"capacity-watch"'
+expect_contains "ops event status" "$(cat "${OUT}/ops_body")" '"status":503'
+[[ -s "${STATE}/capacity-alert.state" ]] && ok "marker written on breach" || bad "marker written on breach"
+reset; echo "35651584 33000000" > "${FIX}/df"            # 7.4% free: crit
+run bash "${SCRIPT}" >/dev/null
+expect_contains "disk crit alerts" "$(cat "${OUT}/logger")" "BREACH [crit] disk"
+reset; echo "35651584 26000000" > "${FIX}/df"            # 27% free by df, 19.4% against a 30 GiB quota
+DISK_QUOTA_GIB=30 run bash "${SCRIPT}" >/dev/null
+expect_contains "disk quota override is applied" "$(cat "${OUT}/logger")" "BREACH [warn] disk"
+expect_contains "disk detail shows the quota total" "$(cat "${OUT}/logger")" "total 30 GiB"
+
+# ---- 3. swap: needs two consecutive runs over the limit
+reset; run bash "${SCRIPT}" >/dev/null                    # baseline pswpin=1000 at NOW
+export NOW_SAVE="${NOW}"
+NOW=$((NOW_SAVE + 300)); printf 'pswpin 61000\n' > "${FIX}/vmstat"   # 200 pages/s
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "one run over the swap limit alerts nothing" || bad "one run over the swap limit alerts nothing"
+NOW=$((NOW_SAVE + 600)); printf 'pswpin 121000\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "two consecutive runs over the swap limit alert" "$(cat "${OUT}/logger")" "BREACH [warn] swap"
+: > "${OUT}/logger"
+NOW=$((NOW_SAVE + 900)); printf 'pswpin 181000\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "swap breach is not repeated" || bad "swap breach is not repeated" "$(cat "${OUT}/logger")"
+NOW=$((NOW_SAVE + 1200)); printf 'pswpin 181010\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "swap recovery is announced" "$(cat "${OUT}/logger")" "RECOVERED swap"
+NOW="${NOW_SAVE}"
+
+# ---- 4. memory
+reset; printf 'lexilingo-backend-service 94.1%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "container over 90% of its limit alerts" "$(cat "${OUT}/logger")" "BREACH [warn] mem.lexilingo-backend-service"
+expect_lacks "healthy container is not named" "$(cat "${OUT}/logger")" "mem.lexilingo-postgres"
+
+# ---- 5. restart count and OOM are events relative to the previous run
+reset; run bash "${SCRIPT}" >/dev/null
+printf '/lexilingo-backend-service 2 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "restart count increase alerts" "$(cat "${OUT}/logger")" "RestartCount 0 -> 2"
+: > "${OUT}/logger"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "restart alert is not repeated" || bad "restart alert is not repeated"
+printf '/lexilingo-backend-service 2 false\n/lexilingo-postgres 0 true\n' > "${FIX}/inspect"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "OOMKilled flipping to true alerts" "$(cat "${OUT}/logger")" "OOMKilled"
+printf '/lexilingo-backend-service 0 false\n/lexilingo-postgres 0 false\n' > "${FIX}/inspect"
+: > "${OUT}/logger"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "a recreated container (count drops) is not an alert" || bad "recreated container alerts"
+
+# ---- 6. postgres connections
+reset; echo "85 100" > "${FIX}/pg"; run bash "${SCRIPT}" >/dev/null
+expect_contains "pg over 80% alerts" "$(cat "${OUT}/logger")" "BREACH [warn] postgres"
+reset; echo "95 100" > "${FIX}/pg"; run bash "${SCRIPT}" >/dev/null
+expect_contains "pg over 90% is crit" "$(cat "${OUT}/logger")" "BREACH [crit] postgres"
+
+# ---- 7. 5xx share, with the minimum request count and the window
+reset; write_log 100 5; run bash "${SCRIPT}" >/dev/null
+expect_contains "5% 5xx alerts as warn" "$(cat "${OUT}/logger")" "BREACH [warn] http5xx"
+expect_contains "old lines are outside the window" "$(cat "${OUT}/logger")" "5/100"
+reset; write_log 100 20; run bash "${SCRIPT}" >/dev/null
+expect_contains "20% 5xx is crit" "$(cat "${OUT}/logger")" "BREACH [crit] http5xx"
+reset; write_log 10 10; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "10 requests is under the minimum, no share computed" || bad "minimum requests"
+reset; write_log 100 0; : > "${FIX}/access.log"; run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "empty gateway log alerts nothing" || bad "empty gateway log"
+
+# ---- 8. dedup and recovery
+reset; echo "35651584 33000000" > "${FIX}/df"; run bash "${SCRIPT}" >/dev/null
+: > "${OUT}/logger"; : > "${OUT}/curl"; : > "${OUT}/ops_body"
+out="$(run bash "${SCRIPT}")"
+expect_contains "second run in breach says no change" "${out}" "no change"
+[[ ! -s "${OUT}/logger" && ! -s "${OUT}/curl" && ! -s "${OUT}/ops_body" ]] && ok "second run in breach sends nothing" || bad "dedup" "$(cat "${OUT}/logger")"
+[[ -s "${STATE}/capacity-alert.state" ]] && ok "marker stays while in breach" || bad "marker stays while in breach"
+echo "35651584 12000000" > "${FIX}/df"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "recovery is logged" "$(cat "${OUT}/logger")" "RECOVERED disk"
+expect_contains "recovery reaches the webhook" "$(cat "${OUT}/curl")" "RECOVERED disk"
+expect_lacks "recovery is not pushed as an error" "$(cat "${OUT}/ops_body")" "capacity/disk"
+[[ ! -e "${STATE}/capacity-alert.state" ]] && ok "marker removed on recovery" || bad "marker removed on recovery"
+
+# ---- 9. a skipped input does not read as recovery
+reset; echo "35651584 33000000" > "${FIX}/df"; run bash "${SCRIPT}" >/dev/null
+: > "${OUT}/logger"; rm -f "${FIX}/df"; echo "" > "${WORK}/bin/df"; printf '#!/usr/bin/env bash\nexit 0\n' > "${WORK}/bin/df"
+run bash "${SCRIPT}" >/dev/null
+expect_lacks "unreadable df is not a recovery" "$(cat "${OUT}/logger")" "RECOVERED disk"
+grep -q '^lvl.disk=crit' "${STATE}/capacity-watch.state" && ok "last level kept while df is unreadable" || bad "last level kept"
+
+# ---- 10. --report prints every check and sends/writes nothing
+reset; echo "35651584 33000000" > "${FIX}/df"
+cat > "${WORK}/bin/df" <<'E'
+#!/usr/bin/env bash
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/loop3 $(cut -d' ' -f1 "${FIX}/df") $(cut -d' ' -f2 "${FIX}/df") 0 0% /"
+E
+rm -rf "${STATE}"; mkdir -p "${STATE}"
+out="$(run bash "${SCRIPT}" --report)"
+for name in disk swap mem.lexilingo-backend-service restarts.lexilingo-postgres postgres http5xx; do
+  expect_contains "report lists ${name}" "${out}" "${name}"
+done
+expect_contains "report shows the breach level" "${out}" "CRIT"
+[[ ! -s "${OUT}/logger" && ! -s "${OUT}/curl" && ! -s "${OUT}/ops_body" ]] && ok "--report sends nothing" || bad "--report sends nothing"
+[[ -z "$(ls -A "${STATE}")" ]] && ok "--report writes no state" || bad "--report writes no state" "$(ls -A "${STATE}")"
+
+# ---- 11. --test-alert uses every channel; OPS_PUSH=0 turns the pipeline off
+reset; out="$(run bash "${SCRIPT}" --test-alert)"
+expect_contains "test alert is logged" "$(cat "${OUT}/logger")" "selftest"
+expect_contains "test alert reaches the webhook" "$(cat "${OUT}/curl")" "selftest"
+expect_contains "test alert reaches the ops pipeline" "$(cat "${OUT}/ops_body")" "/capacity/selftest"
+reset; OPS_PUSH=0 run bash "${SCRIPT}" --test-alert >/dev/null
+[[ ! -s "${OUT}/ops_body" ]] && ok "OPS_PUSH=0 skips the ops pipeline" || bad "OPS_PUSH=0"
+
+# ---- 12. without a webhook it still logs and says so
+reset; echo "35651584 33000000" > "${FIX}/df"
+out="$(ALERT_WEBHOOK_URL= run bash "${SCRIPT}")"
+expect_contains "no webhook still logs" "$(cat "${OUT}/logger")" "BREACH [crit] disk"
+expect_contains "no webhook is said out loud" "${out}" "ALERT_WEBHOOK_URL unset"
+
+echo
+echo "capacity-watch: ${pass} passed, ${failn} failed"
+(( failn == 0 ))
