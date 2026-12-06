@@ -108,6 +108,7 @@ Wait until auto-deploy has fast-forwarded the checkout past this change (it does
 sudo lxc exec lexilingo -- bash -lc '
   cd /opt/lexilingo &&
   cp deploy/systemd/lexilingo-capacity-watch.service deploy/systemd/lexilingo-capacity-watch.timer /etc/systemd/system/ &&
+  install -m 644 -o root -g root deploy/logrotate/lexilingo-gateway /etc/logrotate.d/lexilingo-gateway &&
   systemctl daemon-reload &&
   bash scripts/capacity-watch.sh --report &&
   systemctl enable --now lexilingo-capacity-watch.timer'
@@ -130,8 +131,10 @@ sudo lxc exec lexilingo -- env MEM_WARN_PCT=10 bash /opt/lexilingo/scripts/capac
 `--test-alert` creates a `/capacity/selftest` error group in the admin Errors section (mute or resolve it there).
 Tests: `bash scripts/tests/test_capacity_watch.sh` (runs in the "Deploy Script Tests" CI job).
 
-Known gap: `gateway/nginx/logs/access.log` is not rotated (41 MB on 2026-12-06 since 11 Nov); the check reads only its
-tail, but the file keeps growing against the quota.
+Gateway logs (`gateway/nginx/logs/*.log`, bind-mounted into nginx) are rotated by `deploy/logrotate/lexilingo-gateway`:
+daily or past 50 MB, 14 kept, compressed, `copytruncate` because nginx keeps the file open. Until 2026-12-06 nothing
+rotated them (`access.log` had reached 41 MB since 11 Nov). Install it with the timer:
+`cp deploy/logrotate/lexilingo-gateway /etc/logrotate.d/ && logrotate -d /etc/logrotate.d/lexilingo-gateway`.
 
 ### Disk quota raised to 40 GiB (2026-12-06)
 
