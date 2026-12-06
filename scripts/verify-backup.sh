@@ -17,9 +17,18 @@ BACKUP_DIR="${BACKUP_DIR:-${PROJECT_ROOT}/backups}"
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
 CONTAINER="lexilingo-verify-$$"
 PG_BACKUP="${1:-}"
+READY_TIMEOUT_SECONDS="${READY_TIMEOUT_SECONDS:-60}"
 
 # Tables that must exist and be non-empty for the backup to be worth keeping.
 REQUIRED_TABLES=(users courses lessons)
+
+# A passing verify only clears the marker a failed verify left; a failed backup's marker stays.
+clear_own_failure_marker() {
+  local marker="${STATE_DIR}/backup-failure.state"
+  if grep -qx 'failed_unit=lexilingo-backup-verify\(\.service\)\{0,1\}' "${marker}" 2>/dev/null; then
+    rm -f "${marker}"
+  fi
+}
 
 cleanup() {
   local code=$?
@@ -27,6 +36,7 @@ cleanup() {
   # Every exit path, including die(), lands here, so a failed verify is recorded too.
   if (( code == 0 )); then
     write_status verify-last.json result=ok at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" backup="$(basename "${PG_BACKUP:-unknown}")"
+    clear_own_failure_marker
   else
     write_status verify-last.json result=failed at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" backup="$(basename "${PG_BACKUP:-unknown}")" error="exit ${code}"
   fi
@@ -49,12 +59,12 @@ sudo docker run -d --name "${CONTAINER}" \
 
 # Ask over TCP: the image's first-boot init server listens on the socket only,
 # answers "ready", then stops to restart, so a socket check raced it (2026-11-29).
-for _ in $(seq 1 60); do
+for _ in $(seq 1 "${READY_TIMEOUT_SECONDS}"); do
   if sudo docker exec "${CONTAINER}" pg_isready -h 127.0.0.1 -U verify >/dev/null 2>&1; then break; fi
   sleep 1
 done
 sudo docker exec "${CONTAINER}" pg_isready -h 127.0.0.1 -U verify >/dev/null 2>&1 \
-  || die "disposable postgres never became ready"
+  || die "disposable postgres never became ready within ${READY_TIMEOUT_SECONDS}s"
 
 log "Restoring into the disposable container"
 gunzip -c "${PG_BACKUP}" \

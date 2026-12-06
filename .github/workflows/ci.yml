@@ -509,6 +509,10 @@ jobs:
         run: bash scripts/check-versions.sh
       - name: release scripts (version bump, release notes)
         run: bash scripts/tests/test_release_scripts.sh
+      - name: capacity-watch alerts on state change only
+        run: bash scripts/tests/test_capacity_watch.sh
+      - name: verify-backup readiness wait and failure marker
+        run: bash scripts/tests/test_verify_backup.sh
 
   # ──────────────────────────────────────────────
   # Images → GHCR, only after every job above is green.

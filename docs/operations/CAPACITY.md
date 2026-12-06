@@ -1,0 +1,152 @@
+# Capacity
+
+What production can hold today, what is not known, what watches it, and when to grow. Numbers are measured, not
+estimated, and say where they come from.
+
+## Host budget
+
+| Resource | Value | Note |
+|---|---|---|
+| VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
+| LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=4GB`, root disk quota 30 GiB (btrfs) | `free` inside it shows 3.8 GB; `df` shows the 34 GB loop device, **not** the 30 GiB quota |
+| Compose memory limits | 7.4 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, beat 384 M, gateway 128 M) | more than the container's 4 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
+| Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
+
+## Load results (2026-12-04, against prod)
+
+One generator (a Mac in Vietnam to OVH), `load/locustfile.py`. Read from `~/.lexilingo-load/out/*_stats.csv`, row `Aggregated`.
+
+| Run | Requests | Failed | req/s | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|---|
+| ramp 25 users | 781 | 6.9% | 4.4 | 410 | 1400 | 4100 |
+| ramp 50 | 1545 | 6.7% | 8.6 | 410 | 1300 | 2300 |
+| ramp 100 | 3045 | 6.2% | 17.0 | 480 | 1400 | 2500 |
+| ramp 150 | 4559 | 6.4% | 25.4 | 460 | 1200 | 2100 |
+| ramp 200 | 6027 | 15.9% | 33.5 | 480 | 1300 | 2400 |
+| hold 200 (10 min) | 20129 | 7.3% | 33.6 | 560 | 1500 | 2400 |
+| hold2w (second 200-user hold) | 20429 | 7.4% | 34.3 | 490 | 1100 | 1800 |
+
+How to read them:
+
+- **The steady 6-7% failure is a test artefact.** It is HTTP 409 on `POST /attempt/answer` (`OUT_OF_HEARTS`): these
+  runs had no `--answers-file`, so guessed answers ran the lives out. It is not a server limit.
+- **15.9% at 200 users is the per-IP limiter.** `ramp200` failures are mostly `429 rate limited` on every route; one
+  generator is one IP. Several generators, or staging, are needed to get past it.
+- **hold 200 had two real server errors** (2x HTTP 502 in 20129 requests).
+- **p95 includes the network.** A client in Vietnam adds the VN to OVH round trip to every request, so about 400 ms
+  p50 is mostly the path, not the app. p95 and p99 stayed flat from 25 to 200 users (1.1-1.5 s), which says the
+  backend was not the bottleneck at 34 req/s. The SLO in `load/README.md` is read p95 <= 1500 ms, write p95 <= 2500 ms,
+  error share <= 1%, chat first chunk p95 <= 4000 ms.
+
+Not known: capacity above 200 concurrent users or 34 req/s; voice (STT/TTS) under load; chat under load (the
+ai-service and the Groq quota decide it, see CLAUDE.md); behaviour with real answers (full-length lessons write more).
+
+## Connection pool math
+
+Per backend worker the pool is 25 + 10 overflow (`effective_pool_size`, `effective_max_overflow`), so
+
+    UVICORN_WORKERS x 35 <= 100 - (reminder worker + beat pools + admin/psql sessions)
+
+2 workers use 70 of 100. That is the most the current pools allow: a third worker reaches 105 on its own. More workers
+need PgBouncer (transaction pooling) or smaller pools first. The worker and beat pools were not measured here; read
+the live count with `scripts/capacity-watch.sh --report`.
+
+## Incident 2026-12-05 (about 07:00-07:35 UTC)
+
+Confirmed from the container journal: from 07:02:15 to 07:04 `dockerd` and `rsyslogd` logged about 11,000
+`write ... disk quota exceeded` errors, i.e. the 30 GiB LXD root quota was full (the `pre-staging` snapshot was taken
+at 07:06, the staging container was being created on the same VPS at the time). `df` inside the container showed
+roughly a quarter of the disk free throughout, because the quota is smaller than the loop device. A postgres data
+recovery followed (`/var/lib/lexilingo/pg-data-before-recovery-20261205-072345`, directory name 07:23:45). The
+reviewer also saw `[Errno 113] No route to host` in the backend and `Temporary failure in name resolution` in the
+worker; those container logs no longer exist (the containers have been recreated since), so the link between the
+quota error and the network errors is **not confirmed** here.
+
+Rule: **do not create staging (or any other container or snapshot) on the prod VPS without a fresh backup, a fresh
+snapshot and a quiet window**, and look at the quota first (`sudo lxc storage info default`, space used vs the 30 GiB).
+
+## capacity-watch
+
+`scripts/capacity-watch.sh`, run every 5 minutes inside the `lexilingo` container by
+`deploy/systemd/lexilingo-capacity-watch.{service,timer}`. Read-only. Thresholds are env vars.
+
+| Check | Warn | Crit | Notes |
+|---|---|---|---|
+| Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 30 |
+| Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat` |
+| Container memory | >= 90% of its limit | | one check per container, `docker stats` |
+| Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
+| Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
+| Gateway 5xx share | >= 2% | >= 10% | last 5 min of `gateway/nginx/logs/access.log`, only with >= 50 requests |
+
+What `/proc/vmstat` measures: inside the LXD container it is **the host's** counter (lxcfs virtualises `meminfo`,
+`swaps` and `cpuinfo` but not `vmstat`; `pswpin` read inside and on the host matched). So swap-in is for the whole
+VPS, other projects included; `free` and `/proc/swaps` inside the container are the container's slice. At idle the rate
+is about 0 (1 page in 20 s, measured 2026-12-06).
+
+Delivery, on a state change only (ok to warn/crit, and recovery):
+
+1. `logger -p user.crit -t lexilingo-capacity` (recovery is `user.notice`): `journalctl -t lexilingo-capacity`.
+2. Marker `/var/lib/lexilingo/capacity-alert.state` lists what is in breach; removed when everything is ok.
+3. `ALERT_WEBHOOK_URL` if set (Slack-style `{"text": ...}`, like `backup-alert.sh`).
+4. The ops error pipeline, breaches only: one `POST /api/v1/internal/ops/errors:batch` as `service=capacity-watch`,
+   `status=503`, route `/capacity/<check>`. It shows in the admin Errors section and is mailed by the existing digest and
+   new-5xx alert (see `ERROR_MONITORING.md`; one mail per group per cooldown, so a warn that turns crit inside the
+   cooldown is not mailed twice). The call runs inside the backend container and reads the service token from that
+   container's own environment, so the token is never in the script, the unit or the log. Recovery is not sent (the
+   pipeline ignores status < 400). `OPS_PUSH=0` turns it off. If backend or redis is the thing that is down, this
+   channel is down with it: that is why the journal and the webhook exist.
+
+State lives in `/var/lib/lexilingo/capacity-watch.state` (override `STATE_DIR`).
+
+### Install (once, on the VPS)
+
+Wait until auto-deploy has fast-forwarded the checkout past this change (it does so under its own lock; never
+`git pull` there by hand): `sudo lxc exec lexilingo -- test -f /opt/lexilingo/scripts/capacity-watch.sh && echo ready`.
+
+```bash
+sudo lxc exec lexilingo -- bash -lc '
+  cd /opt/lexilingo &&
+  cp deploy/systemd/lexilingo-capacity-watch.service deploy/systemd/lexilingo-capacity-watch.timer /etc/systemd/system/ &&
+  systemctl daemon-reload &&
+  bash scripts/capacity-watch.sh --report &&
+  systemctl enable --now lexilingo-capacity-watch.timer'
+sudo lxc exec lexilingo -- systemctl list-timers lexilingo-capacity-watch.timer
+```
+
+Optional push: `systemctl edit lexilingo-capacity-watch.service` and add `[Service]` /
+`Environment=ALERT_WEBHOOK_URL=...`.
+
+### Test an alert
+
+```bash
+sudo lxc exec lexilingo -- bash /opt/lexilingo/scripts/capacity-watch.sh --report        # prints every value, sends nothing
+sudo lxc exec lexilingo -- bash /opt/lexilingo/scripts/capacity-watch.sh --test-alert    # one synthetic breach through every channel
+sudo lxc exec lexilingo -- journalctl -t lexilingo-capacity -n 5 --no-pager
+# a real breach, restored after: lower a threshold for one run
+sudo lxc exec lexilingo -- env MEM_WARN_PCT=10 bash /opt/lexilingo/scripts/capacity-watch.sh
+```
+
+`--test-alert` creates a `/capacity/selftest` error group in the admin Errors section (mute or resolve it there).
+Tests: `bash scripts/tests/test_capacity_watch.sh` (runs in the "Deploy Script Tests" CI job).
+
+Known gap: `gateway/nginx/logs/access.log` is not rotated (41 MB on 2026-12-06 since 11 Nov); the check reads only its
+tail, but the file keeps growing against the 30 GiB quota.
+
+## When to move to phase 2
+
+Any one of these, sustained, on prod:
+
+- p95 over the SLO in `load/README.md` on real traffic or a fresh multi-generator run;
+- backend CPU above 70% for more than 10 minutes;
+- postgres connections above 70% of `max_connections`;
+- swap-in under load (capacity-watch swap warning during a load run, or `pswpin` rising on the dashboard);
+- root disk free under 20% of the quota.
+
+**Phase 2: one bigger box.** A larger VPS (more RAM than the 7.7 GB shared today, dedicated to LexiLingo), backend
+workers = cores, PgBouncer in front of postgres so workers stop being limited by 35 connections each, ai-service on its
+own box (it needs model memory and decides chat/voice latency). Run the load suite from several IPs first.
+
+**Phase 3: scale out.** Object storage for media instead of `backend-service/data/media` on the checkout; several
+backend replicas behind nginx (needs the media move and no per-process state); managed or replicated Postgres, Mongo
+and Redis; a CDN in front of static and media.

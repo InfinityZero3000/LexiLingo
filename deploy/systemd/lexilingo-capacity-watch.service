@@ -1,0 +1,20 @@
+[Unit]
+Description=LexiLingo capacity checks (disk, swap, memory, restarts, postgres, 5xx)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/lexilingo
+# The LXD root disk has a btrfs quota below the loop device size that `df` shows;
+# the quota is what returns "disk quota exceeded" (2026-12-05). Check with
+# `sudo lxc config show lexilingo --expanded | grep -A3 root:` on the host.
+Environment=DISK_QUOTA_GIB=30
+# Set ALERT_WEBHOOK_URL in a drop-in (systemctl edit lexilingo-capacity-watch.service)
+# to get a push; without it alerts go to the journal and the ops error mail only.
+# Environment=ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
+# Set OPS_PUSH=0 to stop alerts entering the ops error pipeline (admin Errors + mail).
+# Environment=OPS_PUSH=0
+ExecStart=/usr/bin/bash /opt/lexilingo/scripts/capacity-watch.sh
+TimeoutStartSec=120
