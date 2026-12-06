@@ -81,4 +81,5 @@ exec uvicorn app.main:app \
     --port "${PORT:-8000}" \
     --workers "${UVICORN_WORKERS:-1}" \
     --proxy-headers \
+    --no-access-log \
     --forwarded-allow-ips="*"

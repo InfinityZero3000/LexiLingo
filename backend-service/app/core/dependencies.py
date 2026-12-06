@@ -12,7 +12,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.database import get_db
 from app.core.refusal import refusal
@@ -20,12 +20,16 @@ from app.core.permissions import ACTION_BY_METHOD
 from app.core.security import decode_token, is_locally_issued_token, password_still_matches
 from app.core.token_blacklist import TokenBlacklist
 from app.core.firebase_auth import verify_firebase_token, get_or_create_user_from_claims
-from app.models.rbac import Permission, RolePermission
+from app.models.rbac import Permission, Role, RolePermission
 from app.models.user import User
 
 # HTTP Bearer token scheme
 security = HTTPBearer()
 optional_security = HTTPBearer(auto_error=False)
+
+# Authentication needs the role row (slug, level) but never its permission list: guards query
+# permissions themselves. Loading them cost two extra SELECTs on every authenticated request.
+_AUTH_USER_LOAD = joinedload(User.role).noload(Role.permissions)
 
 
 async def get_current_user(
@@ -54,7 +58,7 @@ async def get_current_user(
             # Convert string to UUID for query
             user_id = uuid.UUID(sub) if isinstance(sub, str) else sub
             result = await db.execute(
-                select(User).where(User.id == user_id).options(selectinload(User.role))
+                select(User).where(User.id == user_id).options(_AUTH_USER_LOAD)
             )
             user = result.scalar_one_or_none()
             if user and user.is_active and password_still_matches(payload, user.hashed_password):
