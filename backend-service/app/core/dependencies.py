@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.refusal import refusal
 from app.core.permissions import ACTION_BY_METHOD
 from app.core.security import decode_token, is_locally_issued_token, password_still_matches
@@ -62,6 +62,7 @@ async def get_current_user(
             )
             user = result.scalar_one_or_none()
             if user and user.is_active and password_still_matches(payload, user.hashed_password):
+                await release_read_transaction(db)
                 user.signed_in_with = payload.get("amr")
                 user.authenticated_at = payload.get("auth_time")
                 return user

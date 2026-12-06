@@ -6,14 +6,14 @@ Async SQLAlchemy setup following Repository pattern
 
 import logging
 from typing import AsyncGenerator
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     AsyncEngine,
     create_async_engine,
     async_sessionmaker
 )
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.orm import Session, declarative_base
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
@@ -74,6 +74,34 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
+
+@event.listens_for(Session, "after_flush")
+def _remember_flush(session: Session, _context) -> None:
+    session.info["wrote_in_transaction"] = True
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _forget_flush(session: Session, transaction) -> None:
+    if transaction.parent is None:
+        session.info.pop("wrote_in_transaction", None)
+
+
+async def release_read_transaction(db: AsyncSession) -> None:
+    """End a finished read transaction so its connection goes back to the pool.
+
+    A request's session otherwise keeps its connection until the dependency is torn down,
+    i.e. through every Redis call, serialisation and queue wait after the last query. Under
+    load that showed up as dozens of `idle in transaction` sessions while Postgres did
+    nothing. Does nothing when the session holds unflushed changes, so it never commits
+    work the caller has not finished: pending objects and already-flushed writes both count.
+    """
+    if (
+        db.in_transaction()
+        and not db.info.get("wrote_in_transaction")
+        and not (db.new or db.dirty or db.deleted)
+    ):
+        await db.commit()
 
 
 async def init_db():

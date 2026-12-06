@@ -70,6 +70,10 @@ class RedisClient:
                 password=settings.REDIS_PASSWORD,
                 encoding="utf-8",
                 decode_responses=True,
+                # A slow Redis must cost a request milliseconds, not hold its DB connection
+                # and worker for the OS default (minutes).
+                socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+                socket_connect_timeout=settings.REDIS_SOCKET_TIMEOUT,
             )
             # Test connection
             await cls._instance.ping()
