@@ -36,7 +36,7 @@ BACKEND_CONTAINER="${BACKEND_CONTAINER:-lexilingo-backend-service}"
 NOW_EPOCH="${NOW_EPOCH:-}"
 
 DISK_PATH="${DISK_PATH:-/}"
-# The LXD root disk has a btrfs quota (30 GiB on prod) below what `df` shows
+# The LXD root disk has a btrfs quota (40 GiB on prod since 2026-12-06) below what `df` shows
 # (34 GiB loop device). The quota is what returns "disk quota exceeded", so set
 # it here or the free percentage is read against the wrong total.
 DISK_QUOTA_GIB="${DISK_QUOTA_GIB:-}"
