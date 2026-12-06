@@ -162,7 +162,7 @@ async def lock_reward_user(db: AsyncSession, user: User) -> User:
 
 async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> None:
     """Best-effort postcommit invalidation; None covers an admin batch."""
-    for namespace in ("progress_me", "progress_xp", "progress_streak", "vocab_stats", "wallet", "challenges_daily"):
+    for namespace in ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily"):
         try:
             if user_id is None:
                 await invalidate_cache(namespace)

@@ -216,7 +216,11 @@ async def get_weekly_progress(
     """
     today = datetime.now(timezone.utc).date()
     week_start = today - timedelta(days=6)  # Last 7 days including today
-    
+    cache_key = build_cache_key("progress_weekly", user_id=str(current_user.id))
+    cached = await get_cached(cache_key)
+    if isinstance(cached, dict) and cached.get("week_end") == today.isoformat():
+        return ApiResponse(success=True, message="Weekly progress retrieved successfully", data=cached)
+
     # Query daily activities for the week
     result = await db.execute(
         select(DailyActivity)
@@ -294,6 +298,8 @@ async def get_weekly_progress(
         'longest_streak': streak.longest_streak if streak else 0,
     }
     
+    await release_read_transaction(db)
+    await set_cached(cache_key, response_data, ttl=30)
     return ApiResponse(
         success=True,
         message="Weekly progress retrieved successfully",
@@ -554,6 +560,7 @@ async def use_streak_freeze(
 
     uid = str(current_user.id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
     await delete_cached(build_cache_key("progress_me", user_id=uid))
     
     return ApiResponse(
@@ -620,6 +627,7 @@ async def restore_streak(
     # Invalidate cache
     uid = str(current_user.id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
     await delete_cached(build_cache_key("progress_me", user_id=uid))
     
     response_data = {
@@ -702,6 +710,7 @@ async def claim_daily_reward(
     # Invalidate cache
     uid = str(current_user.id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
     await delete_cached(build_cache_key("progress_me", user_id=uid))
 
     response_data = {

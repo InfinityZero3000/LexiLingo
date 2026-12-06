@@ -278,6 +278,7 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
     # Invalidate caches
     uid_str = str(user_id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid_str))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid_str))
     await delete_cached(build_cache_key("progress_me", user_id=uid_str))
 
     return streak, streak_increased, streak_saved, unlocked_achievements
