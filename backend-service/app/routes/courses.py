@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import invalidate_learner_card
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user, get_current_user_optional
 from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
@@ -92,6 +92,7 @@ async def get_courses(
             }
             for course in courses
         ]
+        await release_read_transaction(db)
         await set_cached(cache_key, {"items": course_dicts, "total": total}, ttl=60)
     
     # Overlay enrollment status (per-user, not cached)

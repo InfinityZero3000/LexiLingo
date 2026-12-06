@@ -64,7 +64,8 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str
     DB_ECHO: bool = False
-    DB_POOL_SIZE: int = 20
+    REDIS_SOCKET_TIMEOUT: float = 1.0
+    DB_POOL_SIZE: int = 25
     DB_MAX_OVERFLOW: int = 10
 
     @property
@@ -90,12 +91,12 @@ class Settings(BaseSettings):
     @property
     def effective_pool_size(self) -> int:
         """Per-worker pool; UVICORN_WORKERS x (pool + overflow) must stay below postgres max_connections (100)."""
-        return 25 if self.is_production else self.DB_POOL_SIZE
+        return self.DB_POOL_SIZE
 
     @property
     def effective_max_overflow(self) -> int:
         """Return larger overflow in production."""
-        return 10 if self.is_production else self.DB_MAX_OVERFLOW
+        return self.DB_MAX_OVERFLOW
 
     # Security
     SECRET_KEY: str

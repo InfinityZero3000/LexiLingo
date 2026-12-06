@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
 from app.core.cache import (
     build_cache_key,
@@ -133,6 +133,7 @@ async def get_my_progress(
         'course_progress': course_progress_list
     }
 
+    await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
     await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
     response.headers["X-Cache-Version"] = compute_cache_version(response_data)
@@ -419,6 +420,7 @@ async def get_my_streak(
         'is_daily_reward_available': is_active_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
     }
 
+    await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
     await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
 
