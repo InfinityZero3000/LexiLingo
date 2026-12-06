@@ -631,3 +631,20 @@ async def test_approval_covers_the_whole_lesson_content_not_just_the_exercises(
     )
     await db_session.refresh(lesson)
     assert lesson.review_status == "needs_review"
+
+
+@pytest.mark.asyncio
+async def test_evidence_summary_counts_review_states_and_ai_lessons_missing_evidence(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    ai = {"exercises": [mc("e1")], "provenance": ce.build_provenance("ai_batch", generator="g")}
+    course, lesson = await make_course(db_session, content=ai, outcome="You can name foods.")
+    await make_course(db_session)
+
+    response = await async_client.get("/api/v1/admin/content-evidence/summary", headers=admin_headers)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    mine = next(item for item in data["courses"] if item["course_id"] == str(course.id))
+    assert mine["ai_lessons"] == 1 and mine["ai_missing_evidence"] == 1 and mine["needs_review"] == 1
+    assert data["totals"]["lessons"] >= 2

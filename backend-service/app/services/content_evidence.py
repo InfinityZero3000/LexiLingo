@@ -46,6 +46,7 @@ __all__ = [
     "merge_on_edit",
     "publish_if_ready",
     "publish_record",
+    "evidence_summary",
     "publish_seeded",
     "stamp_new_content",
     "unmet",
@@ -562,3 +563,38 @@ async def publish_seeded(db: AsyncSession, course_id: uuid.UUID) -> list[str]:
     course.is_published = True
     db.add(publish_record(course_id, None, report, {"seed": SEED_REASON}))
     return []
+
+
+async def evidence_summary(db: AsyncSession) -> dict[str, Any]:
+    """Per course: lessons by review state, and AI lessons whose evidence is missing."""
+    rows = await db.execute(
+        select(Course.id, Course.title, Course.is_published, Lesson).join(Lesson, Lesson.course_id == Course.id)
+    )
+    courses: dict[Any, dict[str, Any]] = {}
+    for course_id, title, published, lesson in rows.all():
+        entry = courses.setdefault(
+            course_id,
+            {
+                "course_id": str(course_id),
+                "title": title,
+                "is_published": bool(published),
+                "lessons": 0,
+                "legacy": 0,
+                "needs_review": 0,
+                "approved": 0,
+                "ai_lessons": 0,
+                "ai_missing_evidence": 0,
+            },
+        )
+        entry["lessons"] += 1
+        entry[lesson.review_status if lesson.review_status in (LEGACY, APPROVED) else NEEDS_REVIEW] += 1
+        if is_ai_origin(lesson.content):
+            entry["ai_lessons"] += 1
+            if any(check in ("ai_evidence", "ai_evidence_legacy") for check, _ in _lesson_issues(lesson)):
+                entry["ai_missing_evidence"] += 1
+    items = sorted(courses.values(), key=lambda item: (not item["is_published"], item["title"]))
+    totals = {
+        key: sum(item[key] for item in items)
+        for key in ("lessons", "legacy", "needs_review", "approved", "ai_lessons", "ai_missing_evidence")
+    }
+    return {"courses": items, "totals": totals}
