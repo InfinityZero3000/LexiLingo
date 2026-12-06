@@ -101,9 +101,12 @@ State lives in `/var/lib/lexilingo/capacity-watch.state` (override `STATE_DIR`).
 
 ### Install (once, on the VPS)
 
+Wait until auto-deploy has fast-forwarded the checkout past this change (it does so under its own lock; never
+`git pull` there by hand): `sudo lxc exec lexilingo -- test -f /opt/lexilingo/scripts/capacity-watch.sh && echo ready`.
+
 ```bash
 sudo lxc exec lexilingo -- bash -lc '
-  cd /opt/lexilingo && git pull --ff-only origin dev &&
+  cd /opt/lexilingo &&
   cp deploy/systemd/lexilingo-capacity-watch.service deploy/systemd/lexilingo-capacity-watch.timer /etc/systemd/system/ &&
   systemctl daemon-reload &&
   bash scripts/capacity-watch.sh --report &&
