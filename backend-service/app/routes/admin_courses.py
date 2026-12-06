@@ -25,7 +25,17 @@ from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
 from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.core.blank_contract import question_bank_problems
-from app.models.course import Course, Lesson, Unit, count_exercises, exercise_shape_problems
+from app.core.content_hash import exercises_of
+from app.core.refusal import refusal
+from app.models.course import (
+    Course,
+    CoursePublishRecord,
+    Lesson,
+    LessonGenerationDraft,
+    Unit,
+    count_exercises,
+    exercise_shape_problems,
+)
 from app.models.course_category import CourseCategory
 from app.models.user import User
 from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
@@ -42,6 +52,7 @@ from app.schemas.content import (
 )
 from app.schemas.course import (
     CourseCreate,
+    CoursePublishUpdate,
     CourseResponse,
     CourseUpdate,
     LessonCreate,
@@ -53,7 +64,7 @@ from app.schemas.course import (
     UnitUpdate,
 )
 from app.schemas.response import ApiResponse
-from app.services import content_deletion, exercise_generation
+from app.services import content_deletion, content_evidence, exercise_generation
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -61,19 +72,37 @@ require_courses = require_resource("courses")
 require_content = require_resource("content")
 
 
-async def _assert_publishable(db: AsyncSession, course_id: UUID) -> None:
-    """Guard every path that flips a course to published — learners get a
-    409 on lessons without exercises, so a course must be complete first."""
-    blockers = await CourseCRUD.publish_blockers(db, course_id)
-    if blockers:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Cannot publish this course: "
-                + "; ".join(blockers[:10])
-                + (f" (and {len(blockers) - 10} more)" if len(blockers) > 10 else "")
-            ),
+async def _assert_publishable(
+    db: AsyncSession, course_id: UUID, overrides: Optional[dict] = None
+) -> tuple[dict, dict[str, str]]:
+    """Guard every path that flips a course to published. Returns the readiness
+    report and the overrides it actually needed; refuses with the full list of
+    what is missing in `error.details`."""
+    valid, problems = content_evidence.clean_overrides(overrides)
+    if problems:
+        raise refusal(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Invalid override: " + "; ".join(problems),
+            {"reason": "invalid_override", "problems": problems},
         )
+    report = await content_evidence.course_readiness(db, course_id)
+    remaining = content_evidence.unmet(report, valid)
+    if remaining:
+        messages = [item["message"] for item in remaining]
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "Cannot publish this course: "
+            + "; ".join(messages[:10])
+            + (f" (and {len(messages) - 10} more)" if len(messages) > 10 else ""),
+            {
+                "reason": "publish_blocked",
+                "blockers": [item for item in remaining if item["check"] not in content_evidence.OVERRIDABLE_CHECKS],
+                "overridable": [item for item in remaining if item["check"] in content_evidence.OVERRIDABLE_CHECKS],
+                "checks": report["checks"],
+            },
+        )
+    needed = {item["check"] for item in report["overridable"]}
+    return report, {check: reason for check, reason in valid.items() if check in needed}
 
 
 def _assert_exercises_playable(content) -> None:
@@ -353,22 +382,34 @@ async def create_course(
 @router.put("/courses/{course_id}", response_model=ApiResponse[CourseResponse])
 async def update_course(
     course_id: UUID,
-    course_update: CourseUpdate,
+    body: CoursePublishUpdate,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
     """
     Update an existing course.
 
-    Admin only endpoint.
+    Admin only endpoint. Publishing (draft -> published) runs the readiness gate;
+    `overrides` carries a written reason for each overridable check it reports.
     """
+    course_update = CourseUpdate(**body.model_dump(exclude={"overrides"}, exclude_unset=True))
     # Gate the draft → published transition only. The dashboard resubmits the
     # whole form (is_published included) on every edit, so gating "payload says
     # published" would block routine edits to an already-live course.
     if course_update.is_published:
         existing = await CourseCRUD.get_course(db, course_id)
         if existing is not None and not existing.is_published:
-            await _assert_publishable(db, course_id)
+            report, applied = await _assert_publishable(db, course_id, body.overrides)
+            # Same transaction as the status change: no published course without its record.
+            db.add(
+                CoursePublishRecord(
+                    course_id=course_id,
+                    published_by=admin_user.id,
+                    gate_report={key: value for key, value in report.items() if key != "lesson_hashes"},
+                    overrides=[{"check": check, "reason": reason} for check, reason in applied.items()],
+                    lesson_hashes=report["lesson_hashes"],
+                )
+            )
     if "category_id" in course_update.model_fields_set:
         await _require_category(db, course_update.category_id)
 
@@ -386,6 +427,34 @@ async def update_course(
         message="Course updated successfully",
         data=CourseResponse.model_validate(updated_course)
     )
+
+
+@router.get("/courses/{course_id}/publish-readiness", response_model=ApiResponse[dict])
+async def course_publish_readiness(
+    course_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    """What stands between this course and publication, and its past publications."""
+    if await CourseCRUD.get_course(db, course_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    report = await content_evidence.course_readiness(db, course_id)
+    records = await db.execute(
+        select(CoursePublishRecord)
+        .where(CoursePublishRecord.course_id == course_id)
+        .order_by(desc(CoursePublishRecord.published_at))
+        .limit(20)
+    )
+    report["publish_history"] = [
+        {
+            "id": str(record.id),
+            "published_at": record.published_at.isoformat(),
+            "published_by": str(record.published_by) if record.published_by else None,
+            "overrides": record.overrides,
+        }
+        for record in records.scalars().all()
+    ]
+    return ApiResponse(success=True, message="Publish readiness", data=report)
 
 
 @router.delete("/courses/{course_id}", response_model=ApiResponse[dict])
@@ -741,6 +810,62 @@ async def update_lesson_content(
     lesson = await _apply_lesson_update(db, lesson_id, payload)
     data = LessonDetailResponse.model_validate(lesson).model_dump()
     return ApiResponse(success=True, message="Lesson content updated", data=data)
+
+
+class LessonReviewRequest(BaseModel):
+    approve: bool = True
+
+
+@router.post("/lessons/{lesson_id}/review", response_model=ApiResponse[dict])
+async def review_lesson(
+    lesson_id: UUID,
+    body: LessonReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    """Approve the lesson's exercises as they are now (bound to their hash), or withdraw approval."""
+    lesson = await LessonCRUD.get_lesson(db, lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+
+    if body.approve:
+        exercises = exercises_of(lesson.content)
+        if not exercises:
+            raise refusal(
+                status.HTTP_409_CONFLICT, "A lesson without exercises cannot be approved", {"reason": "no_exercises"}
+            )
+        problems = [
+            f"exercise {index + 1}: {problem}"
+            for index, exercise in enumerate(exercises)
+            for problem in exercise_shape_problems(exercise)
+        ]
+        if problems:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "Cannot approve a lesson with invalid exercises: " + "; ".join(problems[:10]),
+                {"reason": "invalid_exercises", "problems": problems},
+            )
+        lesson.review_status = content_evidence.APPROVED
+        lesson.reviewed_by = admin_user.id
+        lesson.reviewed_at = datetime.now(timezone.utc)
+        lesson.reviewed_content_hash = content_evidence.exercises_hash(exercises)
+    else:
+        lesson.review_status = content_evidence.NEEDS_REVIEW
+        lesson.reviewed_by = None
+        lesson.reviewed_at = None
+        lesson.reviewed_content_hash = None
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        message="Lesson approved" if body.approve else "Approval withdrawn",
+        data={
+            "lesson_id": str(lesson.id),
+            "review_status": lesson.review_status,
+            "reviewed_by": str(lesson.reviewed_by) if lesson.reviewed_by else None,
+            "reviewed_at": lesson.reviewed_at.isoformat() if lesson.reviewed_at else None,
+            "reviewed_content_hash": lesson.reviewed_content_hash,
+        },
+    )
 
 
 def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID) -> list[dict]:

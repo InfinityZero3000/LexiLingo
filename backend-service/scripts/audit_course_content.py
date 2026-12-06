@@ -255,7 +255,7 @@ async def audit(
         )
         broken = 0
         for course in result.scalars().all():
-            blockers = await CourseCRUD.publish_blockers(db, course.id)
+            blockers = await CourseCRUD.playability_blockers(db, course.id)
             if not blockers:
                 continue
             broken += 1

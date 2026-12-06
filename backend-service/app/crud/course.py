@@ -150,37 +150,33 @@ class CourseCRUD:
         return db_course
     
     @staticmethod
-    async def publish_blockers(db: AsyncSession, course_id: uuid.UUID) -> List[str]:
+    async def publish_blockers(
+        db: AsyncSession,
+        course_id: uuid.UUID,
+        *,
+        overrides: Optional[dict] = None,
+        lexicon: Optional[dict] = None,
+    ) -> List[str]:
         """Reasons this course is not safe to publish (empty list = publishable).
 
-        A published course must be fully playable end to end: learners hit
-        409 CONFLICT on any lesson whose content has no exercises.
-
-        Walks course → unit → lesson, the same chain the roadmap and course
-        detail use, so the gate checks exactly the lessons learners can open
-        (``Lesson.course_id`` is a denormalized copy that can disagree).
+        The one gate every publisher shares: playable lessons, a named reviewer's
+        approval of each, AI evidence, licences and CEFR level fit (see
+        `content_evidence.course_readiness`). `overrides` are `clean_overrides`
+        output; only the level-fit check can be overridden.
         """
-        result = await db.execute(
-            select(Lesson)
-            .join(Unit, Unit.id == Lesson.unit_id)
-            .where(Unit.course_id == course_id)
-            .order_by(Unit.order_index, Lesson.order_index)
-        )
-        lessons = list(result.scalars().all())
-        if not lessons:
-            return ["the course has no lessons yet"]
-        blockers: List[str] = []
-        for lesson in lessons:
-            if lesson.exercise_count == 0:
-                blockers.append(f'lesson "{lesson.title}" has no exercises')
-                continue
-            for number, exercise in enumerate(lesson.content["exercises"], start=1):
-                ui_type = exercise.get("ui_type") if isinstance(exercise, dict) else "?"
-                blockers.extend(
-                    f'lesson "{lesson.title}" exercise #{number} ({ui_type}): {problem}'
-                    for problem in exercise_shape_problems(exercise)
-                )
-        return blockers
+        from app.services.content_evidence import course_readiness, unmet
+
+        report = await course_readiness(db, course_id, lexicon=lexicon)
+        return [item["message"] for item in unmet(report, overrides)]
+
+    @staticmethod
+    async def playability_blockers(db: AsyncSession, course_id: uuid.UUID) -> List[str]:
+        """Only the "can a learner play every lesson" part of the gate — what the
+        audit script may act on without demoting courses for lacking a review."""
+        from app.services.content_evidence import course_readiness
+
+        report = await course_readiness(db, course_id, lexicon={})
+        return [item["message"] for item in report["blockers"] if item["check"] == "playable"]
 
     @staticmethod
     async def delete_course(db: AsyncSession, course_id: uuid.UUID) -> bool:

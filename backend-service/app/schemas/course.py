@@ -5,7 +5,7 @@ Request and response schemas for Course-related endpoints.
 Follows the envelope pattern defined in APP_DEVELOPMENT_PLAN.md.
 """
 
-from typing import Optional, List, Any, Literal
+from typing import Any, Dict, List, Literal, Optional
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 import uuid
@@ -89,6 +89,12 @@ class CourseUpdate(BaseModel):
     def validate_skill(cls, v):
         return _validate_skill(v)
 
+
+
+class CoursePublishUpdate(CourseUpdate):
+    """PUT body of /admin/courses/{id}: the update, plus reasons for overridable gate checks."""
+
+    overrides: Optional[Dict[str, str]] = None
 
 class CourseResponse(CourseBase):
     """Schema for course response."""
@@ -305,6 +311,10 @@ class LessonDetailResponse(LessonResponse):
     """Lesson response including full content/exercises (admin only)."""
     estimated_minutes: int = 10
     content: Optional[Any] = None
+    review_status: str = "needs_review"
+    reviewed_by: Optional[uuid.UUID] = None
+    reviewed_at: Optional[datetime] = None
+    reviewed_content_hash: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
