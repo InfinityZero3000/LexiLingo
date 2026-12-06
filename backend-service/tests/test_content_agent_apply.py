@@ -376,9 +376,9 @@ async def test_apply_never_replaces_curated_pronunciation_with_enriched(content_
 
 async def test_apply_records_how_each_lesson_was_generated_and_verified(content_agent_db):
     artifact = _artifact()
-    verification = {"method": "blind-answer-v1", "checked": 3, "agreed": 3, "dropped": []}
+    verification = {"method": "blind-answer-v1", "status": "none", "checked": 3, "agreed": 3, "dropped": []}
     lesson = artifact["courses"][0]["units"][0]["lessons"][0]
-    lesson.update(generation_mode="template", verification=verification)
+    lesson.update(generation_mode="template", verification=verification, model="m-1", prompt_version="mission-v1")
     upload = _upload()
     job = ContentAgentJob(
         requested_by_id=None,
@@ -404,6 +404,10 @@ async def test_apply_records_how_each_lesson_was_generated_and_verified(content_
     assert provenance["generator"] == "deterministic"
     assert provenance["source_job_id"] == str(job.id)
     assert provenance["verification"]["status"] == "none"
+    assert provenance["model"] == "m-1" and provenance["prompt_version"] == "mission-v1"
+    assert provenance["source_snapshot_ids"] is not None
+    row = await content_agent_db.scalar(select(ContentProvenance).where(ContentProvenance.entity_type == "lesson"))
+    assert row.job_id == job.id and row.metadata_json["model"] == "m-1"
     assert (await content_agent_db.scalar(select(Lesson))).review_status == "needs_review"
 
 

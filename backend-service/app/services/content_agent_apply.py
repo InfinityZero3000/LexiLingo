@@ -119,6 +119,7 @@ class ContentAgentApplyService:
             )
 
         artifact = ContentAgentArtifact.model_validate(job.artifact)
+        source_ids = [item.snapshot_id for item in artifact.source_manifest]
         if artifact.quality.blocking_errors:
             raise ValueError("Artifact has blocking validation errors")
         # --- Gather all vocab items for batch upsert -------------------------
@@ -242,20 +243,39 @@ class ContentAgentApplyService:
                                 )
                                 if value is not None
                             },
-                            "provenance": content_evidence.build_provenance(
+                            "provenance": {**content_evidence.build_provenance(
                                 "ai_agent",
                                 generator="deterministic"
                                 if lesson_data.generation_mode == "template"
                                 else (lesson_data.generation_mode or "llm"),
+                                model=lesson_data.model,
+                                prompt_version=lesson_data.prompt_version,
                                 source_job_id=str(job.id),
                                 verification=content_evidence.verification_from_stats(
                                     lesson_data.verification, exercises
                                 ),
-                            ),
+                            ), "source_snapshot_ids": source_ids},
                         },
                     )
                     db.add(lesson)
                     await db.flush()
+                    db.add(
+                        ContentProvenance(
+                            job_id=job.id,
+                            entity_type="lesson",
+                            entity_id=lesson.id,
+                            source_name="content_agent",
+                            license_mode="generated",
+                            is_generated=True,
+                            metadata_json={
+                                "generation_mode": lesson_data.generation_mode,
+                                "model": lesson_data.model,
+                                "prompt_version": lesson_data.prompt_version,
+                                "verification_status": (lesson_data.verification or {}).get("status"),
+                                "source_snapshot_ids": source_ids,
+                            },
+                        )
+                    )
 
                     for vocab_order, vocab_data in enumerate(lesson_data.vocabulary):
                         key = (

@@ -38,6 +38,10 @@ def is_verifiable(exercise: ExerciseArtifact) -> bool:
     return exercise.ui_type not in UNVERIFIABLE_UI_TYPES and len(exercise.options or []) >= 2
 
 
+def _key(exercise: ExerciseArtifact, index: int) -> str:
+    return str(exercise.id) if exercise.id else f"#{index}"
+
+
 def _norm(value: object) -> str:
     return " ".join(str(value).strip().lower().split())
 
@@ -69,8 +73,18 @@ async def verify_exercises(
     """Returns the surviving exercises and the stats. Raises VerificationUnavailable
     when the pass fails twice: an unchecked key must never be passed off as checked."""
     checked = [exercise for exercise in exercises if is_verifiable(exercise)]
-    stats: dict = {"method": METHOD, "checked": len(checked), "agreed": 0, "dropped": []}
+    stats: dict = {
+        "method": METHOD,
+        "status": "verified",
+        "checked": len(checked),
+        "agreed": 0,
+        "dropped": [],
+        "exercises": {
+            _key(e, i): "unverifiable" for i, e in enumerate(exercises) if not is_verifiable(e)
+        },
+    }
     if not checked:
+        stats["status"] = "none"
         return list(exercises), stats
 
     prompt = verification_prompt(level, lesson_title, checked)
@@ -98,7 +112,9 @@ async def verify_exercises(
         options = item.options or []
         if index is not None and 0 <= index < len(options) and _norm(options[index]) == _norm(item.correct_answer):
             stats["agreed"] += 1
+            stats["exercises"][_key(item, exercises.index(item))] = "verified"
         else:
             dropped.add(id(item))
             stats["dropped"].append(item.id)
+            stats["exercises"][_key(item, exercises.index(item))] = "dropped"
     return [exercise for exercise in exercises if id(exercise) not in dropped], stats

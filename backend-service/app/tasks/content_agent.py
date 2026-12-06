@@ -29,6 +29,7 @@ from app.services.content_agent_sources import (
 from app.services.content_agent_validation import (
     drop_unplayable_exercises,
     gate_error_lines,
+    EVIDENCE_WARNING_CODES,
     validate_artifact,
 )
 
@@ -295,13 +296,17 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             dropped = drop_unplayable_exercises(artifact_json)
             # The gates apply runs, run now: a preview that apply would refuse used to
             # show no blocking error, and Apply answered with a bare gate code.
-            gate_errors = gate_error_lines(
-                validate_artifact(
-                    artifact_json,
-                    pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
-                    admin_upload=admin_upload_context,
-                )
+            validation = validate_artifact(
+                artifact_json,
+                pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
+                admin_upload=admin_upload_context,
             )
+            gate_errors = gate_error_lines(validation)
+            evidence_warnings = [
+                f"{w.code} at {w.path}: {w.message}"
+                for w in validation.warnings
+                if w.code in EVIDENCE_WARNING_CODES
+            ]
             job = await _locked_active_job(db, job_id)
             await ContentAgentJobService.set_preview(
                 db,
@@ -311,7 +316,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                     item.model_dump(mode="json")
                     for item in artifact.source_manifest
                 ],
-                warnings=[*artifact.quality.warnings, *dropped],
+                warnings=[*artifact.quality.warnings, *dropped, *evidence_warnings],
                 blocking_errors=[*artifact.quality.blocking_errors, *gate_errors],
             )
             await db.commit()

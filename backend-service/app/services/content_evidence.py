@@ -107,6 +107,9 @@ def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) ->
     for index, exercise in enumerate(exercises):
         key = _exercise_key(exercise, index)
         outcome = reported.get(key)
+        if outcome == EDITED:
+            per_exercise[key] = EDITED
+            continue
         counts = status in (VERIFIED, "partial") and outcome == VERIFIED
         per_exercise[key] = VERIFIED if counts else UNVERIFIABLE
     for key, outcome in reported.items():

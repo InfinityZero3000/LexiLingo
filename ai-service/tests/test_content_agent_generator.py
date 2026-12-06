@@ -209,7 +209,11 @@ async def test_llm_mission_generator_parses_valid_response_with_phase_and_produc
     assert lesson.exercises[2].concept_id == "grammar:modal_can_could"
     assert any(e.ui_type in PRODUCTION_UI_TYPES for e in lesson.exercises)
     assert lesson.generation_mode == "llm"
-    assert lesson.verification == {
+    assert lesson.model == "gemini-2.5-flash" and lesson.prompt_version == "mission-v1"
+    assert lesson.verification["status"] == "verified"
+    marks = lesson.verification["exercises"]
+    assert sorted(marks.values()) == ["unverifiable", "unverifiable", "verified", "verified"]
+    assert {k: lesson.verification[k] for k in ("method", "checked", "agreed", "dropped")} == {
         "method": "blind-answer-v1", "checked": 2, "agreed": 2, "dropped": [],
     }
 

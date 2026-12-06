@@ -94,6 +94,7 @@ async def test_update_job_record_edits_exercise_and_lesson_outcome(db_session):
     assert exercise["question"] == "Edited {blank} question"
     assert exercise["correct_answer"] == "edited"
     assert lesson["outcome"] == "You can book a hotel room by phone."
+    assert lesson["verification"]["exercises"]["exercise-0"] == "edited"
 
 
 @pytest.mark.asyncio

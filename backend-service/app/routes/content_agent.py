@@ -382,6 +382,10 @@ async def update_job_record(
             detail="Invalid exercise: " + "; ".join(problems),
         )
     exercise_found.update(validated.model_dump(mode="json"))
+    verification = lesson_found.get("verification")
+    if not isinstance(verification, dict):
+        verification = lesson_found["verification"] = {"method": None, "status": "none"}
+    verification.setdefault("exercises", {})[record_id] = "edited"
 
     if payload.lesson_outcome is not None:
         lesson_found["outcome"] = payload.lesson_outcome
