@@ -8,7 +8,7 @@ estimated, and say where they come from.
 | Resource | Value | Note |
 |---|---|---|
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
-| LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=4GB`, root disk quota 30 GiB (btrfs) | `free` inside it shows 3.8 GB; `df` shows the 34 GB loop device, **not** the 30 GiB quota |
+| LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=4GB`, root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `free` inside it shows 3.8 GB; `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
 | Compose memory limits | 7.4 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, beat 384 M, gateway 128 M) | more than the container's 4 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
 | Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
 
@@ -63,7 +63,7 @@ worker; those container logs no longer exist (the containers have been recreated
 quota error and the network errors is **not confirmed** here.
 
 Rule: **do not create staging (or any other container or snapshot) on the prod VPS without a fresh backup, a fresh
-snapshot and a quiet window**, and look at the quota first (`sudo lxc storage info default`, space used vs the 30 GiB).
+snapshot and a quiet window**, and look at the quota first (`sudo lxc storage info default`, space used vs the quota).
 
 ## capacity-watch
 
@@ -72,7 +72,7 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 
 | Check | Warn | Crit | Notes |
 |---|---|---|---|
-| Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 30 |
+| Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 40 |
 | Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat` |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
@@ -131,7 +131,18 @@ sudo lxc exec lexilingo -- env MEM_WARN_PCT=10 bash /opt/lexilingo/scripts/capac
 Tests: `bash scripts/tests/test_capacity_watch.sh` (runs in the "Deploy Script Tests" CI job).
 
 Known gap: `gateway/nginx/logs/access.log` is not rotated (41 MB on 2026-12-06 since 11 Nov); the check reads only its
-tail, but the file keeps growing against the 30 GiB quota.
+tail, but the file keeps growing against the quota.
+
+### Disk quota raised to 40 GiB (2026-12-06)
+
+The container's root quota was 30 GiB and was full on 2026-12-05. On 2026-12-06 the loop-backed btrfs pool `default`
+went from 34 to 44 GiB (`lxc storage set default size=44GiB`) and the root device from 30 to 40 GiB
+(`lxc config device set lexilingo root size=40GiB`), both online. After: 26 GB used, 37% free of the quota.
+
+The pool file `/var/snap/lxd/common/lxd/disks/default.img` is sparse: 22 GB on the host disk at that point, allowed to
+grow to 44 GB, while the host root had 17 GB free (72 GB disk). **The host disk can now fill before the quota does.**
+capacity-watch reads the container, not the host: check `df -h /` on the VPS host as well, and free space there
+(old images, logs) before the pool file grows past it.
 
 ## When to move to phase 2
 

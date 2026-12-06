@@ -10,7 +10,7 @@ WorkingDirectory=/opt/lexilingo
 # The LXD root disk has a btrfs quota below the loop device size that `df` shows;
 # the quota is what returns "disk quota exceeded" (2026-12-05). Check with
 # `sudo lxc config show lexilingo --expanded | grep -A3 root:` on the host.
-Environment=DISK_QUOTA_GIB=30
+Environment=DISK_QUOTA_GIB=40
 # Set ALERT_WEBHOOK_URL in a drop-in (systemctl edit lexilingo-capacity-watch.service)
 # to get a push; without it alerts go to the journal and the ops error mail only.
 # Environment=ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
