@@ -291,6 +291,7 @@ async def verify_exercises(
         },
     }
     if not checked:
+        stats["status"] = "none"
         return list(exercises), stats
 
     prompt = _verification_prompt(course_title, level, lesson_title, checked)

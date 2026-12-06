@@ -130,16 +130,13 @@ def _lesson_update_of(body: "LessonSave") -> LessonUpdate:
     return LessonUpdate(**body.model_dump(exclude={"draft_id"}, exclude_unset=True))
 
 
-async def _matching_draft(
-    db: AsyncSession, lesson_id: UUID, content: dict, draft_id: Optional[UUID]
-) -> tuple[Optional[LessonGenerationDraft], dict, int]:
-    """The AI draft these exercises come from (all or some of them), with the content
-    carrying its provenance and the number of exercises that are exactly the draft's.
+async def _lesson_drafts(
+    db: AsyncSession, lesson_id: UUID, draft_id: Optional[UUID]
+) -> list[LessonGenerationDraft]:
+    """The lesson's unexpired AI drafts, latest first, locked.
 
-    A named `draft_id` that is gone, expired or another lesson's is refused: the usual
-    cause is a second save of a draft that was already consumed. Without a `draft_id`
-    the lesson's unexpired drafts are searched, so pasting a draft's exercises into the
-    editor does not turn them into human work.
+    A named `draft_id` that is gone, expired, consumed or another lesson's is refused:
+    the usual cause is a second save of a draft that was already used.
     """
     now = datetime.now(timezone.utc)
     if draft_id is not None:
@@ -150,21 +147,13 @@ async def _matching_draft(
                 "This AI draft was already saved or has expired — generate it again.",
                 {"reason": "draft_unavailable"},
             )
-        candidates = [named]
-    else:
-        rows = await db.execute(
-            select(LessonGenerationDraft)
-            .where(LessonGenerationDraft.lesson_id == lesson_id, LessonGenerationDraft.expires_at > now)
-            .order_by(desc(LessonGenerationDraft.created_at))
-            .with_for_update()
-        )
-        candidates = list(rows.scalars().all())
-    best: tuple[Optional[LessonGenerationDraft], dict, int] = (None, content, 0)
-    for draft in candidates:
-        saved, matched = content_evidence.content_from_draft(content, draft.provenance, draft.exercise_hashes)
-        if matched > best[2]:
-            best = (draft, saved, matched)
-    return best
+    rows = await db.execute(
+        select(LessonGenerationDraft)
+        .where(LessonGenerationDraft.lesson_id == lesson_id, LessonGenerationDraft.expires_at > now)
+        .order_by(desc(LessonGenerationDraft.created_at))
+        .with_for_update()
+    )
+    return list(rows.scalars().all())
 
 
 async def _apply_lesson_update(
@@ -202,17 +191,24 @@ async def _apply_lesson_update(
                     "course — unpublish the course first."
                 ),
             )
-        draft, drafted, _ = await _matching_draft(db, lesson_id, fields["content"], draft_id)
-        if draft is not None:
+        candidates = await _lesson_drafts(db, lesson_id, draft_id)
+        stored, matched = content_evidence.merge_evidence(
+            lesson.content,
+            fields["content"],
+            [(d.provenance, d.exercise_hashes) for d in candidates],
+        )
+        if matched:
             if published:
                 raise refusal(
                     status.HTTP_409_CONFLICT,
                     "AI-generated exercises cannot be saved into a published course — unpublish it first.",
                     {"reason": "ai_content_in_published_course"},
                 )
-            stored = drafted
+            present = {content_evidence.exercise_hash(e) for e in exercises_of(stored)}
             try:
-                await db.delete(draft)
+                for draft in candidates:
+                    if present & set(draft.exercise_hashes):
+                        await db.delete(draft)
                 await db.flush()
             except StaleDataError:
                 await db.rollback()
@@ -221,8 +217,6 @@ async def _apply_lesson_update(
                     "This AI draft was already saved — generate it again.",
                     {"reason": "draft_unavailable"},
                 )
-        else:
-            stored = content_evidence.merge_on_edit(lesson.content, fields["content"])
         lesson_update.content = stored
         if content_evidence.content_hash(lesson.content) != content_evidence.content_hash(stored):
             lesson.review_status = content_evidence.NEEDS_REVIEW
@@ -236,6 +230,11 @@ async def _apply_lesson_update(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lesson not found"
         )
+    if updated.review_status == content_evidence.APPROVED and updated.reviewed_content_hash != content_evidence.lesson_hash(updated):
+        updated.review_status = content_evidence.NEEDS_REVIEW
+        updated.reviewed_by = None
+        updated.reviewed_at = None
+        updated.reviewed_content_hash = None
     return updated
 
 
@@ -921,7 +920,7 @@ async def review_lesson(
         lesson.review_status = content_evidence.APPROVED
         lesson.reviewed_by = admin_user.id
         lesson.reviewed_at = datetime.now(timezone.utc)
-        lesson.reviewed_content_hash = content_evidence.content_hash(lesson.content)
+        lesson.reviewed_content_hash = content_evidence.lesson_hash(lesson)
     else:
         lesson.review_status = content_evidence.NEEDS_REVIEW
         lesson.reviewed_by = None
@@ -941,17 +940,31 @@ async def review_lesson(
     )
 
 
-def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID) -> list[dict]:
-    """Give every generated exercise an id that collides with nothing already in the lesson."""
+def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID) -> dict[str, str]:
+    """Give every generated exercise an id that collides with nothing already in the lesson
+    (or in its unsaved drafts). Returns old -> new for the ids that changed."""
     seen = set(taken)
+    renamed: dict[str, str] = {}
     counter = 1
     for exercise in exercises:
         if not exercise.get("id") or str(exercise["id"]) in seen:
             while f"ex_{lesson_id}_{counter}" in seen:
                 counter += 1
+            if exercise.get("id"):
+                renamed[str(exercise["id"])] = f"ex_{lesson_id}_{counter}"
             exercise["id"] = f"ex_{lesson_id}_{counter}"
         seen.add(str(exercise["id"]))
-    return exercises
+    return renamed
+
+
+def _rekey_verification(verification: Optional[dict], renamed: dict[str, str]) -> Optional[dict]:
+    """Follow renamed exercise ids in a verification result (its per-exercise map and dropped list)."""
+    if not verification or not renamed:
+        return verification
+    rekeyed = dict(verification)
+    rekeyed["exercises"] = {renamed.get(k, k): v for k, v in (verification.get("exercises") or {}).items()}
+    rekeyed["dropped"] = [renamed.get(str(d), d) for d in verification.get("dropped") or []]
+    return rekeyed
 
 
 @router.post("/lessons/{lesson_id}/generate-exercises", response_model=ApiResponse[dict])
@@ -982,6 +995,14 @@ async def generate_lesson_exercises_draft(
     admin_id = admin_user.id
     existing = (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
     taken = {str(e["id"]) for e in existing or [] if isinstance(e, dict) and e.get("id")}
+    unsaved = await db.execute(
+        select(LessonGenerationDraft.provenance).where(
+            LessonGenerationDraft.lesson_id == lesson_uuid,
+            LessonGenerationDraft.expires_at > datetime.now(timezone.utc),
+        )
+    )
+    for provenance in unsaved.scalars().all():
+        taken |= set(((provenance or {}).get("verification") or {}).get("exercises") or {})
     # Nothing was written; release the pooled connection before the ~90s AI call.
     # ORM objects are expired after this, so only the locals above may be used.
     await db.rollback()
@@ -1005,7 +1026,10 @@ async def generate_lesson_exercises_draft(
             detail="AI could not produce a valid lesson, try again",
         )
 
-    _unique_exercise_ids(exercises, taken, lesson_uuid)
+    renamed = _unique_exercise_ids(exercises, taken, lesson_uuid)
+    exercises = exercise_generation.VerifiedExercises(
+        exercises, _rekey_verification(getattr(exercises, "verification", None), renamed)
+    )
     draft = LessonGenerationDraft(
         lesson_id=lesson_uuid,
         created_by=admin_id,

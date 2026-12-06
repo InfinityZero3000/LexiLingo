@@ -124,7 +124,7 @@ async def test_approved_fitting_course_publishes_and_writes_a_publish_record(
     record = records[0]
     assert record.course_id == course.id and record.published_by == admin_user.id
     assert record.overrides == []
-    assert record.lesson_hashes[str(lesson.id)] == ce.content_hash(lesson.content)
+    assert record.lesson_hashes[str(lesson.id)] == ce.lesson_hash(lesson)
     assert record.gate_report["ready"] is True
 
 
@@ -213,7 +213,7 @@ async def test_editing_exercises_after_approval_clears_it(
 
 
 @pytest.mark.asyncio
-async def test_editing_only_the_title_keeps_the_approval(
+async def test_editing_the_title_withdraws_the_approval(
     async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
 ):
     _, lesson = await make_course(db_session)
@@ -223,7 +223,7 @@ async def test_editing_only_the_title_keeps_the_approval(
     )
     assert response.status_code == 200
     await db_session.refresh(lesson)
-    assert lesson.review_status == "approved"
+    assert lesson.review_status == "needs_review" and lesson.reviewed_content_hash is None
 
 
 @pytest.mark.asyncio
@@ -284,7 +284,7 @@ async def test_ai_lessons_need_model_prompt_verified_keys_and_a_can_do_outcome(
     assert response.status_code == 409
     messages = [b["message"] for b in response.json()["error"]["details"]["blockers"]]
     assert any("no model and prompt version" in m for m in messages)
-    assert any("never verified" in m for m in messages)
+    assert any("no verified answer key" in m for m in messages)
     assert any("can-do outcome" in m for m in messages)
 
     lesson.content = {
@@ -710,3 +710,115 @@ async def test_remote_level_fit_sends_counts_only_and_matches_the_local_verdict(
     assert remote["profile"]["counts"] == expected["profile"]["counts"]
     assert remote["verdict"] == expected["verdict"]
     assert all(isinstance(v, int) for g in sent["groups"] for v in g.values())
+
+
+@pytest.mark.asyncio
+async def test_a_renamed_draft_id_carries_its_verification_to_the_new_id(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session)
+    stats = {
+        "method": "blind-answer-v1", "status": "verified", "checked": 2, "agreed": 1, "dropped": ["e2"],
+        "exercises": {"e1": "verified", "e2": "dropped"},
+    }
+    colliding = VerifiedExercises([mc("e1")], stats)
+    with patch(GENERATE, autospec=True, return_value=colliding):
+        response = await async_client.post(f"/api/v1/admin/lessons/{lesson.id}/generate-exercises", headers=admin_headers)
+    data = response.json()["data"]
+    new_id = data["exercises"][0]["id"]
+    assert new_id != "e1"
+    draft = await db_session.get(LessonGenerationDraft, uuid.UUID(data["draft_id"]))
+    marks = draft.provenance["verification"]["exercises"]
+    assert marks[new_id] == "verified" and "e1" not in marks
+    assert data["verification"]["dropped"] == ["e2"]
+
+
+@pytest.mark.asyncio
+async def test_opening_and_saving_an_unchanged_ai_lesson_leaves_its_marks(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    content = {
+        "exercises": [mc("e1")],
+        "provenance": ce.build_provenance(
+            "ai_batch", generator="g", model="m", prompt_version="p",
+            verification={"status": "verified", "exercises": {"e1": "verified"}},
+        ),
+    }
+    _, lesson = await make_course(db_session, content=content)
+    editor = mc("e1")
+    editor["options"] = [{"id": "o1", "text": "bread", "is_correct": True}, {"id": "o2", "text": "table", "is_correct": False}]
+    response = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content", headers=admin_headers, json={"content": {"exercises": [editor]}}
+    )
+    provenance = response.json()["data"]["content"]["provenance"]
+    assert provenance["verification"]["exercises"] == {"e1": "verified"} and provenance["human_edited"] is False
+
+
+@pytest.mark.asyncio
+async def test_an_ai_lesson_with_nothing_checkable_passes_the_evidence_check(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession, fitting_lexicon
+):
+    writing = {
+        "id": "w1", "type": "translate", "ui_type": "short_writing_answer",
+        "question": "Write about " + " ".join(WORDS[:6]) + ".", "correct_answer": "I like bread.",
+        "explanation": "x",
+    }
+    content = {
+        "exercises": [writing],
+        "provenance": ce.build_provenance(
+            "ai_batch", generator="g", model="m", prompt_version="p",
+            verification={"status": "none", "exercises": {"w1": "unverifiable"}},
+        ),
+    }
+    course, lesson = await make_course(db_session, content=content, outcome="You can write about food.")
+    await approve(async_client, admin_headers, lesson)
+    report = await async_client.get(f"{publish_url(course)}/publish-readiness", headers=admin_headers)
+    assert not [b for b in report.json()["data"]["blockers"] if b["check"] == "ai_evidence"]
+
+
+@pytest.mark.asyncio
+async def test_a_retyped_choice_exercise_passes_only_once_the_lesson_is_approved(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession, fitting_lexicon
+):
+    content = {
+        "exercises": [mc("e1")],
+        "provenance": ce.build_provenance(
+            "ai_agent", generator="llm", model="m", prompt_version="p",
+            verification={"status": "verified", "exercises": {"e1": "retyped"}},
+        ),
+    }
+    course, lesson = await make_course(db_session, content=content, outcome="You can name foods.")
+    before = await async_client.get(f"{publish_url(course)}/publish-readiness", headers=admin_headers)
+    assert any("re-typed" in b["message"] for b in before.json()["data"]["blockers"])
+    await approve(async_client, admin_headers, lesson)
+    after = await async_client.get(f"{publish_url(course)}/publish-readiness", headers=admin_headers)
+    assert not [b for b in after.json()["data"]["blockers"] if b["check"] == "ai_evidence"]
+
+
+@pytest.mark.asyncio
+async def test_every_matching_draft_is_used_and_consumed_and_earlier_evidence_is_kept(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    content = {
+        "exercises": [mc("old")],
+        "provenance": ce.build_provenance(
+            "ai_agent", generator="llm", model="m", prompt_version="p", source_job_id="job-1",
+            verification={"status": "verified", "exercises": {"old": "verified"}},
+        ),
+    }
+    _, lesson = await make_course(db_session, content=content)
+    first = await draft_for(async_client, admin_headers, db_session, lesson, "g1")
+    second = await draft_for(async_client, admin_headers, db_session, lesson, "g1")
+    first_id, second_id = first["exercises"][0]["id"], second["exercises"][0]["id"]
+    assert first_id != second_id
+
+    response = await async_client.put(
+        f"/api/v1/admin/lessons/{lesson.id}/content",
+        headers=admin_headers,
+        json={"content": {"exercises": [mc("old"), first["exercises"][0], second["exercises"][0]]}},
+    )
+    provenance = response.json()["data"]["content"]["provenance"]
+    assert provenance["source_job_id"] == "job-1"
+    assert provenance["verification"]["exercises"] == {"old": "verified", first_id: "verified", second_id: "verified"}
+    remaining = (await db_session.execute(select(LessonGenerationDraft))).scalars().all()
+    assert remaining == []

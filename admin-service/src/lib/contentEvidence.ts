@@ -1,6 +1,6 @@
 export const OVERRIDE_REASON_MIN_CHARS = 20;
 
-export type ExerciseVerification = "verified" | "unverifiable" | "dropped" | "edited";
+export type ExerciseVerification = "verified" | "unverifiable" | "dropped" | "edited" | "retyped";
 
 export type LessonProvenance = {
   origin: "ai_agent" | "ai_admin_draft" | "ai_batch" | "human" | "import" | "seed" | "legacy";
@@ -85,6 +85,7 @@ export const exerciseEvidence = (
 export const verificationSummary = (evidence: ExerciseEvidence[]) => ({
   verified: evidence.filter((e) => e.state === "verified").length,
   edited: evidence.filter((e) => e.state === "edited").length,
+  retyped: evidence.filter((e) => e.state === "retyped").length,
   unverifiable: evidence.filter((e) => e.state === "unverifiable" || e.state === "none").length,
 });
 

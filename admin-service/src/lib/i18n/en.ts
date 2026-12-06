@@ -1645,9 +1645,10 @@ const en: Translations = {
     exerciseVerified: "Verified",
     exerciseUnverifiable: "Not checkable",
     exerciseEdited: "Edited",
+    exerciseRetyped: "Re-typed after verification: approve it",
     exerciseNone: "No evidence",
     editedAfterVerification: "Edited after verification",
-    verificationCounts: "{verified} verified, {edited} edited, {unverifiable} not checkable",
+    verificationCounts: "{verified} verified, {edited} edited, {retyped} re-typed, {unverifiable} not checkable",
     review: {
       needs_review: "Needs review",
       approved: "Approved",

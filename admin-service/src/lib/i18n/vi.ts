@@ -1643,9 +1643,10 @@ const vi = {
     exerciseVerified: "Đã kiểm chứng",
     exerciseUnverifiable: "Không kiểm chứng được",
     exerciseEdited: "Đã sửa",
+    exerciseRetyped: "Đã đổi dạng sau kiểm chứng: cần duyệt",
     exerciseNone: "Chưa có bằng chứng",
     editedAfterVerification: "Đã sửa sau khi kiểm chứng",
-    verificationCounts: "{verified} đã kiểm chứng, {edited} đã sửa, {unverifiable} không kiểm chứng được",
+    verificationCounts: "{verified} đã kiểm chứng, {edited} đã sửa, {retyped} đã đổi dạng, {unverifiable} không kiểm chứng được",
     review: {
       needs_review: "Cần duyệt",
       approved: "Đã duyệt",

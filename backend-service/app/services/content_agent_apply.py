@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from datetime import UTC, datetime
 
 from sqlalchemy import insert
@@ -59,6 +60,38 @@ def _lesson_skill(exercises: list[dict]) -> str:
     if any(exercise.get("audio_url") for exercise in exercises):
         return "listening"
     return "vocabulary"
+
+
+def _lesson_provenance(
+    job_id: Any, lesson_data: Any, exercises: list[dict], retyped_ids: list[str], source_ids: list[str]
+) -> dict[str, Any]:
+    """The server's evidence for one applied lesson.
+
+    An exercise re-typed here (a writing item that was really a choice question) was never
+    shown to the blind pass as a choice, so it is marked `retyped` and needs a human's approval.
+    A job previewed before the artifact carried model, prompt version and the per-exercise map
+    is marked `legacy_derived`, so its gap is the waivable one.
+    """
+    verification = content_evidence.verification_from_stats(lesson_data.verification, exercises)
+    for exercise_id in retyped_ids:
+        verification["exercises"][exercise_id] = content_evidence.RETYPED
+    provenance = content_evidence.build_provenance(
+        "ai_agent",
+        generator="deterministic"
+        if lesson_data.generation_mode == "template"
+        else (lesson_data.generation_mode or "llm"),
+        model=lesson_data.model,
+        prompt_version=lesson_data.prompt_version,
+        source_job_id=str(job_id),
+        verification=verification,
+    )
+    provenance["source_snapshot_ids"] = source_ids
+    pre_evidence = lesson_data.generation_mode != "template" and (
+        lesson_data.prompt_version is None or "exercises" not in (lesson_data.verification or {})
+    )
+    if pre_evidence:
+        provenance["legacy_derived"] = True
+    return provenance
 
 
 class ContentAgentApplyService:
@@ -215,8 +248,11 @@ class ContentAgentApplyService:
                     ]
                     # Generators label some True/False and pick-one questions
                     # as free writing, which the app renders as a bare text box.
-                    for exercise in exercises:
-                        retype_misused_writing(exercise)
+                    retyped_ids = [
+                        str(exercise.get("id"))
+                        for exercise in exercises
+                        if retype_misused_writing(exercise) and exercise.get("id")
+                    ]
                     lesson = Lesson(
                         course_id=course.id,
                         unit_id=unit.id,
@@ -243,18 +279,9 @@ class ContentAgentApplyService:
                                 )
                                 if value is not None
                             },
-                            "provenance": {**content_evidence.build_provenance(
-                                "ai_agent",
-                                generator="deterministic"
-                                if lesson_data.generation_mode == "template"
-                                else (lesson_data.generation_mode or "llm"),
-                                model=lesson_data.model,
-                                prompt_version=lesson_data.prompt_version,
-                                source_job_id=str(job.id),
-                                verification=content_evidence.verification_from_stats(
-                                    lesson_data.verification, exercises
-                                ),
-                            ), "source_snapshot_ids": source_ids},
+                            "provenance": _lesson_provenance(
+                                job.id, lesson_data, exercises, retyped_ids, source_ids
+                            ),
                         },
                     )
                     db.add(lesson)

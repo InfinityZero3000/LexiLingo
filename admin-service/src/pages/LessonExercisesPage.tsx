@@ -285,7 +285,7 @@ const ExerciseRow = ({
   onMoveDown,
   evidence,
 }: {
-  evidence?: "verified" | "unverifiable" | "dropped" | "edited" | "none";
+  evidence?: "verified" | "unverifiable" | "dropped" | "edited" | "retyped" | "none";
   exercise: Exercise;
   index: number;
   total: number;

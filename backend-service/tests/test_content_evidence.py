@@ -167,14 +167,50 @@ def test_draft_content_marks_matched_exercises_from_the_draft_and_the_rest_edite
         verification={"status": "verified", "exercises": {"1": "verified", "2": "verified"}},
     )
     hashes = [ce.exercise_hash(mc("1")), ce.exercise_hash(mc("2"))]
-    whole, matched = ce.content_from_draft({"exercises": [mc("1"), mc("2")]}, draft, hashes)
+    drafts = [(draft, hashes)]
+    whole, matched = ce.merge_evidence({"exercises": []}, {"exercises": [mc("1"), mc("2")]}, drafts)
     assert matched == 2 and whole["provenance"]["human_edited"] is False
-    partial, matched = ce.content_from_draft({"exercises": [mc("1"), mc("3")]}, draft, hashes)
+    partial, matched = ce.merge_evidence({"exercises": []}, {"exercises": [mc("1"), mc("3")]}, drafts)
     assert matched == 1
     assert partial["provenance"]["verification"]["exercises"] == {"1": "verified", "3": "edited"}
     assert partial["provenance"]["origin"] == "ai_admin_draft" and partial["provenance"]["human_edited"] is True
-    none, matched = ce.content_from_draft({"exercises": [mc("9")]}, draft, hashes)
+    _, matched = ce.merge_evidence({"exercises": []}, {"exercises": [mc("9")]}, drafts)
     assert matched == 0
+
+
+def test_editor_normalised_options_are_not_an_edit():
+    stored = {"exercises": [mc("1")], "provenance": ce.build_provenance(
+        "ai_batch", generator="g", model="m", prompt_version="p",
+        verification={"status": "verified", "exercises": {"1": "verified"}},
+    )}
+    normalised = mc("1")
+    normalised["options"] = [
+        {"id": "opt_x", "text": o, "is_correct": o == normalised["correct_answer"]} for o in normalised["options"]
+    ]
+    merged = ce.merge_on_edit(stored, {"exercises": [normalised]})
+    assert merged["provenance"]["verification"]["exercises"] == {"1": "verified"}
+    assert merged["provenance"]["human_edited"] is False
+    again = {"exercises": merged["exercises"]}
+    for o in again["exercises"][0]["options"]:
+        o["id"] = "fresh-" + o["text"]
+    assert ce.merge_on_edit(merged, again)["provenance"]["verification"]["exercises"] == {"1": "verified"}
+
+
+def test_unmatched_exercises_keep_their_previous_marks_and_the_job_id():
+    old_prov = ce.build_provenance(
+        "ai_agent", generator="llm", model="m", prompt_version="p", source_job_id="job-1",
+        verification={"status": "verified", "exercises": {"1": "verified"}},
+    )
+    old = {"exercises": [mc("1")], "provenance": old_prov}
+    draft = ce.build_provenance(
+        "ai_admin_draft", generator="g", model="m2", prompt_version="p2",
+        verification={"status": "verified", "exercises": {"2": "verified"}},
+    )
+    merged, matched = ce.merge_evidence(old, {"exercises": [mc("1"), mc("2")]}, [(draft, [ce.exercise_hash(mc("2"))])])
+    assert matched == 1
+    provenance = merged["provenance"]
+    assert provenance["source_job_id"] == "job-1" and provenance["origin"] == "ai_agent"
+    assert provenance["verification"]["exercises"] == {"1": "verified", "2": "verified"}
 
 
 def test_one_definition_of_a_verifiable_choice_for_producer_and_gate():
@@ -183,3 +219,8 @@ def test_one_definition_of_a_verifiable_choice_for_producer_and_gate():
     dict_options = {**mc("1"), "options": [{"text": "a"}, {"text": "b"}]}
     assert is_verifiable(dict_options) and ce._is_choice(dict_options)
     assert not is_verifiable({"id": "x"}) and not ce._is_choice({"id": "x"})
+
+
+def test_retyped_marks_survive_and_count_only_once_approved():
+    stats = {"status": "verified", "method": "m", "exercises": {"1": "verified", "2": "retyped"}}
+    assert ce.verification_from_stats(stats, [mc("1"), mc("2")])["exercises"] == {"1": "verified", "2": "retyped"}

@@ -11,6 +11,7 @@ from sqlalchemy import Table, and_, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.content_hash import SERVER_KEYS
 from app.core.db_types import GUID, GUIDArray, PortableJSON
 from app.models.course import (
     Course,
@@ -113,15 +114,21 @@ REVIEW_COLUMNS = {"review_status", "reviewed_by", "reviewed_at", "reviewed_conte
 
 
 def _prepare(
-    table: Table, row: dict[str, Any], report: ImportReport, extra: dict[str, Any] | None = None
+    table: Table,
+    row: dict[str, Any],
+    report: ImportReport,
+    extra: dict[str, Any] | None = None,
+    trust_file_evidence: bool = False,
 ) -> dict[str, Any]:
     report.ignored_columns |= row.keys() - table.c.keys()
     skipped = DERIVED_COLUMNS.get(table.name, set()) | (REVIEW_COLUMNS if table.name == "lessons" else set())
     values = {k: _coerce(table.c[k].type, v) for k, v in row.items() if k in table.c and k not in skipped}
     if table.name == "lessons":
         content = sync_exercise_types(copy.deepcopy(values.get("content")))
-        # Content that says nothing about where it came from is recorded as an import;
-        # one that names a generator keeps what effective_provenance reads from it.
+        # A file cannot vouch for itself: its evidence keys are dropped and the lesson is
+        # recorded as an import, unless the operator says the file's own evidence is trusted.
+        if isinstance(content, dict) and not trust_file_evidence:
+            content = {k: v for k, v in content.items() if k not in SERVER_KEYS}
         if isinstance(content, dict) and content_evidence.effective_provenance(content)["origin"] == "legacy":
             content["provenance"] = content_evidence.build_provenance("import")
         values["content"] = content
@@ -199,11 +206,20 @@ async def _withdraw_stale_approvals(session: AsyncSession, course_ids: set[uuid.
     """An upsert replaces content under an approval; the stored hash no longer matches, so clear it."""
     lesson = Lesson.__table__
     rows = await session.execute(
-        select(lesson.c.id, lesson.c.content, lesson.c.reviewed_content_hash).where(
+        select(
+            lesson.c.id,
+            lesson.c.content,
+            lesson.c.title,
+            lesson.c.description,
+            lesson.c.outcome,
+            lesson.c.skill,
+            lesson.c.pass_threshold,
+            lesson.c.reviewed_content_hash,
+        ).where(
             lesson.c.course_id.in_(course_ids), lesson.c.review_status == "approved"
         )
     )
-    stale = [row.id for row in rows if row.reviewed_content_hash != content_evidence.content_hash(row.content)]
+    stale = [row.id for row in rows if row.reviewed_content_hash != content_evidence.lesson_hash(dict(row._mapping))]
     if stale:
         await session.execute(
             update(lesson)
@@ -219,6 +235,7 @@ async def import_documents(
     overwrite: bool = False,
     restore_published: bool = False,
     restore_reason: str | None = None,
+    trust_file_evidence: bool = False,
 ) -> ImportReport:
     """Insert course files by their own ids; with overwrite, upsert on id.
 
@@ -241,7 +258,8 @@ async def import_documents(
     category_map: dict[str, uuid.UUID] = {}
 
     async def put(name: str, row: dict[str, Any], course_id: Any, extra: dict[str, Any] | None = None) -> str:
-        outcome = await _upsert(session, TABLES[name], _prepare(TABLES[name], row, report, extra), overwrite)
+        prepared = _prepare(TABLES[name], row, report, extra, trust_file_evidence)
+        outcome = await _upsert(session, TABLES[name], prepared, overwrite)
         report.counts[name][outcome] += 1
         if outcome != "skipped" and course_id is not None:
             touched_courses.add(uuid.UUID(str(course_id)))

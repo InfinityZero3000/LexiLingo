@@ -54,7 +54,16 @@ describe("exercise evidence", () => {
   it("reads the stored map and treats unnamed exercises as having no evidence", () => {
     const evidence = exerciseEvidence(exercises, provenance);
     expect(evidence.map((e) => e.state)).toEqual(["verified", "edited", "unverifiable", "none"]);
-    expect(verificationSummary(evidence)).toEqual({ verified: 1, edited: 1, unverifiable: 2 });
+    expect(verificationSummary(evidence)).toEqual({ verified: 1, edited: 1, retyped: 0, unverifiable: 2 });
+  });
+
+  it("counts a re-typed exercise apart from verified ones", () => {
+    const evidence = exerciseEvidence([{ id: "a" }, { id: "b" }], {
+      origin: "ai_agent",
+      verification: { exercises: { a: "verified", b: "retyped" } },
+    });
+    expect(evidence.map((e) => e.state)).toEqual(["verified", "retyped"]);
+    expect(verificationSummary(evidence).retyped).toBe(1);
   });
 
   it("flags an AI lesson that was edited after verification, but not a human one", () => {

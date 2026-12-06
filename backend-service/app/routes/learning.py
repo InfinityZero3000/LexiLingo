@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from app.core.content_hash import SERVER_KEYS
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_user
@@ -355,7 +356,7 @@ async def get_lesson_context(
 
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
     # Evidence about how a lesson was made is for admins, not for the learner's response.
-    content = _sanitize_lesson_context({k: v for k, v in raw_content.items() if k != "provenance"})
+    content = _sanitize_lesson_context({k: v for k, v in raw_content.items() if k not in SERVER_KEYS})
     for ex in content.get("exercises") or []:
         if isinstance(ex, dict) and isinstance(ex.get("options"), list):
             ex["options"] = learner_option_order(

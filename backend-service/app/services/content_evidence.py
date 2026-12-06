@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import copy
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.content_hash import SERVER_KEYS, content_hash, exercises_hash, exercises_of
+from app.core.content_hash import SERVER_KEYS, content_hash, exercises_hash, exercises_of, lesson_hash
 from app.models.course import (
     Course,
     CoursePublishRecord,
@@ -34,8 +34,10 @@ __all__ = [
     "OVERRIDE_REASON_MIN_CHARS",
     "build_provenance",
     "clean_overrides",
-    "content_from_draft",
+    "merge_evidence",
+    "canonical_exercise",
     "content_hash",
+    "lesson_hash",
     "draft_hash",
     "exercise_hash",
     "course_readiness",
@@ -64,6 +66,7 @@ VERIFIED = "verified"
 EDITED = "edited"
 UNVERIFIABLE = "unverifiable"
 DROPPED = "dropped"
+RETYPED = "retyped"
 
 OVERRIDE_REASON_MIN_CHARS = 20
 OVERRIDABLE_CHECKS = frozenset({"level_fit", "ai_evidence_legacy"})
@@ -108,8 +111,8 @@ def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) ->
     for index, exercise in enumerate(exercises):
         key = _exercise_key(exercise, index)
         outcome = reported.get(key)
-        if outcome == EDITED:
-            per_exercise[key] = EDITED
+        if outcome in (EDITED, RETYPED):
+            per_exercise[key] = outcome
             continue
         counts = status in (VERIFIED, "partial") and outcome == VERIFIED
         per_exercise[key] = VERIFIED if counts else UNVERIFIABLE
@@ -195,11 +198,30 @@ def is_ai_origin(content: Any) -> bool:
     return effective_provenance(content)["origin"] in AI_ORIGINS
 
 
-def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
-    """The content to store when an admin saves `new_content` over `old_content`.
+def canonical_exercise(exercise: Any) -> Any:
+    """An exercise as it is compared for evidence: `type` derived from `ui_type`, options
+    reduced to their text (the editor rewrites string options as {id, text, is_correct}
+    objects with fresh ids on every load, which is not an edit)."""
+    if not isinstance(exercise, dict):
+        return exercise
+    canonical = sync_exercise_types({"exercises": [copy.deepcopy(exercise)]})["exercises"][0]
+    options = canonical.get("options")
+    if isinstance(options, list):
+        canonical["options"] = [o.get("text", "") if isinstance(o, dict) else o for o in options]
+    return canonical
 
-    Server-owned keys come from the stored lesson (never from the client); each
-    exercise that differs from the stored one is marked `edited`.
+
+def merge_evidence(
+    old_content: Any,
+    new_content: Any,
+    drafts: Sequence[tuple[Mapping[str, Any], Sequence[str]]] = (),
+) -> tuple[dict[str, Any], int]:
+    """The content to store when an admin saves `new_content` over `old_content`, and how
+    many exercises came from an AI draft.
+
+    Server-owned keys are the stored ones, never the client's. Per exercise: exactly a draft's
+    exercise takes that draft's mark; unchanged from the stored lesson keeps its stored mark;
+    anything else is `edited`. `drafts` are (provenance, exercise hashes) pairs, latest first.
     """
     old = old_content if isinstance(old_content, dict) else {}
     merged = sync_exercise_types(copy.deepcopy(new_content) if isinstance(new_content, dict) else {})
@@ -208,25 +230,50 @@ def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
         if key in old:
             merged[key] = copy.deepcopy(old[key])
 
-    provenance = effective_provenance(old)
-    verification = provenance["verification"]
-    marks: dict[str, str] = dict(verification.get("exercises") or {})
+    old_provenance = effective_provenance(old)
+    old_was_ai = old_provenance["origin"] in AI_ORIGINS
+    old_marks: dict[str, str] = dict(old_provenance["verification"].get("exercises") or {})
+    old_by_key = {_exercise_key(e, i): canonical_exercise(e) for i, e in enumerate(exercises_of(old))}
 
-    old_by_key = {_exercise_key(e, i): e for i, e in enumerate(exercises_of(old))}
-    new_by_key = {_exercise_key(e, i): e for i, e in enumerate(exercises_of(merged))}
-    changed = {key for key, exercise in new_by_key.items() if old_by_key.get(key) != exercise}
-    removed = set(old_by_key) - set(new_by_key)
-
-    if old_by_key:
-        for key in removed:
-            marks.pop(key, None)
-        for key in changed:
+    marks: dict[str, str] = {}
+    used: list[Mapping[str, Any]] = []
+    matched = 0
+    edited = False
+    new_exercises = exercises_of(merged)
+    for index, exercise in enumerate(new_exercises):
+        key = _exercise_key(exercise, index)
+        digest = exercise_hash(exercise)
+        source = next((d for d in drafts if digest in d[1]), None)
+        if source is not None:
+            matched += 1
+            marks[key] = (source[0].get("verification") or {}).get("exercises", {}).get(key, UNVERIFIABLE)
+            if not any(source[0] is u for u in used):
+                used.append(source[0])
+        elif key in old_by_key and old_by_key[key] == canonical_exercise(exercise):
+            if key in old_marks:
+                marks[key] = old_marks[key]
+            elif not old_was_ai:
+                marks[key] = EDITED
+        else:
             marks[key] = EDITED
-        if changed or removed:
-            provenance["human_edited"] = True
-    verification["exercises"] = marks
+            edited = True
+
+    if used and not old_was_ai:
+        provenance = copy.deepcopy(dict(used[0]))
+    else:
+        provenance = old_provenance
+    removed = bool(set(old_by_key) - {_exercise_key(e, i) for i, e in enumerate(new_exercises)})
+    present = {exercise_hash(e) for e in new_exercises}
+    drafted_all = all(set(d[1]) <= present for d in drafts if any(d[0] is u for u in used))
+    provenance.setdefault("verification", {})["exercises"] = marks
+    if edited or (old_by_key and removed) or not drafted_all:
+        provenance["human_edited"] = True
     merged["provenance"] = provenance
-    return merged
+    return merged, matched
+
+
+def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
+    return merge_evidence(old_content, new_content)[0]
 
 
 def stamp_new_content(content: Any, origin: str = "human") -> Any:
@@ -240,42 +287,12 @@ def stamp_new_content(content: Any, origin: str = "human") -> Any:
 
 
 def draft_hash(exercises: Any) -> str:
-    """Hash of exercises as the grader will store them (`type` derived from `ui_type`)."""
-    return exercises_hash(sync_exercise_types({"exercises": copy.deepcopy(exercises)})["exercises"])
+    """Hash of exercises in their canonical form."""
+    return exercises_hash([canonical_exercise(e) for e in exercises])
 
 
 def exercise_hash(exercise: Any) -> str:
-    return draft_hash([exercise])
-
-
-def content_from_draft(
-    content: Any, draft_provenance: Mapping[str, Any], draft_hashes: list[str]
-) -> tuple[dict[str, Any], int]:
-    """`content` carrying the server-held provenance of the AI draft it was saved from,
-    and how many of its exercises are exactly the draft's.
-
-    Exercises the draft produced keep the draft's per-exercise verification; the rest
-    (the admin's edits or additions) are marked `edited`.
-    """
-    exercises = exercises_of(content)
-    known = set(draft_hashes)
-    provenance = copy.deepcopy(dict(draft_provenance))
-    verification = provenance.setdefault("verification", {})
-    reported = verification.get("exercises") or {}
-    marks: dict[str, str] = {}
-    matched = 0
-    for index, exercise in enumerate(exercises):
-        key = _exercise_key(exercise, index)
-        if exercise_hash(exercise) in known:
-            matched += 1
-            marks[key] = reported.get(key, UNVERIFIABLE)
-        else:
-            marks[key] = EDITED
-    verification["exercises"] = marks
-    provenance["human_edited"] = matched < len(exercises) or matched < len(known)
-    saved = {key: value for key, value in (content or {}).items() if key not in SERVER_KEYS}
-    saved["provenance"] = provenance
-    return saved, matched
+    return exercises_hash([canonical_exercise(exercise)])
 
 
 def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str], list[str]]:
@@ -320,7 +337,7 @@ def _lesson_issues(lesson: Lesson) -> list[tuple[str, str]]:
 
     status = lesson.review_status or NEEDS_REVIEW
     if status == APPROVED:
-        if lesson.reviewed_content_hash != content_hash(lesson.content):
+        if lesson.reviewed_content_hash != lesson_hash(lesson):
             issues.append(("review", f'lesson "{title}" changed after it was approved'))
     else:
         issues.append(("review", f'lesson "{title}" is not approved yet ({status})'))
@@ -333,16 +350,20 @@ def _lesson_issues(lesson: Lesson) -> list[tuple[str, str]]:
             issues.append((evidence, f'lesson "{title}" is AI-written but records no generator'))
         elif not deterministic and not (provenance.get("model") and provenance.get("prompt_version")):
             issues.append((evidence, f'lesson "{title}" is AI-written but records no model and prompt version'))
-        verification = provenance["verification"]
-        if verification.get("status") not in (VERIFIED, "partial"):
-            issues.append((evidence, f'lesson "{title}" answer keys were never verified'))
-        else:
-            marks = verification.get("exercises") or {}
-            for index, exercise in enumerate(exercises):
-                if _is_choice(exercise) and marks.get(_exercise_key(exercise, index)) not in (VERIFIED, EDITED):
-                    issues.append(
-                        (evidence, f'lesson "{title}" exercise #{index + 1} has no verified answer key')
-                    )
+        marks = provenance["verification"].get("exercises") or {}
+        approved_now = status == APPROVED and lesson.reviewed_content_hash == lesson_hash(lesson)
+        for index, exercise in enumerate(exercises):
+            if not _is_choice(exercise):
+                continue
+            mark = marks.get(_exercise_key(exercise, index))
+            if mark in (VERIFIED, EDITED) or (mark == RETYPED and approved_now):
+                continue
+            if mark == RETYPED:
+                issues.append(
+                    (evidence, f'lesson "{title}" exercise #{index + 1} was re-typed after verification and needs approval')
+                )
+            else:
+                issues.append((evidence, f'lesson "{title}" exercise #{index + 1} has no verified answer key'))
         if not str(lesson.outcome or "").strip().startswith("You can"):
             issues.append(("ai_outcome", f'lesson "{title}" is AI-written and needs a can-do outcome ("You can ...")'))
     return issues
@@ -491,7 +512,7 @@ async def course_readiness(
         "blockers": blockers,
         "overridable": overridable,
         "level_fit": level_fit_summary,
-        "lesson_hashes": {str(lesson.id): content_hash(lesson.content) for lesson in lessons},
+        "lesson_hashes": {str(lesson.id): lesson_hash(lesson) for lesson in lessons},
         "ready": not blockers and not overridable,
     }
 

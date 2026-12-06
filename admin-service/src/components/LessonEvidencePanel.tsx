@@ -19,6 +19,7 @@ export const ExerciseEvidenceBadge = ({ state }: { state: ExerciseEvidence["stat
   const map = {
     verified: { tone: "success", label: c.exerciseVerified },
     edited: { tone: "warning", label: c.exerciseEdited },
+    retyped: { tone: "warning", label: c.exerciseRetyped },
     unverifiable: { tone: "neutral", label: c.exerciseUnverifiable },
     dropped: { tone: "neutral", label: c.exerciseUnverifiable },
     none: { tone: "neutral", label: c.exerciseNone },

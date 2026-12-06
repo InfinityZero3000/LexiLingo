@@ -64,6 +64,7 @@ async def main(
     overwrite: bool,
     restore_published: bool = False,
     restore_reason: str | None = None,
+    trust_file_evidence: bool = False,
 ) -> None:
     engine = create_async_engine(_async_dsn(dsn))
     try:
@@ -74,6 +75,7 @@ async def main(
                 overwrite=overwrite,
                 restore_published=restore_published,
                 restore_reason=restore_reason,
+                trust_file_evidence=trust_file_evidence,
             )
             print("\n".join(report.lines()))
             if apply:
@@ -98,6 +100,11 @@ if __name__ == "__main__":
         action="store_true",
         help="disaster recovery: keep is_published as the files say instead of running the publish gate",
     )
+    p.add_argument(
+        "--trust-file-evidence",
+        action="store_true",
+        help="keep the provenance/verification keys the files carry (default: dropped, lessons become origin `import`)",
+    )
     p.add_argument("--reason", help="why the courses are restored as published (required with --restore-published)")
     p.add_argument("--dsn", default=os.getenv("DATABASE_URL", ""))
     args = p.parse_args()
@@ -112,4 +119,4 @@ if __name__ == "__main__":
     )
     if not docs:
         sys.exit("no course files found")
-    asyncio.run(main(args.dsn, docs, args.apply, args.update, args.restore_published, args.reason))
+    asyncio.run(main(args.dsn, docs, args.apply, args.update, args.restore_published, args.reason, args.trust_file_evidence))

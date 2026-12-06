@@ -278,3 +278,27 @@ async def test_review_columns_in_a_file_are_ignored(db_engine: AsyncEngine, docu
         lessons = (await session.execute(select(Lesson))).scalars().all()
         assert {l.review_status for l in lessons} == {"needs_review"}
         assert all(l.reviewed_content_hash is None for l in lessons)
+
+
+async def test_file_evidence_is_ignored_unless_trusted(db_engine: AsyncEngine, documents: list[dict]) -> None:
+    claimed = {"origin": "ai_batch", "generator": "g", "model": "m", "prompt_version": "p",
+               "verification": {"status": "verified", "exercises": {}}}
+    for lesson in documents[0]["lessons"]:
+        content = dict(lesson["content"])
+        content.update(provenance=claimed, verification={"status": "verified"}, generated_by="cefr-content-agent")
+        lesson["content"] = content
+    await _import(db_engine, [documents[0]])
+    async with AsyncSession(db_engine) as session:
+        lessons = (await session.execute(select(Lesson))).scalars().all()
+        assert {l.content["provenance"]["origin"] for l in lessons} == {"import"}
+        assert all("verification" not in l.content and "generated_by" not in l.content for l in lessons)
+
+
+async def test_trusted_file_evidence_is_kept(db_engine: AsyncEngine, documents: list[dict]) -> None:
+    claimed = {"origin": "ai_batch", "generator": "g", "model": "m", "prompt_version": "p"}
+    for lesson in documents[0]["lessons"]:
+        lesson["content"] = {**lesson["content"], "provenance": claimed}
+    await _import(db_engine, [documents[0]], trust_file_evidence=True)
+    async with AsyncSession(db_engine) as session:
+        lessons = (await session.execute(select(Lesson))).scalars().all()
+        assert {l.content["provenance"]["origin"] for l in lessons} == {"ai_batch"}
