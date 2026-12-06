@@ -496,7 +496,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         start_time = time.time()
         
         # Log request
-        logger.info(
+        logger.debug(
             f"Request: {request.method} {request.url.path} "
             f"from {request.client.host if request.client else 'unknown'}"
         )
@@ -519,10 +519,14 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         duration_ms = (time.time() - start_time) * 1000
         
         # Log response
-        logger.info(
+        # Healthy fast responses are in the gateway access log (same request id); the
+        # backend keeps the ones worth a trace: errors and slow requests.
+        level = logging.INFO if response.status_code >= 400 or duration_ms >= 1000 else logging.DEBUG
+        logger.log(
+            level,
             f"Response: {request.method} {request.url.path} "
             f"Status: {response.status_code} "
-            f"Duration: {duration_ms:.2f}ms"
+            f"Duration: {duration_ms:.2f}ms",
         )
         
         # Add timing header
