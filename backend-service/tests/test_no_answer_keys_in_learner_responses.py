@@ -58,7 +58,10 @@ async def test_lesson_content_and_context_are_clean(
     test_lesson.content = {"exercises": [
         {"id": "a", "type": "multiple_choice", "ui_type": "multiple_choice", "question": "Q",
          "options": ["x", "y"], "correct_answer": "x", "explanation": "x is right"},
-    ]}
+    ], "generated_by": "cefr-content-agent", "generation_mode": "llm", "model": "secret-model",
+        "prompt_version": "p9", "source_job_id": "job-secret", "generated_at": "2026-01-01",
+        "verification": {"status": "verified", "exercises": {"a": "verified"}},
+        "provenance": {"origin": "ai_agent", "model": "secret-model"}}
     await db_session.commit()
     content = await async_client.get(
         f"/api/v1/learning/lessons/{test_lesson.id}/content", headers=auth_headers)
@@ -67,3 +70,6 @@ async def test_lesson_content_and_context_are_clean(
     context = await async_client.get(
         f"/api/v1/learning/lessons/{test_lesson.id}/context", headers=auth_headers)
     _assert_clean(context.json())
+    for body in (content.text, context.text):
+        for needle in ("secret-model", "job-secret", "provenance", "generation_mode", "prompt_version", "verified"):
+            assert needle not in body, f"evidence leaked to the learner: {needle}"

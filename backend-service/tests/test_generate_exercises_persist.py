@@ -35,3 +35,19 @@ def test_generated_content_keeps_the_verification_of_a_verified_batch():
 
 def test_generated_content_omits_verification_for_a_plain_list():
     assert "verification" not in generated_content([])
+
+
+def test_generated_content_carries_server_provenance_with_model_and_prompt_version():
+    verification = {
+        "method": "blind-answer-v1", "status": "verified", "checked": 1, "agreed": 1, "dropped": [],
+        "exercises": {"ex_1": "verified"},
+    }
+    exercises = VerifiedExercises(
+        [{"id": "ex_1", "ui_type": "multiple_choice", "options": ["a", "b"], "correct_answer": "a", "question": "q"}],
+        verification,
+    )
+    provenance = generated_content(exercises, "some/model")["provenance"]
+    assert provenance["origin"] == "ai_batch"
+    assert provenance["model"] == "some/model"
+    assert provenance["prompt_version"]
+    assert provenance["verification"]["exercises"] == {"ex_1": "verified"}

@@ -376,9 +376,9 @@ async def test_apply_never_replaces_curated_pronunciation_with_enriched(content_
 
 async def test_apply_records_how_each_lesson_was_generated_and_verified(content_agent_db):
     artifact = _artifact()
-    verification = {"method": "blind-answer-v1", "checked": 3, "agreed": 3, "dropped": []}
+    verification = {"method": "blind-answer-v1", "status": "none", "checked": 3, "agreed": 3, "dropped": []}
     lesson = artifact["courses"][0]["units"][0]["lessons"][0]
-    lesson.update(generation_mode="template", verification=verification)
+    lesson.update(generation_mode="template", verification=verification, model="m-1", prompt_version="mission-v1")
     upload = _upload()
     job = ContentAgentJob(
         requested_by_id=None,
@@ -399,6 +399,16 @@ async def test_apply_records_how_each_lesson_was_generated_and_verified(content_
     content = (await content_agent_db.scalar(select(Lesson))).content
     assert content["generation_mode"] == "template"
     assert content["verification"] == verification
+    provenance = content["provenance"]
+    assert provenance["origin"] == "ai_agent"
+    assert provenance["generator"] == "deterministic"
+    assert provenance["source_job_id"] == str(job.id)
+    assert provenance["verification"]["status"] == "none"
+    assert provenance["model"] == "m-1" and provenance["prompt_version"] == "mission-v1"
+    assert provenance["source_snapshot_ids"] is not None
+    row = await content_agent_db.scalar(select(ContentProvenance).where(ContentProvenance.entity_type == "lesson"))
+    assert row.job_id == job.id and row.metadata_json["model"] == "m-1"
+    assert (await content_agent_db.scalar(select(Lesson))).review_status == "needs_review"
 
 
 async def test_apply_leaves_provenance_out_when_the_artifact_has_none(content_agent_db):
@@ -421,3 +431,46 @@ async def test_apply_leaves_provenance_out_when_the_artifact_has_none(content_ag
 
     content = (await content_agent_db.scalar(select(Lesson))).content
     assert "generation_mode" not in content and "verification" not in content
+
+
+async def _apply_one(content_agent_db, mutate):
+    artifact = _artifact()
+    mutate(artifact["courses"][0]["units"][0]["lessons"][0])
+    upload = _upload()
+    job = ContentAgentJob(
+        requested_by_id=None, upload_id=upload.id, status="preview_ready", request_hash="a" * 64,
+        revision=1, config={}, progress={"stage": "preview_ready", "percent": 100}, artifact=artifact,
+    )
+    content_agent_db.add_all([upload, job])
+    await content_agent_db.commit()
+    await ContentAgentApplyService.apply(content_agent_db, job.id)
+    await content_agent_db.commit()
+    return (await content_agent_db.scalar(select(Lesson))).content["provenance"]
+
+
+async def test_a_retyped_exercise_is_marked_retyped_not_verified(content_agent_db):
+    def mutate(lesson):
+        lesson["generation_mode"] = "llm"
+        lesson["model"], lesson["prompt_version"] = "m", "mission-v1"
+        lesson["exercises"][0].update(
+            ui_type="short_writing_answer", type="fill_blank", question="Which one is a fruit?",
+            options=["apple", "table"], correct_answer="apple",
+        )
+        lesson["verification"] = {
+            "method": "blind-answer-v1", "status": "verified", "checked": 0, "agreed": 0, "dropped": [],
+            "exercises": {"exercise-0": "unverifiable"},
+        }
+
+    provenance = await _apply_one(content_agent_db, mutate)
+    assert provenance["verification"]["exercises"]["exercise-0"] == "retyped"
+    assert "legacy_derived" not in provenance
+
+
+async def test_a_job_previewed_before_evidence_existed_is_marked_legacy_derived(content_agent_db):
+    def mutate(lesson):
+        lesson["generation_mode"] = "llm"
+        lesson["verification"] = {"method": "blind-answer-v1", "checked": 3, "agreed": 3, "dropped": []}
+
+    provenance = await _apply_one(content_agent_db, mutate)
+    assert provenance["legacy_derived"] is True
+    assert provenance["verification"]["exercises"]["exercise-0"] == "unverifiable"

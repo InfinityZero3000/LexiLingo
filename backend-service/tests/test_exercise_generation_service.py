@@ -71,6 +71,7 @@ async def test_valid_payload_is_returned_sanitized():
     assert "reasoning_effort" not in json.loads(calls[0].content)
     assert result.verification == {
         "method": "blind-answer-v1", "status": "verified", "checked": 2, "agreed": 2, "dropped": [],
+        "exercises": {"1": "verified", "2": "verified", "3": "unverifiable", "4": "unverifiable"},
     }
     blind = json.loads(calls[1].content)["messages"][0]["content"]
     assert "correct_answer" not in blind and "because" not in blind
@@ -219,3 +220,27 @@ async def test_verify_exercises_without_choice_items_makes_no_call():
         [_lesson()[2], _lesson()[3]], course_title="C", level="A1", lesson_title="L", call=call
     )
     assert len(kept) == 2 and stats["checked"] == 0
+
+
+@pytest.mark.asyncio
+async def test_verify_exercises_reports_an_outcome_per_exercise():
+    items = _lesson()
+    choice = [e for e in items if svc.is_verifiable(e)]
+    others = [e for e in items if not svc.is_verifiable(e)]
+    assert choice and others
+
+    async def call(prompt: str) -> dict:
+        answers = []
+        for n, item in enumerate(choice):
+            texts = [o["text"] if isinstance(o, dict) else o for o in item["options"]]
+            index = texts.index(item["correct_answer"]) if n else -1
+            answers.append({"n": n, "index": index})
+        return {"answers": answers}
+
+    kept, stats = await svc.verify_exercises(items, course_title="C", level="A1", lesson_title="L", call=call)
+
+    outcomes = stats["exercises"]
+    assert outcomes[choice[0]["id"]] == "dropped"
+    assert all(outcomes[c["id"]] == "verified" for c in choice[1:])
+    assert all(outcomes[o["id"]] == "unverifiable" for o in others)
+    assert choice[0] not in kept

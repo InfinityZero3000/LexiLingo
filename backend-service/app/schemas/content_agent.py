@@ -216,6 +216,8 @@ class LessonArtifact(BaseModel):
     xp_reward: int = Field(default=20, ge=0)
     generation_mode: Literal["llm", "template"] | None = None
     verification: dict[str, Any] | None = None
+    model: str | None = None
+    prompt_version: str | None = None
 
 
 class UnitArtifact(BaseModel):

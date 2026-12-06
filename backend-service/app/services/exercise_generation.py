@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # llama-3.3-70b-versatile and openai/gpt-oss-120b are gone/quota-bound on Groq.
 GROQ_MODEL = os.getenv("EXERCISE_GEN_MODEL", "qwen/qwen3.8-27b")
+# Bump when _build_prompt or the verification prompt changes: lessons record which one wrote them.
+PROMPT_VERSION = "exercise-gen-v1"
 
 # One admin request must finish inside the gateway's 300s read timeout, and
 # under 100s so a Cloudflare-style proxy in front of the API does not cut it first.
@@ -169,6 +171,19 @@ def lesson_is_varied(exercises: list) -> bool:
     )
 
 
+def ai_provenance(exercises: list, model: str = GROQ_MODEL, origin: str = "ai_batch") -> dict:
+    """Server-side evidence for exercises this module generated and verified."""
+    from app.services.content_evidence import build_provenance, verification_from_stats
+
+    return build_provenance(
+        origin,
+        generator="exercise-generation",
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        verification=verification_from_stats(getattr(exercises, "verification", None), exercises),
+    )
+
+
 def generated_content(exercises: list, model: str = GROQ_MODEL) -> dict:
     """The lesson `content` a generation run writes, stamped with where it came from."""
     content = {
@@ -176,7 +191,9 @@ def generated_content(exercises: list, model: str = GROQ_MODEL) -> dict:
         "version": 1,
         "generated_by": "exercise-generation",
         "model": model,
+        "prompt_version": PROMPT_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "provenance": ai_provenance(exercises, model),
     }
     verification = getattr(exercises, "verification", None)
     if verification:
@@ -209,13 +226,22 @@ class VerifiedExercises(list):
         self.verification = verification or {}
 
 
+def _option_texts(exercise: dict) -> list:
+    return [o.get("text", "") if isinstance(o, dict) else o for o in exercise.get("options") or []]
+
+
 def is_verifiable(exercise: dict) -> bool:
-    options = exercise.get("options") or []
+    """A choice question whose stored key is one of its options (options may be strings or {text})."""
+    texts = _option_texts(exercise)
     return (
-        exercise["ui_type"] not in UNVERIFIABLE_UI_TYPES
-        and len(options) >= 2
-        and exercise["correct_answer"] in options
+        exercise.get("ui_type") not in UNVERIFIABLE_UI_TYPES
+        and len(texts) >= 2
+        and exercise.get("correct_answer") in texts
     )
+
+
+def _exercise_key(exercise: dict, index: int) -> str:
+    return str(exercise["id"]) if exercise.get("id") else f"#{index}"
 
 
 def _norm(value) -> str:
@@ -254,8 +280,18 @@ async def verify_exercises(
     the explanation, and an exercise survives only if it picks the stored answer.
     Raises VerificationUnavailable when the pass cannot be completed (after one retry)."""
     checked = [e for e in exercises if is_verifiable(e)]
-    stats = {"method": VERIFY_METHOD, "status": "verified", "checked": len(checked), "agreed": 0, "dropped": []}
+    stats = {
+        "method": VERIFY_METHOD,
+        "status": "verified",
+        "checked": len(checked),
+        "agreed": 0,
+        "dropped": [],
+        "exercises": {
+            _exercise_key(e, i): "unverifiable" for i, e in enumerate(exercises) if not is_verifiable(e)
+        },
+    }
     if not checked:
+        stats["status"] = "none"
         return list(exercises), stats
 
     prompt = _verification_prompt(course_title, level, lesson_title, checked)
@@ -280,12 +316,15 @@ async def verify_exercises(
     dropped_ids = set()
     for n, item in enumerate(checked):
         index = picks.get(n)
-        options = item["options"]
+        options = _option_texts(item)
+        key = _exercise_key(item, exercises.index(item))
         if index is not None and 0 <= index < len(options) and _norm(options[index]) == _norm(item["correct_answer"]):
             stats["agreed"] += 1
+            stats["exercises"][key] = "verified"
         else:
             dropped_ids.add(id(item))
             stats["dropped"].append(item.get("id"))
+            stats["exercises"][key] = "dropped"
     return [e for e in exercises if id(e) not in dropped_ids], stats
 
 
@@ -452,7 +491,7 @@ async def generate_lesson_exercises(
                                 raise ExerciseGenerationFailed("answer keys could not be verified")
                             return VerifiedExercises(
                                 exercises,
-                                {"method": VERIFY_METHOD, "status": "unverified", "checked": 0, "agreed": 0, "dropped": []},
+                                {"method": VERIFY_METHOD, "status": "unverified", "checked": 0, "agreed": 0, "dropped": [], "exercises": {}},
                             )
                         if not stats["dropped"] or (
                             len(survivors) >= MIN_VERIFIED_EXERCISES and lesson_is_varied(survivors)

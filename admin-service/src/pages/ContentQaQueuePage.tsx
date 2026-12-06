@@ -8,6 +8,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
+import { GenerationEvidence } from "../components/GenerationEvidence";
 import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   applyContentAgentJob,
@@ -345,6 +346,7 @@ export const ContentQaQueuePage = () => {
                             <div className="table-sub" style={{ marginBottom: 8 }}>
                               {lesson.outcome ? `Outcome: ${lesson.outcome}` : "No outcome set."}
                             </div>
+                            <GenerationEvidence lesson={lesson} />
                             <div className="stack" style={{ gap: 6 }}>
                               {lesson.exercises.map((exercise) => (
                                 <div
@@ -421,7 +423,7 @@ export const ContentQaQueuePage = () => {
                   disabled={selected.status !== "preview_ready"}
                   onClick={() => runAction("apply")}
                 >
-                  <CheckCircle size={16} /> Approve & publish
+                  <CheckCircle size={16} /> {t.contentEvidence.applyAsDraft}
                 </button>
                 <button
                   className="ghost-button danger"

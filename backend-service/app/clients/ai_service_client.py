@@ -50,6 +50,24 @@ async def invalidate_learner_card(user_id: Any) -> None:
         logger.warning("Learner-card invalidation failed for %s: %s", user_id, exc)
 
 
+async def cefr_level_profiles(groups: list[dict[str, int]]) -> dict[str, Any] | None:
+    """Per-level word counts for each group (and their total) from ai-service, or None
+    when it cannot answer within 5 s. Only aggregates come back, never a word list."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+            response = await client.post(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/cefr-profile",
+                headers={"X-Admin-Api-Key": os.getenv("AI_ADMIN_API_KEY", "").strip()},
+                json={"groups": groups},
+            )
+        response.raise_for_status()
+        body = response.json()
+        return body if isinstance(body, dict) and "total" in body and "profiles" in body else None
+    except Exception:
+        logger.warning("CEFR level profile request failed", exc_info=True)
+        return None
+
+
 async def diagnose_error(text: str, level: str | None = None) -> str | None:
     """Return the primary diagnosed error type, or None on any failure."""
     try:

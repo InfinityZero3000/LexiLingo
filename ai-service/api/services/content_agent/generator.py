@@ -416,6 +416,8 @@ def _deterministic_lesson(
         estimated_minutes=max(10, request.exercises_per_lesson * 2),
         xp_reward=request.exercises_per_lesson * 2,
         generation_mode="template",
+        model=None,
+        prompt_version=None,
     )
 
 
@@ -618,6 +620,9 @@ def _widget_misfit(ui_type: str, question: str, raw_exercise: dict) -> str | Non
     return None
 
 
+MISSION_PROMPT_VERSION = "mission-v1"
+
+
 def _mission_prompt(
     planned_lesson: PlannedLesson,
     level: object,
@@ -724,6 +729,7 @@ class LLMMissionGenerator:
         self._url = _GEMINI_URL_TEMPLATE.format(model=model, api_key=api_key)
         self._timeout_seconds = timeout_seconds
         self._max_attempts = max_attempts
+        self.model_name = model
         self.warnings: list[str] = []
 
     async def generate_courses(
@@ -932,6 +938,8 @@ class LLMMissionGenerator:
             estimated_minutes=max(10, request.exercises_per_lesson * 2),
             xp_reward=request.exercises_per_lesson * 2,
             generation_mode="llm",
+            model=self.model_name,
+            prompt_version=MISSION_PROMPT_VERSION,
         )
 
 
@@ -964,6 +972,7 @@ class GroqMissionGenerator(LLMMissionGenerator):
         self._model = (
             model or os.getenv("CONTENT_AGENT_GROQ_MODEL") or "qwen/qwen3.8-27b"
         )
+        self.model_name = self._model
 
     async def _call_json(
         self,

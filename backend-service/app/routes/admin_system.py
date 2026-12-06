@@ -43,7 +43,7 @@ async def seed_sample_data(
     shop_items_created = await admin_seed_service.seed_shop_items(db)
     categories_created, category_ids = await admin_seed_service.seed_course_categories(db)
     courses_created, units_created, lessons_created = await admin_seed_service.seed_courses(
-        db, category_ids
+        db, category_ids, publish=True
     )
 
     await db.commit()

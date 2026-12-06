@@ -12,9 +12,10 @@ import anyio
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
-from sqlalchemy import desc, func, insert, or_, select
+from sqlalchemy import delete, desc, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import invalidate_cache
@@ -25,7 +26,17 @@ from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
 from app.models.content import GrammarItem, QuestionItem, TestExam
 from app.core.blank_contract import question_bank_problems
-from app.models.course import Course, Lesson, Unit, count_exercises, exercise_shape_problems
+from app.core.content_hash import exercises_of
+from app.core.refusal import refusal
+from app.models.course import (
+    Course,
+    CoursePublishRecord,
+    Lesson,
+    LessonGenerationDraft,
+    Unit,
+    count_exercises,
+    exercise_shape_problems,
+)
 from app.models.course_category import CourseCategory
 from app.models.user import User
 from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
@@ -42,38 +53,60 @@ from app.schemas.content import (
 )
 from app.schemas.course import (
     CourseCreate,
+    CoursePublishUpdate,
     CourseResponse,
     CourseUpdate,
     LessonCreate,
     LessonDetailResponse,
     LessonResponse,
+    LessonSave,
     LessonUpdate,
     UnitCreate,
     UnitResponse,
     UnitUpdate,
 )
 from app.schemas.response import ApiResponse
-from app.services import content_deletion, exercise_generation
+from app.services import content_deletion, content_evidence, exercise_generation
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+DRAFT_TTL_HOURS = 24
 
 require_courses = require_resource("courses")
 require_content = require_resource("content")
 
 
-async def _assert_publishable(db: AsyncSession, course_id: UUID) -> None:
-    """Guard every path that flips a course to published — learners get a
-    409 on lessons without exercises, so a course must be complete first."""
-    blockers = await CourseCRUD.publish_blockers(db, course_id)
-    if blockers:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Cannot publish this course: "
-                + "; ".join(blockers[:10])
-                + (f" (and {len(blockers) - 10} more)" if len(blockers) > 10 else "")
-            ),
+async def _assert_publishable(
+    db: AsyncSession, course_id: UUID, overrides: Optional[dict] = None
+) -> tuple[dict, dict[str, str]]:
+    """Guard every path that flips a course to published. Returns the readiness
+    report and the overrides it actually needed; refuses with the full list of
+    what is missing in `error.details`."""
+    valid, problems = content_evidence.clean_overrides(overrides)
+    if problems:
+        raise refusal(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Invalid override: " + "; ".join(problems),
+            {"reason": "invalid_override", "problems": problems},
         )
+    report = await content_evidence.course_readiness(db, course_id)
+    remaining = content_evidence.unmet(report, valid)
+    if remaining:
+        messages = [item["message"] for item in remaining]
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "Cannot publish this course: "
+            + "; ".join(messages[:10])
+            + (f" (and {len(messages) - 10} more)" if len(messages) > 10 else ""),
+            {
+                "reason": "publish_blocked",
+                "blockers": [item for item in remaining if item["check"] not in content_evidence.OVERRIDABLE_CHECKS],
+                "overridable": [item for item in remaining if item["check"] in content_evidence.OVERRIDABLE_CHECKS],
+                "checks": report["checks"],
+            },
+        )
+    needed = {item["check"] for item in report["overridable"]}
+    return report, {check: reason for check, reason in valid.items() if check in needed}
 
 
 def _assert_exercises_playable(content) -> None:
@@ -93,12 +126,50 @@ def _assert_exercises_playable(content) -> None:
         )
 
 
+def _lesson_update_of(body: "LessonSave") -> LessonUpdate:
+    return LessonUpdate(**body.model_dump(exclude={"draft_id"}, exclude_unset=True))
+
+
+async def _lesson_drafts(
+    db: AsyncSession, lesson_id: UUID, draft_id: Optional[UUID]
+) -> list[LessonGenerationDraft]:
+    """The lesson's unexpired AI drafts, latest first, locked.
+
+    A named `draft_id` that is gone, expired, consumed or another lesson's is refused:
+    the usual cause is a second save of a draft that was already used.
+    """
+    now = datetime.now(timezone.utc)
+    if draft_id is not None:
+        named = await db.get(LessonGenerationDraft, draft_id, with_for_update=True)
+        if named is None or named.lesson_id != lesson_id or named.expires_at <= now:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "This AI draft was already saved or has expired — generate it again.",
+                {"reason": "draft_unavailable"},
+            )
+    rows = await db.execute(
+        select(LessonGenerationDraft)
+        .where(LessonGenerationDraft.lesson_id == lesson_id, LessonGenerationDraft.expires_at > now)
+        .order_by(desc(LessonGenerationDraft.created_at))
+        .with_for_update()
+    )
+    return list(rows.scalars().all())
+
+
 async def _apply_lesson_update(
-    db: AsyncSession, lesson_id: UUID, lesson_update: LessonUpdate
+    db: AsyncSession,
+    lesson_id: UUID,
+    lesson_update: LessonUpdate,
+    draft_id: Optional[UUID] = None,
 ) -> Lesson:
     """The one write path for lesson edits — both PUT /lessons/{id} and
     PUT /lessons/{id}/content go through here so guards can't be bypassed
-    by picking the other endpoint."""
+    by picking the other endpoint.
+
+    Evidence is the server's: provenance keys in the client's content are replaced
+    by the stored ones (or by an AI draft's, when `draft_id` names the draft these
+    exact exercises came from), and a change to the exercises withdraws any approval.
+    """
     lesson = await LessonCRUD.get_lesson(db, lesson_id)
     if not lesson:
         raise HTTPException(
@@ -109,9 +180,10 @@ async def _apply_lesson_update(
     fields = lesson_update.model_dump(exclude_unset=True)
     if "content" in fields:
         _assert_exercises_playable(fields["content"])
-    if "content" in fields and not count_exercises(fields["content"]):
-        course = await CourseCRUD.get_course(db, lesson.course_id)
-        if course and course.is_published:
+        # Lock the course row: a save and a publish of the same course must not interleave.
+        course = await CourseCRUD.get_course_for_update(db, lesson.course_id)
+        published = bool(course and course.is_published)
+        if not count_exercises(fields["content"]) and published:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
@@ -119,6 +191,38 @@ async def _apply_lesson_update(
                     "course — unpublish the course first."
                 ),
             )
+        candidates = await _lesson_drafts(db, lesson_id, draft_id)
+        stored, matched = content_evidence.merge_evidence(
+            lesson.content,
+            fields["content"],
+            [(d.provenance, d.exercise_hashes) for d in candidates],
+        )
+        if matched:
+            if published:
+                raise refusal(
+                    status.HTTP_409_CONFLICT,
+                    "AI-generated exercises cannot be saved into a published course — unpublish it first.",
+                    {"reason": "ai_content_in_published_course"},
+                )
+            present = {content_evidence.exercise_hash(e) for e in exercises_of(stored)}
+            try:
+                for draft in candidates:
+                    if present & set(draft.exercise_hashes):
+                        await db.delete(draft)
+                await db.flush()
+            except StaleDataError:
+                await db.rollback()
+                raise refusal(
+                    status.HTTP_409_CONFLICT,
+                    "This AI draft was already saved — generate it again.",
+                    {"reason": "draft_unavailable"},
+                )
+        lesson_update.content = stored
+        if content_evidence.content_hash(lesson.content) != content_evidence.content_hash(stored):
+            lesson.review_status = content_evidence.NEEDS_REVIEW
+            lesson.reviewed_by = None
+            lesson.reviewed_at = None
+            lesson.reviewed_content_hash = None
 
     updated = await LessonCRUD.update_lesson(db, lesson_id, lesson_update)
     if not updated:
@@ -126,6 +230,11 @@ async def _apply_lesson_update(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lesson not found"
         )
+    if updated.review_status == content_evidence.APPROVED and updated.reviewed_content_hash != content_evidence.lesson_hash(updated):
+        updated.review_status = content_evidence.NEEDS_REVIEW
+        updated.reviewed_by = None
+        updated.reviewed_at = None
+        updated.reviewed_content_hash = None
     return updated
 
 
@@ -353,22 +462,26 @@ async def create_course(
 @router.put("/courses/{course_id}", response_model=ApiResponse[CourseResponse])
 async def update_course(
     course_id: UUID,
-    course_update: CourseUpdate,
+    body: CoursePublishUpdate,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
     """
     Update an existing course.
 
-    Admin only endpoint.
+    Admin only endpoint. Publishing (draft -> published) runs the readiness gate;
+    `overrides` carries a written reason for each overridable check it reports.
     """
+    course_update = CourseUpdate(**body.model_dump(exclude={"overrides"}, exclude_unset=True))
     # Gate the draft → published transition only. The dashboard resubmits the
     # whole form (is_published included) on every edit, so gating "payload says
     # published" would block routine edits to an already-live course.
     if course_update.is_published:
-        existing = await CourseCRUD.get_course(db, course_id)
+        existing = await CourseCRUD.get_course_for_update(db, course_id)
         if existing is not None and not existing.is_published:
-            await _assert_publishable(db, course_id)
+            report, applied = await _assert_publishable(db, course_id, body.overrides)
+            # Same transaction as the status change: no published course without its record.
+            db.add(content_evidence.publish_record(course_id, admin_user.id, report, applied))
     if "category_id" in course_update.model_fields_set:
         await _require_category(db, course_update.category_id)
 
@@ -386,6 +499,34 @@ async def update_course(
         message="Course updated successfully",
         data=CourseResponse.model_validate(updated_course)
     )
+
+
+@router.get("/courses/{course_id}/publish-readiness", response_model=ApiResponse[dict])
+async def course_publish_readiness(
+    course_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    """What stands between this course and publication, and its past publications."""
+    if await CourseCRUD.get_course(db, course_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    report = await content_evidence.course_readiness(db, course_id)
+    records = await db.execute(
+        select(CoursePublishRecord)
+        .where(CoursePublishRecord.course_id == course_id)
+        .order_by(desc(CoursePublishRecord.published_at))
+        .limit(20)
+    )
+    report["publish_history"] = [
+        {
+            "id": str(record.id),
+            "published_at": record.published_at.isoformat(),
+            "published_by": str(record.published_by) if record.published_by else None,
+            "overrides": record.overrides,
+        }
+        for record in records.scalars().all()
+    ]
+    return ApiResponse(success=True, message="Publish readiness", data=report)
 
 
 @router.delete("/courses/{course_id}", response_model=ApiResponse[dict])
@@ -665,7 +806,7 @@ async def create_lesson(
 @router.put("/lessons/{lesson_id}", response_model=ApiResponse[LessonResponse])
 async def update_lesson(
     lesson_id: UUID,
-    lesson_update: LessonUpdate,
+    body: LessonSave,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -674,7 +815,7 @@ async def update_lesson(
 
     Admin only endpoint.
     """
-    updated_lesson = await _apply_lesson_update(db, lesson_id, lesson_update)
+    updated_lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(body), body.draft_id)
 
     return ApiResponse(
         success=True,
@@ -728,7 +869,7 @@ async def get_lesson_detail(
 @router.put("/lessons/{lesson_id}/content", response_model=ApiResponse[dict])
 async def update_lesson_content(
     lesson_id: UUID,
-    payload: LessonUpdate,
+    payload: LessonSave,
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses)
 ):
@@ -738,22 +879,92 @@ async def update_lesson_content(
     because the admin dashboard's exercise editor calls this URL. It returns
     the full content so the editor can re-render from the saved state.
     """
-    lesson = await _apply_lesson_update(db, lesson_id, payload)
+    lesson = await _apply_lesson_update(db, lesson_id, _lesson_update_of(payload), payload.draft_id)
     data = LessonDetailResponse.model_validate(lesson).model_dump()
     return ApiResponse(success=True, message="Lesson content updated", data=data)
 
 
-def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID) -> list[dict]:
-    """Give every generated exercise an id that collides with nothing already in the lesson."""
+class LessonReviewRequest(BaseModel):
+    approve: bool = True
+
+
+@router.post("/lessons/{lesson_id}/review", response_model=ApiResponse[dict])
+async def review_lesson(
+    lesson_id: UUID,
+    body: LessonReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    """Approve the lesson's exercises as they are now (bound to their hash), or withdraw approval."""
+    lesson = await LessonCRUD.get_lesson(db, lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+
+    if body.approve:
+        exercises = exercises_of(lesson.content)
+        if not exercises:
+            raise refusal(
+                status.HTTP_409_CONFLICT, "A lesson without exercises cannot be approved", {"reason": "no_exercises"}
+            )
+        problems = [
+            f"exercise {index + 1}: {problem}"
+            for index, exercise in enumerate(exercises)
+            for problem in exercise_shape_problems(exercise)
+        ]
+        if problems:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                "Cannot approve a lesson with invalid exercises: " + "; ".join(problems[:10]),
+                {"reason": "invalid_exercises", "problems": problems},
+            )
+        lesson.review_status = content_evidence.APPROVED
+        lesson.reviewed_by = admin_user.id
+        lesson.reviewed_at = datetime.now(timezone.utc)
+        lesson.reviewed_content_hash = content_evidence.lesson_hash(lesson)
+    else:
+        lesson.review_status = content_evidence.NEEDS_REVIEW
+        lesson.reviewed_by = None
+        lesson.reviewed_at = None
+        lesson.reviewed_content_hash = None
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        message="Lesson approved" if body.approve else "Approval withdrawn",
+        data={
+            "lesson_id": str(lesson.id),
+            "review_status": lesson.review_status,
+            "reviewed_by": str(lesson.reviewed_by) if lesson.reviewed_by else None,
+            "reviewed_at": lesson.reviewed_at.isoformat() if lesson.reviewed_at else None,
+            "reviewed_content_hash": lesson.reviewed_content_hash,
+        },
+    )
+
+
+def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID) -> dict[str, str]:
+    """Give every generated exercise an id that collides with nothing already in the lesson
+    (or in its unsaved drafts). Returns old -> new for the ids that changed."""
     seen = set(taken)
+    renamed: dict[str, str] = {}
     counter = 1
     for exercise in exercises:
         if not exercise.get("id") or str(exercise["id"]) in seen:
             while f"ex_{lesson_id}_{counter}" in seen:
                 counter += 1
+            if exercise.get("id"):
+                renamed[str(exercise["id"])] = f"ex_{lesson_id}_{counter}"
             exercise["id"] = f"ex_{lesson_id}_{counter}"
         seen.add(str(exercise["id"]))
-    return exercises
+    return renamed
+
+
+def _rekey_verification(verification: Optional[dict], renamed: dict[str, str]) -> Optional[dict]:
+    """Follow renamed exercise ids in a verification result (its per-exercise map and dropped list)."""
+    if not verification or not renamed:
+        return verification
+    rekeyed = dict(verification)
+    rekeyed["exercises"] = {renamed.get(k, k): v for k, v in (verification.get("exercises") or {}).items()}
+    rekeyed["dropped"] = [renamed.get(str(d), d) for d in verification.get("dropped") or []]
+    return rekeyed
 
 
 @router.post("/lessons/{lesson_id}/generate-exercises", response_model=ApiResponse[dict])
@@ -762,11 +973,18 @@ async def generate_lesson_exercises_draft(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_courses),
 ):
-    """AI-draft 5 exercises for a lesson. Returns them without saving; the editor saves via PUT."""
+    """AI-draft 5 exercises for a lesson. Returns them without saving; the editor saves via PUT,
+    sending back `draft_id` so the server attaches the evidence it holds for this draft."""
     lesson = await LessonCRUD.get_lesson(db, lesson_id)
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
     course = await CourseCRUD.get_course(db, lesson.course_id)
+    if course is not None and course.is_published:
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "AI-generated exercises cannot go into a published course — unpublish it first.",
+            {"reason": "ai_content_in_published_course"},
+        )
     unit = await UnitCRUD.get_unit(db, lesson.unit_id) if lesson.unit_id else None
 
     course_title = course.title if course else ""
@@ -774,8 +992,17 @@ async def generate_lesson_exercises_draft(
     unit_title = unit.title if unit else ""
     lesson_title = lesson.title
     lesson_uuid = lesson.id
+    admin_id = admin_user.id
     existing = (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
     taken = {str(e["id"]) for e in existing or [] if isinstance(e, dict) and e.get("id")}
+    unsaved = await db.execute(
+        select(LessonGenerationDraft.provenance).where(
+            LessonGenerationDraft.lesson_id == lesson_uuid,
+            LessonGenerationDraft.expires_at > datetime.now(timezone.utc),
+        )
+    )
+    for provenance in unsaved.scalars().all():
+        taken |= set(((provenance or {}).get("verification") or {}).get("exercises") or {})
     # Nothing was written; release the pooled connection before the ~90s AI call.
     # ORM objects are expired after this, so only the locals above may be used.
     await db.rollback()
@@ -799,11 +1026,31 @@ async def generate_lesson_exercises_draft(
             detail="AI could not produce a valid lesson, try again",
         )
 
-    _unique_exercise_ids(exercises, taken, lesson_uuid)
+    renamed = _unique_exercise_ids(exercises, taken, lesson_uuid)
+    exercises = exercise_generation.VerifiedExercises(
+        exercises, _rekey_verification(getattr(exercises, "verification", None), renamed)
+    )
+    draft = LessonGenerationDraft(
+        lesson_id=lesson_uuid,
+        created_by=admin_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=DRAFT_TTL_HOURS),
+        exercises_hash=content_evidence.draft_hash(list(exercises)),
+        exercise_hashes=[content_evidence.exercise_hash(e) for e in exercises],
+        provenance=exercise_generation.ai_provenance(exercises, origin="ai_admin_draft"),
+    )
+    db.add(draft)
+    await db.execute(
+        delete(LessonGenerationDraft).where(LessonGenerationDraft.expires_at <= datetime.now(timezone.utc))
+    )
+    await db.commit()
     return ApiResponse(
         success=True,
         message="Draft generated",
-        data={"exercises": exercises, "verification": getattr(exercises, "verification", None)},
+        data={
+            "exercises": exercises,
+            "verification": getattr(exercises, "verification", None),
+            "draft_id": str(draft.id),
+        },
     )
 
 

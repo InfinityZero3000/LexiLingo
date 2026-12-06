@@ -11,6 +11,7 @@ import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
+import { CoursePublishDialog } from "../components/CoursePublishDialog";
 import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   ContentAgentDrawer,
@@ -93,6 +94,7 @@ export const CoursesPage = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState<{ id: string; title: string } | null>(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -480,8 +482,12 @@ export const CoursesPage = () => {
                         {t.courses.units}
                       </button>
                       <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                      {row.is_published && (
+                      {row.is_published ? (
                         <button className="ghost-button small" onClick={() => handleUnpublish(row)}>{t.deletion.unpublish}</button>
+                      ) : (
+                        <button className="ghost-button small" onClick={() => setPublishing({ id: row.id, title: row.title })}>
+                          {t.contentEvidence.reviewPublish}
+                        </button>
                       )}
                       <button
                         className="ghost-button small danger"
@@ -647,16 +653,7 @@ export const CoursesPage = () => {
                 })}
             </div>
             <div className="form-checkbox-card">
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={form.is_published}
-                  disabled={!editingId}
-                  onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
-                />
-                <span>{t.courses.publishNow}</span>
-              </label>
-              <p className="form-hint">{t.courses.publishRequirement}</p>
+              <p className="form-hint">{t.contentEvidence.publishViaPanel}</p>
             </div>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>
@@ -666,6 +663,15 @@ export const CoursesPage = () => {
             </div>
           </form>
         </Dialog>
+      )}
+
+      {publishing && (
+        <CoursePublishDialog
+          courseId={publishing.id}
+          title={publishing.title}
+          onClose={() => setPublishing(null)}
+          onPublished={() => { void loadCourses(); }}
+        />
       )}
 
       {showImport && (

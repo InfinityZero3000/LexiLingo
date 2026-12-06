@@ -283,8 +283,15 @@ class LessonArtifact(BaseModel):
         default=None, description="How the exercises were made: model-written or fixed template"
     )
     verification: dict[str, Any] | None = Field(
-        default=None, description="Blind second-pass stats for the answer keys; None when not checked"
+        default=None,
+        description=(
+            "Blind second-pass result for the answer keys: method, status (verified|partial|"
+            "unavailable|none) and `exercises`, an id -> verified|unverifiable|dropped map; "
+            "None when not checked"
+        ),
     )
+    model: str | None = Field(default=None, description="Model that wrote the lesson; None for the template")
+    prompt_version: str | None = Field(default=None, description="Version of the lesson prompt")
 
 
 class UnitArtifact(BaseModel):

@@ -13,6 +13,7 @@ Run:
     venv/bin/python3 scripts/audit_course_content.py --fix-unplayable  # repair broken exercises
     venv/bin/python3 scripts/audit_course_content.py --level-fit       # report: text vs declared CEFR level
     venv/bin/python3 scripts/audit_course_content.py --balance         # report: skills, production, outcomes
+    venv/bin/python3 scripts/audit_course_content.py --evidence        # report: review state and AI evidence per course
 
 Fix a reported course by authoring exercises in the admin dashboard or with
 `scripts/generate_exercises_ai.py`, then publish it again.
@@ -255,7 +256,7 @@ async def audit(
         )
         broken = 0
         for course in result.scalars().all():
-            blockers = await CourseCRUD.publish_blockers(db, course.id)
+            blockers = await CourseCRUD.playability_blockers(db, course.id)
             if not blockers:
                 continue
             broken += 1
@@ -277,6 +278,25 @@ async def audit(
             else "\nAll published courses are fully playable."
         )
         return broken
+
+
+async def audit_evidence() -> None:
+    from app.services.content_evidence import evidence_summary
+
+    async with AsyncSessionLocal() as db:
+        summary = await evidence_summary(db)
+    print("| course | live | lessons | legacy | needs_review | approved | AI lessons | AI missing evidence |")
+    print("|---|---|---|---|---|---|---|---|")
+    for item in summary["courses"]:
+        print(
+            f"| {item['title']} | {'yes' if item['is_published'] else 'no'} | {item['lessons']} | {item['legacy']} "
+            f"| {item['needs_review']} | {item['approved']} | {item['ai_lessons']} | {item['ai_missing_evidence']} |"
+        )
+    totals = summary["totals"]
+    print(
+        f"\n{totals['lessons']} lessons: {totals['legacy']} legacy, {totals['needs_review']} need review, "
+        f"{totals['approved']} approved; {totals['ai_missing_evidence']} of {totals['ai_lessons']} AI lessons lack evidence."
+    )
 
 
 if __name__ == "__main__":
@@ -314,7 +334,15 @@ if __name__ == "__main__":
         action="store_true",
         help="report-only: skills measured, units without production, lesson outcomes",
     )
+    parser.add_argument(
+        "--evidence",
+        action="store_true",
+        help="report-only: lessons per review state and AI lessons missing evidence, per course",
+    )
     args = parser.parse_args()
+    if args.evidence:
+        asyncio.run(audit_evidence())
+        sys.exit(0)
     if args.level_fit or args.balance:
         asyncio.run(audit_quality(args.level_fit, args.balance))
         sys.exit(0)

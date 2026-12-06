@@ -9,7 +9,14 @@ Extended with Phase 1-4 models + RBAC
 from app.models.user import User, UserDevice, RefreshToken
 
 # Course models (Phase 2)
-from app.models.course import Course, Unit, Lesson, MediaResource
+from app.models.course import (
+    Course,
+    CoursePublishRecord,
+    Lesson,
+    LessonGenerationDraft,
+    MediaResource,
+    Unit,
+)
 from app.models.course_category import CourseCategory
 from app.models.banner import Banner
 
@@ -157,6 +164,8 @@ __all__ = [
     "Unit",
     "Lesson",
     "MediaResource",
+    "CoursePublishRecord",
+    "LessonGenerationDraft",
     # Vocabulary (Phase 3)
     "VocabularyItem",
     "UserVocabulary",
