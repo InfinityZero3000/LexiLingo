@@ -40,3 +40,12 @@ SLOs (`report.py`): error share ≤ 1%, read p95 ≤ 1500 ms, write p95 ≤ 2500
 They are proposals until the owner agrees different ones.
 
 Tests: `pytest load/tests`.
+
+## Production runs hold the auto-deploy lock
+
+`run_prod_window.sh` holds `/var/lib/lexilingo/auto-deploy/lock` for the length of the run plus 15 minutes
+(it expires on its own and is released at the end). `auto-deploy.sh` takes that lock with `flock -n` and
+skips while it is held, so no deploy recreates containers mid-run. On 2026-12-06 one did: the 502s of a
+200-VU run were that deploy, not capacity. The script aborts (exit 15) if a deploy already holds the lock.
+It also streams server CPU, memory, swap and DB connections to `<out>/server.txt` (`sample_prod.sh`) and
+stops the load if available memory drops below 200 MiB.
