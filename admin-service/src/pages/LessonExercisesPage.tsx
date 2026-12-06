@@ -13,6 +13,8 @@ import {
   UI_TYPE_LABELS,
   UI_TYPE_TO_TYPE,
 } from "../lib/adminApi";
+import { LessonEvidencePanel, ExerciseEvidenceBadge } from "../components/LessonEvidencePanel";
+import { exerciseEvidence } from "../lib/contentEvidence";
 import { ExerciseTypeForm } from "../components/ExerciseTypeForm";
 import { Dialog } from "../components/Dialog";
 import { useI18n } from "../lib/i18n";
@@ -281,7 +283,9 @@ const ExerciseRow = ({
   onDelete,
   onMoveUp,
   onMoveDown,
+  evidence,
 }: {
+  evidence?: "verified" | "unverifiable" | "dropped" | "edited" | "none";
   exercise: Exercise;
   index: number;
   total: number;
@@ -302,6 +306,7 @@ const ExerciseRow = ({
       {UI_TYPE_LABELS[exercise.ui_type as UiType] ?? exercise.ui_type}
     </span>
     <p className="exercise-question">{exercise.question || <em>{tr.lessonExercises.noQuestionText}</em>}</p>
+    {evidence && <ExerciseEvidenceBadge state={evidence} />}
     <div className="exercise-row-actions">
       <button
         type="button"
@@ -371,6 +376,7 @@ export const LessonExercisesPage = () => {
   const savingRef = useRef(false);
   const [genError, setGenError] = useState<{ message: string; retry: boolean } | null>(null);
   const [genNotice, setGenNotice] = useState<string | null>(null);
+  const [draftIds, setDraftIds] = useState<string[]>([]);
 
   // Modal states
   const [showTypeSelector, setShowTypeSelector] = useState(false);
@@ -451,9 +457,17 @@ export const LessonExercisesPage = () => {
     setSaving(true);
     setError(null);
     try {
-      const res = await updateLessonContent(lessonId, exercises, estimatedMinutes);
+      // One unsaved AI draft is named so the server attaches its evidence; with
+      // several the server matches the exercises against the lesson's drafts itself.
+      const res = await updateLessonContent(
+        lessonId,
+        exercises,
+        estimatedMinutes,
+        draftIds.length === 1 ? draftIds[0] : null,
+      );
       if (res.success) {
         setIsDirty(false);
+        setDraftIds([]);
         setSaveSuccess(true);
         if (res.data) {
           setLesson(res.data);
@@ -481,6 +495,8 @@ export const LessonExercisesPage = () => {
     try {
       const res = await generateLessonExercises(lessonId);
       const drafts = res.data?.exercises ?? [];
+      const draftId = res.data?.draft_id;
+      if (draftId) setDraftIds((ids) => [...ids, draftId]);
       setExercises((prev) => appendWithFreshIds(prev, drafts, lessonId));
       if (drafts.length > 0) markDirty();
       setGenNotice(t.aiGenerate.added.replace("{count}", String(drafts.length)));
@@ -509,6 +525,9 @@ export const LessonExercisesPage = () => {
       navigate("/admin/lessons");
     }
   };
+
+  const provenance = lesson?.content?.provenance;
+  const evidence = exerciseEvidence(exercises, provenance);
 
   // ── render ──
 
@@ -566,6 +585,17 @@ export const LessonExercisesPage = () => {
           <span className="table-meta">{t.lessonExercises.exercisesCount.replace("{n}", String(exercises.length))}</span>
         </div>
       </section>
+
+      {lessonId && (
+        <LessonEvidencePanel
+          lessonId={lessonId}
+          provenance={provenance}
+          exercises={exercises}
+          reviewStatus={lesson?.review_status}
+          dirty={isDirty}
+          onReviewChange={(status) => setLesson((prev) => (prev ? { ...prev, review_status: status } : prev))}
+        />
+      )}
 
       {/* Error */}
       {error && (
@@ -646,6 +676,7 @@ export const LessonExercisesPage = () => {
               onDelete={() => handleDelete(idx)}
               onMoveUp={() => handleMove(idx, -1)}
               onMoveDown={() => handleMove(idx, 1)}
+              evidence={evidence[idx]?.state}
             />
           ))}
         </div>

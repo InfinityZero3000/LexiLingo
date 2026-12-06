@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import type { LessonProvenance, PublishReadiness } from "./contentEvidence";
 import { ENV } from "./env";
 import type { IeltsPassageProvenance } from "./ieltsProvenance";
 import exerciseTypesContract from "../../../contracts/content-agent/exercise-types-v1.json";
@@ -697,6 +698,7 @@ export type Exercise = {
 
 export type LessonContent = {
   exercises: Exercise[];
+  provenance?: LessonProvenance | null;
 };
 
 // ============================================================================
@@ -726,6 +728,10 @@ export type LessonItem = {
 
 export type LessonDetail = LessonItem & {
   content?: LessonContent | null;
+  review_status?: "needs_review" | "approved" | "legacy";
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  reviewed_content_hash?: string | null;
 };
 
 export const listLessonsAdmin = async (params: { unit_id?: string; course_id?: string }) => {
@@ -768,7 +774,8 @@ export const getLessonDetail = async (id: string) =>
 export const updateLessonContent = async (
   id: string,
   exercises: Exercise[],
-  estimatedMinutes: number
+  estimatedMinutes: number,
+  draftId?: string | null,
 ) =>
   apiFetch<AdminResponse<LessonDetail>>(`${ENV.backendUrl}/admin/lessons/${id}/content`, {
     method: "PUT",
@@ -776,7 +783,23 @@ export const updateLessonContent = async (
     body: JSON.stringify({
       content: { exercises },
       estimated_minutes: estimatedMinutes,
+      ...(draftId ? { draft_id: draftId } : {}),
     }),
+  });
+
+export const reviewLesson = async (id: string, approve: boolean) =>
+  apiFetch<AdminResponse<{ review_status: string; reviewed_by: string | null; reviewed_at: string | null; reviewed_content_hash: string | null }>>(
+    `${ENV.backendUrl}/admin/lessons/${id}/review`,
+    { method: "POST", body: JSON.stringify({ approve }) },
+  );
+
+export const getPublishReadiness = async (courseId: string) =>
+  apiFetch<AdminResponse<PublishReadiness>>(`${ENV.backendUrl}/admin/courses/${courseId}/publish-readiness`);
+
+export const publishCourse = async (courseId: string, overrides: Record<string, string>) =>
+  apiFetch<AdminResponse<CourseItem>>(`${ENV.backendUrl}/admin/courses/${courseId}`, {
+    method: "PUT",
+    body: JSON.stringify({ is_published: true, overrides }),
   });
 
 // ============================================================================
@@ -1071,7 +1094,7 @@ export const shopIconUploader = async (file: File): Promise<string> => (await up
 
 // Returns a draft only — nothing is saved until updateLessonContent is called.
 export const generateLessonExercises = async (lessonId: string) =>
-  apiFetch<AdminResponse<{ exercises: Exercise[] }>>(
+  apiFetch<AdminResponse<{ exercises: Exercise[]; draft_id?: string; verification?: LessonProvenance["verification"] }>>(
     `${ENV.backendUrl}/admin/lessons/${lessonId}/generate-exercises`,
     { method: "POST" }
   );
