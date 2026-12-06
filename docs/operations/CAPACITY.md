@@ -147,6 +147,19 @@ grow to 44 GB, while the host root had 17 GB free (72 GB disk). **The host disk 
 capacity-watch reads the container, not the host: check `df -h /` on the VPS host as well, and free space there
 (old images, logs) before the pool file grows past it.
 
+## Load tests on prod hold the deploy lock
+
+On 2026-12-06 13:13-13:19 UTC a 10k-request load run from one IP overlapped the auto-deploy of `244cc94d`: the new
+backend started under full load, failed its healthcheck, restarted 12 times (18% 502s for about five minutes), and
+auto-deploy reported "deploy failed AND the rollback is not healthy" although the same image was healthy once the load
+stopped. Since #980, `load/run_prod_window.sh` holds `/var/lib/lexilingo/auto-deploy/lock` for the run plus 15 minutes
+and aborts if a deploy is in progress (`load/README.md`). Any other load run against prod must do the same:
+`flock -n /var/lib/lexilingo/auto-deploy/lock …` inside the `lexilingo` container for its whole duration.
+
+After such a false failure `auto-deploy` keeps `failed_sha` = the commit and an old `last_deployed`; it skips that commit
+and recovers by itself on the next green commit (it rewrites `last_deployed` and removes `failed_sha`). Check
+`/var/lib/lexilingo/auto-deploy/` after that deploy rather than editing the files by hand.
+
 ## When to move to phase 2
 
 Any one of these, sustained, on prod:
