@@ -73,6 +73,12 @@ router = APIRouter(prefix="/admin", tags=["Admin"])
 DRAFT_TTL_HOURS = 24
 
 require_courses = require_resource("courses")
+
+
+async def invalidate_course_caches() -> None:
+    """The public course list is cached for 60 s next to the category list; clear both."""
+    await invalidate_cache("categories")
+    await invalidate_cache("courses")
 require_content = require_resource("content")
 
 
@@ -450,7 +456,7 @@ async def create_course(
     await _require_category(db, course.category_id)
 
     new_course = await CourseCRUD.create_course(db, course)
-    await invalidate_cache("categories")
+    await invalidate_course_caches()
     
     return ApiResponse(
         success=True,
@@ -486,7 +492,7 @@ async def update_course(
         await _require_category(db, course_update.category_id)
 
     updated_course = await CourseCRUD.update_course(db, course_id, course_update)
-    await invalidate_cache("categories")
+    await invalidate_course_caches()
     
     if not updated_course:
         raise HTTPException(
@@ -548,7 +554,7 @@ async def delete_course(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Course not found"
         )
-    await invalidate_cache("categories")
+    await invalidate_course_caches()
     
     return ApiResponse(
         success=True,
