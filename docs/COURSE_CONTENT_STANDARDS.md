@@ -87,6 +87,8 @@ mục "Content ETL / Crawl".
 
 ---
 
+Danh sách từ CEFR-J (`ai-service/data/lexicon/cefr_vocabulary.jsonl`) có giấy phép thương mại: chỉ ai-service đọc nó, backend gửi từ + số lần và nhận lại **chỉ số đếm theo cấp**, không route nào trả cặp từ -> cấp, và không được sao chép vào backend.
+
 ## 4. Ràng buộc từng dạng bài tập
 
 Một hàm cho mọi đường ghi: `exercise_shape_problems` (`backend-service/app/models/course.py`).
@@ -177,7 +179,7 @@ override, hash từng lesson).
 | `ai_evidence_legacy` | như trên nhưng provenance chỉ suy ra từ `generated_by`/`generation_mode` (lesson cũ) | Có, lý do >= 20 ký tự |
 | `ai_outcome` | lesson AI không có outcome "You can ..." | Không |
 | `source_licence` | nguồn content agent thiếu giấy phép/ghi công | Không |
-| `level_fit` | từ vựng không khớp cấp khai báo (§5.2) | Có, lý do >= 20 ký tự |
+| `level_fit` | từ vựng không khớp cấp khai báo (§5.2); đo bởi ai-service (`/internal/cefr-profile`), nếu không gọi được thì `unknown` kèm lý do "level service unavailable" | Có, lý do >= 20 ký tự |
 
 Provenance (`Lesson.content["provenance"]`) do server ghi, client không giả được:
 `{origin, generator, model, prompt_version, generated_at, source_job_id, verification

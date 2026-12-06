@@ -11,12 +11,10 @@ against a course, so a thin lexicon makes verdicts "unknown", not wrong.
 
 from __future__ import annotations
 
-import functools
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
 from app.core.free_form_writing import is_vietnamese
@@ -186,29 +184,85 @@ def lesson_texts(lesson: Mapping[str, Any]) -> list[str]:
     return texts
 
 
-def course_level_fit(course: Mapping[str, Any], lexicon: Mapping[str, str]) -> dict[str, Any]:
+def _empty_profile() -> dict[str, Any]:
+    return {"counts": {level: 0 for level in LEVELS}, "listed": 0, "unlisted": 0, "n": 0}
+
+
+def profile_from_distribution(distribution: Mapping[str, Any] | None) -> dict[str, Any]:
+    """A `level_profile`-shaped dict from per-level counts and the unlisted count."""
+    if not distribution:
+        return _empty_profile()
+    counts = {level: int(distribution["counts"].get(level, 0)) for level in LEVELS}
+    listed = sum(counts.values())
+    unlisted = int(distribution.get("unlisted", 0))
+    return {"counts": counts, "listed": listed, "unlisted": unlisted, "n": listed + unlisted}
+
+
+def fit_from_profiles(
+    course: Mapping[str, Any],
+    lesson_profiles: list[tuple[Any, dict[str, Any]]],
+    profile: dict[str, Any],
+) -> dict[str, Any]:
     """Course-wide fit plus each lesson's, worst (highest above_share) first."""
-    all_texts: list[str] = []
-    lessons: list[dict[str, Any]] = []
-    for lesson in course["lessons"]:
-        texts = lesson_texts(lesson)
-        all_texts.extend(texts)
-        profile = level_profile(texts, lexicon)
-        above = share_above(profile, course["level"]) if profile["listed"] else 0.0
-        lessons.append(
-            {
-                "title": lesson.get("title"),
-                "listed": profile["listed"],
-                "above_share": round(above, 4),
-            }
-        )
-    profile = level_profile(all_texts, lexicon)
+    lessons = [
+        {
+            "title": title,
+            "listed": lesson_profile["listed"],
+            "above_share": round(
+                share_above(lesson_profile, course["level"]) if lesson_profile["listed"] else 0.0, 4
+            ),
+        }
+        for title, lesson_profile in lesson_profiles
+    ]
     worst = sorted(
         (item for item in lessons if item["listed"] >= 10),
         key=lambda item: item["above_share"],
         reverse=True,
     )[:3]
     return {**level_fit(profile, course["level"]), "profile": profile, "worst_lessons": worst}
+
+
+def course_level_fit(course: Mapping[str, Any], lexicon: Mapping[str, str]) -> dict[str, Any]:
+    """Course-wide fit from a local word -> level mapping (offline scripts and tests)."""
+    all_texts: list[str] = []
+    lesson_profiles: list[tuple[Any, dict[str, Any]]] = []
+    for lesson in course["lessons"]:
+        texts = lesson_texts(lesson)
+        all_texts.extend(texts)
+        lesson_profiles.append((lesson.get("title"), level_profile(texts, lexicon)))
+    return fit_from_profiles(course, lesson_profiles, level_profile(all_texts, lexicon))
+
+
+UNAVAILABLE_REASON = "level service unavailable"
+
+
+async def course_level_fit_remote(course: Mapping[str, Any]) -> dict[str, Any]:
+    """Course-wide fit measured by ai-service, which holds the licensed word list.
+
+    Only distinct words with their counts go out and only per-level counts come back.
+    If ai-service cannot answer, the verdict is `unknown` with a reason; it never raises.
+    """
+    from app.clients.ai_service_client import cefr_level_profiles
+
+    titles: list[Any] = []
+    groups: list[dict[str, int]] = []
+    for lesson in course["lessons"]:
+        counts: Counter[str] = Counter()
+        for text in lesson_texts(lesson):
+            counts.update(tokenize(text))
+        titles.append(lesson.get("title"))
+        groups.append(dict(counts) or {})
+    nonempty = [i for i, group in enumerate(groups) if group]
+    answer = await cefr_level_profiles([groups[i] for i in nonempty]) if nonempty else None
+    if answer is None or len(answer.get("profiles") or []) != len(nonempty):
+        result = fit_from_profiles(course, [], _empty_profile())
+        result["reason"] = UNAVAILABLE_REASON if nonempty else "no measurable words"
+        return result
+    by_index = dict(zip(nonempty, answer["profiles"]))
+    lesson_profiles = [
+        (titles[i], profile_from_distribution(by_index.get(i))) for i in range(len(groups))
+    ]
+    return fit_from_profiles(course, lesson_profiles, profile_from_distribution(answer["total"]))
 
 
 def course_view(course: Any) -> dict[str, Any]:
@@ -322,16 +376,6 @@ def load_lexicon_file(path: str | Path) -> dict[str, str]:
             for spelling in {row.get("word"), *(row.get("variants") or [])}:
                 _keep_lowest(lexicon, spelling, level)
     return lexicon
-
-
-LEXICON_PATH = Path(__file__).resolve().parent.parent / "data" / "lexicon" / "cefr_vocabulary.jsonl"
-
-
-@functools.lru_cache(maxsize=1)
-def reference_lexicon() -> Mapping[str, str]:
-    """The vendored word list (a copy of the ai-service one; a test pins both to one hash).
-    Used to measure level fit only; it is never returned by any endpoint."""
-    return MappingProxyType(load_lexicon_file(LEXICON_PATH))
 
 
 def _keep_lowest(lexicon: dict[str, str], spelling: Any, level: str) -> None:

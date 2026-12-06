@@ -32,20 +32,23 @@ def mc(exercise_id: str, words: list[str] | None = None) -> dict:
     }
 
 
+def _local_fit(mapping):
+    from app.services.cefr_level_fit import course_level_fit
+
+    async def fit(view):
+        return course_level_fit(view, mapping)
+
+    return fit
+
+
 @pytest.fixture
 def fitting_lexicon(monkeypatch):
-    async def loader(_db):
-        return {word: "A1" for word in WORDS}
-
-    monkeypatch.setattr(ce, "load_gate_lexicon", loader)
+    monkeypatch.setattr(ce, "gate_level_fit", _local_fit({word: "A1" for word in WORDS}))
 
 
 @pytest.fixture
 def empty_lexicon(monkeypatch):
-    async def loader(_db):
-        return {}
-
-    monkeypatch.setattr(ce, "load_gate_lexicon", loader)
+    monkeypatch.setattr(ce, "gate_level_fit", _local_fit({}))
 
 
 async def make_course(
@@ -648,3 +651,62 @@ async def test_evidence_summary_counts_review_states_and_ai_lessons_missing_evid
     mine = next(item for item in data["courses"] if item["course_id"] == str(course.id))
     assert mine["ai_lessons"] == 1 and mine["ai_missing_evidence"] == 1 and mine["needs_review"] == 1
     assert data["totals"]["lessons"] >= 2
+
+
+@pytest.mark.asyncio
+async def test_an_unreachable_level_service_makes_level_fit_unknown_and_overridable_never_a_crash(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession, monkeypatch
+):
+    from app.clients import ai_service_client
+
+    async def down(_groups):
+        return None
+
+    monkeypatch.setattr(ai_service_client, "cefr_level_profiles", down)
+    course, lesson = await make_course(db_session)
+    await approve(async_client, admin_headers, lesson)
+
+    response = await async_client.get(
+        f"/api/v1/admin/courses/{course.id}/publish-readiness", headers=admin_headers
+    )
+    assert response.status_code == 200
+    item = response.json()["data"]["overridable"][0]
+    assert item["check"] == "level_fit" and "level service unavailable" in item["message"]
+
+    ok = await async_client.put(
+        publish_url(course), headers=admin_headers,
+        json={"is_published": True, "overrides": {"level_fit": "Level service was down; reviewed by hand."}},
+    )
+    assert ok.status_code == 200, ok.text
+
+
+@pytest.mark.asyncio
+async def test_remote_level_fit_sends_counts_only_and_matches_the_local_verdict(monkeypatch):
+    from app.clients import ai_service_client
+    from app.services import cefr_level_fit as fit
+
+    sent = {}
+    local = {"bread": "A1", "milk": "A1", "ubiquitous": "C2"}
+
+    async def fake(groups):
+        sent["groups"] = groups
+        profiles = [fit.level_profile([" ".join(f"{w} " * n for w, n in g.items())], local) for g in groups]
+        total = fit.level_profile(
+            [" ".join(f"{w} " * n for w, n in g.items()) for g in groups], local
+        )
+        return {
+            "levels": list(fit.LEVELS),
+            "profiles": [{"counts": p["counts"], "unlisted": p["unlisted"]} for p in profiles],
+            "total": {"counts": total["counts"], "unlisted": total["unlisted"]},
+        }
+
+    monkeypatch.setattr(ai_service_client, "cefr_level_profiles", fake)
+    course = {
+        "title": "T", "level": "A1",
+        "lessons": [{"title": "L", "exercises": [{"question": "bread milk ubiquitous bread", "options": [], "correct_answer": "milk"}]}],
+    }
+    remote = await fit.course_level_fit_remote(course)
+    expected = fit.course_level_fit(course, local)
+    assert remote["profile"]["counts"] == expected["profile"]["counts"]
+    assert remote["verdict"] == expected["verdict"]
+    assert all(isinstance(v, int) for g in sent["groups"] for v in g.values())

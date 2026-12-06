@@ -42,7 +42,7 @@ __all__ = [
     "effective_provenance",
     "exercises_hash",
     "is_ai_origin",
-    "load_gate_lexicon",
+    "gate_level_fit",
     "merge_on_edit",
     "publish_if_ready",
     "publish_record",
@@ -292,11 +292,11 @@ def clean_overrides(overrides: Mapping[str, Any] | None) -> tuple[dict[str, str]
     return valid, problems
 
 
-async def load_gate_lexicon(db: AsyncSession) -> Mapping[str, str]:
-    """The word -> CEFR lexicon the level-fit check measures against."""
-    from app.services.cefr_level_fit import load_lexicon, reference_lexicon
+async def gate_level_fit(view: Mapping[str, Any]) -> dict[str, Any]:
+    """The level-fit result the gate uses: measured by ai-service, never raising."""
+    from app.services.cefr_level_fit import course_level_fit_remote
 
-    return reference_lexicon() or await load_lexicon(db)
+    return await course_level_fit_remote(view)
 
 
 def _check(check_id: str, label: str, issues: int, *, overridable: bool = False) -> dict[str, Any]:
@@ -438,7 +438,6 @@ async def course_readiness(
     if lessons and course is not None:
         from app.services.cefr_level_fit import MIN_LISTED_WORDS, course_level_fit
 
-        words = lexicon if lexicon is not None else await load_gate_lexicon(db)
         view = {
             "title": course.title,
             "level": course.level,
@@ -446,12 +445,14 @@ async def course_readiness(
                 {"title": lesson.title, "exercises": exercises_of(lesson.content)} for lesson in lessons
             ],
         }
-        fit = course_level_fit(view, words)
+        fit = course_level_fit(view, lexicon) if lexicon is not None else await gate_level_fit(view)
         profile = fit.pop("profile")
         level_fit_summary = {**fit, "unlisted": profile["unlisted"], "counts": profile["counts"]}
         verdict = fit["verdict"]
         if verdict != "fits":
-            if verdict == "unknown":
+            if verdict == "unknown" and fit.get("reason") == "level service unavailable":
+                message = "level fit is unknown: level service unavailable"
+            elif verdict == "unknown":
                 message = (
                     f"level fit is unknown: only {fit['listed']} listed words "
                     f"(needs {MIN_LISTED_WORDS}) or no declared CEFR level"
