@@ -1632,6 +1632,7 @@ const vi = {
       ai_outcome: "Bài AI có mục tiêu \"Bạn có thể...\"",
       source_licence: "Nguồn có giấy phép và ghi công",
       level_fit: "Từ vựng phù hợp trình độ CEFR đã khai báo",
+      item_quality: "Bài tập AI đúng quy tắc ra đề",
     },
     publishViaPanel: "Việc xuất bản đi qua nút Duyệt & xuất bản ở dòng khóa học, nơi hiển thị các điều kiện của cổng kiểm tra.",
     origin: {
@@ -1661,6 +1662,8 @@ const vi = {
     approve: "Duyệt bài học",
     withdraw: "Thu hồi duyệt",
     approveFailed: "Không thể đổi trạng thái duyệt.",
+    flagsTitle: "Xác nhận đã xem từng câu bị cảnh báo",
+    flagItem: "Câu {number}:",
     approveHint: "Duyệt áp dụng cho bài học đúng như đã lưu. Mọi thay đổi sẽ thu hồi duyệt.",
     saveBeforeApprove: "Hãy lưu thay đổi trước khi duyệt.",
     generationMode: "Cách tạo",

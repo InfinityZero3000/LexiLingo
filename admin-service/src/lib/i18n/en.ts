@@ -1634,6 +1634,7 @@ const en: Translations = {
       ai_outcome: "AI lessons have a can-do outcome",
       source_licence: "Sources carry a licence and attribution",
       level_fit: "Vocabulary fits the declared CEFR level",
+      item_quality: "AI exercises follow the item-writing rules",
     },
     publishViaPanel: "Publishing goes through Review & publish on the course row, which shows what the gate checks.",
     origin: {
@@ -1663,6 +1664,8 @@ const en: Translations = {
     approve: "Approve lesson",
     withdraw: "Withdraw approval",
     approveFailed: "Could not change the approval.",
+    flagsTitle: "Confirm you checked each flagged exercise",
+    flagItem: "Exercise {number}:",
     approveHint: "Approval covers the lesson exactly as saved. Any change withdraws it.",
     saveBeforeApprove: "Save your changes before approving.",
     generationMode: "Generation",

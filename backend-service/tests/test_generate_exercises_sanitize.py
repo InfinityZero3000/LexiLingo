@@ -55,8 +55,15 @@ def test_rejects_true_false_with_non_boolean_answer():
 
 def test_rejects_gap_exercise_without_blank_marker():
     assert sanitize_exercises([
-        _mc(ui_type="fill_in_the_blank", options=[], question="I ___ to work.")
+        _mc(ui_type="fill_in_the_blank", options=[], question="I go to work.")
     ]) == []
+
+
+def test_a_gap_drawn_as_underscores_becomes_the_marker():
+    [repaired] = sanitize_exercises([
+        _mc(ui_type="fill_in_the_blank", options=[], question="I ___ to work.")
+    ])
+    assert repaired["question"] == "I {blank} to work."
 
 
 def test_accepts_gap_exercise_with_blank_marker():

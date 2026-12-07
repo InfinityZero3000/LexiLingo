@@ -892,6 +892,8 @@ async def update_lesson_content(
 
 class LessonReviewRequest(BaseModel):
     approve: bool = True
+    # Exercises with a generator warning, each confirmed by the reviewer.
+    acknowledged_exercise_ids: list[str] = []
 
 
 @router.post("/lessons/{lesson_id}/review", response_model=ApiResponse[dict])
@@ -922,6 +924,13 @@ async def review_lesson(
                 status.HTTP_409_CONFLICT,
                 "Cannot approve a lesson with invalid exercises: " + "; ".join(problems[:10]),
                 {"reason": "invalid_exercises", "problems": problems},
+            )
+        pending = content_evidence.unacknowledged_flags(lesson.content, body.acknowledged_exercise_ids)
+        if pending:
+            raise refusal(
+                status.HTTP_409_CONFLICT,
+                f"{len(pending)} exercises carry warnings that must be confirmed one by one",
+                {"reason": "unacknowledged_flags", "exercise_ids": pending},
             )
         lesson.review_status = content_evidence.APPROVED
         lesson.reviewed_by = admin_user.id
@@ -964,11 +973,13 @@ def _unique_exercise_ids(exercises: list[dict], taken: set[str], lesson_id: UUID
 
 
 def _rekey_verification(verification: Optional[dict], renamed: dict[str, str]) -> Optional[dict]:
-    """Follow renamed exercise ids in a verification result (its per-exercise map and dropped list)."""
+    """Follow renamed exercise ids in a verification result (its per-exercise maps and dropped list)."""
     if not verification or not renamed:
         return verification
     rekeyed = dict(verification)
     rekeyed["exercises"] = {renamed.get(k, k): v for k, v in (verification.get("exercises") or {}).items()}
+    if flags := verification.get("flags"):
+        rekeyed["flags"] = {renamed.get(k, k): v for k, v in flags.items()}
     rekeyed["dropped"] = [renamed.get(str(d), d) for d in verification.get("dropped") or []]
     return rekeyed
 

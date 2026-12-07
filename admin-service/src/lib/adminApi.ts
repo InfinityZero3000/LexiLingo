@@ -787,10 +787,10 @@ export const updateLessonContent = async (
     }),
   });
 
-export const reviewLesson = async (id: string, approve: boolean) =>
+export const reviewLesson = async (id: string, approve: boolean, acknowledged: string[] = []) =>
   apiFetch<AdminResponse<{ review_status: string; reviewed_by: string | null; reviewed_at: string | null; reviewed_content_hash: string | null }>>(
     `${ENV.backendUrl}/admin/lessons/${id}/review`,
-    { method: "POST", body: JSON.stringify({ approve }) },
+    { method: "POST", body: JSON.stringify({ approve, acknowledged_exercise_ids: acknowledged }) },
   );
 
 export const getPublishReadiness = async (courseId: string) =>
