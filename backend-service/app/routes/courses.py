@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import invalidate_learner_card
 from app.core.database import get_db, release_read_transaction
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, get_current_user_optional
 from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
@@ -39,6 +40,7 @@ router = APIRouter(tags=["courses"])
 # =====================
 
 @router.get("", response_model=PaginatedResponse[CourseListItem])
+@coalesce_per_user("courses_list")
 async def get_courses(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -133,6 +135,7 @@ async def get_courses(
 # =====================
 
 @router.get("/enrolled", response_model=PaginatedResponse[CourseListItem])
+@coalesce_per_user("courses_enrolled")
 async def get_enrolled_courses(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),

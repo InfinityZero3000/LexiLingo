@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app.core.cache import build_cache_key, get_cached, set_cached
 from app.core.database import get_db, release_read_transaction
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
 from app.models.user import User
 from app.models.progress import Streak, LessonCompletion, LessonAttempt, DailyActivity
@@ -511,6 +512,7 @@ async def calculate_challenge_progress(
 # ============================================================================
 
 @router.get("/daily", response_model=ApiResponse[DailyChallengesListResponse])
+@coalesce_per_user("challenges_daily")
 async def get_daily_challenges(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)

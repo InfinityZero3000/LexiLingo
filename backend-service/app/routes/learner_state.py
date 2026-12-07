@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.services.learner_state_outbox import wake_learner_state_outbox_worker
 from app.schemas.learner_state import (
     LearnerConceptStateResponse,
     LearnerObservationBatchRequest,
@@ -173,6 +174,8 @@ async def ingest_learner_observation_batch(
     ]
     inserted = await ingest_observations(db, observations)
     await db.commit()  # durability boundary: never ACK an uncommitted outbox row
+    if inserted:
+        wake_learner_state_outbox_worker()
     requested = {item.event_id for item in observations}
     logger.info(
         "learner observations ingested caller=%s accepted=%d duplicates=%d",
