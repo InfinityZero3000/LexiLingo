@@ -13,6 +13,7 @@ from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db, release_read_transaction
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
 from app.core.cache import (
     build_cache_key,
@@ -199,6 +200,7 @@ async def get_course_progress(
 # ============================================================================
 
 @router.get("/weekly", response_model=ApiResponse[dict])
+@coalesce_per_user("progress_weekly")
 async def get_weekly_progress(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -312,6 +314,7 @@ async def get_weekly_progress(
 # ============================================================================
 
 @router.get("/streak", response_model=ApiResponse[dict])
+@coalesce_per_user("progress_streak")
 async def get_my_streak(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)

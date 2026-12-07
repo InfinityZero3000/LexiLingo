@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, has_google_admin_session
 from app.core.token_blacklist import InactiveUserFlag
 from app.core.firebase_auth import revoke_all_refresh_tokens
@@ -328,6 +329,7 @@ async def search_users(
 
 
 @router.get("/me/level-full", response_model=ApiResponse[LevelFullResponse])
+@coalesce_per_user("users_level_full")
 async def get_user_level_full(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

@@ -107,12 +107,15 @@ class LearnerStateOutboxWorker:
         session_factory: Any = AsyncSessionLocal,
         batch_size: int = 100,
         poll_seconds: float = 0.1,
+        idle_max_seconds: float = 1.0,
         lease_seconds: float = 30.0,
         max_attempts: int = 10,
     ) -> None:
         self._session_factory = session_factory
         self._batch_size = max(1, min(batch_size, 500))
         self._poll_seconds = max(0.01, poll_seconds)
+        self._idle_max_seconds = max(self._poll_seconds, idle_max_seconds)
+        self._wake = asyncio.Event()
         self._lease_timeout = timedelta(seconds=max(1.0, lease_seconds))
         self._max_attempts = max(1, max_attempts)
         self._stop = asyncio.Event()
@@ -179,7 +182,11 @@ class LearnerStateOutboxWorker:
             applied += int(await self.apply_claimed(item.id))
         return applied
 
+    def wake(self) -> None:
+        self._wake.set()
+
     async def _run(self) -> None:
+        delay = self._poll_seconds
         while not self._stop.is_set():
             try:
                 processed = await self.run_once()
@@ -188,11 +195,18 @@ class LearnerStateOutboxWorker:
             except Exception:
                 logger.exception("learner outbox worker loop degraded")
                 processed = 0
-            if processed == 0:
-                try:
-                    await asyncio.wait_for(self._stop.wait(), self._poll_seconds)
-                except TimeoutError:
-                    pass
+            if processed:
+                delay = self._poll_seconds
+                continue
+            # Nothing to do: back off instead of claiming ten times a second, and wake at once when
+            # this process commits a new event. Events committed by the other worker wait at most idle_max.
+            try:
+                await asyncio.wait_for(self._wake.wait(), delay)
+            except TimeoutError:
+                delay = min(self._idle_max_seconds, delay * 2)
+            else:
+                self._wake.clear()
+                delay = self._poll_seconds
 
     def start(self) -> None:
         if self._task is None or self._task.done():
@@ -201,6 +215,7 @@ class LearnerStateOutboxWorker:
 
     async def stop(self, *, timeout_seconds: float = 10.0) -> None:
         self._stop.set()
+        self._wake.set()
         if self._task is None:
             return
         try:
@@ -223,6 +238,7 @@ def start_learner_state_outbox_worker() -> None:
         _WORKER = LearnerStateOutboxWorker(
             batch_size=settings.LEARNER_STATE_OUTBOX_BATCH_SIZE,
             poll_seconds=settings.LEARNER_STATE_OUTBOX_POLL_MS / 1000.0,
+            idle_max_seconds=settings.LEARNER_STATE_OUTBOX_IDLE_MAX_MS / 1000.0,
             lease_seconds=settings.LEARNER_STATE_OUTBOX_LEASE_SECONDS,
             max_attempts=settings.LEARNER_STATE_OUTBOX_MAX_ATTEMPTS,
         )
@@ -234,3 +250,8 @@ async def stop_learner_state_outbox_worker() -> None:
     if _WORKER is not None:
         await _WORKER.stop()
     _WORKER = None
+
+
+def wake_learner_state_outbox_worker() -> None:
+    if _WORKER is not None:
+        _WORKER.wake()
