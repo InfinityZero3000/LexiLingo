@@ -192,10 +192,11 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             sources: list[str] = job.config.get("sources", [])
+            real_sources = [s for s in sources if s != "admin_upload"]
             pinned_snapshots: list[dict] = list(
                 job.config.get("pinned_snapshots", [])
             )
-            if not pinned_snapshots:
+            if real_sources and not pinned_snapshots:
                 catalog = await _with_transient_retry(
                     lambda: get_source_catalog(client)
                 )
@@ -312,9 +313,11 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             try:
                 artifact_payload = await _generate_course(client, job_id, config, report)
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code != 404 or not records:
+                if exc.response.status_code != 404 or not (records or pinned_snapshots):
                     raise
-                await _ingest_batches(client, job_id, records)
+                await _attach_pinned_snapshots(client, job.id, pinned_snapshots)
+                if records:
+                    await _ingest_batches(client, job_id, records)
                 artifact_payload = await _generate_course(client, job_id, config, report)
 
             # -------------------------------------------------------------------

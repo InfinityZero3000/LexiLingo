@@ -36,6 +36,12 @@ class LintResponse(BaseModel):
 def content_lint(body: LintRequest) -> LintResponse:
     results = []
     for exercise in body.exercises:
-        blocking, warnings = lint_item(exercise, level=body.level)
+        raw_targets = exercise.get("targets") if isinstance(exercise, dict) else None
+        targets = (
+            [str(t) for t in raw_targets if isinstance(t, str) and t.strip()]
+            if isinstance(raw_targets, list)
+            else []
+        )
+        blocking, warnings = lint_item(exercise, level=body.level, targets=targets)
         results.append(ItemResult(blocking=blocking, warnings=warnings))
     return LintResponse(rules=RULES_VERSION, results=results)

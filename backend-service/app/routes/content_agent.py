@@ -45,6 +45,11 @@ from app.services.content_agent_uploads import (
     detect_upload_format,
     parse_content_upload,
 )
+from app.services.content_agent_validation import (
+    _has_production,
+    gate_error_lines,
+    validate_artifact,
+)
 from app.tasks.content_agent import run_content_agent
 
 logger = logging.getLogger(__name__)
@@ -245,6 +250,7 @@ async def suggest_words(
                 "level": payload.level,
                 "topic_focus": payload.topic_focus,
                 "count": payload.count,
+                "confidence_threshold": payload.confidence_threshold,
                 "records": records,
                 "snapshots": [
                     {
@@ -439,9 +445,41 @@ async def update_job_record(
     if not isinstance(verification, dict):
         verification = lesson_found["verification"] = {"method": None, "status": "none"}
     verification.setdefault("exercises", {})[record_id] = "edited"
+    if isinstance(verification.get("flags"), dict):
+        verification["flags"].pop(record_id, None)
 
     if payload.lesson_outcome is not None:
         lesson_found["outcome"] = payload.lesson_outcome
+
+    if "schema_version" in job.artifact:
+        admin_upload_context = None
+        if job.upload_id is not None:
+            upload = await db.get(ContentAgentUpload, job.upload_id)
+            if upload is not None:
+                admin_upload_context = {
+                    "checksum": upload.checksum,
+                    "row_count": upload.row_count,
+                }
+        validation = validate_artifact(
+            job.artifact,
+            pinned_snapshots=list((job.config or {}).get("pinned_snapshots") or []),
+            admin_upload=admin_upload_context,
+        )
+        production_errors = [
+            f"Lesson '{les.get('title')}' (unit '{u.get('title')}') has no "
+            "production exercise (speaking/writing) — recognition-only "
+            "lessons are not allowed."
+            for c in job.artifact.get("courses", [])
+            if isinstance(c, dict)
+            for u in c.get("units", [])
+            if isinstance(u, dict)
+            for les in u.get("lessons", [])
+            if isinstance(les, dict) and not _has_production(les.get("exercises") or [])
+        ]
+        if isinstance(job.artifact.get("quality"), dict):
+            job.artifact["quality"]["blocking_errors"] = production_errors
+        job.blocking_errors = [*production_errors, *gate_error_lines(validation)]
+        flag_modified(job, "blocking_errors")
 
     flag_modified(job, "artifact")
     await db.commit()

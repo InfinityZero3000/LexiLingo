@@ -648,3 +648,53 @@ def test_items_shaped_for_another_widget_are_refused(item, reason):
 )
 def test_items_shaped_for_their_widget_pass(item):
     assert _unusable_exercise(dict(item)) is None
+
+
+def test_deterministic_and_normalized_outcomes_always_start_with_you_can():
+    from api.services.content_agent.generator import _deterministic_lesson, _ensure_can_do_outcome
+
+    assert _ensure_can_do_outcome(None, "technical_debt", "C1").startswith("You can ")
+    assert _ensure_can_do_outcome("you can refactor legacy code.", "technical_debt", "C1") == (
+        "You can refactor legacy code."
+    )
+    assert _ensure_can_do_outcome("Learners can discuss latency.", "technical_debt", "C1") == (
+        "You can discuss latency."
+    )
+    assert _ensure_can_do_outcome("Master IT terms.", "technical_debt", "C1").startswith("You can ")
+
+    plan, request, lessons = _lesson_exercises(_rich_records())
+    lesson = _deterministic_lesson(lessons[0], plan.courses[0].level, request)
+    assert lesson.outcome and lesson.outcome.startswith("You can ")
+
+
+def test_configured_exercises_skip_long_dictionary_glosses_that_fail_publish_lint():
+    from api.services.content_agent.generator import _configured_exercises
+    from api.services.content_agent.item_rules import lint_item
+
+    records = normalize_source_records(
+        [
+            {
+                "record_id": f"u:{idx}",
+                "word": f"item{idx}",
+                "part_of_speech": "noun",
+                "declared_cefr": "A1",
+                "declared_topic": "daily_life",
+                "definition": (
+                    "a very long technical dictionary gloss with more than twenty words in total "
+                    "so an A1 multiple choice stem built directly from it would fail the stem limit"
+                    if idx < 4
+                    else "a small daily tool"
+                ),
+                "translation_vi": f"vật {idx}",
+            }
+            for idx in range(10)
+        ],
+        source_name="admin_upload",
+    )
+    _, request, lessons = _lesson_exercises(records)
+    targets = [r.word for r in lessons[0].vocabulary if r.word]
+    exercises = _configured_exercises(lessons[0], request)
+
+    for ex in exercises:
+        blocking, _ = lint_item(ex.model_dump(), level="A1", targets=targets)
+        assert not blocking, f"{ex.ui_type} failed lint: {blocking}"

@@ -207,9 +207,13 @@ def public_reason(problem: str) -> str:
     return re.sub(r"(\d+ words above \w+):[^;]*", r"\1", problem)
 
 
-def lint_item(item: dict, *, level: str) -> tuple[list[str], list[str]]:
+def lint_item(
+    item: dict, *, level: str, targets: list[str] | None = None
+) -> tuple[list[str], list[str]]:
     """(blocking, warnings) for an exercise of any writer, safe to send outside this service."""
     if item.get("ui_type") not in LINT_UI_TYPES:
         return [], []
-    blocking, warnings = item_problems(item, level=level, targets=[], typed_ok=True)
+    blocking, warnings = item_problems(
+        item, level=level, targets=list(targets or []), typed_ok=True
+    )
     return [public_reason(problem) for problem in blocking], warnings

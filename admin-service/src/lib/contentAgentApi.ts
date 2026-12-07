@@ -298,6 +298,7 @@ export type SuggestWordsRequest = {
   upload_id?: string;
   topic_focus: string[];
   count: number;
+  confidence_threshold?: number;
 };
 
 export type SuggestWordsResult = {

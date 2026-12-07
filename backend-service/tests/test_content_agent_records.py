@@ -134,3 +134,35 @@ async def test_update_job_record_422_when_the_edit_is_ambiguous(db_session):
     assert "ambiguous" in exc_info.value.detail
     exercise = job.artifact["courses"][0]["units"][0]["lessons"][0]["exercises"][0]
     assert exercise["question"] == "Original {blank} question"
+
+
+@pytest.mark.asyncio
+async def test_update_job_record_clears_stale_flags_on_edited_exercise(db_session):
+    admin = _admin()
+    job = _job(admin.id)
+    lesson = job.artifact["courses"][0]["units"][0]["lessons"][0]
+    lesson["verification"] = {
+        "method": "blind-answer-v2",
+        "status": "verified",
+        "exercises": {"exercise-0": "verified"},
+        "flags": {"exercise-0": ["the second reading finds the English unnatural"]},
+    }
+    db_session.add(job)
+    await db_session.commit()
+
+    response = await update_job_record(
+        job.id,
+        "exercise-0",
+        ContentAgentRecordUpdate(
+            question="Natural {blank} question",
+            correct_answer="natural",
+        ),
+        db_session,
+        admin,
+    )
+
+    updated_verification = (
+        response.data["artifact"]["courses"][0]["units"][0]["lessons"][0]["verification"]
+    )
+    assert updated_verification["exercises"]["exercise-0"] == "edited"
+    assert "exercise-0" not in updated_verification.get("flags", {})

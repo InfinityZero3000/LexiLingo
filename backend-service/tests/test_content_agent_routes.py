@@ -179,3 +179,8 @@ async def test_suggest_words_pins_sources_and_passes_ai_refusals_through(monkeyp
     with pytest.raises(HTTPException) as refused:
         await call("C2")
     assert (refused.value.status_code, refused.value.detail) == (422, "no C2 words")
+
+
+def test_suggest_words_schema_accepts_empty_topic_focus():
+    payload = ContentAgentSuggestWords(level="C1", sources=["cefr_j"], count=120)
+    assert payload.topic_focus == []
