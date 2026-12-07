@@ -149,7 +149,7 @@ services:
       - .env.production.secrets
     environment:
       # Uvicorn workers share one listening socket, so the kernel spreads connections across them.
-      # Pool per worker is 25+10 (app/core/config.py): workers x 35 must stay under postgres max_connections.
+      # Pool per worker is 15+5 (app/core/config.py): workers x 20 must stay under postgres max_connections.
       UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
