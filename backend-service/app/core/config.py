@@ -287,6 +287,8 @@ class Settings(BaseSettings):
     CONTENT_AGENT_SERVICE_TOKEN: str = ""
     CONTENT_AGENT_UPLOAD_TTL_DAYS: int = 7
     CONTENT_AGENT_AI_TIMEOUT_SECONDS: float = 120.0
+    # One lesson: word entries, the lesson itself, the blind check, and rate-limit waits.
+    CONTENT_AGENT_GENERATE_TIMEOUT_SECONDS: float = 300.0
     CONTENT_AGENT_MAX_ACTIVE_JOBS_PER_ADMIN: int = 5
 
     # Ranking / Gamification Agent

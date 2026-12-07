@@ -141,6 +141,49 @@ class SnapshotAttachmentResponse(BaseModel):
     stored_records: int
 
 
+def require_english_topics(topics: list[str]) -> list[str]:
+    # The word-matching model is English-only: "phỏng vấn" ranks "van" and "mile" first.
+    for topic in topics:
+        if any(char.isalpha() and not char.isascii() for char in topic):
+            raise ValueError(f"topic must be written in English: {topic!r}")
+    return topics
+
+
+class GenerationProgress(BaseModel):
+    """One lesson done; call generate again for the next."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["partial"] = "partial"
+    done: int = Field(ge=1)
+    total: int = Field(ge=1)
+
+
+class SuggestWordsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    level: CEFRLevel
+    topic_focus: list[str] = Field(min_length=1, max_length=20)
+    count: int = Field(ge=1, le=600)
+    snapshots: list[SnapshotReference] = Field(default_factory=list, max_length=20)
+    records: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
+
+    @field_validator("topic_focus")
+    @classmethod
+    def english_topics(cls, value: list[str]) -> list[str]:
+        return require_english_topics(value)
+
+
+class SuggestedWord(BaseModel):
+    word: str
+    part_of_speech: PartOfSpeech
+
+
+class SuggestWordsResponse(BaseModel):
+    words: list[SuggestedWord]
+    available: int = Field(description="Words at this level in the selected sources")
+
+
 class ExerciseMix(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -160,6 +203,8 @@ class GenerationRequest(BaseModel):
     upload_id: str | None = None
     title_focus: str | None = Field(default=None, max_length=255)
     topic_focus: list[str] = Field(default_factory=list, max_length=20)
+    # Words the admin reviewed; when given they are taught in this order.
+    word_list: list[str] = Field(default_factory=list, max_length=2400)
     units_per_course: int = Field(default=3, ge=1, le=10)
     lessons_per_unit: int = Field(default=3, ge=1, le=20)
     words_per_lesson: int = Field(
@@ -196,6 +241,23 @@ class GenerationRequest(BaseModel):
                 if source.strip()
             )
         )
+
+    @field_validator("topic_focus")
+    @classmethod
+    def english_topics(cls, value: list[str]) -> list[str]:
+        return require_english_topics(value)
+
+    @field_validator("word_list")
+    @classmethod
+    def normalize_word_list(cls, value: list[str]) -> list[str]:
+        words = (" ".join(word.split()).casefold() for word in value)
+        return list(dict.fromkeys(word for word in words if word))
+
+    @model_validator(mode="after")
+    def word_list_needs_one_level(self):
+        if self.word_list and len(self.levels) != 1:
+            raise ValueError("a word list is for exactly one CEFR level")
+        return self
 
     @model_validator(mode="after")
     def validate_exercise_mix(self):

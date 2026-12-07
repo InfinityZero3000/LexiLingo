@@ -4,6 +4,7 @@ or an LLM-backed mission generator, both producing the same artifact shape."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 import functools
 import hashlib
 import json
@@ -28,20 +29,68 @@ from api.models.content_agent import (
 )
 from api.services.content_agent.planner import (
     CurriculumPlan,
+    InsufficientVocabularyError,
     PlannedLesson,
 )
 from api.services.content_agent.policies import lesson_survives_verification
 from api.services.content_agent.verification import verify_exercises
+from api.services.content_agent.word_sheet import DELIBERATION, complete_vocabulary
 
 logger = logging.getLogger(__name__)
 
 
 class CourseGenerator(Protocol):
+    course_tag: str
+    warnings: list[str]
+
+    async def generate_lesson(
+        self,
+        planned_lesson: PlannedLesson,
+        request: GenerationRequest,
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact: ...
+
     async def generate_courses(
         self,
         plan: CurriculumPlan,
         request: GenerationRequest,
     ) -> list[CourseArtifact]: ...
+
+
+def planned_lessons(plan: CurriculumPlan) -> list[PlannedLesson]:
+    return [
+        lesson
+        for course in plan.courses
+        for unit in course.units
+        for lesson in unit.lessons
+    ]
+
+
+def assemble_courses(
+    plan: CurriculumPlan,
+    lessons: Iterable[LessonArtifact],
+    course_tag: str,
+) -> list[CourseArtifact]:
+    """`lessons` are in `planned_lessons` order."""
+    done = iter(lessons)
+    return [
+        CourseArtifact(
+            title=course.title,
+            description=course.description,
+            level=course.level,
+            tags=["generated", course_tag, course.level.value],
+            units=[
+                UnitArtifact(
+                    title=unit.title,
+                    description=f"Topic-based {course.level.value} practice.",
+                    order_index=unit.order_index,
+                    lessons=[next(done) for _ in unit.lessons],
+                )
+                for unit in course.units
+            ],
+        )
+        for course in plan.courses
+    ]
 
 
 def _stable_id(*parts: object) -> str:
@@ -93,14 +142,6 @@ def checked_concept_id(raw: object) -> str | None:
         known = grammar_concept_slugs()
         return f"grammar:{slug}" if not known or slug in known else None
     return None
-
-
-def _generated_definition(record: NormalizedSourceRecord) -> str:
-    if record.definition:
-        return record.definition
-    level = record.declared_cefr.value if record.declared_cefr else "CEFR"
-    topic = record.declared_topic.replace("_", " ")
-    return f"An original {level}-level word or phrase for discussing {topic}."
 
 
 def _real_definition(record: NormalizedSourceRecord) -> str | None:
@@ -169,13 +210,6 @@ def _true_false(
         correct_answer=answer,
         explanation=f"'{target.word}' means \"{_real_definition(target)}\".",
     )
-
-
-def _generated_example(record: NormalizedSourceRecord) -> str:
-    if record.example:
-        return record.example
-    topic = record.declared_topic.replace("_", " ")
-    return f"We use {record.word} while talking about {topic}."
 
 
 def _choice_options(
@@ -257,7 +291,7 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
             ui_type="speaking_repeat",
             concept_id=_vocab_concept_id(first),
             question="Listen, then repeat the target phrase clearly.",
-            correct_answer=_generated_example(first),
+            correct_answer=first.example or first.word or "",
             explanation="Focus on clear rhythm and complete word sounds.",
         ),
         ExerciseArtifact(
@@ -269,14 +303,18 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
             correct_answer=second.word or "",
             explanation="Speak slowly first, then repeat at a natural pace.",
         ),
-        ExerciseArtifact(
-            id=_stable_id(*lesson_key, 2),
-            type="fill_blank",
-            ui_type="dictation",
-            concept_id=_vocab_concept_id(third),
-            question="Listen and type the complete sentence.",
-            correct_answer=_generated_example(third),
-            hint="Replay the audio and listen for word endings.",
+        (
+            ExerciseArtifact(
+                id=_stable_id(*lesson_key, 2),
+                type="fill_blank",
+                ui_type="dictation",
+                concept_id=_vocab_concept_id(third),
+                question="Listen and type the complete sentence.",
+                correct_answer=third.example,
+                hint="Replay the audio and listen for word endings.",
+            )
+            if third.example
+            else None
         ),
         ExerciseArtifact(
             id=_stable_id(*lesson_key, 3),
@@ -316,14 +354,18 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
             if _meaning(first)
             else None
         ),
-        ExerciseArtifact(
-            id=_stable_id(*lesson_key, 9),
-            type="reorder",
-            ui_type="arrange_the_sentence",
-            concept_id=_vocab_concept_id(second),
-            question="Arrange the words to form the sentence you hear.",
-            options=_generated_example(second).rstrip(".").split(),
-            correct_answer=_generated_example(second),
+        (
+            ExerciseArtifact(
+                id=_stable_id(*lesson_key, 9),
+                type="reorder",
+                ui_type="arrange_the_sentence",
+                concept_id=_vocab_concept_id(second),
+                question="Arrange the words to form the sentence you hear.",
+                options=second.example.rstrip(".").split(),
+                correct_answer=second.example,
+            )
+            if second.example
+            else None
         ),
     ]
     return exercises
@@ -369,12 +411,15 @@ def _deterministic_vocabulary(
     planned_lesson: PlannedLesson,
     level: object,
 ) -> list[VocabularyArtifact]:
+    undefined = [r.word or "" for r in planned_lesson.vocabulary if not _real_definition(r)]
+    if undefined:
+        raise InsufficientVocabularyError(f"no definition for: {', '.join(undefined)}")
     return [
         VocabularyArtifact(
             word=record.word or "",
-            definition=_generated_definition(record),
+            definition=_real_definition(record),
             translation_vi=record.translation_vi,
-            example=_generated_example(record),
+            example=record.example,
             pronunciation=record.pronunciation,
             part_of_speech=record.part_of_speech,
             difficulty_level=level,
@@ -424,43 +469,34 @@ def _deterministic_lesson(
 class DeterministicCourseGenerator:
     """Local generator used by tests and deployments without model access."""
 
+    course_tag = "cefr"
+    model_name: str | None = None
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+
+    async def generate_lesson(
+        self,
+        planned_lesson: PlannedLesson,
+        request: GenerationRequest,
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact:
+        completed, notes = await complete_vocabulary(planned_lesson, spares, call=None)
+        self.warnings += notes
+        return _deterministic_lesson(completed, completed.level, request)
+
     async def generate_courses(
         self,
         plan: CurriculumPlan,
         request: GenerationRequest,
     ) -> list[CourseArtifact]:
-        courses: list[CourseArtifact] = []
-        for planned_course in plan.courses:
-            units: list[UnitArtifact] = []
-            for planned_unit in planned_course.units:
-                lessons: list[LessonArtifact] = [
-                    _deterministic_lesson(planned_lesson, planned_course.level, request)
-                    for planned_lesson in planned_unit.lessons
-                ]
-                units.append(
-                    UnitArtifact(
-                        title=planned_unit.title,
-                        description=(
-                            f"Topic-based {planned_course.level.value} practice."
-                        ),
-                        order_index=planned_unit.order_index,
-                        lessons=lessons,
-                    )
-                )
-            courses.append(
-                CourseArtifact(
-                    title=planned_course.title,
-                    description=planned_course.description,
-                    level=planned_course.level,
-                    tags=[
-                        "generated",
-                        "cefr",
-                        planned_course.level.value,
-                    ],
-                    units=units,
-                )
-            )
-        return courses
+        self.warnings = []
+        spares = list(plan.spares)
+        lessons = [
+            await self.generate_lesson(lesson, request, spares)
+            for lesson in planned_lessons(plan)
+        ]
+        return assemble_courses(plan, lessons, self.course_tag)
 
 
 # Mirrors contracts/content-agent/exercise-types-v1.json — the contract file is
@@ -544,17 +580,6 @@ def _repair_pairs(raw_exercise: dict) -> str | None:
     return None
 
 
-# The model thinking aloud inside a field ("Wait, 'visit' a cake is incorrect...").
-# Learners see the explanation, and in production every item that carried such a
-# note was itself wrong (a pair "polite:rude", "can I visit this cake?").
-_DELIBERATION = re.compile(
-    r"\blet's (?:refine|adjust|change|fix|rewrite|re-write|make it|use clear)\b"
-    r"|\bactually,|\bwait,|\bon second thought\b|\bhmm\b"
-    r"|\bthe (?:rule|schema|prompt|instructions?) (?:says|said|requires)\b",
-    re.I,
-)
-
-
 # A quoted span, not an apostrophe inside a word ("didn't", "essay's"); the app's
 # extractQuotedWord took "s introduction: " out of "a model essay's introduction: '...'".
 _QUOTED = re.compile(
@@ -578,7 +603,7 @@ def _gives_away_order(raw_exercise: dict) -> bool:
 def _unusable_exercise(raw_exercise: dict) -> str | None:
     fields = [raw_exercise.get(key) for key in ("question", "correct_answer", "explanation")]
     fields += [option for option in raw_exercise.get("options") or [] if isinstance(option, str)]
-    if any(_DELIBERATION.search(str(field or "")) for field in fields):
+    if any(DELIBERATION.search(str(field or "")) for field in fields):
         return "the model's own deliberation leaked into the item"
     ui_type = raw_exercise.get("ui_type")
     if ui_type not in GENERATED_UI_TYPES:
@@ -710,13 +735,15 @@ def _mission_prompt(
     """
 
 
-class LLMMissionGenerator:
+class LLMMissionGenerator(DeterministicCourseGenerator):
     """Mission-based generator: one LLM call per lesson, TBLT-shaped output.
 
     Falls back to the deterministic generator per-lesson on any error (missing
     API key, network failure, malformed response) so a job never fails outright
     because of a single bad LLM call.
     """
+
+    course_tag = "mission"
 
     def __init__(
         self,
@@ -732,48 +759,28 @@ class LLMMissionGenerator:
         self.model_name = model
         self.warnings: list[str] = []
 
-    async def generate_courses(
+    async def generate_lesson(
         self,
-        plan: CurriculumPlan,
+        planned_lesson: PlannedLesson,
         request: GenerationRequest,
-    ) -> list[CourseArtifact]:
-        self.warnings = []
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact:
         if not self._api_key:
-            self.warnings.append("template fallback for every lesson: no API key")
-            return await DeterministicCourseGenerator().generate_courses(plan, request)
+            note = "template fallback for every lesson: no API key"
+            if note not in self.warnings:
+                self.warnings.append(note)
+            return await super().generate_lesson(planned_lesson, request, spares)
 
-        courses: list[CourseArtifact] = []
         async with httpx.AsyncClient() as client:
-            for planned_course in plan.courses:
-                units: list[UnitArtifact] = []
-                for planned_unit in planned_course.units:
-                    lessons: list[LessonArtifact] = []
-                    for planned_lesson in planned_unit.lessons:
-                        lessons.append(
-                            await self._generate_lesson(
-                                client, planned_lesson, planned_course.level, request
-                            )
-                        )
-                    units.append(
-                        UnitArtifact(
-                            title=planned_unit.title,
-                            description=(
-                                f"Topic-based {planned_course.level.value} practice."
-                            ),
-                            order_index=planned_unit.order_index,
-                            lessons=lessons,
-                        )
-                    )
-                courses.append(
-                    CourseArtifact(
-                        title=planned_course.title,
-                        description=planned_course.description,
-                        level=planned_course.level,
-                        tags=["generated", "mission", planned_course.level.value],
-                        units=units,
-                    )
-                )
-        return courses
+
+            async def call(prompt: str) -> dict:
+                return await self._call_json(client, prompt, temperature=0.3)
+
+            completed, notes = await complete_vocabulary(
+                planned_lesson, spares, call=call, model=self.model_name
+            )
+            self.warnings += notes
+            return await self._generate_lesson(client, completed, completed.level, request)
 
     async def _generate_lesson(
         self,

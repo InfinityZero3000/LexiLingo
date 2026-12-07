@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { SourceSnapshot } from "../../lib/contentAgentApi";
 import {
   createDefaultContentAgentForm,
+  parseWordList,
   validateContentAgentForm,
   validateContentAgentUpload,
 } from "./ContentAgentModal";
@@ -43,10 +44,10 @@ describe("ContentAgentModal configuration", () => {
     vi.clearAllMocks();
   });
 
-  it("defaults to every CEFR level, no source, and ten-item lessons", () => {
+  it("defaults to no CEFR level, no source, and ten-item lessons", () => {
     const form = createDefaultContentAgentForm();
 
-    expect(form.levels).toEqual(["A1", "A2", "B1", "B2", "C1", "C2"]);
+    expect(form.levels).toEqual([]);
     expect(form.sources).toEqual([]);
     expect(form.vocabularyPerLesson).toBe(10);
     expect(form.exerciseCount).toBe(10);
@@ -58,7 +59,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         vocabularyPerLesson: 7,
         acknowledgedDraft: true,
       }),
@@ -66,7 +68,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         vocabularyPerLesson: 13,
         acknowledgedDraft: true,
       }),
@@ -77,7 +80,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         unitsPerCourse: 11,
         acknowledgedDraft: true,
       }),
@@ -95,9 +99,37 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
       }),
     ).toContain("draft");
+  });
+
+  it("refuses inputs the generator cannot honour", () => {
+    const ready = {
+      ...createDefaultContentAgentForm(),
+      levels: ["B1" as const],
+      sources: ["cefr_j"],
+      acknowledgedDraft: true,
+    };
+    expect(validateContentAgentForm(ready)).toBeNull();
+    expect(
+      validateContentAgentForm({ ...ready, sources: ["oewn", "cmudict"] }),
+    ).toContain("CEFR levels");
+    expect(
+      validateContentAgentForm({ ...ready, topicFocus: "phỏng vấn" }),
+    ).toContain("English");
+    expect(
+      validateContentAgentForm({ ...ready, wordList: "job\ninterview" }),
+    ).toContain("needs 120");
+    expect(
+      validateContentAgentForm({
+        ...ready,
+        levels: ["A2" as const, "B1" as const],
+        wordList: "job",
+      }),
+    ).toContain("one CEFR level");
+    expect(parseWordList(" Job, job\nLook   for\n\n")).toEqual(["job", "look for"]);
   });
 
   it("accepts UTF-8 CSV/JSON files up to five megabytes", () => {
@@ -121,7 +153,8 @@ describe("ContentAgentModal configuration", () => {
   });
 
   it("requires upload attestation when a file is provided", () => {
-    const form = { ...createDefaultContentAgentForm(), sources: ["oewn"], acknowledgedDraft: true, uploadAttestation: false };
+    const form = { ...createDefaultContentAgentForm(), levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"], acknowledgedDraft: true, uploadAttestation: false };
     const result = validateContentAgentForm(form, true);
     expect(result).toBeTruthy();
     expect(result).toContain("confirm");
@@ -130,7 +163,8 @@ describe("ContentAgentModal configuration", () => {
   it("passes validation when upload attestation is checked", () => {
     const form = {
       ...createDefaultContentAgentForm(),
-      sources: ["oewn"],
+      levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
       acknowledgedDraft: true,
       uploadAttestation: true,
     };

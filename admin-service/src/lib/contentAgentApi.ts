@@ -63,6 +63,7 @@ export type ContentAgentJobCreate = {
   upload_id?: string;
   title_focus?: string;
   topic_focus: string[];
+  word_list?: string[];
   units_per_course: number;
   lessons_per_unit: number;
   words_per_lesson: number;
@@ -288,6 +289,31 @@ export const createContentAgentJob = async (
       body: JSON.stringify(config),
     },
   );
+  return unwrap(payload);
+};
+
+export type SuggestWordsRequest = {
+  level: CefrLevel;
+  sources: readonly ContentAgentSource[];
+  upload_id?: string;
+  topic_focus: string[];
+  count: number;
+};
+
+export type SuggestWordsResult = {
+  words: Array<{ word: string; part_of_speech: string }>;
+  available: number;
+};
+
+export const suggestContentAgentWords = async (
+  request: SuggestWordsRequest,
+): Promise<SuggestWordsResult> => {
+  const payload = await apiFetch<
+    SuggestWordsResult | ApiEnvelope<SuggestWordsResult>
+  >(`${baseUrl}/suggest-words`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
   return unwrap(payload);
 };
 

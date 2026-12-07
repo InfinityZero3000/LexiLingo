@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 
@@ -11,9 +12,11 @@ from api.models.content_agent import (
     SnapshotReference,
     SourceRecordBatch,
 )
+from api.services.content_agent.generator import DeterministicCourseGenerator
 from api.services.content_agent.phonetics import arpabet_to_ipa
 from api.services.content_agent.service import ContentAgentService
 from api.services.content_agent.store import ContentAgentStore
+from api.services.content_agent.word_sheet import complete_vocabulary
 from api.services.content_etl.storage import SnapshotStorage
 from tests.content_agent_snapshots import (
     cefr_j_records,
@@ -24,6 +27,19 @@ from tests.content_agent_snapshots import (
 
 SEEDS = ["house", "dog", "water", "book", "light", "open", "happy", "run"]
 JOB = "enrich-job"
+WRITTEN = "a thing that you can see"
+
+
+class _ModelWritesTheGaps(DeterministicCourseGenerator):
+    """Words no reference defines get their definition from the model."""
+
+    async def generate_lesson(self, planned_lesson, request, spares):
+        async def call(prompt):
+            rows = json.loads(prompt.split("WORDS (JSON): ")[1])
+            return {"words": [{"word": r["word"], "definition": WRITTEN} for r in rows]}
+
+        done, _ = await complete_vocabulary(planned_lesson, spares, call=call, model="test")
+        return await super().generate_lesson(done, request, spares)
 
 
 def _oewn() -> list[dict]:
@@ -72,7 +88,8 @@ class Job:
     def __init__(self, tmp_path, *, oewn=None, max_records=20):
         self.storage = SnapshotStorage(tmp_path)
         self.service = ContentAgentService(
-            store=ContentAgentStore(ttl_seconds=60, max_records=max_records)
+            store=ContentAgentStore(ttl_seconds=60, max_records=max_records),
+            generator=_ModelWritesTheGaps(),
         )
         self.seed = stage_snapshot(self.storage, "cefr_j", cefr_j_records(SEEDS))
         self.oewn = stage_snapshot(self.storage, "oewn", oewn or _oewn())
@@ -146,9 +163,10 @@ def test_planned_words_gain_definition_example_and_ipa_with_provenance(tmp_path)
     assert oewn_entry["attribution_text"] == "Open English WordNet 2025"
 
     assert vocab["water"].pronunciation == "/wɔtɚ/"
-    # Only a pronunciation is known for "light"; its definition stays generated.
+    # Only a pronunciation is known for "light"; the model writes its definition.
     assert vocab["light"].pronunciation == "/laɪt/"
-    assert vocab["light"].definition.startswith("An original A1-level")
+    assert vocab["light"].definition == WRITTEN
+    assert vocab["light"].lineage["generated"] == {"fields": ["definition"], "model": "test"}
     assert vocab["happy"].lineage.get("enrichment") is None
     assert vocab["run"].definition == "move fast by using your legs"
 
@@ -226,7 +244,7 @@ def test_a_nouns_definition_never_lands_on_a_verb(tmp_path):
     artifact = job.generate(_request(sources=["admin_upload", "oewn"]))
 
     vocab = _vocab(artifact)
-    assert vocab["house"].definition.startswith("An original A1-level")
+    assert vocab["house"].definition == WRITTEN
     assert vocab["run"].definition == "move fast by using your legs"
     assert any("matched 1 of 8" in w for w in artifact.quality.warnings)
 
@@ -251,7 +269,7 @@ def test_an_unranked_snapshot_is_not_guessed_from(tmp_path):
 
     artifact = job.generate(_request(sources=["cefr_j", "oewn"]))
 
-    assert _vocab(artifact)["house"].definition.startswith("An original A1-level")
+    assert _vocab(artifact)["house"].definition == WRITTEN
     assert "oewn matched none of the 8 planned words" in artifact.quality.warnings
 
 

@@ -7,6 +7,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -23,6 +24,7 @@ from app.schemas.content_agent import (
     ContentAgentJobCreate,
     ContentAgentJobResponse,
     ContentAgentRecordUpdate,
+    ContentAgentSuggestWords,
     ContentAgentUploadResponse,
     ExerciseArtifact,
     SourceSnapshotDescriptor,
@@ -186,6 +188,85 @@ async def list_sources(
     return ApiResponse(data=descriptors)
 
 
+async def _usable_upload(
+    db: AsyncSession, upload_id: uuid.UUID, admin: User
+) -> ContentAgentUpload:
+    upload = await db.get(ContentAgentUpload, upload_id)
+    if upload is None or upload.uploaded_by_id != admin.id:
+        raise HTTPException(status_code=404, detail="Upload not found")
+    if upload.expires_at <= datetime.now(UTC):
+        raise HTTPException(status_code=410, detail="Upload has expired")
+    if not upload.rights_confirmed:
+        raise HTTPException(
+            status_code=422,
+            detail="Upload rights attestation is required",
+        )
+    return upload
+
+
+async def _pin_sources(sources: list[str]) -> tuple[list[str], list[dict]]:
+    canonical_sources = canonicalize_sources(sources)
+    real_sources = [
+        source for source in canonical_sources if source != "admin_upload"
+    ]
+    try:
+        require_labelled_source(canonical_sources)
+        catalog = (
+            await get_source_catalog(ContentAgentClient())
+            if real_sources
+            else []
+        )
+        return canonical_sources, resolve_snapshots(canonical_sources, catalog)
+    except SourceResolutionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("Could not resolve content-agent sources", exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail="Content-agent source catalog is unavailable",
+        ) from exc
+
+
+@router.post("/suggest-words", response_model=ApiResponse[dict])
+async def suggest_words(
+    payload: ContentAgentSuggestWords,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_resource("content_agent")),
+):
+    """Level words closest to the topic, for the admin to edit before creating a job."""
+    _require_enabled()
+    sources, pinned = await _pin_sources(payload.sources)
+    records: list[dict] = []
+    if payload.upload_id is not None and "admin_upload" in sources:
+        records = list((await _usable_upload(db, payload.upload_id, admin)).records)
+    try:
+        suggestions = await ContentAgentClient().suggest_words(
+            {
+                "level": payload.level,
+                "topic_focus": payload.topic_focus,
+                "count": payload.count,
+                "records": records,
+                "snapshots": [
+                    {
+                        key: snapshot[key]
+                        for key in ("source_id", "source_version", "snapshot_id")
+                    }
+                    for snapshot in pinned
+                ],
+            }
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 422:
+            detail = exc.response.json().get("detail")
+            raise HTTPException(status_code=422, detail=str(detail)[:500]) from exc
+        logger.warning("Word suggestion failed", exc_info=True)
+        raise HTTPException(status_code=503, detail="Word suggestion is unavailable") from exc
+    except httpx.HTTPError as exc:
+        logger.warning("Word suggestion failed", exc_info=True)
+        raise HTTPException(status_code=503, detail="Word suggestion is unavailable") from exc
+    return ApiResponse(data=suggestions)
+
+
 @router.post(
     "/jobs",
     response_model=ApiResponse[ContentAgentJobResponse],
@@ -207,36 +288,8 @@ async def create_job(
             ),
         )
     if payload.upload_id is not None:
-        upload = await db.get(ContentAgentUpload, payload.upload_id)
-        if upload is None or upload.uploaded_by_id != admin.id:
-            raise HTTPException(status_code=404, detail="Upload not found")
-        if upload.expires_at <= datetime.now(UTC):
-            raise HTTPException(status_code=410, detail="Upload has expired")
-        if not upload.rights_confirmed:
-            raise HTTPException(
-                status_code=422,
-                detail="Upload rights attestation is required",
-            )
-    canonical_sources = canonicalize_sources(payload.sources)
-    real_sources = [
-        source for source in canonical_sources if source != "admin_upload"
-    ]
-    try:
-        require_labelled_source(canonical_sources)
-        catalog = (
-            await get_source_catalog(ContentAgentClient())
-            if real_sources
-            else []
-        )
-        pinned_snapshots = resolve_snapshots(canonical_sources, catalog)
-    except SourceResolutionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.warning("Could not resolve content-agent sources", exc_info=True)
-        raise HTTPException(
-            status_code=503,
-            detail="Content-agent source catalog is unavailable",
-        ) from exc
+        await _usable_upload(db, payload.upload_id, admin)
+    canonical_sources, pinned_snapshots = await _pin_sources(payload.sources)
     resolved_payload = ContentAgentJobCreate.model_validate(
         {
             **payload.model_dump(mode="json"),
