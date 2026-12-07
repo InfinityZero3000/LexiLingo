@@ -83,3 +83,29 @@ async def test_streaming_bodies_pass_through_untouched(client):
     r = await client.get("/stream")
     assert r.text == "chunk0\nchunk1\nchunk2\n"
     assert r.headers["x-request-id"] and r.headers["x-frame-options"] == "DENY"
+
+
+async def test_body_limit_stops_a_chunked_upload_without_content_length():
+    from app.core.middleware import RequestBodyLimitMiddleware
+
+    app = FastAPI()
+
+    @app.post("/up")
+    async def up(request: Request):
+        return {"n": len(await request.body())}
+
+    app.add_middleware(RequestBodyLimitMiddleware, limit_for=lambda _path: 10)
+
+    async def chunks():
+        for _ in range(5):
+            yield b"abcd"
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        too_big = await c.post("/up", content=chunks())
+        small = await c.post("/up", content=b"abc")
+        declared = await c.post("/up", content=b"x" * 11)
+        bad_header = await c.post("/up", content=b"x", headers={"content-length": "abc"})
+    assert too_big.status_code == 413
+    assert small.json() == {"n": 3}
+    assert declared.status_code == 413
+    assert bad_header.status_code == 400

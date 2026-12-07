@@ -58,30 +58,30 @@ async def test_learner_without_role_authenticates_in_one_select(db_session, test
 async def test_error_and_slow_responses_keep_their_log_line(caplog):
     import logging
 
-    from starlette.requests import Request
-    from starlette.responses import PlainTextResponse
+    from fastapi import FastAPI, HTTPException
+    from httpx import ASGITransport, AsyncClient
 
     from app.core.middleware import RequestLoggingMiddleware
 
-    async def _app(scope, receive, send):
-        raise AssertionError("explicit downstream handler only")
+    app = FastAPI()
 
-    def _req():
-        return Request({"type": "http", "method": "GET", "path": "/x", "headers": [],
-                        "client": ("1.2.3.4", 1), "query_string": b""})
+    @app.get("/ok")
+    async def ok():
+        return {"ok": True}
 
-    middleware = RequestLoggingMiddleware(_app)
+    @app.get("/bad")
+    async def bad():
+        raise HTTPException(status_code=500, detail="no")
+
+    app.add_middleware(RequestLoggingMiddleware)
+
     with caplog.at_level(logging.INFO, logger="app.core.middleware"):
-        async def ok(request):
-            return PlainTextResponse("ok")
-
-        async def bad(request):
-            return PlainTextResponse("no", status_code=500)
-
-        await middleware.dispatch(_req(), ok)
-        quiet = [r for r in caplog.records if r.getMessage().startswith("Response:")]
-        await middleware.dispatch(_req(), bad)
-        loud = [r for r in caplog.records if r.getMessage().startswith("Response:")]
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+            fast = await client.get("/ok")
+            quiet = [r for r in caplog.records if r.getMessage().startswith("Response:")]
+            await client.get("/bad")
+            loud = [r for r in caplog.records if r.getMessage().startswith("Response:")]
 
     assert quiet == []
+    assert fast.headers["x-response-time"].endswith("ms")
     assert len(loud) == 1 and "Status: 500" in loud[0].getMessage()
