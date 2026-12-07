@@ -55,6 +55,8 @@ _ABSOLUTE_OPTION = re.compile(
 _NEGATIVE_STEM = re.compile(r"\b(NOT|EXCEPT)\b|(?i:\b(which|what|who)\b[^.?!]*\b(not|except)\b)")
 _ABSOLUTE_WORD = re.compile(r"\b(always|never)\b", re.I)
 _ARTICLE_GAP = re.compile(r"\b(a|an)\s+\{blank\}", re.I)
+# "{blank}" is the one placeholder the app draws; a model also writes "{doc}" around a word.
+_LEFT_PLACEHOLDER = re.compile(r"\{(?!blank\})[^{}]*\}")
 _FIRST_LETTERS_HINT = re.compile(r"\bstarts with\b", re.I)
 _CONTRACTION = re.compile(r"(n't|'(s|re|ve|ll|d|m))$")
 # What the instruction says is not what the item tests.
@@ -129,6 +131,9 @@ def item_problems(
     if typed_ok and not options and ui_type in ("fill_in_the_blank", "dialogue_completion"):
         if not _FIRST_LETTERS_HINT.search(question):
             blocking.append("a typed gap needs options or the answer's first letters")
+
+    if any(_LEFT_PLACEHOLDER.search(text) for text in (question, *options)):
+        blocking.append("only {blank} may stand in braces")
 
     stem = f" {_normalized(question)} "
     key = _normalized(answer)

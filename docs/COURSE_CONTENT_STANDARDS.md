@@ -160,6 +160,7 @@ Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng 
 | "a/an {blank}" lộ đáp án; đáp án viết sẵn trong câu hỏi | Câu hỏi phủ định (NOT, EXCEPT) |
 | Câu quá dài so với cấp; quá 2 từ trên cấp (đoạn đọc: 4) | Hơn 3 từ ngoài danh sách |
 | Bài viết có `{blank}`; câu không chứa từ nào của bài (chỉ content agent) | |
+| Còn chỗ giữ chỗ trong ngoặc nhọn khác `{blank}` | |
 | Câu điền gõ tay không có phương án và không gợi ý chữ đầu (qua `content-lint`) | |
 
 - Content agent chạy luật lên câu model viết và sinh lại câu bị chặn (tối đa 2 lần).

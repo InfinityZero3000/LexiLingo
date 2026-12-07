@@ -52,6 +52,7 @@ def test_a_sound_item_raises_nothing():
         ({"question": "The bureaucratic committee will evaluate the dinner I {blank}."}, "words above A1"),
         ({"ui_type": "short_writing_answer", "question": "Say what you {blank} for dinner.",
           "options": [], "correct_answer": "I cook rice."}, "no {blank}"),
+        ({"question": "I {blank} dinner in the {doc}."}, "only {blank}"),
     ],
 )
 def test_each_blocking_rule_names_its_fault(change, reason):
