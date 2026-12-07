@@ -3299,6 +3299,14 @@ textarea:focus {
   width: 100%;
 }
 
+.content-agent-field textarea {
+  resize: vertical;
+}
+
+.content-agent-field > button {
+  align-self: flex-start;
+}
+
 .content-agent-field input[type="range"] {
   padding: 0;
   accent-color: var(--accent);

@@ -6,13 +6,16 @@ import asyncio
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from itertools import zip_longest
 
 from api.models.content_agent import (
     ArtifactSourceManifest,
     ContentAgentArtifact,
+    GenerationProgress,
     GenerationRequest,
+    LessonArtifact,
     NormalizedSourceRecord,
     QualityArtifact,
     RecordBatchResponse,
@@ -20,6 +23,9 @@ from api.models.content_agent import (
     SnapshotReference,
     SourceSnapshotDescriptor,
     SourceRecordBatch,
+    SuggestedWord,
+    SuggestWordsRequest,
+    SuggestWordsResponse,
 )
 from api.services.content_agent.adapters import (
     normalize_etl_records,
@@ -28,14 +34,29 @@ from api.services.content_agent.adapters import (
 from api.services.content_agent.generator import (
     CourseGenerator,
     DeterministicCourseGenerator,
+    assemble_courses,
+    planned_lessons,
 )
 from api.services.content_agent.enrichment import enrich_plan
-from api.services.content_agent.planner import plan_curriculum
+from api.services.content_agent.planner import (
+    CurriculumPlan,
+    InsufficientVocabularyError,
+    plan_curriculum,
+    plan_from_dict,
+    plan_to_dict,
+    topic_slug,
+)
 from api.services.content_agent.policies import (
     find_missing_production_exercise_lessons,
     get_source_policy,
 )
 from api.services.content_agent.store import ContentAgentStore, RecordLimitExceeded
+from api.services.content_agent.topic_words import (
+    Scorer,
+    live_scorer,
+    one_per_word,
+    rank_words,
+)
 from api.services.content_etl.contracts import SourceManifest, SourceRecordV2
 from api.services.content_etl.registry import get_source_definition
 from api.services.content_etl.storage import SnapshotStorage, StorageIntegrityError
@@ -51,7 +72,9 @@ class ContentAgentService:
         *,
         store: ContentAgentStore,
         generator: CourseGenerator | None = None,
+        scorer_factory: Callable[[], Awaitable[Scorer]] = live_scorer,
     ) -> None:
+        self.scorer_factory = scorer_factory
         self.store = store
         self.generator = generator or DeterministicCourseGenerator()
 
@@ -90,7 +113,95 @@ class ContentAgentService:
         request: GenerationRequest,
         *,
         storage_factory: Callable[[], SnapshotStorage] | None = None,
-    ) -> ContentAgentArtifact:
+    ) -> ContentAgentArtifact | GenerationProgress:
+        """Plans on the first call, then writes one lesson per call.
+
+        A whole course in one request outlived the caller's timeout, and the
+        retry started it again from the first lesson.
+        """
+        records = await self._job_records(job_id, request)
+        attached_snapshots = [
+            snapshot
+            for snapshot in await self.store.get_snapshots(job_id)
+            if request.sources is None or snapshot.source_name in request.sources
+        ]
+        async with self.store.lock(job_id):
+            state = await self.store.get_state(job_id)
+            requested = request.model_dump(mode="json")
+            if state is None or state["request"] != requested:
+                state = await self._plan(
+                    records, request, attached_snapshots, storage_factory
+                )
+            plan = plan_from_dict(state["plan"])
+            lessons = planned_lessons(plan)
+            done: list[dict] = state["lessons"]
+            if len(done) < len(lessons):
+                spares = list(plan.spares)
+                self.generator.warnings = []
+                lesson = await self.generator.generate_lesson(
+                    lessons[len(done)], request, spares
+                )
+                done.append(lesson.model_dump(mode="json"))
+                state["plan"]["spares"] = [r.model_dump(mode="json") for r in spares]
+                state["warnings"] += self.generator.warnings
+                await self.store.set_state(job_id, state)
+        if len(done) < len(lessons):
+            return GenerationProgress(done=len(done), total=len(lessons))
+        return self._artifact(
+            job_id, request, records, attached_snapshots, plan, state
+        )
+
+    async def suggest_words(
+        self,
+        request: SuggestWordsRequest,
+        *,
+        storage: SnapshotStorage,
+    ) -> SuggestWordsResponse:
+        """Level words closest to the topic, for the admin to review before a job."""
+        records = (
+            normalize_source_records(request.records, source_name="admin_upload")
+            if request.records
+            else []
+        )
+        for reference in request.snapshots:
+            manifest = storage.read_manifest(
+                reference.source_id, reference.source_version
+            )
+            if manifest.status != "approved" or manifest.snapshot_id != reference.snapshot_id:
+                raise StorageIntegrityError(
+                    f"Snapshot {reference.snapshot_id} is not approved"
+                )
+            if get_source_policy(manifest.source_name.value).role == "seed":
+                records += await asyncio.to_thread(
+                    _load_snapshot_records, storage, manifest
+                )
+        level_records = [
+            r for r in records if r.word and r.declared_cefr == request.level
+        ]
+        if not level_records:
+            raise InsufficientVocabularyError(
+                f"no {request.level.value} words in the selected sources"
+            )
+        scorer = await self.scorer_factory()
+        topics = [topic_slug(t) for t in request.topic_focus if t.strip()]
+        ranked = await asyncio.to_thread(
+            lambda: [rank_words(level_records, topic, scorer) for topic in topics]
+        )
+        # Take the topics in turn, so the second topic is not crowded out by the first.
+        merged = one_per_word(
+            [r for row in zip_longest(*ranked) for r in row if r is not None]
+        )
+        return SuggestWordsResponse(
+            words=[
+                SuggestedWord(word=r.word or "", part_of_speech=r.part_of_speech)
+                for r in merged[: request.count]
+            ],
+            available=len(one_per_word(level_records)),
+        )
+
+    async def _job_records(
+        self, job_id: str, request: GenerationRequest
+    ) -> list[NormalizedSourceRecord]:
         records = await self.store.get(job_id) or []
         if request.sources is not None:
             selected_sources = set(request.sources)
@@ -133,32 +244,59 @@ class ContentAgentService:
             else record
             for record in records
         ]
+        return records
 
-        plan = plan_curriculum(records, request)
-        attached_snapshots = [
-            snapshot
-            for snapshot in await self.store.get_snapshots(job_id)
-            if request.sources is None or snapshot.source_name in request.sources
-        ]
+    async def _plan(
+        self,
+        records: list[NormalizedSourceRecord],
+        request: GenerationRequest,
+        attached_snapshots: list[SourceSnapshotDescriptor],
+        storage_factory: Callable[[], SnapshotStorage] | None,
+    ) -> dict:
+        scorer = None
+        if request.topic_focus and not request.word_list:
+            scorer = await self.scorer_factory()
+        plan = await asyncio.to_thread(plan_curriculum, records, request, scorer)
         references = [
             snapshot
             for snapshot in attached_snapshots
             if get_source_policy(snapshot.source_name).role == "reference"
         ]
-        enrichment_checksums: list[str] = []
-        reference_names = [snapshot.source_name for snapshot in references]
-        enrichment_metrics: dict[str, dict[str, int]] = {}
-        enrichment_warnings: list[str] = []
+        enrichment: dict = {"checksums": [], "metrics": {}, "warnings": []}
+        names = sorted(snapshot.source_name for snapshot in references)
         if references:
             if storage_factory is None:
                 raise RuntimeError("Reference snapshots need ETL storage to enrich")
             plan, report = await asyncio.to_thread(
                 enrich_plan, plan, storage=storage_factory(), references=references
             )
-            enrichment_checksums = report.checksums
-            enrichment_metrics = report.metrics(sorted(reference_names))
-            enrichment_warnings = report.warnings(sorted(reference_names))
-        courses = await self.generator.generate_courses(plan, request)
+            enrichment = {
+                "checksums": report.checksums,
+                "metrics": report.metrics(names),
+                "warnings": report.warnings(names),
+            }
+        return {
+            "request": request.model_dump(mode="json"),
+            "plan": plan_to_dict(plan),
+            "enrichment": enrichment,
+            "warnings": [],
+            "lessons": [],
+        }
+
+    def _artifact(
+        self,
+        job_id: str,
+        request: GenerationRequest,
+        records: list[NormalizedSourceRecord],
+        attached_snapshots: list[SourceSnapshotDescriptor],
+        plan: CurriculumPlan,
+        state: dict,
+    ) -> ContentAgentArtifact:
+        courses = assemble_courses(
+            plan,
+            [LessonArtifact.model_validate(item) for item in state["lessons"]],
+            self.generator.course_tag,
+        )
         source_counts = Counter(record.source_name for record in records)
         attached_by_source = {
             snapshot.source_name: snapshot for snapshot in attached_snapshots
@@ -253,7 +391,7 @@ class ContentAgentService:
                 }
                 for record in sorted(records, key=lambda item: item.record_id)
             ],
-            "enrichment": enrichment_checksums,
+            "enrichment": state["enrichment"]["checksums"],
         }
         generation_key = hashlib.sha256(
             json.dumps(
@@ -262,7 +400,9 @@ class ContentAgentService:
                 sort_keys=True,
             ).encode("utf-8")
         ).hexdigest()
-        warnings = [*enrichment_warnings, *getattr(self.generator, "warnings", [])]
+        warnings = list(
+            dict.fromkeys([*state["enrichment"]["warnings"], *state["warnings"]])
+        )
         if plan.rejected_low_confidence:
             warnings.append(
                 f"Rejected {plan.rejected_low_confidence} low-confidence records"
@@ -280,7 +420,7 @@ class ContentAgentService:
                     "input_records": len(records),
                     "catalog_size": plan.catalog_size,
                     "rejected_low_confidence": plan.rejected_low_confidence,
-                    "enrichment": enrichment_metrics,
+                    "enrichment": state["enrichment"]["metrics"],
                     "courses": len(courses),
                     "lessons": sum(
                         len(unit.lessons)

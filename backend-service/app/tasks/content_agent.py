@@ -75,6 +75,7 @@ async def _with_transient_retry(
     operation: Callable[[], Awaitable[T]],
     *,
     attempts: int = 3,
+    base_delay: float = 0.25,
 ) -> T:
     for attempt in range(attempts):
         try:
@@ -82,7 +83,7 @@ async def _with_transient_retry(
         except Exception as exc:
             if attempt == attempts - 1 or not _is_transient_ai_error(exc):
                 raise
-            await asyncio.sleep(0.25 * (2**attempt))
+            await asyncio.sleep(base_delay * (2**attempt))
     raise RuntimeError("unreachable")
 
 
@@ -143,6 +144,24 @@ async def _attach_pinned_snapshots(
     await _with_transient_retry(
         lambda: client.attach_snapshots(job_id, pinned_snapshots)
     )
+
+
+async def _generate_course(
+    client: ContentAgentClient,
+    job_id: uuid.UUID,
+    config: dict,
+    on_progress: Callable[[int, int], Awaitable[None]],
+) -> dict:
+    """ai-service writes one lesson per call; returns the artifact after the last."""
+    while True:
+        # Slower back-off than the other calls: a throttled model needs seconds,
+        # and a retry repeats only this lesson.
+        payload = await _with_transient_retry(
+            lambda: client.generate(job_id, config), attempts=5, base_delay=5
+        )
+        if payload.get("status") != "partial":
+            return payload
+        await on_progress(payload["done"], payload["total"])
 
 
 async def _run_content_agent(job_id: uuid.UUID) -> dict:
@@ -272,17 +291,31 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                 )
                 await db.commit()
 
-            try:
-                artifact_payload = await _with_transient_retry(
-                    lambda: client.generate(job.id, dict(job.config))
+            async def report(done: int, total: int) -> None:
+                nonlocal job
+                # Raises JobCancelled, so a cancel stops between lessons.
+                job = await _locked_active_job(db, job_id)
+                await ContentAgentJobService.transition(
+                    db,
+                    job,
+                    "generating",
+                    percent=70 + 19 * done // total,
+                    counters={
+                        "input_records": len(records),
+                        "lessons_done": done,
+                        "lessons_total": total,
+                    },
                 )
+                await db.commit()
+
+            config = dict(job.config)
+            try:
+                artifact_payload = await _generate_course(client, job_id, config, report)
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code != 404 or not records:
                     raise
-                await _ingest_batches(client, job.id, records)
-                artifact_payload = await _with_transient_retry(
-                    lambda: client.generate(job.id, dict(job.config))
-                )
+                await _ingest_batches(client, job_id, records)
+                artifact_payload = await _generate_course(client, job_id, config, report)
 
             # -------------------------------------------------------------------
             # Stage: validating

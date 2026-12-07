@@ -11,7 +11,7 @@ from api.services.content_agent.generator import (
     DeterministicCourseGenerator,
     LLMMissionGenerator,
 )
-from api.services.content_agent.planner import plan_curriculum
+from api.services.content_agent.planner import InsufficientVocabularyError, plan_curriculum
 
 
 def _records():
@@ -421,17 +421,30 @@ def test_exercises_that_need_a_definition_are_dropped_without_one():
     ui_types = {e.ui_type for e in built}
 
     assert not ui_types & {"true_or_false", "match_word_to_meaning", "fill_in_the_blank"}
+    assert not ui_types & {"dictation", "arrange_the_sentence"}
+    assert "We use" not in json.dumps([e.model_dump() for e in built])
     assert "An original" not in json.dumps([e.model_dump() for e in built])
 
 
 @pytest.mark.asyncio
-async def test_template_job_never_runs_out_of_exercises_without_definitions():
+async def test_template_job_without_examples_still_has_exercises():
     request = GenerationRequest(levels=["A1"], units_per_course=1, lessons_per_unit=1)
-    plan = plan_curriculum(_rich_records(definitions=False, examples=False), request)
+    plan = plan_curriculum(_rich_records(examples=False), request)
 
     courses = await DeterministicCourseGenerator().generate_courses(plan, request)
 
-    assert courses[0].units[0].lessons[0].exercises
+    lesson = courses[0].units[0].lessons[0]
+    assert lesson.exercises
+    assert all(item.example is None for item in lesson.vocabulary)
+
+
+@pytest.mark.asyncio
+async def test_words_without_a_definition_stop_the_job_instead_of_getting_filler():
+    request = GenerationRequest(levels=["A1"], units_per_course=1, lessons_per_unit=1)
+    plan = plan_curriculum(_rich_records(definitions=False), request)
+
+    with pytest.raises(InsufficientVocabularyError, match="no definition for: word00"):
+        await DeterministicCourseGenerator().generate_courses(plan, request)
 
 
 def _choice(question: str, options: list[str], answer: str, ui_type: str = "multiple_choice") -> dict:

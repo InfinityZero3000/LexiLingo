@@ -43,6 +43,7 @@ class ContentAgentClient:
             "sources",
             "title_focus",
             "topic_focus",
+            "word_list",
             "units_per_course",
             "lessons_per_unit",
             "words_per_lesson",
@@ -53,7 +54,8 @@ class ContentAgentClient:
         generation_config = {
             key: value for key, value in config.items() if key in generation_fields
         }
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        timeout = httpx.Timeout(settings.CONTENT_AGENT_GENERATE_TIMEOUT_SECONDS)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 f"{self._base_url}/internal/content-agent/jobs/{job_id}/generate",
                 headers=self._headers,
@@ -64,6 +66,18 @@ class ContentAgentClient:
         if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
             return payload["data"]
         return payload
+
+    async def suggest_words(self, payload: dict[str, Any]) -> dict[str, Any]:
+        # Right after a deploy the embedding model may still be loading.
+        timeout = httpx.Timeout(settings.CONTENT_AGENT_GENERATE_TIMEOUT_SECONDS)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                f"{self._base_url}/internal/content-agent/suggest-words",
+                headers=self._headers,
+                json=payload,
+            )
+        response.raise_for_status()
+        return response.json()
 
     async def attach_snapshots(
         self,

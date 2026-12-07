@@ -12,6 +12,7 @@ from api.services.content_agent.service import ContentAgentService
 from api.services.content_agent.store import ContentAgentStore, RecordLimitExceeded
 from api.services.content_etl.pipeline import ETLPipeline
 from api.services.content_etl.storage import SnapshotStorage
+from tests.content_agent_snapshots import oewn_senses, stage_snapshot
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -65,6 +66,18 @@ def _stage_cefr_j_snapshot(storage: SnapshotStorage):
 def test_approved_snapshot_attaches_and_generates_deterministically(tmp_path):
     storage = SnapshotStorage(tmp_path)
     manifest = _stage_cefr_j_snapshot(storage)
+    # CEFR-J gives no definitions, so a dictionary snapshot has to.
+    reference = stage_snapshot(
+        storage,
+        "oewn",
+        [
+            record
+            for index in range(8)
+            for record in oewn_senses(
+                f"word{index:02d}", "noun", [(f"Meaning number {index}", None)]
+            )
+        ],
+    )
     store = ContentAgentStore(ttl_seconds=60, max_records=100)
     service = ContentAgentService(store=store)
     job_id = "licensed-flow"
@@ -77,24 +90,33 @@ def test_approved_snapshot_attaches_and_generates_deterministically(tmp_path):
                     source_id="cefr_j",
                     source_version=manifest.source_version,
                     snapshot_id=manifest.snapshot_id,
-                )
+                ),
+                SnapshotReference(
+                    source_id="oewn",
+                    source_version=reference.source_version,
+                    snapshot_id=reference.snapshot_id,
+                ),
             ],
             storage=storage,
         )
     )
     request = GenerationRequest(
         levels=["A1"],
-        sources=["cefr_j"],
+        sources=["cefr_j", "oewn"],
         units_per_course=1,
         lessons_per_unit=1,
         words_per_lesson=8,
         exercises_per_lesson=4,
         exercise_mix={"speaking": 1, "listening": 1},
     )
-    first = asyncio.run(service.generate(job_id, request))
-    second = asyncio.run(service.generate(job_id, request))
+    first = asyncio.run(
+        service.generate(job_id, request, storage_factory=lambda: storage)
+    )
+    second = asyncio.run(
+        service.generate(job_id, request, storage_factory=lambda: storage)
+    )
 
-    assert attached.attached_snapshots == 1
+    assert attached.attached_snapshots == 2
     assert attached.stored_records == 8
     assert first == second
     assert first.source_manifest[0].snapshot_id == manifest.snapshot_id

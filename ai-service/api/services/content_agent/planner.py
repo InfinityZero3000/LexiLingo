@@ -14,6 +14,9 @@ from api.models.content_agent import (
     NormalizedSourceRecord,
     PartOfSpeech,
 )
+from api.services.content_agent.topic_words import Scorer, one_per_word, rank_words
+
+MIN_SPARE_WORDS = 10
 
 
 class InsufficientVocabularyError(ValueError):
@@ -50,9 +53,11 @@ class CurriculumPlan:
     courses: tuple[PlannedCourse, ...]
     catalog_size: int
     rejected_low_confidence: int
+    # Next-best words, used when a planned word gets no usable definition.
+    spares: tuple[NormalizedSourceRecord, ...] = ()
 
 
-def _topic_slug(value: str) -> str:
+def topic_slug(value: str) -> str:
     slug = re.sub(r"[^\w]+", "_", value.casefold()).strip("_")
     return slug or "general"
 
@@ -101,18 +106,6 @@ def _deduplicate(
     )
 
 
-def _one_per_word(
-    records: list[NormalizedSourceRecord],
-) -> list[NormalizedSourceRecord]:
-    # A word listed under two parts of speech ("about": adverb, preposition)
-    # is taught once per unit; keeping both would make the lesson cursor, which
-    # advances a fixed number of entries, overlap the next lesson.
-    first: dict[str, NormalizedSourceRecord] = {}
-    for record in records:
-        first.setdefault((record.word or "").casefold(), record)
-    return list(first.values())
-
-
 def _take_cyclic_unique(
     records: list[NormalizedSourceRecord],
     *,
@@ -145,9 +138,47 @@ def _course_title(title_focus: str | None, level: str) -> str:
     return f"{focus} {level}"
 
 
+def _take_ranked(
+    ranked: list[NormalizedSourceRecord],
+    used: set[str],
+    count: int,
+) -> tuple[NormalizedSourceRecord, ...]:
+    chosen = [r for r in ranked if (r.word or "").casefold() not in used][:count]
+    if len(chosen) < count:  # pool exhausted: reuse, as the unranked planner does
+        taken = {(r.word or "").casefold() for r in chosen}
+        chosen += [r for r in ranked if (r.word or "").casefold() not in taken][
+            : count - len(chosen)
+        ]
+    used.update((r.word or "").casefold() for r in chosen)
+    return tuple(chosen)
+
+
+def _listed_words(
+    level_records: list[NormalizedSourceRecord],
+    request: GenerationRequest,
+    level: str,
+    needed: int,
+) -> list[NormalizedSourceRecord]:
+    """The admin's own word list, in their order, each word checked against the seed."""
+    by_word = {
+        (r.word or "").casefold(): r for r in one_per_word(level_records)
+    }
+    missing = [word for word in request.word_list if word not in by_word]
+    if missing:
+        raise InsufficientVocabularyError(
+            f"not in the selected sources at {level}: {', '.join(missing[:20])}"
+        )
+    if len(request.word_list) < needed:
+        raise InsufficientVocabularyError(
+            f"the word list has {len(request.word_list)} words; {needed} are required"
+        )
+    return [by_word[word] for word in request.word_list]
+
+
 def plan_curriculum(
     records: list[NormalizedSourceRecord],
     request: GenerationRequest,
+    scorer: Scorer | None = None,
 ) -> CurriculumPlan:
     """Create stable topic units and lesson vocabulary allocations."""
 
@@ -168,6 +199,7 @@ def plan_curriculum(
     ]
     catalog = _deduplicate(eligible)
     courses: list[PlannedCourse] = []
+    spares: list[NormalizedSourceRecord] = []
 
     for level in sorted(request.levels, key=CEFR_LEVEL_ORDER.__getitem__):
         level_records = [
@@ -181,7 +213,7 @@ def plan_curriculum(
             )
 
         requested_topics = [
-            _topic_slug(topic)
+            topic_slug(topic)
             for topic in request.topic_focus
             if topic.strip()
         ]
@@ -190,7 +222,27 @@ def plan_curriculum(
         )
         topics = list(dict.fromkeys(requested_topics or available_topics or ["general"]))
 
+        needed = (
+            request.units_per_course
+            * request.lessons_per_unit
+            * request.words_per_lesson
+        )
+        spare_count = max(MIN_SPARE_WORDS, needed // 4)
+        listed = (
+            _listed_words(level_records, request, level.value, needed)
+            if request.word_list
+            else None
+        )
+        ranked: dict[str, list[NormalizedSourceRecord]] = {}
+        if listed is None and requested_topics and scorer is not None:
+            ranked = {t: rank_words(level_records, t, scorer) for t in topics}
+            if any(len(pool) < request.words_per_lesson for pool in ranked.values()):
+                raise InsufficientVocabularyError(
+                    f"{level.value} has too few content words for one lesson"
+                )
+
         units: list[PlannedUnit] = []
+        used: set[str] = set()
         lesson_cursor = 0
         for unit_index in range(request.units_per_course):
             topic = topics[unit_index % len(topics)]
@@ -200,14 +252,22 @@ def plan_curriculum(
             other_records = [
                 record for record in level_records if record.declared_topic != topic
             ]
-            pool = _one_per_word([*topic_records, *other_records])
+            pool = one_per_word([*topic_records, *other_records])
             lessons: list[PlannedLesson] = []
             for lesson_index in range(request.lessons_per_unit):
-                vocabulary = _take_cyclic_unique(
-                    pool,
-                    start=lesson_cursor * request.words_per_lesson,
-                    count=request.words_per_lesson,
-                )
+                start = lesson_cursor * request.words_per_lesson
+                if listed is not None:
+                    vocabulary = tuple(listed[start : start + request.words_per_lesson])
+                    used.update((r.word or "").casefold() for r in vocabulary)
+                elif ranked:
+                    vocabulary = _take_ranked(
+                        ranked[topic], used, request.words_per_lesson
+                    )
+                else:
+                    vocabulary = _take_cyclic_unique(
+                        pool, start=start, count=request.words_per_lesson
+                    )
+                    used.update((r.word or "").casefold() for r in vocabulary)
                 lessons.append(
                     PlannedLesson(
                         title=f"{_title(topic)} {lesson_index + 1}",
@@ -233,6 +293,16 @@ def plan_curriculum(
                 )
             )
 
+        if listed is not None:
+            reserve = listed
+        elif ranked:
+            reserve = one_per_word([r for pool in ranked.values() for r in pool])
+        else:
+            reserve = one_per_word(level_records)
+        spares += [r for r in reserve if (r.word or "").casefold() not in used][
+            :spare_count
+        ]
+
         course_title = _course_title(request.title_focus, level.value)
         courses.append(
             PlannedCourse(
@@ -249,4 +319,80 @@ def plan_curriculum(
         courses=tuple(courses),
         catalog_size=len(catalog),
         rejected_low_confidence=rejected_low_confidence,
+        spares=tuple(spares),
+    )
+
+
+def plan_to_dict(plan: CurriculumPlan) -> dict:
+    """JSON form, so a job's plan survives between per-lesson generate calls."""
+
+    def dump(records: Iterable[NormalizedSourceRecord]) -> list[dict]:
+        return [record.model_dump(mode="json") for record in records]
+
+    return {
+        "catalog_size": plan.catalog_size,
+        "rejected_low_confidence": plan.rejected_low_confidence,
+        "spares": dump(plan.spares),
+        "courses": [
+            {
+                "title": course.title,
+                "description": course.description,
+                "level": course.level.value,
+                "units": [
+                    {
+                        "title": unit.title,
+                        "order_index": unit.order_index,
+                        "topic": unit.topic,
+                        "lessons": [
+                            {
+                                "title": lesson.title,
+                                "order_index": lesson.order_index,
+                                "topic": lesson.topic,
+                                "vocabulary": dump(lesson.vocabulary),
+                            }
+                            for lesson in unit.lessons
+                        ],
+                    }
+                    for unit in course.units
+                ],
+            }
+            for course in plan.courses
+        ],
+    }
+
+
+def plan_from_dict(data: dict) -> CurriculumPlan:
+    def load(rows: list[dict]) -> tuple[NormalizedSourceRecord, ...]:
+        return tuple(NormalizedSourceRecord.model_validate(row) for row in rows)
+
+    return CurriculumPlan(
+        catalog_size=data["catalog_size"],
+        rejected_low_confidence=data["rejected_low_confidence"],
+        spares=load(data["spares"]),
+        courses=tuple(
+            PlannedCourse(
+                title=course["title"],
+                description=course["description"],
+                level=CEFRLevel(course["level"]),
+                units=tuple(
+                    PlannedUnit(
+                        title=unit["title"],
+                        order_index=unit["order_index"],
+                        topic=unit["topic"],
+                        lessons=tuple(
+                            PlannedLesson(
+                                title=lesson["title"],
+                                order_index=lesson["order_index"],
+                                level=CEFRLevel(course["level"]),
+                                topic=lesson["topic"],
+                                vocabulary=load(lesson["vocabulary"]),
+                            )
+                            for lesson in unit["lessons"]
+                        ),
+                    )
+                    for unit in course["units"]
+                ),
+            )
+            for course in data["courses"]
+        ),
     )

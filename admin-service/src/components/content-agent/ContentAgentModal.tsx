@@ -5,6 +5,7 @@ import {
   CEFR_LEVELS,
   createContentAgentJob,
   getSourceCatalog,
+  suggestContentAgentWords,
   uploadContentAgentFile,
   type CefrLevel,
   type ContentAgentJob,
@@ -17,12 +18,54 @@ import { useI18n } from "../../lib/i18n";
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const CORE_LEXICAL_SOURCES: readonly string[] = ["oewn", "cmudict", "cefr_j", "wikidata"];
+// Only these say which CEFR level a word is; the rest add definitions and sounds.
+const LABELLED_SOURCES: readonly string[] = ["cefr_j", "existing_cefr", "admin_upload"];
+
+export const parseTopics = (text: string): string[] =>
+  text
+    .split(",")
+    .map((topic) => topic.trim())
+    .filter(Boolean);
+
+export const parseWordList = (text: string): string[] => [
+  ...new Set(
+    text
+      .split(/[\n,]+/)
+      .map((word) => word.trim().replace(/\s+/g, " ").toLowerCase())
+      .filter(Boolean),
+  ),
+];
+
+const hasNonEnglishLetter = (text: string): boolean =>
+  [...text].some((char) => /\p{L}/u.test(char) && char.charCodeAt(0) > 127);
+
+const wordsNeeded = (form: ContentAgentFormState): number =>
+  form.unitsPerCourse * form.lessonsPerUnit * form.vocabularyPerLesson;
+
+// What must hold before words can be chosen at all, by hand or by suggestion.
+const validateWordInputs = (
+  form: ContentAgentFormState,
+  hasUpload: boolean,
+): string | null => {
+  if (form.levels.length === 0) return "Select at least one CEFR level.";
+  if (!hasUpload && !form.sources.some((s) => LABELLED_SOURCES.includes(s))) {
+    return "No selected source carries CEFR levels: upload a word list with levels or select cefr_j.";
+  }
+  if (hasUpload && !form.uploadAttestation) {
+    return "You must confirm rights before uploading";
+  }
+  if (hasNonEnglishLetter(form.topicFocus)) {
+    return "Write the topic in English.";
+  }
+  return null;
+};
 
 export type ContentAgentFormState = {
   levels: CefrLevel[];
   sources: string[];
   courseTitle: string;
   topicFocus: string;
+  wordList: string;
   unitsPerCourse: number;
   lessonsPerUnit: number;
   vocabularyPerLesson: number;
@@ -37,10 +80,11 @@ export type ContentAgentFormState = {
 };
 
 export const createDefaultContentAgentForm = (): ContentAgentFormState => ({
-  levels: [...CEFR_LEVELS],
+  levels: [],
   sources: [],
   courseTitle: "",
   topicFocus: "",
+  wordList: "",
   unitsPerCourse: 3,
   lessonsPerUnit: 4,
   vocabularyPerLesson: 10,
@@ -72,13 +116,8 @@ export const validateContentAgentForm = (
   form: ContentAgentFormState,
   hasUpload = false,
 ): string | null => {
-  if (form.levels.length === 0) return "Select at least one CEFR level.";
-  if (form.sources.length === 0 && !hasUpload) {
-    return "Select at least one approved source or upload a file.";
-  }
-  if (hasUpload && !form.uploadAttestation) {
-    return "You must confirm rights before uploading";
-  }
+  const inputError = validateWordInputs(form, hasUpload);
+  if (inputError) return inputError;
   if (
     form.vocabularyPerLesson < 8 ||
     form.vocabularyPerLesson > 12
@@ -106,6 +145,13 @@ export const validateContentAgentForm = (
   ) {
     return "Confidence threshold must be between 0.50 and 0.99.";
   }
+  const words = parseWordList(form.wordList);
+  if (words.length > 0 && form.levels.length !== 1) {
+    return "A word list is for exactly one CEFR level.";
+  }
+  if (words.length > 0 && words.length < wordsNeeded(form)) {
+    return `The word list has ${words.length} words; this course needs ${wordsNeeded(form)}.`;
+  }
   if (!form.acknowledgedDraft) {
     return "Acknowledge that generated courses remain drafts.";
   }
@@ -129,6 +175,8 @@ export function ContentAgentModal({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [uploadId, setUploadId] = useState<string | null>(null);
 
   const [catalog, setCatalog] = useState<SourceSnapshot[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -197,8 +245,62 @@ export function ContentAgentModal({
 
   const handleUpload = (file: File | null) => {
     setUpload(file);
+    setUploadId(null);
     const nextError = file ? validateContentAgentUpload(file) : null;
     setUploadError(nextError);
+  };
+
+  // Suggesting and submitting share one upload of the chosen file.
+  const uploadSources = async () => {
+    let id = uploadId;
+    if (upload && !id) {
+      id = (await uploadContentAgentFile(upload, form.uploadAttestation)).id;
+      setUploadId(id);
+    }
+    const sources = [...form.sources] as ContentAgentSource[];
+    if (id && !sources.includes("admin_upload")) sources.push("admin_upload");
+    return { sources, id };
+  };
+
+  const handleSuggest = async () => {
+    const problem =
+      validateWordInputs(form, Boolean(upload)) ??
+      (upload ? validateContentAgentUpload(upload) : null) ??
+      (form.levels.length !== 1
+        ? "A word list is for exactly one CEFR level."
+        : null) ??
+      (parseTopics(form.topicFocus).length === 0
+        ? "Enter a topic to get suggestions."
+        : null);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setSuggesting(true);
+    setError(null);
+    try {
+      const { sources, id } = await uploadSources();
+      const result = await suggestContentAgentWords({
+        level: form.levels[0],
+        sources,
+        ...(id ? { upload_id: id } : {}),
+        topic_focus: parseTopics(form.topicFocus),
+        // Half again as many as needed, so there is room to delete.
+        count: Math.min(600, Math.ceil(wordsNeeded(form) * 1.5)),
+      });
+      setForm((current) => ({
+        ...current,
+        wordList: result.words.map((item) => item.word).join("\n"),
+      }));
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : t.contentAgent.suggestFailed,
+      );
+    } finally {
+      setSuggesting(false);
+    }
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -214,25 +316,18 @@ export function ContentAgentModal({
     setSubmitting(true);
     setError(null);
     try {
-      const uploaded = upload
-        ? await uploadContentAgentFile(upload, form.uploadAttestation)
-        : null;
-      const sources: ContentAgentSource[] = form.sources as ContentAgentSource[];
-      if (uploaded && !sources.includes("admin_upload")) {
-        sources.push("admin_upload");
-      }
+      const { sources, id } = await uploadSources();
+      const words = parseWordList(form.wordList);
 
       const payload: ContentAgentJobCreate = {
         levels: form.levels,
         sources,
-        ...(uploaded ? { upload_id: uploaded.id } : {}),
+        ...(id ? { upload_id: id } : {}),
+        ...(words.length ? { word_list: words } : {}),
         ...(form.courseTitle.trim()
           ? { title_focus: form.courseTitle.trim() }
           : {}),
-        topic_focus: form.topicFocus
-          .split(",")
-          .map((topic) => topic.trim())
-          .filter(Boolean),
+        topic_focus: parseTopics(form.topicFocus),
         units_per_course: form.unitsPerCourse,
         lessons_per_unit: form.lessonsPerUnit,
         words_per_lesson: form.vocabularyPerLesson,
@@ -471,6 +566,37 @@ export function ContentAgentModal({
                   value={form.topicFocus}
                 />
               </label>
+              <div className="content-agent-field content-agent-field--wide">
+                <label htmlFor="content-agent-word-list">
+                  {t.contentAgent.wordList}{" "}
+                  <strong>
+                    {parseWordList(form.wordList).length}/{wordsNeeded(form)}
+                  </strong>
+                </label>
+                <small>{t.contentAgent.wordListHelp}</small>
+                <textarea
+                  id="content-agent-word-list"
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      wordList: event.target.value,
+                    }))
+                  }
+                  rows={6}
+                  value={form.wordList}
+                />
+                <button
+                  className="ghost-button"
+                  disabled={suggesting || submitting}
+                  onClick={handleSuggest}
+                  type="button"
+                >
+                  <Sparkles aria-hidden="true" size={15} />
+                  {suggesting
+                    ? t.contentAgent.suggestingWords
+                    : t.contentAgent.suggestWords}
+                </button>
+              </div>
               <NumberField
                 label={t.contentAgent.unitsPerCourse}
                 max={10}
@@ -616,7 +742,7 @@ export function ContentAgentModal({
             </button>
             <button
               className="primary-button content-agent-generate-button"
-              disabled={submitting}
+              disabled={submitting || suggesting}
               type="submit"
             >
               <Sparkles aria-hidden="true" size={17} />

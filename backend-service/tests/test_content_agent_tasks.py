@@ -4,6 +4,7 @@ import pytest
 from app.schemas.content_agent import ContentAgentArtifact
 from app.tasks.content_agent import (
     _attach_pinned_snapshots,
+    _generate_course,
     _public_error_message,
     _with_transient_retry,
 )
@@ -165,3 +166,24 @@ def test_strict_artifact_manifest_serializes_to_json_primitives():
     ]
     assert isinstance(serialized[0]["retrieved_at"], str)
     assert serialized[0]["snapshot_id"].startswith("oewn:2025:")
+
+
+async def test_worker_calls_generate_until_the_last_lesson_returns_the_artifact():
+    replies = [
+        {"status": "partial", "done": 1, "total": 3},
+        {"status": "partial", "done": 2, "total": 3},
+        {"schema_version": 2},
+    ]
+    seen = []
+
+    class FakeClient:
+        async def generate(self, job_id, config):
+            return replies.pop(0)
+
+    async def progress(done, total):
+        seen.append((done, total))
+
+    result = await _generate_course(FakeClient(), "job", {}, progress)
+
+    assert result == {"schema_version": 2}
+    assert seen == [(1, 3), (2, 3)]
