@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.schemas.common import ErrorResponse, ErrorDetail, RequestMeta, ErrorCodes
 from app.core.logging_config import set_request_id
@@ -537,70 +539,115 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 _INCOMING_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 
-class RequestIDMiddleware(BaseHTTPMiddleware):
+class RequestIDMiddleware:
     """
     Give each request an ID. A well-formed X-Request-ID from the gateway is kept so
     one id follows a request from the client through nginx to the backend and AI.
     """
 
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Add request ID to request state."""
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
         import uuid
 
-        incoming = request.headers.get("x-request-id", "")
+        incoming = Headers(scope=scope).get("x-request-id", "")
         request_id = incoming if _INCOMING_REQUEST_ID.match(incoming) else str(uuid.uuid4())
-        request.state.request_id = request_id
+        scope.setdefault("state", {})["request_id"] = request_id
         set_request_id(request_id)
 
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        
-        return response
+        async def send_with_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Request-ID"] = request_id
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
 
 
-class PrivateNetworkAccessMiddleware(BaseHTTPMiddleware):
+class PrivateNetworkAccessMiddleware:
     """
     Handle Chrome's Private Network Access (CORS-RFC1918) for all requests.
-    
+
     Chrome 94+ requires Access-Control-Allow-Private-Network: true header
     on BOTH the OPTIONS preflight AND the actual request response.
     Without this header on the actual request, Chrome blocks it with 'Failed to fetch'.
     """
 
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Check if this is a private network access request
-        has_pna_header = (
-            request.headers.get("access-control-request-private-network") == "true"
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        wants_pna = (
+            Headers(scope=scope).get("access-control-request-private-network") == "true"
+            or scope["method"] == "OPTIONS"
         )
-        
-        response = await call_next(request)
-        
-        # Add PNA header to response if request had it (for both OPTIONS and actual requests)
-        if has_pna_header or request.method == "OPTIONS":
-            response.headers["Access-Control-Allow-Private-Network"] = "true"
-        
-        return response
+        if not wants_pna:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_pna(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Access-Control-Allow-Private-Network"] = "true"
+            await send(message)
+
+        await self.app(scope, receive, send_with_pna)
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+_NO_STORE_PATHS = frozenset({
+    "/api/v1/auth/verify-email",
+    "/api/v1/auth/reset-password",
+    "/api/v1/auth/forgot-password",
+})
+
+
+class SecurityHeadersMiddleware:
     """
     Middleware to add defense-in-depth secure security headers to all responses.
     """
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        if "Content-Security-Policy" not in response.headers:
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; frame-ancestors 'none'; object-src 'none';"
-            )
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if request.url.path in {
-            "/api/v1/auth/verify-email",
-            "/api/v1/auth/reset-password",
-            "/api/v1/auth/forgot-password",
-        }:
-            response.headers["Cache-Control"] = "no-store"
-        return response
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["X-XSS-Protection"] = "1; mode=block"
+                if "Content-Security-Policy" not in headers:
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; frame-ancestors 'none'; object-src 'none';"
+                    )
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                if path in _NO_STORE_PATHS:
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class ForwardedProtoMiddleware:
+    """Respect x-forwarded-proto so the request scheme follows the reverse proxy."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            proto = Headers(scope=scope).get("x-forwarded-proto")
+            if proto:
+                scope["scheme"] = proto
+        await self.app(scope, receive, send)
