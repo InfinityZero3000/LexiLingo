@@ -204,6 +204,7 @@ const en: Translations = {
     courseFunnelDesc: "From enrollment to completion",
     recentActivity: "Recent Admin Activity",
     recentActivityDesc: "Audit trail from RBAC system",
+    viewAllActivity: "See all",
     noActivity: "No activity yet",
     roleDistribution: "Role Distribution",
     systemHealth: "System Health",

@@ -1,5 +1,6 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { StatCard } from "../components/StatCard";
 import { SectionHeader } from "../components/SectionHeader";
 import { UserGrowthChart } from "../components/dashboard/UserGrowthChart";
@@ -9,6 +10,7 @@ import { CompletionFunnelChart } from "../components/dashboard/CompletionFunnelC
 import { getDashboardKPIs, getUserGrowth, getEngagement, getCoursePopularity, getCompletionFunnel } from "../lib/analyticsApi";
 import { getDashboardStats } from "../lib/rbacApi";
 import { useI18n } from "../lib/i18n";
+import { usePermissions } from "../lib/usePermissions";
 
 const ACTIVITY_BADGE_COLORS = [
   { bg: "rgba(255, 77, 0, 0.14)", color: "#FF4D00" },
@@ -33,6 +35,7 @@ const getActivityBadgeStyle = (action: string, index: number) => {
 
 export const EnhancedAdminDashboard = () => {
   const { t, locale } = useI18n();
+  const { can } = usePermissions();
   const dateLocale = locale === "vi" ? "vi-VN" : "en-US";
   // Parallel data fetching - applying async-parallel pattern from React best practices
   const { data: kpisData, isLoading: kpisLoading, error: kpisError } = useQuery({
@@ -172,6 +175,13 @@ export const EnhancedAdminDashboard = () => {
           <SectionHeader
             title={t.dashboard.recentActivity}
             description={t.dashboard.recentActivityDesc}
+            action={
+              can("rbac:read") ? (
+                <Link to="/admin/logs" className="ghost-button small" style={{ borderRadius: 9999 }}>
+                  {t.dashboard.viewAllActivity}
+                </Link>
+              ) : undefined
+            }
           />
           <div className="pill-grid">
             {stats.recent_actions.slice(0, 10).map((a, i) => {
