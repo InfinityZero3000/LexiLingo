@@ -77,7 +77,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     _tabController = TabController(length: 2, vsync: this);
 
     _ytController = YoutubePlayerController(
-      key: widget.video.videoId,
+      // A video-id key makes the package fetch a thumbnail directly from
+      // ytimg.com, which rejects CanvasKit's cross-origin image requests.
+      // Without it, the package shows its plain loading background instead.
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: true,
@@ -125,8 +127,8 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     _fadeController.dispose();
     _tabController.dispose();
     _lifecycle.dispose();
-    _ytController.close();
     _positionTimer?.cancel();
+    _ytController.close().ignore();
     _watchTime.stop();
     _captionScrollController.dispose();
     super.dispose();
@@ -226,6 +228,28 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     );
   }
 
+  Future<void> _setPlaybackSpeed(double speed) async {
+    try {
+      await _ytController.setPlaybackRate(speed);
+      if (mounted) setState(() => _playbackSpeed = speed);
+    } catch (error) {
+      debugPrint('YouTube playback speed failed: $error');
+      if (mounted) AppNotifier.error('errors.genericRetry'.tr());
+    }
+  }
+
+  Future<void> _seekToCaption(CaptionSegment segment) async {
+    try {
+      await _ytController.seekTo(
+        seconds: segment.startMs / 1000,
+        allowSeekAhead: true,
+      );
+    } catch (error) {
+      debugPrint('YouTube caption seek failed: $error');
+      if (mounted) AppNotifier.error('errors.genericRetry'.tr());
+    }
+  }
+
   void _showSpeedSheet() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
@@ -270,9 +294,8 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
                 final isSelected = speed == _playbackSpeed;
                 return GestureDetector(
                   onTap: () {
-                    _ytController.setPlaybackRate(speed);
-                    setState(() => _playbackSpeed = speed);
                     Navigator.pop(context);
+                    _setPlaybackSpeed(speed);
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
@@ -517,7 +540,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
                     ? Wrap(
                         spacing: 4,
                         runSpacing: 4,
-                        children: activeText.split(' ').map((word) {
+                        children: captions[_activeCaptionIndex].words.map((
+                          word,
+                        ) {
                           return GestureDetector(
                             onTap: () =>
                                 _onWordTap(word, contextSentence: activeText),
@@ -989,10 +1014,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: () => _ytController.seekTo(
-              seconds: segment.startMs / 1000,
-              allowSeekAhead: true,
-            ),
+            onTap: () => _seekToCaption(segment),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
@@ -1028,7 +1050,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
               child: Wrap(
                 spacing: 3,
                 runSpacing: 3,
-                children: segment.text.split(' ').map((word) {
+                children: segment.words.map((word) {
                   return GestureDetector(
                     onTap: () =>
                         _onWordTap(word, contextSentence: segment.text),
