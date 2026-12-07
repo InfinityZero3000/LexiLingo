@@ -202,6 +202,7 @@ const vi = {
     courseFunnelDesc: "Từ đăng ký đến hoàn thành",
     recentActivity: "Hoạt động Admin gần đây",
     recentActivityDesc: "Nhật ký kiểm tra từ hệ thống phân quyền",
+    viewAllActivity: "Xem tất cả",
     noActivity: "Chưa có hoạt động",
     roleDistribution: "Phân bổ vai trò",
     systemHealth: "Sức khỏe hệ thống",
