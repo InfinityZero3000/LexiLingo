@@ -34,6 +34,7 @@ from app.core.middleware import (
     PrivateNetworkAccessMiddleware,
     SecurityHeadersMiddleware,
     ForwardedProtoMiddleware,
+    RequestBodyLimitMiddleware,
 )
 from app.core.exceptions import (
     http_exception_handler,
@@ -350,46 +351,7 @@ def request_body_limit(path: str) -> int:
     return settings.MAX_REQUEST_BODY_BYTES
 
 
-@app.middleware("http")
-async def limit_request_body(request: Request, call_next):
-    """Reject requests with bodies larger than request_body_limit(path)."""
-    limit = request_body_limit(request.url.path)
-    content_length = request.headers.get("content-length")
-    try:
-        declared_length = int(content_length) if content_length else None
-    except ValueError:
-        return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
-    if declared_length is not None and declared_length > limit:
-        return JSONResponse(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            content={"detail": "Request body too large"},
-        )
-    if request.method not in {"POST", "PUT", "PATCH"}:
-        return await call_next(request)
-
-    class _RequestBodyTooLarge(Exception):
-        pass
-
-    original_receive = request._receive
-    received = 0
-
-    async def limited_receive():
-        nonlocal received
-        message = await original_receive()
-        if message.get("type") == "http.request":
-            received += len(message.get("body", b""))
-            if received > limit:
-                raise _RequestBodyTooLarge
-        return message
-
-    request._receive = limited_receive
-    try:
-        return await call_next(request)
-    except _RequestBodyTooLarge:
-        return JSONResponse(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            content={"detail": "Request body too large"},
-        )
+app.add_middleware(RequestBodyLimitMiddleware, limit_for=request_body_limit)
 
 # Partner-only OpenAPI document protected by the same key as integration routes.
 # Schema is pre-warmed at startup; this handler only filters + re-wraps the cache.

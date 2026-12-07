@@ -484,56 +484,53 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             )
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
+class RequestLoggingMiddleware:
     """
     Request/Response logging middleware.
     Phase 5: Observability and monitoring.
     """
-    
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Log request and response details."""
-        
-        # Start timer
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         start_time = time.time()
-        
-        # Log request
+        request = Request(scope)
         logger.debug(
             f"Request: {request.method} {request.url.path} "
             f"from {request.client.host if request.client else 'unknown'}"
         )
-        
-        # Process request
+
+        async def send_logged(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+                await record_request_error(request, status_code)
+                duration_ms = (time.time() - start_time) * 1000
+                # Healthy fast responses are in the gateway access log (same request id); the
+                # backend keeps the ones worth a trace: errors and slow requests.
+                level = logging.INFO if status_code >= 400 or duration_ms >= 1000 else logging.DEBUG
+                logger.log(
+                    level,
+                    f"Response: {request.method} {request.url.path} "
+                    f"Status: {status_code} "
+                    f"Duration: {duration_ms:.2f}ms",
+                )
+                MutableHeaders(scope=message)["X-Response-Time"] = f"{duration_ms:.2f}ms"
+            await send(message)
+
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, send_logged)
         except Exception as exc:
-            # Log error
             duration_ms = (time.time() - start_time) * 1000
             logger.error(
                 f"Request failed: {request.method} {request.url.path} "
                 f"Duration: {duration_ms:.2f}ms Error: {exc}"
             )
             raise
-        
-        await record_request_error(request, response.status_code)
-
-        # Calculate duration
-        duration_ms = (time.time() - start_time) * 1000
-        
-        # Log response
-        # Healthy fast responses are in the gateway access log (same request id); the
-        # backend keeps the ones worth a trace: errors and slow requests.
-        level = logging.INFO if response.status_code >= 400 or duration_ms >= 1000 else logging.DEBUG
-        logger.log(
-            level,
-            f"Response: {request.method} {request.url.path} "
-            f"Status: {response.status_code} "
-            f"Duration: {duration_ms:.2f}ms",
-        )
-        
-        # Add timing header
-        response.headers["X-Response-Time"] = f"{duration_ms:.2f}ms"
-        
-        return response
 
 
 _INCOMING_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -651,3 +648,62 @@ class ForwardedProtoMiddleware:
             if proto:
                 scope["scheme"] = proto
         await self.app(scope, receive, send)
+
+
+class RequestBodyLimitMiddleware:
+    """Reject requests with bodies larger than `limit_for(path)`."""
+
+    def __init__(self, app: ASGIApp, limit_for: Callable[[str], int]) -> None:
+        self.app = app
+        self.limit_for = limit_for
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = self.limit_for(scope["path"])
+        content_length = Headers(scope=scope).get("content-length")
+        try:
+            declared_length = int(content_length) if content_length else None
+        except ValueError:
+            await JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})(scope, receive, send)
+            return
+        too_large = JSONResponse(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            content={"detail": "Request body too large"},
+        )
+        if declared_length is not None and declared_length > limit:
+            await too_large(scope, receive, send)
+            return
+        if scope["method"] not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+
+        class _RequestBodyTooLarge(Exception):
+            pass
+
+        received = 0
+        started = False
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise _RequestBodyTooLarge
+            return message
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _RequestBodyTooLarge:
+            if started:
+                raise
+            await too_large(scope, receive, send)
