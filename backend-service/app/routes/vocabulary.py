@@ -195,7 +195,9 @@ async def get_vocabulary_items(
     """
     if search:
         # Search by word
-        items = await vocabulary_crud.search_vocabulary(db, search, limit)
+        items = await vocabulary_crud.search_vocabulary(
+            db, search, limit, offset=offset, difficulty_level=difficulty_level
+        )
     else:
         # Check cache for non-search queries (TTL 120s)
         cache_key = build_cache_key("vocab_items", course_id=course_id,
@@ -229,6 +231,28 @@ async def get_vocabulary_items(
         await set_cached(cache_key, serialized, ttl=120)
     
     return items
+
+
+@router.get("/items/count")
+async def count_vocabulary_items(
+    difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
+    search: Optional[str] = Query(None, min_length=1, max_length=100),
+    db: AsyncSession = Depends(get_db),
+):
+    """How many words `/items` can page through under the same filters."""
+    cache_key = None
+    if not search:
+        cache_key = build_cache_key("vocab_items_count", difficulty_level=difficulty_level)
+        cached = await get_cached(cache_key)
+        if cached is not None:
+            return cached
+    total = await vocabulary_crud.count_vocabulary_items(
+        db, difficulty_level=difficulty_level, search_term=search
+    )
+    body = {"total": total}
+    if cache_key:
+        await set_cached(cache_key, body, ttl=300)
+    return body
 
 
 @router.get("/items/{vocabulary_id}", response_model=VocabularyItemResponse)

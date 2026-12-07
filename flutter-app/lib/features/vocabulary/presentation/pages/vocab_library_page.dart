@@ -12,6 +12,8 @@ import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/vocab_word_detail_sheet.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/all_words_view.dart';
+import 'package:lexilingo_app/features/vocabulary/data/datasources/vocabulary_remote_datasource.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
@@ -34,6 +36,13 @@ class VocabLibraryPage extends StatefulWidget {
 
 class _VocabLibraryPageState extends State<VocabLibraryPage> {
   final TextEditingController _searchController = TextEditingController();
+  bool _showAllWords = false;
+  bool _allWordsOpened = false;
+
+  void _setShowAllWords(bool value) => setState(() {
+    _showAllWords = value;
+    _allWordsOpened |= value;
+  });
 
   static const Map<String, String> _tagLabelKeys = {
     'general': 'vocabulary.topicGeneral',
@@ -138,129 +147,188 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
         body: ContentWidth(
           child: TabBarView(
             children: [
-              // Tab 1: Words
+              // Tab 1: Words — the learner's own, or every word in the library
               Column(
                 children: [
-                  // Search Bar
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: AppSpacing.sm,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      0,
                     ),
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.slate900.withValues(alpha: 0.05),
-                            blurRadius: 2,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              left: AppSpacing.md,
-                              right: AppSpacing.sm,
-                            ),
-                            child: Icon(
-                              Icons.search,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              decoration: InputDecoration(
-                                hintText: 'vocabulary.searchPlaceholder'.tr(),
-                                border: InputBorder.none,
-                                hintStyle: TextStyle(
+                    child: SegmentedTabs<bool>(
+                      options: [
+                        FilterOption(
+                          value: false,
+                          label: 'vocabulary.myWords'.tr(),
+                        ),
+                        FilterOption(
+                          value: true,
+                          label: 'vocabulary.allWords'.tr(),
+                        ),
+                      ],
+                      selected: _showAllWords,
+                      onChanged: _setShowAllWords,
+                    ),
+                  ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _showAllWords ? 1 : 0,
+                      children: [
+                        Column(
+                          children: [
+                            // Search Bar
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                                vertical: AppSpacing.sm,
+                              ),
+                              child: Container(
+                                height: 48,
+                                decoration: BoxDecoration(
                                   color: Theme.of(
                                     context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  ).colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.slate900.withValues(
+                                        alpha: 0.05,
+                                      ),
+                                      blurRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: AppSpacing.md,
+                                        right: AppSpacing.sm,
+                                      ),
+                                      child: Icon(
+                                        Icons.search,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _searchController,
+                                        decoration: InputDecoration(
+                                          hintText:
+                                              'vocabulary.searchPlaceholder'
+                                                  .tr(),
+                                          border: InputBorder.none,
+                                          hintStyle: TextStyle(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
 
-                  // Filters
-                  _buildTopicFilterBar(context, vocabProvider),
+                            // Filters
+                            _buildTopicFilterBar(context, vocabProvider),
 
-                  // Words Header
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            vocabProvider.selectedTag == null
-                                ? 'vocabulary.recentWordsHeader'.tr()
-                                : _tagLabel(
-                                    vocabProvider.selectedTag!,
-                                  ).toUpperCase(),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (!vocabProvider.isLoading)
-                          Text(
-                            'vocabulary.wordCount'.tr(
-                              namedArgs: {'count': '${words.length}'},
+                            // Words Header
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                                vertical: AppSpacing.sm,
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      vocabProvider.selectedTag == null
+                                          ? 'vocabulary.recentWordsHeader'.tr()
+                                          : _tagLabel(
+                                              vocabProvider.selectedTag!,
+                                            ).toUpperCase(),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 1.2,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (!vocabProvider.isLoading)
+                                    Text(
+                                      'vocabulary.wordCount'.tr(
+                                        namedArgs: {'count': '${words.length}'},
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              ),
                             ),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
+
+                            // List
+                            Expanded(
+                              child: vocabProvider.isLoading
+                                  ? _buildSkeletonList()
+                                  : words.isEmpty
+                                  ? EmptyStateWidget(
+                                      icon: Icons.library_books_outlined,
+                                      title: 'emptyState.noVocabulary'.tr(),
+                                      description: 'emptyState.noVocabularyDesc'
+                                          .tr(),
+                                      actionLabel: 'vocabulary.browseAllWords'
+                                          .tr(),
+                                      onAction: () => _setShowAllWords(true),
+                                      iconColor: AppColors.greenSuccessBright,
+                                    )
+                                  : RefreshIndicator(
+                                      onRefresh: () =>
+                                          vocabProvider.loadWords(),
+                                      child: ListView.builder(
+                                        padding: const EdgeInsets.all(
+                                          AppSpacing.lg,
+                                        ),
+                                        itemCount: words.length,
+                                        itemBuilder: (context, index) {
+                                          final word = words[index];
+                                          return _buildWordCard(context, word);
+                                        },
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
+                        _allWordsOpened
+                            ? AllWordsView(
+                                dataSource: vocab_di
+                                    .getIt<VocabularyRemoteDataSource>(),
+                              )
+                            : const SizedBox.shrink(),
                       ],
                     ),
-                  ),
-
-                  // List
-                  Expanded(
-                    child: vocabProvider.isLoading
-                        ? _buildSkeletonList()
-                        : words.isEmpty
-                        ? EmptyStateWidget.vocabulary(
-                            onAdd: () =>
-                                _showAddWordDialog(context, vocabProvider),
-                          )
-                        : RefreshIndicator(
-                            onRefresh: () => vocabProvider.loadWords(),
-                            child: ListView.builder(
-                              padding: const EdgeInsets.all(AppSpacing.lg),
-                              itemCount: words.length,
-                              itemBuilder: (context, index) {
-                                final word = words[index];
-                                return _buildWordCard(context, word);
-                              },
-                            ),
-                          ),
                   ),
                 ],
               ),

@@ -186,20 +186,44 @@ class VocabularyCRUD:
         self,
         db: AsyncSession,
         search_term: str,
-        limit: int = 20
+        limit: int = 20,
+        offset: int = 0,
+        difficulty_level: Optional[str] = None,
     ) -> List[VocabularyItem]:
         """Search vocabulary by word (case-insensitive)"""
         query = select(VocabularyItem).where(
             VocabularyItem.word.ilike(f"%{search_term}%"),
             *_valid_definition_conditions(),
-        ).limit(limit).order_by(VocabularyItem.word)
-        
+        )
+        if difficulty_level:
+            query = query.where(VocabularyItem.difficulty_level == difficulty_level)
+        query = query.order_by(
+            func.lower(VocabularyItem.word), VocabularyItem.id
+        ).offset(offset).limit(limit)
+
         result = await db.execute(query)
         return [
             item
             for item in result.scalars().all()
             if not is_placeholder_definition(item.definition)
         ]
+
+    async def count_vocabulary_items(
+        self,
+        db: AsyncSession,
+        difficulty_level: Optional[str] = None,
+        search_term: Optional[str] = None,
+    ) -> int:
+        """Words the learner can browse, under the same filters as the list."""
+        query = select(func.count(VocabularyItem.id)).where(
+            *_valid_definition_conditions()
+        )
+        if difficulty_level:
+            query = query.where(VocabularyItem.difficulty_level == difficulty_level)
+        if search_term:
+            query = query.where(VocabularyItem.word.ilike(f"%{search_term}%"))
+        result = await db.execute(query)
+        return result.scalar() or 0
 
     async def find_vocabulary_by_word(
         self,
