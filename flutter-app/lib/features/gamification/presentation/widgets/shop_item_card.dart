@@ -222,49 +222,79 @@ class ShopItemCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
 
-                    // Buy Button: fills the row so every card's button has the
-                    // same width whatever the price is.
+                    // Keep the action compact while preserving a comfortable
+                    // touch target around the visible button.
                     Expanded(
-                      child: Semantics(
-                        button: true,
-                        enabled: _active && !isLoading,
-                        child: Material(
-                          color: _active
-                              ? AppColors.greenSuccessBright
-                              : AppColors.grey300,
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          child: InkWell(
-                            onTap: _active && !isLoading ? onPurchase : null,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: kMinTapTarget,
-                              ),
-                              child: Center(
-                                child: isLoading
-                                    ? SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: LottieLoadingWidget.tiny(),
-                                      )
-                                    : Text(
-                                        isOwned
-                                            ? 'shop.owned'.tr()
-                                            : item.isOutOfStock
-                                            ? 'shop.sold'.tr()
-                                            : 'shop.buy'.tr(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                              color: _active
-                                                  ? AppColors.surfaceLight
-                                                  : AppColors.grey600,
-                                            ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Semantics(
+                          button: true,
+                          enabled: _active && !isLoading,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: _active && !isLoading ? onPurchase : null,
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: kMinTapTarget,
+                                  minHeight: kMinTapTarget,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical:
+                                        (kMinTapTarget - AppSpacing.xxl) / 2,
+                                  ),
+                                  child: Ink(
+                                    decoration: BoxDecoration(
+                                      color: _active
+                                          ? AppColors.greenSuccessBright
+                                          : AppColors.grey300,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.sm,
                                       ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.lg,
+                                      ),
+                                      child: SizedBox(
+                                        height: AppSpacing.xxl,
+                                        child: Center(
+                                          widthFactor: 1,
+                                          child: isLoading
+                                              ? SizedBox(
+                                                  width: 16,
+                                                  height: 16,
+                                                  child:
+                                                      LottieLoadingWidget.tiny(),
+                                                )
+                                              : Text(
+                                                  isOwned
+                                                      ? 'shop.owned'.tr()
+                                                      : item.isOutOfStock
+                                                      ? 'shop.sold'.tr()
+                                                      : 'shop.buy'.tr(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        color: _active
+                                                            ? AppColors
+                                                                  .surfaceLight
+                                                            : AppColors.grey600,
+                                                      ),
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
