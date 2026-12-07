@@ -38,6 +38,7 @@ from api.services.content_agent.generator import (
     planned_lessons,
 )
 from api.services.content_agent.enrichment import enrich_plan
+from api.services.content_agent.item_rules import stem_key
 from api.services.content_agent.planner import (
     CurriculumPlan,
     InsufficientVocabularyError,
@@ -138,6 +139,9 @@ class ContentAgentService:
             if len(done) < len(lessons):
                 spares = list(plan.spares)
                 self.generator.warnings = []
+                self.generator.used_stems = {
+                    stem_key(exercise) for lesson in done for exercise in lesson["exercises"]
+                }
                 lesson = await self.generator.generate_lesson(
                     lessons[len(done)], request, spares
                 )

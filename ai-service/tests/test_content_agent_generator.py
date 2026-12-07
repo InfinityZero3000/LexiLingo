@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 import pytest
@@ -141,81 +142,79 @@ def _gemini_json(body: dict) -> httpx.Response:
     )
 
 
-def _routed(request: httpx.Request, exercises: list[dict], picks: dict[int, int]) -> httpx.Response:
+def _shown(request: httpx.Request) -> list[dict]:
+    prompt = json.loads(request.content)["contents"][0]["parts"][0]["text"]
+    block = prompt.split("QUESTIONS (one JSON object per line):\n")[1].split("\n\n")[0]
+    return [json.loads(line) for line in block.splitlines()]
+
+
+def _answer(shown: dict, keys: dict[str, str], wrong: set[str]) -> dict:
+    """A judge that knows the truth about `_rich_records` and the model items given."""
+    if "match" in shown:
+        pairs = [[w, f"Meaning number {int(w[4:])}"] for w in shown["match"]]
+        return {"n": shown["n"], "pairs": pairs}
+    if "words" in shown:
+        word = next(w for w in shown["words"] if w.startswith("word"))
+        return {"n": shown["n"], "sentence": f"I like {word} very much."}
+    question = shown["question"]
+    if question in keys:
+        key = keys[question]
+    elif found := re.search(r'means: "Meaning number (\d+)"', question):
+        key = f"word{int(found[1]):02d}"
+    else:
+        found = re.search(r"'word(\d+)' means \"Meaning number (\d+)", question)
+        key = "True" if int(found[1]) == int(found[2]) else "False"
+    index = shown["options"].index(key)
+    if question in wrong:
+        index = (index + 1) % len(shown["options"])
+    return {"n": shown["n"], "index": index}
+
+
+def _routed(request: httpx.Request, exercises: list[dict], wrong: set[str] = frozenset()) -> httpx.Response:
     if _is_blind_pass(request):
-        return _gemini_json({"answers": [{"n": n, "index": i} for n, i in picks.items()]})
+        keys = {e["question"]: e.get("correct_answer") for e in exercises if "question" in e}
+        return _gemini_json({"answers": [_answer(q, keys, wrong) for q in _shown(request)]})
     return _gemini_response(exercises)
 
 
+def _model(ui_type: str, question: str, answer: str, options: list[str] | None = None, **extra) -> dict:
+    return {"ui_type": ui_type, "question": question, "correct_answer": answer,
+            **({"options": options} if options else {}), **extra}
+
+
+_COLLOCATION = "I like {blank} very much."
+_DIALOGUE = "A: Do you have the {blank}?\nB: Yes, here it is."
+_READING = "Tom has a word03. He likes it. What does Tom have?"
+
+
+def _llm_lesson() -> list[dict]:
+    return [
+        _model("collocation_choice", _COLLOCATION, "word00", ["word00", "word01", "word02"],
+               phase="pre_task"),
+        _model("dialogue_completion", _DIALOGUE, "word01", ["word01", "word05", "word06"],
+               concept_id="grammar:modal_can_could"),
+        _model("reading_comprehension", _READING, "A word03", ["A word03", "A word04", "A word05"],
+               phase="language_focus"),
+        _model("short_writing_answer", "Write one sentence about your day.", "I like word04."),
+    ]
+
+
 @pytest.mark.asyncio
-async def test_llm_mission_generator_parses_valid_response_with_phase_and_production():
-    exercises = [
-        {
-            "type": "multiple_choice",
-            "ui_type": "multiple_choice",
-            "phase": "pre_task",
-            "question": "Which situation is this mission about?",
-            "options": ["Hotel", "Airport", "Restaurant"],
-            "correct_answer": "Hotel",
-        },
-        {
-            "type": "fill_blank",
-            "ui_type": "short_writing_answer",
-            "phase": "task_cycle",
-            "question": "Write a sentence asking for a room for two nights.",
-            "correct_answer": "I would like a room for two nights.",
-        },
-        {
-            "type": "fill_blank",
-            "ui_type": "fill_in_the_blank",
-            "phase": "language_focus",
-            "concept_id": "grammar:modal_can_could",
-            "question": "I would like {blank} a room.",
-            "correct_answer": "to book",
-        },
-        {
-            "type": "true_false",
-            "ui_type": "true_or_false",
-            "phase": "language_focus",
-            "question": "'Book' can be used as a verb meaning to reserve.",
-            "options": ["True", "False"],
-            "correct_answer": "True",
-        },
-    ]
+async def test_llm_lesson_mixes_code_built_and_model_written_exercises():
+    generator, lesson = await _run_lesson(lambda r: _routed(r, _llm_lesson()))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return _routed(request, exercises, {0: 0, 1: 0})
-
-    request = GenerationRequest(
-        levels=["A1"], units_per_course=1, lessons_per_unit=1, exercises_per_lesson=4
-    )
-    plan = plan_curriculum(_records(), request)
-    generator = LLMMissionGenerator(api_key="test-key")
-    generator._url = "https://gemini.test/generate"
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        lesson = await generator._generate_lesson(
-            client, plan.courses[0].units[0].lessons[0], plan.courses[0].level, request
-        )
-
-    assert lesson.title == "Book a hotel room"
-    assert lesson.outcome == "You can book a hotel room."
-    assert [e.phase for e in lesson.exercises] == [
-        "pre_task",
-        "task_cycle",
-        "language_focus",
-        "language_focus",
-    ]
-    assert lesson.exercises[2].concept_id == "grammar:modal_can_could"
+    written = [e for e in lesson.exercises if e.question in {i["question"] for i in _llm_lesson()}]
+    assert len(lesson.exercises) == 8 and len(written) == 4
+    assert [e.phase for e in written] == ["pre_task", "task_cycle", "language_focus", "task_cycle"]
+    assert written[1].concept_id == "grammar:modal_can_could"
     assert any(e.ui_type in PRODUCTION_UI_TYPES for e in lesson.exercises)
+    assert lesson.title == "Book a hotel room" and lesson.outcome == "You can book a hotel room."
     assert lesson.generation_mode == "llm"
-    assert lesson.model == "gemini-2.5-flash" and lesson.prompt_version == "mission-v1"
-    assert lesson.verification["status"] == "verified"
-    marks = lesson.verification["exercises"]
-    assert sorted(marks.values()) == ["unverifiable", "unverifiable", "verified", "verified"]
-    assert {k: lesson.verification[k] for k in ("method", "checked", "agreed", "dropped")} == {
-        "method": "blind-answer-v1", "checked": 2, "agreed": 2, "dropped": [],
-    }
+    assert lesson.model == "gemini-2.5-flash" and lesson.prompt_version == "mission-v2"
+    assert lesson.verification["method"] == "blind-answer-v2"
+    assert lesson.verification["rules"] == "item-rules-v1"
+    assert lesson.verification["status"] == "verified" and not lesson.verification["dropped"]
+    assert not any("template fallback" in w for w in generator.warnings)
 
 
 @pytest.mark.asyncio
@@ -307,13 +306,10 @@ async def test_groq_mission_generator_sends_the_qwen_reasoning_override(monkeypa
                 "question": "Type {blank}.", "correct_answer": "room"}]})}}]})
 
     monkeypatch.setattr(generator_module, "get_available_groq_key", fake_key)
-    request = GenerationRequest(levels=["A1"], units_per_course=1, lessons_per_unit=1)
-    plan = plan_curriculum(_records(), request)
     gen = generator_module.GroqMissionGenerator(model="qwen/qwen3.8-27b")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        await gen._call_model(client, plan.courses[0].units[0].lessons[0],
-                              plan.courses[0].level, request)
+        await gen._call_model(client, "Return JSON.")
 
     assert seen["reasoning_effort"] == "none"
     assert seen["response_format"] == {"type": "json_object"}
@@ -447,27 +443,11 @@ async def test_words_without_a_definition_stop_the_job_instead_of_getting_filler
         await DeterministicCourseGenerator().generate_courses(plan, request)
 
 
-def _choice(question: str, options: list[str], answer: str, ui_type: str = "multiple_choice") -> dict:
-    return {
-        "type": "multiple_choice", "ui_type": ui_type, "phase": "task_cycle",
-        "question": question, "options": options, "correct_answer": answer,
-    }
-
-
-def _llm_lesson() -> list[dict]:
-    return [
-        _choice("Capital of France?", ["Paris", "Rome"], "Paris"),
-        _choice("Opposite of hot?", ["cold", "warm"], "cold", "collocation_choice"),
-        {"type": "fill_blank", "ui_type": "dictation", "phase": "task_cycle",
-         "question": "Type {blank}.", "correct_answer": "room"},
-        {"type": "fill_blank", "ui_type": "short_writing_answer", "phase": "task_cycle",
-         "question": "Write one sentence.", "correct_answer": "I need a room."},
-    ]
-
-
-async def _run_lesson(handler, *, exercises_per_lesson: int = 4):
+async def _run_lesson(handler, *, exercises_per_lesson: int = 8):
+    # No speaking or listening slots: half the lesson is the model's.
     request = GenerationRequest(
-        levels=["A1"], units_per_course=1, lessons_per_unit=1, exercises_per_lesson=exercises_per_lesson
+        levels=["A1"], units_per_course=1, lessons_per_unit=1,
+        exercises_per_lesson=exercises_per_lesson, exercise_mix={"speaking": 0, "listening": 0},
     )
     plan = plan_curriculum(_rich_records(), request)
     generator = LLMMissionGenerator(api_key="k", max_attempts=1)
@@ -481,15 +461,12 @@ async def _run_lesson(handler, *, exercises_per_lesson: int = 4):
 
 @pytest.mark.asyncio
 async def test_blind_pass_drops_the_exercise_whose_key_the_model_disagrees_with():
-    exercises = _llm_lesson()
-
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 1}))
+    generator, lesson = await _run_lesson(lambda r: _routed(r, _llm_lesson(), {_COLLOCATION}))
 
     assert lesson.generation_mode == "llm"
-    assert [e.ui_type for e in lesson.exercises] == ["multiple_choice", "dictation", "short_writing_answer"]
-    assert lesson.verification["checked"] == 2
-    assert lesson.verification["agreed"] == 1
+    assert _COLLOCATION not in [e.question for e in lesson.exercises]
     assert len(lesson.verification["dropped"]) == 1
+    assert lesson.verification["agreed"] == lesson.verification["checked"] - 1
     assert any("answer key disagreed" in w for w in generator.warnings)
 
 
@@ -498,112 +475,58 @@ async def test_the_base_type_comes_from_ui_type_not_from_the_model():
     # qwen wrote the ui_type into "type" ("dialogue_completion"); the schema refused it
     # and the whole lesson fell back to templates on production.
     exercises = _llm_lesson()
-    exercises[2]["type"] = "dictation"
-    exercises[3].pop("type")
+    exercises[1]["type"] = "dialogue_completion"
 
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}))
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises))
 
-    assert lesson.generation_mode == "llm"
-    assert [(e.ui_type, e.type) for e in lesson.exercises] == [
-        ("multiple_choice", "multiple_choice"),
-        ("collocation_choice", "multiple_choice"),
-        ("dictation", "fill_blank"),
-        ("short_writing_answer", "fill_blank"),
-    ]
-    assert not any("template fallback" in w for w in generator.warnings)
-
-
-def _pairs(values: list[str], answer: str) -> dict:
-    return {
-        "ui_type": "match_word_to_meaning", "phase": "pre_task",
-        "question": "Match the market words.", "options": ["market", "bakery", *values],
-        "correct_answer": answer,
-    }
+    dialogue = next(e for e in lesson.exercises if e.ui_type == "dialogue_completion")
+    assert lesson.generation_mode == "llm" and dialogue.type == "fill_blank"
 
 
 @pytest.mark.asyncio
 async def test_one_unusable_item_is_dropped_and_the_lesson_stays_model_written():
     # Production: one "listening_and_choose" sent the whole lesson to the template.
-    exercises = _llm_lesson() + [
-        {"ui_type": "listening_and_choose", "question": "Pick.", "options": ["a", "b"], "correct_answer": "a"},
-        {"ui_type": "true_or_false", "question": "My chair is very {blank}.", "options": ["True", "False"],
-         "correct_answer": "False"},
+    exercises = [
+        _model("listening_and_choose", "Pick.", "a", ["a", "b", "c"]),
+        _model("multiple_choice", "Pick word00.", "a", ["a", "b", "c"]),
+        *_llm_lesson(),
     ]
 
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=6)
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises))
 
     assert lesson.generation_mode == "llm"
-    assert len(lesson.exercises) == 4
+    assert len(lesson.exercises) == 8
     assert any(
-        w.startswith('dropped 2 unusable exercises') and "'listening_and_choose'" in w and "{blank}" in w
+        w.startswith("rejected 2 model items") and "'listening_and_choose'" in w
         for w in generator.warnings
     )
     assert not any("template fallback" in w for w in generator.warnings)
 
 
 @pytest.mark.asyncio
-async def test_a_key_repeated_inside_its_value_is_stripped_so_apply_accepts_the_pairs():
-    # Production: values "market: a place..." made apply refuse the whole artifact.
-    pair = _pairs(
-        ["market: a place to buy food", "bakery: a shop that sells bread"],
-        "market: a place to buy food, bakery: a shop that sells bread",
-    )
-    exercises = _llm_lesson() + [pair]
+async def test_a_lesson_with_no_usable_model_item_falls_back_to_the_template():
+    exercises = [_model("listening_and_choose", "Pick.", "a", ["a", "b", "c"])]
 
-    _, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=5)
-
-    matching = next(e for e in lesson.exercises if e.ui_type == "match_word_to_meaning")
-    assert matching.options == ["market", "bakery", "a place to buy food", "a shop that sells bread"]
-    assert matching.correct_answer == "market:a place to buy food, bakery:a shop that sells bread"
-
-
-@pytest.mark.asyncio
-async def test_pairs_that_cannot_be_graded_are_dropped():
-    broken = _pairs(["a place, with stalls", "a shop"], "market:a place, with stalls, bakery:a shop")
-    exercises = _llm_lesson() + [broken]
-
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=5)
-
-    assert [e.ui_type for e in lesson.exercises].count("match_word_to_meaning") == 0
-    assert any("pair answer" in w for w in generator.warnings)
-
-
-@pytest.mark.asyncio
-async def test_a_lesson_left_too_small_after_dropping_falls_back_to_the_template():
-    exercises = [
-        {"ui_type": "listening_and_choose", "question": "Pick.", "options": ["a", "b"], "correct_answer": "a"},
-        {"ui_type": "fill_in_the_blank", "question": "I {blank} it.", "correct_answer": "like"},
-    ]
-
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {}), exercises_per_lesson=4)
+    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises))
 
     assert lesson.generation_mode == "template"
-    assert any("only 1 usable exercises" in w for w in generator.warnings)
+    assert any("no model-written item passed" in w for w in generator.warnings)
 
 
 @pytest.mark.asyncio
-async def test_items_carrying_the_model_s_deliberation_or_giving_the_order_away_are_dropped():
+async def test_items_carrying_the_model_s_deliberation_or_no_sentence_to_correct_are_dropped():
     # All three production items with a "Let's refine... Actually..." explanation were wrong.
-    leaked = {"ui_type": "dialogue_completion", "question": "Can I {blank} this cake?", "correct_answer": "visit",
-              "explanation": "Wait, 'visit' a cake is incorrect. Let's change the context."}
-    given_away = {"ui_type": "arrange_the_sentence",
-                  "question": "Order the words: 'I / usually / wait / for / the / bus / here.'",
-                  "options": ["here", "I", "usually", "wait", "for", "the", "bus"],
-                  "correct_answer": "I usually wait for the bus here."}
-    nothing_to_correct = {"ui_type": "grammar_correction",
-                          "question": "Correct the mistake in this sentence about your neighbour.",
-                          "options": ["My neighbour cook dinner.", "My neighbour cooks dinner."],
-                          "correct_answer": "My neighbour cooks dinner."}
-    quoted = {"ui_type": "grammar_correction", "question": "Correct the sentence: 'She go to work.'",
-              "correct_answer": "She goes to work."}
-    exercises = _llm_lesson() + [leaked, given_away, nothing_to_correct, quoted]
+    leaked = _model("dialogue_completion", "A: Can I {blank} this word00?\nB: Yes.", "see",
+                    ["see", "eat", "go"], explanation="Wait, that is incorrect. Let's change the context.")
+    nothing_to_correct = _model("grammar_correction", "Correct the mistake about your word00.",
+                                "He cooks.", ["He cook.", "He cooks.", "He cooking."])
 
-    generator, lesson = await _run_lesson(lambda r: _routed(r, exercises, {0: 0, 1: 0}), exercises_per_lesson=8)
+    generator, lesson = await _run_lesson(
+        lambda r: _routed(r, [leaked, nothing_to_correct, *_llm_lesson()])
+    )
 
-    assert len(lesson.exercises) == 5
-    warning = next(w for w in generator.warnings if w.startswith("dropped 3 unusable"))
-    assert "deliberation" in warning and "already shows the sentence" in warning
-    assert "no sentence to correct" in warning
+    warning = next(w for w in generator.warnings if w.startswith("rejected 2 model items"))
+    assert "deliberation" in warning and "no sentence to correct" in warning
 
 
 def test_course_title_does_not_repeat_the_level():
@@ -621,11 +544,11 @@ async def test_blind_pass_never_shows_the_key_to_the_model():
     def handler(request: httpx.Request) -> httpx.Response:
         if _is_blind_pass(request):
             seen.append(request.content.decode())
-        return _routed(request, _llm_lesson(), {0: 0, 1: 0})
+        return _routed(request, _llm_lesson())
 
     await _run_lesson(handler)
 
-    assert "correct_answer" not in seen[0] and "Capital of France?" in seen[0]
+    assert "correct_answer" not in seen[0] and _READING in seen[0]
     assert "Write one sentence" not in seen[0]
 
 
@@ -644,20 +567,13 @@ async def test_unreachable_blind_pass_falls_back_to_the_template_with_a_warning(
 
 
 @pytest.mark.asyncio
-async def test_lesson_left_without_a_production_task_falls_back():
-    exercises = [
-        _choice("Q1?", ["a", "b"], "a"),
-        _choice("Q2?", ["a", "b"], "a"),
-        _choice("Q3?", ["a", "b"], "a", "collocation_choice"),
-        {"type": "true_false", "ui_type": "true_or_false", "question": "Q4 true?",
-         "options": ["True", "False"], "correct_answer": "True"},
-        {"type": "fill_blank", "ui_type": "fill_in_the_blank", "question": "I {blank} it.",
-         "options": ["see", "sea"], "correct_answer": "see"},
-    ]
+async def test_lesson_left_too_small_by_the_blind_pass_falls_back():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if _is_blind_pass(request):
+            return _gemini_json({"answers": []})
+        return _gemini_response(_llm_lesson())
 
-    generator, lesson = await _run_lesson(
-        lambda r: _routed(r, exercises, {0: 0, 1: 0, 2: 0, 3: 0, 4: 1}), exercises_per_lesson=5
-    )
+    generator, lesson = await _run_lesson(handler, exercises_per_lesson=4)
 
     assert lesson.generation_mode == "template"
     assert any("survived verification" in w for w in generator.warnings)
@@ -703,14 +619,13 @@ def test_generated_concept_ids_meet_the_knowledge_graph_or_are_withheld():
 @pytest.mark.parametrize(
     "item, reason",
     [
-        ({"ui_type": "speaking_repeat", "question": "Which answer extends the reply best?",
-          "options": ["Yes.", "Yes, because I love it."], "correct_answer": "Yes, because I love it."}, "read aloud"),
-        ({"ui_type": "vocabulary_flashcard", "question": "What is the correct word? \"Please don't {blank} bags.\"",
-          "options": ["carry", "wait"], "correct_answer": "carry"}, "quote the one word"),
+        ({"ui_type": "multiple_choice", "question": "Pick.", "correct_answer": "a"}, "may write"),
         ({"ui_type": "reading_comprehension", "question": "Read the message. The {blank} is bad today.",
           "options": ["weather", "bus"], "correct_answer": "weather"}, "ends in a question"),
         ({"ui_type": "dialogue_completion", "question": "Complete: \"Hi Sarah, can I {blank} you?\"",
           "options": ["invite", "see"], "correct_answer": "invite"}, "'A: ...' and 'B: ...'"),
+        ({"ui_type": "collocation_choice", "question": "Choose the verb.",
+          "options": ["do", "make"], "correct_answer": "do"}, "needs one {blank}"),
         ({"ui_type": "grammar_correction", "question": "We {blank} to school every day.",
           "correct_answer": "go"}, "quotes no sentence"),
     ],
@@ -723,9 +638,6 @@ def test_items_shaped_for_another_widget_are_refused(item, reason):
 @pytest.mark.parametrize(
     "item",
     [
-        {"ui_type": "speaking_repeat", "question": "Repeat: 'I listen to music.'", "correct_answer": "I listen to music."},
-        {"ui_type": "vocabulary_flashcard", "question": "Look at the word 'kitchen'. What does it mean?",
-         "options": ["a room for cooking", "a garden"], "correct_answer": "a room for cooking"},
         {"ui_type": "reading_comprehension", "question": "Tom takes the bus at 8. When does Tom take the bus?",
          "options": ["At 8", "At 9"], "correct_answer": "At 8"},
         {"ui_type": "dialogue_completion", "question": "A: Can I {blank} you to the market?\nB: Yes, please!",

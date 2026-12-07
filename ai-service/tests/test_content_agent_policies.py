@@ -172,7 +172,8 @@ async def test_blind_pass_rejects_keys_missing_from_the_options_and_bad_indexes(
 
     assert [e.id for e in kept] == ["c2"]
     assert stats == {
-        "method": "blind-answer-v1", "status": "verified", "checked": 3, "agreed": 1, "dropped": ["c0", "c1"],
+        "method": "blind-answer-v2", "status": "verified", "checked": 3, "agreed": 1, "dropped": ["c0", "c1"],
+        "flags": {},
         "exercises": {"c0": "dropped", "c1": "dropped", "c2": "verified"},
     }
 
