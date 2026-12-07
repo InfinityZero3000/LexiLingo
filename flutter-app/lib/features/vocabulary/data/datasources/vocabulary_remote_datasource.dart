@@ -23,6 +23,9 @@ abstract class VocabularyRemoteDataSource {
     int offset = 0,
   });
 
+  /// How many words [getVocabularyItems] can page through with these filters.
+  Future<int> countVocabularyItems({String? difficultyLevel, String? search});
+
   /// Get vocabulary item by ID
   Future<VocabularyItemModel> getVocabularyItem(String vocabularyId);
 
@@ -115,6 +118,32 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
       rethrow;
     } catch (e) {
       throw ServerException('Failed to fetch vocabulary items: $e');
+    }
+  }
+
+  @override
+  Future<int> countVocabularyItems({
+    String? difficultyLevel,
+    String? search,
+  }) async {
+    try {
+      final uri = Uri(
+        path: '/vocabulary/items/count',
+        queryParameters: {
+          if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
+          if (search != null) 'search': search,
+        },
+      );
+      final response = await apiClient.get(uri.toString());
+      final total = response['total'];
+      if (total is! num) {
+        throw ServerException('Invalid vocabulary count response');
+      }
+      return total.toInt();
+    } on ServerException {
+      rethrow;
+    } catch (e) {
+      throw ServerException('Failed to count vocabulary items: $e');
     }
   }
 
