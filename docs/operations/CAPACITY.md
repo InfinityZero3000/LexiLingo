@@ -43,13 +43,16 @@ ai-service and the Groq quota decide it, see CLAUDE.md); behaviour with real ans
 
 ## Connection pool math
 
-Per backend worker the pool is 25 + 10 overflow (`effective_pool_size`, `effective_max_overflow`), so
+Per backend worker the pool is 15 + 5 overflow (`effective_pool_size`, `effective_max_overflow`), so
 
-    UVICORN_WORKERS x 35 <= 100 - (reminder worker + beat pools + admin/psql sessions)
+    UVICORN_WORKERS x 20 <= 100 - (reminder worker + beat pools + admin/psql sessions)
 
-2 workers use 70 of 100. That is the most the current pools allow: a third worker reaches 105 on its own. More workers
-need PgBouncer (transaction pooling) or smaller pools first. The worker and beat pools were not measured here; read
-the live count with `scripts/capacity-watch.sh --report`.
+2 workers use 40 of 100. It was 25 + 10 (70 of 100) until 2026-12-07: the 250-300 VU runs showed postgres at
+445-486 MiB of its 512 MiB limit (capacity-watch warned at 90% and 95%) while only 1-2 queries were ever active, the
+rest being idle connections at roughly 5-10 MiB each. At 250 VU the peak was 20 sessions `idle in transaction`
+across both workers, which 2 x 20 covers; a worker that runs out waits `pool_timeout` (30 s) rather than failing.
+More workers need PgBouncer (transaction pooling) or smaller pools first. The worker and beat pools were not measured
+here; read the live count with `scripts/capacity-watch.sh --report`.
 
 ## Incident 2026-12-05 (about 07:00-07:35 UTC)
 

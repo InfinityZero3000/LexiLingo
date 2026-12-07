@@ -65,8 +65,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     DB_ECHO: bool = False
     REDIS_SOCKET_TIMEOUT: float = 1.0
-    DB_POOL_SIZE: int = 25
-    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_SIZE: int = 15
+    DB_MAX_OVERFLOW: int = 5
 
     @property
     def async_database_url(self) -> str:
