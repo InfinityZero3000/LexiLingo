@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.clients import ai_service_client
 from app.models.course import arrange_bank_matches, base_type_for, exercise_shape_problems
 from app.services.vocabulary_translation import groq_keys
 
@@ -19,7 +20,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 # llama-3.3-70b-versatile and openai/gpt-oss-120b are gone/quota-bound on Groq.
 GROQ_MODEL = os.getenv("EXERCISE_GEN_MODEL", "qwen/qwen3.8-27b")
 # Bump when _build_prompt or the verification prompt changes: lessons record which one wrote them.
-PROMPT_VERSION = "exercise-gen-v1"
+PROMPT_VERSION = "exercise-gen-v2"
 
 # One admin request must finish inside the gateway's 300s read timeout, and
 # under 100s so a Cloudflare-style proxy in front of the API does not cut it first.
@@ -64,6 +65,8 @@ GENERIC_QUESTION_RE = re.compile(
     re.I,
 )
 
+_UNDERSCORE_GAP = re.compile(r"_{2,}")
+
 VERIFY_METHOD = "blind-answer-v1"
 MIN_VERIFIED_EXERCISES = 3
 VERIFY_MAX_TOKENS = 6000
@@ -104,6 +107,12 @@ def sanitize_exercises(exercises: list) -> list:
         if base_type is None:
             return []
         exercise["type"] = base_type
+        # Two more the model gets wrong: a gap drawn as underscores, and a writing
+        # task handed a list of sample answers.
+        if ui_type in GAP_UI_TYPES and "{blank}" not in str(exercise["question"]):
+            exercise["question"] = _UNDERSCORE_GAP.sub("{blank}", str(exercise["question"]), count=1)
+        elif ui_type == "short_writing_answer":
+            exercise["options"] = options = []
 
         if ui_type == "true_or_false":
             # The renderer needs both choices; the model often omits them.
@@ -328,6 +337,24 @@ async def verify_exercises(
     return [e for e in exercises if id(e) not in dropped_ids], stats
 
 
+async def apply_item_rules(exercises: list[dict], level: str) -> tuple[list[dict], dict[str, list[str]]]:
+    """(exercises the rules accept, reviewer warnings by exercise key).
+    ai-service owns the rules; without it nothing is dropped and the publish gate checks later."""
+    results = await ai_service_client.content_lint(level, exercises)
+    if results is None:
+        return exercises, {}
+    kept: list[dict] = []
+    flags: dict[str, list[str]] = {}
+    for index, (exercise, result) in enumerate(zip(exercises, results)):
+        if result["blocking"]:
+            logger.warning("item rules rejected a %s: %s", exercise.get("ui_type"), "; ".join(result["blocking"]))
+            continue
+        if result["warnings"]:
+            flags[_exercise_key(exercise, index)] = result["warnings"]
+        kept.append(exercise)
+    return kept, flags
+
+
 def _build_prompt(course_title: str, level: str, unit_title: str, lesson_title: str, lesson_id: str) -> str:
     prompt = f"""
     Generate exactly 5 structured learning exercises for an English learning course.
@@ -366,14 +393,19 @@ def _build_prompt(course_title: str, level: str, unit_title: str, lesson_title: 
        instruction such as "Match the words with their meanings"; say what is being
        matched, e.g. "Match each kitchen object with its Vietnamese meaning".
     3. Ensure matching/categorization exercises contain 4 items in 'options' and their correct_answer matches the 'key1:value1, key2:value2' format.
-    4. For fill_in_the_blank and dialogue_completion, include '{{blank}}' in the question.
+    4. For fill_in_the_blank and dialogue_completion, include '{{blank}}' in the question
+       (never underscores) and give 3 or 4 different 'options', one of them correct.
+    4b. multiple_choice, translation_choice, collocation_choice and grammar_correction
+       options are also 3 or 4 different ones. No "all of the above" or "none of the
+       above", and the answer is not written in the question. short_writing_answer
+       has an empty 'options' list.
     5. The learners are Vietnamese speakers studying English. Every translation,
        gloss or meaning MUST be Vietnamese (with correct diacritics) — never any
        other language. The prompt text itself stays in English.
     6. For true_false / true_or_false, 'options' MUST be exactly ["True", "False"]
        and 'correct_answer' MUST be either "True" or "False".
-    7. For vocabulary_flashcard, 'options' MUST contain at least 2 real choices and
-       'correct_answer' MUST be one of them — never a single "Got it!" button.
+    7. For vocabulary_flashcard, 'correct_answer' MUST be one of the options — never a
+       single "Got it!" button.
     7b. For short_writing_answer, 'correct_answer' is ONE model sentence in the
        language the learner must write (English unless the prompt asks for
        Vietnamese). Never pack a translation next to it ("English | Tiếng Việt").
@@ -477,7 +509,15 @@ async def generate_lesson_exercises(
                 if response.status_code == 200:
                     content = response.json()["choices"][0]["message"]["content"]
                     exercises = sanitize_exercises(exercises_from_payload(json.loads(content)))
+                    flags: dict[str, list[str]] = {}
                     if exercises and lesson_is_varied(exercises):
+                        accepted, flags = await apply_item_rules(exercises, level)
+                        if len(accepted) < len(exercises) and not (
+                            len(accepted) >= MIN_VERIFIED_EXERCISES and lesson_is_varied(accepted)
+                        ):
+                            logger.warning("exercise generation broke item rules for lesson %s - retrying", lesson_id)
+                            continue
+                        exercises = accepted
                         try:
                             survivors, stats = await verify_exercises(
                                 exercises,
@@ -491,12 +531,12 @@ async def generate_lesson_exercises(
                                 raise ExerciseGenerationFailed("answer keys could not be verified")
                             return VerifiedExercises(
                                 exercises,
-                                {"method": VERIFY_METHOD, "status": "unverified", "checked": 0, "agreed": 0, "dropped": [], "exercises": {}},
+                                {"method": VERIFY_METHOD, "status": "unverified", "checked": 0, "agreed": 0, "dropped": [], "exercises": {}, **({"flags": flags} if flags else {})},
                             )
                         if not stats["dropped"] or (
                             len(survivors) >= MIN_VERIFIED_EXERCISES and lesson_is_varied(survivors)
                         ):
-                            return VerifiedExercises(survivors, stats)
+                            return VerifiedExercises(survivors, {**stats, "flags": flags} if flags else stats)
                         reason = "answer keys disagreed"
                     else:
                         reason = "invalid payload" if not exercises else "too uniform"

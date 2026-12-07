@@ -46,6 +46,7 @@ __all__ = [
     "is_ai_origin",
     "gate_level_fit",
     "merge_on_edit",
+    "unacknowledged_flags",
     "publish_if_ready",
     "publish_record",
     "evidence_summary",
@@ -69,7 +70,7 @@ DROPPED = "dropped"
 RETYPED = "retyped"
 
 OVERRIDE_REASON_MIN_CHARS = 20
-OVERRIDABLE_CHECKS = frozenset({"level_fit", "ai_evidence_legacy"})
+OVERRIDABLE_CHECKS = frozenset({"level_fit", "ai_evidence_legacy", "item_quality"})
 
 
 def _now_iso() -> str:
@@ -122,7 +123,16 @@ def verification_from_stats(stats: Mapping[str, Any] | None, exercises: list) ->
     for dropped in stats.get("dropped") or []:
         if dropped is not None:
             per_exercise[str(dropped)] = DROPPED
-    return {"method": stats.get("method"), "status": status, "exercises": per_exercise}
+    verification = {"method": stats.get("method"), "status": status, "exercises": per_exercise}
+    reported_flags = stats.get("flags") if isinstance(stats.get("flags"), Mapping) else {}
+    flags = {
+        str(key): list(notes)
+        for key, notes in reported_flags.items()
+        if notes and per_exercise.get(str(key), DROPPED) != DROPPED
+    }
+    if flags:
+        verification["flags"] = flags
+    return verification
 
 
 def build_provenance(
@@ -234,8 +244,11 @@ def merge_evidence(
     old_was_ai = old_provenance["origin"] in AI_ORIGINS
     old_marks: dict[str, str] = dict(old_provenance["verification"].get("exercises") or {})
     old_by_key = {_exercise_key(e, i): canonical_exercise(e) for i, e in enumerate(exercises_of(old))}
+    old_flags: dict[str, list[str]] = dict(old_provenance["verification"].get("flags") or {})
 
     marks: dict[str, str] = {}
+    # A warning is about the text it was raised on: an edited exercise carries none.
+    flags: dict[str, list[str]] = {}
     used: list[Mapping[str, Any]] = []
     matched = 0
     edited = False
@@ -247,9 +260,13 @@ def merge_evidence(
         if source is not None:
             matched += 1
             marks[key] = (source[0].get("verification") or {}).get("exercises", {}).get(key, UNVERIFIABLE)
+            if notes := ((source[0].get("verification") or {}).get("flags") or {}).get(key):
+                flags[key] = list(notes)
             if not any(source[0] is u for u in used):
                 used.append(source[0])
         elif key in old_by_key and old_by_key[key] == canonical_exercise(exercise):
+            if key in old_flags:
+                flags[key] = old_flags[key]
             if key in old_marks:
                 marks[key] = old_marks[key]
             elif not old_was_ai:
@@ -266,10 +283,21 @@ def merge_evidence(
     present = {exercise_hash(e) for e in new_exercises}
     drafted_all = all(set(d[1]) <= present for d in drafts if any(d[0] is u for u in used))
     provenance.setdefault("verification", {})["exercises"] = marks
+    provenance["verification"].pop("flags", None)
+    if flags:
+        provenance["verification"]["flags"] = flags
     if edited or (old_by_key and removed) or not drafted_all:
         provenance["human_edited"] = True
     merged["provenance"] = provenance
     return merged, matched
+
+
+def unacknowledged_flags(content: Any, acknowledged: Sequence[str]) -> list[str]:
+    """Keys of the exercises carrying a warning the reviewer has not confirmed."""
+    flags = effective_provenance(content)["verification"].get("flags") or {}
+    seen = set(acknowledged)
+    keys = [_exercise_key(e, i) for i, e in enumerate(exercises_of(content))]
+    return [key for key in keys if flags.get(key) and key not in seen]
 
 
 def merge_on_edit(old_content: Any, new_content: Any) -> dict[str, Any]:
@@ -314,6 +342,39 @@ async def gate_level_fit(view: Mapping[str, Any]) -> dict[str, Any]:
     from app.services.cefr_level_fit import course_level_fit_remote
 
     return await course_level_fit_remote(view)
+
+
+async def gate_item_lint(level: str, exercises: list) -> list[dict[str, list[str]]] | None:
+    """ai-service's item-writing rules for the gate; None when it cannot answer."""
+    from app.clients.ai_service_client import content_lint
+
+    return await content_lint(level, exercises)
+
+
+async def _item_quality_issues(course: Course, lessons: list[Lesson]) -> list[dict[str, Any]]:
+    """AI-written exercises that break an item-writing rule."""
+    items = [
+        (lesson, number, exercise)
+        for lesson in lessons
+        if is_ai_origin(lesson.content)
+        for number, exercise in enumerate(exercises_of(lesson.content), start=1)
+        if isinstance(exercise, dict)
+    ]
+    if not items:
+        return []
+    results = await gate_item_lint(str(course.level or ""), [exercise for _, _, exercise in items])
+    if results is None:
+        message = "item quality is unknown: level service unavailable or no CEFR level"
+        return [{"check": "item_quality", "message": message, "lesson_id": None}]
+    return [
+        {
+            "check": "item_quality",
+            "message": f'lesson "{lesson.title}" exercise #{number}: {"; ".join(result["blocking"])}',
+            "lesson_id": str(lesson.id),
+        }
+        for (lesson, number, _), result in zip(items, results)
+        if result["blocking"]
+    ]
 
 
 def _check(check_id: str, label: str, issues: int, *, overridable: bool = False) -> dict[str, Any]:
@@ -438,6 +499,7 @@ async def course_readiness(
         "ai_outcome": 0,
         "source_licence": 0,
         "level_fit": 0,
+        "item_quality": 0,
     }
 
     if not lessons:
@@ -454,6 +516,12 @@ async def course_readiness(
         for message in await _licence_issues(db, course_id, lessons):
             counts["source_licence"] += 1
             blockers.append({"check": "source_licence", "message": message, "lesson_id": None})
+
+    # A caller that passes a lexicon (seeding) wants no remote calls.
+    if course is not None and lexicon is None:
+        quality = await _item_quality_issues(course, lessons)
+        counts["item_quality"] = len(quality)
+        overridable.extend(quality)
 
     level_fit_summary: dict[str, Any] | None = None
     if lessons and course is not None:
@@ -504,6 +572,7 @@ async def course_readiness(
         _check("ai_outcome", "AI lessons have a can-do outcome", counts["ai_outcome"]),
         _check("source_licence", "Content-agent sources carry a licence and attribution", counts["source_licence"]),
         _check("level_fit", "Vocabulary fits the declared CEFR level", counts["level_fit"], overridable=True),
+        _check("item_quality", "AI exercises follow the item-writing rules", counts["item_quality"], overridable=True),
     ]
     return {
         "course_id": str(course_id),

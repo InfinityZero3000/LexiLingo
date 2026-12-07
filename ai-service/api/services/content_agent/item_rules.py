@@ -30,6 +30,12 @@ CHOICE_UI_TYPES = frozenset(
     }
 )
 
+# These may also be typed from memory, with no options at all.
+TYPED_GAP_UI_TYPES = frozenset({"fill_in_the_blank", "dialogue_completion", "grammar_correction"})
+# What the publish gate judges. Pair, arrange, speaking and true/false items are built from
+# instructions and dictionary text, which the level rule reads as too hard.
+LINT_UI_TYPES = CHOICE_UI_TYPES | {"short_writing_answer"}
+
 # Words of the question itself (passage included) the learner has to read.
 MAX_STEM_WORDS = {"A1": 20, "A2": 30, "B1": 40, "B2": 50}
 MAX_PASSAGE_WORDS = {"A1": 60, "A2": 80, "B1": 120, "B2": 160}
@@ -39,6 +45,8 @@ DIALOGUE_EXTRA_WORDS = 20
 # Words above the lesson level, outside the lesson's own words.
 MAX_HARD_WORDS = 2
 MAX_HARD_WORDS_IN_PASSAGE = 4
+# Words the list does not hold. Reviewers tick every warning, so only a pile of them counts.
+MAX_UNLISTED_WORDS = 3
 KEY_LENGTH_RATIO, KEY_LENGTH_GAP = 1.5, 12
 
 _ABSOLUTE_OPTION = re.compile(
@@ -47,6 +55,7 @@ _ABSOLUTE_OPTION = re.compile(
 _NEGATIVE_STEM = re.compile(r"\b(NOT|EXCEPT)\b|(?i:\b(which|what|who)\b[^.?!]*\b(not|except)\b)")
 _ABSOLUTE_WORD = re.compile(r"\b(always|never)\b", re.I)
 _ARTICLE_GAP = re.compile(r"\b(a|an)\s+\{blank\}", re.I)
+_FIRST_LETTERS_HINT = re.compile(r"\bstarts with\b", re.I)
 _CONTRACTION = re.compile(r"(n't|'(s|re|ve|ll|d|m))$")
 # What the instruction says is not what the item tests.
 _INSTRUCTION_WORDS = frozenset(
@@ -81,8 +90,10 @@ def _content_tokens(text: str, targets: list[str]) -> list[str]:
     return tokens
 
 
-def item_problems(item: dict, *, level: str, targets: list[str]) -> tuple[list[str], list[str]]:
-    """(blocking, warnings) for one model-written exercise."""
+def item_problems(
+    item: dict, *, level: str, targets: list[str], typed_ok: bool = False
+) -> tuple[list[str], list[str]]:
+    """(blocking, warnings) for one exercise. `typed_ok` accepts a gap with no options."""
     ui_type = str(item.get("ui_type") or "")
     question = str(item.get("question") or "")
     answer = str(item.get("correct_answer") or "").strip()
@@ -94,7 +105,7 @@ def item_problems(item: dict, *, level: str, targets: list[str]) -> tuple[list[s
     blocking: list[str] = []
     warnings: list[str] = []
 
-    if ui_type in CHOICE_UI_TYPES:
+    if ui_type in CHOICE_UI_TYPES and (options or not (typed_ok and ui_type in TYPED_GAP_UI_TYPES)):
         if not 3 <= len(options) <= 4:
             blocking.append("needs 3 or 4 options")
         # "teamwork" and "team work" are one answer written twice.
@@ -113,6 +124,11 @@ def item_problems(item: dict, *, level: str, targets: list[str]) -> tuple[list[s
                 warnings.append("the correct option is much longer than the others")
             if any(_ABSOLUTE_WORD.search(o) for o in wrong):
                 warnings.append('"always"/"never" marks a wrong option')
+
+    # Typed from memory and matched exactly: without a hint many words would be right.
+    if typed_ok and not options and ui_type in ("fill_in_the_blank", "dialogue_completion"):
+        if not _FIRST_LETTERS_HINT.search(question):
+            blocking.append("a typed gap needs options or the answer's first letters")
 
     stem = f" {_normalized(question)} "
     key = _normalized(answer)
@@ -147,7 +163,7 @@ def item_problems(item: dict, *, level: str, targets: list[str]) -> tuple[list[s
     if len(hard) > allowed:
         blocking.append(f"{len(hard)} words above {level}: {', '.join(hard)}")
     unlisted = {t for t in judged if len(t) > 2 and t not in _IRREGULAR and not lookup(t)}
-    if len(unlisted) > 1:
+    if len(unlisted) > MAX_UNLISTED_WORDS:
         warnings.append(f"{len(unlisted)} words are not in the CEFR list")
 
     if _NEGATIVE_STEM.search(question):
@@ -184,3 +200,11 @@ def lesson_problems(exercises: list, targets: list[str]) -> list[str]:
 def public_reason(problem: str) -> str:
     """The reason without the words: no word-to-level pair leaves this service."""
     return re.sub(r"(\d+ words above \w+):[^;]*", r"\1", problem)
+
+
+def lint_item(item: dict, *, level: str) -> tuple[list[str], list[str]]:
+    """(blocking, warnings) for an exercise of any writer, safe to send outside this service."""
+    if item.get("ui_type") not in LINT_UI_TYPES:
+        return [], []
+    blocking, warnings = item_problems(item, level=level, targets=[], typed_ok=True)
+    return [public_reason(problem) for problem in blocking], warnings

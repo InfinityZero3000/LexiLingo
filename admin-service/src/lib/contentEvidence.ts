@@ -14,6 +14,7 @@ export type LessonProvenance = {
     method?: string | null;
     status?: string | null;
     exercises?: Record<string, ExerciseVerification | string>;
+    flags?: Record<string, string[]>;
   } | null;
 };
 
@@ -79,6 +80,19 @@ export const exerciseEvidence = (
     const id = exercise.id ? String(exercise.id) : `#${index}`;
     const state = marks[id] as ExerciseVerification | undefined;
     return { id, state: state ?? "none" };
+  });
+};
+
+/** Exercises carrying a generator warning; the reviewer confirms each before approving. */
+export const flaggedExercises = (
+  exercises: { id?: string; question?: string }[],
+  provenance?: LessonProvenance | null,
+) => {
+  const flags = provenance?.verification?.flags ?? {};
+  return exercises.flatMap((exercise, index) => {
+    const id = exercise.id ? String(exercise.id) : `#${index}`;
+    const notes = flags[id];
+    return notes?.length ? [{ id, number: index + 1, question: exercise.question ?? "", notes }] : [];
   });
 };
 

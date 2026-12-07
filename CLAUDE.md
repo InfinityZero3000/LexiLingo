@@ -350,14 +350,20 @@ A lesson is playable only if `content.exercises` is non-empty. Consequences:
 
 - Use `Lesson.exercise_count` (or `count_exercises()`), never `total_exercises`, to decide "is this learnable?" — the column is auto-synced by a `@validates("content")` hook, so don't set it by hand.
 - Learner-facing endpoints (roadmap, course detail) hide lessons without exercises; `/learning/lessons/{id}/start|content` reject them with 409 in production.
-- Publishing a course goes through one gate, `content_evidence.course_readiness` (`CourseCRUD.publish_blockers` delegates to it); it fires on the draft→published transition only and every publish writes a `CoursePublishRecord`. Checks: playable, per-lesson review, AI evidence, can-do outcome, source licence, level fit. Only `level_fit` and `ai_evidence_legacy` can be waived, with a stored reason of 20+ characters. Level fit is measured by ai-service (`/internal/cefr-profile`, `AI_ADMIN_API_KEY`) because the CEFR-J list is commercially licensed and stays there: only per-level counts cross the boundary, and an unreachable service gives verdict `unknown` ("level service unavailable"), never a failed publish request.
+- Publishing a course goes through one gate, `content_evidence.course_readiness` (`CourseCRUD.publish_blockers` delegates to it); it fires on the draft→published transition only and every publish writes a `CoursePublishRecord`. Checks: playable, per-lesson review, AI evidence, can-do outcome, source licence, level fit, item quality. Only `level_fit`, `ai_evidence_legacy` and `item_quality` can be waived, with a stored reason of 20+ characters. Level fit is measured by ai-service (`/internal/cefr-profile`, `AI_ADMIN_API_KEY`) because the CEFR-J list is commercially licensed and stays there: only per-level counts cross the boundary, and an unreachable service gives verdict `unknown` ("level service unavailable"), never a failed publish request.
 - **AI content must carry evidence the server wrote.** `Lesson.content["provenance"]` (origin, model, prompt version, per-exercise `verified|unverifiable|dropped|edited`) is stripped from client content and rebuilt in `content_evidence`; an exercise is `verified` only if its producer says so. Each lesson has a review state (`needs_review|approved|legacy`) bound to a hash of its whole learner-visible content, so any edit withdraws approval. Why: model-written lessons used to go live on a single click. AI exercises are never saved into a published course, and importer/seed/crawl publish only through the gate (`--restore-published --reason` is the one disaster-recovery bypass, for courses missing from the DB).
 - All admin lesson edits must go through `_apply_lesson_update` in `routes/admin_courses.py` — both `PUT /lessons/{id}` and `PUT /lessons/{id}/content` share it.
 - `scripts/audit_course_content.py` reports/repairs existing data (`--fix-counters`, `--fix-matching`, `--fix-unplayable`, `--evidence`).
 
 What content must satisfy, where each rule lives, which standards and sources it rests on, and the pre-publish
 checklist: `docs/COURSE_CONTENT_STANDARDS.md`. `publish_blockers` now runs the shape check too, so it is the one
-gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`).
+gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`;
+the content agent uses `-v2`, which also checks matching and arrange items).
+**The prompt is a request, `content_agent/item_rules.py` is the law** (`item-rules-v1`). Backend asks it
+through `/internal/content-lint` (counts only, no words) for admin AI drafts, the batch script and the
+`item_quality` gate. Generator warnings live in `provenance.verification.flags`; approval refuses until
+each is acknowledged, and editing an exercise drops its flag. The same-model judge misses "two
+acceptable answers", so human review is not optional.
 
 Admin lesson writes are shape-checked by `exercise_shape_problems`
 (`app/models/course.py`) and refused with a 422 naming the exercise; the

@@ -244,3 +244,30 @@ async def test_verify_exercises_reports_an_outcome_per_exercise():
     assert all(outcomes[c["id"]] == "verified" for c in choice[1:])
     assert all(outcomes[o["id"]] == "unverifiable" for o in others)
     assert choice[0] not in kept
+
+
+@pytest.mark.asyncio
+async def test_item_rules_drop_a_rejected_item_and_keep_warnings():
+    async def lint(level, exercises):
+        assert level == "A1"
+        verdicts = {"1": (["needs 3 or 4 options"], []), "3": ([], ["negative question (NOT/EXCEPT)"])}
+        return [dict(zip(("blocking", "warnings"), verdicts.get(e["id"], ([], [])))) for e in exercises]
+
+    handler = _routed(lambda r: _ok(_lesson()), lambda r: _picks({0: 0}))
+    with patch.object(svc.ai_service_client, "content_lint", side_effect=lint, autospec=True):
+        async with _client(handler) as client:
+            result = await svc.generate_lesson_exercises(keys=["k1"], client=client, **KW)
+
+    assert [e["id"] for e in result] == ["2", "3", "4"]
+    assert result.verification["flags"] == {"3": ["negative question (NOT/EXCEPT)"]}
+
+
+def test_underscore_gaps_and_writing_options_are_repaired():
+    gap, writing = svc.sanitize_exercises([
+        {"id": "1", "type": "x", "ui_type": "fill_in_the_blank", "question": "This is my _______.",
+         "options": ["uncle", "aunt", "cousin"], "correct_answer": "uncle", "explanation": "x"},
+        {"id": "2", "type": "x", "ui_type": "short_writing_answer", "question": "Write about your mother.",
+         "options": ["My mother is kind.", "My mother is tall."], "correct_answer": "My mother is kind.",
+         "explanation": "x"},
+    ])
+    assert gap["question"] == "This is my {blank}." and writing["options"] == []

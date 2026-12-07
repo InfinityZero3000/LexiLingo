@@ -68,6 +68,28 @@ async def cefr_level_profiles(groups: list[dict[str, int]]) -> dict[str, Any] | 
         return None
 
 
+async def content_lint(level: str, exercises: list[dict]) -> list[dict[str, list[str]]] | None:
+    """ai-service's item-writing rules, one {blocking, warnings} per exercise, or None when
+    it cannot answer (no key, unknown level, unreachable)."""
+    api_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
+    if not api_key or not exercises:
+        return None
+    fields = ("ui_type", "question", "options", "correct_answer")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+            response = await client.post(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/content-lint",
+                headers={"X-Admin-Api-Key": api_key},
+                json={"level": level, "exercises": [{k: e.get(k) for k in fields} for e in exercises]},
+            )
+        response.raise_for_status()
+        results = response.json()["results"]
+        return results if len(results) == len(exercises) else None
+    except Exception:
+        logger.warning("Content lint request failed", exc_info=True)
+        return None
+
+
 async def diagnose_error(text: str, level: str | None = None) -> str | None:
     """Return the primary diagnosed error type, or None on any failure."""
     try:

@@ -307,6 +307,7 @@ jobs:
             tests/test_content_agent_store.py \
             tests/test_content_agent_steps.py \
             tests/test_content_word_sheet.py tests/test_content_item_rules.py \
+            tests/test_content_lint_route.py \
             tests/integration/test_licensed_etl_content_agent_flow.py \
             --tb=short -q
 

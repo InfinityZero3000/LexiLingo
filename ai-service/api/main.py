@@ -517,6 +517,7 @@ from api.routes import (  # noqa: E402
     ai,
     chat,
     content_agent,
+    content_lint,
     error_diagnosis,
     cefr_level_profile,
     learner_card_cache,
@@ -552,6 +553,7 @@ app.include_router(notification_agent_router.router, tags=["Notification Agent"]
 app.include_router(ranking_agent_router.router, tags=["Internal Ranking Agent"])
 app.include_router(error_diagnosis.router, tags=["Internal Error Diagnosis"])
 app.include_router(cefr_level_profile.router, tags=["Internal CEFR Profile"])
+app.include_router(content_lint.router, tags=["Internal Content Lint"])
 app.include_router(learner_card_cache.router, tags=["Internal Learner Card Cache"])
 app.include_router(ielts_grading.router, tags=["Internal IELTS Grading"])
 app.include_router(recommendations_router.router, tags=["Internal Recommendations"])

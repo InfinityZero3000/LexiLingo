@@ -224,3 +224,20 @@ def test_one_definition_of_a_verifiable_choice_for_producer_and_gate():
 def test_retyped_marks_survive_and_count_only_once_approved():
     stats = {"status": "verified", "method": "m", "exercises": {"1": "verified", "2": "retyped"}}
     assert ce.verification_from_stats(stats, [mc("1"), mc("2")])["exercises"] == {"1": "verified", "2": "retyped"}
+
+
+def test_flags_follow_unchanged_exercises_and_are_dropped_on_edit():
+    stats = {
+        "status": "verified",
+        "exercises": {"1": "verified", "2": "verified", "3": "dropped"},
+        "flags": {"1": ["too hard"], "2": ["off topic"], "3": ["gone"]},
+    }
+    verification = ce.verification_from_stats(stats, [mc("1"), mc("2")])
+    assert verification["flags"] == {"1": ["too hard"], "2": ["off topic"]}
+
+    old = {"exercises": [mc("1"), mc("2")], "provenance": ce.build_provenance("ai_batch", verification=verification)}
+    assert ce.unacknowledged_flags(old, ["1"]) == ["2"]
+
+    merged = ce.merge_on_edit(old, {"exercises": [mc("1"), mc("2", "b")]})
+    assert merged["provenance"]["verification"]["flags"] == {"1": ["too hard"]}
+    assert "flags" not in ce.merge_on_edit(old, {"exercises": [mc("2", "b")]})["provenance"]["verification"]

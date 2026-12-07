@@ -32,6 +32,14 @@ def mc(exercise_id: str, words: list[str] | None = None) -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def clean_item_lint(monkeypatch):
+    async def lint(level, exercises):
+        return [{"blocking": [], "warnings": []} for _ in exercises]
+
+    monkeypatch.setattr(ce, "gate_item_lint", lint)
+
+
 def _local_fit(mapping):
     from app.services.cefr_level_fit import course_level_fit
 
@@ -822,3 +830,65 @@ async def test_every_matching_draft_is_used_and_consumed_and_earlier_evidence_is
     assert provenance["verification"]["exercises"] == {"old": "verified", first_id: "verified", second_id: "verified"}
     remaining = (await db_session.execute(select(LessonGenerationDraft))).scalars().all()
     assert remaining == []
+
+
+def _ai_content(flags: dict | None = None) -> dict:
+    verification = {"method": "blind-answer-v1", "status": "verified", "exercises": {"e1": "verified"}}
+    if flags:
+        verification["flags"] = flags
+    return {
+        "exercises": [mc("e1", WORDS)],
+        "provenance": ce.build_provenance(
+            "ai_batch", generator="exercise-generation", model="m", prompt_version="p1", verification=verification
+        ),
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_flagged_exercise_must_be_confirmed_before_approval(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    _, lesson = await make_course(db_session, content=_ai_content({"e1": ["off topic"]}))
+    url = f"/api/v1/admin/lessons/{lesson.id}/review"
+
+    refused = await approve(async_client, admin_headers, lesson)
+    assert refused.status_code == 409
+    details = refused.json()["error"]["details"]
+    assert details["reason"] == "unacknowledged_flags" and details["exercise_ids"] == ["e1"]
+
+    ok = await async_client.post(
+        url, headers=admin_headers, json={"approve": True, "acknowledged_exercise_ids": ["e1"]}
+    )
+    assert ok.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_a_broken_item_rule_blocks_until_waived_and_an_outage_reads_unknown(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession, fitting_lexicon, monkeypatch
+):
+    course, lesson = await make_course(db_session, content=_ai_content(), outcome="You can name foods.")
+    await approve(async_client, admin_headers, lesson)
+
+    async def down(level, exercises):
+        return None
+
+    monkeypatch.setattr(ce, "gate_item_lint", down)
+    report = await ce.course_readiness(db_session, course.id)
+    assert [i["message"] for i in report["overridable"]] == [
+        "item quality is unknown: level service unavailable or no CEFR level"
+    ]
+
+    async def broken(level, exercises):
+        assert level == "A1"
+        return [{"blocking": ["needs 3 or 4 options"], "warnings": []} for _ in exercises]
+
+    monkeypatch.setattr(ce, "gate_item_lint", broken)
+    blocked = await async_client.put(publish_url(course), headers=admin_headers, json={"is_published": True})
+    assert blocked.status_code == 409
+    [item] = blocked.json()["error"]["details"]["overridable"]
+    assert item["check"] == "item_quality" and "exercise #1: needs 3 or 4 options" in item["message"]
+
+    ok = await async_client.put(
+        publish_url(course), headers=admin_headers, json={"is_published": True, "overrides": {"item_quality": REASON}}
+    )
+    assert ok.status_code == 200, ok.text

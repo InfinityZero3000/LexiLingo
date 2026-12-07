@@ -118,6 +118,10 @@ khi kiểm tra.
 
 ## 5. Xác thực đáp án và đo cấp độ
 
+Content agent dùng bản `blind-answer-v2`: kiểm thêm dạng ghép cặp và `arrange_the_sentence`,
+hỏi lại câu model bỏ sót, và ghi cờ "không tự nhiên / quá cấp / lạc chủ đề" cho người duyệt.
+Đường admin AI draft và script batch của backend dùng `blind-answer-v1` dưới đây.
+
 ### 5.1 Lượt giải mù (blind answer, `blind-answer-v1`)
 
 Sau khi LLM sinh bài, một lượt gọi thứ hai giải từng câu **không thấy đáp án và lời
@@ -144,6 +148,26 @@ và `scripts/generate_exercises_ai.py` (backend `exercise_generation.verify_exer
 
 Giới hạn: người giải là cùng một model, nên lỗi kiến thức chung của model không bị bắt.
 Đây là lưới lọc đáp án sai/mơ hồ, không thay người duyệt.
+
+### 5.3 Luật viết câu hỏi (`item-rules-v1`, `content_agent/item_rules.py`)
+
+Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng luật riêng của app.
+
+| Chặn | Cảnh báo (người duyệt xác nhận) |
+|---|---|
+| Không đủ 3–4 phương án, phương án trùng, không có đúng 1 đáp án | Đáp án dài hơn hẳn các phương án khác |
+| "All/none of the above", "both A and B" | "always"/"never" ở phương án sai |
+| "a/an {blank}" lộ đáp án; đáp án viết sẵn trong câu hỏi | Câu hỏi phủ định (NOT, EXCEPT) |
+| Câu quá dài so với cấp; quá 2 từ trên cấp (đoạn đọc: 4) | Hơn 3 từ ngoài danh sách |
+| Bài viết có `{blank}`; câu không chứa từ nào của bài (chỉ content agent) | |
+| Câu điền gõ tay không có phương án và không gợi ý chữ đầu (qua `content-lint`) | |
+
+- Content agent chạy luật lên câu model viết và sinh lại câu bị chặn (tối đa 2 lần).
+- Backend gọi `/internal/content-lint` (`AI_ADMIN_API_KEY`) cho admin AI draft, script batch
+  và cổng publish. Chỉ xét dạng chọn và `short_writing_answer`; bài gõ không phương án được
+  chấp nhận. Lý do trả về chỉ có số đếm, không nêu từ.
+- Không bắt được: hai phương án cùng đúng về nghĩa, câu sai kiến thức. Lượt giải mù cùng model
+  cũng hay bỏ sót, nên người duyệt là lớp bắt buộc.
 
 ### 5.2 Đo cấp độ CEFR (`app/services/cefr_level_fit.py`, báo cáo)
 
@@ -180,6 +204,11 @@ override, hash từng lesson).
 | `ai_outcome` | lesson AI không có outcome "You can ..." | Không |
 | `source_licence` | nguồn content agent thiếu giấy phép/ghi công | Không |
 | `level_fit` | từ vựng không khớp cấp khai báo (§5.2); đo bởi ai-service (`/internal/cefr-profile`), nếu không gọi được thì `unknown` kèm lý do "level service unavailable" | Có, lý do >= 20 ký tự |
+| `item_quality` | bài tập của lesson AI vi phạm luật §5.3; không gọi được ai-service hoặc khoá thiếu cấp CEFR thì báo `unknown` | Có, lý do >= 20 ký tự |
+
+Duyệt lesson (`POST /admin/lessons/{id}/review`): mỗi bài có cờ
+(`provenance.verification.flags`) phải được gửi trong `acknowledged_exercise_ids`, thiếu thì
+409 `unacknowledged_flags`. Sửa một bài thì cờ của bài đó bị xoá.
 
 Provenance (`Lesson.content["provenance"]`) do server ghi, client không giả được:
 `{origin, generator, model, prompt_version, generated_at, source_job_id, verification

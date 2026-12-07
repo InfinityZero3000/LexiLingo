@@ -588,6 +588,7 @@ export const LessonExercisesPage = () => {
 
       {lessonId && (
         <LessonEvidencePanel
+          key={lessonId}
           lessonId={lessonId}
           provenance={provenance}
           exercises={exercises}

@@ -101,8 +101,29 @@ describe("LessonEvidencePanel", () => {
     expect(screen.getByText("Edited after verification")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Approve lesson" }));
-    await waitFor(() => expect(api.reviewLesson).toHaveBeenCalledWith("l1", true));
+    await waitFor(() => expect(api.reviewLesson).toHaveBeenCalledWith("l1", true, []));
     await waitFor(() => expect(onReviewChange).toHaveBeenCalledWith("approved"));
+  });
+
+  it("approves a flagged lesson only after each flagged exercise is ticked", async () => {
+    api.reviewLesson.mockResolvedValue({ success: true, data: { review_status: "approved" } });
+    wrap(
+      <LessonEvidencePanel
+        lessonId="l1"
+        provenance={{ ...provenance, verification: { ...provenance.verification, flags: { b: ["off topic"] } } }}
+        exercises={[{ id: "a" }, { id: "b", question: "I {blank} rice." }]}
+        reviewStatus="needs_review"
+        dirty={false}
+        onReviewChange={() => {}}
+      />,
+    );
+    const approve = screen.getByRole("button", { name: "Approve lesson" }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(screen.getByText("off topic")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(approve.disabled).toBe(false);
+    fireEvent.click(approve);
+    await waitFor(() => expect(api.reviewLesson).toHaveBeenCalledWith("l1", true, ["b"]));
   });
 
   it("will not approve unsaved changes", () => {

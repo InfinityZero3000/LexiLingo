@@ -6,6 +6,7 @@ import { reviewLesson } from "../lib/adminApi";
 import {
   editedAfterVerification,
   exerciseEvidence,
+  flaggedExercises,
   isAiOrigin,
   verificationSummary,
   type ExerciseEvidence,
@@ -38,7 +39,7 @@ export const LessonEvidencePanel = ({
 }: {
   lessonId: string;
   provenance?: LessonProvenance | null;
-  exercises: { id?: string }[];
+  exercises: { id?: string; question?: string }[];
   reviewStatus?: ReviewStatus;
   dirty: boolean;
   onReviewChange: (status: ReviewStatus) => void;
@@ -53,6 +54,10 @@ export const LessonEvidencePanel = ({
   const origins = c.origin as Record<string, string>;
   const ai = isAiOrigin(provenance);
   const counts = verificationSummary(exerciseEvidence(exercises, provenance));
+  const flagged = flaggedExercises(exercises, provenance);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const acknowledged = flagged.map((item) => item.id).filter((id) => confirmed.includes(id));
+  const unconfirmed = status !== "approved" && acknowledged.length < flagged.length;
 
   const toggle = async () => {
     if (busy) return;
@@ -60,7 +65,7 @@ export const LessonEvidencePanel = ({
     setError(null);
     try {
       const approve = status !== "approved";
-      const res = await reviewLesson(lessonId, approve);
+      const res = await reviewLesson(lessonId, approve, acknowledged);
       onReviewChange((res.data?.review_status as ReviewStatus) ?? (approve ? "approved" : "needs_review"));
     } catch (err: any) {
       setError(err?.message || c.approveFailed);
@@ -93,11 +98,31 @@ export const LessonEvidencePanel = ({
           {fillText(c.verificationCounts, counts)}
         </p>
       )}
+      {status !== "approved" && flagged.length > 0 && (
+        <fieldset className="stack">
+          <legend>{c.flagsTitle}</legend>
+          {flagged.map((item) => (
+            <label key={item.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", minHeight: 44 }}>
+              <input
+                type="checkbox"
+                checked={confirmed.includes(item.id)}
+                onChange={(e) =>
+                  setConfirmed((prev) => (e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id)))
+                }
+              />
+              <span>
+                <strong>{fillText(c.flagItem, { number: item.number })}</strong> {item.question}
+                <span className="form-hint" style={{ display: "block" }}>{item.notes.join("; ")}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="table-actions">
         <button
           type="button"
           className={status === "approved" ? "ghost-button" : "primary-button"}
-          disabled={busy || (dirty && status !== "approved")}
+          disabled={busy || (dirty && status !== "approved") || unconfirmed}
           onClick={toggle}
         >
           {status === "approved" ? c.withdraw : c.approve}
