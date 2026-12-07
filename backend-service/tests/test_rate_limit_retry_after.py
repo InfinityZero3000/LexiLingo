@@ -23,27 +23,19 @@ class _Redis:
         self.counts = defaultdict(int)
         self.expiries = {}
 
-    def pipeline(self, transaction=True):
-        return _Pipeline(self)
+    async def eval(self, script, numkeys, *args):
+        keys, limits = args[:numkeys], args[numkeys:]
+        windows = (60, 3600, 60)
 
-    async def expire(self, key, seconds):
-        self.expiries[key] = seconds
+        def hit(i):
+            key = keys[i]
+            self.counts[key] += 1
+            self.expiries.setdefault(key, windows[i])
+            return self.counts[key]
 
-
-class _Pipeline:
-    def __init__(self, redis):
-        self.redis = redis
-        self.key = None
-
-    def incr(self, key):
-        self.key = key
-
-    def ttl(self, key):
-        assert key == self.key
-
-    async def execute(self):
-        self.redis.counts[self.key] += 1
-        return [self.redis.counts[self.key], self.redis.expiries.get(self.key, -1)]
+        minute, hour = hit(0), hit(1)
+        strict = hit(2) if len(keys) > 2 and minute <= limits[0] and hour <= limits[1] else 0
+        return [minute, hour, strict]
 
 
 def _request(path=COURSES, method="GET"):

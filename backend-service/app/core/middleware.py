@@ -108,6 +108,20 @@ class _RedisUnavailable(Exception):
     rate-limit rejection — never silently treated as 'allowed'."""
 
 
+_COUNT_SCRIPT = """
+local function hit(key, window)
+  local n = redis.call('INCR', key)
+  if n == 1 or redis.call('TTL', key) == -1 then redis.call('EXPIRE', key, window) end
+  return n
+end
+local m = hit(KEYS[1], 60)
+local h = hit(KEYS[2], 3600)
+local s = 0
+if KEYS[3] and m <= tonumber(ARGV[1]) and h <= tonumber(ARGV[2]) then s = hit(KEYS[3], 60) end
+return {m, h, s}
+"""
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """
     Distributed rate limiting middleware.
@@ -180,26 +194,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     # ── Redis-backed counting ────────────────────────────────
 
-    async def _redis_check_and_increment(
-        self, redis_client, key: str, limit: int, window_seconds: int
-    ) -> tuple[bool, int]:
-        """
-        Atomically increment a sliding-window counter in Redis.
-        Returns (allowed: bool, current_count: int).
-        """
-        pipe = redis_client.pipeline(transaction=True)
+    async def _redis_count(
+        self,
+        redis_client,
+        min_key: str,
+        hr_key: str,
+        strict_key: str | None,
+    ) -> tuple[int, int, int]:
+        """One Redis call: bump the minute and hour counters, and the strict one only while both pass."""
+        keys = [min_key, hr_key] + ([strict_key] if strict_key else [])
         try:
-            pipe.incr(key)
-            pipe.ttl(key)
-            results = await pipe.execute()
-            current = int(results[0])
-            ttl = int(results[1])
-
-            # First request in window — set expiry
-            if ttl == -1:
-                await redis_client.expire(key, window_seconds)
-
-            return current <= limit, current
+            result = await redis_client.eval(
+                _COUNT_SCRIPT, len(keys), *keys, self.requests_per_minute, self.requests_per_hour
+            )
+            return int(result[0]), int(result[1]), int(result[2])
         except Exception as exc:
             raise _RedisUnavailable(str(exc)) from exc
 
@@ -221,28 +229,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
             min_key = f"rl:min:{client_ip}:{now_minute}"
             hr_key = f"rl:hr:{client_ip}:{now_hour}"
-
-            min_ok, min_count = await self._redis_check_and_increment(
-                redis_client, min_key, self.requests_per_minute, 60
-            )
-            hr_ok, hr_count = await self._redis_check_and_increment(
-                redis_client, hr_key, self.requests_per_hour, 3600
-            )
-
-            if not min_ok:
-                return False, 0, max(0, self.requests_per_hour - hr_count)
-            if not hr_ok:
-                return False, max(0, self.requests_per_minute - min_count), 0
-
-            # Strict per-path limit (login, register, etc.)
             strict_limit = _STRICT_RATE_LIMITS.get(path)
-            if strict_limit is not None:
-                strict_key = f"rl:strict:{client_ip}:{path}:{now_minute}"
-                strict_ok, _ = await self._redis_check_and_increment(
-                    redis_client, strict_key, strict_limit, 60
-                )
-                if not strict_ok:
-                    return False, 0, max(0, self.requests_per_hour - hr_count)
+            strict_key = f"rl:strict:{client_ip}:{path}:{now_minute}" if strict_limit is not None else None
+
+            min_count, hr_count, strict_count = await self._redis_count(
+                redis_client, min_key, hr_key, strict_key
+            )
+
+            if min_count > self.requests_per_minute:
+                return False, 0, max(0, self.requests_per_hour - hr_count)
+            if hr_count > self.requests_per_hour:
+                return False, max(0, self.requests_per_minute - min_count), 0
+            if strict_limit is not None and strict_count > strict_limit:
+                return False, 0, max(0, self.requests_per_hour - hr_count)
 
             return (
                 True,

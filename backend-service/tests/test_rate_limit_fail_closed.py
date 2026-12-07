@@ -47,18 +47,14 @@ async def _call_next(request):
 
 
 @pytest.mark.asyncio
-async def test_redis_check_and_increment_raises_instead_of_failing_open():
-    """A pipeline error must be visible to the caller, not swallowed as 'allowed'."""
+async def test_redis_count_raises_instead_of_failing_open():
+    """A Redis error must be visible to the caller, not swallowed as 'allowed'."""
     middleware = RateLimitMiddleware(app=AsyncMock())
     broken_redis = MagicMock()
-    broken_pipe = MagicMock()
-    broken_pipe.incr = MagicMock()
-    broken_pipe.ttl = MagicMock()
-    broken_pipe.execute = AsyncMock(side_effect=ConnectionError("redis down"))
-    broken_redis.pipeline.return_value = broken_pipe
+    broken_redis.eval = AsyncMock(side_effect=ConnectionError("redis down"))
 
     with pytest.raises(_RedisUnavailable):
-        await middleware._redis_check_and_increment(broken_redis, "k", 10, 60)
+        await middleware._redis_count(broken_redis, "min", "hr", None)
 
 
 @pytest.mark.asyncio
@@ -93,7 +89,7 @@ if __name__ == "__main__":
 
     test_is_sensitive_route_exact_matches()
     test_is_sensitive_route_prefix_matches()
-    asyncio.run(test_redis_check_and_increment_raises_instead_of_failing_open())
+    asyncio.run(test_redis_count_raises_instead_of_failing_open())
     asyncio.run(test_sensitive_route_fails_closed_when_redis_unavailable())
     asyncio.run(test_ordinary_route_falls_back_to_memory_when_redis_unavailable())
     print("All rate-limit fail-closed self-checks passed.")
