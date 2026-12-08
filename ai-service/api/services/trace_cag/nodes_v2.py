@@ -127,12 +127,26 @@ def _note_input_redis_degraded(part: str, exc: Optional[BaseException]) -> None:
 
 
 
+_NON_PEDAGOGICAL_ERROR_TYPES = frozenset({"punctuation", "capitalization", "punct"})
+
+
 def _same_text(a: Any, b: Any) -> bool:
     """True when two phrases differ only by case, quotes, punctuation or spacing."""
     def norm(x: Any) -> str:
         s = unicodedata.normalize("NFKC", str(x or "")).casefold()
         return " ".join(re.sub(r"[^\w\s]", " ", s).split())
     return norm(a) == norm(b)
+
+
+def is_pedagogical_error(span: Any, correction: Any, error_type: Any) -> bool:
+    """True when a diagnosis item is a real language mistake worth showing a learner."""
+    if not str(span or "").strip():
+        return False
+    if _same_text(span, correction):
+        return False
+    if normalize_diagnosis_label(error_type) in _NON_PEDAGOGICAL_ERROR_TYPES:
+        return False
+    return True
 
 
 def _unit_score(value: Any, default: float) -> float:
@@ -896,13 +910,13 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     span = err.get("span", "")
                     if not span or span.lower() not in user_text.lower():
                         continue
-                    # A "correction" identical to the span (ignoring case, quotes and
-                    # punctuation) means the sentence was right: not an error.
-                    if _same_text(span, err.get("correction", "")):
-                        continue
                     err_type = err.get("type", "unknown")
                     if bridge != "off" and not isinstance(err_type, str):
                         err_type = "unknown"
+                    # Drop no-op corrections (differing only by punctuation/case)
+                    # and pure punctuation/capitalization nitpicks.
+                    if not is_pedagogical_error(span, err.get("correction", ""), err_type):
+                        continue
                     errors.append(DiagnosisError(
                         span=span,
                         type=err_type,

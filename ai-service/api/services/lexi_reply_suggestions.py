@@ -30,7 +30,8 @@ def build_user_prompt(tutor_text: str) -> str:
     return (
         f'Tutor said: "{tutor_text[:_MAX_INPUT_CHARS]}"\n'
         f"Write {_MAX_OPTIONS} different replies the learner could send. Each is simple, "
-        "natural, under 12 words, and in the same language the tutor's question is in. "
+        "natural, under 12 words, uses clean standard grammar and punctuation "
+        "(no comma splices), and is in the same language the tutor's question is in. "
         "Make them differ in meaning (e.g. yes / no / a detail), not just in wording.\n"
         'Example: ["I usually walk to work.","By bus, because it is cheap.","It depends on the weather."]'
     )

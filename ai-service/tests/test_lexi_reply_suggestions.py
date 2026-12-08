@@ -56,3 +56,8 @@ def test_suggest_replies_degrades_to_empty_when_llm_fails():
         ),
     ):
         assert asyncio.run(svc.suggest_replies("Where do you live?")) == []
+
+
+def test_build_user_prompt_requires_clean_punctuation():
+    prompt = svc.build_user_prompt("What do you like to eat?")
+    assert "comma splices" in prompt.lower()

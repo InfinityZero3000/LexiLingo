@@ -46,6 +46,16 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 
 
+def _trim_process_memory() -> None:
+    """Return freed heap arenas to the OS on glibc/Linux (no-op elsewhere)."""
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 class ModelStatus(Enum):
     """Model lifecycle status"""
     UNLOADED = "unloaded"       # Not in memory
@@ -356,9 +366,10 @@ class ModelGateway:
                 model_info.instance = None
                 model_info.status = ModelStatus.UNLOADED
                 
-                # Force garbage collection
+                # Force garbage collection and ask glibc to return freed arenas to OS
                 import gc
                 gc.collect()
+                _trim_process_memory()
                 
                 logger.info(f"Model '{model_name}' unloaded")
                 return True
@@ -370,12 +381,12 @@ class ModelGateway:
     
     async def _free_memory(self, needed_mb: int) -> None:
         """Free memory by unloading low-priority idle models"""
-        # Sort by priority (lowest first) then by last_used (oldest first)
+        # Sort by priority (highest value = lowest priority first), then oldest last_used
         candidates = [
             m for m in self._models.values()
             if m.status == ModelStatus.READY and m.priority != ModelPriority.CRITICAL
         ]
-        candidates.sort(key=lambda m: (m.priority.value, m.last_used or datetime.min))
+        candidates.sort(key=lambda m: (-m.priority.value, m.last_used or datetime.min))
         
         freed = 0
         for model in candidates:
@@ -435,6 +446,13 @@ class ModelGateway:
                             f"Model '{model.name}' idle for {idle_time:.0f}s, unloading..."
                         )
                         await self.unload_model(model.name)
+
+                used_mb = self._get_used_memory_mb()
+                if used_mb > self.max_memory_mb:
+                    logger.warning(
+                        f"Memory pressure ({used_mb}MB > {self.max_memory_mb}MB), freeing idle models..."
+                    )
+                    await self._free_memory(used_mb - self.max_memory_mb)
             
             except asyncio.CancelledError:
                 break

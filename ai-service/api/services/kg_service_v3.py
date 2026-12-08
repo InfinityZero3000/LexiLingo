@@ -35,6 +35,15 @@ from api.services.trace_cag.kg_utils import cefr_level_boost
 
 logger = logging.getLogger(__name__)
 
+
+def _kuzu_buffer_pool_bytes() -> int:
+    """Cap KuzuDB buffer pool (defaults to 128 MB) instead of 80% of host RAM."""
+    try:
+        mb = int(os.getenv("KUZU_BUFFER_POOL_MB", "128"))
+    except ValueError:
+        mb = 128
+    return max(32, mb) * 1024 * 1024
+
 _RUNTIME_KG_SOURCE_FILES = (
     "01_grammar_gaps.json",
     "02_functional_language.json",
@@ -152,7 +161,7 @@ class KnowledgeGraphServiceV3:
         needs_seed = not os.path.exists(self._db_path)
         
         try:
-            self._db = kuzu.Database(self._db_path)
+            self._db = kuzu.Database(self._db_path, buffer_pool_size=_kuzu_buffer_pool_bytes())
             self._conn = kuzu.Connection(self._db)
             self._ensure_schema()
             
@@ -221,7 +230,7 @@ class KnowledgeGraphServiceV3:
         cache_path = self._db_path + "_synced_files.json"
         if os.path.exists(cache_path):
             os.rename(cache_path, f"{quarantine}_synced_files.json")
-        self._db = kuzu.Database(self._db_path)
+        self._db = kuzu.Database(self._db_path, buffer_pool_size=_kuzu_buffer_pool_bytes())
         self._conn = kuzu.Connection(self._db)
         self._ensure_schema()
         self._seed_default_graph()

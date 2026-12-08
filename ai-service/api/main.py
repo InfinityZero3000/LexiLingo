@@ -346,7 +346,7 @@ async def lifespan(app: FastAPI):
         try:
             from api.services.gateway_setup import setup_gateway
             await setup_gateway(
-                max_memory_mb=int(os.getenv("MAX_MEMORY_MB", "8000")),
+                max_memory_mb=int(os.getenv("MAX_MEMORY_MB", "1536")),
                 enable_auto_unload=True,
                 use_gemini_fallback=bool(GEMINI_API_KEY),
                 use_ollama=get_settings().OLLAMA_ENABLED,
