@@ -268,9 +268,6 @@ export function ContentAgentModal({
       (upload ? validateContentAgentUpload(upload) : null) ??
       (form.levels.length !== 1
         ? "A word list is for exactly one CEFR level."
-        : null) ??
-      (parseTopics(form.topicFocus).length === 0
-        ? "Enter a topic to get suggestions."
         : null);
     if (problem) {
       setError(problem);
@@ -280,18 +277,29 @@ export function ContentAgentModal({
     setError(null);
     try {
       const { sources, id } = await uploadSources();
+      const needed = wordsNeeded(form);
       const result = await suggestContentAgentWords({
         level: form.levels[0],
         sources,
         ...(id ? { upload_id: id } : {}),
         topic_focus: parseTopics(form.topicFocus),
         // Half again as many as needed, so there is room to delete.
-        count: Math.min(600, Math.ceil(wordsNeeded(form) * 1.5)),
+        count: Math.min(600, Math.ceil(needed * 1.5)),
+        confidence_threshold: form.confidenceThreshold,
       });
+      const existing = parseWordList(form.wordList);
+      const merged = parseWordList(
+        [...existing, ...result.words.map((item) => item.word)].join("\n"),
+      );
       setForm((current) => ({
         ...current,
-        wordList: result.words.map((item) => item.word).join("\n"),
+        wordList: merged.join("\n"),
       }));
+      if (merged.length < needed) {
+        setError(
+          `Only ${merged.length} usable words found for ${form.levels[0]} in the selected sources; this course needs ${needed}. Upload a larger word list or reduce units/lessons.`,
+        );
+      }
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -305,7 +313,15 @@ export function ContentAgentModal({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const validationError = validateContentAgentForm(form, Boolean(upload));
+    const typed = parseWordList(form.wordList);
+    const needed = wordsNeeded(form);
+    // A short list is topped up automatically instead of rejected.
+    const needsTopUp =
+      typed.length > 0 && typed.length < needed && form.levels.length === 1;
+    const validationError = validateContentAgentForm(
+      needsTopUp ? { ...form, wordList: "" } : form,
+      Boolean(upload),
+    );
     const fileError = upload ? validateContentAgentUpload(upload) : null;
     if (validationError || fileError) {
       setError(validationError);
@@ -317,7 +333,27 @@ export function ContentAgentModal({
     setError(null);
     try {
       const { sources, id } = await uploadSources();
-      const words = parseWordList(form.wordList);
+      let words = typed;
+      if (needsTopUp) {
+        const topics = parseTopics(form.topicFocus);
+        const result = await suggestContentAgentWords({
+          level: form.levels[0],
+          sources,
+          ...(id ? { upload_id: id } : {}),
+          topic_focus: topics,
+          count: Math.min(600, Math.ceil(needed * 1.5)),
+          confidence_threshold: form.confidenceThreshold,
+        });
+        words = parseWordList([...typed, ...result.words.map((w) => w.word)].join("\n")).slice(0, needed);
+        if (words.length < needed) {
+          setError(
+            `Only ${words.length} usable words found for this level and source; the course needs ${needed}. Upload more words or reduce units/lessons.`,
+          );
+          setForm((current) => ({ ...current, wordList: words.join("\n") }));
+          return;
+        }
+        setForm((current) => ({ ...current, wordList: words.join("\n") }));
+      }
 
       const payload: ContentAgentJobCreate = {
         levels: form.levels,

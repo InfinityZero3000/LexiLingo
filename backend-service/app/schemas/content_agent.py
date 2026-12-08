@@ -108,8 +108,9 @@ class ContentAgentSuggestWords(BaseModel):
     level: CEFRLevel
     sources: list[str] = Field(min_length=1, max_length=10)
     upload_id: uuid.UUID | None = None
-    topic_focus: list[str] = Field(min_length=1, max_length=20)
+    topic_focus: list[str] = Field(default_factory=list, max_length=20)
     count: int = Field(ge=1, le=600)
+    confidence_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
 
     _english = field_validator("topic_focus")(_require_english_topics)
 

@@ -163,8 +163,9 @@ class SuggestWordsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     level: CEFRLevel
-    topic_focus: list[str] = Field(min_length=1, max_length=20)
+    topic_focus: list[str] = Field(default_factory=list, max_length=20)
     count: int = Field(ge=1, le=600)
+    confidence_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
     snapshots: list[SnapshotReference] = Field(default_factory=list, max_length=20)
     records: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
 

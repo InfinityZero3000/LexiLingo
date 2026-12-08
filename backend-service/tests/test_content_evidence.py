@@ -241,3 +241,33 @@ def test_flags_follow_unchanged_exercises_and_are_dropped_on_edit():
     merged = ce.merge_on_edit(old, {"exercises": [mc("1"), mc("2", "b")]})
     assert merged["provenance"]["verification"]["flags"] == {"1": ["too hard"]}
     assert "flags" not in ce.merge_on_edit(old, {"exercises": [mc("2", "b")]})["provenance"]["verification"]
+
+
+@pytest.mark.asyncio
+async def test_item_quality_issues_passes_lesson_vocab_targets_to_lint(monkeypatch):
+    import uuid
+    from types import SimpleNamespace
+
+    captured = []
+
+    async def fake_lint(level, exercises):
+        captured.append((level, exercises))
+        return [{"blocking": [], "warnings": []} for _ in exercises]
+
+    monkeypatch.setattr(ce, "gate_item_lint", fake_lint)
+    lesson = SimpleNamespace(
+        id=uuid.uuid4(),
+        title="Technical Debt",
+        content={
+            "exercises": [{**mc("1"), "concept_id": "vocab:technical_debt"}],
+            "provenance": ce.build_provenance("ai_agent"),
+        },
+    )
+    course = SimpleNamespace(level="B1")
+
+    issues = await ce._item_quality_issues(course, [lesson], db=None)
+
+    assert issues == []
+    assert len(captured) == 1
+    assert captured[0][0] == "B1"
+    assert captured[0][1][0]["targets"] == ["technical debt"]

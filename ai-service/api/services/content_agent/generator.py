@@ -29,9 +29,11 @@ from api.models.content_agent import (
     VocabularyArtifact,
 )
 from api.services.content_agent.item_rules import (
+    LINT_UI_TYPES,
     MAX_PASSAGE_WORDS,
     MAX_STEM_WORDS,
     RULES_VERSION,
+    _normalized,
     item_problems,
     lesson_problems,
     public_reason,
@@ -231,15 +233,19 @@ def _choice_options(
 ) -> list[str]:
     words = [record.word or "" for record in lesson.vocabulary]
     target = words[target_index % len(words)]
+    target_norm = _normalized(target).replace(" ", "")
     start = target_index % len(words)
     options: list[str] = []
+    seen_norms: set[str] = set()
     for offset in range(len(words)):
         candidate = words[(start + offset) % len(words)]
-        if candidate and candidate not in options:
+        norm = _normalized(candidate).replace(" ", "")
+        if candidate and norm and norm not in seen_norms:
             options.append(candidate)
+            seen_norms.add(norm)
         if len(options) == 4:
             break
-    if target not in options:
+    if target and target_norm not in seen_norms and options:
         options[-1] = target
     return sorted(options)
 
@@ -391,36 +397,65 @@ def _knowledge_count(request: GenerationRequest) -> int:
     return request.exercises_per_lesson - mix.speaking - mix.listening
 
 
+def _ensure_can_do_outcome(outcome: object, topic: str, level: str) -> str:
+    """Every AI-origin lesson must carry a 'You can ...' outcome to pass the publish gate."""
+    text = " ".join(str(outcome or "").split())
+    if text and not DELIBERATION.search(text):
+        lowered = text.lower()
+        if lowered.startswith("you can ") or lowered == "you can":
+            return "You can" + text[7:]
+        for prefix in ("learners can ", "students can ", "learner can ", "student can "):
+            if lowered.startswith(prefix):
+                return "You can " + text[len(prefix) :]
+        if lowered.startswith("can "):
+            return "You can " + text[4:]
+    clean_topic = topic.replace("_", " ").strip() or "general"
+    return f"You can understand and use {level} {clean_topic} vocabulary in context."
+
+
 def _configured_exercises(
     lesson: PlannedLesson,
     request: GenerationRequest,
     knowledge: int | None = None,
 ) -> list[ExerciseArtifact]:
     words = list(lesson.vocabulary)
+    targets = [record.word for record in words if record.word]
     selected: list[ExerciseArtifact] = []
     seen: set[tuple[str, str, str]] = set()
     groups = {"speaking": slice(0, 2), "listening": slice(2, 4), "knowledge": slice(4, None)}
 
     def append_from(group: str, count: int, offset: int = 0) -> None:
         taken = 0
-        # Each further round starts at other words, so no item is repeated.
-        for start in range(0, len(words) * 3, 3):
-            cut = start % len(words)
-            rotated = replace(lesson, vocabulary=tuple(words[cut:] + words[:cut]))
-            templates = [e for e in _base_exercises(rotated)[groups[group]] if e]
-            turn = offset % len(templates) if templates else 0
-            for exercise in templates[turn:] + templates[:turn]:
-                key = (exercise.ui_type, exercise.question, exercise.correct_answer)
-                if taken == count or key in seen:
-                    continue
-                seen.add(key)
-                exercise.id = _stable_id(
-                    lesson.level.value, lesson.topic, lesson.order_index, group, taken
-                )
-                selected.append(exercise)
-                taken += 1
-            if taken == count:
-                return
+        for strict in (True, False):
+            # Each further round starts at other words, so no item is repeated.
+            for start in range(0, len(words) * 3, 3):
+                cut = start % len(words)
+                rotated = replace(lesson, vocabulary=tuple(words[cut:] + words[:cut]))
+                templates = [e for e in _base_exercises(rotated)[groups[group]] if e]
+                turn = offset % len(templates) if templates else 0
+                for exercise in templates[turn:] + templates[:turn]:
+                    key = (exercise.ui_type, exercise.question, exercise.correct_answer)
+                    if taken == count or key in seen:
+                        continue
+                    if (
+                        strict
+                        and exercise.ui_type in LINT_UI_TYPES
+                        and item_problems(
+                            exercise.model_dump(),
+                            level=lesson.level.value,
+                            targets=targets,
+                            typed_ok=True,
+                        )[0]
+                    ):
+                        continue
+                    seen.add(key)
+                    exercise.id = _stable_id(
+                        lesson.level.value, lesson.topic, lesson.order_index, group, taken
+                    )
+                    selected.append(exercise)
+                    taken += 1
+                if taken == count:
+                    return
 
     append_from("speaking", request.exercise_mix.speaking)
     append_from("listening", request.exercise_mix.listening)
@@ -481,6 +516,7 @@ def _deterministic_lesson(
             f"Practice {level.value} vocabulary "
             f"for {planned_lesson.topic.replace('_', ' ')}."
         ),
+        outcome=_ensure_can_do_outcome(None, planned_lesson.topic, level.value),
         order_index=planned_lesson.order_index,
         vocabulary=_deterministic_vocabulary(planned_lesson, level),
         exercises=_configured_exercises(planned_lesson, request),
@@ -758,7 +794,7 @@ class LLMMissionGenerator(DeterministicCourseGenerator):
             lesson = LessonArtifact(
                 title=title,
                 description=f"Mission: {planned_lesson.topic.replace('_', ' ')} ({level.value}).",
-                outcome=outcome,
+                outcome=_ensure_can_do_outcome(outcome, planned_lesson.topic, level.value),
                 order_index=planned_lesson.order_index,
                 vocabulary=_deterministic_vocabulary(planned_lesson, level),
                 exercises=exercises,

@@ -75,3 +75,17 @@ async def test_hard_words_are_counted_never_named():
          "options": ["i", "an", "the"], "correct_answer": "i"}
     )
     assert result["blocking"] == ["3 words above A1"]
+
+
+@pytest.mark.asyncio
+async def test_lesson_target_words_are_exempt_from_above_level_blocking():
+    [result] = await _results(
+        {
+            "ui_type": "multiple_choice",
+            "question": "I eat the {blank} ephemeral obfuscate apple.",
+            "options": ["ubiquitous", "ephemeral", "obfuscate"],
+            "correct_answer": "ubiquitous",
+            "targets": ["ubiquitous", "ephemeral", "obfuscate"],
+        }
+    )
+    assert result["blocking"] == []

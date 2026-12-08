@@ -74,13 +74,19 @@ async def content_lint(level: str, exercises: list[dict]) -> list[dict[str, list
     api_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
     if not api_key or not exercises:
         return None
-    fields = ("ui_type", "question", "options", "correct_answer")
+    fields = ("ui_type", "question", "options", "correct_answer", "targets")
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
             response = await client.post(
                 f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/content-lint",
                 headers={"X-Admin-Api-Key": api_key},
-                json={"level": level, "exercises": [{k: e.get(k) for k in fields} for e in exercises]},
+                json={
+                    "level": level,
+                    "exercises": [
+                        {k: e.get(k) for k in fields if k != "targets" or "targets" in e}
+                        for e in exercises
+                    ],
+                },
             )
         response.raise_for_status()
         results = response.json()["results"]

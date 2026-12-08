@@ -9,6 +9,10 @@ import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
 import { StatusPill } from "../components/StatusPill";
 import { GenerationEvidence } from "../components/GenerationEvidence";
+import {
+  describeManifestSource,
+  uniqueLines,
+} from "../components/content-agent/ContentAgentDrawer";
 import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   applyContentAgentJob,
@@ -173,14 +177,14 @@ export const ContentQaQueuePage = () => {
   }, [selected]);
 
   const summary = useMemo(() => summarizePreview(preview), [preview]);
-  const validationErrors = [
-    ...(selected?.blocking_errors || []),
-    ...(preview?.quality.blocking_errors || []),
-  ];
-  const validationWarnings = [
-    ...(selected?.warnings || []),
-    ...(preview?.quality.warnings || []),
-  ];
+  const validationErrors = uniqueLines(
+    selected?.blocking_errors || [],
+    preview?.quality.blocking_errors || [],
+  );
+  const validationWarnings = uniqueLines(
+    selected?.warnings || [],
+    preview?.quality.warnings || [],
+  );
   const createdCourseIds =
     selected?.created_entity_ids.course_ids ??
     selected?.created_entity_ids.courses ??
@@ -239,6 +243,7 @@ export const ContentQaQueuePage = () => {
       });
       setPreview(updated);
       setEditForm(null);
+      await loadQueue();
     } catch (err: any) {
       setEditError(err?.message || "Failed to save the edit");
     } finally {
@@ -393,7 +398,7 @@ export const ContentQaQueuePage = () => {
                   <div className="stack" style={{ gap: 8 }}>
                     {preview.source_manifest.map((source, index) => (
                       <div key={`${source.source_name}-${index}`} className="table-sub">
-                        <strong>{source.source_name}</strong> · {source.license_mode || "unknown"} · {source.record_count || 0} records
+                        <strong>{source.source_name}</strong> · {describeManifestSource(source, "v") || "unknown"} · {source.record_count || 0} records
                       </div>
                     ))}
                   </div>

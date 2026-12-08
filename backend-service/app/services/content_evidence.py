@@ -351,12 +351,53 @@ async def gate_item_lint(level: str, exercises: list) -> list[dict[str, list[str
     return await content_lint(level, exercises)
 
 
-async def _item_quality_issues(course: Course, lessons: list[Lesson]) -> list[dict[str, Any]]:
+async def _lesson_target_words(
+    db: AsyncSession | None, lessons: list[Lesson]
+) -> dict[uuid.UUID, list[str]]:
+    """Target words per lesson (from LessonVocabularyItem + vocab:<slug> concept_ids) so
+    the publish item-lint gate applies the same target-word exemption as generation."""
+    by_lesson: dict[uuid.UUID, list[str]] = {}
+    if db is not None and lessons:
+        from app.models.content_agent import LessonVocabularyItem
+        from app.models.vocabulary import VocabularyItem
+
+        rows = await db.execute(
+            select(LessonVocabularyItem.lesson_id, VocabularyItem.word)
+            .join(VocabularyItem, VocabularyItem.id == LessonVocabularyItem.vocabulary_id)
+            .where(LessonVocabularyItem.lesson_id.in_([lesson.id for lesson in lessons]))
+        )
+        for lesson_id, word in rows.all():
+            if word:
+                bucket = by_lesson.setdefault(lesson_id, [])
+                if word not in bucket:
+                    bucket.append(word)
+    for lesson in lessons:
+        for exercise in exercises_of(lesson.content):
+            concept_id = exercise.get("concept_id") if isinstance(exercise, dict) else None
+            if isinstance(concept_id, str) and concept_id.startswith("vocab:"):
+                word = concept_id.partition(":")[2].replace("_", " ").strip()
+                if word:
+                    bucket = by_lesson.setdefault(lesson.id, [])
+                    if word not in bucket:
+                        bucket.append(word)
+    return by_lesson
+
+
+async def _item_quality_issues(
+    course: Course, lessons: list[Lesson], db: AsyncSession | None = None
+) -> list[dict[str, Any]]:
     """AI-written exercises that break an item-writing rule."""
+    ai_lessons = [lesson for lesson in lessons if is_ai_origin(lesson.content)]
+    targets_by_lesson = await _lesson_target_words(db, ai_lessons)
     items = [
-        (lesson, number, exercise)
-        for lesson in lessons
-        if is_ai_origin(lesson.content)
+        (
+            lesson,
+            number,
+            {**exercise, "targets": targets_by_lesson[lesson.id]}
+            if lesson.id in targets_by_lesson
+            else exercise,
+        )
+        for lesson in ai_lessons
         for number, exercise in enumerate(exercises_of(lesson.content), start=1)
         if isinstance(exercise, dict)
     ]
@@ -519,7 +560,7 @@ async def course_readiness(
 
     # A caller that passes a lexicon (seeding) wants no remote calls.
     if course is not None and lexicon is None:
-        quality = await _item_quality_issues(course, lessons)
+        quality = await _item_quality_issues(course, lessons, db=db)
         counts["item_quality"] = len(quality)
         overridable.extend(quality)
 

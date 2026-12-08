@@ -53,6 +53,7 @@ from api.services.content_agent.policies import (
 )
 from api.services.content_agent.store import ContentAgentStore, RecordLimitExceeded
 from api.services.content_agent.topic_words import (
+    _FUNCTION_WORDS,
     Scorer,
     live_scorer,
     one_per_word,
@@ -180,21 +181,30 @@ class ContentAgentService:
                     _load_snapshot_records, storage, manifest
                 )
         level_records = [
-            r for r in records if r.word and r.declared_cefr == request.level
+            r
+            for r in records
+            if r.word
+            and r.declared_cefr == request.level
+            and r.classification_confidence >= request.confidence_threshold
         ]
         if not level_records:
             raise InsufficientVocabularyError(
                 f"no {request.level.value} words in the selected sources"
             )
-        scorer = await self.scorer_factory()
         topics = [topic_slug(t) for t in request.topic_focus if t.strip()]
-        ranked = await asyncio.to_thread(
-            lambda: [rank_words(level_records, topic, scorer) for topic in topics]
-        )
-        # Take the topics in turn, so the second topic is not crowded out by the first.
-        merged = one_per_word(
-            [r for row in zip_longest(*ranked) for r in row if r is not None]
-        )
+        if topics:
+            scorer = await self.scorer_factory()
+            ranked = await asyncio.to_thread(
+                lambda: [rank_words(level_records, topic, scorer) for topic in topics]
+            )
+            # Take the topics in turn, so the second topic is not crowded out by the first.
+            merged = one_per_word(
+                [r for row in zip_longest(*ranked) for r in row if r is not None]
+            )
+        else:
+            merged = one_per_word(
+                [r for r in level_records if r.part_of_speech not in _FUNCTION_WORDS]
+            ) or one_per_word(level_records)
         return SuggestWordsResponse(
             words=[
                 SuggestedWord(word=r.word or "", part_of_speech=r.part_of_speech)

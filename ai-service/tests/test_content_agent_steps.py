@@ -106,3 +106,47 @@ async def test_suggested_words_are_ordered_by_the_topic():
 
     assert [item.word for item in reply.words] == ["word05", "word09", "word00"]
     assert reply.available == 24
+
+
+@pytest.mark.asyncio
+async def test_suggested_words_work_without_topic_focus():
+    called = False
+
+    async def factory():
+        nonlocal called
+        called = True
+        raise AssertionError("scorer should not be invoked when topic_focus is empty")
+
+    _, service = await _service(scorer_factory=factory)
+
+    reply = await service.suggest_words(
+        SuggestWordsRequest(level="A1", topic_focus=[], count=4, records=_rows()),
+        storage=None,
+    )
+
+    assert not called
+    assert len(reply.words) == 4
+    assert reply.available == 24
+
+
+@pytest.mark.asyncio
+async def test_suggested_words_respect_confidence_threshold():
+    rows = _rows()
+    for row in rows[:4]:
+        row["classification_confidence"] = 0.6
+    _, service = await _service()
+
+    reply = await service.suggest_words(
+        SuggestWordsRequest(
+            level="A1",
+            topic_focus=[],
+            count=24,
+            confidence_threshold=0.75,
+            records=rows,
+        ),
+        storage=None,
+    )
+
+    suggested = {item.word for item in reply.words}
+    assert suggested.isdisjoint({row["word"] for row in rows[:4]})
+    assert reply.available == 20
