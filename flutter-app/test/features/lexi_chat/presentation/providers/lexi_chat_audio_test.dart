@@ -20,6 +20,7 @@ class _Repository implements LexiChatRepository {
 class _Player implements AudioPlayer {
   String? path;
   List<int>? bytes;
+  final started = Completer<void>();
   int plays = 0;
   bool failToLoad = false;
   Completer<void>? playback;
@@ -43,11 +44,14 @@ class _Player implements AudioPlayer {
   @override
   Future<void> play() async {
     plays++;
+    if (!started.isCompleted) started.complete();
     if (playback != null) await playback!.future;
   }
 
   @override
-  Future<void> stop() async => playback?.complete();
+  Future<void> stop() async {
+    if (playback?.isCompleted == false) playback!.complete();
+  }
 
   @override
   Future<void> dispose() async {}
@@ -105,7 +109,7 @@ void main() {
     () async {
       player.playback = Completer<void>();
       final replay = provider.replayAudio(message());
-      await pumpEventQueue();
+      await player.started.future;
 
       expect(player.plays, 1);
       expect(player.path, endsWith('.mp3'));
@@ -136,7 +140,7 @@ void main() {
   test('leaving chat stops playback and releases its temporary file', () async {
     player.playback = Completer<void>();
     final replay = provider.replayAudio(message());
-    await pumpEventQueue();
+    await player.started.future;
     expect(player.plays, 1);
     await provider.stopSpeaking();
     await replay;
