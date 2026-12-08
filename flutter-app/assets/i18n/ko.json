@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "예: name@gmail.com — @와 도메인을 포함하세요.",
+    "emailFormatError": "name@domain.com 형식으로 입력하세요.",
+    "emailDomainTypo": "{email}을 입력하려고 하셨나요? @ 뒤를 확인하세요.",
     "login": "로그인",
     "logout": "로그아웃",
     "register": "회원가입",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} 젬"
   },
   "profile": {
+    "correctEmail": "이메일 주소 수정",
+    "correctEmailHint": "올바른 이메일 주소와 현재 비밀번호를 입력하세요. 새 링크를 열기 전까지 계정은 미인증 상태로 유지됩니다.",
+    "confirmCurrentPassword": "현재 비밀번호",
+    "saveEmailAndVerify": "저장하고 인증 메일 보내기",
+    "emailUnchanged": "다른 이메일 주소를 입력하세요.",
+    "emailSavedVerificationFailed": "이메일 주소는 저장되었지만 인증 메일을 보내지 못했습니다: {error}",
+    "emailCorrectionWrongPassword": "현재 비밀번호가 올바르지 않습니다.",
+    "verificationDeliveryFailed": "인증 메일을 보내지 못했습니다. 주소를 확인하고 나중에 다시 시도하세요.",
+    "verificationRateLimited": "인증 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+    "emailCorrectionNotAllowed": "비밀번호를 사용하는 미인증 계정만 이메일을 수정할 수 있습니다.",
     "title": "윤곽",
     "settings": "설정",
     "statistics": "통계",

@@ -17995,7 +17995,7 @@
       "symbol": "_EditProfileScreenState",
       "callKind": "showDialog",
       "ordinal": 0,
-      "line": 575,
+      "line": 160,
       "category": "eligible",
       "group": 6,
       "status": "inventoried"
@@ -18007,7 +18007,19 @@
       "symbol": "_EditProfileScreenState",
       "callKind": "showDialog",
       "ordinal": 1,
-      "line": 973,
+      "line": 779,
+      "category": "eligible",
+      "group": 6,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/profile/presentation/pages/edit_profile_screen.dart::_EditProfileScreenState::showDialog::2",
+      "path": "lib/features/profile/presentation/pages/edit_profile_screen.dart",
+      "entryPoint": "overlay",
+      "symbol": "_EditProfileScreenState",
+      "callKind": "showDialog",
+      "ordinal": 2,
+      "line": 1015,
       "category": "eligible",
       "group": 6,
       "status": "inventoried"

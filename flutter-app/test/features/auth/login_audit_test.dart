@@ -116,6 +116,34 @@ void main() {
   }
 
   testWidgets(
+    'banner uses spare iPhone height and focuses on the people',
+    (tester) async {
+      await _show(tester);
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      await tester.pumpAndSettle();
+
+      final banner = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is NetworkImage,
+      );
+      expect(tester.widget<Image>(banner).alignment, const Alignment(0, -0.25));
+      expect(tester.getSize(banner).height, greaterThan(100));
+      final logo = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is AssetImage,
+      );
+      expect(tester.getTopLeft(logo.first).dy, lessThan(70));
+      expect(
+        tester.getBottomRight(find.text('Sign up for free')).dy,
+        lessThanOrEqualTo(844 - 34),
+      );
+      expect(
+        tester.getBottomRight(find.text('Sign up for free')).dy,
+        greaterThan(844 - 34 - 40),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'password toggle and remember control have useful semantic names',
     (tester) async {
       final semantics = tester.ensureSemantics();

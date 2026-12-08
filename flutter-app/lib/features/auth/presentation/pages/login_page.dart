@@ -169,7 +169,8 @@ class _LoginPageState extends State<LoginPage> {
     double gap(double full, double compact) =>
         compact + (full - compact) * fitT;
     final logoHeight = gap(64, 48);
-    // Mobile reserves room for the complete sign-in form and signup link.
+    // This is the banner's minimum height. It takes the remaining viewport
+    // space after the form, and the page scrolls when the form needs more room.
     final heroHeight = isKeyboardOpen
         ? 0.0
         : mediaQuery.size.width < 600
@@ -182,510 +183,568 @@ class _LoginPageState extends State<LoginPage> {
           ? AppColors.accentMintDark
           : AppColors.backgroundLight,
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: gap(AppSpacing.sm, AppSpacing.xs),
-              ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top app bar: the logo is centred on the full width; the side
-                    // controls differ in width (48 vs the language pill), so a Row
-                    // with Expanded would push it off-centre.
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Image.asset(
-                          'assets/out-app/lexilingo-text.png',
-                          excludeFromSemantics: true,
-                          height: logoHeight,
-                          fit: BoxFit.contain,
-                          color: isDark ? AppColors.onGradient : null,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            canPop
-                                ? AppBackButton(
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(),
-                                    icon: Icons.arrow_back,
-                                    color: isDark
-                                        ? AppColors.onGradient
-                                        : AppColors.surfaceDarkInput,
-                                  )
-                                : const SizedBox(width: 48),
-                            const LanguageSwitcherButton(),
+            child: CustomScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: gap(AppSpacing.sm, AppSpacing.xs),
+                  ),
+                  sliver: SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Top app bar: the logo is centred on the full width; the side
+                          // controls differ in width (48 vs the language pill), so a Row
+                          // with Expanded would push it off-centre.
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/out-app/lexilingo-text.png',
+                                excludeFromSemantics: true,
+                                height: logoHeight,
+                                fit: BoxFit.contain,
+                                color: isDark ? AppColors.onGradient : null,
+                              ),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  canPop
+                                      ? AppBackButton(
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
+                                          icon: Icons.arrow_back,
+                                          color: isDark
+                                              ? AppColors.onGradient
+                                              : AppColors.surfaceDarkInput,
+                                        )
+                                      : const SizedBox(width: 48),
+                                  const LanguageSwitcherButton(),
+                                ],
+                              ),
+                            ],
+                          ),
+
+                          if (heroHeight > 0) ...[
+                            SizedBox(height: gap(8, 4)),
+
+                            // Hero
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.lg,
+                                ),
+                                child: Container(
+                                  height: heroHeight,
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0x3330E8E8),
+                                        Color(0x2230E8E8),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
+                                  ),
+                                  child: Image.network(
+                                    'https://lh3.googleusercontent.com/aida-public/AB6AXuC9e5sG5ITzGQOOtLmmixgmi3eqy1u2vjREx5V2LGBCdNg_bgu7OQarns0X8kgNuuuRN6bV1yWvZej9RBzXmsN0DYptA_CsuDNIuGLUOa_JlGU5R_fFBaQJZgQnWOvW6YVqMVd3tVGfLxAGrmQuwwyVsPQdEpGwB3E_bGE4Zbdw5Eya67psT55Ru81ggipsdLz1q7mHhNths64jCip1sXDvPCi_RBDeHWeza1RJmiuGVC9FfcWdVPLMLPZd2XM9pzu5ezA_FzA2O5g',
+                                    fit: BoxFit.cover,
+                                    alignment: const Alignment(0, -0.25),
+                                    errorBuilder: (context, _, __) =>
+                                        const Center(
+                                          child: Icon(Icons.language, size: 64),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
-                        ),
-                      ],
-                    ),
 
-                    if (heroHeight > 0) ...[
-                      SizedBox(height: gap(8, 4)),
-
-                      // Hero
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                        child: Container(
-                          height: heroHeight,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0x3330E8E8), Color(0x2230E8E8)],
-                            ),
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                          child: Image.network(
-                            'https://lh3.googleusercontent.com/aida-public/AB6AXuC9e5sG5ITzGQOOtLmmixgmi3eqy1u2vjREx5V2LGBCdNg_bgu7OQarns0X8kgNuuuRN6bV1yWvZej9RBzXmsN0DYptA_CsuDNIuGLUOa_JlGU5R_fFBaQJZgQnWOvW6YVqMVd3tVGfLxAGrmQuwwyVsPQdEpGwB3E_bGE4Zbdw5Eya67psT55Ru81ggipsdLz1q7mHhNths64jCip1sXDvPCi_RBDeHWeza1RJmiuGVC9FfcWdVPLMLPZd2XM9pzu5ezA_FzA2O5g',
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, _, __) => const Center(
-                              child: Icon(Icons.language, size: 64),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-
-                    SizedBox(height: gap(24, 10)),
-                    Text(
-                      'auth.welcomeBack'.tr(),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: isDark
-                            ? AppColors.onGradient
-                            : AppColors.surfaceDarkInput,
-                      ),
-                    ),
-                    SizedBox(height: gap(24, 12)),
-
-                    // Above the form: it says what to type there.
-                    Consumer<AuthProvider>(
-                      builder: (_, auth, _) => FacebookMergeHint(auth: auth),
-                    ),
-
-                    Text(
-                      'auth.email'.tr(),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppColors.onGradient
-                            : AppColors.surfaceDarkInput,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      onChanged: (_) {
-                        if (authProvider.errorMessage != null) {
-                          authProvider.clearError();
-                        }
-                      },
-                      decoration: InputDecoration(
-                        labelText: 'auth.email'.tr(),
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        hintText: 'auth.emailHint'.tr(),
-                        prefixIcon: Icon(
-                          Icons.email_outlined,
-                          color: isDark
-                              ? Colors.white70
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        filled: true,
-                        fillColor: isDark
-                            ? AppColors.surfaceDarkInput
-                            : AppColors.onGradient,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'auth.pleaseEnterEmail'.tr();
-                        }
-                        if (!RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(value.trim())) {
-                          return 'auth.invalidEmail'.tr();
-                        }
-                        return null;
-                      },
-                    ),
-
-                    SizedBox(height: gap(16, 10)),
-                    OverflowBar(
-                      alignment: MainAxisAlignment.spaceBetween,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      children: [
-                        Text(
-                          'auth.password'.tr(),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.onGradient
-                                : AppColors.surfaceDarkInput,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _openForgotPassword,
-                          child: Text('auth.forgotPassword'.tr()),
-                        ),
-                      ],
-                    ),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: !_isPasswordVisible,
-                      onChanged: (_) {
-                        if (authProvider.errorMessage != null) {
-                          authProvider.clearError();
-                        }
-                      },
-                      decoration: InputDecoration(
-                        labelText: 'auth.password'.tr(),
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        hintText: 'auth.enterYourPassword'.tr(),
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip:
-                              (_isPasswordVisible
-                                      ? 'auth.hidePassword'
-                                      : 'auth.showPassword')
-                                  .tr(),
-                          icon: Icon(
-                            _isPasswordVisible
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _isPasswordVisible = !_isPasswordVisible;
-                            });
-                          },
-                        ),
-                        filled: true,
-                        fillColor: isDark
-                            ? AppColors.surfaceDarkInput
-                            : AppColors.onGradient,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'auth.pleaseEnterYourPassword'.tr();
-                        }
-                        return null;
-                      },
-                    ),
-
-                    SizedBox(height: gap(8, 4)),
-                    Row(
-                      children: [
-                        Checkbox(
-                          semanticLabel: 'auth.rememberPassword'.tr(),
-                          value: _rememberPassword,
-                          onChanged: (value) {
-                            setState(() {
-                              _rememberPassword = value ?? false;
-                            });
-                          },
-                        ),
-                        Expanded(
-                          child: Text(
-                            'auth.rememberPassword'.tr(),
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                          SizedBox(height: gap(24, 10)),
+                          Text(
+                            'auth.welcomeBack'.tr(),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                               color: isDark
-                                  ? Colors.white70
+                                  ? AppColors.onGradient
                                   : AppColors.surfaceDarkInput,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                          SizedBox(height: gap(24, 12)),
 
-                    SizedBox(height: gap(20, 10)),
-                    SizedBox(
-                      height: gap(56, 48),
-                      child: FilledButton(
-                        onPressed:
-                            authProvider.isLoading || _isLockedAfterFailures
-                            ? null
-                            : () async {
-                                if (_formKey.currentState!.validate()) {
-                                  final navigator = Navigator.of(context);
-                                  await authProvider.signInWithEmailPassword(
-                                    _emailController.text.trim(),
-                                    _passwordController.text,
-                                  );
-
-                                  if (!mounted) return;
-
-                                  if (authProvider.isAuthenticated) {
-                                    await _persistCredentialPreference();
-                                    if (!mounted) return;
-                                    setState(() => _failedAttempts = 0);
-                                  } else if (_isEmailNotVerifiedMessage(
-                                    authProvider.errorMessage,
-                                  )) {
-                                    if (!mounted) return;
-                                    final email = _emailController.text.trim();
-                                    navigator.push(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            EmailVerificationPendingPage(
-                                              email: email,
-                                            ),
-                                      ),
-                                    );
-                                  } else if (_isInvalidCredentialMessage(
-                                    authProvider.errorMessage,
-                                  )) {
-                                    setState(() => _failedAttempts += 1);
-
-                                    if (_isLockedAfterFailures) {
-                                      AppNotifier.error(
-                                        'auth.wrongPasswordFiveTimes'.tr(),
-                                      );
-                                      await _openForgotPassword();
-                                    }
-                                  }
-                                }
-                              },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accentMint,
-                          foregroundColor: AppColors.accentMintDark,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          // Above the form: it says what to type there.
+                          Consumer<AuthProvider>(
+                            builder: (_, auth, _) =>
+                                FacebookMergeHint(auth: auth),
                           ),
-                          elevation: 0,
-                        ),
-                        child: authProvider.isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: LottieLoadingWidget.tiny(),
-                              )
-                            : Text(
-                                'auth.signIn'.tr(),
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                      ),
-                    ),
 
-                    if (!_isLockedAfterFailures && _failedAttempts > 0) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        'auth.wrongCredentialsAttempts'.tr(
-                          namedArgs: {
-                            'count': '$_failedAttempts',
-                            'max': '$_maxFailedAttempts',
-                          },
-                        ),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.orange.shade700,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'auth.googleAccountHint'.tr(),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: isDark
-                              ? Colors.white70
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-
-                    if (_isLockedAfterFailures) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(color: Colors.orange.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.lock_outline,
-                              color: Colors.orange.shade700,
+                          Text(
+                            'auth.email'.tr(),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? AppColors.onGradient
+                                  : AppColors.surfaceDarkInput,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'auth.loginTemporarilyDisabled'.tr(),
-                                style: TextStyle(color: Colors.orange.shade800),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-
-                    SizedBox(height: gap(24, 12)),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            color: isDark
-                                ? AppColors.surfaceDarkMuted
-                                : AppColors.slate200,
                           ),
-                        ),
-                        Flexible(
-                          flex: 3,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            child: Text(
-                              'auth.orLoginWith'.tr(),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelSmall?.copyWith(
+                          const SizedBox(height: AppSpacing.sm),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            onChanged: (_) {
+                              if (authProvider.errorMessage != null) {
+                                authProvider.clearError();
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: 'auth.email'.tr(),
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.never,
+                              hintText: 'auth.emailHint'.tr(),
+                              prefixIcon: Icon(
+                                Icons.email_outlined,
                                 color: isDark
-                                    ? AppColors.textMuted
-                                    : AppColors.textMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Divider(
-                            color: isDark
-                                ? AppColors.surfaceDarkMuted
-                                : AppColors.slate200,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    SizedBox(height: gap(16, 10)),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: gap(56, 44),
-                            child: OutlinedButton.icon(
-                              onPressed: authProvider.isLoading
-                                  ? null
-                                  : () async {
-                                      await authProvider.signInWithGoogle();
-                                    },
-                              icon: const Icon(Icons.g_mobiledata, size: 26),
-                              label: const Text('Google'),
-                              style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.md,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: SizedBox(
-                            height: gap(56, 44),
-                            child: OutlinedButton.icon(
-                              onPressed: authProvider.isLoading
-                                  ? null
-                                  : () async {
-                                      await signInWithFacebookOrLink(
+                                    ? Colors.white70
+                                    : Theme.of(
                                         context,
-                                        authProvider,
-                                        toPasswordForm: _prefillMergeEmail,
-                                      );
+                                      ).colorScheme.onSurfaceVariant,
+                              ),
+                              filled: true,
+                              fillColor: isDark
+                                  ? AppColors.surfaceDarkInput
+                                  : AppColors.onGradient,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'auth.pleaseEnterEmail'.tr();
+                              }
+                              if (!RegExp(
+                                r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                              ).hasMatch(value.trim())) {
+                                return 'auth.invalidEmail'.tr();
+                              }
+                              return null;
+                            },
+                          ),
+
+                          SizedBox(height: gap(16, 10)),
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            overflowAlignment: OverflowBarAlignment.end,
+                            children: [
+                              Text(
+                                'auth.password'.tr(),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? AppColors.onGradient
+                                      : AppColors.surfaceDarkInput,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _openForgotPassword,
+                                child: Text('auth.forgotPassword'.tr()),
+                              ),
+                            ],
+                          ),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: !_isPasswordVisible,
+                            onChanged: (_) {
+                              if (authProvider.errorMessage != null) {
+                                authProvider.clearError();
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: 'auth.password'.tr(),
+                              floatingLabelBehavior:
+                                  FloatingLabelBehavior.never,
+                              hintText: 'auth.enterYourPassword'.tr(),
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                tooltip:
+                                    (_isPasswordVisible
+                                            ? 'auth.hidePassword'
+                                            : 'auth.showPassword')
+                                        .tr(),
+                                icon: Icon(
+                                  _isPasswordVisible
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _isPasswordVisible = !_isPasswordVisible;
+                                  });
+                                },
+                              ),
+                              filled: true,
+                              fillColor: isDark
+                                  ? AppColors.surfaceDarkInput
+                                  : AppColors.onGradient,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'auth.pleaseEnterYourPassword'.tr();
+                              }
+                              return null;
+                            },
+                          ),
+
+                          SizedBox(height: gap(8, 4)),
+                          Row(
+                            children: [
+                              Checkbox(
+                                semanticLabel: 'auth.rememberPassword'.tr(),
+                                value: _rememberPassword,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _rememberPassword = value ?? false;
+                                  });
+                                },
+                              ),
+                              Expanded(
+                                child: Text(
+                                  'auth.rememberPassword'.tr(),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: isDark
+                                        ? Colors.white70
+                                        : AppColors.surfaceDarkInput,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          SizedBox(height: gap(20, 10)),
+                          SizedBox(
+                            height: gap(56, 48),
+                            child: FilledButton(
+                              onPressed:
+                                  authProvider.isLoading ||
+                                      _isLockedAfterFailures
+                                  ? null
+                                  : () async {
+                                      if (_formKey.currentState!.validate()) {
+                                        final navigator = Navigator.of(context);
+                                        await authProvider
+                                            .signInWithEmailPassword(
+                                              _emailController.text.trim(),
+                                              _passwordController.text,
+                                            );
+
+                                        if (!mounted) return;
+
+                                        if (authProvider.isAuthenticated) {
+                                          await _persistCredentialPreference();
+                                          if (!mounted) return;
+                                          setState(() => _failedAttempts = 0);
+                                        } else if (_isEmailNotVerifiedMessage(
+                                          authProvider.errorMessage,
+                                        )) {
+                                          if (!mounted) return;
+                                          final email = _emailController.text
+                                              .trim();
+                                          navigator.push(
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  EmailVerificationPendingPage(
+                                                    email: email,
+                                                  ),
+                                            ),
+                                          );
+                                        } else if (_isInvalidCredentialMessage(
+                                          authProvider.errorMessage,
+                                        )) {
+                                          setState(() => _failedAttempts += 1);
+
+                                          if (_isLockedAfterFailures) {
+                                            AppNotifier.error(
+                                              'auth.wrongPasswordFiveTimes'
+                                                  .tr(),
+                                            );
+                                            await _openForgotPassword();
+                                          }
+                                        }
+                                      }
                                     },
-                              icon: const Icon(Icons.facebook, size: 22),
-                              label: const Text('Facebook'),
-                              style: OutlinedButton.styleFrom(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.accentMint,
+                                foregroundColor: AppColors.accentMintDark,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(
                                     AppRadius.md,
                                   ),
                                 ),
+                                elevation: 0,
                               ),
+                              child: authProvider.isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: LottieLoadingWidget.tiny(),
+                                    )
+                                  : Text(
+                                      'auth.signIn'.tr(),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
 
-                    SizedBox(height: gap(24, 12)),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'auth.dontHaveAccount'.tr(),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: isDark
-                                ? Colors.white70
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const RegisterPage(),
+                          if (!_isLockedAfterFailures &&
+                              _failedAttempts > 0) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'auth.wrongCredentialsAttempts'.tr(
+                                namedArgs: {
+                                  'count': '$_failedAttempts',
+                                  'max': '$_maxFailedAttempts',
+                                },
                               ),
-                            );
-                            _prefillMergeEmail();
-                          },
-                          child: Text(
-                            'auth.signUpForFree'.tr(),
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    if (authProvider.errorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(color: Colors.red.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.error_outline,
-                              color: Colors.red.shade700,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.orange.shade700,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                authProvider.errorMessage!,
-                                style: TextStyle(color: Colors.red.shade700),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'auth.googleAccountHint'.tr(),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isDark
+                                    ? Colors.white70
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
-                        ),
+
+                          if (_isLockedAfterFailures) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              decoration: BoxDecoration(
+                                color: Colors.orange.shade50,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                border: Border.all(
+                                  color: Colors.orange.shade200,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline,
+                                    color: Colors.orange.shade700,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'auth.loginTemporarilyDisabled'.tr(),
+                                      style: TextStyle(
+                                        color: Colors.orange.shade800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+
+                          SizedBox(height: gap(24, 12)),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Divider(
+                                  color: isDark
+                                      ? AppColors.surfaceDarkMuted
+                                      : AppColors.slate200,
+                                ),
+                              ),
+                              Flexible(
+                                flex: 3,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                  ),
+                                  child: Text(
+                                    'auth.orLoginWith'.tr(),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: isDark
+                                          ? AppColors.textMuted
+                                          : AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Divider(
+                                  color: isDark
+                                      ? AppColors.surfaceDarkMuted
+                                      : AppColors.slate200,
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          SizedBox(height: gap(16, 10)),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: gap(56, 44),
+                                  child: OutlinedButton.icon(
+                                    onPressed: authProvider.isLoading
+                                        ? null
+                                        : () async {
+                                            await authProvider
+                                                .signInWithGoogle();
+                                          },
+                                    icon: const Icon(
+                                      Icons.g_mobiledata,
+                                      size: 26,
+                                    ),
+                                    label: const Text('Google'),
+                                    style: OutlinedButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.md,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: SizedBox(
+                                  height: gap(56, 44),
+                                  child: OutlinedButton.icon(
+                                    onPressed: authProvider.isLoading
+                                        ? null
+                                        : () async {
+                                            await signInWithFacebookOrLink(
+                                              context,
+                                              authProvider,
+                                              toPasswordForm:
+                                                  _prefillMergeEmail,
+                                            );
+                                          },
+                                    icon: const Icon(Icons.facebook, size: 22),
+                                    label: const Text('Facebook'),
+                                    style: OutlinedButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.md,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          SizedBox(height: gap(24, 12)),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'auth.dontHaveAccount'.tr(),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const RegisterPage(),
+                                    ),
+                                  );
+                                  _prefillMergeEmail();
+                                },
+                                child: Text(
+                                  'auth.signUpForFree'.tr(),
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          if (authProvider.errorMessage != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              decoration: BoxDecoration(
+                                color: Colors.red.shade50,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                border: Border.all(color: Colors.red.shade200),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    color: Colors.red.shade700,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      authProvider.errorMessage!,
+                                      style: TextStyle(
+                                        color: Colors.red.shade700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          SizedBox(height: gap(16, 8)),
+                        ],
                       ),
-                    ],
-                    SizedBox(height: gap(16, 8)),
-                  ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

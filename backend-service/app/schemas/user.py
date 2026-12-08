@@ -54,6 +54,7 @@ class UserResponse(UserBase):
     avatar_url: Optional[str] = None
     is_active: bool
     is_verified: bool
+    can_correct_email: bool = False
     is_onboarding_completed: bool = False
     lexi_reply_language: LexiReplyLanguage = "app"
     created_at: datetime

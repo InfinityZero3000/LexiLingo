@@ -10,7 +10,8 @@ import importlib.metadata
 import logging
 import os
 import re
-from typing import Any, List
+import threading
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
@@ -18,6 +19,11 @@ from api.core.config import settings
 from api.services.gemini_compat import import_generativeai
 
 logger = logging.getLogger(__name__)
+
+# Share loaded SentenceTransformer instances across callers (e.g. RetrievalServiceV3
+# and DocumentIntelligenceService) so the same weights are not loaded multiple times.
+_SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
+_SHARED_MODELS_LOCK = threading.Lock()
 
 
 class EmbeddingServiceV3:
@@ -77,10 +83,16 @@ class EmbeddingServiceV3:
                     SentenceTransformer,
                 )  # lazy import: not available on all platforms
 
-                logger.info(
-                    f"Loading embedding model: {self._model_name} on {self._device}"
-                )
-                self._model = SentenceTransformer(self._model_name, device=self._device)
+                cache_key = (self._model_name, self._device)
+                with _SHARED_MODELS_LOCK:
+                    cached = _SHARED_MODELS.get(cache_key)
+                    if cached is None:
+                        logger.info(
+                            f"Loading embedding model: {self._model_name} on {self._device}"
+                        )
+                        cached = SentenceTransformer(self._model_name, device=self._device)
+                        _SHARED_MODELS[cache_key] = cached
+                    self._model = cached
             except Exception as exc:  # pragma: no cover - environment-dependent
                 self._fallback_mode = True
                 self._fallback_reason = str(exc)

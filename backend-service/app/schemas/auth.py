@@ -7,6 +7,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.user import UserResponse
+from app.schemas.email_address import reject_email_domain_typo
 
 
 def _fits_bcrypt(v: str) -> str:
@@ -25,6 +26,11 @@ class RegisterRequest(BaseModel):
     # UI language, for the verification email sent before onboarding has
     # saved the learner's native language.
     locale: str | None = Field(None, max_length=16)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_domain(cls, value: str) -> str:
+        return reject_email_domain_typo(value)
 
     @field_validator('username')
     @classmethod
@@ -131,6 +137,22 @@ class FacebookLinkRequest(BaseModel):
 class ForgotPasswordRequest(BaseModel):
     """Forgot password request."""
     email: EmailStr
+
+
+class ChangeUnverifiedEmailRequest(BaseModel):
+    """Correct a local account's address before proving inbox ownership."""
+    email: EmailStr
+    current_password: str = Field(min_length=1, max_length=100)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_domain(cls, value: str) -> str:
+        return reject_email_domain_typo(value)
+
+    @field_validator("current_password")
+    @classmethod
+    def validate_password_length(cls, value: str) -> str:
+        return _fits_bcrypt(value)
 
 
 class ResetPasswordRequest(BaseModel):

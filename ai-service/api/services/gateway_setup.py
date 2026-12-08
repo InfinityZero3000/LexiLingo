@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 async def setup_gateway(
-    max_memory_mb: int = 8000,
+    max_memory_mb: int = 1536,
     enable_auto_unload: bool = True,
     use_gemini_fallback: bool = True,
     use_ollama: bool = True,
@@ -190,9 +190,9 @@ async def _register_hubert(gateway: ModelGateway) -> None:
         loader_fn=loader,
         unloader_fn=unloader,
         description="HuBERT for pronunciation analysis",
-        estimated_memory_mb=2000,
+        estimated_memory_mb=1200,
         priority=ModelPriority.LOW,  # Less frequently used
-        idle_timeout_seconds=180,  # 3 minutes
+        idle_timeout_seconds=120,  # 2 minutes
         preload=False,
     )
     
@@ -257,9 +257,9 @@ async def _register_minilm(gateway: ModelGateway) -> None:
         loader_fn=loader,
         unloader_fn=unloader,
         description="all-MiniLM-L6-v2 for sentence embeddings and semantic search",
-        estimated_memory_mb=25,
+        estimated_memory_mb=350,
         priority=ModelPriority.NORMAL,
-        idle_timeout_seconds=600,  # 10 minutes — very lightweight
+        idle_timeout_seconds=300,  # 5 minutes
         preload=False,
     )
 

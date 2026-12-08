@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "Ví dụ: ten@gmail.com — cần có @ và tên miền.",
+    "emailFormatError": "Nhập email theo dạng ten@tenmien.com.",
+    "emailDomainTypo": "Có phải bạn muốn nhập {email}? Hãy kiểm tra phần sau @.",
     "login": "Đăng nhập",
     "logout": "Đăng xuất",
     "register": "Đăng ký",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} đá quý"
   },
   "profile": {
+    "correctEmail": "Sửa địa chỉ email",
+    "correctEmailHint": "Nhập email đúng và mật khẩu hiện tại. Tài khoản vẫn chưa xác minh cho đến khi bạn mở liên kết mới.",
+    "confirmCurrentPassword": "Mật khẩu hiện tại",
+    "saveEmailAndVerify": "Lưu và gửi xác minh",
+    "emailUnchanged": "Hãy nhập địa chỉ email mới.",
+    "emailSavedVerificationFailed": "Đã lưu email mới nhưng chưa gửi được thư xác minh: {error}",
+    "emailCorrectionWrongPassword": "Mật khẩu hiện tại không đúng.",
+    "verificationDeliveryFailed": "Chưa gửi được thư xác minh. Hãy kiểm tra địa chỉ email và thử lại sau.",
+    "verificationRateLimited": "Bạn đã yêu cầu xác minh quá nhiều lần. Vui lòng chờ rồi thử lại.",
+    "emailCorrectionNotAllowed": "Chỉ tài khoản dùng mật khẩu và chưa xác minh mới có thể sửa email.",
     "title": "Hồ sơ",
     "settings": "Cài đặt",
     "statistics": "Thống kê",

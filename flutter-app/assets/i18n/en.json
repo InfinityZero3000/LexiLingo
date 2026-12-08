@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "Example: name@gmail.com — include @ and a domain.",
+    "emailFormatError": "Enter an email such as name@domain.com.",
+    "emailDomainTypo": "Did you mean {email}? Check the part after @.",
     "login": "Login",
     "logout": "Logout",
     "register": "Register",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} gems"
   },
   "profile": {
+    "correctEmail": "Correct email address",
+    "correctEmailHint": "Enter the correct email and your current password. Your account stays unverified until you open the new link.",
+    "confirmCurrentPassword": "Current password",
+    "saveEmailAndVerify": "Save and send verification",
+    "emailUnchanged": "Enter a different email address.",
+    "emailSavedVerificationFailed": "Your email was saved, but the verification email could not be sent: {error}",
+    "emailCorrectionWrongPassword": "Current password is incorrect.",
+    "verificationDeliveryFailed": "We could not send the verification email. Check the address and try again later.",
+    "verificationRateLimited": "Too many verification requests. Please wait before trying again.",
+    "emailCorrectionNotAllowed": "Only unverified password accounts can correct their email.",
     "title": "Profile",
     "settings": "Settings",
     "statistics": "Statistics",

@@ -141,6 +141,10 @@ class CaptionSegment {
   /// Duration in seconds.
   double get durationSeconds => (endMs - startMs) / 1000.0;
 
+  /// Caption line breaks are source formatting, not separate tappable words.
+  List<String> get words =>
+      RegExp(r'\S+').allMatches(text).map((match) => match.group(0)!).toList();
+
   /// Check if this segment is active at the given playback position.
   bool isActiveAt(int positionMs) =>
       positionMs >= startMs && positionMs < endMs;

@@ -132,6 +132,7 @@ async def test_simultaneous_reset_submissions_consume_token_only_once(
 ):
     token = create_verification_token({
         "sub": str(test_user.id), "purpose": "password_reset",
+        "email": test_user.email,
         "pfp": password_fingerprint(test_user.hashed_password),
     })
     sessions = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)

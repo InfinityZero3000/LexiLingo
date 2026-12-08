@@ -35,6 +35,7 @@ class _AuthRepo implements AuthRepository {
   _AuthRepo(this.user);
   final UserEntity user;
   int resends = 0;
+  int publicResends = 0;
 
   @override
   Future<bool> isAuthenticated() async => true;
@@ -44,6 +45,13 @@ class _AuthRepo implements AuthRepository {
 
   @override
   Future<Either<Failure, void>> resendVerificationEmail(String email) async {
+    publicResends++;
+    resends++;
+    return const Right(null);
+  }
+
+  @override
+  Future<Either<Failure, void>> resendCurrentUserVerificationEmail() async {
     resends++;
     return const Right(null);
   }
@@ -240,6 +248,7 @@ void main() {
     await tester.pump();
 
     expect(authRepo.resends, 1);
+    expect(authRepo.publicResends, 0);
   });
 
   testWidgets('any other refusal keeps the generic message', (tester) async {

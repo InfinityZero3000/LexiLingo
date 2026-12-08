@@ -767,11 +767,18 @@ async def run_lexi_pipeline(
             **({"cache_policy": "off"} if learner_facts or memory_block else {}),
         )
         lexi_response = graph_result.get("tutor_response", "")
+        from api.services.trace_cag.nodes_v2 import is_pedagogical_error
+
         for c in graph_result.get("corrections", []):
+            span = c.get("error", "")
+            corr = c.get("correction", "")
+            err_type = c.get("type", "")
+            if not is_pedagogical_error(span, corr, err_type):
+                continue
             corrections.append(LexiCorrection(
-                error_span=c.get("error", ""),
-                correction=c.get("correction", ""),
-                error_type=c.get("type", ""),
+                error_span=span,
+                correction=corr,
+                error_type=err_type,
                 explanation=c.get("explanation", ""),
             ))
         linked_concepts = graph_result.get("linked_concepts", [])
@@ -1252,7 +1259,12 @@ async def _stream_lexi_chat(
             logger.debug("Lexi degraded counter skipped: %s", telemetry_err)
 
     # Extract corrections / concepts / scores from pipeline state
-    diag_errors = list(raw_state.get("diagnosis_errors") or [])
+    from api.services.trace_cag.nodes_v2 import is_pedagogical_error
+
+    diag_errors = [
+        e for e in (raw_state.get("diagnosis_errors") or [])
+        if is_pedagogical_error(e.get("span"), e.get("correction"), e.get("type"))
+    ]
     from api.core.redis_client import record_learner_errors
     await record_learner_errors(request.user_id, diag_errors)
     corrections = [

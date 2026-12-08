@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "例：name@gmail.com（@とドメインが必要です）",
+    "emailFormatError": "name@domain.com の形式で入力してください。",
+    "emailDomainTypo": "{email} ではありませんか？ @以降をご確認ください。",
     "login": "ログイン",
     "logout": "ログアウト",
     "register": "登録",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} ジェム"
   },
   "profile": {
+    "correctEmail": "メールアドレスを修正",
+    "correctEmailHint": "正しいメールアドレスと現在のパスワードを入力してください。新しいリンクを開くまでアカウントは未確認のままです。",
+    "confirmCurrentPassword": "現在のパスワード",
+    "saveEmailAndVerify": "保存して確認メールを送信",
+    "emailUnchanged": "別のメールアドレスを入力してください。",
+    "emailSavedVerificationFailed": "メールアドレスは保存されましたが、確認メールを送信できませんでした：{error}",
+    "emailCorrectionWrongPassword": "現在のパスワードが正しくありません。",
+    "verificationDeliveryFailed": "確認メールを送信できませんでした。アドレスを確認して、後でもう一度お試しください。",
+    "verificationRateLimited": "確認リクエストが多すぎます。しばらく待ってからお試しください。",
+    "emailCorrectionNotAllowed": "メールアドレスを修正できるのは、パスワードを使用する未確認のアカウントのみです。",
     "title": "プロフィール",
     "settings": "設定",
     "statistics": "統計",

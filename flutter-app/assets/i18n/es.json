@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "Ejemplo: nombre@gmail.com — incluye @ y un dominio.",
+    "emailFormatError": "Introduce un correo como nombre@dominio.com.",
+    "emailDomainTypo": "¿Querías escribir {email}? Revisa la parte después de @.",
     "login": "Iniciar sesión",
     "logout": "Cerrar sesión",
     "register": "Registrarse",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} gemas"
   },
   "profile": {
+    "correctEmail": "Corregir correo electrónico",
+    "correctEmailHint": "Introduce la dirección correcta y tu contraseña actual. La cuenta seguirá sin verificar hasta que abras el nuevo enlace.",
+    "confirmCurrentPassword": "Contraseña actual",
+    "saveEmailAndVerify": "Guardar y enviar verificación",
+    "emailUnchanged": "Introduce otra dirección de correo.",
+    "emailSavedVerificationFailed": "El correo se guardó, pero no se pudo enviar el mensaje de verificación: {error}",
+    "emailCorrectionWrongPassword": "La contraseña actual es incorrecta.",
+    "verificationDeliveryFailed": "No se pudo enviar el correo de verificación. Revisa la dirección e inténtalo más tarde.",
+    "verificationRateLimited": "Demasiadas solicitudes de verificación. Espera antes de volver a intentarlo.",
+    "emailCorrectionNotAllowed": "Solo las cuentas sin verificar que usan contraseña pueden corregir su correo.",
     "title": "Perfil",
     "settings": "Configuración",
     "statistics": "Estadísticas",

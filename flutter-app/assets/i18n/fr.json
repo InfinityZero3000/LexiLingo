@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "Exemple : nom@gmail.com — incluez @ et un domaine.",
+    "emailFormatError": "Saisissez une adresse comme nom@domaine.com.",
+    "emailDomainTypo": "Vouliez-vous saisir {email} ? Vérifiez la partie après @.",
     "login": "Connexion",
     "logout": "Déconnexion",
     "register": "S'inscrire",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} gemmes"
   },
   "profile": {
+    "correctEmail": "Corriger l’adresse e-mail",
+    "correctEmailHint": "Saisissez la bonne adresse et votre mot de passe actuel. Le compte reste non vérifié jusqu’à l’ouverture du nouveau lien.",
+    "confirmCurrentPassword": "Mot de passe actuel",
+    "saveEmailAndVerify": "Enregistrer et envoyer le lien",
+    "emailUnchanged": "Saisissez une autre adresse e-mail.",
+    "emailSavedVerificationFailed": "L’adresse a été enregistrée, mais l’e-mail de vérification n’a pas pu être envoyé : {error}",
+    "emailCorrectionWrongPassword": "Le mot de passe actuel est incorrect.",
+    "verificationDeliveryFailed": "Impossible d’envoyer l’e-mail de vérification. Vérifiez l’adresse et réessayez plus tard.",
+    "verificationRateLimited": "Trop de demandes de vérification. Veuillez patienter avant de réessayer.",
+    "emailCorrectionNotAllowed": "Seuls les comptes non vérifiés utilisant un mot de passe peuvent corriger leur adresse.",
     "title": "Profil",
     "settings": "Paramètres",
     "statistics": "Statistiques",

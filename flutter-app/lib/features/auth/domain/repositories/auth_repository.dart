@@ -70,6 +70,15 @@ abstract class AuthRepository {
   /// Resend verification email
   Future<Either<Failure, void>> resendVerificationEmail(String email);
 
+  /// Resend to the signed-in account and report actual SMTP acceptance.
+  Future<Either<Failure, void>> resendCurrentUserVerificationEmail();
+
+  /// Correct an unverified local email after proving the current password.
+  Future<Either<Failure, UserEntity>> changeUnverifiedEmail({
+    required String email,
+    required String currentPassword,
+  });
+
   /// Request password reset
   Future<Either<Failure, void>> requestPasswordReset(String email);
 

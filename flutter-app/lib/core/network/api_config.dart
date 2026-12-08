@@ -72,7 +72,12 @@ class ApiConfig {
   /// not under the versioned API prefix, so joining it to [baseUrl] gives a
   /// 404 that looks like a missing file.
   static String get mediaBaseUrl {
-    final base = baseUrl;
+    // The web API can be proxied through the frontend host. Uploaded media
+    // lives on the backend; the frontend's SPA fallback returns HTML for it.
+    final api = Uri.parse(baseUrl);
+    final base = {'lexilingo.me', 'www.lexilingo.me'}.contains(api.host)
+        ? AppConstants.apiBaseUrl
+        : baseUrl;
     final marker = '/api/v1';
     return base.endsWith(marker)
         ? base.substring(0, base.length - marker.length)

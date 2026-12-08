@@ -3,9 +3,11 @@ import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'dart:async';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/network/http_status.dart';
@@ -48,8 +50,12 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   bool _isDisposed = false;
   late final Future<void> _savedSessionsLoaded;
 
-  LexiChatProvider({required this.repository, required AiApiClient aiClient})
-    : _aiClient = aiClient {
+  LexiChatProvider({
+    required this.repository,
+    required AiApiClient aiClient,
+    AudioPlayer? ttsPlayer,
+  }) : _aiClient = aiClient,
+       _ttsPlayer = ttsPlayer ?? AudioPlayer() {
     _savedSessionsLoaded = _loadSavedSessions();
     _syncQueueSub = _syncQueue.onItemProcessed.listen(_onQueueItemProcessed);
   }
@@ -107,7 +113,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   );
 
   // Audio player for Lexi's voice
-  final AudioPlayer _ttsPlayer = AudioPlayer();
+  final AudioPlayer _ttsPlayer;
 
   // ── Getters ────────────────────────────────────────────────────────────────
   LexiSession? get session => _session;
@@ -1148,10 +1154,21 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
   Future<void> _playTtsAudio(String base64Audio) async {
     if (_audioMuted) return;
     final epoch = resetEpoch;
+    Directory? audioDirectory;
     try {
       final bytes = base64Decode(base64Audio);
-      final uri = Uri.dataFromBytes(bytes, mimeType: 'audio/mpeg');
-      await _ttsPlayer.setUrl(uri.toString());
+      if (kIsWeb) {
+        final uri = Uri.dataFromBytes(bytes, mimeType: 'audio/mpeg');
+        await _ttsPlayer.setUrl(uri.toString());
+      } else {
+        // Native decoders need a file URL; AVPlayer cannot open data URLs.
+        final temporaryDirectory = await getTemporaryDirectory();
+        audioDirectory = await temporaryDirectory.createTemp('lexi_tts_');
+        final audioFile = File('${audioDirectory.path}/reply.mp3');
+        await audioFile.writeAsBytes(bytes, flush: true);
+        if (_audioMuted || isStale(epoch) || _isDisposed) return;
+        await _ttsPlayer.setFilePath(audioFile.path);
+      }
       await _ttsPlayer.setSpeed(_ttsSpeed);
       if (_audioMuted || isStale(epoch)) return;
       PodcastAudioHandler.pauseBackgroundPlayback();
@@ -1160,6 +1177,15 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
       await _ttsPlayer.play();
     } catch (e) {
       logWarn(_tag, 'TTS playback failed: $e');
+    } finally {
+      // play() completes on finish or stop, so the decoder is done with it.
+      if (audioDirectory != null) {
+        try {
+          await audioDirectory.delete(recursive: true);
+        } catch (e) {
+          logWarn(_tag, 'TTS temporary audio cleanup failed: $e');
+        }
+      }
     }
   }
 
