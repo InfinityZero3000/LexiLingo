@@ -310,12 +310,16 @@ class _TopicChatPageState extends State<TopicChatPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight = mediaQuery.size.height - mediaQuery.viewInsets.bottom;
+    final isKeyboardOpen = mediaQuery.viewInsets.bottom > 0;
+    final isCompactViewport = isKeyboardOpen || availableHeight < 580;
 
     return Scaffold(
       backgroundColor: isDark
           ? AppColors.backgroundDark
           : AppColors.backgroundLight,
-      appBar: _buildAppBar(isDark),
+      appBar: _buildAppBar(isDark, isCompact: isCompactViewport),
       body: Consumer<StoryProvider>(
         builder: (context, provider, child) {
           _followStream(provider);
@@ -325,12 +329,22 @@ class _TopicChatPageState extends State<TopicChatPage> {
               constraints: const BoxConstraints(maxWidth: 980),
               child: Column(
                 children: [
-                  // 1. Story context header
+                  // 1. Story context header (hidden on compact/keyboard viewports to preserve chat space)
                   if (provider.currentSession != null)
-                    _StoryContextHeader(session: provider.currentSession!),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: isCompactViewport
+                          ? const SizedBox.shrink()
+                          : _StoryContextHeader(
+                              session: provider.currentSession!,
+                            ),
+                    ),
 
                   // 1.5 SRS due-review reminder
-                  if (!_srsReminderDismissed && (_dueVocabularyCount ?? 0) > 0)
+                  if (!isCompactViewport &&
+                      !_srsReminderDismissed &&
+                      (_dueVocabularyCount ?? 0) > 0)
                     _buildSrsReminderBanner(isDark),
 
                   // 2. Messages list
@@ -349,7 +363,14 @@ class _TopicChatPageState extends State<TopicChatPage> {
                           )
                         : ListView.builder(
                             controller: _scrollController,
-                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompactViewport
+                                  ? AppSpacing.md
+                                  : AppSpacing.lg,
+                              vertical: isCompactViewport
+                                  ? AppSpacing.sm
+                                  : AppSpacing.lg,
+                            ),
                             itemCount: provider.messages.length,
                             itemBuilder: (context, index) {
                               final message = provider.messages[index];
@@ -401,6 +422,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
                             .where((m) => m.isUser)
                             .map((m) => m.content),
                       ),
+                      isCompact: isCompactViewport,
                     ),
 
                   // 4. Task banner (collapses to zero height when hidden)
@@ -416,6 +438,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
                     isEnabled: provider.hasActiveSession,
                     isSending: provider.isSendingMessage,
                     isDark: isDark,
+                    isCompact: isCompactViewport,
                   ),
                 ],
               ),
@@ -426,9 +449,9 @@ class _TopicChatPageState extends State<TopicChatPage> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
+  PreferredSizeWidget _buildAppBar(bool isDark, {bool isCompact = false}) {
     return AppBar(
-      toolbarHeight: 86,
+      toolbarHeight: isCompact ? 56 : 86,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       foregroundColor: AppColorRoles.textPrimary(isDark),
       elevation: 0,
@@ -442,7 +465,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
       title: Row(
         children: [
           Container(
-            padding: EdgeInsets.all(10),
+            padding: EdgeInsets.all(isCompact ? 8 : 10),
             decoration: BoxDecoration(
               color: AppColorRoles.primary(isDark),
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -450,10 +473,10 @@ class _TopicChatPageState extends State<TopicChatPage> {
             child: Icon(
               TopicIconResolver.forCategory(widget.story.category),
               color: Theme.of(context).colorScheme.surface,
-              size: 20,
+              size: isCompact ? 18 : 20,
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          SizedBox(width: isCompact ? AppSpacing.sm : AppSpacing.md),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -571,11 +594,17 @@ class _TopicChatPageState extends State<TopicChatPage> {
     );
   }
 
-  Widget _buildSuggestedPrompts(bool isDark, List<String> prompts) {
+  Widget _buildSuggestedPrompts(
+    bool isDark,
+    List<String> prompts, {
+    bool isCompact = false,
+  }) {
     if (prompts.isEmpty) return const SizedBox.shrink();
     return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      height: isCompact ? 42 : 50,
+      padding: EdgeInsets.symmetric(
+        vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
+      ),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -706,14 +735,15 @@ class _TopicChatPageState extends State<TopicChatPage> {
     required bool isEnabled,
     required bool isSending,
     required bool isDark,
+    bool isCompact = false,
   }) {
     final canSend = isEnabled && !isSending;
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
-        8,
+        isCompact ? 6 : 8,
         16,
-        MediaQuery.of(context).padding.bottom + 16,
+        isCompact ? AppSpacing.sm : MediaQuery.of(context).padding.bottom + 16,
       ),
       decoration: BoxDecoration(
         color: isDark
@@ -752,8 +782,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
                   hintStyle: TextStyle(color: AppColorRoles.textMuted(isDark)),
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: AppSpacing.md,
+                    horizontal: isCompact ? 16 : 20,
+                    vertical: isCompact ? AppSpacing.sm : AppSpacing.md,
                   ),
                 ),
                 textInputAction: TextInputAction.send,
@@ -1295,9 +1325,17 @@ class _TopicMessageBubble extends StatelessWidget {
                   size: 16,
                   color: AppColorRoles.primary(isDark),
                 ),
-                label: Text(
-                  nextSuggestion!,
-                  style: Theme.of(context).textTheme.bodySmall,
+                label: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width - 112,
+                  ),
+                  child: Text(
+                    nextSuggestion!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    softWrap: true,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 onPressed: () => onSuggestionTap?.call(nextSuggestion!),
                 backgroundColor: isDark

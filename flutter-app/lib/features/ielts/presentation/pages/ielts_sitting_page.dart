@@ -1,18 +1,16 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:record/record.dart';
 
 import '../../../../core/network/api_config.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../voice/data/datasources/voice_remote_datasource.dart';
+import '../../data/services/ielts_speaking_recorder.dart';
 import '../../domain/entities/ielts_entities.dart';
 import '../providers/ielts_provider.dart';
 import '../widgets/ielts_passage_attribution.dart';
@@ -311,7 +309,10 @@ class _ListeningSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           if (part.audioUrl != null && part.audioUrl!.isNotEmpty)
-            _AudioPlayerBar(url: part.audioUrl!),
+            _AudioPlayerBar(
+              key: ValueKey('${part.order}:${part.audioUrl}'),
+              url: part.audioUrl!,
+            ),
           if (part.instructions != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -330,7 +331,7 @@ class _ListeningSection extends StatelessWidget {
 
 class _AudioPlayerBar extends StatefulWidget {
   final String url;
-  const _AudioPlayerBar({required this.url});
+  const _AudioPlayerBar({super.key, required this.url});
 
   @override
   State<_AudioPlayerBar> createState() => _AudioPlayerBarState();
@@ -348,10 +349,14 @@ class _AudioPlayerBarState extends State<_AudioPlayerBar> {
   }
 
   Future<void> _load() async {
+    setState(() {
+      _ready = false;
+      _error = null;
+    });
     try {
-      final url = widget.url.startsWith('http')
-          ? widget.url
-          : '${ApiConfig.mediaBaseUrl}${widget.url}';
+      final url = Uri.parse(
+        '${ApiConfig.mediaBaseUrl}/',
+      ).resolve(widget.url.trim()).toString();
       await _player.setUrl(url);
       if (mounted) setState(() => _ready = true);
     } catch (e) {
@@ -362,12 +367,18 @@ class _AudioPlayerBarState extends State<_AudioPlayerBar> {
   }
 
   Future<void> _togglePlayback(bool playing) async {
-    if (playing) return _player.pause();
-    if (_player.processingState == ProcessingState.completed) {
-      await _player.seek(Duration.zero);
+    try {
+      if (playing) return await _player.pause();
+      if (_player.processingState == ProcessingState.completed) {
+        await _player.seek(Duration.zero);
+      }
+      PodcastAudioHandler.pauseBackgroundPlayback();
+      await _player.play();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = const UiText.key('ielts.audioUnavailable'));
+      }
     }
-    PodcastAudioHandler.pauseBackgroundPlayback();
-    await _player.play();
   }
 
   @override
@@ -384,7 +395,16 @@ class _AudioPlayerBarState extends State<_AudioPlayerBar> {
         color: theme.colorScheme.errorContainer,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(_error!.resolve()),
+          child: Row(
+            children: [
+              Expanded(child: Text(_error!.resolve())),
+              IconButton(
+                tooltip: 'common.retry'.tr(),
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -905,7 +925,7 @@ class _SpeakingPart extends StatefulWidget {
 }
 
 class _SpeakingPartState extends State<_SpeakingPart> {
-  final AudioRecorder _recorder = AudioRecorder();
+  final IeltsSpeakingRecorder _recorder = IeltsSpeakingRecorder();
   late final TextEditingController _transcriptController;
   bool _recording = false;
   bool _transcribing = false;
@@ -932,36 +952,52 @@ class _SpeakingPartState extends State<_SpeakingPart> {
 
   Future<void> _releaseRecorder() async {
     try {
-      if (await _recorder.isRecording()) await _recorder.stop();
+      await _recorder.dispose();
     } catch (_) {}
-    await _recorder.dispose();
   }
 
   Future<void> _toggle() async {
     if (_busy) return;
-    _busy = true;
+    final wasRecording = _recording;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _toggleRecording();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          if (wasRecording) _recording = false;
+          _error = UiText.key(
+            wasRecording
+                ? 'voice.recordingStopFailed'
+                : 'voice.recordingStartFailed',
+          );
+        });
+      }
     } finally {
-      _busy = false;
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _toggleRecording() async {
     final provider = context.read<IeltsProvider>();
     if (_recording) {
-      final path = await _recorder.stop();
+      final bytes = await _recorder.stop();
       if (!mounted) return;
       setState(() {
         _recording = false;
-        _transcribing = path != null;
+        _transcribing = bytes != null;
       });
-      if (path == null) return;
+      if (bytes == null) {
+        setState(() => _error = const UiText.key('voice.recordingMissing'));
+        return;
+      }
       try {
-        final bytes = await File(path).readAsBytes();
         final response = await sl<VoiceRemoteDataSource>().transcribeAudio(
           audioData: bytes,
-          filename: 'speaking.m4a',
+          filename: IeltsSpeakingRecorder.filename,
         );
         if (!mounted) return;
         final transcript = (response['text'] ?? response['transcript'])
@@ -984,22 +1020,17 @@ class _SpeakingPartState extends State<_SpeakingPart> {
       return;
     }
 
-    final granted = await _recorder.hasPermission();
+    PodcastAudioHandler.pauseBackgroundPlayback();
+    final granted = await _recorder.start(_key);
     if (!mounted) return;
     if (!granted) {
       if (mounted) {
         setState(
-          () => _error = const UiText.key('ielts.micPermissionRequired'),
+          () => _error = const UiText.key('voice.micPermissionSettings'),
         );
       }
       return;
     }
-    final dir = await getTemporaryDirectory();
-    if (!mounted) return;
-    final path = '${dir.path}/ielts_$_key.m4a';
-    PodcastAudioHandler.pauseBackgroundPlayback();
-    await _recorder.start(const RecordConfig(), path: path);
-    if (!mounted) return;
     setState(() {
       _recording = true;
       _error = null;
@@ -1048,7 +1079,7 @@ class _SpeakingPartState extends State<_SpeakingPart> {
         Row(
           children: [
             FilledButton.icon(
-              onPressed: _transcribing ? null : _toggle,
+              onPressed: _busy || _transcribing ? null : _toggle,
               icon: Icon(_recording ? Icons.stop : Icons.mic),
               label: Text(
                 _recording ? 'ielts.stop'.tr() : 'ielts.recordAnswer'.tr(),

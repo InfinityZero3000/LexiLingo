@@ -11,6 +11,7 @@ class UserModel extends UserEntity {
     super.avatarUrl,
     super.provider,
     super.isVerified,
+    super.canCorrectEmail,
     super.isOnboardingCompleted,
     super.roleSlug,
     super.roleLevel,
@@ -69,6 +70,7 @@ class UserModel extends UserEntity {
       avatarUrl: _optionalString(json['avatar_url']),
       provider: _optionalString(json['provider']) ?? 'local',
       isVerified: json['is_verified'] as bool? ?? false,
+      canCorrectEmail: json['can_correct_email'] == true,
       isOnboardingCompleted: json['is_onboarding_completed'] as bool? ?? false,
       roleSlug:
           _optionalString(json['role_slug']) ??
@@ -110,6 +112,7 @@ class UserModel extends UserEntity {
       'avatar_url': avatarUrl,
       'provider': provider,
       'is_verified': isVerified,
+      'can_correct_email': canCorrectEmail,
       'is_onboarding_completed': isOnboardingCompleted,
       'role_slug': roleSlug,
       'role_level': roleLevel,
@@ -140,6 +143,7 @@ class UserModel extends UserEntity {
       avatarUrl: entity.avatarUrl,
       provider: entity.provider,
       isVerified: entity.isVerified,
+      canCorrectEmail: entity.canCorrectEmail,
       isOnboardingCompleted: entity.isOnboardingCompleted,
       roleSlug: entity.roleSlug,
       roleLevel: entity.roleLevel,

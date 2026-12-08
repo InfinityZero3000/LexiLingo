@@ -102,6 +102,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=N
         avatar_url=getattr(user, "avatar_url", None),
         is_active=bool(getattr(user, "is_active", True)),
         is_verified=bool(getattr(user, "is_verified", False)),
+        can_correct_email=bool(getattr(user, "can_correct_email", False)),
         is_onboarding_completed=bool(
             getattr(user, "is_onboarding_completed", False),
         ),

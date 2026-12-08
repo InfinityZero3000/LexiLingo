@@ -5,6 +5,7 @@ import 'package:lexilingo_app/features/user/presentation/pages/legal_page.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/utils/email_address_validator.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:provider/provider.dart';
@@ -246,23 +247,22 @@ class _RegisterPageState extends State<RegisterPage> {
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      autofillHints: const [AutofillHints.email],
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       textInputAction: TextInputAction.next,
-                      decoration: _inputDecoration(
-                        context: context,
-                        hint: 'auth.emailHint'.tr(),
-                        icon: Icons.mail_outline,
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'auth.pleaseEnterEmail'.tr();
-                        }
-                        if (!RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(value.trim())) {
-                          return 'auth.invalidEmail'.tr();
-                        }
-                        return null;
-                      },
+                      decoration:
+                          _inputDecoration(
+                            context: context,
+                            hint: 'auth.emailHint'.tr(),
+                            icon: Icons.mail_outline,
+                          ).copyWith(
+                            helperText: 'auth.emailFormatHint'.tr(),
+                            helperMaxLines: 2,
+                            errorMaxLines: 3,
+                          ),
+                      validator: (value) =>
+                          EmailAddressValidator.validate(value)?.resolve(),
                     ),
 
                     const SizedBox(height: 20),

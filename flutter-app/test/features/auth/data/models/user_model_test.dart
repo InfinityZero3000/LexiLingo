@@ -4,6 +4,34 @@ import 'package:lexilingo_app/features/auth/domain/entities/user_entity.dart';
 
 void main() {
   group('UserModel Tests', () {
+    test(
+      'email correction requires explicit server permission and preserves it through caching',
+      () {
+        final legacy = UserModel.fromJson({
+          'id': 'unverified-local',
+          'email': 'learner@gmail.con',
+          'username': 'learner',
+          'provider': 'local',
+          'is_verified': false,
+        });
+        expect(legacy.canCorrectEmail, isFalse);
+
+        for (final allowed in [true, false]) {
+          final user = UserModel.fromJson({
+            ...legacy.toJson(),
+            'can_correct_email': allowed,
+          });
+          expect(user.canCorrectEmail, allowed);
+          final copied = UserModel.fromEntity(
+            user.copyWith(displayName: 'Renamed'),
+          );
+          expect(copied.canCorrectEmail, allowed);
+          expect(copied.toJson()['can_correct_email'], allowed);
+          expect(UserModel.fromJson(copied.toJson()).canCorrectEmail, allowed);
+        }
+      },
+    );
+
     final testJson = {
       'id': '123e4567-e89b-12d3-a456-426614174000',
       'email': 'test@example.com',

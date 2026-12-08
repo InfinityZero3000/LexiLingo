@@ -49,6 +49,9 @@
     }
   },
   "auth": {
+    "emailFormatHint": "例如：name@gmail.com，需包含 @ 和域名。",
+    "emailFormatError": "请输入 name@domain.com 格式的邮箱。",
+    "emailDomainTypo": "您是否想输入 {email}？请检查 @ 后的部分。",
     "login": "登录",
     "logout": "退出登录",
     "register": "注册",
@@ -836,6 +839,16 @@
     "gemsReward": "+{gems} 宝石"
   },
   "profile": {
+    "correctEmail": "更正邮箱地址",
+    "correctEmailHint": "请输入正确的邮箱地址和当前密码。打开新链接前，账号仍处于未验证状态。",
+    "confirmCurrentPassword": "当前密码",
+    "saveEmailAndVerify": "保存并发送验证邮件",
+    "emailUnchanged": "请输入不同的邮箱地址。",
+    "emailSavedVerificationFailed": "邮箱已保存，但验证邮件发送失败：{error}",
+    "emailCorrectionWrongPassword": "当前密码不正确。",
+    "verificationDeliveryFailed": "无法发送验证邮件。请检查邮箱地址并稍后重试。",
+    "verificationRateLimited": "验证请求过多，请稍后重试。",
+    "emailCorrectionNotAllowed": "只有使用密码登录且尚未验证的账号可以更正邮箱。",
     "title": "个人资料",
     "settings": "设置",
     "statistics": "统计",

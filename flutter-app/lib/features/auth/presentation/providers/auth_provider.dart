@@ -634,12 +634,18 @@ class AuthProvider extends ChangeNotifier {
 
   /// Resend verification email.
   Future<bool> resendVerificationEmail(String email) async {
+    final userId = _user?.id;
+    final operation = _beginAuthOperation();
     try {
-      _beginAuthOperation();
       _errorMessage = null;
       notifyListeners();
 
-      final result = await authRepository.resendVerificationEmail(email);
+      final ownsEmail =
+          _user?.email.trim().toLowerCase() == email.trim().toLowerCase();
+      final result = ownsEmail
+          ? await authRepository.resendCurrentUserVerificationEmail()
+          : await authRepository.resendVerificationEmail(email);
+      if (!_isCurrentOperation(operation) || _user?.id != userId) return false;
 
       return result.fold(
         (failure) {
@@ -652,11 +658,52 @@ class AuthProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (!_isCurrentOperation(operation) || _user?.id != userId) return false;
       _errorMessage = _parseErrorMessage(e.toString());
       return false;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_isCurrentOperation(operation)) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<bool> changeUnverifiedEmail({
+    required String email,
+    required String currentPassword,
+  }) async {
+    final userId = _user?.id;
+    if (userId == null) return false;
+    final operation = _beginAuthOperation();
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final result = await authRepository.changeUnverifiedEmail(
+        email: email.trim(),
+        currentPassword: currentPassword,
+      );
+      if (!_isCurrentOperation(operation) || _user?.id != userId) return false;
+      return result.fold(
+        (failure) {
+          _errorMessage = _getFailureMessage(failure);
+          return false;
+        },
+        (updatedUser) {
+          _user = updatedUser;
+          return true;
+        },
+      );
+    } catch (e) {
+      if (_isCurrentOperation(operation) && _user?.id == userId) {
+        _errorMessage = _parseErrorMessage(e.toString());
+      }
+      return false;
+    } finally {
+      if (_isCurrentOperation(operation)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1035,6 +1082,20 @@ class AuthProvider extends ChangeNotifier {
   // Convert Failure to user-friendly message
   UiText _getFailureMessage(Failure failure) {
     final message = failure.message.toLowerCase();
+    if (message == 'current password is incorrect') {
+      return const UiText.key('profile.emailCorrectionWrongPassword');
+    }
+    if (message ==
+        'unable to send verification email. please try again later.') {
+      return const UiText.key('profile.verificationDeliveryFailed');
+    }
+    if (message == 'too many verification requests. please try again later.') {
+      return const UiText.key('profile.verificationRateLimited');
+    }
+    if (message ==
+        'only unverified password accounts can correct their email') {
+      return const UiText.key('profile.emailCorrectionNotAllowed');
+    }
     if (message == 'invalid or expired reset token') {
       return const UiText.key('auth.resetLinkInvalid');
     }
