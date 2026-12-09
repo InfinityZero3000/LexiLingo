@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from api.services.learner_overlay import rank_with_learner_overlay
+import pytest
+
+from api.services.learner_overlay import forgetting_risk, prerequisite_readiness, rank_with_learner_overlay
 
 
 NOW = datetime(2026, 7, 13, tzinfo=UTC)
@@ -93,3 +95,40 @@ def test_overlay_does_not_mutate_candidates_or_learner_states():
 
     assert candidates == candidates_before
     assert states == states_before
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "stability", "expected"),
+    [
+        (0.0, 3.0, 0.0),
+        (3.0, 3.0, 0.1),
+        (30.0, 3.0, 0.453289),
+        (1.0, 0.25, 0.281722),
+        (365.0, 3650.0, 0.011526),
+        (1.0, 0.0, 0.281722),
+    ],
+)
+def test_forgetting_risk_is_one_minus_the_backend_power_law(elapsed, stability, expected):
+    # expected = 1 - (1 + 19/81 * t / S) ** -0.5 from backend learner_state._retrievability, S floored at 0.25
+    assert forgetting_risk(elapsed, stability) == pytest.approx(expected, abs=1e-6)
+
+
+def test_stability_means_ninety_percent_recall_at_t_equals_s():
+    assert forgetting_risk(7.0, 7.0) == pytest.approx(0.1)
+
+
+def test_unready_prerequisites_demote_a_concept_and_unmeasured_ones_do_not():
+    candidates = [
+        {"concept_id": "advanced", "relevance": 0.6, "prerequisite_readiness": 0.0},
+        {"concept_id": "basic", "relevance": 0.5},
+    ]
+    assert rank_with_learner_overlay(candidates, {}, now=NOW)[0]["concept_id"] == "basic"
+    candidates[0].pop("prerequisite_readiness")
+    assert rank_with_learner_overlay(candidates, {}, now=NOW)[0]["concept_id"] == "advanced"
+
+
+def test_readiness_is_mean_mastery_of_measured_prerequisites_only():
+    states = {"p1": {"mastery_probability": 0.2}, "p2": {"mastery_probability": 0.6}, "p4": {"mastery_probability": None}}
+    prerequisites = {"c1": ["p1", "p2", "p3"], "c2": ["p3"], "c3": ["p4"], "c4": []}
+
+    assert prerequisite_readiness(prerequisites, states) == {"c1": pytest.approx(0.4)}

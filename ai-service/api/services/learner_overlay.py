@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import UTC, datetime
-from math import exp, isfinite
+from math import isfinite
 from typing import Any
 
 
@@ -18,6 +18,18 @@ def _clip(value: Any, default: float = 0.0) -> float:
         return default
 
 
+MIN_STABILITY_DAYS = 0.25
+MAX_STABILITY_DAYS = 3650.0
+FORGETTING_DECAY = -0.5
+FORGETTING_FACTOR = 19 / 81
+
+
+def forgetting_risk(elapsed_days: float, stability_days: float) -> float:
+    """1 - R(t) on the FSRS power law backend-service schedules by (learner_state._retrievability)."""
+    stability = max(MIN_STABILITY_DAYS, min(MAX_STABILITY_DAYS, stability_days))
+    return _clip(1.0 - (1.0 + FORGETTING_FACTOR * max(0.0, elapsed_days) / stability) ** FORGETTING_DECAY)
+
+
 def _as_datetime(value: Any) -> datetime | None:
     if isinstance(value, datetime):
         return value
@@ -27,6 +39,23 @@ def _as_datetime(value: Any) -> datetime | None:
         except ValueError:
             return None
     return None
+
+
+def prerequisite_readiness(
+    prerequisites: dict[str, list[str]], learner_states: dict[str, dict[str, Any]]
+) -> dict[str, float]:
+    """Mean mastery of each concept's measured prerequisites; a concept with none measured is left out (1.0)."""
+    readiness: dict[str, float] = {}
+    for concept_id, sources in prerequisites.items():
+        measured = [
+            _clip(learner_states[source].get("mastery_probability"), -1.0)
+            for source in sources
+            if source in learner_states and learner_states[source].get("mastery_probability") is not None
+        ]
+        measured = [value for value in measured if value >= 0.0]
+        if measured:
+            readiness[concept_id] = sum(measured) / len(measured)
+    return readiness
 
 
 def rank_with_learner_overlay(
@@ -56,7 +85,6 @@ def rank_with_learner_overlay(
                 stability = 1.0
         except (TypeError, ValueError):
             stability = 1.0
-        stability = max(0.25, stability)
         last_seen = _as_datetime((state or {}).get("last_interacted_at"))
         elapsed_days = 0.0
         if last_seen is not None:
@@ -66,21 +94,21 @@ def rank_with_learner_overlay(
             elapsed_days = max(
                 0.0, (normalized_now - normalized_last_seen).total_seconds() / 86_400.0
             )
-        forgetting_risk = _clip(1.0 - exp(-elapsed_days / stability))
+        risk = forgetting_risk(elapsed_days, stability)
         relevance = _clip(candidate.get("relevance", candidate.get("score", 0.0)))
         recent_error = _clip(candidate.get("recent_error_signal", 0.0))
         prerequisite_readiness = _clip(candidate.get("prerequisite_readiness", 1.0), 1.0)
         score = (
             0.50 * relevance
             + 0.25 * (1.0 - mastery)
-            + 0.15 * forgetting_risk
+            + 0.15 * risk
             + 0.10 * recent_error
             - 0.20 * (1.0 - prerequisite_readiness)
         )
         enriched = deepcopy(candidate)
         enriched.update(
             learner_mastery=mastery,
-            forgetting_risk=forgetting_risk,
+            forgetting_risk=risk,
             learner_score=score,
             learner_state_source="persisted" if state else "prior",
         )

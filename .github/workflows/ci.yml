@@ -288,6 +288,11 @@ jobs:
             tests/trace_cag/test_lexi_stream_metrics.py \
             tests/trace_cag/test_lexi_reply_stream.py \
             tests/trace_cag/test_system_tracecag.py \
+            tests/trace_cag/test_learner_kg.py \
+            tests/trace_cag/test_turn_metrics.py \
+            tests/trace_cag/test_learner_state_overlay_integration.py \
+            tests/test_learner_overlay.py \
+            tests/test_report_learner_overlay_metrics.py \
             tests/test_entitlement_client.py \
             tests/test_request_clock.py \
             tests/test_groq_key_pool.py \

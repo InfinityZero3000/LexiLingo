@@ -116,7 +116,6 @@ def test_store_isolation():
         assert os.environ["MONGODB_URI"] == "mongodb://127.0.0.1:1"
         assert os.environ["REDIS_URL"] == "redis://127.0.0.1:1/0"
         assert os.environ["TRACECAG_KG_SKIP_SYNC"] == "1"
-        assert os.environ["KUZU_USER_MASTERY_WRITES_ENABLED"] == "false"
 
 
 @pytest.mark.parametrize("exception", [RuntimeError, ValueError])

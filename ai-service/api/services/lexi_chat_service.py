@@ -277,8 +277,7 @@ def _build_suggested_practice(
     has_correction: bool,
 ) -> Optional[LexiSuggestedPractice]:
     """One-tap practice follow-up tied to the concept behind *this turn's*
-    mistake — not a generic "you're weak at X" scan (that's what
-    KnowledgeGraphServiceV3.get_recommended_concepts() does, and it has no
+    mistake — not a generic "you're weak at X" scan (a generic scan has no
     idea what the learner just got wrong). Only offered when there actually
     was a correction this turn, so a clean sentence doesn't get nagged.
     """

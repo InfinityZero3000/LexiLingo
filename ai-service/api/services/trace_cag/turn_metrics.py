@@ -7,6 +7,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from api.services.trace_cag.cache_utils import struggling_concept
+
 logger = logging.getLogger(__name__)
 
 COLLECTION = "tracecag_turn_metrics"
@@ -21,6 +23,8 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
     if state.get("benchmark_task") or state.get("benchmark_context"):
         return None
     card = state.get("card_lookup") or {}
+    concept_states = state.get("learner_concept_states") or {}
+    readiness = state.get("prerequisite_readiness") or {}
     return {
         "ts": datetime.now(UTC),
         "session_id": state.get("session_id"),
@@ -36,6 +40,14 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": bool(state.get("learner_state_degraded")),
+        "learner_states_found": len(concept_states),
+        "struggling_hint": bool(struggling_concept(concept_states, state.get("diagnosis_root_causes") or [])),
+        "overlay_reordered": bool(state.get("overlay_reordered")),
+        "prereq_known": len(readiness),
+        "prereq_min_readiness": round(min(readiness.values()), 3) if readiness else None,
+        "prereq_reason": state.get("prereq_reason"),
+        "prereq_ms": state.get("prereq_ms"),
+        "reference_chars": len(str(state.get("retrieved_context") or "")),
         "retrieval_policy": state.get("retrieval_policy"),
         "generation_policy": state.get("generation_policy"),
         "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],

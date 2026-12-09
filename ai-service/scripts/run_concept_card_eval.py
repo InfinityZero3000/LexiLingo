@@ -145,7 +145,7 @@ def isolate_stores(kg_copy: str) -> None:
         "KUZU_DB_PATH": kg_copy, "TRACECAG_KG_SKIP_SYNC": "1", "TRACECAG_KG_STRICT_SNAPSHOT": "1",
         "BENCHMARK_REDIS_DISABLED": "1", "BENCHMARK_REDIS_FAIL_FAST": "1", "HF_HUB_OFFLINE": "1",
         "LEARNER_STATE_MODE": "off", "LEARNER_STATE_API_URL": "http://127.0.0.1:1",
-        "KUZU_USER_MASTERY_WRITES_ENABLED": "false", "KG_DIAGNOSIS_BRIDGE": "closed",
+        "KG_DIAGNOSIS_BRIDGE": "closed",
         "TRACECAG_L1_MODE": "off", "TRACECAG_CONCEPT_CARD_MODE": "off",
         "GEMINI_API_KEY": "", "USE_OLLAMA": "false", "OLLAMA_ENABLED": "false",
         "OLLAMA_BASE_URL": "http://127.0.0.1:1", "AI_MODEL_API_URL": "",
