@@ -96,6 +96,11 @@ the version that last wrote them, so mixed versions in one table are expected.
   ai-service) are not scored at all; their errors still reach the concepts.
 - Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
   checked answer. `skill:<skill>` observations get no concept row and never come due.
+- **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
+  on the device). Each result counts at the learner's working level at most
+  (`_at_most_working_level`), so forged perfects can open the exam but not certify
+  anything; only `MAX_DIAGNOSED_PER_CALL` (3) wrong answers per call get an
+  ai-service diagnosis — each is an LLM turn, and `learner_errors` has no reader yet.
 - **Two CEFR levels, one writer.** The *working* level (`users.level` ==
   `UserProficiencyProfile.assessed_level`) is what a learner studies at:
   a test sets it and the learner may pick it either way (`PUT /proficiency/level`,

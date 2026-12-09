@@ -205,3 +205,42 @@ async def test_a_first_profile_starts_at_the_users_level_not_a1(db_session, test
         )
     ).scalar_one()
     assert profile.assessed_level == "B2"
+
+
+async def test_one_request_cannot_fan_out_into_unbounded_diagnoses(db_session, test_user):
+    """Each diagnosis is an LLM turn on ai-service; 50 wrong answers were 50 concurrent calls."""
+    from unittest.mock import patch
+
+    from app.routes.proficiency import MAX_DIAGNOSED_PER_CALL
+
+    wrong = [
+        ExerciseResult(
+            exercise_type="voice_practice", skill=SkillType.SPEAKING,
+            difficulty_level=ProficiencyLevel.A1, is_correct=False, score=10.0,
+            submitted_answer=f"I goed {i}",
+        )
+        for i in range(10)
+    ]
+    with patch("app.routes.proficiency.diagnose_error", autospec=True, return_value="tense") as diagnose:
+        await record_exercise_results_for_user(db_session, test_user, wrong)
+
+    assert diagnose.await_count == MAX_DIAGNOSED_PER_CALL
+
+
+@pytest.mark.parametrize(
+    ("claimed", "working", "expected"),
+    [
+        (ProficiencyLevel.C2, ProficiencyLevel.A2, ProficiencyLevel.A2),
+        (ProficiencyLevel.A1, ProficiencyLevel.B1, ProficiencyLevel.A1),
+        (ProficiencyLevel.C1, None, ProficiencyLevel.C1),
+    ],
+)
+def test_a_client_reported_result_counts_at_most_at_the_working_level(claimed, working, expected):
+    """Repeated forged perfect "C2" results walked a score to 100; capped, they only open the exam."""
+    from app.routes.proficiency import _at_most_working_level
+
+    result = ExerciseResult(
+        exercise_type="voice_practice", skill=SkillType.SPEAKING,
+        difficulty_level=claimed, is_correct=True, score=100.0,
+    )
+    assert _at_most_working_level(result, working).difficulty_level == expected
