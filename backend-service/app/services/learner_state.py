@@ -28,7 +28,19 @@ from app.services.concept_ids import canonical_concept_id
 # or guess parameter, so do not assume Bayesian properties when building on it.
 # Guess noise is handled instead by scaling observation confidence, see
 # FORMAT_CONFIDENCE.
-ALGORITHM_VERSION = "delta-fsrs-v3"
+#
+# v4 fixed v3 rewarding cramming over spacing: 10 correct answers in five minutes
+# reached mastery 0.95 and an 11-day interval, the same 10 spread over 63 days
+# only 0.71. v3 multiplied mastery by R(t) before every update, so each on-time
+# review first lost 10%, and it counted an answer given seconds after the last
+# one as full evidence. See evolve_state.
+ALGORITHM_VERSION = "delta-fsrs-v4"
+# The learning-effectiveness study was pre-registered on v3
+# (docs/research/learning-eval-preregistration.md): its `eval:` concepts keep it.
+STUDY_ALGORITHM_VERSION = "delta-fsrs-v3"
+# Share of its evidence a correct answer keeps when it comes right after the
+# last one; it keeps all of it once the scheduled interval has elapsed.
+MASSED_EVIDENCE_FLOOR = 0.15
 LEARNING_RATE = 0.45
 MIN_MASTERY = 0.01
 MAX_MASTERY = 0.99
@@ -152,6 +164,19 @@ def _interval_days(stability_days: float) -> float:
     return max(MIN_STABILITY_DAYS, stability_days * span / FORGETTING_FACTOR)
 
 
+def _spacing_weight(elapsed_days: float, stability_days: float) -> float:
+    """How much of a correct answer is news: little right after the last one, all of it once due."""
+    due_share = min(1.0, elapsed_days / _interval_days(stability_days))
+    return MASSED_EVIDENCE_FLOOR + (1.0 - MASSED_EVIDENCE_FLOOR) * due_share
+
+
+def algorithm_for(concept_id: str) -> str:
+    """The update a concept's observations go through; replays must ask the same question."""
+    if concept_id.startswith(STUDY_CONCEPT_PREFIX):
+        return STUDY_ALGORITHM_VERSION
+    return ALGORITHM_VERSION
+
+
 def _initial_stability(outcome: str, confidence: float) -> float:
     """Seed stability for a concept's very first observation.
 
@@ -208,14 +233,22 @@ def evolve_state(
     outcome: str,
     confidence: float,
     now: datetime,
+    *,
+    algorithm: str = ALGORITHM_VERSION,
 ) -> LearnerStateSnapshot:
     """Apply one confidence-weighted observation against a power-law forgetting curve.
 
-    Keeps a small sufficient state: a BKT-style posterior over mastery plus an
+    Keeps a small sufficient state: a delta-rule mastery estimate plus an
     FSRS-style stability/difficulty pair, with no unbounded review history.
     ``confidence`` is the decisiveness of the observation (see
     :func:`grade_to_observation`), so it scales the update in whichever
     direction ``outcome`` points.
+
+    Mastery is what has been learned; forgetting lives in R(t) alone, which the
+    scheduler and the ai-service overlay already read. A correct answer counts
+    in proportion to how far into its interval it came (:func:`_spacing_weight`);
+    a wrong one always counts in full. ``algorithm`` = STUDY_ALGORITHM_VERSION
+    replays v3, where mastery was multiplied by R(t) and every answer counted in full.
     """
     if outcome not in {"correct", "incorrect"}:
         raise ValueError("outcome must be 'correct' or 'incorrect'")
@@ -223,6 +256,9 @@ def evolve_state(
         raise ValueError("confidence must be between 0 and 1")
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
+    if algorithm not in {ALGORITHM_VERSION, STUDY_ALGORITHM_VERSION}:
+        raise ValueError(f"unknown algorithm {algorithm!r}")
+    v3 = algorithm == STUDY_ALGORITHM_VERSION
 
     elapsed_days = 0.0
     if state.last_interacted_at is not None:
@@ -237,18 +273,20 @@ def evolve_state(
         state.stability_days,
     )
     retrievability = _retrievability(elapsed_days, stability)
-    decayed_mastery = _clamp(
+    prior_mastery = _clamp(
         MIN_MASTERY,
         MAX_MASTERY,
-        state.mastery_probability * retrievability,
+        state.mastery_probability * (retrievability if v3 else 1.0),
     )
     difficulty = _clamp(0.0, 1.0, state.difficulty)
     evidence = confidence * (1.0 - 0.35 * difficulty)
+    if not v3 and outcome == "correct" and state.attempt_count > 0:
+        evidence *= _spacing_weight(elapsed_days, stability)
     target = 1.0 if outcome == "correct" else 0.0
     posterior = _clamp(
         MIN_MASTERY,
         MAX_MASTERY,
-        decayed_mastery + evidence * LEARNING_RATE * (target - decayed_mastery),
+        prior_mastery + evidence * LEARNING_RATE * (target - prior_mastery),
     )
 
     if state.attempt_count == 0:
@@ -286,7 +324,7 @@ def evolve_state(
         last_interacted_at=now,
         next_review_at=now + timedelta(days=interval_days),
         state_version=state.state_version + 1,
-        algorithm_version=ALGORITHM_VERSION,
+        algorithm_version=algorithm,
     )
 
 
@@ -577,6 +615,7 @@ async def apply_observation_event(
         outcome=event.outcome,
         confidence=event.confidence,
         now=effective_observed_at,
+        algorithm=algorithm_for(event.concept_id),
     )
     _apply_snapshot(state, next_state, now)
 

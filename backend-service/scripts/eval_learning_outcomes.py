@@ -1,4 +1,4 @@
-"""Evaluate learning effectiveness: Hake's g, Cohen's d, ERR_k, delta-fsrs-v3 calibration.
+"""Evaluate learning effectiveness: Hake's g, Cohen's d, ERR_k, delta-fsrs calibration.
 
 Three modes, and a report always says which one produced it:
 
@@ -35,7 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.services.learner_state import FORMAT_CONFIDENCE, LearnerStateSnapshot, evolve_state
+from app.services.learner_state import ALGORITHM_VERSION, FORMAT_CONFIDENCE, LearnerStateSnapshot, evolve_state
 from app.services.learning_effectiveness_eval import (
     CalibrationReport,
     CohortComparisonReport,
@@ -149,7 +149,7 @@ def lexilingo_due_policy(day: int, budget: int, states: dict[int, LearnerStateSn
 
 POLICIES: dict[str, tuple[Policy, str]] = {
     "fixed_cycle": (fixed_cycle_policy, "Control: ôn xoay vòng cố định"),
-    "lexilingo_due": (lexilingo_due_policy, "Treatment: lịch ôn delta-fsrs-v3"),
+    "lexilingo_due": (lexilingo_due_policy, f"Treatment: lịch ôn {ALGORITHM_VERSION}"),
 }
 
 
@@ -281,7 +281,7 @@ def format_observed_markdown(r: ObservedReport) -> str:
         warn = f"\n> ⚠️ Chỉ {r.n_learners} người học — quá ít để kết luận; dùng để kiểm tra đường ống, không để báo cáo hiệu quả.\n"
     return "\n".join(
         [
-            "### Dữ liệu quan sát thật — delta-fsrs-v3 trên learner_observation_events",
+            "### Dữ liệu quan sát thật — delta-fsrs trên learner_observation_events (mỗi khái niệm theo phiên bản đã ghi nó)",
             "",
             "> Dữ liệu quan sát từ người học thật (đã loại tài khoản role `test`).",
             warn,

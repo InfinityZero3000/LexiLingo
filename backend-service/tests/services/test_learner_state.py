@@ -10,6 +10,9 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.services.learner_state import (
+    ALGORITHM_VERSION,
+    STUDY_ALGORITHM_VERSION,
+    algorithm_for,
     INITIAL_STABILITY_LAPSE,
     INITIAL_STABILITY_RECALL,
     TARGET_RETENTION,
@@ -79,13 +82,61 @@ def test_correct_and_incorrect_evidence_update_counts_and_direction() -> None:
     assert correct.state_version == incorrect.state_version == 2
 
 
-def test_elapsed_time_decays_mastery_and_result_is_deterministic() -> None:
+def test_v3_still_decays_mastery_for_the_preregistered_study() -> None:
+    recent = evolve_state(prior(last_interacted_at=NOW), "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+    stale_prior = prior(last_interacted_at=NOW - timedelta(days=30))
+    stale = evolve_state(stale_prior, "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+
+    assert stale.mastery_probability < recent.mastery_probability
+    assert stale == evolve_state(stale_prior, "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+    assert stale.algorithm_version == "delta-fsrs-v3"
+
+
+def test_forgetting_lives_in_retrievability_not_in_mastery() -> None:
+    """v3 took 10% off mastery before every on-time review, so spaced practice plateaued at 0.71."""
     recent = evolve_state(prior(last_interacted_at=NOW), "correct", 0.0, NOW)
     stale_prior = prior(last_interacted_at=NOW - timedelta(days=30))
     stale = evolve_state(stale_prior, "correct", 0.0, NOW)
 
-    assert stale.mastery_probability < recent.mastery_probability
+    assert stale.mastery_probability == recent.mastery_probability
     assert stale == evolve_state(stale_prior, "correct", 0.0, NOW)
+    assert stale.algorithm_version == ALGORITHM_VERSION
+
+
+def _ten_correct(gaps) -> LearnerStateSnapshot:
+    state, at = LearnerStateSnapshot(), NOW
+    for gap in gaps:
+        at += gap(state)
+        state = evolve_state(state, "correct", 0.52, at)
+    return state
+
+
+def test_spaced_practice_beats_cramming() -> None:
+    """The same ten correct MCQ answers: v3 gave cramming 0.95 and spacing 0.71."""
+    crammed = _ten_correct([lambda s: timedelta(seconds=30)] * 10)
+    spaced = _ten_correct(
+        [lambda s: timedelta(days=_interval_days(s.stability_days)) if s.attempt_count else timedelta(0)] * 10
+    )
+
+    assert spaced.mastery_probability > crammed.mastery_probability
+    assert spaced.stability_days > crammed.stability_days
+    assert crammed.mastery_probability < 0.8
+    assert _interval_days(crammed.stability_days) < 6.0
+
+
+def test_a_lapse_counts_in_full_however_soon_it_comes() -> None:
+    crammed = _ten_correct([lambda s: timedelta(seconds=30)] * 10)
+    right_after = evolve_state(crammed, "incorrect", 0.8, crammed.last_interacted_at + timedelta(seconds=30))
+    much_later = evolve_state(crammed, "incorrect", 0.8, crammed.last_interacted_at + timedelta(days=20))
+
+    assert right_after.mastery_probability == much_later.mastery_probability < crammed.mastery_probability
+
+
+def test_study_concepts_keep_the_preregistered_algorithm() -> None:
+    assert algorithm_for("eval:grammar:past_simple") == STUDY_ALGORITHM_VERSION
+    assert algorithm_for("grammar:past_simple") == ALGORITHM_VERSION
+    with pytest.raises(ValueError, match="unknown algorithm"):
+        evolve_state(prior(), "correct", 0.5, NOW, algorithm="bkt-fsrs-v1")
 
 
 def test_late_observation_policy_never_regresses_learner_clock() -> None:
@@ -627,3 +678,29 @@ def test_a_self_graded_easy_is_weaker_evidence_than_a_typed_answer() -> None:
     from app.services.learner_state import FORMAT_CONFIDENCE
 
     assert FORMAT_CONFIDENCE["self_grade"] < FORMAT_CONFIDENCE["fill_blank"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("concept_id", "expected"),
+    [("eval:grammar:past_simple", "delta-fsrs-v3"), ("grammar:past_simple", ALGORITHM_VERSION)],
+)
+async def test_apply_picks_the_algorithm_by_concept(concept_id: str, expected: str) -> None:
+    event = SimpleNamespace(
+        user_id=uuid4(), concept_id=concept_id, outcome="correct", confidence=0.9,
+        observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
+    )
+    state = SimpleNamespace(
+        mastery_probability=0.5, stability_days=3.0, difficulty=0.5, attempt_count=1,
+        correct_count=1, error_count=0, last_interacted_at=NOW - timedelta(days=3),
+        next_review_at=None, state_version=2, algorithm_version="delta-fsrs-v3", updated_at=None,
+    )
+    profile = SimpleNamespace(state_epoch=0, updated_at=None)
+    session = MagicMock()
+    session.scalar = AsyncMock(side_effect=[event, state, profile])
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    await apply_observation_event(session, uuid4(), now=NOW)
+
+    assert state.algorithm_version == expected
