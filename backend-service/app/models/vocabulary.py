@@ -18,7 +18,7 @@ class VocabularyStatus(str, enum.Enum):
     """Status of vocabulary in user's collection"""
     LEARNING = "learning"      # Just added, < 3 reviews
     REVIEWING = "reviewing"    # 3+ reviews, not mastered
-    MASTERED = "mastered"      # Ease factor >= 2.5, interval >= 21 days
+    MASTERED = "mastered"      # mastery >= 0.85 and stability >= 21 days (crud/vocabulary.py)
     ARCHIVED = "archived"      # User archived
 
 

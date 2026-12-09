@@ -14,6 +14,7 @@ Run:
     venv/bin/python3 scripts/audit_course_content.py --level-fit       # report: text vs declared CEFR level
     venv/bin/python3 scripts/audit_course_content.py --balance         # report: skills, production, outcomes
     venv/bin/python3 scripts/audit_course_content.py --evidence        # report: review state and AI evidence per course
+    venv/bin/python3 scripts/audit_course_content.py --concept-coverage  # report: exercises that carry a concept_id
 
 Fix a reported course by authoring exercises in the admin dashboard or with
 `scripts/generate_exercises_ai.py`, then publish it again.
@@ -31,6 +32,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.crud.course import CourseCRUD
+from app.services.concept_ids import COVERAGE_KEYS, concept_coverage
 from app.services.cefr_level_fit import (
     TABLE_HEADER,
     course_balance,
@@ -42,6 +44,7 @@ from app.services.cefr_level_fit import (
 from app.models.course import (
     Course,
     Lesson,
+    Unit,
     arrange_bank_matches,
     arrange_tiles,
     base_type_for,
@@ -200,6 +203,47 @@ async def report_unplayable_shapes(db) -> int:
     return bad
 
 
+def _pct(value) -> str:
+    return "n/a" if value is None else f"{value}%"
+
+
+async def report_concept_coverage(db) -> dict:
+    """Per course, how many exercises can feed the concept schedule."""
+    result = await db.execute(
+        select(Course, Lesson.content)
+        .join(Unit, Unit.course_id == Course.id)
+        .join(Lesson, Lesson.unit_id == Unit.id)
+        .order_by(Course.title)
+    )
+    by_course: dict = {}
+    for course, content in result.all():
+        by_course.setdefault(course, []).append(content)
+    print(
+        "Concept coverage = exercises with a concept_id / (exercises - free-form writing, whose id is withheld).\n"
+        "'canonical' is a format check only (canonical_concept_id); membership in the knowledge graph is NOT checked.\n"
+    )
+    print("| course | status | lessons | exercises | free-form | with concept_id | canonical | coverage |")
+    print("|---|---|---|---|---|---|---|---|")
+    totals = dict.fromkeys(COVERAGE_KEYS, 0)
+    for course, contents in by_course.items():
+        row = concept_coverage(contents)
+        for key in COVERAGE_KEYS:
+            totals[key] += row[key]
+        print(
+            f"| {course.title} | {'published' if course.is_published else 'draft'} | {row['lessons']} "
+            f"| {row['exercises']} | {row['free_form']} | {row['with_concept_id']} | {row['canonical']} "
+            f"| {_pct(row['coverage_pct'])} |"
+        )
+    gradable = totals["exercises"] - totals["free_form"]
+    totals["coverage_pct"] = round(100 * totals["with_concept_id"] / gradable, 1) if gradable else None
+    print(
+        f"\nTotal: {len(by_course)} courses, {totals['lessons']} lessons, {totals['exercises']} exercises "
+        f"({totals['free_form']} free-form); {totals['with_concept_id']} with concept_id, "
+        f"{totals['canonical']} canonical; coverage {_pct(totals['coverage_pct'])}."
+    )
+    return totals
+
+
 async def report_level_fit(db) -> None:
     lexicon = await load_lexicon(db)
     print(f"Lexicon: {len(lexicon)} vocabulary words\n\n{TABLE_HEADER}")
@@ -339,7 +383,19 @@ if __name__ == "__main__":
         action="store_true",
         help="report-only: lessons per review state and AI lessons missing evidence, per course",
     )
+    parser.add_argument(
+        "--concept-coverage",
+        action="store_true",
+        help="report-only: exercises per course that carry a concept_id (published and draft)",
+    )
     args = parser.parse_args()
+    if args.concept_coverage:
+        async def _coverage() -> None:
+            async with AsyncSessionLocal() as db:
+                await report_concept_coverage(db)
+
+        asyncio.run(_coverage())
+        sys.exit(0)
     if args.evidence:
         asyncio.run(audit_evidence())
         sys.exit(0)

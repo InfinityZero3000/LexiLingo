@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.concept_ids import concept_coverage
 from app.core.content_hash import SERVER_KEYS, content_hash, exercises_hash, exercises_of, lesson_hash
 from app.models.course import (
     Course,
@@ -622,6 +623,7 @@ async def course_readiness(
         "blockers": blockers,
         "overridable": overridable,
         "level_fit": level_fit_summary,
+        "concept_coverage": concept_coverage(lesson.content for lesson in lessons),
         "lesson_hashes": {str(lesson.id): lesson_hash(lesson) for lesson in lessons},
         "ready": not blockers and not overridable,
     }
