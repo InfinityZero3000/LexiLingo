@@ -39,6 +39,12 @@ async def test_a_ranking_is_passed_through(monkeypatch):
     assert await _rank(client) == body
 
 
+async def test_a_200_carrying_a_ranker_error_degrades(monkeypatch):
+    body = {"recommendations": [], "metadata": {"error": "graph blew up", "cache_hit": False}}
+    client = _client_with(monkeypatch, lambda request: httpx.Response(200, json=body))
+    assert await _rank(client) is None
+
+
 async def test_a_non_200_degrades(monkeypatch):
     client = _client_with(monkeypatch, lambda request: httpx.Response(503))
     assert await _rank(client) is None

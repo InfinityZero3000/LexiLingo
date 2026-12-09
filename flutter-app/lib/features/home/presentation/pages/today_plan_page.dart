@@ -12,6 +12,8 @@ import 'package:lexilingo_app/features/home/presentation/widgets/home_page/today
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/today_plan_section.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/widgets/recommended_for_you_section.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 
 class TodayPlanPage extends StatefulWidget {
@@ -40,6 +42,9 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
       _loadVocabularyStats(),
       context.read<DailyChallengesProvider>().refresh(),
       context.read<ProficiencyProvider>().loadProfile(
+        maxAge: kPassiveReloadWindow,
+      ),
+      context.read<RecommendationsProvider>().load(
         maxAge: kPassiveReloadWindow,
       ),
     ]);
@@ -145,6 +150,8 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      const RecommendedForYouSection(),
                     ],
                   ),
                 );

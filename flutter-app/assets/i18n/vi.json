@@ -242,6 +242,14 @@
     "todayProgress": "Tiến độ hôm nay",
     "weeklyStats": "Thống kê tuần",
     "recommendations": "Gợi ý cho bạn",
+    "recommendationReason": {
+      "due": "Đã đến hạn ôn lại",
+      "topic": "Bạn thường học chủ đề {topic}",
+      "gap": "Kỹ năng bạn chưa nắm vững",
+      "level": "Vừa sức với trình độ {level}",
+      "similar": "Gần với nội dung bạn đang học",
+      "default": "Chọn riêng cho bạn"
+    },
     "todayPlan": {
       "title": "Kế hoạch hôm nay",
       "subtitle": "Lộ trình gọn cho các nhiệm vụ nên học tiếp",

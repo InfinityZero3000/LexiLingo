@@ -242,6 +242,14 @@
     "todayProgress": "오늘의 진행",
     "weeklyStats": "주간 통계",
     "recommendations": "추천",
+    "recommendationReason": {
+      "due": "복습할 때가 됐어요",
+      "topic": "{topic} 주제를 자주 공부해요",
+      "gap": "아직 익히지 못한 실력이에요",
+      "level": "{level} 레벨에 알맞아요",
+      "similar": "학습 중인 내용과 비슷해요",
+      "default": "회원님을 위한 추천"
+    },
     "loadingChallenges": "도전 과제 로딩 중...",
     "dailyChallenges": "일일 도전 과제",
     "challengesCompleted": "{completed}/{total} 완료",

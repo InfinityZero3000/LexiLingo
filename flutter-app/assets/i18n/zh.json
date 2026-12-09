@@ -242,6 +242,14 @@
     "todayProgress": "今日进度",
     "weeklyStats": "每周统计",
     "recommendations": "为你推荐",
+    "recommendationReason": {
+      "due": "该复习了",
+      "topic": "你经常学习{topic}",
+      "gap": "你还没掌握的技能",
+      "level": "适合你的{level}水平",
+      "similar": "与你正在学的内容相近",
+      "default": "为你挑选"
+    },
     "loadingChallenges": "加载挑战中...",
     "dailyChallenges": "每日挑战",
     "challengesCompleted": "{completed}/{total} 已完成",

@@ -242,6 +242,14 @@
     "todayProgress": "Today's progress",
     "weeklyStats": "Weekly stats",
     "recommendations": "Recommended for you",
+    "recommendationReason": {
+      "due": "Due for review",
+      "topic": "You often study {topic}",
+      "gap": "A skill you haven't mastered yet",
+      "level": "Fits your {level} level",
+      "similar": "Close to what you're learning",
+      "default": "Picked for you"
+    },
     "todayPlan": {
       "title": "Today's Plan",
       "subtitle": "A focused path through your next best tasks",
