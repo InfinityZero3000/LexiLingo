@@ -19,6 +19,7 @@ from datetime import datetime
 from app.services.learner_state import (
     LearnerStateSnapshot,
     _retrievability,
+    algorithm_for,
     evolve_state,
 )
 
@@ -606,7 +607,10 @@ def _replay_predictions(traces: Sequence[ObservationTrace]) -> tuple[dict[str, l
                 preds["mastery_decayed"].append(max(0.0, min(1.0, snap.mastery_probability * r)))
                 preds["running_accuracy"].append((snap.correct_count + 1) / (snap.attempt_count + 2))
                 ys.append(1.0 if item.outcome == "correct" else 0.0)
-            snap = evolve_state(snap, item.outcome, item.confidence, item.observed_at)
+            snap = evolve_state(
+                snap, item.outcome, item.confidence, item.observed_at,
+                algorithm=algorithm_for(item.concept_id),
+            )
     return preds, ys, len(grouped)
 
 
@@ -628,7 +632,7 @@ def _reliability_bins(p: Sequence[float], y: Sequence[float], n_bins: int) -> tu
 
 
 def evaluate_calibration(traces: Sequence[ObservationTrace], n_bins: int = 10) -> CalibrationReport:
-    """Score delta-fsrs-v3's recall predictions against reviews it had not yet seen.
+    """Score the scheduler's recall predictions against reviews it had not yet seen.
 
     A Brier score alone cannot say whether a model is good: 0.20 is excellent
     when the outcome is a coin flip and poor when 90% of answers are correct.
@@ -787,7 +791,7 @@ _SOURCE_BANNER = {
 
 _PREDICTOR_LABEL = {
     "fsrs_retrievability": "FSRS R(t) (chỉ đường quên)",
-    "mastery_decayed": "delta-fsrs-v3: mastery × R(t)",
+    "mastery_decayed": "delta-fsrs: mastery × R(t)",
     "running_accuracy": "Baseline: tỉ lệ đúng trước đó (Laplace)",
 }
 
@@ -900,7 +904,10 @@ def _spaced_review_states(
                 elapsed = (item.observed_at - snap.last_interacted_at).total_seconds() / 86_400.0
                 if elapsed >= min_gap_days:
                     out.append((user, elapsed, snap.stability_days, 1.0 if item.outcome == "correct" else 0.0))
-            snap = evolve_state(snap, item.outcome, item.confidence, item.observed_at)
+            snap = evolve_state(
+                snap, item.outcome, item.confidence, item.observed_at,
+                algorithm=algorithm_for(item.concept_id),
+            )
     return out
 
 

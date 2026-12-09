@@ -27,7 +27,7 @@ Language learning app (Duolingo-style). Stack:
 | `backend-service/scripts/generate_exercises_ai.py` | Fills lessons whose `content` is empty with AI-generated exercises (Groq) |
 | `backend-service/scripts/audit_course_content.py` | Reports/repairs published courses with unplayable lessons |
 | `backend-service/scripts/seed_learning_eval_exams.py` | Seeds 15 isomorphic Pre-test & 15 Post-test questions (`concept_id:<id>`, `eval_form:pre\|post`) and two `TestExam` papers for learning-effectiveness measurement |
-| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs-v3` Brier calibration |
+| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs` Brier calibration (each concept replayed under `algorithm_for`) |
 | `backend-service/scripts/generate_ielts_paper.py` | Original IELTS Academic Reading drafts from the pinned open-licence passages in `ielts_passage_manifest.json`; pure rules in `app/services/ielts_paper_builder.py` |
 | `flutter-app/lib/features/learning/presentation/screens/learning_roadmap_screen.dart` | Duolingo-style zigzag roadmap |
 | `ai-service/api/services/trace_cag/` | TRACE-CAG multi-hop reasoning pipeline |
@@ -51,12 +51,22 @@ Two engines model the learner, and **every graded activity must reach both**:
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`
-is `delta-fsrs-v3`. Retrievability, interval and the spacing bonus follow FSRS
+is `delta-fsrs-v4`. Retrievability, interval and the spacing bonus follow FSRS
 properly, but mastery moves by a delta rule with no transition probability and
 no slip/guess — do not assume Bayesian properties. Guess noise is handled by
 scaling observation confidence through `FORMAT_CONFIDENCE` (a correct
 four-option answer is worth less than a typed one), so pass `question_format`
 wherever the format is known.
+
+**v4 stopped rewarding cramming.** v3 multiplied mastery by R(t) before every
+update and counted an answer seconds after the last one as full evidence: ten
+correct answers in five minutes reached 0.95 and an 11-day interval, the same ten
+on schedule over 63 days 0.71. In v4 mastery is what was learned and forgetting
+lives in R(t) only; a correct answer counts by `_spacing_weight` (15% right after
+the last, 100% once due), a wrong one always in full. **`eval:` concepts stay on
+v3** (`algorithm_for`) because the study is pre-registered on it; anything that
+replays `evolve_state` must pass `algorithm=algorithm_for(concept_id)`. Rows keep
+the version that last wrote them, so mixed versions in one table are expected.
 
 **Scoring rules that exist because each was once wrong:**
 
