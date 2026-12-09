@@ -242,6 +242,14 @@
     "todayProgress": "Progrès aujourd'hui",
     "weeklyStats": "Stats de la semaine",
     "recommendations": "Recommandé pour vous",
+    "recommendationReason": {
+      "due": "À réviser maintenant",
+      "topic": "Vous étudiez souvent {topic}",
+      "gap": "Une compétence pas encore maîtrisée",
+      "level": "Adapté à votre niveau {level}",
+      "similar": "Proche de ce que vous apprenez",
+      "default": "Choisi pour vous"
+    },
     "loadingChallenges": "Chargement des défis...",
     "dailyChallenges": "Défis quotidiens",
     "challengesCompleted": "{completed}/{total} complétés",

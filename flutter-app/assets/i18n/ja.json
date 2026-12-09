@@ -242,6 +242,14 @@
     "todayProgress": "今日の進捗",
     "weeklyStats": "週間統計",
     "recommendations": "おすすめ",
+    "recommendationReason": {
+      "due": "復習の時期です",
+      "topic": "「{topic}」をよく学んでいます",
+      "gap": "まだ身についていないスキルです",
+      "level": "{level}レベルにぴったり",
+      "similar": "学習中の内容に近いです",
+      "default": "あなたにおすすめ"
+    },
     "loadingChallenges": "チャレンジを読み込んでいます...",
     "dailyChallenges": "デイリーチャレンジ",
     "challengesCompleted": "{completed}/{total} 完了",

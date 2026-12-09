@@ -30,6 +30,7 @@ import 'package:lexilingo_app/features/notifications/presentation/providers/noti
 import 'package:lexilingo_app/features/podcast/data/services/listening_history_recorder.dart';
 import 'package:lexilingo_app/features/podcast/presentation/providers/podcast_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
@@ -187,6 +188,7 @@ abstract final class UserSessionSync {
     _reset<PodcastProvider>(context, (p) => p.reset());
     _reset<BookProvider>(context, (p) => p.reset());
     _reset<LexiChatProvider>(context, (p) => p.reset());
+    _reset<RecommendationsProvider>(context, (p) => p.reset());
   }
 
   /// Singletons outside the widget tree that hold learner data in memory.
@@ -309,6 +311,10 @@ abstract final class UserSessionSync {
           p.leagueStatusError,
     );
     load<AchievementProvider>((p) => p.loadMyAchievements(), (p) => p.error);
+    if (!_unbuilt.contains(RecommendationsProvider)) {
+      final recommendations = _maybe<RecommendationsProvider>(context);
+      if (recommendations != null) unawaited(recommendations.load());
+    }
     await Future.wait(tasks);
     if (failures.isNotEmpty) throw StateError('Progress refresh incomplete');
   }

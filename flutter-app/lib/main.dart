@@ -124,6 +124,7 @@ import 'package:lexilingo_app/features/offline/presentation/pages/offline_sync_c
     deferred as offline_sync;
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/pages/lexi_chat_page.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/core/services/image_cache_limits.dart';
@@ -432,6 +433,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
         UserSessionSync.provider(() => di.sl<BookProvider>()),
         // Phase 6: Lexi Chat — Story Adventure
         UserSessionSync.provider(() => di.sl<LexiChatProvider>()),
+        UserSessionSync.provider(() => di.sl<RecommendationsProvider>()),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, child) {
