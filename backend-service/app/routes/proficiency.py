@@ -39,6 +39,7 @@ from app.schemas.proficiency import (
 )
 from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
+    LEVEL_ORDER,
     ProficiencyService,
     counts_as_exercise,
 )
@@ -509,10 +510,16 @@ async def record_exercise_results_for_user(
 
     # Diagnosis calls are independent network I/O — run them concurrently so a
     # batch of wrong exercises doesn't pay the ai-service timeout N times over.
+    # Each one is an LLM turn on ai-service, and the batch is client-sized: 50
+    # wrong answers in one request were 50 concurrent Groq calls, for a column
+    # (learner_errors.error_type) nothing reads yet.
     incorrect_exercises = [exercise for exercise in results if not exercise.is_correct]
-    diagnosed_error_types = await asyncio.gather(
-        *(_diagnose_or_none(exercise) for exercise in incorrect_exercises)
+    diagnosed_error_types = list(
+        await asyncio.gather(
+            *(_diagnose_or_none(exercise) for exercise in incorrect_exercises[:MAX_DIAGNOSED_PER_CALL])
+        )
     )
+    diagnosed_error_types += [None] * (len(incorrect_exercises) - len(diagnosed_error_types))
 
     for exercise, error_type in zip(incorrect_exercises, diagnosed_error_types):
         await record_learner_error(
@@ -714,6 +721,21 @@ async def record_exercise_results_for_user(
 # unbounded list of perfect results and both reach C2 and mint XP.
 MAX_CLIENT_REPORTED_RESULTS = 50
 SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
+# Wrong answers per call that get an ai-service diagnosis; the rest are filed undiagnosed.
+MAX_DIAGNOSED_PER_CALL = 3
+
+
+def _at_most_working_level(result: ExerciseResult, working: ProficiencyLevel | None) -> ExerciseResult:
+    """A client-reported result counts as evidence at the learner's working level at most.
+
+    The 50-result cap bounded one request, not the claim: repeated perfect "C2"
+    results still walked the score to 100. Capped at the working level, forged
+    perfects reach the next level's floor, which only opens the exam — and the
+    exam is graded on the server.
+    """
+    if working is None or LEVEL_ORDER.index(result.difficulty_level) <= LEVEL_ORDER.index(working):
+        return result
+    return result.model_copy(update={"difficulty_level": working})
 
 
 @router.post("/record-exercises", response_model=dict)
@@ -749,6 +771,11 @@ async def record_exercise_results(
         # receives, so its verdicts would be wrong evidence.
         if result.exercise_type not in SERVER_GRADED_EXERCISE_TYPES
     ]
+    try:
+        working = ProficiencyLevel(current_user.level)
+    except ValueError:
+        working = None
+    results = [_at_most_working_level(result, working) for result in results]
     return await record_exercise_results_for_user(
         db, current_user, results
     )
