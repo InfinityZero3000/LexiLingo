@@ -318,14 +318,19 @@ async def load_observed_traces(since: datetime | None) -> tuple[list[Observation
             LearnerObservationEvent.outcome,
             LearnerObservationEvent.confidence,
             LearnerObservationEvent.observed_at,
+            LearnerObservationEvent.question_format,
+            LearnerObservationEvent.source,
         ).where(LearnerObservationEvent.outcome.in_(("correct", "incorrect")))
         if since is not None:
             stmt = stmt.where(LearnerObservationEvent.observed_at >= since)
         rows = (await session.execute(stmt)).all()
 
     traces = [
-        ObservationTrace(str(u), c, o, max(0.0, min(1.0, float(conf))), at if at.tzinfo else at.replace(tzinfo=UTC))
-        for u, c, o, conf, at in rows
+        ObservationTrace(
+            str(u), c, o, max(0.0, min(1.0, float(conf))),
+            at if at.tzinfo else at.replace(tzinfo=UTC), fmt, src,
+        )
+        for u, c, o, conf, at, fmt, src in rows
         if u not in test_ids
     ]
     excluded = len({u for u, *_ in rows if u in test_ids})

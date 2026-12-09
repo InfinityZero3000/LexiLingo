@@ -169,6 +169,7 @@ async def ingest_learner_observation_batch(
             confidence=item.confidence,
             observed_at=item.observed_at,
             payload=item.payload,
+            source=(item.payload or {}).get("source") or "chat",
         )
         for item in request.observations
     ]

@@ -249,3 +249,24 @@ async def test_batch_get_answers_under_the_id_the_caller_asked_for(monkeypatch) 
 
     assert [item.concept_id for item in response.states] == ["concept:vocab.word.negotiate"]
     assert response.states[0].mastery_probability == 0.3
+
+
+@pytest.mark.asyncio
+async def test_chat_batch_rows_are_sourced_chat_unless_the_payload_says_otherwise(monkeypatch) -> None:
+    seen: list = []
+
+    async def ingest(_db, observations):
+        seen.extend(observations)
+        return set()
+
+    monkeypatch.setattr(learner_state_routes, "ingest_observations", ingest)
+    monkeypatch.setattr(learner_state_routes, "_record_turn_skill_evidence", AsyncMock())
+    plain = _observation("1" * 64)
+    tagged = _observation("2" * 64).model_copy(update={"payload": {"source": "vocab_review"}})
+    request = LearnerObservationBatchRequest(observations=[plain, tagged])
+
+    await learner_state_routes.ingest_learner_observation_batch(
+        request, _caller="ai-service", db=AsyncMock()
+    )
+
+    assert [item.source for item in seen] == ["chat", "vocab_review"]

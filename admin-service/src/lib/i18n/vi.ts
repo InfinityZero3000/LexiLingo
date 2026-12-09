@@ -1525,6 +1525,22 @@ const vi = {
     retry: "Thử lại",
     emptyTitle: "Chưa có đăng ký nào trong khoảng này",
     emptyDescription: "Hãy thử khoảng dài hơn.",
+    outcomes: {
+      title: "Kết quả học tập",
+      hint: "Tỉ lệ khái niệm vẫn trả lời đúng ở câu trả lời bài học do máy chủ chấm, cách lần ghi nhận gần nhất của khái niệm đó ít nhất 7 ngày. Flashcard tự chấm, chat, game lapse và bài tập do app tự báo không được tính. Tỉ lệ sai theo lần gặp dùng cùng các câu trả lời này.",
+      retention: "Giữ lại sau 7+ ngày",
+      reviews: "{n} lượt ôn từ {learners} người học",
+      unknown: "{n} lượt ôn không rõ nguồn, không được tính",
+      errK: "Tỉ lệ sai ở lần gặp thứ k",
+      weekly: "Theo tuần",
+      weekOf: "Tuần bắt đầu",
+      small: "Dưới 30 lượt ôn: con số này chưa đủ tin cậy.",
+      sourceSince: "Nguồn câu trả lời được ghi từ {date}; các dòng cũ được khôi phục từ phần payload còn lại.",
+      learners: "Người học",
+      smallShort: "quá ít để tin cậy",
+      none: "Chưa có lượt ôn chấm khách quan nào cách lần gặp trước từ 7 ngày.",
+      loadFailed: "Không tải được kết quả học tập",
+    },
   },
 
   // ============== Gem ledger ==============

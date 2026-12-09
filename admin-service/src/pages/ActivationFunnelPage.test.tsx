@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "../lib/i18n";
 import { ActivationFunnelPage } from "./ActivationFunnelPage";
 
-const api = vi.hoisted(() => ({ getActivationFunnel: vi.fn() }));
+const api = vi.hoisted(() => ({ getActivationFunnel: vi.fn(), getLearningOutcomes: vi.fn() }));
 vi.mock("../lib/analyticsApi", () => ({ ...api }));
 
 const step = (key: string, count: number, first: number | null, prev: number | null, extra = {}) => ({
@@ -36,6 +36,11 @@ beforeEach(() => {
     removeItem: (k: string) => void store.delete(k),
   });
   api.getActivationFunnel.mockReset();
+  api.getLearningOutcomes.mockReset();
+  api.getLearningOutcomes.mockResolvedValue({
+    window: { since: "", until: "" }, learners: 0, active_learners: 0, observations: 0, weekly: [], err_k: {}, source_data_since: null,
+    delayed_retention: { n: 40, correct: 30, rate: 0.75, ci_low: 0.6, ci_high: 0.86, unknown: 0, learners: 5 },
+  });
 });
 afterEach(cleanup);
 
