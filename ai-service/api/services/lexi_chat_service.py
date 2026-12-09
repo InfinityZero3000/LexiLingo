@@ -292,7 +292,7 @@ def _build_suggested_practice(
         return LexiSuggestedPractice(
             concept_id=concept_id,
             concept_title=title,
-            prompt=f"Cho tôi thêm 1 câu ví dụ để luyện tập '{title}'.",
+            prompt=f'Quiz me with one short question on "{title}". Don\'t give the answer until I reply.',
         )
     except Exception as exc:
         # warning, not debug: same reasoning as _build_session_recap above —

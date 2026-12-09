@@ -670,7 +670,11 @@ def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
     assert result is not None
     assert result.concept_id == "concept:past_simple"
     assert result.concept_title == "Past Simple Tense"
-    assert "Past Simple Tense" in result.prompt
+    assert result.prompt == (
+        'Quiz me with one short question on "Past Simple Tense". '
+        "Don't give the answer until I reply."
+    )
+    assert result.prompt.isascii()
 
 
 def test_suggested_practice_is_none_without_a_correction():

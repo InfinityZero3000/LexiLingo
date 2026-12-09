@@ -261,6 +261,7 @@ the version that last wrote them, so mixed versions in one table are expected.
   allowlist is duplicated in `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`: **change both**, an
   unknown key rejects the whole batch.
+- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score because chat records concept evidence only on errors.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds

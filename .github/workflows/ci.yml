@@ -275,6 +275,7 @@ jobs:
             tests/stt \
             tests/test_dependency_constraints.py \
             tests/test_lexi_session_management.py \
+            tests/test_lexi_chat_routes.py \
             tests/test_learner_observation_spool.py \
             tests/test_observation_spool_diagnosed_only.py \
             tests/test_observation_spool_golden.py \
