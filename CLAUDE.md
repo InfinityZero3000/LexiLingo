@@ -180,6 +180,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   and vocabulary — the core loop — ranked below anyone who had played one game,
   however much XP their profile showed. Never write either row by hand.
   `ranking_agent/apply.py` is the one exception: it batch-UPSERTs both.
+  `GET /xp/leaderboard` (Games) reads that same `LeaderboardEntry` week (overall, all leagues,
+  active users), not a GROUP BY over `XPTransaction`; keep it that way so both boards agree.
 - **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**
   (`xp_service`), which locks the user, writes the ledger row, the lifetime total and
   `record_daily_activity` in the caller's transaction (the caller commits).
