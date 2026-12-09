@@ -1,0 +1,286 @@
+# Data retention — what grows without bound, and what must move before it can be pruned
+
+Status: **proposal, nothing here is implemented.** No row is deleted by this document or by the PR that adds it.
+Whether to delete production data, and after how long, is the owner's decision. Each section ends with what has to
+be true first, so a later PR can implement one table at a time.
+
+Facts below come from the code on `dev` as of 2026-12-09 (file:function given for every reader). Row counts per
+action are what the code writes; no production volumes were measured for this document.
+
+## Tables that already have retention (the pattern to mirror)
+
+| Data | Window | Where | Why it is safe |
+|---|---|---|---|
+| `ExerciseAttempt` | 90 d | `app.tasks.skill_history.prune_exercise_attempts` (02:45) | write-only log; `SkillDailyStat` keeps one row per user/day/skill |
+| `WalletTransaction` | 365 d | `wallet_retention_service` / `prune-wallet-transactions` (03:05) | balance and lifetime totals live on `UserWallet` |
+| `product_events` | 90 d | `feature_processor.EVENT_RETENTION_DAYS`, `prune-product-events` (03:45) | recommender reads the newest 60 d |
+| Refresh tokens | spent + 1 d grace | `app.tasks.auth_tokens.prune_refresh_tokens` (02:15) | rotation writes a row per refresh |
+| Learner observations | payload 90 d, audit 365 d; pending/retry/dead rows never expire | `learner_state.cleanup_learner_observations` (02:30) | evidence still waiting to ship is kept |
+| Ops error counts | 30 d | `ops_errors.RETENTION_DAYS` | digest mail carries the history |
+
+The shape to copy: a Celery beat task, deletion in batches of a few thousand primary keys with one commit per
+batch (`PRUNE_BATCH_SIZE = 5000`, short statements on a 2-vCPU box), a `cutoff` in the result, and a precondition
+that the long-term number already lives in another table.
+
+Two things hold for every table below:
+
+- All of them reference `users` with `ON DELETE CASCADE` (`audit_logs` uses `SET NULL`), so account deletion
+  already removes a learner's rows; retention is about the learners who stay.
+- A prune is a `DELETE ... WHERE <time> < cutoff`. **Only the indexes below make that cheap.** Tables with no index
+  on their time column (`lesson_attempts`, `question_attempts`, `learner_errors`, `notifications`) need an additive
+  Alembic migration (expand-only, `CREATE INDEX CONCURRENTLY` style) *before* the prune task ships, or each batch
+  scans the table.
+
+---
+
+## 1. `question_attempts`
+
+**Written:** one row per submitted answer in a lesson, `POST /learning/attempts/{id}/answer`
+(`routes/learning.py`, the `QuestionAttempt(...)` insert). A lesson of N exercises writes N rows; a retried
+question writes another. The heaviest per-action table after `exercise_attempts`: it stores `user_answer` and
+`correct_answer` as text.
+
+**Readers (all scoped to one `lesson_attempt_id`, never a time range):**
+- `routes/learning.py` start/resume: distinct answered `question_id`s of the open attempt.
+- `routes/learning.py` answer: the previous row for the same question (one answer per question).
+- `routes/learning.py` completion: every row of the attempt, last answer wins.
+- Seed script only: `scripts/seed_empty_tables_and_crawl.py`.
+
+**Totals elsewhere:** `lesson_attempts.score / correct_answers / hints_used / time_spent_ms / xp_earned`, plus
+`LessonCompletion.best_score`; per-answer skill evidence goes to `exercise_attempts` (90 d) and the concept state.
+
+**Proposed window:** 90 d for rows of a *finished* `lesson_attempt`, same as `ExerciseAttempt`. For an unfinished
+attempt: close it after 30 d idle (`finished_at` set, `passed` false) and let it fall into the same rule.
+No reader looks at a finished attempt's answers after completion.
+
+**Move first:**
+1. Unfinished attempts are resumable forever (`start` reuses an open attempt while `lives_remaining > 0`).
+   Pruning answers of an open attempt would re-offer answered questions with the lives and score unchanged.
+   So: the idle-close step above has to ship first, and the prune must join to `lesson_attempts.finished_at`.
+2. An index on `question_attempts.created_at` (or prune through `lesson_attempts`, which has no time index either).
+3. Deleting a `lesson_attempts` row cascades to its answers, so if `lesson_attempts` is pruned (section 2) this
+   table follows for free; prune it separately only if `lesson_attempts` keeps its 365 d.
+
+**Risk:** low. `user_answer` is learner free text, so a window is also a privacy property.
+
+## 2. `lesson_attempts`
+
+**Written:** one row per lesson start (`routes/learning.py`, `LessonAttempt(...)`; a resume reuses the open row);
+updated per answer and at completion.
+
+**Readers:**
+- `routes/learning.py`: by attempt id and user, plus the open attempt of a lesson (`finished_at IS NULL`).
+- `services/item_effects_service.py`: the user's open attempt (hints/lives items).
+- `routes/challenges.py` daily quests: `xp_earned` and `time_spent_ms` summed for **today**.
+- `services/lessons_completed.py: count_completed_lessons`: passed attempts, **all time** (a UNION with
+  `LessonCompletion` and `UserProgress`, de-duplicated by lesson).
+- `routes/analytics.py` admin funnel (`_funnel_conditions`: `lesson_started`, `lesson_completed`) — existence
+  of any / any passed attempt, **all time**.
+- `routes/analytics.py` course and lesson analytics: `avg(score)`, `avg(time_spent_ms)`, attempt/pass counts,
+  **all time**, finished attempts only.
+- `services/reward_reconciliation.py`: every passed attempt of one user, **all time**, to rebuild a missing
+  ledger row (a repair tool run per user on demand).
+
+**Totals elsewhere:** `LessonCompletion` (unique per user+lesson, `best_score`, `is_passed`),
+`UserProgress` (status per lesson), `DailyActivity.lessons_completed`, the XP ledger.
+
+**Proposed window:** 365 d for finished attempts; open attempts handled by the idle-close rule above.
+
+**Move first:**
+- `count_completed_lessons` and the funnel already fall back to `LessonCompletion` / `UserProgress`; confirm
+  with a one-off query that no user has a passed `lesson_attempts` row without a `LessonCompletion` row (legacy
+  data) before pruning, otherwise their completed-lessons count would drop.
+- Admin analytics averages become "last 12 months". That is a visible change in `/admin` analytics; decide
+  whether all-time is wanted (then a per-lesson summary table is needed, not this prune).
+- `reward_reconciliation` can no longer rebuild ledger rows older than the window. Acceptable if the repair is
+  only needed for recent drift; say so in its docstring when this ships.
+- Time-column index (see above).
+
+**Risk:** medium, because of the all-time readers above. Do it after `question_attempts`.
+
+## 3. `learner_errors`
+
+**Written:** one row per *wrong* graded answer, on every graded surface: `record_exercise_results_for_user`
+(`routes/proficiency.py`, called from lessons, games, vocabulary, content quizzes and chat evidence) and per wrong
+game item at completion (`routes/games.py`). Via `learner_error_service.record_learner_error`, best effort.
+Stores `submitted_answer`, `correct_answer`, a JSON `context` (lesson/course/concept ids).
+
+**Readers:** only `services/learning_eval_service.py` (learning-study withdrawal): it loads **all of the user's
+errors** and deletes those whose `context.concept_id` starts with the `eval:` prefix. Nothing else reads the
+table; the code says so itself (`proficiency.py`: "a column nothing reads yet").
+
+**Totals elsewhere:** the same wrong answers are in `exercise_attempts` (90 d) and the concept state
+(`LearnerConceptState`, observation events). The diagnosed `error_type` exists only here.
+
+**Proposed window:** 90 d (same answers, same window as `ExerciseAttempt`); keep `error_type` aggregates if a
+reader appears later (a monthly `(user, skill, error_type, count)` table) — none exists now.
+
+**Move first:** a time-column index (only `user_id`, `source` and `(user_id, source)` are indexed). Optional but
+worthwhile: filter the withdrawal's `eval:` errors in SQL instead of loading every row of the user; pruning also
+shrinks that list.
+
+**Risk:** low. Free-text answers make this the table where a window matters most for privacy. If the learning
+study (`/learning-eval`) needs error history across its Pre/Post gap, check that gap is under 90 d first
+(`docs/research/learning-eval-preregistration.md`); nothing in code reads it for analysis today.
+
+## 4. `vocabulary_reviews`
+
+**Written:** one row per flashcard/review submission (`crud/vocabulary.py: submit_review`, called from
+`POST /vocabulary/review/{user_vocabulary_id}`). Six small columns; the highest-frequency per-learner table for an active reviewer.
+
+**Readers:**
+- `routes/vocabulary.py` review: `db.get(VocabularyReview, review_id)` — **idempotent replay** of a review the
+  client already sent (offline queue), by primary key, any age; and "paid today" (`reviewed_at >= today`).
+- `routes/challenges.py` daily quests: count of today's reviews.
+- Tests and seeds only otherwise. No history screen, no admin report.
+
+**Totals elsewhere:** `UserVocabulary.total_reviews / correct_reviews / streak / next_review_date / status`,
+`DailyActivity.vocabulary_reviewed`, FSRS state in `LearnerConceptState`. `ease_factor_after` / `interval_after`
+are frozen "for audit continuity" (comment in `submit_review`), not read.
+
+**Proposed window:** 180 d. Readers need at most a day; the replay lookup needs "as long as a client can hold an
+offline queue" (days), so 180 d is wide.
+
+**Move first:** nothing. `reviewed_at` is indexed. Confirm the offline queue drops items older than the window
+(the web queue is per-user pending words, not reviews).
+
+**Risk:** low. A replay older than the window would be treated as a new review (one extra XP-eligible review at
+most; the per-card daily payout rule still applies).
+
+## 5. `xp_transactions`
+
+**Written:** one row per XP award, through `record_xp_reward` (`services/xp_service.py`): lessons, vocabulary,
+games, news/book/video/podcast chunks, challenge claims, achievements; plus `ranking_agent/apply.py`
+(`achievement_batch`). A 0-XP row is still written when the daily cap is hit, because the row is the replay guard.
+
+**Readers:**
+- `xp_service.get_daily_xp` (today, capped sources) and `routes/challenges.py` content quests (today).
+- `services/nurture_service.py` streak-risk: any row since the learner's local midnight.
+- `routes/xp.py` profile: newest 20; content-activity: `days` up to 90 (the learner "Content" tab).
+- `routes/admin_user_support.py`: count and newest N for support.
+- **Every award:** the unique index `uq_xp_transactions_user_source_ref (user_id, source, source_id)` and the
+  pre-check in `award_xp_transaction` / `record_xp_reward`. `source_id` is the article, video, game session,
+  lesson attempt, achievement or review id, so this is what stops XP being earned twice for the same thing.
+- `services/reward_reconciliation.py`: the **whole** ledger of a user must sum to `users.total_xp`
+  (`ledger_total + candidate_total != account_total` aborts the repair).
+- (`GET /xp/leaderboard` read it until the leaderboard moved to `LeaderboardEntry`.)
+
+**Totals elsewhere:** `users.total_xp`, `DailyActivity.xp_earned`, `LeaderboardEntry.xp_earned` — but not the
+per-source history, the dedup keys, or the reconciliation identity.
+
+**Proposed window:** **none for now. Do not prune.** Deleting an old row re-opens its `source_id` (a news
+article, video, achievement or lesson attempt could be paid again if the client replays it) and breaks the
+ledger = balance identity the reconciliation tool relies on. Rows are narrow (one per award, not per answer).
+
+**If size ever forces it** (decide at a row count, e.g. several million, not by age): either (a) partition by month
+and archive cold partitions, keeping a permanent `(user_id, source, source_id)` key table for the dedup, or (b)
+replace rows older than 400 d with one `archive_rollup` row per user carrying their summed amount (keeps the
+identity), after copying the dedup keys. Both need the owner's sign-off; neither is a plain `DELETE`.
+
+**Side finding (cheap, separate PR):** the model declares `source` indexed twice (`index=True` and
+`Index("idx_xp_transactions_source")`, both in the baseline migration) and a single-column `user_id` index next to
+`(user_id, created_at)`: write amplification on the hottest write path.
+
+**Risk:** high if pruned naively; none if left alone.
+
+## 6. `game_sessions`
+
+**Written:** one row per game started (`crud/games.py: create_game_session`); updated on every attempt/resolve
+(`session_data` JSON holds the sealed item list, per-item outcomes and power-up state for `protocol=2` sessions),
+and at completion. Sessions that are started and never finished stay with their full `session_data`.
+
+**Readers:**
+- `routes/games.py`: by session id (and user) while a session is open or being completed.
+- `services/achievement_checker_service.py`: `count(*)` of the user's sessions with `completed_at` set and
+  `xp_awarded` true, **all time** (`games_completed` achievement progress).
+- `services/reward_reconciliation.py`: all awarded sessions of one user, **all time**.
+- No history list or admin report.
+
+**Totals elsewhere:** the XP ledger has one `source='game'` row per awarded session (`source_id` = session id);
+`UserAchievement` holds what is already unlocked.
+
+**Proposed window:** abandoned sessions (`completed_at IS NULL`): 14 d. Completed sessions: strip
+`session_data` (set to NULL) after 30 d, delete the row after 365 d.
+
+**Move first:** point `games_completed` at the ledger (`count(xp_transactions) where source = 'game'`, which is
+never pruned) so achievement progress does not shrink; accept that reconciliation cannot rebuild game rows older
+than the window. `idx_game_sessions_created` already exists.
+
+**Risk:** low for abandoned rows (the `session_data` is the largest thing in the table), medium for the delete
+because of `games_completed`.
+
+## 7. `audit_logs`
+
+**Written:** admin actions only: one row per successful admin write request (`AdminAuditMiddleware`), plus admin
+logins and refusals (`routes/auth.py: _audit_admin_login`) and explicit `record_admin_action` calls. Volume tracks
+the number of admins, not learners. Rows carry `ip_address`, `user_agent` and a `details` text with emails.
+
+**Readers:** `routes/rbac.py` audit-log list, filters, CSV export (up to `_CSV_MAX_ROWS`) and the dashboard's last
+10. Filters by date range, action, resource, user; `details`/`resource_id` free-text search is `ILIKE` (a scan).
+
+**Totals elsewhere:** none; the log is the record.
+
+**Proposed window:** keep 400 d (13 months) online, then export to cold storage before deleting; nothing is
+deleted until the export exists. Growth is not the driver here; privacy is: the rows outlive the account
+(`user_id` is `SET NULL` on deletion) and hold IP, user agent and email.
+
+**Move first:** an export job (CSV/JSONL to the same place as the backups) and the owner's call on the required
+retention for admin accountability.
+
+**Risk:** a deletion here is a compliance decision, not a performance one. Lowest priority.
+
+## 8. `activity_feeds`
+
+**Written:** one `league_change` row per promoted/demoted learner at each weekly league reset
+(`services/ranking_agent/apply.py`). `SocialCRUD.create_activity` has **no caller**; no other writer exists.
+
+**Readers:** `GET /gamification/feed` (`SocialCRUD.get_activity_feed`): newest first for the user and the people
+they follow, `limit <= 50` with `offset`, no date filter.
+
+**Totals elsewhere:** `LeaderboardEntry` (`league`, `is_promoted`, `is_demoted`) holds the same fact per week.
+
+**Proposed window:** 90 d.
+
+**Move first:** nothing. `created_at` is indexed.
+
+**Risk:** very low; deep pagination loses entries older than the window.
+
+## 9. `notifications`
+
+**Written:** the in-app inbox: nurture emails/pushes (`nurture_service`: D1, D3 once, streak-risk daily, weekly
+summary), vocabulary reminders (`reminder_service`), starter reward, "new follower" (`routes/gamification.py`),
+admin gift messages (`user_management`). Up to a few rows per active learner per day.
+
+**Readers:** `routes/notifications.py` list (`limit <= 100`, `offset`, newest first, no date filter), mark read,
+delete one / delete all. `nurture_service` reads **today's** nurture rows (daily send budget) and the dedupe key
+for the current period.
+
+**Totals elsewhere:** none needed. Dedupe keys are per day or ISO week; D1/D3 are one-shot but only eligible 24-96 h
+after signup, so an old row cannot cause a re-send.
+
+**Proposed window:** read notifications 90 d, unread 180 d.
+
+**Move first:** an index on `created_at` (only `user_id` and `(user_id, is_read)` exist). The unique
+`(user_id, type, dedupe_key)` index is the only constraint; it needs no change.
+
+**Risk:** low. Visible effect: very old inbox items disappear; a learner can already delete them all.
+
+---
+
+## Priority
+
+| # | Table | Proposed window | Must move first | Effort | Why this order |
+|---|---|---|---|---|---|
+| 1 | `learner_errors` | 90 d | time index | small | write-only, free-text answers, written on every graded surface |
+| 2 | `question_attempts` | 90 d (finished attempts) | idle-close of open attempts, time index | small-medium | per-answer volume, resume rule is the only trap |
+| 3 | `game_sessions` | abandoned 14 d; strip `session_data` 30 d; delete 365 d | `games_completed` read from the ledger | medium | bulky JSON on rows nobody reads again |
+| 4 | `vocabulary_reviews` | 180 d | none | small | no reader older than a day; index exists |
+| 5 | `notifications` | read 90 d / unread 180 d | time index | small | user-visible inbox, steady growth |
+| 6 | `activity_feeds` | 90 d | none | trivial | tiny, one writer |
+| 7 | `lesson_attempts` | 365 d | legacy-completion check, analytics decision, time index | medium | all-time analytics and reconciliation readers |
+| 8 | `audit_logs` | 400 d online, export first | export job, owner decision | medium | compliance, not capacity |
+| 9 | `xp_transactions` | **do not prune** | rollup + permanent dedup keys | large | the dedup guard and the balance identity |
+
+Suggested sequencing: 1, 2 and 4 can share one PR shape (a `retention_service` per table next to
+`wallet_retention_service`, a beat entry between 02:15 and 03:45, a test that seeds rows either side of the cutoff
+and asserts both the deleted and the kept set). 3 and 7 each need a reader moved first and should be their own PRs.

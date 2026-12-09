@@ -140,6 +140,10 @@ the version that last wrote them, so mixed versions in one table are expected.
 
 **Data growth is bounded on purpose:**
 
+- Tables with no retention yet (`question_attempts`, `learner_errors`, `vocabulary_reviews`,
+  `xp_transactions`, `lesson_attempts`, `game_sessions`, `audit_logs`, `activity_feeds`, `notifications`):
+  readers, proposed windows and what must move before pruning are in `docs/operations/DATA_RETENTION.md`.
+  `xp_transactions` is the dedup guard and the balance ledger — never prune it with a plain DELETE.
 - `ExerciseAttempt` is a write-only detail log. Nothing reads it back; it is
   pruned after 90 days by `app.tasks.skill_history.prune_exercise_attempts`.
 - `SkillDailyStat` is what survives — one row per (user, day, skill), merged
