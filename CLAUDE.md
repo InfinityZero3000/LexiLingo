@@ -43,6 +43,8 @@ Language learning app (Duolingo-style). Stack:
 
 ## Learner Signal Pipeline — where practice becomes data
 
+Every learner-model term (ranges, owners, readers, easy-to-confuse pairs) is defined in `docs/LEARNER_MODEL_GLOSSARY.md`.
+
 Two engines model the learner, and **every graded activity must reach both**:
 
 | Engine | Table | Written by |
@@ -317,7 +319,7 @@ change that the models do not declare is invisible to it.
 
 ## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
 
-To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v4`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
 
 - **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
   - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.
@@ -374,7 +376,15 @@ To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `T
   - Pre answers stay hidden until the Post-test is in; practice stops 24 h before the Post opens.
 - **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
   `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
-  the B1 promotion section. There is no learner route to sit them yet.
+  the B1 promotion section. Learners reach them only through the opt-in study routes in
+  `routes/learning_eval.py`: `/learning-eval/status`, `/consent`, `/withdraw`,
+  `/{pre|post}/start`, `/attempts/{id}/submit` and `/result`, `/practice/next` and
+  `/practice/answer`; the papers stay unpublished.
+- **North-star metric: delayed retention** — the share of concepts answered correctly on an
+  objectively graded review (`source=lesson_answer`, not `self_grade`) at least 7 days after the
+  previous recorded observation, with a Wilson 95% interval (`delayed_retention` in
+  `learning_effectiveness_eval.py`). `GET /admin/analytics/learning-outcomes` serves it with a weekly
+  series and ERR_k; what is excluded and why is in `docs/LEARNER_MODEL_GLOSSARY.md` section 9.
 
 ## Course Content Invariant
 

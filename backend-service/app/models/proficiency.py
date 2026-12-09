@@ -30,15 +30,16 @@ class UserProficiencyProfile(Base):
     User's overall proficiency profile.
     
     Tracks the multi-dimensional assessment of user's language abilities.
-    The `assessed_level` is the official CEFR level based on proficiency tests,
-    separate from the gamification XP system.
+    `assessed_level` is the learner's working CEFR level (equal to `users.level`):
+    a test sets it and the learner may change it. The level a test certified is
+    `users.certified_level`. Both are separate from the gamification XP system.
     """
     __tablename__ = "user_proficiency_profiles"
     
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     user_id = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     
-    # Official CEFR level based on proficiency assessment
+    # Working CEFR level (== users.level); the certified one is users.certified_level
     assessed_level = Column(String(5), default="A1", nullable=False)
     overall_score = Column(Float, default=0.0)
 

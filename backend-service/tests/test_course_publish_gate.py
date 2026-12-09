@@ -892,3 +892,26 @@ async def test_a_broken_item_rule_blocks_until_waived_and_an_outage_reads_unknow
         publish_url(course), headers=admin_headers, json={"is_published": True, "overrides": {"item_quality": REASON}}
     )
     assert ok.status_code == 200, ok.text
+
+
+@pytest.mark.asyncio
+async def test_concept_coverage_is_reported_but_never_changes_the_gate(
+    db_session: AsyncSession, fitting_lexicon
+):
+    bare, _ = await make_course(db_session)
+    tagged_content = {"exercises": [{**mc("e1", WORDS), "concept_id": "vocab:bread"}, mc("e2", WORDS[10:])]}
+    tagged, _ = await make_course(db_session, content=tagged_content)
+
+    a = await ce.course_readiness(db_session, bare.id)
+    b = await ce.course_readiness(db_session, tagged.id)
+
+    assert a["concept_coverage"]["with_concept_id"] == 0 and a["concept_coverage"]["coverage_pct"] == 0.0
+    assert b["concept_coverage"]["with_concept_id"] == 1 and b["concept_coverage"]["coverage_pct"] == 50.0
+    assert [c["id"] for c in a["checks"]] == [c["id"] for c in b["checks"]]
+    assert all("concept" not in c["id"] for c in a["checks"])
+
+    def gate(report):
+        items = [(i["check"], i["message"]) for i in report["blockers"] + report["overridable"]]
+        return items, report["ready"]
+
+    assert gate(a) == gate(b)

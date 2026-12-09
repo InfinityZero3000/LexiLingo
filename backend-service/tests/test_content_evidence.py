@@ -271,3 +271,8 @@ async def test_item_quality_issues_passes_lesson_vocab_targets_to_lint(monkeypat
     assert len(captured) == 1
     assert captured[0][0] == "B1"
     assert captured[0][1][0]["targets"] == ["technical debt"]
+
+
+def test_concept_coverage_in_a_report_is_not_an_unmet_item():
+    report = {"blockers": [], "overridable": [], "concept_coverage": {"coverage_pct": 0.0}}
+    assert ce.unmet(report) == []

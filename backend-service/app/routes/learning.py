@@ -22,6 +22,7 @@ from app.core.dependencies import get_current_user
 from app.core.free_form_writing import grade_free_form
 from app.clients.ai_service_client import AIServiceClient
 from app.services.audio_rate_limit import enforce_tts_rate_limit
+from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
 from app.services.xp_service import (
@@ -1087,7 +1088,7 @@ def _hyphen_forms(text: str) -> set[str]:
 # cartels want to use soccer to gain power", and no string comparison will ever
 # agree. Dictation and translation are deliberately absent: those do have one
 # right answer, so matching them exactly is correct.
-_FREE_FORM_WRITING_UI_TYPES = {"short_writing_answer"}
+_FREE_FORM_WRITING_UI_TYPES = FREE_FORM_WRITING_UI_TYPES
 
 def _is_free_form_writing(ui_type: Optional[str]) -> bool:
     return str(ui_type or "").lower() in _FREE_FORM_WRITING_UI_TYPES
