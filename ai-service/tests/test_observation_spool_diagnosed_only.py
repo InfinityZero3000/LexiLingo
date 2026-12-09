@@ -88,6 +88,7 @@ def _run(
     turn=TURN,
     fake=None,
     manager=None,
+    text=None,
 ):
     fake = fake or _fake()[0]
     manager = manager or MagicMock()
@@ -109,6 +110,7 @@ def _run(
                 trace_result=trace_result,
                 skill=skill,
                 difficulty_level=difficulty,
+                learner_text=text,
             )
         )
     sent = [c.args[0] for c in fake.persist_many.call_args_list]
@@ -498,3 +500,20 @@ def test_formatted_graph_response_records_its_weak_concepts():
         _anchor("writing", "incorrect", 0.8, 1, 75.0, "B1"),
         _root("concept:grammar.subject_verb_agreement", 1),
     ]
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_short_turn_is_not_scored_as_a_skill(flag):
+    """"Hi Lexi!" has no error to find: scored, it was a perfect writing answer every time."""
+    _, sent, _ = _run(_state(T17[:5], [], 0), flag=flag, text="Hi Lexi!")
+    assert not any((o.payload or {}).get("skill") for o in (sent or []))
+
+
+def test_a_short_turn_still_records_its_errors():
+    _, sent, _ = _run(_state(T17, ["concept:g01"], 1), text="I goed home")
+    assert _rows(sent) == [_root("concept:g01", 1)]
+
+
+def test_a_full_sentence_is_scored():
+    _, sent, _ = _run(_state(T17[:5], [], 0), text="I went to the market with my mother")
+    assert _rows(sent) == [_anchor("writing", "correct", 0.6, 0, 100.0, "B1")]

@@ -38,6 +38,10 @@ TARGET_RETENTION = 0.9
 MAX_BATCH_CONCEPTS = 100
 # Concepts owned by the learning-effectiveness study; see get_due_concepts_for_user.
 STUDY_CONCEPT_PREFIX = "eval:"
+# A chat turn's `skill:<skill>` observation only carries its CEFR skill payload
+# (routes/learner_state._record_turn_skill_evidence). A skill is not a thing to
+# recall, so it gets no concept row and is never scheduled for review.
+SKILL_ANCHOR_PREFIX = "skill:"
 MAX_OBSERVATION_BATCH = 100
 
 # FSRS power-law forgetting curve: R(t) = (1 + FACTOR * t / S) ** DECAY.
@@ -83,6 +87,10 @@ FORMAT_CONFIDENCE = {
     "reorder": 0.9,
     "fill_blank": 1.0,       # nothing to guess from
     "translate": 1.0,
+    # The learner's own Again/Hard/Good/Easy, which nothing checks: an "Easy"
+    # weighed as much as a typed answer, and 18 of the 31 spaced reviews on
+    # prod (2026-11-29) were these.
+    "self_grade": 0.6,
 }
 DEFAULT_FORMAT_CONFIDENCE = 1.0
 
@@ -417,6 +425,8 @@ async def get_due_concepts_for_user(
                 LearnerConceptState.next_review_at.is_not(None),
                 LearnerConceptState.next_review_at <= now,
                 ~LearnerConceptState.concept_id.startswith(STUDY_CONCEPT_PREFIX, autoescape=True),
+                # Rows written before skill anchors stopped getting one.
+                ~LearnerConceptState.concept_id.startswith(SKILL_ANCHOR_PREFIX, autoescape=True),
             )
             .order_by(LearnerConceptState.next_review_at.asc())
             .limit(min(limit, MAX_BATCH_CONCEPTS))
@@ -529,6 +539,15 @@ async def apply_observation_event(
         return False
     if event.status not in {"pending", "processing", "retry"}:
         raise ValueError(f"event status {event.status!r} is not applicable")
+
+    if event.concept_id.startswith(SKILL_ANCHOR_PREFIX):
+        # Its skill payload was scored on ingest; there is no concept to schedule.
+        event.status = "applied"
+        event.applied_at = now
+        event.claimed_at = None
+        event.last_error_code = None
+        await session.flush()
+        return True
 
     await session.execute(
         pg_insert(LearnerConceptState)

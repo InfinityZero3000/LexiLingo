@@ -671,6 +671,7 @@ class VocabularyCRUD:
             confidence=confidence,
             source="vocab_review",
             observed_at=now,
+            question_format="self_grade",
         )
 
         # Sync UserVocabulary as a read-cache so GET /vocabulary/due (which

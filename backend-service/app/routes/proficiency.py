@@ -40,6 +40,7 @@ from app.schemas.proficiency import (
 from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
     ProficiencyService,
+    counts_as_exercise,
 )
 from app.services.rank_service import (
     calculate_rank,
@@ -573,9 +574,11 @@ async def record_exercise_results_for_user(
 
     await _roll_up_daily_stats(db, current_user.id, results)
 
-    # Update profile statistics
-    correct_count = sum(1 for r in results if r.is_correct)
-    profile.total_exercises_completed = (profile.total_exercises_completed or 0) + len(results)
+    # Update profile statistics: graded exercises only, since volume and
+    # accuracy are exam-gate inputs (see UNCOUNTED_EXERCISE_TYPES).
+    counted = [r for r in results if counts_as_exercise(r)]
+    correct_count = sum(1 for r in counted if r.is_correct)
+    profile.total_exercises_completed = (profile.total_exercises_completed or 0) + len(counted)
     profile.total_correct_exercises = (profile.total_correct_exercises or 0) + correct_count
     
     # Update skill scores
@@ -617,8 +620,9 @@ async def record_exercise_results_for_user(
         old_score = skill_score.score or 0.0
         skill_score.score = new_score
         skill_score.confidence = confidence
-        skill_score.exercises_completed = (skill_score.exercises_completed or 0) + len(skill_results)
-        skill_score.correct_exercises = (skill_score.correct_exercises or 0) + sum(1 for r in skill_results if r.is_correct)
+        counted_skill = [r for r in skill_results if counts_as_exercise(r)]
+        skill_score.exercises_completed = (skill_score.exercises_completed or 0) + len(counted_skill)
+        skill_score.correct_exercises = (skill_score.correct_exercises or 0) + sum(1 for r in counted_skill if r.is_correct)
         skill_score.last_updated = datetime.now(timezone.utc)
         
         skill_updates[skill_type.value] = {

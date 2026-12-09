@@ -45,6 +45,7 @@ from app.services.proficiency_service import (
     SKILL_WEIGHTS,
     LEVEL_DIFFICULTY_MULTIPLIER,
     LEVEL_ORDER,
+    counts_as_exercise,
 )
 
 
@@ -180,14 +181,16 @@ class TestSkillScoreCalculation:
         A wrong answer used to still add half its score, so a badly
         pronounced word could raise the speaking score. What matters is how
         well it was answered; is_correct is only a label for accuracy stats.
+        B2 items, so a strong answer is evidence above the current 60.
         """
+        b2 = ProficiencyLevel.B2
         strong, _ = ProficiencyService.calculate_skill_score(
-            exercises=[_make_exercise(score=90.0, is_correct=True)],
+            exercises=[_make_exercise(score=90.0, is_correct=True, level=b2)],
             skill=SkillType.VOCABULARY,
             current_score=60,
         )
         weak, _ = ProficiencyService.calculate_skill_score(
-            exercises=[_make_exercise(score=20.0, is_correct=False)],
+            exercises=[_make_exercise(score=20.0, is_correct=False, level=b2)],
             skill=SkillType.VOCABULARY,
             current_score=60,
         )
@@ -195,12 +198,12 @@ class TestSkillScoreCalculation:
 
         # Same measured score, different label → same movement.
         labelled_correct, _ = ProficiencyService.calculate_skill_score(
-            exercises=[_make_exercise(score=80.0, is_correct=True)],
+            exercises=[_make_exercise(score=80.0, is_correct=True, level=b2)],
             skill=SkillType.VOCABULARY,
             current_score=60,
         )
         labelled_wrong, _ = ProficiencyService.calculate_skill_score(
-            exercises=[_make_exercise(score=80.0, is_correct=False)],
+            exercises=[_make_exercise(score=80.0, is_correct=False, level=b2)],
             skill=SkillType.VOCABULARY,
             current_score=60,
         )
@@ -686,7 +689,7 @@ class TestEdgeCases:
         assert score == 0.0
 
     def test_perfect_scores(self):
-        """All exercises with score=100 and correct should give high score."""
+        """Perfect B1 answers lift the score toward the B2 floor (72), never to 100."""
         exercises = [
             _make_exercise(score=100.0, is_correct=True, level=ProficiencyLevel.B1)
             for _ in range(10)
@@ -696,9 +699,9 @@ class TestEdgeCases:
         )
         # Ten answers move the score a long way but must not max it — the old
         # version returned a flat 100 from the very first one.
-        assert 30 <= score <= 60, f"10 perfect exercises from zero, got {score}"
+        assert 20 <= score <= 40, f"10 perfect exercises from zero, got {score}"
 
-        # Fifty of them should get close to the ceiling without reaching it.
+        # Fifty of them get close to what B1 answers can prove, the B2 floor.
         many, _ = ProficiencyService.calculate_skill_score(
             exercises=[
                 _make_exercise(score=100.0, is_correct=True, level=ProficiencyLevel.B1)
@@ -707,7 +710,7 @@ class TestEdgeCases:
             skill=SkillType.VOCABULARY,
             current_score=0,
         )
-        assert 85 <= many < 100, f"50 perfect exercises should approach 100, got {many}"
+        assert 60 <= many <= 72, f"50 perfect B1 exercises should approach 72, got {many}"
 
     def test_progress_100_at_max_level(self):
         """At C2, progress should be 100%."""
@@ -873,3 +876,52 @@ class TestSeedDataConsistency:
         """~68% accuracy is realistic for a B1 learner."""
         accuracy = 0.68
         assert 0.5 <= accuracy <= 0.85, "68% accuracy is within realistic range"
+
+
+class TestSkillScoreEvidenceCeiling:
+    """A correct answer is evidence of ability up to its own level, not of 100."""
+
+    def _run(self, level, score, n, start=65.0, exercise_type="test_exercise"):
+        current, confidence, counted = start, 0.0, 0
+        for _ in range(n):
+            exercise = ExerciseResult(
+                exercise_type=exercise_type, skill=SkillType.WRITING, difficulty_level=level,
+                is_correct=score >= 60, score=score,
+            )
+            current, confidence = ProficiencyService.calculate_skill_score(
+                [exercise], SkillType.WRITING, current_score=current, prior_exercises=counted,
+                current_level=ProficiencyLevel.B1,
+            )
+            counted += counts_as_exercise(exercise)
+        return current, confidence
+
+    def test_easy_answers_never_raise_a_higher_score(self):
+        score, _ = self._run(ProficiencyLevel.A1, 100.0, 200)
+        assert score == 65.0, "200 correct A1 answers took a B1 learner to 99.8"
+
+    def test_answers_at_a_level_converge_to_the_next_level_floor_not_to_100(self):
+        score, _ = self._run(ProficiencyLevel.B1, 100.0, 300)
+        assert 71.0 <= score <= 72.0
+
+    def test_harder_items_still_lift_the_score(self):
+        score, _ = self._run(ProficiencyLevel.B2, 100.0, 50)
+        assert score > 72.0
+
+    def test_missing_easy_items_still_pulls_the_score_down(self):
+        score, _ = self._run(ProficiencyLevel.A1, 0.0, 10, start=80.0)
+        assert score < 70.0
+
+    def test_a_partial_answer_on_an_easy_item_moves_less_than_a_miss(self):
+        partial, _ = self._run(ProficiencyLevel.A1, 50.0, 1, start=80.0)
+        miss, _ = self._run(ProficiencyLevel.A1, 0.0, 1, start=80.0)
+        assert miss < partial < 80.0
+
+    def test_chat_turns_move_the_score_but_not_its_confidence(self):
+        _, confidence = self._run(ProficiencyLevel.B1, 100.0, 60, exercise_type="conversation_turn")
+        assert confidence == 0.0
+        _, graded = self._run(ProficiencyLevel.B1, 100.0, 60)
+        assert graded == 1.0
+
+    def test_c2_answers_can_reach_100(self):
+        score, _ = self._run(ProficiencyLevel.C2, 100.0, 300)
+        assert score > 99.0

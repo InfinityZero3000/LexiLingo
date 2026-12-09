@@ -575,3 +575,55 @@ async def test_ingestion_stores_kg_ids_in_the_short_form() -> None:
     params = captured[0].compile(dialect=postgresql.dialect()).params
     assert "grammar:past_simple" in params.values()
     assert "concept:grammar.past_simple" not in params.values()
+
+
+@pytest.mark.asyncio
+async def test_a_skill_anchor_is_applied_without_a_concept_row() -> None:
+    """`skill:writing` carries a chat turn's skill score; scheduling it put a skill in the review queue."""
+    event = SimpleNamespace(
+        user_id=uuid4(),
+        concept_id="skill:writing",
+        outcome="correct",
+        confidence=0.6,
+        observed_at=NOW,
+        status="pending",
+        applied_at=None,
+        claimed_at=NOW,
+        last_error_code="transient",
+    )
+    session = MagicMock()
+    session.scalar = AsyncMock(return_value=event)
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    assert await apply_observation_event(session, uuid4(), now=NOW) is True
+
+    session.execute.assert_not_awaited()
+    assert event.status == "applied"
+    assert event.applied_at == NOW
+    assert event.claimed_at is None
+    assert event.last_error_code is None
+
+
+@pytest.mark.asyncio
+async def test_due_concepts_leave_out_study_and_skill_rows() -> None:
+    scalar_rows = MagicMock()
+    scalar_rows.all.return_value = []
+    session = MagicMock()
+    session.scalars = AsyncMock(return_value=scalar_rows)
+
+    await get_due_concepts_for_user(session, uuid4(), now=NOW)
+
+    sql = str(
+        session.scalars.await_args.args[0].compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "concept_id NOT LIKE 'eval:'" in sql
+    assert "concept_id NOT LIKE 'skill:'" in sql
+
+
+def test_a_self_graded_easy_is_weaker_evidence_than_a_typed_answer() -> None:
+    from app.services.learner_state import FORMAT_CONFIDENCE
+
+    assert FORMAT_CONFIDENCE["self_grade"] < FORMAT_CONFIDENCE["fill_blank"]
