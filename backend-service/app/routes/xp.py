@@ -33,7 +33,9 @@ from app.services.xp_service import (
     get_daily_xp,
     get_streak_days,
 )
+from app.crud.gamification import LeaderboardCRUD
 from app.crud.leaderboard import competition_ranks
+from app.models.gamification import LeaderboardEntry
 
 router = APIRouter(prefix="/xp", tags=["XP System"])
 
@@ -350,30 +352,23 @@ async def get_leaderboard(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Get weekly XP leaderboard — top users by XP earned this week.
-    Also returns current user's rank.
+    Weekly XP leaderboard across all leagues, read from `LeaderboardEntry`
+    (the same rows the league board uses). Also returns the caller's rank.
     """
-    week_start = datetime.now(timezone.utc) - timedelta(days=datetime.now(timezone.utc).weekday())
-    week_start = week_start.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start, _ = LeaderboardCRUD.get_current_week_range()
 
-    # Weekly XP per user
-    weekly_subq = (
-        select(
-            XPTransaction.user_id,
-            func.sum(XPTransaction.amount).label("weekly_xp"),
-        )
-        .where(XPTransaction.created_at >= week_start)
-        .group_by(XPTransaction.user_id)
-        .subquery()
-    )
-
-    # Join with users table
+    # One row per user per week (`record_daily_activity` is the only writer), so
+    # this reads active users, not every ledger row of the week.
     result = await db.execute(
-        select(User, weekly_subq.c.weekly_xp)
-        .join(weekly_subq, User.id == weekly_subq.c.user_id)
-        .where(weekly_subq.c.weekly_xp > 0)
+        select(User, LeaderboardEntry.xp_earned)
+        .join(LeaderboardEntry, LeaderboardEntry.user_id == User.id)
+        .where(
+            LeaderboardEntry.week_start == week_start,
+            LeaderboardEntry.xp_earned > 0,
+            User.is_active.is_(True),
+        )
         .order_by(
-            (weekly_subq.c.weekly_xp).desc().nullslast(),
+            LeaderboardEntry.xp_earned.desc(),
             User.total_xp.desc().nullslast(),
             User.username,
         )
@@ -381,47 +376,39 @@ async def get_leaderboard(
     )
     rows = result.all()
 
-    weekly_scores = [int(weekly_xp or 0) for _, weekly_xp in rows]
-    ranks = competition_ranks(weekly_scores)
-    entries = []
-    for rank, (user, weekly_xp) in zip(ranks, rows):
-        entries.append(
-            {
-                "rank": rank,
-                "user_id": str(user.id),
-                "username": user.username,
-                "display_name": user.display_name or user.username,
-                "total_xp": user.total_xp or 0,
-                "numeric_level": user.numeric_level or 1,
-                "weekly_xp": int(weekly_xp or 0),
-            }
-        )
+    ranks = competition_ranks([int(xp or 0) for _, xp in rows])
+    entries = [
+        {
+            "rank": rank,
+            "user_id": str(user.id),
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "total_xp": user.total_xp or 0,
+            "numeric_level": user.numeric_level or 1,
+            "weekly_xp": int(xp or 0),
+        }
+        for rank, (user, xp) in zip(ranks, rows)
+    ]
 
-    # Current user's rank (if not in top N)
-    user_rank = None
-    current_weekly = await db.execute(
-        select(func.coalesce(func.sum(XPTransaction.amount), 0))
-        .where(
-            XPTransaction.user_id == current_user.id,
-            XPTransaction.created_at >= week_start,
+    own = await db.execute(
+        select(LeaderboardEntry.xp_earned).where(
+            LeaderboardEntry.user_id == current_user.id,
+            LeaderboardEntry.week_start == week_start,
         )
     )
-    current_weekly_xp = int(current_weekly.scalar() or 0)
+    current_weekly_xp = int(own.scalar() or 0)
 
-    rank_count = await db.execute(
+    ahead = await db.execute(
         select(func.count())
-        .select_from(
-            select(
-                XPTransaction.user_id,
-                func.sum(XPTransaction.amount).label("wk"),
-            )
-            .where(XPTransaction.created_at >= week_start)
-            .group_by(XPTransaction.user_id)
-            .having(func.sum(XPTransaction.amount) > current_weekly_xp)
-            .subquery()
+        .select_from(LeaderboardEntry)
+        .join(User, User.id == LeaderboardEntry.user_id)
+        .where(
+            LeaderboardEntry.week_start == week_start,
+            LeaderboardEntry.xp_earned > current_weekly_xp,
+            User.is_active.is_(True),
         )
     )
-    user_rank = int(rank_count.scalar() or 0) + 1
+    user_rank = int(ahead.scalar() or 0) + 1
 
     return {
         "entries": entries,
