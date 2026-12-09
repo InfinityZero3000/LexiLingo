@@ -16,6 +16,7 @@ from app.services.learner_state import (
     INITIAL_STABILITY_LAPSE,
     INITIAL_STABILITY_RECALL,
     TARGET_RETENTION,
+    FORMAT_CONFIDENCE,
     LearnerStateSnapshot,
     ObservationInput,
     TooManyConceptsError,
@@ -704,3 +705,8 @@ async def test_apply_picks_the_algorithm_by_concept(concept_id: str, expected: s
     await apply_observation_event(session, uuid4(), now=NOW)
 
     assert state.algorithm_version == expected
+
+
+def test_translation_format_is_a_known_full_confidence_format() -> None:
+    assert FORMAT_CONFIDENCE["translation"] == 1.0
+

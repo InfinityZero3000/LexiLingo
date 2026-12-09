@@ -1527,6 +1527,22 @@ const en: Translations = {
     retry: "Retry",
     emptyTitle: "No signups in this window",
     emptyDescription: "Try a longer window.",
+    outcomes: {
+      title: "Learning outcomes",
+      hint: "Share of concepts still answered correctly on a lesson answer graded by the server, at least 7 days after the last recorded observation of that concept. Self-graded flashcards, chat, game lapses and client-reported exercises are not counted. Error rate by exposure uses the same answers.",
+      retention: "Delayed retention (7+ days)",
+      reviews: "{n} reviews from {learners} learners",
+      unknown: "{n} reviews of unknown source, not counted",
+      errK: "Error rate at the k-th exposure",
+      weekly: "By week",
+      weekOf: "Week of",
+      small: "Fewer than 30 reviews: this number is not yet reliable.",
+      sourceSince: "Answer source has been recorded since {date}; for older rows it was recovered from what payloads still held.",
+      learners: "Learners",
+      smallShort: "too few to rely on",
+      none: "No objectively graded review 7+ days after an earlier exposure yet.",
+      loadFailed: "Failed to load learning outcomes",
+    },
   },
 
   // ============== Gem ledger ==============

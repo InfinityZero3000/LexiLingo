@@ -95,3 +95,57 @@ async def test_emit_concept_observation_swallows_failure_without_aborting_sessio
         )
     )
     assert state is None
+
+
+@pytest.mark.asyncio
+async def test_record_concept_observation_persists_source_and_normalised_format(
+    db_session: AsyncSession, test_user
+):
+    from app.services.learner_state import record_concept_observation
+
+    await record_concept_observation(
+        db_session,
+        user_id=test_user.id,
+        concept_id="vocab:apple",
+        outcome="correct",
+        confidence=1.0,
+        source="vocab_review",
+        question_format="  Self_Grade ",
+    )
+    await db_session.commit()
+
+    event = await db_session.scalar(
+        select(LearnerObservationEvent).where(LearnerObservationEvent.user_id == test_user.id)
+    )
+    assert (event.source, event.question_format) == ("vocab_review", "self_grade")
+    assert event.payload == {"source": "vocab_review"}
+    assert event.confidence == pytest.approx(0.6)
+
+
+@pytest.mark.asyncio
+async def test_ingest_falls_back_to_payload_source_and_bounds_the_labels(
+    db_session: AsyncSession, test_user
+):
+    from app.services.learner_state import ObservationInput, ingest_observations
+
+    now = datetime.now(UTC)
+    base = {"user_id": test_user.id, "concept_id": "vocab:pear", "outcome": "correct",
+            "confidence": 1.0, "observed_at": now}
+    await ingest_observations(db_session, [
+        ObservationInput(event_id="a" * 64, source="Game", question_format="  Fill_Blank ", **base),
+        ObservationInput(event_id="b" * 64, payload={"source": "chat"}, question_format=" ", **base),
+        ObservationInput(event_id="c" * 64, source="x" * 80, **base),
+        ObservationInput(event_id="d" * 64, **base),
+    ])
+    await db_session.commit()
+
+    rows = {
+        e.event_id[0]: (e.source, e.question_format)
+        for e in (await db_session.scalars(select(LearnerObservationEvent))).all()
+    }
+    assert rows == {
+        "a": ("game", "fill_blank"),
+        "b": ("chat", None),
+        "c": ("x" * 40, None),
+        "d": (None, None),
+    }

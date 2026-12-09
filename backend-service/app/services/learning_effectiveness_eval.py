@@ -12,9 +12,9 @@ from __future__ import annotations
 import math
 import random
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from app.services.learner_state import (
     LearnerStateSnapshot,
@@ -346,6 +346,8 @@ class ObservationTrace:
     outcome: str  # "correct" or "incorrect"
     confidence: float
     observed_at: datetime
+    question_format: str | None = None
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -528,6 +530,82 @@ def error_recurrence_by_attempt(
         for k, vals in sorted(errors_at_k.items())
         if vals
     }
+
+
+# "exercise" is client-reported and, on a learning concept, miss-only (pronunciation); games write only "game_lapse".
+OBJECTIVE_SOURCES = frozenset({"lesson_answer"})
+NON_LEARNING_PREFIXES = ("eval:", "skill:")
+
+
+def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n == 0:
+        return (0.0, 1.0)
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+@dataclass(frozen=True, slots=True)
+class DelayedRetention:
+    n: int
+    correct: int
+    rate: float | None
+    ci_low: float | None
+    ci_high: float | None
+    unknown: int
+    learners: int
+
+
+def _delayed_items(
+    traces: Sequence[ObservationTrace], min_gap_days: float, since: datetime | None
+) -> Iterator[tuple[datetime, str, bool | None]]:
+    """Yield (observed_at, user_id, correct) per counted review; correct is None when the source is unknown."""
+    gap = timedelta(days=min_gap_days)
+    grouped: dict[tuple[str, str], list[ObservationTrace]] = defaultdict(list)
+    for t in traces:
+        if not t.concept_id.startswith(NON_LEARNING_PREFIXES):
+            grouped[(t.user_id, t.concept_id)].append(t)
+    for seq in grouped.values():
+        ordered = sorted(seq, key=lambda x: x.observed_at)
+        for prev, cur in zip(ordered, ordered[1:], strict=False):
+            if cur.observed_at - prev.observed_at < gap or (since and cur.observed_at < since):
+                continue
+            if cur.source is None:
+                yield cur.observed_at, cur.user_id, None
+            elif cur.question_format != "self_grade" and cur.source in OBJECTIVE_SOURCES:
+                yield cur.observed_at, cur.user_id, cur.outcome == "correct"
+
+
+def _summarise(items: Sequence[tuple[str, bool | None]]) -> DelayedRetention:
+    counted = [(u, c) for u, c in items if c is not None]
+    n, correct = len(counted), sum(c for _, c in counted)
+    learners = len({u for u, _ in counted})
+    if n == 0:
+        return DelayedRetention(0, 0, None, None, None, len(items), 0)
+    low, high = wilson_interval(correct, n)
+    return DelayedRetention(n, correct, correct / n, low, high, len(items) - n, learners)
+
+
+def delayed_retention(
+    traces: Sequence[ObservationTrace], min_gap_days: float = 7.0, since: datetime | None = None
+) -> DelayedRetention:
+    """Share of concepts still answered correctly on an objectively graded review >= min_gap_days after the previous observation.
+
+    ``since`` limits which reviews count, not which earlier observations set the gap.
+    """
+    return _summarise([(u, ok) for _, u, ok in _delayed_items(traces, min_gap_days, since)])
+
+
+def weekly_delayed_retention(
+    traces: Sequence[ObservationTrace], min_gap_days: float = 7.0, since: datetime | None = None
+) -> list[tuple[date, DelayedRetention]]:
+    weeks: dict[date, list[tuple[str, bool | None]]] = defaultdict(list)
+    for at, user, ok in _delayed_items(traces, min_gap_days, since):
+        day = at.date()
+        weeks[day - timedelta(days=day.weekday())].append((user, ok))
+    return [(week, _summarise(items)) for week, items in sorted(weeks.items())]
 
 
 def error_recurrence_after_first_error(

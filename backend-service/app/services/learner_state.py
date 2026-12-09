@@ -99,6 +99,7 @@ FORMAT_CONFIDENCE = {
     "reorder": 0.9,
     "fill_blank": 1.0,       # nothing to guess from
     "translate": 1.0,
+    "translation": 1.0,
     # The learner's own Again/Hard/Good/Easy, which nothing checks: an "Easy"
     # weighed as much as a typed answer, and 18 of the 31 spaced reviews on
     # prod (2026-11-29) were these.
@@ -130,6 +131,13 @@ class ObservationInput:
     observed_at: datetime
     session_id: str | None = None
     payload: dict[str, Any] | None = None
+    source: str | None = None
+    question_format: str | None = None
+
+
+def _label(value: Any, width: int) -> str | None:
+    text = str(value).strip().lower()[:width] if value else ""
+    return text or None
 
 
 @dataclass(frozen=True, slots=True)
@@ -502,6 +510,8 @@ async def ingest_observations(
             "confidence": item.confidence,
             "observed_at": item.observed_at,
             "payload": item.payload,
+            "source": _label(item.source or (item.payload or {}).get("source"), 40),
+            "question_format": _label(item.question_format, 32),
             "status": "pending",
             # Queue availability is server time, independent of client clock
             # skew in the pedagogical observation timestamp.
@@ -657,10 +667,9 @@ async def record_concept_observation(
     """
     concept_id = canonical_concept_id(concept_id)
     now = observed_at or datetime.now(UTC)
+    question_format = _label(question_format, 32)
     if question_format:
-        confidence *= FORMAT_CONFIDENCE.get(
-            question_format.strip().lower(), DEFAULT_FORMAT_CONFIDENCE
-        )
+        confidence *= FORMAT_CONFIDENCE.get(question_format, DEFAULT_FORMAT_CONFIDENCE)
     confidence = _clamp(0.0, 1.0, confidence)
     event_id = hashlib.sha256(
         f"{source}:{user_id}:{concept_id}:{now.isoformat()}".encode()
@@ -678,6 +687,8 @@ async def record_concept_observation(
                 observed_at=now,
                 session_id=session_id,
                 payload={"source": source},
+                source=source,
+                question_format=question_format,
             )
         ],
     )

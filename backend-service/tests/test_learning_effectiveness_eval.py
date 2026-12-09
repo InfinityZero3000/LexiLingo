@@ -13,6 +13,9 @@ from app.services.learning_effectiveness_eval import (
     PRE_TEST_TITLE,
     LearnerEvalRecord,
     ObservationTrace,
+    delayed_retention,
+    weekly_delayed_retention,
+    wilson_interval,
     bootstrap_diff_ci,
     bootstrap_mean_ci,
     cohens_d,
@@ -342,3 +345,95 @@ def test_mixed_paper_is_more_precise_than_mcq_only():
         r = run_simulation(SimConfig(n_per_group=60, seed=11, paper=paper)).report
         widths[paper] = r.ancova.ci95_high - r.ancova.ci95_low
     assert widths["mixed"] < widths["mcq"]
+
+
+def _obs(day: float, source: str | None = "lesson_answer", outcome: str = "correct",
+         fmt: str | None = None, concept: str = "grammar:a", user: str = "u1") -> ObservationTrace:
+    return ObservationTrace(user, concept, outcome, 1.0, T0 + timedelta(days=day), fmt, source)
+
+
+def test_wilson_matches_hand_computed_value_and_empty_sample():
+    low, high = wilson_interval(8, 10)
+    assert (low, high) == pytest.approx((0.4902, 0.9433), abs=1e-3)
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+
+
+def test_delayed_retention_gap_boundary_is_inclusive_at_seven_days():
+    assert delayed_retention([_obs(0), _obs(7)]).n == 1
+    assert delayed_retention([_obs(0), _obs(6.9)]).n == 0
+
+
+def test_delayed_retention_counts_correct_and_reports_interval():
+    traces = [
+        _obs(0, user="u1"), _obs(8, user="u1"),
+        _obs(0, user="u2"), _obs(8, user="u2", outcome="incorrect"),
+        _obs(0, user="u3"), _obs(8, user="u3", source="exercise"),
+    ]
+    r = delayed_retention(traces)
+    assert (r.n, r.correct, r.unknown, r.learners) == (2, 1, 0, 2)
+    assert r.rate == pytest.approx(1 / 2)
+    assert r.ci_low < r.rate < r.ci_high
+
+
+def test_any_exposure_restarts_the_clock_even_a_self_graded_one():
+    traces = [_obs(0), _obs(5, "vocab_review", fmt="self_grade"), _obs(10)]
+    assert delayed_retention(traces).n == 0
+    assert delayed_retention(traces[:1] + [_obs(8)]).n == 1
+
+
+def test_first_observation_and_non_learning_concepts_never_count():
+    assert delayed_retention([_obs(30)]).n == 0
+    for concept in ("eval:grammar:a", "skill:speaking"):
+        assert delayed_retention([_obs(0, concept=concept), _obs(9, concept=concept)]).n == 0
+
+
+@pytest.mark.parametrize("source,fmt", [
+    ("chat", None), ("game_lapse", None), ("game", None), ("exercise", None), ("vocab_review", "self_grade"),
+    ("lesson_answer", "self_grade"), ("learning_eval_pre", None),
+])
+def test_one_sided_or_self_graded_sources_are_not_counted(source, fmt):
+    r = delayed_retention([_obs(0), _obs(9, source, fmt=fmt)])
+    assert (r.n, r.unknown) == (0, 0)
+
+
+def test_unknown_source_is_reported_not_counted_and_empty_rate_is_none():
+    r = delayed_retention([_obs(0), _obs(9, source=None)])
+    assert (r.n, r.unknown, r.rate, r.ci_low, r.ci_high) == (0, 1, None, None, None)
+
+
+def test_weekly_delayed_retention_buckets_by_monday_of_the_counted_review():
+    # T0 is Sunday 2026-11-01; day 8 = Monday 2026-11-09, day 16 = Tuesday 2026-11-17.
+    traces = [
+        _obs(0, user="u1"), _obs(8, user="u1"),
+        _obs(0, user="u2"), _obs(16, user="u2", outcome="incorrect"),
+    ]
+    weeks = weekly_delayed_retention(traces)
+    assert [(w.isoformat(), r.n, r.correct) for w, r in weeks] == [
+        ("2026-11-09", 1, 1), ("2026-11-16", 1, 0),
+    ]
+
+
+def test_since_limits_which_reviews_count_but_not_which_observation_sets_the_gap():
+    traces = [_obs(0), _obs(10), _obs(20, outcome="incorrect")]
+    since = T0 + timedelta(days=15)
+    r = delayed_retention(traces, since=since)
+    assert (r.n, r.correct) == (1, 0)
+    assert [(w.isoformat(), x.n) for w, x in weekly_delayed_retention(traces, since=since)] == [("2026-11-16", 1)]
+    assert delayed_retention([_obs(14), _obs(16)], since=since).n == 0
+
+
+def test_since_keeps_the_real_gap_to_an_observation_before_the_window():
+    since = T0 + timedelta(days=9)
+    assert delayed_retention([_obs(0), _obs(10)], since=since).n == 1
+
+
+def test_learners_counts_distinct_users_behind_n_overall_and_per_week():
+    traces = [
+        _obs(0, user="u1", concept="a"), _obs(8, user="u1", concept="a"),
+        _obs(0, user="u1", concept="b"), _obs(8, user="u1", concept="b"),
+        _obs(0, user="u2", concept="a"), _obs(8, user="u2", concept="a"),
+        _obs(0, user="u3", concept="a", source=None), _obs(8, user="u3", concept="a", source=None),
+    ]
+    r = delayed_retention(traces)
+    assert (r.n, r.learners, r.unknown) == (3, 2, 1)
+    assert [(x.n, x.learners) for _, x in weekly_delayed_retention(traces)] == [(3, 2)]
