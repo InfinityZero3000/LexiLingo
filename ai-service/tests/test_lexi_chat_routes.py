@@ -657,7 +657,7 @@ async def test_lexi_health_returns_ok():
 def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
     """Must use the concept diagnose_node traced THIS mistake to, via
     KnowledgeGraphServiceV3.get_concepts() for the display title — not
-    get_recommended_concepts()'s generic low-mastery scan."""
+    a generic low-mastery scan."""
     fake_kg = MagicMock()
     fake_kg.get_concepts.return_value = {
         "concept:past_simple": {"title": "Past Simple Tense"},

@@ -335,7 +335,7 @@ KuzuDB schema chính [S9]:
 Concept(id, title, keywords, level)
 User(id)
 Edge(Concept → Concept, relation)
-Mastery(User → Concept, score)
+Mastery(User → Concept, score)   # không còn ai ghi/đọc trong runtime, xem mục 12
 ```
 
 Nguồn seed/sync:
@@ -483,23 +483,70 @@ Thuật toán:
 
 Payload này được prepend vào `retrieved_context` dưới marker `[JIT_SOFT_GRAPH]`. Nếu feature flag tắt hoặc extractor lỗi, payload rỗng và pipeline tiếp tục.
 
-## 12. Learner-state overlay
+## 12. Learner knowledge graph (learner-state overlay)
 
-Sau ba nhánh, hệ thống lấy state cho tối đa 60 concept từ learner-state service. Nó chứa mastery, error count, stability, last interaction… [S4].
+Lớp người học của TRACE-CAG là một đồ thị tri thức người học gồm hai nửa, nối với nhau lúc xử lý request chứ không lưu chung một chỗ:
 
-Trong retrieval, candidate score cá nhân hóa là [S13]:
+| | Đồ thị khái niệm dùng chung | Trạng thái từng người học |
+|---|---|---|
+| Lưu ở | Kuzu trong ai-service (`Concept`, `Edge(relation)`) | Postgres của backend-service, bảng `learner_concept_states` (thuật toán `delta-fsrs-v4`: mastery = "đã học", quên chỉ nằm trong `R(t)`) |
+| Chứa | khái niệm, quan hệ `related_to`, `prerequisite_of`, … | mastery, stability, error_count, `last_interacted_at` |
+| Ai ghi | sync lúc khởi động từ `data/kg/*.json` | backend, qua `record_concept_observation` |
+| Dùng chung giữa người học | có | không; chỉ đọc theo `user_id` |
+
+Bảng `Mastery(User → Concept)` trong Kuzu không còn ai ghi hay đọc trong runtime (code ghi đã xoá); DDL được giữ vì `scripts/export_kuzu_mastery.py` còn đọc nó khi migrate.
+
+### 12.1 Chỗ hai nửa gặp nhau
+
+`_load_learner_concept_overlay` (sau `kg_diagnose_node`) chạy đúng một `batch-get` tới backend, tối đa 60 id, theo thứ tự ưu tiên: root cause của lượt này, seed, tiền đề (`prerequisite_of`) của 10 khái niệm đầu (tối đa 20 id), rồi phần đuôi của KG expansion. Chỉ phần đuôi expansion có thể bị cắt bởi giới hạn 60. Id gửi đi giữ dạng KG (`concept:grammar.x`); backend trả lời dưới đúng id đã gửi. Chỉ mục tiền đề được dựng một lần trong bộ nhớ khi KG warm (cùng chỗ với `_build_topic_members`), nên tra cứu không tốn I/O; lỗi KG trả về `prereq_reason="error"` và readiness mặc định 1.0.
+
+`prerequisite_readiness(c)` = trung bình `mastery_probability` của những tiền đề **đã có state**. Không có tiền đề nào đo được thì không đặt (mặc định 1.0): không phạt điều chưa từng đo.
+
+Dữ liệu tiền đề hiện có rất ít: các file KG runtime có **24** cạnh `prerequisite_of` phân biệt (21 khái niệm đích, gần như toàn `concept:grammar.*`, thêm một ít `phonology`/`skill`/`function`); 8 cạnh chạm vào 20 khái niệm của tập đóng thẻ khái niệm. Với phần lớn lượt chat, số hạng này vẫn là 1.0. Muốn nó có tác dụng cần thêm cạnh `prerequisite_of` giữa các điểm ngữ pháp/từ vựng thật sự được chẩn đoán (ưu tiên 20 id của `DIAGNOSIS_LABELS`), kèm ID đúng dạng `concept:grammar.*`.
+
+### 12.2 Điểm candidate (rerank trong `retrieve_node`)
 
 ```text
-forgetting_risk = 1 − exp(−elapsed_days / stability_days)
+forgetting_risk = 1 − R(t),  R(t) = (1 + (19/81) · t / S) ^ −0.5     # cùng đường cong FSRS với backend (S ∈ [0.25, 3650] ngày)
 
-learner_score = 0.50 × relevance
-              + 0.25 × (1 − mastery)
-              + 0.15 × forgetting_risk
-              + 0.10 × recent_error
-              − 0.20 × (1 − prerequisite_readiness)
+learner_score = 0.50 × relevance                  # fusion_score của retrieval
+              + 0.25 × (1 − mastery)              # learner_concept_states[id].mastery_probability, prior 0.5
+              + 0.15 × forgetting_risk            # stability_days + last_interacted_at, cùng R(t) với scheduler
+              + 0.10 × recent_error               # candidate.recent_error_signal (hiện chưa ai đặt, mặc định 0)
+              − 0.20 × (1 − prerequisite_readiness)   # mục 12.1; 1.0 khi không đo được
 ```
 
-Candidate concept yếu/sắp quên được ưu tiên. Nếu learner-state unavailable, pipeline dùng prior mastery 0.5 hoặc bỏ personalized traversal tùy mode.
+`prerequisite_readiness` chỉ áp lên candidate có `item_id` đúng là id khái niệm KG; evidence ngoài (`ext_…`, đoạn vector) không bị ảnh hưởng. Rerank chạy với `LEARNER_STATE_MODE ∈ {read, primary}`.
+
+### 12.3 Learner state tới LLM bằng đường nào
+
+| Đường | Cơ chế | Văn bản vào prompt? |
+|---|---|---|
+| Trực tiếp | khối tham chiếu (`_reference_block`): thứ tự và tập evidence qua budget | có (nội dung evidence) |
+| Trực tiếp | gợi ý "struggling" trong `_personalization_hint`: root cause có `error_count ≥ 2` và mastery < 0.55 | có (một câu) |
+| Trực tiếp | profile, brief, memory, learner facts (không đến từ bảng này) | có |
+| Gián tiếp | rerank (mục 12.2) quyết định evidence nào qua budget | không, chỉ đổi thứ tự/tập |
+| Gián tiếp | mastery band chọn thẻ khái niệm (mục 30) | thẻ được phục vụ thì có |
+| Gián tiếp | epoch của learner nằm trong khoá cache; lượt phục vụ thẻ không ghi L0 | không |
+
+### 12.4 Số đo (`tracecag_turn_metrics`, chỉ số và cờ, không có văn bản)
+
+| Trường | Ý nghĩa |
+|---|---|
+| `learner_states_found` | số khái niệm có state trong lượt (0 = overlay đọc rỗng) |
+| `struggling_hint` | gợi ý "struggling" có nằm trong prompt (cùng hàm `struggling_concept` với `generate.py`) |
+| `overlay_reordered` | rerank có đổi thứ tự của evidence qua budget (so trước/sau rerank, cắt ở budget) |
+| `prereq_known` / `prereq_min_readiness` | số khái niệm có ít nhất một tiền đề đo được / readiness thấp nhất |
+| `prereq_reason`, `prereq_ms` | `null` hoặc `error`; thời gian tra chỉ mục tiền đề |
+| `reference_chars` | độ dài khối tham chiếu (`retrieved_context`) |
+| `learner_state_ms`, `learner_state_degraded` | đã có: độ trễ và tình trạng đọc backend |
+
+Lỗi "overlay đọc 0 dòng cho mọi người học" (phát hiện 2026-11-30) giờ hiện ngay ở `learner_states_found`.
+
+### 12.5 Cách đánh giá
+
+- Quan sát: `python -m scripts.report_learner_overlay_metrics --since <ngày> [--json]` (chỉ đọc) in tỉ lệ lượt có state, có gợi ý struggling, có đổi thứ tự evidence, có tín hiệu tiền đề, kèm phân vị độ trễ.
+- Nhân quả (ablation): so `LEARNER_STATE_MODE=off` với `read` trên cùng bộ lượt (các nhánh của tutor benchmark), cùng model và cùng seed; đo chất lượng trả lời bằng judge mù A/B như `eval_concept_cards.py`. Chỉ số quan sát ở trên cho biết overlay *có chạm* prompt hay không; chỉ ablation mới nói nó có *làm tốt hơn* hay không.
 
 ## 13. Bước 4 — routing sau diagnosis
 

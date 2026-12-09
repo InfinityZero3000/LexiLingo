@@ -617,6 +617,20 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   pre-registered pass = lower bound of (win rate on - win rate off) > -0.05. The judge shares a model family with the
   answerer, so read it as a regression guard, not as proof of better teaching.
 
+## TRACE-CAG learner knowledge graph (shared KG + per-learner state)
+
+Shared concepts live in Kuzu, per-learner state in backend `LearnerConceptState`; they meet only per request
+(`_load_learner_concept_overlay`, one batch-get, 60 ids, roots first). Full picture: `docs/TRACE_CAG_PIPELINE.md` §12.
+
+- **Forgetting uses the backend's curve**: `learner_overlay.forgetting_risk` = `1 - R(t)`, FSRS power law with the same
+  constants as `learner_state._retrievability`. The old `1 - exp(-t/S)` read the same stability on a different curve.
+- **`prerequisite_readiness` defaults to 1.0**: it is set only where a prerequisite has learner state; unmeasured is never
+  penalised, and a KG error leaves it unset (`prereq_reason`). Only ~24 `prerequisite_of` edges exist, so it is mostly inert.
+- **`tracecag_turn_metrics` never holds text**: `learner_states_found`, `struggling_hint`, `overlay_reordered`, `prereq_*`,
+  `reference_chars` are numbers/flags (`test_learner_kg.py` fails on free text). Read them with
+  `scripts/report_learner_overlay_metrics.py`; a simulation of overlay value is not evidence, only the off/read ablation is.
+- The Kuzu `Mastery` writer is gone (nothing read it); the table stays only for `export_kuzu_mastery.py`.
+
 ## ai-service startup — what may and may not kill it
 
 `lifespan` in `ai-service/api/main.py` warms several optional subsystems. Losing

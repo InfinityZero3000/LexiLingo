@@ -580,25 +580,6 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         allow_exploration=_adaptive_mode_enabled(state, benchmark_mode),
         benchmark_mode=benchmark_mode,
     )
-    if (
-        settings.LEARNER_STATE_MODE in {"read", "primary"}
-        and not benchmark_candidates
-        and evidence_items
-    ):
-        overlay_candidates = [
-            {
-                **item,
-                "concept_id": str(item.get("item_id") or item.get("title") or ""),
-                "relevance": float(item.get("fusion_score") or item.get("vec_sim") or 0.0),
-            }
-            for item in evidence_items
-        ]
-        evidence_items = rank_with_learner_overlay(
-            overlay_candidates,
-            dict(state.get("learner_concept_states") or {}),
-            now=datetime.now(timezone.utc),
-            top_k=len(overlay_candidates),
-        )
     evidence_budget = _compute_evidence_budget(
         question=user_input,
         retrieval_policy=retrieval_policy,
@@ -610,6 +591,32 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         # read different numbers of passages for the same question.
         declared_budget=int(benchmark_metadata.get("_evidence_budget") or 0),
     )
+    overlay_reordered = False
+    if (
+        settings.LEARNER_STATE_MODE in {"read", "primary"}
+        and not benchmark_candidates
+        and evidence_items
+    ):
+        readiness = dict(state.get("prerequisite_readiness") or {})
+        overlay_candidates = [
+            {
+                **item,
+                "concept_id": str(item.get("item_id") or item.get("title") or ""),
+                "relevance": float(item.get("fusion_score") or item.get("vec_sim") or 0.0),
+            }
+            for item in evidence_items
+        ]
+        for candidate in overlay_candidates:
+            if candidate["concept_id"] in readiness:
+                candidate["prerequisite_readiness"] = readiness[candidate["concept_id"]]
+        before = [str(item.get("item_id") or item.get("title") or "") for item in evidence_items[:evidence_budget]]
+        evidence_items = rank_with_learner_overlay(
+            overlay_candidates,
+            dict(state.get("learner_concept_states") or {}),
+            now=datetime.now(timezone.utc),
+            top_k=len(overlay_candidates),
+        )
+        overlay_reordered = before != [item["concept_id"] for item in evidence_items[:evidence_budget]]
     if benchmark_candidates and benchmark_task in {"multihop_qa", "retrieval_qa"}:
         top_evidence = _select_diverse_multihop_evidence(
             items=evidence_items,
@@ -740,6 +747,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     return {
         "vector_hits": vector_hits,
         "retrieved_context": retrieved_context,
+        "overlay_reordered": overlay_reordered,
         "card_lookup": card_lookup,
         "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,

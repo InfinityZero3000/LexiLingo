@@ -107,7 +107,6 @@ class Settings(BaseSettings):
     LEARNER_STATE_CIRCUIT_RESET_SECONDS: float = Field(default=30.0, ge=0.1, le=600.0)
     OPS_ERROR_REPORTING_ENABLED: bool = True
     LEARNER_OBSERVATION_DIAGNOSED_ONLY: bool = False
-    KUZU_USER_MASTERY_WRITES_ENABLED: bool = True
     KG_ENABLED: bool = True
     KG_EXPANSION_ENABLED: bool = True
     KG_MASTERY_TRAVERSAL: bool = False

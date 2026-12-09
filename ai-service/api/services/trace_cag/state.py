@@ -167,6 +167,10 @@ class TraceCAGState(TypedDict, total=False):
     learner_state_degraded: bool
     learner_state_reason: Optional[str]
     learner_state_latency_ms: float
+    prerequisite_readiness: Dict[str, float]  # only concepts with a measured prerequisite
+    prereq_reason: Optional[str]  # None, "timeout" or "error"
+    prereq_ms: float
+    overlay_reordered: bool
     dependency_events: Annotated[List[DependencyRecord], add]
     
     # ============================================

@@ -1069,6 +1069,23 @@ def _may_publish_profile(user_id: str, profile: Dict[str, Any], epoch_result: An
     return True
 
 
+_PREREQ_CONCEPTS = 10
+_PREREQ_IDS = 20
+
+
+def _prerequisites_of(concept_ids: list[str]) -> tuple[dict[str, list[str]], Optional[str]]:
+    """prerequisite_of sources for the first few concepts; a KG failure is a reason, never an exception."""
+    if not settings.KG_ENABLED or not concept_ids:
+        return {}, None
+    try:
+        from api.services.kg_service_v3 import get_kg_service
+
+        return get_kg_service().get_prerequisites(concept_ids[:_PREREQ_CONCEPTS]), None
+    except Exception as exc:
+        logger.warning("Prerequisite lookup unavailable: %s", exc)
+        return {}, "error"
+
+
 async def _load_learner_concept_overlay(
     state: TraceCAGState,
     merged: Dict[str, Any],
@@ -1077,18 +1094,27 @@ async def _load_learner_concept_overlay(
     if settings.LEARNER_STATE_MODE == "off" or not state.get("user_id"):
         return {}
     from api.clients.learner_state_client import read_learner_state
+    from api.services.learner_overlay import prerequisite_readiness
 
     # Root causes first: the cap below must never cut the concepts the reply's weakness hint reads.
-    concept_ids: list[str] = []
-    concept_ids.extend(str(item) for item in merged.get("diagnosis_root_causes", []) if item)
-    concept_ids.extend(str(item) for item in merged.get("kg_seed_concepts", []) if item)
-    concept_ids.extend(
+    roots = [str(item) for item in merged.get("diagnosis_root_causes", []) if item]
+    seeds = [str(item) for item in merged.get("kg_seed_concepts", []) if item]
+    expanded = [
         str(item.get("id"))
         for item in merged.get("kg_expanded_nodes", [])
         if isinstance(item, dict) and item.get("id")
-    )
-    concept_ids = list(dict.fromkeys(concept_ids))[:60]
+    ]
+    primary = list(dict.fromkeys(roots + seeds + expanded))
+    prereq_started = time.monotonic()
+    prerequisites, prereq_reason = _prerequisites_of(primary)
+    prereq_ms = (time.monotonic() - prereq_started) * 1000.0
+    prereq_ids = list(
+        dict.fromkeys(source for sources in prerequisites.values() for source in sources)
+    )[:_PREREQ_IDS]
+    # Prerequisites sit between the seeds and the expansion tail, so only the tail can fall off the cap.
+    concept_ids = list(dict.fromkeys(roots + seeds + prereq_ids + expanded))[:60]
     started = time.monotonic()
+    extras: Dict[str, Any] = {"prereq_reason": prereq_reason, "prereq_ms": prereq_ms}
     try:
         result = await read_learner_state(str(state["user_id"]), concept_ids)
     except Exception as exc:
@@ -1101,13 +1127,17 @@ async def _load_learner_concept_overlay(
             "learner_state_degraded": True,
             "learner_state_reason": "unexpected_error",
             "learner_state_latency_ms": (time.monotonic() - started) * 1000.0,
+            **extras,
         }
+    readiness = prerequisite_readiness(prerequisites, result.states)
     return {
         "learner_concept_states": result.states,
         "learner_state_epoch": result.state_epoch,
         "learner_state_degraded": result.degraded,
         "learner_state_reason": result.reason,
         "learner_state_latency_ms": (time.monotonic() - started) * 1000.0,
+        "prerequisite_readiness": readiness,
+        **extras,
     }
 
 
