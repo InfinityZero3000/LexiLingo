@@ -907,6 +907,12 @@ class TestSkillScoreEvidenceCeiling:
         score, _ = self._run(ProficiencyLevel.B2, 100.0, 50)
         assert score > 72.0
 
+    def test_a_good_answer_on_an_easy_item_never_lowers_the_score(self):
+        """CI caught 95% answers nudging 70.65 down to 70.62."""
+        for score in (80.0, 95.0, 100.0):
+            result, _ = self._run(ProficiencyLevel.A1, score, 5, start=70.65)
+            assert result == 70.65
+
     def test_missing_easy_items_still_pulls_the_score_down(self):
         score, _ = self._run(ProficiencyLevel.A1, 0.0, 10, start=80.0)
         assert score < 70.0

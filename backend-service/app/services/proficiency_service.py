@@ -49,6 +49,13 @@ CONFIDENCE_FULL_EXERCISES = 50
 # difficulty — without it a single C2 answer would swing the score by 10%.
 MAX_SCORE_STEP = 0.15
 
+# On an item below the learner's score, what a capable learner scores. At or
+# above it the answer moves nothing; below it, it pulls the score down in
+# proportion to the shortfall. Without a mark, a 95% answer on an easy item
+# lowered the score.
+# ponytail: one mark for every format; per-format marks if speaking scores run low.
+EASY_ITEM_EXPECTED_SCORE = 80.0
+
 # Level difficulty multipliers (exercises at higher levels worth more)
 LEVEL_DIFFICULTY_MULTIPLIER = {
     ProficiencyLevel.A1: 0.5,
@@ -315,9 +322,9 @@ class ProficiencyService:
             # so 200 correct A1 answers took a B1 learner to 99.8.
             target = exercise.score / 100.0 * evidence_ceiling(exercise.difficulty_level)
             if target < score:
-                # The item is easy for this learner: full marks say nothing new,
-                # a miss says as much as was missed.
-                step *= 1.0 - exercise.score / 100.0
+                # The item is easy for this learner: a good answer says nothing
+                # new, a weak one says as much as it fell short.
+                step *= max(0.0, 1.0 - exercise.score / EASY_ITEM_EXPECTED_SCORE)
             score += step * (target - score)
 
         score = max(0.0, min(100.0, score))
