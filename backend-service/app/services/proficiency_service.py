@@ -49,6 +49,13 @@ CONFIDENCE_FULL_EXERCISES = 50
 # difficulty — without it a single C2 answer would swing the score by 10%.
 MAX_SCORE_STEP = 0.15
 
+# On an item below the learner's score, what a capable learner scores. At or
+# above it the answer moves nothing; below it, it pulls the score down in
+# proportion to the shortfall. Without a mark, a 95% answer on an easy item
+# lowered the score.
+# ponytail: one mark for every format; per-format marks if speaking scores run low.
+EASY_ITEM_EXPECTED_SCORE = 80.0
+
 # Level difficulty multipliers (exercises at higher levels worth more)
 LEVEL_DIFFICULTY_MULTIPLIER = {
     ProficiencyLevel.A1: 0.5,
@@ -68,6 +75,24 @@ LEVEL_ORDER = [
     ProficiencyLevel.C1,
     ProficiencyLevel.C2,
 ]
+
+# Practice that moves a skill score but is not a graded exercise: it counts
+# neither toward the exam gate's volume and accuracy nor toward confidence.
+# A chat turn is graded by error count alone, so before this a long chat both
+# raised the score and filled the very confidence meant to stop a long chat.
+UNCOUNTED_EXERCISE_TYPES = frozenset({"conversation_turn"})
+
+
+def counts_as_exercise(exercise: ExerciseResult) -> bool:
+    return exercise.exercise_type not in UNCOUNTED_EXERCISE_TYPES
+
+
+def evidence_ceiling(level: ProficiencyLevel) -> float:
+    """The highest score a perfect answer at ``level`` is evidence for: the floor of the next level."""
+    index = LEVEL_ORDER.index(level) if level in LEVEL_ORDER else LEVEL_ORDER.index(ProficiencyLevel.B1)
+    if index + 1 >= len(LEVEL_ORDER):
+        return 100.0
+    return float(LEVEL_THRESHOLDS[LEVEL_ORDER[index + 1]].min_overall_score)
 
 # What each game actually exercises. This used to be derived by splitting
 # game_type on "_" and keyword-matching the pieces, which scored every game
@@ -291,13 +316,20 @@ class ProficiencyService:
             # Harder exercises are stronger evidence, so they move the score
             # further. Capped so a single C2 answer still cannot dominate.
             step = min(MAX_SCORE_STEP, base_step * difficulty_mult)
-            # The exercise's own score is the target — a wrong answer is not
-            # worth half credit, it is worth what it scored.
-            score += step * (exercise.score - score)
+            # The exercise's own score sets the target — a wrong answer is not
+            # worth half credit — but a perfect answer proves ability only up to
+            # the top of the item's level. The raw 0-100 was the target before,
+            # so 200 correct A1 answers took a B1 learner to 99.8.
+            target = exercise.score / 100.0 * evidence_ceiling(exercise.difficulty_level)
+            if target < score:
+                # The item is easy for this learner: a good answer says nothing
+                # new, a weak one says as much as it fell short.
+                step *= max(0.0, 1.0 - exercise.score / EASY_ITEM_EXPECTED_SCORE)
+            score += step * (target - score)
 
         score = max(0.0, min(100.0, score))
         confidence = ProficiencyService._score_confidence(
-            prior_exercises + len(skill_exercises)
+            prior_exercises + sum(1 for e in skill_exercises if counts_as_exercise(e))
         )
         return round(score, 2), confidence
 

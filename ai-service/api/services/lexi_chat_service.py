@@ -951,6 +951,7 @@ async def run_lexi_pipeline(
                 trace_result=observation_trace_result,
                 skill=_turn_skill(request.input_type),
                 difficulty_level=effective_level,
+                learner_text=user_text,
             )
         )
     except Exception as observation_err:

@@ -76,6 +76,16 @@ wherever the format is known.
   volume asks "did you do enough?", confidence asks "do we know enough about
   you yet?". Without it, raw counts were the only real gate and a long chat
   session could satisfy them.
+- **A perfect answer proves its own level, not 100** (`evidence_ceiling`): the
+  target is `score × floor of the next level`, and full marks on an item below
+  the learner's score move nothing. The raw 0-100 target took a B1 learner to
+  99.8 on 200 easy A1 answers, and to 97 on 50 chat turns of "Hi Lexi!".
+- **Chat turns move a skill score but are not exercises** (`UNCOUNTED_EXERCISE_TYPES`):
+  they add nothing to volume, accuracy or confidence, so the gate meant to stop a
+  long chat cannot be filled by one. Turns under `MIN_SCORED_TURN_WORDS` (5,
+  ai-service) are not scored at all; their errors still reach the concepts.
+- Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
+  checked answer. `skill:<skill>` observations get no concept row and never come due.
 - **Two CEFR levels, one writer.** The *working* level (`users.level` ==
   `UserProficiencyProfile.assessed_level`) is what a learner studies at:
   a test sets it and the learner may pick it either way (`PUT /proficiency/level`,

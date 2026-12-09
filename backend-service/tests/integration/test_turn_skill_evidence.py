@@ -9,11 +9,11 @@ skills a conversation actually exercises.
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.proficiency import SkillType as ModelSkillType
-from app.models.proficiency import UserProficiencyProfile, UserSkillScore
+from app.models.proficiency import ExerciseAttempt, UserProficiencyProfile, UserSkillScore
 from app.routes.learner_state import _record_turn_skill_evidence
 from app.schemas.learner_state import ALLOWED_OBSERVATION_PAYLOAD_KEYS
 from app.services.learner_state import ObservationInput
@@ -47,6 +47,15 @@ async def _score(
     )
 
 
+async def _turns_scored(db_session: AsyncSession, user_id) -> int:
+    return await db_session.scalar(
+        select(func.count()).select_from(ExerciseAttempt).where(
+            ExerciseAttempt.user_id == user_id,
+            ExerciseAttempt.exercise_type == "conversation_turn",
+        )
+    )
+
+
 @pytest.mark.asyncio
 async def test_typed_turn_credits_writing(db_session: AsyncSession, test_user):
     event_id = "a" * 64
@@ -64,8 +73,10 @@ async def test_typed_turn_credits_writing(db_session: AsyncSession, test_user):
 
     score = await _score(db_session, test_user.id, ModelSkillType.WRITING)
     assert score is not None
-    assert score.exercises_completed == 1
     assert score.score > 0
+    assert await _turns_scored(db_session, test_user.id) == 1
+    # A turn moves the score but is not an exercise for the exam gate.
+    assert score.exercises_completed == 0
 
 
 @pytest.mark.asyncio
@@ -83,13 +94,12 @@ async def test_duplicate_delivery_is_not_scored_again(
     await _record_turn_skill_evidence(db_session, [observation], {event_id})
     first = await _score(db_session, test_user.id, ModelSkillType.SPEAKING)
     assert first is not None
-    assert first.exercises_completed == 1
+    assert await _turns_scored(db_session, test_user.id) == 1
 
     # Redelivery: ingest_observations reports it as a duplicate, so the
     # inserted set is empty and nothing must be scored.
     await _record_turn_skill_evidence(db_session, [observation], set())
-    await db_session.refresh(first)
-    assert first.exercises_completed == 1
+    assert await _turns_scored(db_session, test_user.id) == 1
 
 
 @pytest.mark.asyncio
