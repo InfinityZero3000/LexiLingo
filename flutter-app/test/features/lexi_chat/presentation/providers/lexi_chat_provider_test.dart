@@ -674,7 +674,8 @@ void main() {
         ..nextSuggestedPractice = const LexiSuggestedPractice(
           conceptId: 'concept:past_simple',
           conceptTitle: 'Past Simple Tense',
-          prompt: "Cho tôi thêm 1 câu ví dụ để luyện tập 'Past Simple Tense'.",
+          prompt: 'Quiz me with one short question on "Past Simple Tense". '
+              "Don't give the answer until I reply.",
         );
       final provider = LexiChatProvider(
         repository: repo,
