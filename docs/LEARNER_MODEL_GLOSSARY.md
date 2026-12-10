@@ -76,10 +76,12 @@ server-graded objective evidence (`is_objective_evidence`): self-graded flashcar
 (`vocab_review`), chat turns, on-device pronunciation and client-reported results count as
 activity only (`SkillDailyStat.attempts`; correct/score/difficulty stay 0 for them). Speaking
 and writing are not measured (`UNMEASURED_SKILLS`): no score is written, required or shown;
-stored old rows stay in the DB but the profile, learner card and recommender skip them and
-`overall_score` is recomputed on read. Two exceptions still write `LearnerConceptState`: a
-flashcard self-grade (`crud/vocabulary.py`, FSRS review timing only: `schedule_only`, it never
-moves mastery) and chat diagnoses (only when wrong, so they pull a review sooner, never raise a score).
+the old rows were deleted by migration `f7a8b9c0d1e2` (daily attempts kept, graded columns
+zeroed), the profile, learner card and recommender skip them anyway and `overall_score` is
+recomputed on read; the stored `user_proficiency_profiles.overall_score` is not read by anything.
+Two exceptions still write `LearnerConceptState`: a flashcard self-grade (`crud/vocabulary.py`,
+FSRS review timing only: `schedule_only`, it never moves mastery) and chat diagnoses (only when
+wrong, so they pull a review sooner, never raise a score).
 
 | Term | Value | Defined |
 |---|---|---|

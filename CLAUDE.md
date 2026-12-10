@@ -56,7 +56,7 @@ a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS 
 and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
 and never raise a score). A self-grade moves stability and the review date only, never
 mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so "mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
-grades them, so no score is written, required or shown. Progress is XP (effort) and the certified
+grades them, so no score is written, required or shown. Migration `f7a8b9c0d1e2` deleted the old rows (daily attempts kept, graded columns zeroed). Progress is XP (effort) and the certified
 level (server-graded exam). The one filter is `is_objective_evidence` in
 `record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
 
