@@ -715,7 +715,7 @@ def test_a_self_graded_easy_is_weaker_evidence_than_a_typed_answer() -> None:
 @pytest.mark.parametrize(("question_format", "mastery_moves"), [("self_grade", False), ("fill_blank", True), (None, True)])
 async def test_apply_keeps_mastery_for_a_self_graded_event(question_format: str | None, mastery_moves: bool) -> None:
     event = SimpleNamespace(
-        user_id=uuid4(), concept_id="vocab:apple", outcome="correct", confidence=0.6,
+        user_id=uuid4(), concept_id="vocab:apple", source="review", outcome="correct", confidence=0.6,
         observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
         question_format=question_format,
     )
