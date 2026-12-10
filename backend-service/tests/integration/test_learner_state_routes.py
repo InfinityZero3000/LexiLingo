@@ -132,7 +132,7 @@ async def test_batch_get_adapts_repository_result_to_wire_response(monkeypatch) 
     repository = AsyncMock(
         return_value=SimpleNamespace(
             state_epoch=7, states=[state], goal=None, interest=None,
-            requested_ids=["concept:a"],
+            requested_ids=["concept:a"], chat_errors={},
         )
     )
     monkeypatch.setattr(learner_state_routes, "get_states_for_concepts", repository)
@@ -156,12 +156,12 @@ async def test_batch_get_adapts_repository_result_to_wire_response(monkeypatch) 
 async def test_batch_get_includes_onboarding_goal_and_interest(monkeypatch) -> None:
     """Goal/interest ride the same low-latency pull ai-service already uses
     for mastery epochs — get_states_for_concepts now joins them in with the
-    epoch query itself (see its docstring: "exactly two bounded SELECTs"),
+    epoch query itself (see its docstring),
     so this route makes no separate query for them."""
     user_id = uuid4()
     repository = AsyncMock(
         return_value=SimpleNamespace(
-            state_epoch=1, states=[], goal="career", interest="technology",
+            state_epoch=1, states=[], goal="career", interest="technology", chat_errors={},
             requested_ids=[],
         )
     )
@@ -234,7 +234,7 @@ async def test_batch_get_answers_under_the_id_the_caller_asked_for(monkeypatch) 
     repository = AsyncMock(
         return_value=SimpleNamespace(
             state_epoch=2, states=[state], goal=None, interest=None,
-            requested_ids=["concept:vocab.word.negotiate"],
+            requested_ids=["concept:vocab.word.negotiate"], chat_errors={},
         )
     )
     monkeypatch.setattr(learner_state_routes, "get_states_for_concepts", repository)
@@ -252,7 +252,7 @@ async def test_batch_get_answers_under_the_id_the_caller_asked_for(monkeypatch) 
 
 
 @pytest.mark.asyncio
-async def test_chat_batch_rows_are_sourced_chat_unless_the_payload_says_otherwise(monkeypatch) -> None:
+async def test_every_row_through_the_internal_route_is_sourced_chat_whatever_the_payload_says(monkeypatch) -> None:
     seen: list = []
 
     async def ingest(_db, observations):
@@ -269,4 +269,4 @@ async def test_chat_batch_rows_are_sourced_chat_unless_the_payload_says_otherwis
         request, _caller="ai-service", db=AsyncMock()
     )
 
-    assert [item.source for item in seen] == ["chat", "vocab_review"]
+    assert [item.source for item in seen] == ["chat", "chat"]

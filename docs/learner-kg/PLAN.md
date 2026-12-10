@@ -49,7 +49,9 @@ Tiêu chí hoàn thành: `prereq_known` trong báo cáo metrics tăng rõ rệt 
 
 Điểm quyết định của owner: ai duyệt nội dung cạnh tiền đề (đây là phán đoán sư phạm, không phải kỹ thuật).
 
-### Pha 3: bằng chứng từ chat (R6, R7) - cần owner quyết định
+### Pha 3: bằng chứng từ chat (R6, R7) - đã quyết định
+
+Quyết định (owner): chat không bao giờ di chuyển mastery hay lịch FSRS; gợi ý struggling phải chạy được mà không cần chúng và tự hết hạn. Đã làm trong PR `fix/learner-chat-no-mastery`. Quy tắc struggling: A = chat chẩn đoán root cause này ít nhất 2 lần trong 14 ngày (từ `learner_observation_events`, `source=chat`, `incorrect`); B = state có chấm điểm với `attempt_count >= 3`, `mastery < 0.4` và tương tác trong 14 ngày. Phương án (a) bị loại vì vẫn để chat hạ mastery của concept (chỉ thêm recency cho gợi ý), tức vẫn đưa bằng chứng chưa chấm điểm vào mastery và lịch ôn; phương án (b) bị loại vì "không thấy lỗi" không phải hồi tưởng. Bảng dưới giữ lại như lịch sử cân nhắc.
 
 Hiện chat chỉ hạ mastery (root cause là `incorrect`, conf 0.8) và `struggling_concept` không có yếu tố thời gian.
 
@@ -58,7 +60,7 @@ Hiện chat chỉ hạ mastery (root cause là `incorrect`, conf 0.8) và `strug
 | (a) Giữ một chiều, thêm recency cho gợi ý | Chỉ đếm lỗi trong N ngày; cần cột `last_error_at` hoặc đọc event gần đây | Không đưa thêm bằng chứng chưa kiểm chứng vào mastery; sửa R7 gọn | Mastery của concept chỉ-từ-chat vẫn chỉ đi xuống; cần migration cho cột mới |
 | (b) Ghi nhận dùng đúng root cause ở lượt sau trong cùng phiên, confidence thấp | Một lượt không còn lỗi đó thì ghi `correct` conf thấp | Mastery hai chiều, gợi ý tự hết | Việc "không thấy lỗi" không phải là hồi tưởng được chấm điểm; có nguy cơ lặp lại lỗi của đường legacy (R3) nếu mở rộng sang seed |
 
-Khuyến nghị tạm thời: làm (a) trước vì không thêm bằng chứng mới; chỉ cân nhắc (b) sau khi Pha 1 cho thấy overlay đáng đầu tư. Nếu chọn (b), R9 trở thành bắt buộc cho mọi id được ghi.
+Khuyến nghị tạm thời (đã bị thay bằng quyết định ở trên): làm (a) trước vì không thêm bằng chứng mới; chỉ cân nhắc (b) sau khi Pha 1 cho thấy overlay đáng đầu tư. Nếu chọn (b), R9 trở thành bắt buộc cho mọi id được ghi.
 
 ### Pha 4: recommender và vệ sinh (R10-R13)
 

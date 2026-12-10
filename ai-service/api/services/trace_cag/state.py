@@ -163,6 +163,7 @@ class TraceCAGState(TypedDict, total=False):
     conversation_history: List[Dict[str, Any]]
     conversation_history_supplied: bool   # True when the caller passed the history in
     learner_concept_states: Dict[str, Dict[str, Any]]
+    learner_chat_errors: Dict[str, Dict[str, Any]]
     learner_state_epoch: int
     learner_state_degraded: bool
     learner_state_reason: Optional[str]
@@ -318,6 +319,7 @@ def create_initial_state(
         conversation_history=[],
         conversation_history_supplied=False,
         learner_concept_states={},
+        learner_chat_errors={},
         learner_state_epoch=0,
         learner_state_degraded=False,
         learner_state_reason=None,

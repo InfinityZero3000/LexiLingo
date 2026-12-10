@@ -41,12 +41,41 @@ def _as_datetime(value: Any) -> datetime | None:
     return None
 
 
+def _chat_error_signal(chat_error: dict | None, *, now: datetime, window_days: float) -> float:
+    """Chat-diagnosed errors in the window: more of them and more recent weigh more."""
+    if not isinstance(chat_error, dict):
+        return 0.0
+    last = _as_datetime(chat_error.get("last_error_at"))
+    if last is None:
+        return 0.0
+    try:
+        count = float(chat_error.get("count_14d"))
+    except (TypeError, ValueError):
+        return 0.0
+    if not isfinite(count) or count <= 0 or window_days <= 0:
+        return 0.0
+    normalized_now = now if now.tzinfo is not None else now.replace(tzinfo=UTC)
+    last = last if last.tzinfo is not None else last.replace(tzinfo=UTC)
+    age = max(0.0, (normalized_now - last).total_seconds() / 86_400.0)
+    return min(1.0, count / 3.0) * _clip(1.0 - age / window_days)
+
+
 def recent_error_signal(
-    state: dict | None, *, now: datetime, in_current_turn: bool, window_days: float = 14.0
+    state: dict | None,
+    *,
+    now: datetime,
+    in_current_turn: bool,
+    window_days: float = 14.0,
+    chat_error: dict | None = None,
 ) -> float:
-    """Return the current diagnosis signal or a recency-weighted error rate."""
+    """Return the current diagnosis signal or the larger of the practice error rate and the chat one."""
     if in_current_turn:
         return 1.0
+    chat = _chat_error_signal(chat_error, now=now, window_days=window_days)
+    return max(_practice_error_signal(state, now=now, window_days=window_days), chat)
+
+
+def _practice_error_signal(state: dict | None, *, now: datetime, window_days: float) -> float:
     if not isinstance(state, dict):
         return 0.0
     last_seen = _as_datetime(state.get("last_interacted_at"))

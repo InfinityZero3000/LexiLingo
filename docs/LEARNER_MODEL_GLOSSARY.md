@@ -33,6 +33,7 @@ One row per (user, concept). Written only through `record_concept_observation`
 | `difficulty_level` (exercise) | CEFR `A1`-`C2` | `ExerciseResult` / `bs/services/proficiency_service.py:60` | A property of one exercise; drives skill-score step size (section 3). Unrelated to concept `difficulty`. |
 | `FORMAT_CONFIDENCE` | `true_false` .45, `multiple_choice` .65, `matching` .85, `reorder` .9, `fill_blank` / `translate` / `translation` 1.0, `self_grade` .6; default 1.0 (`DEFAULT_FORMAT_CONFIDENCE`) | `:95-108` | Multiplies the observation confidence in `record_concept_observation`. Stands in for a guess parameter. Pass `question_format` wherever it is known. |
 | `SKILL_ANCHOR_PREFIX` | `"skill:"` | `:56` | A chat turn's skill payload. Gets no concept row (`apply_observation_event` marks it applied) and is excluded from `/concepts/due`. |
+| `CHAT_SOURCE`, `CHAT_ERROR_WINDOW_DAYS` | `"chat"`, 14 | `services/learner_state.py` | Chat events are marked applied without touching a state; `chat_errors` in batch-get counts `incorrect` chat events in the window and feeds the struggling hint and `recent_error_signal`. |
 | `STUDY_CONCEPT_PREFIX` | `"eval:"` | `:52` | Owned by the learning-effectiveness study. Excluded from `/concepts/due` and the recommender by `get_due_concepts_for_user` (`:449`). |
 
 Who writes observations (all through `record_concept_observation`, except chat which goes
@@ -44,7 +45,7 @@ through the spool and `ingest_observations`):
 | `exercise` | `bs/routes/proficiency.py:571` (client-reported results) | 0.8 | `question_format` |
 | `vocab_review` | `bs/crud/vocabulary.py:672` | from `grade_to_observation` (`:205`) | `self_grade` |
 | `game_lapse` | `bs/services/game_fsrs_service.py:70` | grade 1 (`GAME_LAPSE_QUALITY`, `:38`) | none |
-| `chat` (default) | `bs/routes/learner_state.py:172`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`) | none |
+| `chat` (always, for this route) | `bs/routes/learner_state.py`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`); stored as evidence only, `apply_observation_event` never evolves a state from it (`CHAT_SOURCE`) | none |
 
 Concept ids have one namespace, `canonical_concept_id` (`bs/services/concept_ids.py`):
 `grammar:x`, `vocab:x`, `error:x`. KG ids (`concept:grammar.x`) are normalised on write.
@@ -187,7 +188,7 @@ and `unknown`.
 | Excluded | Why |
 |---|---|
 | `self_grade` (vocabulary flashcards) | The learner judges themselves; nothing checks an "Easy". |
-| `chat` | ai-service emits `incorrect` (confidence 0.8) when diagnosis found errors, else `correct` (0.6) (`ai/services/learner_observation_spool.py:622`): no answer was graded, and the absence of a detected error is not a recall. |
+| `chat` | Never applied to a state at all now. ai-service emits `incorrect` (confidence 0.8) when diagnosis found errors, else `correct` (0.6) (`ai/services/learner_observation_spool.py:622`): no answer was graded, and the absence of a detected error is not a recall. |
 | `game_lapse` | Written only on a miss (`GAME_LAPSE_QUALITY`), so every row is a failure; including them biases the rate down. |
 | `exercise` (client-reported) | The client reports results, and on a learning concept it is miss-only (pronunciation). |
 | `eval:` concepts | The study measures them with its own papers and arm assignment. |

@@ -52,6 +52,41 @@ async def test_batch_get_parses_onboarding_goal_and_interest():
     assert result.interest == "technology"
 
 
+async def _read(payload):
+    response = MagicMock(status_code=200)
+    response.json.return_value = payload
+    response.raise_for_status.return_value = None
+    http = MagicMock()
+    http.post = AsyncMock(return_value=response)
+    client = LearnerStateClient(http_client=http, token="secret", audience="backend")
+    return await client.batch_get("user-1", ["concept:a"], deadline=time.monotonic() + 0.1)
+
+
+@pytest.mark.asyncio
+async def test_batch_get_parses_chat_errors():
+    stamp = "2026-12-09T10:00:00+00:00"
+    result = await _read({"state_epoch": 1, "states": [], "chat_errors": {"concept:a": {"count_14d": 3, "last_error_at": stamp}}})
+
+    assert result.degraded is False
+    assert result.chat_errors == {"concept:a": {"count_14d": 3, "last_error_at": stamp}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw", [
+    None, [], "x", {"concept:a": "bad"}, {"concept:a": {"count_14d": "many", "last_error_at": "2026-12-09"}},
+    {"concept:a": {"count_14d": 2}}, {"concept:a": {"count_14d": 0, "last_error_at": "2026-12-09"}},
+])
+async def test_batch_get_tolerates_a_missing_or_malformed_chat_errors(raw):
+    payload = {"state_epoch": 4, "states": [{"concept_id": "concept:a", "mastery_probability": 0.5}]}
+    if raw is not None:
+        payload["chat_errors"] = raw
+    result = await _read(payload)
+
+    assert result.degraded is False and result.state_epoch == 4
+    assert result.chat_errors == {}
+    assert "concept:a" in result.states
+
+
 @pytest.mark.asyncio
 async def test_batch_get_defaults_goal_and_interest_when_absent():
     response = MagicMock(status_code=200)
