@@ -19,6 +19,7 @@ from app.schemas.learner_state import (
     LearnerStateBatchGetResponse,
 )
 from app.services.learner_state import (
+    CHAT_SOURCE,
     ObservationInput,
     get_states_for_concepts,
     ingest_observations,
@@ -150,6 +151,7 @@ async def batch_get_learner_state(
         ],
         goal=result.goal,
         interest=result.interest,
+        chat_errors=result.chat_errors,
     )
 
 
@@ -170,7 +172,7 @@ async def ingest_learner_observation_batch(
             confidence=item.confidence,
             observed_at=item.observed_at,
             payload=item.payload,
-            source=(item.payload or {}).get("source") or "chat",
+            source=CHAT_SOURCE,
         )
         for item in request.observations
     ]

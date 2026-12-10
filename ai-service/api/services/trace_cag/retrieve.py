@@ -593,6 +593,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
     )
     overlay_reordered = False
     learner_states = dict(state.get("learner_concept_states") or {})
+    chat_errors = dict(state.get("learner_chat_errors") or {})
     learner_states_late = 0
     if (
         settings.LEARNER_STATE_MODE in {"read", "primary"}
@@ -632,6 +633,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                 else:
                     late_states = {key: result.states[key] for key in missing_ids if key in result.states}
                     learner_states.update(late_states)
+                    chat_errors.update({key: result.chat_errors[key] for key in missing_ids if key in result.chat_errors})
                     learner_states_late = len(late_states)
             except Exception as exc:
                 logger.warning("Late learner-state overlay unavailable: %s", exc)
@@ -642,6 +644,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
                 learner_states.get(candidate["concept_id"]),
                 now=now,
                 in_current_turn=candidate["concept_id"] in roots,
+                chat_error=chat_errors.get(candidate["concept_id"]),
             )
             if candidate["concept_id"] in readiness:
                 candidate["prerequisite_readiness"] = readiness[candidate["concept_id"]]

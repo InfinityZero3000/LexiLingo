@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -58,6 +58,10 @@ STUDY_CONCEPT_PREFIX = "eval:"
 # (routes/learner_state._record_turn_skill_evidence). A skill is not a thing to
 # recall, so it gets no concept row and is never scheduled for review.
 SKILL_ANCHOR_PREFIX = "skill:"
+
+# Chat is evidence for the "struggling" hint, never for mastery or the FSRS schedule.
+CHAT_SOURCE = "chat"
+CHAT_ERROR_WINDOW_DAYS = 14
 MAX_OBSERVATION_BATCH = 100
 
 # FSRS power-law forgetting curve: R(t) = (1 + FACTOR * t / S) ** DECAY.
@@ -155,6 +159,8 @@ class BatchStateResult:
     # The id the caller asked for, one per entry of ``states``: rows are stored
     # under the canonical id, callers look them up under their own.
     requested_ids: tuple[str, ...] = ()
+    # Chat-diagnosed errors per requested id inside CHAT_ERROR_WINDOW_DAYS.
+    chat_errors: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _clamp(lower: float, upper: float, value: float) -> float:
@@ -409,7 +415,7 @@ async def get_states_for_concepts(
     *,
     limit: int = MAX_BATCH_CONCEPTS,
 ) -> BatchStateResult:
-    """Read one sparse learner overlay with exactly two bounded SELECTs.
+    """Read one sparse learner overlay with three bounded SELECTs.
 
     The first SELECT joins ``users`` so callers needing onboarding
     preferences (goal/interest) alongside the epoch get them for free —
@@ -451,12 +457,39 @@ async def get_states_for_concepts(
     ).all()
     by_id = {row.concept_id: row for row in rows}
     found = [concept_id for concept_id in ids if canonical[concept_id] in by_id]
+    since = datetime.now(UTC) - timedelta(days=CHAT_ERROR_WINDOW_DAYS)
+    error_rows = (
+        await session.execute(
+            select(
+                LearnerObservationEvent.concept_id,
+                func.count(),
+                func.max(LearnerObservationEvent.observed_at),
+            )
+            .where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.source == CHAT_SOURCE,
+                LearnerObservationEvent.outcome == "incorrect",
+                LearnerObservationEvent.observed_at >= since,
+                LearnerObservationEvent.concept_id.in_(set(canonical.values())),
+            )
+            .group_by(LearnerObservationEvent.concept_id)
+        )
+    ).all()
+    errors_by_id = {
+        row[0]: {"count_14d": int(row[1]), "last_error_at": row[2]} for row in error_rows
+    }
+    chat_errors = {
+        concept_id: errors_by_id[canonical[concept_id]]
+        for concept_id in ids
+        if canonical[concept_id] in errors_by_id
+    }
     return BatchStateResult(
         state_epoch=int(epoch or 0),
         states=tuple(by_id[canonical[concept_id]] for concept_id in found),
         goal=goal,
         interest=interest,
         requested_ids=tuple(found),
+        chat_errors=chat_errors,
     )
 
 
@@ -602,8 +635,9 @@ async def apply_observation_event(
     if event.status not in {"pending", "processing", "retry"}:
         raise ValueError(f"event status {event.status!r} is not applicable")
 
-    if event.concept_id.startswith(SKILL_ANCHOR_PREFIX):
-        # Its skill payload was scored on ingest; there is no concept to schedule.
+    if event.concept_id.startswith(SKILL_ANCHOR_PREFIX) or event.source == CHAT_SOURCE:
+        # A skill payload was scored on ingest, and chat never moves mastery or
+        # the schedule: the row stays as evidence for the struggling hint only.
         event.status = "applied"
         event.applied_at = now
         event.claimed_at = None

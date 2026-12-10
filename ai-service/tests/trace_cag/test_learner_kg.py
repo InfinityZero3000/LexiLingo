@@ -18,6 +18,7 @@ NEW_FIELDS = {
     "learner_states_found": int,
     "learner_states_late": int,
     "struggling_hint": bool,
+    "chat_error_concepts": int,
     "overlay_reordered": bool,
     "prereq_known": int,
     "prereq_min_readiness": (float, type(None)),
@@ -220,7 +221,10 @@ STATE = {
     "retrieved_context": "SECRET reference passage",
     "diagnosis_root_causes": ["concept:grammar.past"],
     "learner_concept_states": {
-        "concept:grammar.past": {"mastery_probability": 0.3, "error_count": 3, "note": "SECRET"},
+        "concept:grammar.past": {
+            "mastery_probability": 0.3, "attempt_count": 4, "error_count": 3, "note": "SECRET",
+            "last_interacted_at": datetime.now(UTC).isoformat(),
+        },
         "concept:grammar.present": {"mastery_probability": 0.9},
     },
     "prerequisite_readiness": {"concept:grammar.past": 0.45, "concept:grammar.x": 0.8},
@@ -263,14 +267,22 @@ def test_no_new_metric_holds_free_text():
 
 
 def test_the_struggling_flag_is_the_decision_the_prompt_makes():
-    for states, expected in [
-        (STATE["learner_concept_states"], True),
-        ({"concept:grammar.past": {"mastery_probability": 0.9, "error_count": 5}}, False),
-        ({}, False),
+    now = datetime.now(UTC)
+    fresh = {"count_14d": 2, "last_error_at": (now - timedelta(days=1)).isoformat()}
+    expired = {"count_14d": 2, "last_error_at": (now - timedelta(days=15)).isoformat()}
+    root = "concept:grammar.past"
+    stale_practice = {**STATE["learner_concept_states"][root], "last_interacted_at": (now - timedelta(days=20)).isoformat()}
+    for states, chat, expected in [
+        (STATE["learner_concept_states"], {}, True),
+        ({root: {"mastery_probability": 0.9, "attempt_count": 9}}, {}, False),
+        ({root: stale_practice}, {}, False),
+        ({}, {}, False),
+        ({}, {root: fresh}, True),
+        ({}, {root: expired}, False),
     ]:
-        state = {**STATE, "learner_concept_states": states, "learner_profile": {}}
+        state = {**STATE, "learner_concept_states": states, "learner_chat_errors": chat, "learner_profile": {}}
         assert turn_metrics.build_turn_metrics(state)["struggling_hint"] is expected
-        assert ("persistent track record" in _personalization_hint(state)) is expected
+        assert ("in recent conversations or practice" in _personalization_hint(state)) is expected
 
 
 def test_the_kg_builds_its_prerequisite_index_from_the_edges_once():
@@ -349,6 +361,43 @@ async def test_late_read_loads_unseen_retrieval_concepts(
     assert "learner_concept_states" not in result
     assert existing == original
     assert turn_metrics.build_turn_metrics(result)["learner_states_late"] == 1
+
+
+@pytest.mark.asyncio
+async def test_late_read_merges_chat_errors_into_the_signal_without_writing_state(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+) -> None:
+    concept_id = "concept:grammar.late"
+    chat = {concept_id: {"count_14d": 3, "last_error_at": datetime.now(UTC)}}
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult(chat_errors=chat))
+
+    result = await _retrieve(
+        monkeypatch, learner_reader=reader,
+        query_nodes=[{"id": concept_id, "title": "Late concept", "score": 0.8}],
+    )
+
+    late = next(item for item in ranked_overlay if item["concept_id"] == concept_id)
+    assert late["recent_error_signal"] == pytest.approx(1.0, abs=1e-3)
+    assert late["learner_state_source"] == "prior"
+    assert "learner_chat_errors" not in result and "learner_concept_states" not in result
+
+
+@pytest.mark.asyncio
+async def test_overlay_load_puts_chat_errors_in_state(monkeypatch):
+    _kg(monkeypatch)
+    chat = {"concept:grammar.past": {"count_14d": 2, "last_error_at": "2026-12-09T00:00:00+00:00"}}
+    client = MagicMock()
+    client.batch_get = AsyncMock(return_value=LearnerStateResult(state_epoch=1, chat_errors=chat))
+    monkeypatch.setattr(nodes_v2.settings, "LEARNER_STATE_MODE", "read")
+    monkeypatch.setattr(nodes_v2.settings, "LEARNER_STATE_DEADLINE_MS", 40)
+    monkeypatch.setattr(nodes_v2.settings, "KG_ENABLED", True)
+    monkeypatch.setattr("api.clients.learner_state_client.get_learner_state_client", lambda: client)
+
+    result = await nodes_v2._load_learner_concept_overlay(
+        {"user_id": "u"}, {"diagnosis_root_causes": ["concept:grammar.past"]}
+    )
+
+    assert result["learner_chat_errors"] == chat
 
 
 @pytest.mark.asyncio

@@ -340,6 +340,7 @@ async def test_batch_read_deduplicates_and_preserves_requested_order() -> None:
     profile_row = SimpleNamespace(state_epoch=7, goal="career", interest="technology")
     execute_result = MagicMock()
     execute_result.first.return_value = profile_row
+    execute_result.all.return_value = []
     session = MagicMock()
     session.execute = AsyncMock(return_value=execute_result)
     session.scalars = AsyncMock(return_value=scalar_rows)
@@ -354,7 +355,7 @@ async def test_batch_read_deduplicates_and_preserves_requested_order() -> None:
     assert result.states == (first, second)
     assert result.goal == "career"
     assert result.interest == "technology"
-    session.execute.assert_awaited_once()
+    assert session.execute.await_count == 2  # profile join + chat error counts
     session.scalars.assert_awaited_once()
 
 
@@ -503,6 +504,7 @@ async def test_apply_atomically_updates_state_epoch_and_event() -> None:
     event = SimpleNamespace(
         user_id=user_id,
         concept_id="concept:grammar.past_simple",
+        source="lesson",
         outcome="correct",
         confidence=0.9,
         observed_at=NOW - timedelta(hours=1),
@@ -662,6 +664,7 @@ async def test_a_skill_anchor_is_applied_without_a_concept_row() -> None:
     event = SimpleNamespace(
         user_id=uuid4(),
         concept_id="skill:writing",
+        source="chat",
         outcome="correct",
         confidence=0.6,
         observed_at=NOW,
@@ -712,7 +715,7 @@ def test_a_self_graded_easy_is_weaker_evidence_than_a_typed_answer() -> None:
 @pytest.mark.parametrize(("question_format", "mastery_moves"), [("self_grade", False), ("fill_blank", True), (None, True)])
 async def test_apply_keeps_mastery_for_a_self_graded_event(question_format: str | None, mastery_moves: bool) -> None:
     event = SimpleNamespace(
-        user_id=uuid4(), concept_id="vocab:apple", outcome="correct", confidence=0.6,
+        user_id=uuid4(), concept_id="vocab:apple", source="review", outcome="correct", confidence=0.6,
         observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
         question_format=question_format,
     )
@@ -739,7 +742,7 @@ async def test_apply_keeps_mastery_for_a_self_graded_event(question_format: str 
 )
 async def test_apply_picks_the_algorithm_by_concept(concept_id: str, expected: str) -> None:
     event = SimpleNamespace(
-        user_id=uuid4(), concept_id=concept_id, outcome="correct", confidence=0.9,
+        user_id=uuid4(), concept_id=concept_id, source="lesson", outcome="correct", confidence=0.9,
         observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
         question_format=None,
     )
@@ -762,3 +765,22 @@ async def test_apply_picks_the_algorithm_by_concept(concept_id: str, expected: s
 def test_translation_format_is_a_known_full_confidence_format() -> None:
     assert FORMAT_CONFIDENCE["translation"] == 1.0
 
+
+
+@pytest.mark.asyncio
+async def test_apply_marks_a_chat_event_applied_without_touching_state_or_epoch() -> None:
+    event = SimpleNamespace(
+        user_id=uuid4(), concept_id="grammar:past_simple", source="chat", outcome="incorrect",
+        confidence=0.8, observed_at=NOW, status="retry", applied_at=None,
+        claimed_at=NOW, last_error_code="x",
+    )
+    session = MagicMock()
+    session.scalar = AsyncMock(return_value=event)
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    assert await apply_observation_event(session, uuid4(), now=NOW) is True
+
+    assert event.status == "applied" and event.applied_at == NOW
+    session.execute.assert_not_awaited()
+    assert session.scalar.await_count == 1

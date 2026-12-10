@@ -5,6 +5,7 @@ and the next turn invalidated the answer just cached: a signed-in learner never 
 """
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -55,10 +56,14 @@ def learner(monkeypatch):
     client = MagicMock()
     client.result = LearnerStateResult(state_epoch=22)
     client.concepts = {}
+    client.chat_errors = {}
 
     async def batch_get(user_id, concept_ids, *, deadline):
         if concept_ids:
-            return LearnerStateResult(state_epoch=client.result.state_epoch, states=dict(client.concepts))
+            return LearnerStateResult(
+                state_epoch=client.result.state_epoch, states=dict(client.concepts),
+                chat_errors=dict(client.chat_errors),
+            )
         return client.result
 
     client.batch_get = AsyncMock(side_effect=batch_get)
@@ -87,9 +92,11 @@ def _gate_state(turn, *, text=QUESTION, user="alice", errors=()):
     }
 
 
-async def _write(state, text="cached answer", concept_states=None):
+async def _write(state, text="cached answer", concept_states=None, chat_errors=None):
     if concept_states is not None:
         state = {**state, "learner_concept_states": concept_states}
+    if chat_errors is not None:
+        state = {**state, "learner_chat_errors": chat_errors}
     await cache_mod._write_cache_entry(state, text, "praise", state["diagnosis_errors"], 0.8, "", model_used="groq/x")
 
 
@@ -176,22 +183,49 @@ async def test_a_degraded_learner_state_read_publishes_no_version(learner):
     assert (await cache_mod.cache_gate_node(_gate_state(await _turn())))["cache_decision"] == "reuse"
 
 
+def _ago(days):
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()
+
+
+WEAK = {"attempt_count": 4, "mastery_probability": 0.3}
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("now, served", [
-    ({"error_count": 1, "mastery_probability": 0.7}, True),
-    ({"error_count": 2, "mastery_probability": 0.4}, False),
+@pytest.mark.parametrize("states, chat, served", [
+    ({}, {}, True),
+    ({ROOT: {"attempt_count": 1, "mastery_probability": 0.7}}, {}, True),
+    ({ROOT: {**WEAK, "last_interacted_at": _ago(1)}}, {}, False),
+    ({ROOT: {**WEAK, "last_interacted_at": _ago(20)}}, {}, True),
+    ({}, {ROOT: {"count_14d": 2, "last_error_at": _ago(1)}}, False),
+    ({}, {ROOT: {"count_14d": 1, "last_error_at": _ago(1)}}, True),
+    ({}, {ROOT: {"count_14d": 2, "last_error_at": _ago(15)}}, True),
 ])
-async def test_a_correction_is_reused_only_while_its_concept_hint_is_unchanged(learner, now, served):
+async def test_a_correction_is_reused_only_while_its_concept_hint_is_unchanged(learner, states, chat, served):
     first = await _turn(text="yesterday I go to school")
     await _write(_gate_state(first, text="yesterday I go to school", errors=[ERROR]),
-                 concept_states={ROOT: {"error_count": 1, "mastery_probability": 0.7}})
+                 concept_states={}, chat_errors={})
 
-    learner.concepts = {ROOT: now}
+    learner.concepts, learner.chat_errors = states, chat
     result = await cache_mod.cache_gate_node(_gate_state(await _turn(text="yesterday I go to school"), text="yesterday I go to school"))
 
     assert result["cache_hit"] is served
     if not served:
         assert "learner_concept_state_changed" in result["cache_gate_meta"]["reasons"]
+
+
+@pytest.mark.asyncio
+async def test_a_cached_struggling_hint_is_not_reused_once_its_chat_window_has_expired(learner):
+    first = await _turn(text="yesterday I go to school")
+    await _write(_gate_state(first, text="yesterday I go to school", errors=[ERROR]),
+                 concept_states={}, chat_errors={ROOT: {"count_14d": 2, "last_error_at": _ago(1)}})
+
+    learner.chat_errors = {ROOT: {"count_14d": 2, "last_error_at": _ago(1)}}
+    same = await cache_mod.cache_gate_node(_gate_state(await _turn(text="yesterday I go to school"), text="yesterday I go to school"))
+    assert same["cache_hit"] is True
+
+    learner.chat_errors = {ROOT: {"count_14d": 2, "last_error_at": _ago(15)}}
+    stale = await cache_mod.cache_gate_node(_gate_state(await _turn(text="yesterday I go to school"), text="yesterday I go to school"))
+    assert stale["cache_hit"] is False
 
 
 @pytest.mark.asyncio
@@ -253,7 +287,7 @@ async def test_with_learner_state_off_a_reply_that_named_a_weakness_is_not_reuse
     text = "yesterday I go to school"
     first = await _turn(text=text)
     await _write(_gate_state(first, text=text, errors=[ERROR]),
-                 concept_states={ROOT: {"error_count": 3, "mastery_probability": 0.2}})
+                 concept_states={}, chat_errors={ROOT: {"count_14d": 2, "last_error_at": _ago(1)}})
 
     monkeypatch.setattr(cache_mod.settings, "LEARNER_STATE_MODE", "off")
     result = await cache_mod.cache_gate_node(_gate_state(await _turn(text=text), text=text))

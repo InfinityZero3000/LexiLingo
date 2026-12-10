@@ -276,7 +276,13 @@ the version that last wrote them, so mixed versions in one table are expected.
   allowlist is duplicated in `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`: **change both**, an
   unknown key rejects the whole batch.
-- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score because chat records concept evidence only on errors.
+- **Chat never moves concept mastery or the FSRS schedule** (owner decision). Every observation through the internal
+  ai-service route is stored `source="chat"` whatever its payload says, and `apply_observation_event` marks it applied
+  with no `LearnerConceptState` write and no epoch bump. Chat errors survive only as events: `get_states_for_concepts`
+  returns `chat_errors` (count and last time in 14 days) and the "struggling" hint reads them (`struggling_concept`:
+  2 chat errors in 14 days, or graded practice with 3+ attempts, mastery < 0.4, seen in 14 days). Old rows moved by chat
+  stay until `scripts/cleanup_chat_only_concept_states.py --write --i-understand` runs (needs owner confirmation).
+- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score, because chat moves no concept state.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds
