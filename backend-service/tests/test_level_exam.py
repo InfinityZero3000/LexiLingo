@@ -250,9 +250,8 @@ async def test_failing_changes_nothing_and_starts_the_cooldown(db, user):
     assert raised.value.details["reason"] == "cooldown"
     assert raised.value.details["retry_at"]
 
-    profile = (await db.execute(select(UserProficiencyProfile))).scalar_one()
     later = datetime.now(UTC) + exam.COOLDOWN + timedelta(minutes=1)
-    assert (await exam.eligibility(db, user, profile, now=later))["reason"] == "ready"
+    assert (await exam.eligibility(db, user, now=later))["reason"] == "ready"
 
 
 async def test_a_late_submission_closes_the_sitting_as_expired(db, user):

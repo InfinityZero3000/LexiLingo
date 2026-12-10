@@ -39,6 +39,7 @@ from app.schemas.proficiency import (
 )
 from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
+    UNMEASURED_SKILLS,
     ProficiencyService,
     counts_as_exercise,
     is_objective_evidence,
@@ -301,8 +302,13 @@ async def get_proficiency_profile(
         select(UserSkillScore)
         .where(UserSkillScore.profile_id == profile.id)
     )
-    skill_scores = skill_result.scalars().all()
-    
+    skill_scores = [
+        row for row in skill_result.scalars().all() if row.skill not in UNMEASURED_SKILLS
+    ]
+    overall_score = ProficiencyService.weighted_overall(
+        {row.skill: row.score or 0.0 for row in skill_scores}
+    )
+
     # Build skill map
     skills = {}
     for skill_score in skill_scores:
@@ -317,6 +323,8 @@ async def get_proficiency_profile(
     
     # Fill in missing skills with defaults
     for skill_type in SkillType:
+        if skill_type in UNMEASURED_SKILLS:
+            continue
         if skill_type.value not in skills:
             skills[skill_type.value] = {
                 "score": 0,
@@ -354,7 +362,7 @@ async def get_proficiency_profile(
         "assessed_level": profile.assessed_level,
         "certified_level": rank_proficiency_level(current_user),
         "level_verified": level_verified(current_user),
-        "overall_score": profile.overall_score,
+        "overall_score": overall_score,
         "total_xp": profile.total_xp,
         "skills": skills,
         "statistics": {
@@ -383,7 +391,8 @@ async def _roll_up_daily_stats(
 
     The per-answer ExerciseAttempt rows are pruned after 90 days; this is what
     survives, so anything that wants long-term history reads it instead of the
-    raw log. One UPSERT per skill touched, whatever the batch size — a learner
+    raw log. A result that is not objective evidence adds to `attempts` only
+    (effort), never to correct / score / difficulty. One UPSERT per skill touched, whatever the batch size — a learner
     who answers 200 questions in a day still costs at most six rows.
     """
     if not results:
@@ -397,6 +406,8 @@ async def _roll_up_daily_stats(
             {"attempts": 0, "correct": 0, "score_sum": 0.0, "difficulty_sum": 0.0},
         )
         bucket["attempts"] += 1
+        if not is_objective_evidence(exercise):
+            continue
         bucket["correct"] += 1 if exercise.is_correct else 0
         bucket["score_sum"] += exercise.score
         bucket["difficulty_sum"] += LEVEL_DIFFICULTY_MULTIPLIER.get(

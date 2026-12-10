@@ -24,7 +24,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content import QuestionItem, TestExam
-from app.models.proficiency import LevelExamAttempt, UserProficiencyProfile
+from app.models.proficiency import LevelExamAttempt
 from app.models.user import User
 from app.services.cefr_level_service import CEFR_LEVELS, level_index
 from app.services.rank_service import rank_proficiency_level
@@ -286,7 +286,6 @@ def retry_at(attempt: LevelExamAttempt) -> datetime | None:
 async def eligibility(
     db: AsyncSession,
     user: User,
-    profile: UserProficiencyProfile,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Whether the learner may start a sitting now, and if not, why.

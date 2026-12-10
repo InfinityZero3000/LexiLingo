@@ -150,9 +150,9 @@ class TestGetProfile:
         data = (await auth_client.get(f"{BASE}/profile")).json()
         assert data["overall_score"] > 0, "Seeded user must have a positive overall score"
 
-    async def test_all_six_skills_present(self, auth_client):
+    async def test_only_the_four_measured_skills_are_present(self, auth_client):
         data = (await auth_client.get(f"{BASE}/profile")).json()
-        expected_skills = {"vocabulary", "grammar", "reading", "listening", "speaking", "writing"}
+        expected_skills = {"vocabulary", "grammar", "reading", "listening"}
         assert set(data["skills"].keys()) == expected_skills
 
     async def test_skill_scores_in_range(self, auth_client):

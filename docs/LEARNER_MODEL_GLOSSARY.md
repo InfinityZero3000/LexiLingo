@@ -74,8 +74,12 @@ touches schemas and clients.
 Separate from concept state. Fed by `record_exercise_results_for_user`, and only by
 server-graded objective evidence (`is_objective_evidence`): self-graded flashcards
 (`vocab_review`), chat turns, on-device pronunciation and client-reported results count as
-activity only (`SkillDailyStat.attempts`). Speaking and writing are not measured
-(`UNMEASURED_SKILLS`): no score is written, required or shown; stored old rows are ignored.
+activity only (`SkillDailyStat.attempts`; correct/score/difficulty stay 0 for them). Speaking
+and writing are not measured (`UNMEASURED_SKILLS`): no score is written, required or shown;
+stored old rows stay in the DB but the profile, learner card and recommender skip them and
+`overall_score` is recomputed on read. Two exceptions still write `LearnerConceptState`: a
+flashcard self-grade (`crud/vocabulary.py`, FSRS review timing; known follow-up, it still moves
+mastery) and chat diagnoses (only when wrong, so they pull a review sooner, never raise a score).
 
 | Term | Value | Defined |
 |---|---|---|

@@ -13,6 +13,7 @@ from app.models.proficiency import (
 )
 from app.models.user import User
 from app.routes.proficiency import record_exercise_results_for_user
+from app.services.proficiency_service import LEVEL_DIFFICULTY_MULTIPLIER
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
 
@@ -268,6 +269,9 @@ async def test_unverified_and_unmeasured_results_are_activity_only(db_session, t
 
     stats = (await db_session.execute(select(SkillDailyStat))).scalars().all()
     assert sum(row.attempts for row in stats) == len(batch)
+    assert sum(row.correct for row in stats) == 0
+    assert sum(row.score_sum for row in stats) == 0
+    assert sum(row.difficulty_sum for row in stats) == 0
 
 
 async def test_an_objective_result_still_updates_the_score(db_session, test_user):
@@ -291,9 +295,13 @@ async def test_a_mixed_batch_scores_only_its_objective_part(db_session, test_use
     assert [row.skill.value for row in scores] == ["vocabulary"]
     stats = (await db_session.execute(select(SkillDailyStat))).scalars().all()
     assert sum(row.attempts for row in stats) == len(batch)
+    # Only the one objective result contributes to correct / score / difficulty.
+    assert sum(row.correct for row in stats) == 1
+    assert sum(row.score_sum for row in stats) == 90.0
+    assert sum(row.difficulty_sum for row in stats) == LEVEL_DIFFICULTY_MULTIPLIER[ProficiencyLevel.A1]
 
 
-async def _wrong_grammar(answer: str | None) -> list[ExerciseResult]:
+def _wrong_grammar(answer: str | None) -> list[ExerciseResult]:
     return [
         ExerciseResult(
             exercise_type="lesson", skill=SkillType.GRAMMAR,
@@ -311,7 +319,7 @@ async def test_a_wrong_objective_answer_is_filed_with_its_diagnosis(db_session, 
         patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
     ):
         await record_exercise_results_for_user(
-            db_session, test_user, await _wrong_grammar("Yesterday I go")
+            db_session, test_user, _wrong_grammar("Yesterday I go")
         )
 
     diagnose.assert_awaited_once_with("Yesterday I go", level="A1")
@@ -325,7 +333,7 @@ async def test_a_wrong_answer_without_text_skips_diagnosis(db_session, test_user
         patch("app.routes.proficiency.diagnose_error", autospec=True) as diagnose,
         patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
     ):
-        await record_exercise_results_for_user(db_session, test_user, await _wrong_grammar(None))
+        await record_exercise_results_for_user(db_session, test_user, _wrong_grammar(None))
 
     diagnose.assert_not_awaited()
     assert record.await_args.kwargs["error_type"] is None

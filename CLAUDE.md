@@ -45,11 +45,16 @@ Language learning app (Duolingo-style). Stack:
 
 Every learner-model term (ranges, owners, readers, easy-to-confuse pairs) is defined in `docs/LEARNER_MODEL_GLOSSARY.md`.
 
-Two engines model the learner, and **only server-graded objective evidence reaches them**.
+Two engines model the learner. **Only server-graded objective evidence moves skill scores,
+profile totals/accuracy, learner errors and lesson concept evidence.**
 Unverified activity (a self-graded flashcard's skill credit, chat turn scores, client-reported
 `/proficiency/record-exercises` results, on-device pronunciation, anything speaking or writing)
 counts as activity only (`SkillDailyStat.attempts`, read by daily quests and voice achievements,
-like XP). Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions still write
+`LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
+a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
+and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
+and never raise a score). A self-grade can still move mastery: known follow-up. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
 grades them, so no score is written, required or shown. Progress is XP (effort) and the certified
 level (server-graded exam). The one filter is `is_objective_evidence` in
 `record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
@@ -106,10 +111,8 @@ the version that last wrote them, so mixed versions in one table are expected.
 - Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
   checked answer, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
 - **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
-  on the device). Each result counts at the learner's working level at most
-  (`_at_most_working_level`), so forged perfects can open the exam but not certify
-  anything; only `MAX_DIAGNOSED_PER_CALL` (3) wrong answers per call get an
-  ai-service diagnosis — each is an LLM turn, and `learner_errors` has no reader yet.
+  on the device): activity only (attempt counts), no score, concept or learner error.
+  A lesson completed with no answered question is no evidence either.
 - **Two CEFR levels, one writer.** The *working* level (`users.level` ==
   `UserProficiencyProfile.assessed_level`) is what a learner studies at:
   a test sets it and the learner may pick it either way (`PUT /proficiency/level`,
@@ -285,9 +288,9 @@ the version that last wrote them, so mixed versions in one table are expected.
   **nothing** — finishing an episode is not evidence of comprehension. Wire
   those up when they gain dictation or a quiz.
 - Client-side graded surfaces go through `SkillEventRecorder`
-  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget.
-  `vocabConceptId` there must stay in sync with `_vocab_concept_id` in
-  `backend-service/app/crud/vocabulary.py`.
+  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget. Its results
+  are activity only now (`/record-exercises`); the concept id it sends is ignored.
+  `vocabConceptId` still mirrors `_vocab_concept_id` in `backend-service/app/crud/vocabulary.py`.
 - **One concept-id namespace: `canonical_concept_id`** (`app/services/concept_ids.py`).
   Chat and the KG say `concept:grammar.x` / `concept:vocab.word.x`; lessons, vocab
   and games say `grammar:x` / `vocab:x`. Rows are stored in the short form, and

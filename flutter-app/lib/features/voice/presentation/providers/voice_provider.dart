@@ -179,12 +179,9 @@ class VoiceProvider extends ChangeNotifier {
     );
   }
 
-  /// Send an assessed attempt to the speaking skill score, and put the words
-  /// that came out badly on the review schedule.
-  ///
-  /// The assessment used to be shown and then discarded: a learner could
-  /// record twenty phrases and the app would know no more about their
-  /// speaking than before they started.
+  /// Report an assessed attempt as practice activity. The server counts it
+  /// (daily stats, voice achievements) but it moves no speaking score and
+  /// schedules no mispronounced words: the score is computed on the device.
   Future<void> _recordSpeakingEvidence(PronunciationScore score) async {
     // 70 is the entity's own isNeedsWork boundary — keep the two together so
     // "needs work" in the UI and "incorrect" in the model never disagree.
