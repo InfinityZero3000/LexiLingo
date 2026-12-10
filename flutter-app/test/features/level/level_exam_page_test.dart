@@ -72,25 +72,6 @@ Future<void> _pump(WidgetTester tester, _Source source) async {
 }
 
 void main() {
-  testWidgets('a learner who is not ready sees why and cannot start', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      _Source({
-        'available': false,
-        'reason': 'not_ready',
-        'target_level': 'A2',
-        'progress': 40,
-        'blockers': ['Complete 10 more lessons'],
-      }),
-    );
-
-    expect(find.text('levelExam.gateNotReady'), findsOneWidget);
-    expect(find.text('Complete 10 more lessons'), findsOneWidget);
-    expect(find.text('levelExam.start'), findsNothing);
-  });
-
   testWidgets('a cooldown is its own message', (tester) async {
     await _pump(
       tester,

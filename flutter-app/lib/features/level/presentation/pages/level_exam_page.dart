@@ -100,14 +100,7 @@ class _Gate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final blockers = (gate['blockers'] as List? ?? const []).cast<Object>();
     final message = switch (reason) {
-      'not_ready' => 'levelExam.gateNotReady'.tr(
-        namedArgs: {
-          'level': '${gate['target_level'] ?? ''}',
-          'progress': '${((gate['progress'] as num?) ?? 0).round()}',
-        },
-      ),
       'cooldown' => 'levelExam.gateCooldown'.tr(
         namedArgs: {'time': _localTime(gate['retry_at'])},
       ),
@@ -133,27 +126,6 @@ class _Gate extends StatelessWidget {
           style: theme.textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),
-        if (reason == 'not_ready' && blockers.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          for (final blocker in blockers)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.radio_button_unchecked,
-                    size: 16,
-                    color: theme.colorScheme.outline,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text('$blocker', style: theme.textTheme.bodyMedium),
-                  ),
-                ],
-              ),
-            ),
-        ],
       ],
     );
   }

@@ -2677,7 +2677,6 @@
     "certifiedNow": "Votre niveau certifié est maintenant {level}.",
     "retryAt": "Vous pourrez réessayer à partir de {time}.",
     "done": "Terminé",
-    "gateNotReady": "Continuez à vous entraîner pour débloquer l'examen {level} ({progress} % atteints).",
     "gateCooldown": "Vous pourrez repasser l'examen à partir de {time}.",
     "gateExpired": "Le temps est écoulé. Vous pourrez réessayer à partir de {time}.",
     "gateNoQuestions": "L'examen du niveau suivant n'est pas encore disponible.",

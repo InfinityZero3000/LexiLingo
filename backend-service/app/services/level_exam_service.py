@@ -304,8 +304,6 @@ async def eligibility(
         "target_level": above[0] if above else None,
         "retry_at": None,
         "attempt_id": None,
-        "progress": None,
-        "blockers": [],
     }
     if not above:
         return {**base, "reason": "max_level"}
