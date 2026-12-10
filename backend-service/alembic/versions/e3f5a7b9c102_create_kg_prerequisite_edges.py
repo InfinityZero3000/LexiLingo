@@ -3,7 +3,7 @@
 Admin-reviewed prerequisite_of edges. ai-service merges the approved ones in memory.
 
 Revision ID: e3f5a7b9c102
-Revises: d1e2f3a4b5c6
+Revises: f7a8b9c0d1e2
 Create Date: 2026-12-10
 """
 
@@ -17,7 +17,7 @@ from alembic import op
 from app.core.db_types import GUID, TZDateTime
 
 revision: str = "e3f5a7b9c102"
-down_revision: str | None = "d1e2f3a4b5c6"
+down_revision: str | None = "f7a8b9c0d1e2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

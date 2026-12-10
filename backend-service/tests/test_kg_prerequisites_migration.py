@@ -15,7 +15,7 @@ from sqlalchemy.engine import make_url
 from tests.conftest import TEST_DATABASE_URL
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
-TABLE_REV, PERMS_REV, PARENT = "e3f5a7b9c102", "f4a6b8c0d213", "d1e2f3a4b5c6"
+TABLE_REV, PERMS_REV, PARENT = "e3f5a7b9c102", "f4a6b8c0d213", "f7a8b9c0d1e2"
 
 
 def _alembic(*args: str, url: str = TEST_DATABASE_URL) -> str:
