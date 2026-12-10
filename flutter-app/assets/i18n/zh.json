@@ -961,6 +961,7 @@
     "levelTestTake": "参加测试",
     "proficiencyUnlockHint": "您的分数将在您完成前几节课程后显示。现在就开始学习吧！",
     "proficiencyUnlockThreshold": "您的分数在大约 {count} 课程后解锁",
+    "productiveSkillsNotMeasured": "基于服务器评分的答案。口语和写作暂未测量。",
     "startLessons": "开始上课",
     "adminMobile": "移动端管理",
     "switchToAdmin": "切换到管理后台",

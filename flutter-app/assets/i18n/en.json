@@ -961,6 +961,7 @@
     "levelTestTake": "Take the test",
     "proficiencyUnlockHint": "Your scores will show after you do first few lessons. Start learning now!",
     "proficiencyUnlockThreshold": "Your scores unlock after around {count} lessons",
+    "productiveSkillsNotMeasured": "Based on server-graded answers. Speaking and writing are not measured yet.",
     "startLessons": "Start Lessons",
     "adminMobile": "Admin Mobile",
     "switchToAdmin": "Switch to Admin Panel",

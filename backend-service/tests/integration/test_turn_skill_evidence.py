@@ -1,9 +1,8 @@
-"""A conversation turn credits its CEFR skill score exactly once.
+"""A conversation turn counts as daily activity exactly once, and never as skill evidence.
 
-ai-service marks one observation per turn with a `skill` payload. Talking to
-Lexi used to move the concept state but neither the speaking nor the writing
-score, so hours of conversation left the learner model unchanged on the two
-skills a conversation actually exercises.
+ai-service marks one observation per turn with a `skill` payload. The score is
+the model's own judgement, so the turn lands in SkillDailyStat (effort) and
+moves no UserSkillScore.
 """
 
 from datetime import UTC, datetime
@@ -13,7 +12,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.proficiency import SkillType as ModelSkillType
-from app.models.proficiency import ExerciseAttempt, UserProficiencyProfile, UserSkillScore
+from app.models.proficiency import (
+    ExerciseAttempt,
+    SkillDailyStat,
+    UserProficiencyProfile,
+    UserSkillScore,
+)
 from app.routes.learner_state import _record_turn_skill_evidence
 from app.schemas.learner_state import ALLOWED_OBSERVATION_PAYLOAD_KEYS
 from app.services.learner_state import ObservationInput
@@ -47,17 +51,28 @@ async def _score(
     )
 
 
-async def _turns_scored(db_session: AsyncSession, user_id) -> int:
+async def _turns_counted(db_session: AsyncSession, user_id) -> int:
+    return (
+        await db_session.scalar(
+            select(func.coalesce(func.sum(SkillDailyStat.attempts), 0)).where(
+                SkillDailyStat.user_id == user_id
+            )
+        )
+    ) or 0
+
+
+async def _attempt_rows(db_session: AsyncSession, user_id) -> int:
     return await db_session.scalar(
         select(func.count()).select_from(ExerciseAttempt).where(
-            ExerciseAttempt.user_id == user_id,
-            ExerciseAttempt.exercise_type == "conversation_turn",
+            ExerciseAttempt.user_id == user_id
         )
     )
 
 
 @pytest.mark.asyncio
-async def test_typed_turn_credits_writing(db_session: AsyncSession, test_user):
+async def test_typed_turn_is_writing_activity_not_a_writing_score(
+    db_session: AsyncSession, test_user
+):
     event_id = "a" * 64
     await _record_turn_skill_evidence(
         db_session,
@@ -71,12 +86,9 @@ async def test_typed_turn_credits_writing(db_session: AsyncSession, test_user):
         {event_id},
     )
 
-    score = await _score(db_session, test_user.id, ModelSkillType.WRITING)
-    assert score is not None
-    assert score.score > 0
-    assert await _turns_scored(db_session, test_user.id) == 1
-    # A turn moves the score but is not an exercise for the exam gate.
-    assert score.exercises_completed == 0
+    assert await _score(db_session, test_user.id, ModelSkillType.WRITING) is None
+    assert await _turns_counted(db_session, test_user.id) == 1
+    assert await _attempt_rows(db_session, test_user.id) == 0
 
 
 @pytest.mark.asyncio
@@ -92,14 +104,13 @@ async def test_duplicate_delivery_is_not_scored_again(
     )
 
     await _record_turn_skill_evidence(db_session, [observation], {event_id})
-    first = await _score(db_session, test_user.id, ModelSkillType.SPEAKING)
-    assert first is not None
-    assert await _turns_scored(db_session, test_user.id) == 1
+    assert await _score(db_session, test_user.id, ModelSkillType.SPEAKING) is None
+    assert await _turns_counted(db_session, test_user.id) == 1
 
     # Redelivery: ingest_observations reports it as a duplicate, so the
-    # inserted set is empty and nothing must be scored.
+    # inserted set is empty and nothing must be counted.
     await _record_turn_skill_evidence(db_session, [observation], set())
-    assert await _turns_scored(db_session, test_user.id) == 1
+    assert await _turns_counted(db_session, test_user.id) == 1
 
 
 @pytest.mark.asyncio

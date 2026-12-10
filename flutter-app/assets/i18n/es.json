@@ -961,6 +961,7 @@
     "levelTestTake": "Hacer la prueba",
     "proficiencyUnlockHint": "Tus puntuaciones se mostrarán después de realizar las primeras lecciones. ¡Empiece a aprender ahora!",
     "proficiencyUnlockThreshold": "Tus puntuaciones se desbloquean después de aproximadamente lecciones {count}",
+    "productiveSkillsNotMeasured": "Basado en respuestas calificadas por el servidor. La expresión oral y la escritura aún no se miden.",
     "startLessons": "Iniciar lecciones",
     "adminMobile": "Admin móvil",
     "switchToAdmin": "Cambiar al panel de administración",

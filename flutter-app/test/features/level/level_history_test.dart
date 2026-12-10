@@ -287,7 +287,7 @@ void main() {
       },
     );
 
-    testWidgets('offers the level test once the requirements are met', (
+    testWidgets('offers the level test whenever there is a next level', (
       tester,
     ) async {
       final source = _Source({'history': []})
@@ -295,15 +295,15 @@ void main() {
           'assessed_level': 'A1',
           'next_level': {
             'level': 'A2',
-            'progress': 100.0,
-            'qualifies': true,
+            'progress': 10.0,
+            'qualifies': false,
             'requirements': <String, dynamic>{},
-            'blockers': <String>[],
+            'blockers': <String>['Vocabulary Score: need 40%, have 0%'],
           },
         });
       final provider = ProficiencyProvider(dataSource: source);
       await provider.loadProfile();
-      expect(provider.nextLevel?.qualifies, isTrue);
+      expect(provider.nextLevel?.qualifies, isFalse);
 
       await pump(tester, provider);
 

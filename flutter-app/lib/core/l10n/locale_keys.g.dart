@@ -553,6 +553,8 @@ abstract class LocaleKeys {
   static const profile_proficiencyUnlockHint = 'profile.proficiencyUnlockHint';
   static const profile_proficiencyUnlockThreshold =
       'profile.proficiencyUnlockThreshold';
+  static const profile_productiveSkillsNotMeasured =
+      'profile.productiveSkillsNotMeasured';
   static const profile_startLessons = 'profile.startLessons';
   static const profile = 'profile';
   static const progress_title = 'progress.title';

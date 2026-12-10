@@ -71,7 +71,7 @@ async def get_eligibility(
     current_user: User = Depends(get_current_user),
 ):
     """Whether the learner may sit the exam now: ready, in_progress, cooldown,
-    not_ready, no_questions or max_level."""
+    no_questions or max_level."""
     profile = await get_or_create_profile(db, current_user)
     result = await exam.eligibility(db, current_user, profile)
     await db.commit()

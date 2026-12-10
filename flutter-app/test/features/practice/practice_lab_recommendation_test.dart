@@ -45,20 +45,21 @@ void main() {
       ]);
 
       expect(profile.weakestSkills, isEmpty);
-      expect(profile.unmeasuredSkills, hasLength(6));
+      // Speaking and writing are never measured, so only four can be unmeasured.
+      expect(profile.unmeasuredSkills, hasLength(4));
     });
 
     test('an unmeasured zero never outranks a measured low score', () {
       final profile = _profile([
         _score(SkillType.reading, score: 35, exercises: 12, confidence: 0.24),
-        _score(SkillType.writing), // never practised
-        _score(SkillType.speaking, score: 20, exercises: 5, confidence: 0.10),
+        _score(SkillType.listening), // never practised
+        _score(SkillType.grammar, score: 20, exercises: 5, confidence: 0.10),
       ]);
 
       expect(
         profile.weakestSkills.map((s) => s.skill),
-        [SkillType.speaking, SkillType.reading],
-        reason: 'writing has no evidence, so it cannot be called a weakness',
+        [SkillType.grammar, SkillType.reading],
+        reason: 'listening has no evidence, so it cannot be called a weakness',
       );
     });
 
@@ -69,6 +70,17 @@ void main() {
       ]);
 
       expect(profile.weakestSkills.first.skill, SkillType.grammar);
+    });
+
+    test('speaking and writing scores are never ranked', () {
+      final profile = _profile([
+        _score(SkillType.speaking, score: 5, exercises: 30, confidence: 0.6),
+        _score(SkillType.writing, score: 99, exercises: 30, confidence: 0.6),
+        _score(SkillType.reading, score: 50, exercises: 12, confidence: 0.24),
+      ]);
+
+      expect(profile.weakestSkills.map((s) => s.skill), [SkillType.reading]);
+      expect(profile.strongestSkills.map((s) => s.skill), [SkillType.reading]);
     });
 
     test('strongest skills apply the same rule', () {

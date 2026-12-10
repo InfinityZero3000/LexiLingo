@@ -101,7 +101,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
         ? steps.sublist(steps.length - _maxSteps)
         : steps;
     final next = provider.nextLevel;
-    final ready = next != null && next.qualifies && next.level != null;
+    final ready = next != null && next.level != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -927,8 +927,10 @@ async def _validate_answer(
                 # the concept: we know the learner wrote something, not whether
                 # they were right. Withholding concept_id keeps that guess out
                 # of the BKT/FSRS schedule, which would otherwise move mastery
-                # on an outcome nothing actually verified.
-                concept_id = None if _is_free_form_writing(ui_type) else ex.get("concept_id")
+                # on an outcome nothing actually verified. A spoken repeat is the
+                # same: the transcript is client-produced and the sentence is on screen.
+                unverified = _is_free_form_writing(ui_type) or (ui_type or "") in _PROMPT_IS_ANSWER_UI_TYPES
+                concept_id = None if unverified else ex.get("concept_id")
                 return is_correct, correct_answer, explanation, concept_id
 
     # Fallback: look up in the dynamic demo exercise set for this lesson

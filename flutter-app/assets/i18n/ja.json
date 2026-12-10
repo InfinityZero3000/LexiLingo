@@ -961,6 +961,7 @@
     "levelTestTake": "テストを受ける",
     "proficiencyUnlockHint": "最初の数レッスンを終えるとスコアが表示されます。今すぐ学習を始めましょう！",
     "proficiencyUnlockThreshold": "約 {count} レッスン後にスコアがロック解除されます",
+    "productiveSkillsNotMeasured": "サーバーが採点した回答に基づいています。スピーキングとライティングはまだ測定されていません。",
     "startLessons": "レッスンを開始する",
     "adminMobile": "管理者モバイル",
     "switchToAdmin": "管理パネルに切り替える",

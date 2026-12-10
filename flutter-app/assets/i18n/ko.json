@@ -961,6 +961,7 @@
     "levelTestTake": "테스트 보기",
     "proficiencyUnlockHint": "처음 몇 번의 수업을 마친 후에 점수가 표시됩니다. 지금 학습을 시작하세요!",
     "proficiencyUnlockThreshold": "약 {count} 수업 후에 점수가 잠금 해제됩니다.",
+    "productiveSkillsNotMeasured": "서버가 채점한 답안을 기준으로 합니다. 말하기와 쓰기는 아직 측정되지 않습니다.",
     "startLessons": "수업 시작",
     "adminMobile": "관리자 모바일",
     "switchToAdmin": "관리자 패널로 전환",

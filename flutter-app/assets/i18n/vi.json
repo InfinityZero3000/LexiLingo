@@ -961,6 +961,7 @@
     "levelTestTake": "Làm bài kiểm tra",
     "proficiencyUnlockHint": "Điểm của bạn sẽ hiển thị sau khi hoàn thành vài bài học. Bắt đầu học ngay!",
     "proficiencyUnlockThreshold": "Điểm của bạn sẽ được mở khóa sau khoảng {count} bài học",
+    "productiveSkillsNotMeasured": "Dựa trên các câu trả lời do máy chủ chấm điểm. Kỹ năng nói và viết chưa được đo lường.",
     "startLessons": "Bắt đầu học",
     "adminMobile": "Quản trị trên di động",
     "switchToAdmin": "Chuyển sang trang quản trị",

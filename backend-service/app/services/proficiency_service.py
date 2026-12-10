@@ -82,6 +82,23 @@ LEVEL_ORDER = [
 # raised the score and filled the very confidence meant to stop a long chat.
 UNCOUNTED_EXERCISE_TYPES = frozenset({"conversation_turn"})
 
+# Nothing on the server grades speaking or writing objectively, so they are
+# not measured: no score is written, shown or required.
+UNMEASURED_SKILLS = frozenset({SkillType.SPEAKING, SkillType.WRITING})
+
+# Self-graded flashcards, LLM-scored chat turns and on-device pronunciation
+# scores are claims, not server-graded answers: activity, never skill evidence.
+UNVERIFIED_EXERCISE_TYPES = frozenset(
+    {"vocab_review", "conversation_turn", "pronunciation", "pronunciation_word"}
+)
+
+
+def is_objective_evidence(result: ExerciseResult) -> bool:
+    return (
+        result.skill not in UNMEASURED_SKILLS
+        and result.exercise_type not in UNVERIFIED_EXERCISE_TYPES
+    )
+
 
 def counts_as_exercise(exercise: ExerciseResult) -> bool:
     return exercise.exercise_type not in UNCOUNTED_EXERCISE_TYPES
@@ -351,7 +368,7 @@ class ProficiencyService:
         total_weight = 0.0
         for skill, weight in SKILL_WEIGHTS.items():
             score = skill_scores.get(skill)
-            if score is None:
+            if score is None or skill in UNMEASURED_SKILLS:
                 continue
             weighted += score * weight
             total_weight += weight
@@ -372,12 +389,13 @@ class ProficiencyService:
         """
         if not skill_confidences:
             return 0.0
-        total_weight = sum(SKILL_WEIGHTS.values())
+        measured = {k: w for k, w in SKILL_WEIGHTS.items() if k not in UNMEASURED_SKILLS}
+        total_weight = sum(measured.values())
         if total_weight <= 0:
             return 0.0
         weighted = sum(
             (skill_confidences.get(skill) or 0.0) * weight
-            for skill, weight in SKILL_WEIGHTS.items()
+            for skill, weight in measured.items()
         )
         return round(weighted / total_weight, 3)
 
@@ -487,8 +505,6 @@ class ProficiencyService:
             skill_scores.get(SkillType.GRAMMAR, 0) >= threshold.min_grammar_score,
             skill_scores.get(SkillType.READING, 0) >= threshold.min_reading_score,
             skill_scores.get(SkillType.LISTENING, 0) >= threshold.min_listening_score,
-            skill_scores.get(SkillType.SPEAKING, 0) >= threshold.min_speaking_score,
-            skill_scores.get(SkillType.WRITING, 0) >= threshold.min_writing_score,
             overall_score >= threshold.min_overall_score,
             exercises_completed >= threshold.min_exercises_completed,
             lessons_completed >= threshold.min_lessons_completed,
@@ -518,8 +534,6 @@ class ProficiencyService:
             (skill_scores.get(SkillType.GRAMMAR, 0), threshold.min_grammar_score),
             (skill_scores.get(SkillType.READING, 0), threshold.min_reading_score),
             (skill_scores.get(SkillType.LISTENING, 0), threshold.min_listening_score),
-            (skill_scores.get(SkillType.SPEAKING, 0), threshold.min_speaking_score),
-            (skill_scores.get(SkillType.WRITING, 0), threshold.min_writing_score),
             (overall_score, threshold.min_overall_score),
             (exercises_completed, threshold.min_exercises_completed),
             (lessons_completed, threshold.min_lessons_completed),
@@ -627,21 +641,6 @@ class ProficiencyService:
                 threshold.min_listening_score,
                 "%",
             )
-        if threshold.min_speaking_score > 0:
-            add_req(
-                "Speaking Score",
-                skill_scores.get(SkillType.SPEAKING, 0),
-                threshold.min_speaking_score,
-                "%",
-            )
-        if threshold.min_writing_score > 0:
-            add_req(
-                "Writing Score",
-                skill_scores.get(SkillType.WRITING, 0),
-                threshold.min_writing_score,
-                "%",
-            )
-
         add_req(
             "Overall Score",
             ProficiencyService.weighted_overall(skill_scores),

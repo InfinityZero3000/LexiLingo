@@ -24,16 +24,9 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content import QuestionItem, TestExam
-from app.models.progress import Streak
-from app.models.proficiency import (
-    LevelExamAttempt,
-    UserProficiencyProfile,
-    UserSkillScore,
-)
+from app.models.proficiency import LevelExamAttempt, UserProficiencyProfile
 from app.models.user import User
-from app.schemas.proficiency import ProficiencyLevel, SkillType
 from app.services.cefr_level_service import CEFR_LEVELS, level_index
-from app.services.proficiency_service import ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 
 SECTION_SIZE = 5
@@ -290,34 +283,6 @@ def retry_at(attempt: LevelExamAttempt) -> datetime | None:
     return as_utc(ended) + COOLDOWN
 
 
-async def requirements_check(
-    db: AsyncSession, user: User, profile: UserProficiencyProfile, current_level: str
-):
-    """The same readiness check `GET /proficiency/profile` shows, from a given level."""
-    rows = (
-        await db.execute(
-            select(UserSkillScore).where(UserSkillScore.profile_id == profile.id)
-        )
-    ).scalars()
-    scores = {skill: 0.0 for skill in SkillType}
-    confidences = {skill: 0.0 for skill in SkillType}
-    for row in rows:
-        scores[SkillType(row.skill.value)] = row.score or 0.0
-        confidences[SkillType(row.skill.value)] = row.confidence or 0.0
-    streak = (
-        await db.execute(select(Streak).where(Streak.user_id == user.id))
-    ).scalar_one_or_none()
-    return ProficiencyService.get_level_requirements_check(
-        current_level=ProficiencyLevel(current_level),
-        skill_scores=scores,
-        exercises_completed=profile.total_exercises_completed or 0,
-        lessons_completed=profile.total_lessons_completed or 0,
-        accuracy=profile.accuracy if profile.total_exercises_completed else 0.0,
-        streak_days=streak.current_streak if streak else 0,
-        skill_confidences=confidences,
-    )
-
-
 async def eligibility(
     db: AsyncSession,
     user: User,
@@ -327,8 +292,8 @@ async def eligibility(
     """Whether the learner may start a sitting now, and if not, why.
 
     Checked in this order: nothing above to reach, a sitting already open,
-    the cooldown after a failure, readiness, and a bank that can fill the
-    first section.
+    the cooldown after a failure, and a bank that can fill the first section.
+    There is no readiness gate: skill scores are not exam evidence.
     """
     now = now or datetime.now(UTC)
     certified = rank_proficiency_level(user)
@@ -359,17 +324,8 @@ async def eligibility(
         if until is not None and now < until:
             return {**base, "reason": "cooldown", "retry_at": until.isoformat()}
 
-    check = await requirements_check(db, user, profile, certified)
-    if not check.qualifies_for_next:
-        return {
-            **base,
-            "reason": "not_ready",
-            "progress": check.overall_progress,
-            "blockers": list(check.blockers),
-        }
-
     pool, _ = await _section_pool(db, above[0])
     if len(pool) < SECTION_SIZE:
         return {**base, "reason": "no_questions"}
 
-    return {**base, "available": True, "reason": "ready", "progress": check.overall_progress}
+    return {**base, "available": True, "reason": "ready"}
