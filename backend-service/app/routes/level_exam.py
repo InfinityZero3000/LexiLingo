@@ -71,9 +71,8 @@ async def get_eligibility(
     current_user: User = Depends(get_current_user),
 ):
     """Whether the learner may sit the exam now: ready, in_progress, cooldown,
-    not_ready, no_questions or max_level."""
-    profile = await get_or_create_profile(db, current_user)
-    result = await exam.eligibility(db, current_user, profile)
+    no_questions or max_level."""
+    result = await exam.eligibility(db, current_user)
     await db.commit()
     return result
 
@@ -84,8 +83,7 @@ async def start_exam(
     current_user: User = Depends(get_current_user),
 ):
     """Open a sitting, or resume the one already open (a reload keeps its paper)."""
-    profile = await get_or_create_profile(db, current_user)
-    gate = await exam.eligibility(db, current_user, profile)
+    gate = await exam.eligibility(db, current_user)
     if gate["reason"] == "in_progress":
         attempt = await _own_attempt(db, UUID(gate["attempt_id"]), current_user)
         await db.commit()

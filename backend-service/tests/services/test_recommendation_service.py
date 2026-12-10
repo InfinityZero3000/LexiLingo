@@ -237,3 +237,29 @@ def test_lesson_candidates_carry_the_concepts_their_exercises_test():
     assert lesson_concept_ids(SimpleNamespace(content=None)) == []
     many = SimpleNamespace(content={"exercises": [{"concept_id": f"vocab:w{i}"} for i in range(40)]})
     assert len(lesson_concept_ids(many)) == MAX_LESSON_CONCEPTS
+
+
+async def test_weak_skills_never_name_speaking_or_writing(db_session, test_user, monkeypatch):
+    from app.models.proficiency import SkillType as ModelSkillType
+    from app.models.proficiency import UserProficiencyProfile, UserSkillScore
+
+    profile = UserProficiencyProfile(user_id=test_user.id, assessed_level="A2")
+    db_session.add(profile)
+    await db_session.flush()
+    for skill, score in (
+        (ModelSkillType.SPEAKING, 1.0),
+        (ModelSkillType.WRITING, 2.0),
+        (ModelSkillType.GRAMMAR, 50.0),
+        (ModelSkillType.READING, 60.0),
+    ):
+        db_session.add(UserSkillScore(profile_id=profile.id, skill=skill, score=score))
+    await db_session.commit()
+
+    async def fake_get_instance():
+        return _FakeRedis()
+
+    monkeypatch.setattr(RedisClient, "get_instance", fake_get_instance)
+
+    result = await build_profile(db_session, test_user.id)
+
+    assert result["weak_skills"] == ["grammar", "reading"]

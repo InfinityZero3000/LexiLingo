@@ -19,7 +19,7 @@ One row per (user, concept). Written only through `record_concept_observation`
 
 | Term | Range / value | Defined | Notes |
 |---|---|---|---|
-| `ALGORITHM_VERSION` | `"delta-fsrs-v4"` | `bs/services/learner_state.py:37` | Stamped on every write. |
+| `ALGORITHM_VERSION` | `"delta-fsrs-v5"` | `bs/services/learner_state.py` | Stamped on every write. v5: a `self_grade` observation is schedule-only (`SCHEDULE_ONLY_FORMATS`). |
 | `STUDY_ALGORITHM_VERSION` | `"delta-fsrs-v3"` | `:40` | Used for `eval:` concepts through `algorithm_for` (`:181-185`); the learning-effectiveness study was pre-registered on v3. |
 | model default `algorithm_version` | `"bkt-fsrs-v2"` | `bs/models/learner_state.py:38-43` | A placeholder, overwritten on every write. Not the version in use. |
 | `mastery_probability` | 0.01 to 0.99 (`MIN_MASTERY`/`MAX_MASTERY`, `:45-46`) | model `:29`, update in `evolve_state` | **Not a Bayesian probability** despite the name: a delta rule, `posterior = prior + evidence * LEARNING_RATE * (target - prior)`, no transition, slip or guess parameters. `LEARNING_RATE` = 0.45 (`:44`). |
@@ -64,7 +64,7 @@ They share a name and nothing else.
 | Defined | `grade_to_observation` `bs/services/learner_state.py:205` (0.2 + 0.8 * decisiveness of the 0-5 grade); times `FORMAT_CONFIDENCE` (`:95`) | `ProficiencyService._score_confidence` `bs/services/proficiency_service.py:385`: `min(1, counted exercises / 50)`; `CONFIDENCE_FULL_EXERCISES` = 50 (`:46`) |
 | Scope | Per event | Cumulative `exercises_completed`; `conversation_turn` is not counted (`UNCOUNTED_EXERCISE_TYPES`, `:83`) |
 | Written by | The writers in section 1 | `record_exercise_results_for_user` (`bs/routes/proficiency.py`) |
-| Read by | `evolve_state` | `weighted_confidence` (`:363`, unmeasured skills count as 0) gates `qualifies_for_next` against `LevelThreshold.min_skill_confidence`: A2 0.2, B1 0.35, B2 0.5, C1 0.7, C2 0.85 (`bs/schemas/proficiency.py:155,168,182,197,212`; check at `proficiency_service.py:430`) |
+| Read by | `evolve_state` | `weighted_confidence` (`:363`; a missing measured skill counts as 0, speaking and writing are ignored) feeds the level-check progress display against `LevelThreshold.min_skill_confidence`: A2 0.2, B1 0.35, B2 0.5, C1 0.7, C2 0.85 (`bs/schemas/proficiency.py:155,168,182,197,212`). The promotion exam does not read it. |
 
 Suggestion, not implemented: rename the first `evidence_weight` and the second
 `measurement_coverage`. Both are stored and serialised under `confidence`, so the rename
@@ -72,19 +72,30 @@ touches schemas and clients.
 
 ## 3. Skill scores (CEFR engine, `UserSkillScore`)
 
-Separate from concept state. Fed by `record_exercise_results_for_user`.
+Separate from concept state. Fed by `record_exercise_results_for_user`, and only by
+server-graded objective evidence (`is_objective_evidence`): self-graded flashcards
+(`vocab_review`), chat turns, on-device pronunciation and client-reported results count as
+activity only (`SkillDailyStat.attempts`; correct/score/difficulty stay 0 for them). Speaking
+and writing are not measured (`UNMEASURED_SKILLS`): no score is written, required or shown;
+the old rows were deleted by migration `f7a8b9c0d1e2` (daily attempts kept, graded columns
+zeroed), the profile, learner card and recommender skip them anyway and `overall_score` is
+recomputed on read; the stored `user_proficiency_profiles.overall_score` is not read by anything.
+Two exceptions still write `LearnerConceptState`: a flashcard self-grade (`crud/vocabulary.py`,
+FSRS review timing only: `schedule_only`, it never moves mastery) and chat diagnoses (only when
+wrong, so they pull a review sooner, never raise a score).
 
 | Term | Value | Defined |
 |---|---|---|
 | `SKILL_WEIGHTS` | listening, speaking, reading, writing 0.20 each; vocabulary, grammar 0.10 each | `bs/services/proficiency_service.py:34` |
-| `weighted_overall` | weighted mean over measured skills (unmeasured skills left out, not zero) | `:337`; the one overall score |
+| `weighted_overall` | weighted mean over measured skills (skills with no score, and speaking and writing, left out, not zero; the other weights renormalise) | `:337`; the one overall score |
 | `evidence_ceiling(level)` | what a perfect answer at that level is evidence for: the next level's floor. A1 55, A2 65, B1 72, B2 80, C1 90, C2 100 | `:90` |
 | `EASY_ITEM_EXPECTED_SCORE` | 80 | `:57`: below the learner's score, an answer pulls it down in proportion to the shortfall from 80 |
 | `MAX_SCORE_STEP` | 0.15 | `:50`: cap on one exercise's step |
 | `LEVEL_DIFFICULTY_MULTIPLIER` | A1 0.5, A2 0.7, B1 1.0, B2 1.3, C1 1.6, C2 2.0 | `:60`: scales the step size, not the target |
 | Start point | floor of the learner's current level when a skill has no score | `:305-308` |
 | Update | one EMA step per exercise; target = `score/100 * evidence_ceiling`; `is_correct` is a label for accuracy stats only | `calculate_skill_score` `:259` |
-| `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: moves a score but counts toward neither volume, accuracy nor confidence | `:83` |
+| `UNCOUNTED_EXERCISE_TYPES` | `{"conversation_turn"}`: counts toward neither volume, accuracy nor confidence | `:83` |
+| `UNMEASURED_SKILLS` / `UNVERIFIED_EXERCISE_TYPES` | `{speaking, writing}` / `{vocab_review, conversation_turn, pronunciation, pronunciation_word}`: never evidence | `is_objective_evidence` |
 
 ## 4. Levels
 
@@ -103,7 +114,8 @@ Five different "level" things. Only the first two are CEFR claims.
 choice) (`:167-173`). `demotion` is never written; old rows remain. After the commit the
 caller runs `publish_level_change` (`:203`) to drop the learner card and `rec:insights:`
 caches. The certified level rises after placement only through the level exam
-(`/proficiency/level-exam/*`).
+(`/proficiency/level-exam/*`), which has no readiness gate: only a 24h cooldown after a
+failed or lapsed sitting.
 
 ## 5. state_epoch
 
@@ -159,7 +171,7 @@ term is 0. Design and metrics: that document, section 12.
 
 | Meaning | Where | Writes concept evidence? |
 |---|---|---|
-| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Yes, but self-graded (`question_format="self_grade"`, weight 0.6) |
+| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Schedule only (`question_format="self_grade"`): moves stability and the review date, never mastery |
 | Concept review queue | `GET /concepts/due` (`bs/routes/concepts.py:54`; FSRS `next_review_at`), `get_due_concepts_for_user` | It is the schedule; answering goes through the writers in section 1 |
 | Mistake notebook | `PATCH /mistakes/{id}/review` (`bs/routes/mistakes.py:97`) | No. Flips `status` to `reviewed`, bumps `review_count`. |
 | Learning-effectiveness practice | `/learning-eval/practice/next`, `/practice/answer` (`bs/routes/learning_eval.py`) | Yes, on `eval:` concepts only, hidden from the general queue |

@@ -69,9 +69,10 @@ async def test_a_days_practice_costs_one_row_per_skill(
     assert reading.accuracy == pytest.approx(1.0)
 
     speaking = by_skill[ModelSkillType.SPEAKING]
+    # Speaking is not objective evidence: it counts as effort, never as score.
     assert speaking.attempts == 10
     assert speaking.correct == 0
-    assert speaking.average_score == pytest.approx(40.0)
+    assert speaking.average_score == pytest.approx(0.0)
 
 
 @pytest.mark.asyncio

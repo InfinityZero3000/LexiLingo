@@ -13,6 +13,7 @@ from app.models.proficiency import (
 )
 from app.models.user import User
 from app.routes.proficiency import record_exercise_results_for_user
+from app.services.proficiency_service import LEVEL_DIFFICULTY_MULTIPLIER
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
 
@@ -215,7 +216,7 @@ async def test_one_request_cannot_fan_out_into_unbounded_diagnoses(db_session, t
 
     wrong = [
         ExerciseResult(
-            exercise_type="voice_practice", skill=SkillType.SPEAKING,
+            exercise_type="lesson", skill=SkillType.GRAMMAR,
             difficulty_level=ProficiencyLevel.A1, is_correct=False, score=10.0,
             submitted_answer=f"I goed {i}",
         )
@@ -227,20 +228,132 @@ async def test_one_request_cannot_fan_out_into_unbounded_diagnoses(db_session, t
     assert diagnose.await_count == MAX_DIAGNOSED_PER_CALL
 
 
-@pytest.mark.parametrize(
-    ("claimed", "working", "expected"),
-    [
-        (ProficiencyLevel.C2, ProficiencyLevel.A2, ProficiencyLevel.A2),
-        (ProficiencyLevel.A1, ProficiencyLevel.B1, ProficiencyLevel.A1),
-        (ProficiencyLevel.C1, None, ProficiencyLevel.C1),
-    ],
-)
-def test_a_client_reported_result_counts_at_most_at_the_working_level(claimed, working, expected):
-    """Repeated forged perfect "C2" results walked a score to 100; capped, they only open the exam."""
-    from app.routes.proficiency import _at_most_working_level
+def _unverified_batch() -> list[ExerciseResult]:
+    def result(exercise_type: str, skill: SkillType) -> ExerciseResult:
+        return ExerciseResult(
+            exercise_type=exercise_type,
+            skill=skill,
+            difficulty_level=ProficiencyLevel.A1,
+            is_correct=True,
+            score=100.0,
+            concept_id="grammar:present_simple",
+        )
 
-    result = ExerciseResult(
-        exercise_type="voice_practice", skill=SkillType.SPEAKING,
-        difficulty_level=claimed, is_correct=True, score=100.0,
-    )
-    assert _at_most_working_level(result, working).difficulty_level == expected
+    return [
+        result("vocab_review", SkillType.VOCABULARY),
+        result("conversation_turn", SkillType.GRAMMAR),
+        result("pronunciation", SkillType.LISTENING),
+        result("pronunciation_word", SkillType.LISTENING),
+        result("lesson", SkillType.SPEAKING),
+        result("lesson", SkillType.WRITING),
+    ]
+
+
+async def test_unverified_and_unmeasured_results_are_activity_only(db_session, test_user):
+    from unittest.mock import patch
+
+    batch = _unverified_batch()
+    with patch(
+        "app.routes.proficiency.record_concept_observation", autospec=True
+    ) as observe:
+        result = await record_exercise_results_for_user(db_session, test_user, batch)
+
+    assert result["exercises_recorded"] == 0
+    assert result["skill_updates"] == {}
+    assert (await db_session.execute(select(UserSkillScore))).scalars().all() == []
+    assert (await db_session.execute(select(ExerciseAttempt))).scalars().all() == []
+    observe.assert_not_called()
+    profile = (await db_session.execute(select(UserProficiencyProfile))).scalar_one()
+    assert (profile.total_exercises_completed or 0) == 0
+    assert (profile.total_correct_exercises or 0) == 0
+
+    stats = (await db_session.execute(select(SkillDailyStat))).scalars().all()
+    assert sum(row.attempts for row in stats) == len(batch)
+    assert sum(row.correct for row in stats) == 0
+    assert sum(row.score_sum for row in stats) == 0
+    assert sum(row.difficulty_sum for row in stats) == 0
+
+
+async def test_an_objective_result_still_updates_the_score(db_session, test_user):
+    result = await record_exercise_results_for_user(db_session, test_user, _one_result())
+
+    assert result["exercises_recorded"] == 1
+    assert "vocabulary" in result["skill_updates"]
+    score = (await db_session.execute(select(UserSkillScore))).scalar_one()
+    assert score.score > 0
+    assert score.exercises_completed == 1
+    stats = (await db_session.execute(select(SkillDailyStat))).scalars().all()
+    assert sum(row.attempts for row in stats) == 1
+
+
+async def test_a_mixed_batch_scores_only_its_objective_part(db_session, test_user):
+    batch = _unverified_batch() + _one_result()
+    result = await record_exercise_results_for_user(db_session, test_user, batch)
+
+    assert result["exercises_recorded"] == 1
+    scores = (await db_session.execute(select(UserSkillScore))).scalars().all()
+    assert [row.skill.value for row in scores] == ["vocabulary"]
+    stats = (await db_session.execute(select(SkillDailyStat))).scalars().all()
+    assert sum(row.attempts for row in stats) == len(batch)
+    # Only the one objective result contributes to correct / score / difficulty.
+    assert sum(row.correct for row in stats) == 1
+    assert sum(row.score_sum for row in stats) == 90.0
+    assert sum(row.difficulty_sum for row in stats) == LEVEL_DIFFICULTY_MULTIPLIER[ProficiencyLevel.A1]
+
+
+def _wrong_grammar(answer: str | None) -> list[ExerciseResult]:
+    return [
+        ExerciseResult(
+            exercise_type="lesson", skill=SkillType.GRAMMAR,
+            difficulty_level=ProficiencyLevel.A1, is_correct=False, score=25.0,
+            submitted_answer=answer, correct_answer="Yesterday I went",
+        )
+    ]
+
+
+async def test_a_wrong_objective_answer_is_filed_with_its_diagnosis(db_session, test_user):
+    from unittest.mock import patch
+
+    with (
+        patch("app.routes.proficiency.diagnose_error", autospec=True, return_value="past_tense") as diagnose,
+        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+    ):
+        await record_exercise_results_for_user(
+            db_session, test_user, _wrong_grammar("Yesterday I go")
+        )
+
+    diagnose.assert_awaited_once_with("Yesterday I go", level="A1")
+    assert record.await_args.kwargs["error_type"] == "past_tense"
+
+
+async def test_a_wrong_answer_without_text_skips_diagnosis(db_session, test_user):
+    from unittest.mock import patch
+
+    with (
+        patch("app.routes.proficiency.diagnose_error", autospec=True) as diagnose,
+        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+    ):
+        await record_exercise_results_for_user(db_session, test_user, _wrong_grammar(None))
+
+    diagnose.assert_not_awaited()
+    assert record.await_args.kwargs["error_type"] is None
+
+
+async def test_an_unverified_wrong_answer_files_no_learner_error(db_session, test_user):
+    from unittest.mock import patch
+
+    wrong = [
+        ExerciseResult(
+            exercise_type="conversation_turn", skill=SkillType.GRAMMAR,
+            difficulty_level=ProficiencyLevel.A1, is_correct=False, score=10.0,
+            submitted_answer="I goed",
+        )
+    ]
+    with (
+        patch("app.routes.proficiency.diagnose_error", autospec=True) as diagnose,
+        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+    ):
+        await record_exercise_results_for_user(db_session, test_user, wrong)
+
+    diagnose.assert_not_awaited()
+    record.assert_not_awaited()

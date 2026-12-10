@@ -108,7 +108,7 @@ _HEARD_ANSWER_UI_TYPES = {"dictation", "listen_and_choose"}
 
 def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
     """What a learner may see before answering; the answer comes back from /answer."""
-    if (ex.ui_type or "") in _PROMPT_IS_ANSWER_UI_TYPES:
+    if (ex.ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES:
         return ex
     update: dict = {"correct_answer": "", "explanation": None}
     if (ex.ui_type or "") in _HEARD_ANSWER_UI_TYPES and not ex.audio_url:
@@ -927,8 +927,10 @@ async def _validate_answer(
                 # the concept: we know the learner wrote something, not whether
                 # they were right. Withholding concept_id keeps that guess out
                 # of the BKT/FSRS schedule, which would otherwise move mastery
-                # on an outcome nothing actually verified.
-                concept_id = None if _is_free_form_writing(ui_type) else ex.get("concept_id")
+                # on an outcome nothing actually verified. A spoken repeat is the
+                # same: the transcript is client-produced and the sentence is on screen.
+                unverified = _is_free_form_writing(ui_type) or (ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES
+                concept_id = None if unverified else ex.get("concept_id")
                 return is_correct, correct_answer, explanation, concept_id
 
     # Fallback: look up in the dynamic demo exercise set for this lesson
@@ -973,8 +975,9 @@ async def _skill_results_for_attempt(
     exercise is attributed from its own `ui_type` (see
     `services/skill_attribution.py`); anything unattributable is left out.
 
-    Falls back to the single aggregate result when the attempt recorded no
-    per-question rows, which is what clients that only call /complete produce.
+    No exercises or no answered questions means no graded answer, so no evidence
+    (the lesson completion itself is already recorded). The aggregate result is
+    only a fallback when answers exist but no rule attributes them.
     """
     aggregate = ExerciseResult(
         exercise_type="lesson",
@@ -991,7 +994,7 @@ async def _skill_results_for_attempt(
         lesson.content.get("exercises") if isinstance(lesson.content, dict) else None
     )
     if not exercises:
-        return [aggregate]
+        return []
 
     rows = await db.execute(
         select(QuestionAttempt).where(
@@ -1004,7 +1007,7 @@ async def _skill_results_for_attempt(
         for row in sorted(rows.scalars().all(), key=lambda r: r.attempt_number)
     }
     if not outcomes:
-        return [aggregate]
+        return []
 
     by_skill = attribute_exercises(exercises, outcomes, lesson_skill=lesson_skill)
     if not by_skill:

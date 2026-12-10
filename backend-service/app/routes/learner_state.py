@@ -40,10 +40,11 @@ async def _record_turn_skill_evidence(
     observations: list[ObservationInput],
     inserted: set[str],
 ) -> None:
-    """Credit a conversation turn to its CEFR skill score.
+    """Count a conversation turn as daily activity.
 
-    ai-service marks one observation per turn with a `skill` payload; a turn
-    is speaking or writing practice, and before this it moved neither score.
+    ai-service marks one observation per turn with a `skill` payload. The score
+    is the model's own, so the turn is activity only: `conversation_turn` is not
+    objective evidence and moves no skill score.
 
     Only observations this call actually inserted are counted, so the spool's
     at-least-once delivery cannot score the same turn twice — the event_id

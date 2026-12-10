@@ -88,7 +88,9 @@ async def _record_review_proficiency(
     user_vocab,
     quality: int,
 ) -> None:
-    """Feed one finished flashcard review into the CEFR skill scores.
+    """Count one finished flashcard review as daily activity.
+
+    The grade is the learner's own, so `vocab_review` moves no skill score.
 
     Quality is SM-2's 0-5 scale; 3 is the "recalled it, with difficulty"
     boundary the rest of this route already treats as correct.

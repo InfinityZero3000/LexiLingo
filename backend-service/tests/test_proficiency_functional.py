@@ -46,6 +46,7 @@ from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
     LEVEL_ORDER,
     counts_as_exercise,
+    is_objective_evidence,
 )
 
 
@@ -758,8 +759,8 @@ class TestLearningJourney:
         )
         assert level_2 == ProficiencyLevel.A1  # Not yet A2
 
-        # Stage 3: strong on form but still weak at speaking and writing —
-        # under the four-skill weighting that is no longer an A2 learner.
+        # Stage 3: speaking and writing are not measured, so weak scores there
+        # neither block nor help A2.
         level_3, _ = ProficiencyService.calculate_overall_level(
             skill_scores=_make_skill_scores(70, 65, 60, 55, 40, 35),
             exercises_completed=120,
@@ -767,19 +768,9 @@ class TestLearningJourney:
             accuracy=0.65,
             skill_confidences=_make_confidences(),
         )
-        assert level_3 == ProficiencyLevel.A1
+        assert level_3 == ProficiencyLevel.A2
 
-        # Stage 4: production catches up → A2
-        level_4a, _ = ProficiencyService.calculate_overall_level(
-            skill_scores=_make_skill_scores(70, 65, 60, 58, 52, 50),
-            exercises_completed=120,
-            lessons_completed=12,
-            accuracy=0.65,
-            skill_confidences=_make_confidences(),
-        )
-        assert level_4a == ProficiencyLevel.A2
-
-        # Stage 5: balanced improvement across all four skills → B1
+        # Stage 4: stronger measured skills → B1
         level_4, progress_4 = ProficiencyService.calculate_overall_level(
             skill_scores=_make_skill_scores(80, 75, 72, 70, 62, 60),
             exercises_completed=350,
@@ -931,3 +922,50 @@ class TestSkillScoreEvidenceCeiling:
     def test_c2_answers_can_reach_100(self):
         score, _ = self._run(ProficiencyLevel.C2, 100.0, 300)
         assert score > 99.0
+
+
+class TestUnmeasuredSkills:
+    def test_weighted_overall_ignores_a_stored_speaking_or_writing_score(self):
+        measured = _make_skill_scores(60, 60, 60, 60)
+        measured = {k: v for k, v in measured.items() if k not in (SkillType.SPEAKING, SkillType.WRITING)}
+        with_stale = {**measured, SkillType.SPEAKING: 100.0, SkillType.WRITING: 100.0}
+
+        assert ProficiencyService.weighted_overall(with_stale) == ProficiencyService.weighted_overall(measured) == 60.0
+
+    def test_weighted_confidence_ignores_speaking_and_writing(self):
+        confident = {k: 1.0 for k in SkillType if k not in (SkillType.SPEAKING, SkillType.WRITING)}
+
+        assert ProficiencyService.weighted_confidence(confident) == 1.0
+        assert ProficiencyService.weighted_confidence({**confident, SkillType.SPEAKING: 0.0}) == 1.0
+
+    def test_a_missing_measured_skill_still_counts_as_zero_confidence(self):
+        partial = {SkillType.VOCABULARY: 1.0}
+
+        assert ProficiencyService.weighted_confidence(partial) == round(0.10 / 0.60, 3)
+
+    def test_requirements_check_has_no_speaking_or_writing_rows(self):
+        check = ProficiencyService.get_level_requirements_check(
+            current_level=ProficiencyLevel.B1,
+            skill_scores=_make_skill_scores(90, 90, 90, 90, 0, 0),
+            exercises_completed=1000,
+            lessons_completed=100,
+            accuracy=0.95,
+            streak_days=30,
+            skill_confidences=_make_confidences(),
+        )
+
+        assert "Speaking Score" not in check.requirements
+        assert "Writing Score" not in check.requirements
+
+    def test_is_objective_evidence(self):
+        def result(exercise_type: str, skill: SkillType) -> ExerciseResult:
+            return ExerciseResult(
+                exercise_type=exercise_type, skill=skill,
+                difficulty_level=ProficiencyLevel.A1, is_correct=True, score=100.0,
+            )
+
+        assert is_objective_evidence(result("lesson", SkillType.GRAMMAR))
+        assert not is_objective_evidence(result("lesson", SkillType.SPEAKING))
+        assert not is_objective_evidence(result("lesson", SkillType.WRITING))
+        for kind in ("vocab_review", "conversation_turn", "pronunciation", "pronunciation_word"):
+            assert not is_objective_evidence(result(kind, SkillType.VOCABULARY))

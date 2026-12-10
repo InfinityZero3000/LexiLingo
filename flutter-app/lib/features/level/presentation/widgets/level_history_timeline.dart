@@ -101,7 +101,11 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
         ? steps.sublist(steps.length - _maxSteps)
         : steps;
     final next = provider.nextLevel;
-    final ready = next != null && next.qualifies && next.level != null;
+    // The exam starts above the certified level, not the working one.
+    final certified = _cefrOrder.indexOf(provider.certifiedLevel.toUpperCase());
+    final target = next != null && certified >= 0 && certified < _cefrOrder.length - 1
+        ? _cefrOrder[certified + 1]
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,8 +139,8 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
           color: _lastColor(theme.colorScheme, history, steps),
         ),
         const SizedBox(height: 10),
-        if (ready)
-          _ReadyRow(level: next.level!, onTake: _takeTest)
+        if (target != null)
+          _ReadyRow(level: target, onTake: _takeTest)
         else
           Text(
             'profile.levelTestRule'.tr(),
