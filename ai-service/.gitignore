@@ -88,3 +88,6 @@ content_etl_data/
 
 # derived embedding cache for scripts/eval_kg_retrieval.py
 data/eval/concept_emb.npy
+
+# learner-overlay ablation run output (synthetic learners, prompts, judge verdicts)
+scripts/eval_learner_overlay/
