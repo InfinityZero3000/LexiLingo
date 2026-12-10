@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     # ============================================================
     LEARNER_STATE_MODE: str = Field(default="off", pattern=r"^(off|shadow|read|primary)$")
     LEARNER_STATE_API_URL: str = "http://backend-service:8000/api/v1/internal"
+    # Admin-approved prerequisite_of edges are pulled from backend-service; 0 turns the pull off.
+    KG_APPROVED_PREREQ_REFRESH_SECONDS: int = Field(default=300, ge=0, le=86400)
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_AUDIENCE: str = "lexilingo-backend"
     # Prod 2026-11-30: a read takes ~20 ms, ~5 of it SQL; the rest is backend middleware and
