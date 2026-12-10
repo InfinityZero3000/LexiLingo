@@ -358,6 +358,7 @@ def load_csv_traces(path: Path, include_test: bool = False) -> tuple[list[Observ
                     row["outcome"],
                     max(0.0, min(1.0, float(row["confidence"]))),
                     at if at.tzinfo else at.replace(tzinfo=UTC),
+                    question_format=row.get("question_format") or None,
                 )
             )
     return traces, len(test_users)
@@ -375,6 +376,7 @@ def load_from_json(path: Path) -> CohortComparisonReport:
                 outcome=t["outcome"],
                 confidence=float(t["confidence"]),
                 observed_at=datetime.fromisoformat(t["observed_at"]),
+                question_format=t.get("question_format"),
             )
             for t in payload.get(key, [])
         ]

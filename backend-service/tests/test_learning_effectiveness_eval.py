@@ -437,3 +437,20 @@ def test_learners_counts_distinct_users_behind_n_overall_and_per_week():
     r = delayed_retention(traces)
     assert (r.n, r.learners, r.unknown) == (3, 2, 1)
     assert [(x.n, x.learners) for _, x in weekly_delayed_retention(traces)] == [(3, 2)]
+
+
+def test_csv_and_json_replays_keep_the_question_format(tmp_path):
+    import json
+
+    from scripts.eval_learning_outcomes import load_csv_traces
+
+    csv_file = tmp_path / "obs.csv"
+    csv_file.write_text(
+        "uhash,is_test,concept_id,outcome,confidence,observed_at,question_format,source\n"
+        "u,false,vocab:apple,correct,0.6,2026-12-01T00:00:00+00:00,self_grade,vocab_review\n"
+        "u,false,vocab:pear,correct,1.0,2026-12-01T00:00:00+00:00,,lesson_answer\n",
+        encoding="utf-8",
+    )
+    traces, _ = load_csv_traces(csv_file)
+
+    assert [t.question_format for t in traces] == ["self_grade", None]

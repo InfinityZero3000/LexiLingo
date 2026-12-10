@@ -19,7 +19,7 @@ One row per (user, concept). Written only through `record_concept_observation`
 
 | Term | Range / value | Defined | Notes |
 |---|---|---|---|
-| `ALGORITHM_VERSION` | `"delta-fsrs-v4"` | `bs/services/learner_state.py:37` | Stamped on every write. |
+| `ALGORITHM_VERSION` | `"delta-fsrs-v5"` | `bs/services/learner_state.py` | Stamped on every write. v5: a `self_grade` observation is schedule-only (`SCHEDULE_ONLY_FORMATS`). |
 | `STUDY_ALGORITHM_VERSION` | `"delta-fsrs-v3"` | `:40` | Used for `eval:` concepts through `algorithm_for` (`:181-185`); the learning-effectiveness study was pre-registered on v3. |
 | model default `algorithm_version` | `"bkt-fsrs-v2"` | `bs/models/learner_state.py:38-43` | A placeholder, overwritten on every write. Not the version in use. |
 | `mastery_probability` | 0.01 to 0.99 (`MIN_MASTERY`/`MAX_MASTERY`, `:45-46`) | model `:29`, update in `evolve_state` | **Not a Bayesian probability** despite the name: a delta rule, `posterior = prior + evidence * LEARNING_RATE * (target - prior)`, no transition, slip or guess parameters. `LEARNING_RATE` = 0.45 (`:44`). |
@@ -78,8 +78,8 @@ activity only (`SkillDailyStat.attempts`; correct/score/difficulty stay 0 for th
 and writing are not measured (`UNMEASURED_SKILLS`): no score is written, required or shown;
 stored old rows stay in the DB but the profile, learner card and recommender skip them and
 `overall_score` is recomputed on read. Two exceptions still write `LearnerConceptState`: a
-flashcard self-grade (`crud/vocabulary.py`, FSRS review timing; known follow-up, it still moves
-mastery) and chat diagnoses (only when wrong, so they pull a review sooner, never raise a score).
+flashcard self-grade (`crud/vocabulary.py`, FSRS review timing only: `schedule_only`, it never
+moves mastery) and chat diagnoses (only when wrong, so they pull a review sooner, never raise a score).
 
 | Term | Value | Defined |
 |---|---|---|
@@ -168,7 +168,7 @@ term is 0. Design and metrics: that document, section 12.
 
 | Meaning | Where | Writes concept evidence? |
 |---|---|---|
-| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Yes, but self-graded (`question_format="self_grade"`, weight 0.6) |
+| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Schedule only (`question_format="self_grade"`): moves stability and the review date, never mastery |
 | Concept review queue | `GET /concepts/due` (`bs/routes/concepts.py:54`; FSRS `next_review_at`), `get_due_concepts_for_user` | It is the schedule; answering goes through the writers in section 1 |
 | Mistake notebook | `PATCH /mistakes/{id}/review` (`bs/routes/mistakes.py:97`) | No. Flips `status` to `reviewed`, bumps `review_count`. |
 | Learning-effectiveness practice | `/learning-eval/practice/next`, `/practice/answer` (`bs/routes/learning_eval.py`) | Yes, on `eval:` concepts only, hidden from the general queue |
