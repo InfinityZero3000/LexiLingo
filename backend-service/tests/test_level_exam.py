@@ -142,8 +142,7 @@ async def test_a_fresh_learner_with_no_skill_scores_is_ready(db, user):
     assert gate["available"] is True
     assert gate["reason"] == "ready"
     assert gate["target_level"] == "A2"
-    assert gate["blockers"] == []
-    assert gate["progress"] is None
+    assert "progress" not in gate and "blockers" not in gate
 
 
 async def test_nothing_above_c2(db, user):

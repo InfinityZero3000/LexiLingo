@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
 from app.services.learner_state import (
+    SCHEDULE_ONLY_FORMATS,
     LearnerStateSnapshot,
     _retrievability,
     algorithm_for,
@@ -688,6 +689,7 @@ def _replay_predictions(traces: Sequence[ObservationTrace]) -> tuple[dict[str, l
             snap = evolve_state(
                 snap, item.outcome, item.confidence, item.observed_at,
                 algorithm=algorithm_for(item.concept_id),
+                schedule_only=item.question_format in SCHEDULE_ONLY_FORMATS,
             )
     return preds, ys, len(grouped)
 
@@ -985,6 +987,7 @@ def _spaced_review_states(
             snap = evolve_state(
                 snap, item.outcome, item.confidence, item.observed_at,
                 algorithm=algorithm_for(item.concept_id),
+                schedule_only=item.question_format in SCHEDULE_ONLY_FORMATS,
             )
     return out
 

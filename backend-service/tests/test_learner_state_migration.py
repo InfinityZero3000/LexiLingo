@@ -197,3 +197,39 @@ async def test_backfill_classifies_legacy_rows_from_what_the_payload_still_says(
         "e": (None, None),
         "f": (None, None),
     }
+
+
+async def test_purge_drops_unverified_speaking_writing_scores_and_keeps_the_rest(db_session, test_user) -> None:
+    from datetime import date
+
+    from sqlalchemy import select, text
+
+    from app.models.proficiency import SkillDailyStat, UserProficiencyProfile, UserSkillScore
+    from app.models.proficiency import SkillType
+
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "f7a8b9c0d1e2_purge_unmeasured_skill_scores.py"
+    spec = spec_from_file_location("purge_unmeasured_under_test", path)
+    migration = module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    profile = UserProficiencyProfile(user_id=test_user.id)
+    db_session.add(profile)
+    await db_session.flush()
+    for skill in (SkillType.SPEAKING, SkillType.WRITING, SkillType.GRAMMAR):
+        db_session.add(UserSkillScore(profile_id=profile.id, skill=skill, score=88.0, exercises_completed=9))
+        db_session.add(SkillDailyStat(
+            user_id=test_user.id, day=date(2026, 12, 1), skill=skill,
+            attempts=4, correct=3, score_sum=300.0, difficulty_sum=8.0,
+        ))
+    await db_session.flush()
+
+    for statement in migration.PURGE:
+        await db_session.execute(text(statement))
+    db_session.expire_all()
+
+    scores = (await db_session.scalars(select(UserSkillScore.skill))).all()
+    assert scores == [SkillType.GRAMMAR]
+    stats = {s.skill: s for s in (await db_session.scalars(select(SkillDailyStat))).all()}
+    for skill in (SkillType.SPEAKING, SkillType.WRITING):
+        assert (stats[skill].attempts, stats[skill].correct, stats[skill].score_sum, stats[skill].difficulty_sum) == (4, 0, 0, 0)
+    assert (stats[SkillType.GRAMMAR].correct, stats[SkillType.GRAMMAR].score_sum) == (3, 300.0)

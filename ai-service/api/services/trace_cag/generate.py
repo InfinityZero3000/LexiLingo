@@ -12,6 +12,7 @@ import os
 import re
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Dict, List
 
 from api.core.groq_key_pool import resolve_groq_model
@@ -128,15 +129,15 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
             f"on a completely different topic.\n"
         )
 
-    # Durable (Postgres learner_concept_states, no TTL) signal takes priority
-    # over the Redis rolling cache: does the concept THIS turn's diagnosis
-    # just touched also have a persistent track record of low mastery across
-    # ALL past sessions? Populated by _load_learner_concept_overlay — empty
-    # whenever LEARNER_STATE_MODE is "off", so this safely no-ops until the
-    # feature is enabled.
+    # Durable signal (chat errors of the last 14 days, or low graded mastery) takes priority over
+    # the Redis rolling cache. Populated by _load_learner_concept_overlay — empty whenever
+    # LEARNER_STATE_MODE is "off", so this safely no-ops until the feature is enabled.
     # One rule with the cache gate, which reuses a correction only while this answer is unchanged.
     struggling_concept = _struggling_concept(
-        state.get("learner_concept_states") or {}, state.get("diagnosis_root_causes") or []
+        state.get("learner_concept_states") or {},
+        state.get("learner_chat_errors") or {},
+        state.get("diagnosis_root_causes") or [],
+        datetime.now(timezone.utc),
     )
 
     if struggling_concept:
@@ -145,8 +146,8 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
         )
         if readable:
             hint += (
-                f"This learner has a persistent track record of struggling with "
-                f"'{readable}' across past sessions, and just made a related error "
+                f"This learner has struggled with '{readable}' "
+                "repeatedly in recent conversations or practice, and just made a related error "
                 "again. If a natural opportunity comes up, reinforce it gently with "
                 "a short example — don't call it out as a repeated failure.\n"
             )

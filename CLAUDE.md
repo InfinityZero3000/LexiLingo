@@ -54,8 +54,9 @@ like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions stil
 `LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
 a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
 and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
-and never raise a score). A self-grade can still move mastery: known follow-up. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
-grades them, so no score is written, required or shown. Progress is XP (effort) and the certified
+and never raise a score). A self-grade moves stability and the review date only, never
+mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so "mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+grades them, so no score is written, required or shown. Migration `f7a8b9c0d1e2` deleted the old rows (daily attempts kept, graded columns zeroed). Progress is XP (effort) and the certified
 level (server-graded exam). The one filter is `is_objective_evidence` in
 `record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
 
@@ -65,7 +66,7 @@ level (server-graded exam). The one filter is `is_objective_evidence` in
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`
-is `delta-fsrs-v4`. Retrievability, interval and the spacing bonus follow FSRS
+is `delta-fsrs-v5`. Retrievability, interval and the spacing bonus follow FSRS
 properly, but mastery moves by a delta rule with no transition probability and
 no slip/guess — do not assume Bayesian properties. Guess noise is handled by
 scaling observation confidence through `FORMAT_CONFIDENCE` (a correct
@@ -108,8 +109,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   `UNVERIFIED_EXERCISE_TYPES`; `UNCOUNTED_EXERCISE_TYPES` still keeps them out of volume
   and confidence). Turns under `MIN_SCORED_TURN_WORDS` (5, ai-service) are not scored at
   all; their errors still reach the concepts through the observation channel.
-- Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
-  checked answer, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
+- Self-graded flashcards (`question_format="self_grade"`) are schedule-only: they move
+  stability and the review date, never mastery, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
 - **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
   on the device): activity only (attempt counts), no score, concept or learner error.
   A lesson completed with no answered question is no evidence either.
@@ -275,7 +276,13 @@ the version that last wrote them, so mixed versions in one table are expected.
   allowlist is duplicated in `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`: **change both**, an
   unknown key rejects the whole batch.
-- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score because chat records concept evidence only on errors.
+- **Chat never moves concept mastery or the FSRS schedule** (owner decision). Every observation through the internal
+  ai-service route is stored `source="chat"` whatever its payload says, and `apply_observation_event` marks it applied
+  with no `LearnerConceptState` write and no epoch bump. Chat errors survive only as events: `get_states_for_concepts`
+  returns `chat_errors` (count and last time in 14 days) and the "struggling" hint reads them (`struggling_concept`:
+  2 chat errors in 14 days, or graded practice with 3+ attempts, mastery < 0.4, seen in 14 days). Old rows moved by chat
+  stay until `scripts/cleanup_chat_only_concept_states.py --write --i-understand` runs (needs owner confirmation).
+- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score, because chat moves no concept state.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds
@@ -331,7 +338,7 @@ change that the models do not declare is invisible to it.
 
 ## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
 
-To measure real learner progress across the **LexiLingo (`delta-fsrs-v4`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v5`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
 
 - **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
   - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.

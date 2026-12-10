@@ -2677,7 +2677,6 @@
     "certifiedNow": "Trình độ chứng nhận của bạn giờ là {level}.",
     "retryAt": "Bạn có thể thi lại từ {time}.",
     "done": "Xong",
-    "gateNotReady": "Hãy luyện tập thêm để mở bài thi {level} (đã đạt {progress}%).",
     "gateCooldown": "Bạn có thể thi lại từ {time}.",
     "gateExpired": "Đã hết giờ. Bạn có thể thi lại từ {time}.",
     "gateNoQuestions": "Bài thi cho trình độ tiếp theo chưa sẵn sàng.",

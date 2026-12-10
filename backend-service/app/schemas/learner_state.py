@@ -50,9 +50,15 @@ class LearnerConceptStateResponse(BaseModel):
     algorithm_version: str
 
 
+class ChatErrorSummary(BaseModel):
+    count_14d: int
+    last_error_at: datetime
+
+
 class LearnerStateBatchGetResponse(BaseModel):
     state_epoch: int
     states: list[LearnerConceptStateResponse]
+    chat_errors: dict[str, ChatErrorSummary] = {}
     goal: str | None = None
     interest: str | None = None
 

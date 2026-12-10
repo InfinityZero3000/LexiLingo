@@ -5,6 +5,8 @@ The generate_node is responsible for generating personalized
 tutor responses based on diagnosis results.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -412,18 +414,39 @@ class TestPersonalizationHint:
                 "diagnosis_root_causes": ["concept:grammar.tenses"],
                 "learner_concept_states": {
                     "concept:grammar.tenses": {
-                        "error_count": 3,
+                        "attempt_count": 4,
                         "mastery_probability": 0.3,
+                        "last_interacted_at": datetime.now(timezone.utc).isoformat(),
                     }
                 },
             },
             "B1",
             "standard",
         )
-        assert "persistent track record" in prompt
+        assert "in recent conversations or practice" in prompt
         assert "tenses" in prompt
         # Only one hint fires per turn — Postgres wins, Redis fallback is skipped.
         assert "article error" not in prompt
+
+    def test_two_chat_errors_in_the_window_fire_the_hint_and_it_expires(self):
+        from api.services.trace_cag.generate import _build_base_system_prompt
+
+        def prompt(days_ago: float) -> str:
+            last = datetime.now(timezone.utc) - timedelta(days=days_ago)
+            return _build_base_system_prompt(
+                {
+                    "learner_profile": {"level": "B1"},
+                    "diagnosis_root_causes": ["concept:grammar.tenses"],
+                    "learner_chat_errors": {
+                        "concept:grammar.tenses": {"count_14d": 2, "last_error_at": last.isoformat()}
+                    },
+                },
+                "B1",
+                "standard",
+            )
+
+        assert "in recent conversations or practice" in prompt(1)
+        assert "in recent conversations or practice" not in prompt(15)
 
     def test_durable_concept_state_ignored_when_mastery_is_fine(self):
         from api.services.trace_cag.generate import _build_base_system_prompt
@@ -442,7 +465,7 @@ class TestPersonalizationHint:
             "B1",
             "standard",
         )
-        assert "persistent track record" not in prompt
+        assert "in recent conversations or practice" not in prompt
 
     def test_falls_back_to_redis_cache_when_concept_state_missing(self):
         from api.services.trace_cag.generate import _build_base_system_prompt
@@ -459,6 +482,6 @@ class TestPersonalizationHint:
             "B1",
             "standard",
         )
-        assert "persistent track record" not in prompt
+        assert "in recent conversations or practice" not in prompt
         assert "repeatedly struggled" in prompt
         assert "article error" in prompt
