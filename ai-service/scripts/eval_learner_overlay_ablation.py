@@ -112,6 +112,8 @@ def make_samples(concepts, n=40, turns=3, seed=SEED):
                 "error_count": rng.randint(2, 6) if j < 2 else 0,
                 "stability_days": 1.0 if j < 2 else 60.0,
                 "last_interacted_at": "2026-11-30T00:00:00+00:00"}
+            # Mastery comes from graded practice only, so a weak concept carries its attempts.
+            states[cid]["attempt_count"] = states[cid]["error_count"] + (1 if j < 2 else 6)
         for t in range(turns):
             # Weak / mastered / unseen target, repeated for longer cohorts.
             cid = chosen[(0, 2, 4)[t % 3]]
@@ -207,7 +209,8 @@ async def retrieve_arms(sample, catalog):
                              "evidence_order": [r["item_id"] for r in state["retrieval_trace"]],
                              "evidence_order_changed": bool(state.get("overlay_reordered")),
                              "struggling_hint_present": bool(struggling_concept(
-                                 state["learner_concept_states"], state["diagnosis_root_causes"])),
+                                 state["learner_concept_states"], state.get("learner_chat_errors") or {},
+                                 state["diagnosis_root_causes"], NOW)),
                              "messages": messages, "reply": None}
     changed = arms["off"]["evidence_order"] != arms["read"]["evidence_order"]
     for arm in arms.values():

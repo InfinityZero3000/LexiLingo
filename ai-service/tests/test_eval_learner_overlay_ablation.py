@@ -77,7 +77,7 @@ async def test_arms_only_change_learner_state_and_never_call_backend(sample, cat
     assert loads[1][:2] == ("read", 1)
     assert loads[1][2]["learner_concept_states"] == sample["learner_concept_states"]
     off, read = inputs
-    overlay = {"learner_concept_states", "learner_state_epoch", "learner_state_degraded", "learner_state_reason",
+    overlay = {"learner_concept_states", "learner_chat_errors", "learner_state_epoch", "learner_state_degraded", "learner_state_reason",
                "learner_state_latency_ms", "prerequisite_readiness", "prereq_reason", "prereq_ms"}
     assert {k: v for k, v in off.items() if k not in overlay} == {
         k: v for k, v in read.items() if k not in overlay}
