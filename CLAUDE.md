@@ -45,7 +45,19 @@ Language learning app (Duolingo-style). Stack:
 
 Every learner-model term (ranges, owners, readers, easy-to-confuse pairs) is defined in `docs/LEARNER_MODEL_GLOSSARY.md`.
 
-Two engines model the learner, and **every graded activity must reach both**:
+Two engines model the learner. **Only server-graded objective evidence moves skill scores,
+profile totals/accuracy, learner errors and lesson concept evidence.**
+Unverified activity (a self-graded flashcard's skill credit, chat turn scores, client-reported
+`/proficiency/record-exercises` results, on-device pronunciation, anything speaking or writing)
+counts as activity only (`SkillDailyStat.attempts`, read by daily quests and voice achievements,
+like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions still write
+`LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
+a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
+and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
+and never raise a score). A self-grade can still move mastery: known follow-up. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+grades them, so no score is written, required or shown. Progress is XP (effort) and the certified
+level (server-graded exam). The one filter is `is_objective_evidence` in
+`record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
 
 | Engine | Table | Written by |
 |---|---|---|
@@ -83,8 +95,8 @@ the version that last wrote them, so mixed versions in one table are expected.
 - Difficulty scales the **step size**, not the numerator — the old bonus was
   clipped at 100, so A1 and C2 answers landed identically.
 - `confidence` comes from **cumulative** `exercises_completed`, not from the
-  current request. It gates readiness for the level test (`qualifies_for_next`) via
-  `LevelThreshold.min_skill_confidence`:
+  current request. It feeds the level-check progress display (`min_skill_confidence`), not
+  the exam, which has no readiness gate:
   volume asks "did you do enough?", confidence asks "do we know enough about
   you yet?". Without it, raw counts were the only real gate and a long chat
   session could satisfy them.
@@ -92,17 +104,15 @@ the version that last wrote them, so mixed versions in one table are expected.
   target is `score × floor of the next level`, and full marks on an item below
   the learner's score move nothing. The raw 0-100 target took a B1 learner to
   99.8 on 200 easy A1 answers, and to 97 on 50 chat turns of "Hi Lexi!".
-- **Chat turns move a skill score but are not exercises** (`UNCOUNTED_EXERCISE_TYPES`):
-  they add nothing to volume, accuracy or confidence, so the gate meant to stop a
-  long chat cannot be filled by one. Turns under `MIN_SCORED_TURN_WORDS` (5,
-  ai-service) are not scored at all; their errors still reach the concepts.
+- **Chat turns are activity, not evidence** (`conversation_turn` is in
+  `UNVERIFIED_EXERCISE_TYPES`; `UNCOUNTED_EXERCISE_TYPES` still keeps them out of volume
+  and confidence). Turns under `MIN_SCORED_TURN_WORDS` (5, ai-service) are not scored at
+  all; their errors still reach the concepts through the observation channel.
 - Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
-  checked answer. `skill:<skill>` observations get no concept row and never come due.
+  checked answer, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
 - **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
-  on the device). Each result counts at the learner's working level at most
-  (`_at_most_working_level`), so forged perfects can open the exam but not certify
-  anything; only `MAX_DIAGNOSED_PER_CALL` (3) wrong answers per call get an
-  ai-service diagnosis — each is an LLM turn, and `learner_errors` has no reader yet.
+  on the device): activity only (attempt counts), no score, concept or learner error.
+  A lesson completed with no answered question is no evidence either.
 - **Two CEFR levels, one writer.** The *working* level (`users.level` ==
   `UserProficiencyProfile.assessed_level`) is what a learner studies at:
   a test sets it and the learner may pick it either way (`PUT /proficiency/level`,
@@ -118,7 +128,7 @@ the version that last wrote them, so mixed versions in one table are expected.
   the epoch, not the level. Practice never moves either level —
   `record_exercise_results_for_user` used to re-derive it from scratch every
   batch (`calculate_overall_level` never read `current_level`), demoting on one
-  weak batch. `next_level.qualifies` means *ready for the exam*. A placement retake
+  weak batch. `next_level.qualifies` is a progress display only; the exam does not read it. A placement retake
   only raises the working level; the certified level rises through the level exam alone
   (the paper is fixed, so retakes that certified made C2 a matter of attempts).
   Nothing writes `demotion`; old rows remain.
@@ -127,8 +137,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   level above the certified one, as far as `question_bank` can fill (a published
   `test_exams` row narrows the pool and sets `passing_score`); the result is the
   highest level reached through an **unbroken** run of passed sections, so one
-  sitting can certify several levels. Gate: `qualifies_for_next` from the
-  *certified* level, then a 24h cooldown after a failed **or lapsed** sitting
+  sitting can certify several levels. No readiness gate (skill scores are
+  not exam evidence); the only wait is a 24h cooldown after a failed **or lapsed** sitting
   (counting lapses stops "start, read the paper, let it expire, start again").
   Graded on the server; a question it cannot grade for certain (not multiple
   choice, answer not exactly one of its options) is left out of the paper.
@@ -169,8 +179,9 @@ the version that last wrote them, so mixed versions in one table are expected.
 - **One entry point per engine.** Never re-implement the "ingest → look up event
   id → apply" sequence; three copies of it had already drifted before they were
   folded into `record_concept_observation`.
-- `record_exercise_results_for_user` feeds *both*: pass `ExerciseResult.concept_id`
-  and it also schedules the concept. Leave `concept_id` unset when something
+- `record_exercise_results_for_user` feeds *both* for objective evidence: pass
+  `ExerciseResult.concept_id` and it also schedules the concept. A spoken repeat
+  (`speaking_repeat`, `pronunciation_practice`) withholds its `concept_id`, like free-form writing. Leave `concept_id` unset when something
   else already recorded that answer — vocabulary review does, and passing it
   there would count one answer as two pieces of evidence.
 - **`record_exercise_results_for_user` awards no XP, and has no flag to make
@@ -255,11 +266,12 @@ the version that last wrote them, so mixed versions in one table are expected.
   mis-credited. Games map through `GAME_TYPE_SKILL`, never by splitting the
   game_type string. Label new content; `scripts/backfill_content_skill.py`
   reports and fixes unlabelled rows.
-- **Chat scores skills through the observation channel.** ai-service tags one
+- **Chat counts as activity through the observation channel.** ai-service tags one
   anchor observation per turn with `skill`/`score`/`difficulty_level`;
-  `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into an
-  `ExerciseResult`. Idempotency rides on the spool's `event_id` dedup — only
-  newly inserted events are scored, so no extra table is needed. The payload
+  `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into a
+  `conversation_turn` `ExerciseResult`, which lands in `SkillDailyStat` only (the score is
+  the model's own). Idempotency rides on the spool's `event_id` dedup — only
+  newly inserted events are counted, so no extra table is needed. The payload
   allowlist is duplicated in `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`: **change both**, an
   unknown key rejects the whole batch.
@@ -276,9 +288,9 @@ the version that last wrote them, so mixed versions in one table are expected.
   **nothing** — finishing an episode is not evidence of comprehension. Wire
   those up when they gain dictation or a quiz.
 - Client-side graded surfaces go through `SkillEventRecorder`
-  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget.
-  `vocabConceptId` there must stay in sync with `_vocab_concept_id` in
-  `backend-service/app/crud/vocabulary.py`.
+  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget. Its results
+  are activity only now (`/record-exercises`); the concept id it sends is ignored.
+  `vocabConceptId` still mirrors `_vocab_concept_id` in `backend-service/app/crud/vocabulary.py`.
 - **One concept-id namespace: `canonical_concept_id`** (`app/services/concept_ids.py`).
   Chat and the KG say `concept:grammar.x` / `concept:vocab.word.x`; lessons, vocab
   and games say `grammar:x` / `vocab:x`. Rows are stored in the short form, and

@@ -22,6 +22,7 @@ from app.models.course import Course
 from app.models.proficiency import UserProficiencyProfile, UserSkillScore
 from app.models.progress import Streak, UserCourseProgress
 from app.services.cefr_level_service import level_verified
+from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 from app.models.user import User
 from app.routes.learner_state import require_learner_state_service
@@ -67,9 +68,17 @@ async def get_learner_card(
     assessed_level = (profile.assessed_level if profile else None) or user.level or "A1"
 
     skills: dict[str, dict[str, Any]] = {}
+    overall_score = 0.0
     if profile is not None:
-        rows = await db.scalars(
-            select(UserSkillScore).where(UserSkillScore.profile_id == profile.id)
+        rows = [
+            row
+            for row in await db.scalars(
+                select(UserSkillScore).where(UserSkillScore.profile_id == profile.id)
+            )
+            if row.skill not in UNMEASURED_SKILLS
+        ]
+        overall_score = ProficiencyService.weighted_overall(
+            {row.skill: float(row.score or 0.0) for row in rows}
         )
         for row in rows:
             skills[row.skill.value] = {
@@ -139,7 +148,7 @@ async def get_learner_card(
         # So Lexi can tell "you chose B2" from "you passed B2".
         "certified_level": rank_proficiency_level(user),
         "level_verified": level_verified(user),
-        "overall_score": round(float(profile.overall_score or 0.0), 1) if profile else 0.0,
+        "overall_score": round(overall_score, 1),
         "goal": user.goal,
         "interest": user.interest,
         "onboarding_profile": user.onboarding_profile or None,

@@ -21,7 +21,7 @@ from app.crud.vocabulary import _vocab_concept_id
 from app.crud.course import LessonCRUD
 from app.models.course import Course, Lesson, Unit
 from app.models.learner_state import LearnerConceptState, LearnerStateProfile
-from app.models.proficiency import UserProficiencyProfile, UserSkillScore
+from app.models.proficiency import SkillType, UserProficiencyProfile, UserSkillScore
 from app.models.progress import UserCourseProgress
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 from app.routes.youtube import CURATED_CHANNELS
@@ -32,6 +32,7 @@ from app.services.feature_processor import (
 )
 from app.services.concept_ids import canonical_concept_id
 from app.services.learner_state import get_due_concepts_for_user
+from app.services.proficiency_service import UNMEASURED_SKILLS
 from app.services.lesson_unlock import playable_in_order, sequence_locked_ids
 
 logger = logging.getLogger(__name__)
@@ -115,7 +116,10 @@ async def build_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
         skill_rows = list(
             await db.scalars(
                 select(UserSkillScore)
-                .where(UserSkillScore.profile_id == proficiency.id)
+                .where(
+                    UserSkillScore.profile_id == proficiency.id,
+                    UserSkillScore.skill.notin_([SkillType(s.value) for s in UNMEASURED_SKILLS]),
+                )
                 .order_by(UserSkillScore.score.asc())
                 .limit(2)
             )

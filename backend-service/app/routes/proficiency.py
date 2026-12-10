@@ -39,16 +39,17 @@ from app.schemas.proficiency import (
 )
 from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
-    LEVEL_ORDER,
+    UNMEASURED_SKILLS,
     ProficiencyService,
     counts_as_exercise,
+    is_objective_evidence,
 )
 from app.services.rank_service import (
     calculate_rank,
     rank_proficiency_level,
 )
 from app.services.learner_error_service import record_learner_error
-from app.services.learner_state import STUDY_CONCEPT_PREFIX, record_concept_observation
+from app.services.learner_state import record_concept_observation
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -301,8 +302,13 @@ async def get_proficiency_profile(
         select(UserSkillScore)
         .where(UserSkillScore.profile_id == profile.id)
     )
-    skill_scores = skill_result.scalars().all()
-    
+    skill_scores = [
+        row for row in skill_result.scalars().all() if row.skill not in UNMEASURED_SKILLS
+    ]
+    overall_score = ProficiencyService.weighted_overall(
+        {row.skill: row.score or 0.0 for row in skill_scores}
+    )
+
     # Build skill map
     skills = {}
     for skill_score in skill_scores:
@@ -317,6 +323,8 @@ async def get_proficiency_profile(
     
     # Fill in missing skills with defaults
     for skill_type in SkillType:
+        if skill_type in UNMEASURED_SKILLS:
+            continue
         if skill_type.value not in skills:
             skills[skill_type.value] = {
                 "score": 0,
@@ -354,7 +362,7 @@ async def get_proficiency_profile(
         "assessed_level": profile.assessed_level,
         "certified_level": rank_proficiency_level(current_user),
         "level_verified": level_verified(current_user),
-        "overall_score": profile.overall_score,
+        "overall_score": overall_score,
         "total_xp": profile.total_xp,
         "skills": skills,
         "statistics": {
@@ -383,7 +391,8 @@ async def _roll_up_daily_stats(
 
     The per-answer ExerciseAttempt rows are pruned after 90 days; this is what
     survives, so anything that wants long-term history reads it instead of the
-    raw log. One UPSERT per skill touched, whatever the batch size — a learner
+    raw log. A result that is not objective evidence adds to `attempts` only
+    (effort), never to correct / score / difficulty. One UPSERT per skill touched, whatever the batch size — a learner
     who answers 200 questions in a day still costs at most six rows.
     """
     if not results:
@@ -397,6 +406,8 @@ async def _roll_up_daily_stats(
             {"attempts": 0, "correct": 0, "score_sum": 0.0, "difficulty_sum": 0.0},
         )
         bucket["attempts"] += 1
+        if not is_objective_evidence(exercise):
+            continue
         bucket["correct"] += 1 if exercise.is_correct else 0
         bucket["score_sum"] += exercise.score
         bucket["difficulty_sum"] += LEVEL_DIFFICULTY_MULTIPLIER.get(
@@ -476,16 +487,17 @@ async def record_exercise_results_for_user(
     results: List[ExerciseResult],
 ) -> dict:
     """
-    Record exercise results and update proficiency scores.
+    Record exercise results: activity for all of them, evidence for the objective ones.
 
-    Shared by the manual `/record-exercises` route and real completion
-    flows (lesson, game — content-quiz completion has no submit endpoint
-    yet) so the CEFR profile moves from actual activity, not just from an
-    explicit client call. Commits
+    Every result lands in the daily activity rollup (effort, like XP). Only
+    results that `is_objective_evidence` moves skill scores, profile totals and
+    the concept schedule: self-graded flashcards, chat turns, on-device
+    pronunciation and speaking/writing are claims nothing on the server graded.
+    Shared by the real completion flows (lesson, game, vocabulary, chat). Commits
     its own transaction — call after the caller's own completion write has
     already committed.
 
-    Updates skill scores and checks for level changes. **Awards no XP.** It used
+    **Awards no XP.** It used
     to, behind an `award_xp` flag, but every caller passed False because each
     had already granted its own XP — and the flag's own path raised
     `User.total_xp` without writing an XPTransaction, today's DailyActivity or
@@ -493,9 +505,10 @@ async def record_exercise_results_for_user(
     have minted XP that no other table could account for. XP belongs to the
     calling route (lesson, game, vocab) or to `award_xp_transaction`.
     """
-    # Get profile
     profile = await get_or_create_profile(db, current_user)
-    
+    await _roll_up_daily_stats(db, current_user.id, results)
+    evidence = [r for r in results if is_objective_evidence(r)]
+
     async def _diagnose_or_none(exercise: ExerciseResult) -> Optional[str]:
         if not exercise.submitted_answer:
             return None
@@ -513,7 +526,7 @@ async def record_exercise_results_for_user(
     # Each one is an LLM turn on ai-service, and the batch is client-sized: 50
     # wrong answers in one request were 50 concurrent Groq calls, for a column
     # (learner_errors.error_type) nothing reads yet.
-    incorrect_exercises = [exercise for exercise in results if not exercise.is_correct]
+    incorrect_exercises = [exercise for exercise in evidence if not exercise.is_correct]
     diagnosed_error_types = list(
         await asyncio.gather(
             *(_diagnose_or_none(exercise) for exercise in incorrect_exercises[:MAX_DIAGNOSED_PER_CALL])
@@ -540,7 +553,7 @@ async def record_exercise_results_for_user(
         )
 
     # Record individual exercise attempts
-    for exercise in results:
+    for exercise in evidence:
         attempt = ExerciseAttempt(
             user_id=current_user.id,
             exercise_type=exercise.exercise_type,
@@ -555,9 +568,8 @@ async def record_exercise_results_for_user(
         db.add(attempt)
 
         # An exercise that names a concept is also spaced-repetition evidence.
-        # Feeding it here (rather than at each call site) is what keeps the
-        # CEFR skill scores and the BKT/FSRS schedule from drifting apart:
-        # every caller of this function updates both engines or neither.
+        # Feeding it here (rather than at each call site) keeps the CEFR skill
+        # scores and the schedule moving on the same evidence.
         # Best-effort per exercise — a lesson/game completion already
         # committed must not fail because one concept row misbehaved.
         if exercise.concept_id:
@@ -579,11 +591,9 @@ async def record_exercise_results_for_user(
                     exercise.concept_id,
                 )
 
-    await _roll_up_daily_stats(db, current_user.id, results)
-
     # Update profile statistics: graded exercises only, since volume and
     # accuracy are exam-gate inputs (see UNCOUNTED_EXERCISE_TYPES).
-    counted = [r for r in results if counts_as_exercise(r)]
+    counted = [r for r in evidence if counts_as_exercise(r)]
     correct_count = sum(1 for r in counted if r.is_correct)
     profile.total_exercises_completed = (profile.total_exercises_completed or 0) + len(counted)
     profile.total_correct_exercises = (profile.total_correct_exercises or 0) + correct_count
@@ -593,7 +603,7 @@ async def record_exercise_results_for_user(
     skill_updates = {}
     
     for skill_type in SkillType:
-        skill_results = [r for r in results if r.skill == skill_type]
+        skill_results = [r for r in evidence if r.skill == skill_type]
         
         if not skill_results:
             continue
@@ -617,7 +627,7 @@ async def record_exercise_results_for_user(
         
         # Calculate new score using the service
         new_score, confidence = ProficiencyService.calculate_skill_score(
-            exercises=results,
+            exercises=evidence,
             skill=skill_type,
             current_score=skill_score.score,
             prior_exercises=skill_score.exercises_completed or 0,
@@ -683,7 +693,8 @@ async def record_exercise_results_for_user(
         # meant the score a learner saw was not the score they were promoted on.
         profile.overall_score = ProficiencyService.weighted_overall(skill_scores_dict)
 
-    profile.last_assessment_at = datetime.now(timezone.utc)
+    if evidence:
+        profile.last_assessment_at = datetime.now(timezone.utc)
 
     # users.level can disagree with the profile (older rows), so settle it on
     # the profile's assessed level — never on what the scores alone suggest.
@@ -701,7 +712,7 @@ async def record_exercise_results_for_user(
         await invalidate_learner_card(current_user.id)
 
     return {
-        "exercises_recorded": len(results),
+        "exercises_recorded": len(evidence),
         "skill_updates": skill_updates,
         "level_changed": level_changed,
         "previous_level": previous_level,
@@ -714,28 +725,13 @@ async def record_exercise_results_for_user(
     }
 
 
-# The client grades news/book quizzes and pronunciation on the device, so this
-# route accepts a score nothing on the server verified. It therefore never
-# grants XP — that goes through POST /xp/award, which caps per source, caps the
-# day and dedups on source_id. Without that split a token holder could POST an
-# unbounded list of perfect results and both reach C2 and mint XP.
+# Everything this route receives is a client claim (news/book quizzes and
+# pronunciation are graded on the device), so it records activity only: no skill
+# score, no concept schedule, no XP (POST /xp/award caps per source and dedups).
 MAX_CLIENT_REPORTED_RESULTS = 50
 SERVER_GRADED_EXERCISE_TYPES = frozenset({"news_quiz", "book_quiz"})
 # Wrong answers per call that get an ai-service diagnosis; the rest are filed undiagnosed.
 MAX_DIAGNOSED_PER_CALL = 3
-
-
-def _at_most_working_level(result: ExerciseResult, working: ProficiencyLevel | None) -> ExerciseResult:
-    """A client-reported result counts as evidence at the learner's working level at most.
-
-    The 50-result cap bounded one request, not the claim: repeated perfect "C2"
-    results still walked the score to 100. Capped at the working level, forged
-    perfects reach the next level's floor, which only opens the exam — and the
-    exam is graded on the server.
-    """
-    if working is None or LEVEL_ORDER.index(result.difficulty_level) <= LEVEL_ORDER.index(working):
-        return result
-    return result.model_copy(update={"difficulty_level": working})
 
 
 @router.post("/record-exercises", response_model=dict)
@@ -745,11 +741,9 @@ async def record_exercise_results(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Record exercise results and update proficiency scores.
+    Count client-reported exercises as activity (daily stats) and nothing else.
 
-    Manual client-triggered entry point. Real completion flows (lesson,
-    game) call `record_exercise_results_for_user` directly instead of
-    hitting this route.
+    Real completion flows call `record_exercise_results_for_user` directly.
     """
     if len(results) > MAX_CLIENT_REPORTED_RESULTS:
         raise HTTPException(
@@ -759,26 +753,12 @@ async def record_exercise_results(
                 f"got {len(results)}."
             ),
         )
-    # The learning-eval study's concepts move only through its own routes
-    # (practice cap, 24h freeze, control arm never scheduled).
-    results = [
-        result.model_copy(update={"concept_id": None})
-        if (result.concept_id or "").startswith(STUDY_CONCEPT_PREFIX)
-        else result
-        for result in results
-        # News/Book quizzes are graded and recorded by /content-quiz now. An
-        # installed app still grades them itself, against a key it no longer
-        # receives, so its verdicts would be wrong evidence.
-        if result.exercise_type not in SERVER_GRADED_EXERCISE_TYPES
-    ]
-    try:
-        working = ProficiencyLevel(current_user.level)
-    except ValueError:
-        working = None
-    results = [_at_most_working_level(result, working) for result in results]
-    return await record_exercise_results_for_user(
-        db, current_user, results
-    )
+    # News/Book quizzes are graded and recorded by /content-quiz now; an
+    # installed app still posts them, and counting them twice would inflate activity.
+    reported = [r for r in results if r.exercise_type not in SERVER_GRADED_EXERCISE_TYPES]
+    await _roll_up_daily_stats(db, current_user.id, reported)
+    await db.commit()
+    return {"exercises_recorded": 0, "activity_recorded": len(reported)}
 
 
 @router.get("/history", response_model=dict)

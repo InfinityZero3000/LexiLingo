@@ -287,7 +287,7 @@ void main() {
       },
     );
 
-    testWidgets('offers the level test once the requirements are met', (
+    testWidgets('offers the level test whenever there is a next level', (
       tester,
     ) async {
       final source = _Source({'history': []})
@@ -295,21 +295,60 @@ void main() {
           'assessed_level': 'A1',
           'next_level': {
             'level': 'A2',
-            'progress': 100.0,
-            'qualifies': true,
+            'progress': 10.0,
+            'qualifies': false,
             'requirements': <String, dynamic>{},
-            'blockers': <String>[],
+            'blockers': <String>['Vocabulary Score: need 40%, have 0%'],
           },
         });
       final provider = ProficiencyProvider(dataSource: source);
       await provider.loadProfile();
-      expect(provider.nextLevel?.qualifies, isTrue);
+      expect(provider.nextLevel?.qualifies, isFalse);
 
       await pump(tester, provider);
 
       expect(find.text('profile.levelTestReady'), findsOneWidget);
       expect(find.text('profile.levelTestTake'), findsOneWidget);
       expect(find.text('profile.levelTestRule'), findsNothing);
+    });
+
+    Future<void> pumpWithLevels(
+      WidgetTester tester, {
+      required String assessed,
+      required String certified,
+    }) async {
+      final source = _Source({'history': []})
+        ..profile = ProficiencyProfile.fromJson({
+          'assessed_level': assessed,
+          'certified_level': certified,
+          'next_level': {
+            'level': 'C1',
+            'progress': 10.0,
+            'qualifies': false,
+            'requirements': <String, dynamic>{},
+            'blockers': <String>[],
+          },
+        });
+      final provider = ProficiencyProvider(dataSource: source);
+      await provider.loadProfile();
+      await pump(tester, provider);
+    }
+
+    testWidgets('the test row follows the certified level, not the working one', (
+      tester,
+    ) async {
+      // Working B2, certified A1: the exam starts at A2.
+      await pumpWithLevels(tester, assessed: 'B2', certified: 'A1');
+
+      expect(find.text('profile.levelTestReady'), findsOneWidget);
+      expect(find.text('profile.levelTestTake'), findsOneWidget);
+    });
+
+    testWidgets('no test row once the certified level is C2', (tester) async {
+      await pumpWithLevels(tester, assessed: 'C2', certified: 'C2');
+
+      expect(find.text('profile.levelTestTake'), findsNothing);
+      expect(find.text('profile.levelTestRule'), findsOneWidget);
     });
 
     testWidgets('offers a retry when loading fails', (tester) async {
