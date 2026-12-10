@@ -171,6 +171,7 @@ class TraceCAGState(TypedDict, total=False):
     prereq_reason: Optional[str]  # None, "timeout" or "error"
     prereq_ms: float
     overlay_reordered: bool
+    learner_states_late: int
     dependency_events: Annotated[List[DependencyRecord], add]
     
     # ============================================

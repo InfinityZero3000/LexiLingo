@@ -1,18 +1,22 @@
 """Learner knowledge graph: prerequisite readiness, rerank flag and the turn-metric numbers."""
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 import pytest
 
 import api.services.trace_cag.retrieve as retrieve_mod
-from api.clients.learner_state_client import LearnerStateResult
-from api.models.v3_schemas import RetrievalBundleV3
+from api.clients.learner_state_client import LearnerStateResult, read_learner_state
+from api.models.v3_schemas import RetrievalBundleV3, VectorHit
 from api.services.trace_cag import nodes_v2, turn_metrics
 from api.services.trace_cag.generate import _personalization_hint
 
 NEW_FIELDS = {
     "learner_states_found": int,
+    "learner_states_late": int,
     "struggling_hint": bool,
     "overlay_reordered": bool,
     "prereq_known": int,
@@ -144,12 +148,23 @@ class _RetrievalV3:
         return RetrievalBundleV3(query=user_input, vector_hits=[], routed_topics=[])
 
 
-async def _retrieve(monkeypatch, **state):
-    monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: _KGService())
-    monkeypatch.setattr(retrieve_mod, "_get_retrieval_v3", AsyncMock(return_value=_RetrievalV3()))
+async def _retrieve(
+    monkeypatch: pytest.MonkeyPatch, *, query_nodes: list[dict[str, Any]] | None = None,
+    vector_hits: list[VectorHit] | None = None, learner_reader: Any = None,
+    mode: str = "read", **state: Any,
+) -> dict[str, Any]:
+    kg = _KGService()
+    kg.query_concepts = MagicMock(return_value=query_nodes or [])
+    monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: kg)
+    retrieval = _RetrievalV3()
+    retrieval.retrieve = AsyncMock(return_value=RetrievalBundleV3(
+        query="grammar", vector_hits=vector_hits or [], routed_topics=[],
+    ))
+    monkeypatch.setattr(retrieve_mod, "_get_retrieval_v3", AsyncMock(return_value=retrieval))
     monkeypatch.setattr(retrieve_mod, "_kg_cache_get", lambda key: None)
     monkeypatch.setattr(retrieve_mod, "_kg_cache_set", lambda key, data: None)
-    monkeypatch.setattr(retrieve_mod.settings, "LEARNER_STATE_MODE", "read")
+    monkeypatch.setattr(retrieve_mod.settings, "LEARNER_STATE_MODE", mode)
+    monkeypatch.setattr(retrieve_mod.settings, "KG_ENABLED", True)
     nodes = [
         {"id": "concept:grammar.first", "title": "First", "relation": "related_to", "keywords": "k", "depth": 1},
         {"id": "concept:grammar.second", "title": "Second", "relation": "related_to", "keywords": "k", "depth": 1},
@@ -161,7 +176,9 @@ async def _retrieve(monkeypatch, **state):
         "diagnosis_root_causes": [], "diagnosis_confidence": 0.9, "diagnosis_errors": [],
         "kg_seed_concepts": [], "kg_expanded_nodes": nodes,
     }
-    return await retrieve_mod.retrieve_node({**base, **state})
+    with patch("api.clients.learner_state_client.read_learner_state", autospec=True,
+               return_value=LearnerStateResult(), side_effect=learner_reader):
+        return await retrieve_mod.retrieve_node({**base, **state})
 
 
 @pytest.mark.asyncio
@@ -210,6 +227,7 @@ STATE = {
     "prereq_reason": "timeout",
     "prereq_ms": 12.5,
     "overlay_reordered": True,
+    "learner_states_late": 1,
 }
 
 
@@ -219,6 +237,7 @@ def test_every_new_metric_is_present_with_a_scalar_type():
     for key, expected in NEW_FIELDS.items():
         assert key in doc and isinstance(doc[key], expected), key
     assert doc["learner_states_found"] == 2
+    assert doc["learner_states_late"] == 1
     assert doc["struggling_hint"] is True
     assert doc["overlay_reordered"] is True
     assert doc["prereq_known"] == 2
@@ -231,6 +250,7 @@ def test_an_empty_turn_reports_zeroes_not_missing_keys():
 
     assert (doc["learner_states_found"], doc["prereq_known"], doc["reference_chars"]) == (0, 0, 0)
     assert doc["struggling_hint"] is False and doc["overlay_reordered"] is False
+    assert doc["learner_states_late"] == 0
     assert doc["prereq_min_readiness"] is None
 
 
@@ -280,3 +300,199 @@ def test_the_kg_builds_its_prerequisite_index_from_the_edges_once():
     assert service.get_prerequisites(["concept:b"]) == {"concept:b": ["concept:a", "concept:z"]}
     assert "prerequisite_of" in conn.execute.call_args.args[0]
     conn.execute.assert_called_once()
+
+
+@pytest.fixture
+def ranked_overlay() -> Iterator[list[dict[str, Any]]]:
+    ranked: list[dict[str, Any]] = []
+    original = retrieve_mod.rank_with_learner_overlay
+
+    def capture(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        result = original(*args, **kwargs)
+        ranked.extend(result)
+        return result
+
+    with patch.object(retrieve_mod, "rank_with_learner_overlay", autospec=True, side_effect=capture):
+        yield ranked
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["top_k", "vector"])
+async def test_late_read_loads_unseen_retrieval_concepts(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]], source: str,
+) -> None:
+    concept_id = "concept:grammar.late"
+    persisted = {
+        "mastery_probability": 0.2, "attempt_count": 4, "error_count": 2,
+        "last_interacted_at": datetime.now(UTC) - timedelta(days=7),
+    }
+    existing = {"concept:grammar.first": {"mastery_probability": 0.7}}
+    original = {key: dict(value) for key, value in existing.items()}
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult(states={concept_id: persisted}))
+    kwargs = (
+        {"query_nodes": [{"id": concept_id, "title": "Late concept", "score": 0.8}]}
+        if source == "top_k" else
+        {"vector_hits": [VectorHit(id=concept_id, score=0.8, snippet="Late concept")]}
+    )
+
+    result = await _retrieve(monkeypatch, learner_reader=reader, learner_concept_states=existing, **kwargs)
+
+    reader.assert_awaited_once()
+    assert reader.await_args.args[0] == "u"
+    assert concept_id in reader.await_args.args[1]
+    assert "concept:grammar.first" not in reader.await_args.args[1]
+    late = next(item for item in ranked_overlay if item["concept_id"] == concept_id)
+    assert late["learner_state_source"] == "persisted"
+    assert late["learner_mastery"] == 0.2
+    assert late["recent_error_signal"] == pytest.approx(0.25, abs=1e-5)
+    assert result["learner_states_late"] == 1
+    assert "learner_concept_states" not in result
+    assert existing == original
+    assert turn_metrics.build_turn_metrics(result)["learner_states_late"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["raising", "degraded"])
+async def test_late_read_failure_keeps_ranking_with_prior(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture, failure: str,
+) -> None:
+    reader = create_autospec(read_learner_state)
+    if failure == "raising":
+        reader.side_effect = RuntimeError("backend unavailable")
+    else:
+        reader.return_value = LearnerStateResult(
+            degraded=True, reason="timeout", states={"concept:grammar.first": {"mastery_probability": 0.1}},
+        )
+
+    result = await _retrieve(
+        monkeypatch, learner_reader=reader, learner_concept_states={},
+        query_nodes=[{"id": "concept:grammar.late", "title": "Late concept"}],
+    )
+
+    reader.assert_awaited_once()
+    assert ranked_overlay and all(item["learner_state_source"] == "prior" for item in ranked_overlay)
+    assert result["retrieval_trace"] and result["learner_states_late"] == 0
+    assert "Late learner-state overlay" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_late_read_requests_only_twenty_unique_missing_kg_ids(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+) -> None:
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+    ids = ["error:bad", "ext_chunk", "benchmark_context", "vector_chunk", "concept:loaded"]
+    ids += [f"concept:late{i}" for i in range(30)]
+    nodes = [{"id": concept_id, "title": concept_id, "depth": 1} for concept_id in ids]
+    monkeypatch.setenv("TRACECAG_KG_TOPK", "50")
+    monkeypatch.setenv("TRACECAG_KG_CONTEXT_TOKEN_BUDGET", "10000")
+
+    await _retrieve(
+        monkeypatch, learner_reader=reader, query_nodes=nodes,
+        learner_concept_states={"concept:loaded": {"mastery_probability": 0.9}},
+        diagnosis_errors=[{"span": "bad", "correction": "good"}],
+    )
+
+    reader.assert_awaited_once()
+    requested = reader.await_args.args[1]
+    assert len(requested) == len(set(requested)) == 20
+    assert all(concept_id.startswith("concept:late") for concept_id in requested)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("preload_source", [
+    "kg_expanded_nodes", "kg_seed_concepts", "diagnosis_root_causes", "prerequisite_readiness",
+])
+async def test_late_read_skips_sparse_preloaded_concepts(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]], preload_source: str,
+) -> None:
+    concept_id = "concept:grammar.preloaded"
+    node = {"id": concept_id, "title": "Preloaded concept"}
+    preload = {
+        "kg_expanded_nodes": [node],
+        "kg_seed_concepts": [concept_id],
+        "diagnosis_root_causes": [concept_id],
+        "prerequisite_readiness": {concept_id: 0.5},
+    }
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+
+    result = await _retrieve(
+        monkeypatch, learner_reader=reader, query_nodes=[node],
+        **{"kg_expanded_nodes": [], "learner_concept_states": {}, preload_source: preload[preload_source]},
+    )
+
+    reader.assert_not_awaited()
+    assert result["learner_states_late"] == 0
+    assert ranked_overlay and all(item["learner_state_source"] == "prior" for item in ranked_overlay)
+
+
+@pytest.mark.asyncio
+async def test_late_read_skips_exhausted_budget(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    for stage in ("KG", "VECTOR", "FUSION"):
+        monkeypatch.setenv(f"TRACECAG_RETRIEVE_BUDGET_{stage}_MS", "0")
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+
+    result = await _retrieve(
+        monkeypatch, learner_reader=reader, kg_expanded_nodes=[],
+        query_nodes=[{"id": "concept:grammar.late", "title": "Late concept"}],
+    )
+
+    reader.assert_not_awaited()
+    assert result["learner_states_late"] == 0
+    assert ranked_overlay and all(item["learner_state_source"] == "prior" for item in ranked_overlay)
+    assert result["retrieval_trace"]
+    assert "Late learner-state overlay" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_non_kg_vector_ids_are_never_requested(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+) -> None:
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+    hits = [VectorHit(id=concept_id, score=0.8, snippet=concept_id) for concept_id in ["error:bad", "ext_vector", "concept:vector"]]
+
+    await _retrieve(monkeypatch, learner_reader=reader, vector_hits=hits, kg_expanded_nodes=[])
+
+    reader.assert_awaited_once_with("u", ["concept:vector"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,user_id", [("off", "u"), ("shadow", "u"), ("read", None)])
+async def test_late_read_respects_mode_and_user_guards(
+    monkeypatch: pytest.MonkeyPatch, mode: str, user_id: str | None,
+) -> None:
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+
+    result = await _retrieve(monkeypatch, learner_reader=reader, mode=mode, user_id=user_id)
+
+    reader.assert_not_awaited()
+    assert result["learner_states_late"] == 0
+
+
+@pytest.mark.asyncio
+async def test_benchmark_candidates_skip_late_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    reader = create_autospec(read_learner_state, return_value=LearnerStateResult())
+    monkeypatch.setattr(retrieve_mod, "_build_benchmark_candidates", lambda state: ([{
+        "item_id": "concept:benchmark", "title": "Benchmark", "text": "Evidence",
+        "kg_depth": 1, "vec_sim": 0.8, "turns_ago": 0, "precomputed_score": 0.8,
+    }], set()))
+
+    result = await _retrieve(monkeypatch, learner_reader=reader)
+
+    reader.assert_not_awaited()
+    assert result["learner_states_late"] == 0
+
+
+@pytest.mark.asyncio
+async def test_current_turn_diagnosis_sets_recent_error_signal(
+    monkeypatch: pytest.MonkeyPatch, ranked_overlay: list[dict[str, Any]],
+) -> None:
+    await _retrieve(monkeypatch, diagnosis_root_causes=["concept:grammar.first"])
+
+    current = next(item for item in ranked_overlay if item["concept_id"] == "concept:grammar.first")
+    other = next(item for item in ranked_overlay if item["concept_id"] == "concept:grammar.second")
+    assert current["recent_error_signal"] == 1.0
+    assert other["recent_error_signal"] == 0.0
