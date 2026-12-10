@@ -307,6 +307,26 @@ async def lifespan(app: FastAPI):
                 exc_info=True,
             )
 
+    _kg_prereq_task = None
+    if settings.KG_APPROVED_PREREQ_REFRESH_SECONDS > 0:
+        # Degraded, not fatal: without the overlay the KG keeps the prerequisite edges it ships with.
+        try:
+            from api.core.background import spawn
+            from api.services.kg_approved_prerequisites import run_approved_prerequisites_loop
+
+            _kg_prereq_task = spawn(
+                run_approved_prerequisites_loop(settings.KG_APPROVED_PREREQ_REFRESH_SECONDS),
+                name="kg_approved_prerequisites",
+            )
+            logger.info(" KG approved-prerequisite refresh started")
+        except Exception as e:
+            logger.error(
+                "KG approved-prerequisite refresh failed to start; the KG keeps only the "
+                "prerequisite edges it ships with: %s",
+                e,
+                exc_info=True,
+            )
+
     if settings.OPS_ERROR_REPORTING_ENABLED:
         # Error telemetry is the most skippable thing here: a missing token or
         # an import failure costs the admin error page a source, not the process.
@@ -423,6 +443,8 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Failed to stop ops error reporter cleanly: {e}")
     if _http_client:
         await _http_client.aclose()
+    if _kg_prereq_task is not None:
+        _kg_prereq_task.cancel()
     try:
         from api.services.learner_observation_spool import (
             stop_learner_observation_forwarder,
@@ -520,6 +542,7 @@ from api.routes import (  # noqa: E402
     content_lint,
     error_diagnosis,
     cefr_level_profile,
+    kg_internal,
     learner_card_cache,
     ielts_grading,
     integration_trace_cag,
@@ -553,6 +576,7 @@ app.include_router(notification_agent_router.router, tags=["Notification Agent"]
 app.include_router(ranking_agent_router.router, tags=["Internal Ranking Agent"])
 app.include_router(error_diagnosis.router, tags=["Internal Error Diagnosis"])
 app.include_router(cefr_level_profile.router, tags=["Internal CEFR Profile"])
+app.include_router(kg_internal.router, tags=["Internal KG"])
 app.include_router(content_lint.router, tags=["Internal Content Lint"])
 app.include_router(learner_card_cache.router, tags=["Internal Learner Card Cache"])
 app.include_router(ielts_grading.router, tags=["Internal IELTS Grading"])

@@ -89,6 +89,9 @@ from app.models.rbac import (
     AuditLog,
 )
 
+# KG prerequisite review
+from app.models.kg_prerequisite import KgPrerequisiteEdge
+
 # Notification model
 from app.models.notification import Notification
 from app.models.reward_grant import UserRewardGrant
@@ -166,6 +169,7 @@ __all__ = [
     "MediaResource",
     "CoursePublishRecord",
     "LessonGenerationDraft",
+    "KgPrerequisiteEdge",
     # Vocabulary (Phase 3)
     "VocabularyItem",
     "UserVocabulary",

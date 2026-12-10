@@ -287,3 +287,19 @@ async def test_a_failing_ops_error_reporter_does_not_stop_startup(
         pass
 
     http_client.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_failing_kg_prerequisite_refresh_does_not_stop_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ai_main, http_client, _, _ = _prepare_lifespan(monkeypatch)
+    monkeypatch.setattr(ai_main.settings, "KG_APPROVED_PREREQ_REFRESH_SECONDS", 300)
+    import api.core.background as background
+
+    monkeypatch.setattr(background, "spawn", MagicMock(side_effect=RuntimeError("boom")))
+
+    async with ai_main.lifespan(FastAPI()):
+        pass
+
+    http_client.aclose.assert_awaited_once()

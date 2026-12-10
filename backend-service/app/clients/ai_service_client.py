@@ -68,6 +68,50 @@ async def cefr_level_profiles(groups: list[dict[str, int]]) -> dict[str, Any] | 
         return None
 
 
+async def _kg_get(path: str, params: dict[str, Any] | None = None) -> Any | None:
+    """GET an ai-service KG internal route; None when it cannot answer (no key, unreachable, bad status)."""
+    api_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+            response = await client.get(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/kg/{path}",
+                headers={"X-Admin-Api-Key": api_key},
+                params=params,
+            )
+        response.raise_for_status()
+        return response.json()
+    except Exception:
+        logger.warning("KG %s request failed", path, exc_info=True)
+        return None
+
+
+async def kg_concepts(
+    ids: list[str] | None = None, q: str | None = None, limit: int = 20
+) -> list[dict[str, str]] | None:
+    """[{id, title, level}] by exact ids or by text search; None when ai-service cannot answer."""
+    params: dict[str, Any] = {"limit": limit}
+    if ids:
+        params["ids"] = ",".join(ids)
+    if q:
+        params["q"] = q
+    body = await _kg_get("concepts", params)
+    return body if isinstance(body, list) else None
+
+
+async def kg_file_prerequisites() -> list[dict[str, str]] | None:
+    """The prerequisite_of edges shipped in the KG files, [{prerequisite_id, dependent_id}]."""
+    body = await _kg_get("file-prerequisites")
+    return body if isinstance(body, list) else None
+
+
+async def kg_card_concepts() -> list[str] | None:
+    """The closed set of concepts that key a concept card."""
+    body = await _kg_get("card-concepts")
+    return body if isinstance(body, list) else None
+
+
 async def content_lint(level: str, exercises: list[dict]) -> list[dict[str, list[str]]] | None:
     """ai-service's item-writing rules, one {blocking, warnings} per exercise, or None when
     it cannot answer (no key, unknown level, unreachable)."""

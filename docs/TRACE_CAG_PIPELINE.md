@@ -504,6 +504,8 @@ Bảng `Mastery(User → Concept)` trong Kuzu không còn ai ghi hay đọc tron
 
 Dữ liệu tiền đề hiện có rất ít: các file KG runtime có **24** cạnh `prerequisite_of` phân biệt (21 khái niệm đích, gần như toàn `concept:grammar.*`, thêm một ít `phonology`/`skill`/`function`); 8 cạnh chạm vào 20 khái niệm của tập đóng thẻ khái niệm. Với phần lớn lượt chat, số hạng này vẫn là 1.0. Muốn nó có tác dụng cần thêm cạnh `prerequisite_of` giữa các điểm ngữ pháp/từ vựng thật sự được chẩn đoán (ưu tiên 20 id của `DIAGNOSIS_LABELS`), kèm ID đúng dạng `concept:grammar.*`.
 
+**Cạnh tiền đề do admin duyệt.** Cạnh `prerequisite_of` mới được đề xuất và duyệt trong Admin (trang `/kg/prerequisites`, quyền `knowledge_graph`), lưu ở Postgres bảng `kg_prerequisite_edges`; chỉ cạnh `approved` có hiệu lực. ai-service không ghi chúng vào Kuzu: `kg_approved_prerequisites` kéo `GET /internal/kg/prerequisite-edges` từ backend mỗi `KG_APPROVED_PREREQ_REFRESH_SECONDS` giây (mặc định 300, `0` là tắt) rồi trộn vào bản đồ tiền đề trong bộ nhớ (`get_prerequisites` trả hợp của cạnh file và cạnh đã duyệt, cạnh file đứng trước, bỏ trùng). Lỗi mạng hay phản hồi sai thì giữ nguyên bản đồ cũ. Vì Kuzu và các file KG không đổi nên `kg_version` (băm file KG đã sync), khoá thẻ khái niệm và cache `kg:subgraph:v3:` không đổi; đừng "đồng bộ" cạnh đã duyệt vào Kuzu, mọi thẻ đã duyệt sẽ thành miss. Sau khi duyệt hoặc gỡ một cạnh, ai-service thấy thay đổi trong tối đa một chu kỳ làm mới.
+
 ### 12.2 Điểm candidate (rerank trong `retrieve_node`)
 
 ```text

@@ -117,6 +117,10 @@ def get_kg_service() -> "KnowledgeGraphServiceV3":
 class KnowledgeGraphServiceV3:
     """KuzuDB-backed KG service for V3 pipeline (singleton via get_kg_service())."""
 
+    # Replaced, never mutated, so sharing the class-level empty default is safe.
+    _approved_prerequisites: Dict[str, List[str]] = {}
+    _approved_version: str = ""
+
     def __init__(self) -> None:
         db_path = getattr(settings, "KUZU_DB_PATH", None) or os.path.join(
             os.path.dirname(__file__), "..", "..", "data", "kuzu"
@@ -152,6 +156,10 @@ class KnowledgeGraphServiceV3:
         self._topic_members: Dict[str, List[str]] = {}
         # concept id → concepts whose prerequisite_of edge points at it
         self._prerequisites: Dict[str, List[str]] = {}
+        # Admin-approved prerequisite_of edges, merged in memory only. They are never written to
+        # Kuzu: the content version hashes the synced KG files and keys every concept card.
+        self._approved_prerequisites: Dict[str, List[str]] = {}
+        self._approved_version: str = ""
         # ──────────────────────────────────────────────────────────────────
 
         # Create parent directory if doesn't exist
@@ -553,7 +561,30 @@ class KnowledgeGraphServiceV3:
         """Sources of each concept's prerequisite_of edges, from memory; concepts with none are left out."""
         if self._concepts_cache is None:
             self._build_concept_cache()
-        return {cid: list(self._prerequisites[cid]) for cid in concept_ids if cid in self._prerequisites}
+        approved = self._approved_prerequisites
+        merged: Dict[str, List[str]] = {}
+        for cid in concept_ids:
+            sources = list(dict.fromkeys([*self._prerequisites.get(cid, ()), *approved.get(cid, ())]))
+            if sources:
+                merged[cid] = sources
+        return merged
+
+    def get_file_prerequisites(self) -> Dict[str, List[str]]:
+        """Dependent id -> prerequisites exactly as the shipped graph declares them (no admin overlay)."""
+        if self._concepts_cache is None:
+            self._build_concept_cache()
+        return {cid: list(sources) for cid, sources in self._prerequisites.items()}
+
+    def set_approved_prerequisites(self, edges: List[Tuple[str, str]], version: str) -> None:
+        """Swap the admin-approved overlay as one assignment; edges are (prerequisite, dependent)."""
+        overlay: Dict[str, List[str]] = {}
+        for prerequisite, dependent in edges:
+            overlay.setdefault(dependent, []).append(prerequisite)
+        self._approved_prerequisites = overlay
+        self._approved_version = version
+
+    def get_approved_prerequisites_version(self) -> str:
+        return self._approved_version
 
     def get_topic_members(self) -> Dict[str, List[str]]:
         """topic id → concept ids the topic's edges point at."""
