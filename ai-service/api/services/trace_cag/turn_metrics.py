@@ -24,6 +24,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         return None
     card = state.get("card_lookup") or {}
     concept_states = state.get("learner_concept_states") or {}
+    chat_errors = state.get("learner_chat_errors") or {}
     readiness = state.get("prerequisite_readiness") or {}
     return {
         "ts": datetime.now(UTC),
@@ -41,7 +42,16 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "learner_state_ms": state.get("learner_state_latency_ms"),
         "learner_state_degraded": bool(state.get("learner_state_degraded")),
         "learner_states_found": len(concept_states),
-        "struggling_hint": bool(struggling_concept(concept_states, state.get("diagnosis_root_causes") or [])),
+        "learner_states_late": int(state.get("learner_states_late") or 0),
+        "struggling_hint": bool(
+            struggling_concept(
+                concept_states,
+                chat_errors,
+                state.get("diagnosis_root_causes") or [],
+                datetime.now(UTC),
+            )
+        ),
+        "chat_error_concepts": len(chat_errors),
         "overlay_reordered": bool(state.get("overlay_reordered")),
         "prereq_known": len(readiness),
         "prereq_min_readiness": round(min(readiness.values()), 3) if readiness else None,

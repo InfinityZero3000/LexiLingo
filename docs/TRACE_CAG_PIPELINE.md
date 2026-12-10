@@ -489,7 +489,7 @@ Lớp người học của TRACE-CAG là một đồ thị tri thức người h
 
 | | Đồ thị khái niệm dùng chung | Trạng thái từng người học |
 |---|---|---|
-| Lưu ở | Kuzu trong ai-service (`Concept`, `Edge(relation)`) | Postgres của backend-service, bảng `learner_concept_states` (thuật toán `delta-fsrs-v4`: mastery = "đã học", quên chỉ nằm trong `R(t)`) |
+| Lưu ở | Kuzu trong ai-service (`Concept`, `Edge(relation)`) | Postgres của backend-service, bảng `learner_concept_states` (thuật toán `delta-fsrs-v5`: mastery = "đã học", quên chỉ nằm trong `R(t)`) |
 | Chứa | khái niệm, quan hệ `related_to`, `prerequisite_of`, … | mastery, stability, error_count, `last_interacted_at` |
 | Ai ghi | sync lúc khởi động từ `data/kg/*.json` | backend, qua `record_concept_observation` |
 | Dùng chung giữa người học | có | không; chỉ đọc theo `user_id` |

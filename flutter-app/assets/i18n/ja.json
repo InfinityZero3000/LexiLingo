@@ -2677,7 +2677,6 @@
     "certifiedNow": "認定レベルは{level}になりました。",
     "retryAt": "{time}から再挑戦できます。",
     "done": "完了",
-    "gateNotReady": "{level}の試験を解放するには、もう少し練習してください（{progress}%）。",
     "gateCooldown": "{time}から再受験できます。",
     "gateExpired": "時間切れです。{time}から再挑戦できます。",
     "gateNoQuestions": "次のレベルの試験はまだ利用できません。",

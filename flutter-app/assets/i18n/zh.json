@@ -2677,7 +2677,6 @@
     "certifiedNow": "你的认证等级现在是 {level}。",
     "retryAt": "你可以从 {time} 起重考。",
     "done": "完成",
-    "gateNotReady": "继续练习以解锁 {level} 考试（已完成 {progress}%）。",
     "gateCooldown": "你可以从 {time} 起再次参加考试。",
     "gateExpired": "时间已到。你可以从 {time} 起重试。",
     "gateNoQuestions": "下一等级的考试暂不可用。",

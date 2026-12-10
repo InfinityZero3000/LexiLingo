@@ -9,7 +9,7 @@ retrieval is what answers grammar and idiom questions.
 """
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, create_autospec
 
 import numpy as np
 import pytest
@@ -116,7 +116,17 @@ class _KGService:
         return [{"id": "concept:noise", "title": "Unrelated", "keywords": "x", "score": 0.9}]
 
 
-async def _run(monkeypatch, routed):
+async def _run(monkeypatch: pytest.MonkeyPatch, routed: list[str]) -> dict:
+    from api.clients.learner_state_client import LearnerStateResult, read_learner_state
+    from api.services.document_intelligence import DocumentIntelligenceService
+
+    documents = create_autospec(DocumentIntelligenceService, instance=True)
+    documents.query_l2.return_value = []
+    monkeypatch.setattr(retrieve_mod, "get_doc_intel_service", lambda: documents)
+    monkeypatch.setattr(
+        "api.clients.learner_state_client.read_learner_state",
+        create_autospec(read_learner_state, return_value=LearnerStateResult()),
+    )
     monkeypatch.setattr("api.services.kg_service_v3.get_kg_service", lambda: _KGService())
     monkeypatch.setattr(retrieve_mod, "_get_retrieval_v3",
                         AsyncMock(return_value=_RetrievalV3(routed)))

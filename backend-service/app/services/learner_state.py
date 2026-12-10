@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -34,7 +34,11 @@ from app.services.concept_ids import canonical_concept_id
 # only 0.71. v3 multiplied mastery by R(t) before every update, so each on-time
 # review first lost 10%, and it counted an answer given seconds after the last
 # one as full evidence. See evolve_state.
-ALGORITHM_VERSION = "delta-fsrs-v4"
+#
+# v5: a self-graded answer (flashcard Again/Hard/Good/Easy) schedules the
+# review but no longer moves mastery. Nothing checked it, so a learner could
+# raise "mastered" by pressing Easy; mastery now comes from graded answers only.
+ALGORITHM_VERSION = "delta-fsrs-v5"
 # The learning-effectiveness study was pre-registered on v3
 # (docs/research/learning-eval-preregistration.md): its `eval:` concepts keep it.
 STUDY_ALGORITHM_VERSION = "delta-fsrs-v3"
@@ -54,6 +58,10 @@ STUDY_CONCEPT_PREFIX = "eval:"
 # (routes/learner_state._record_turn_skill_evidence). A skill is not a thing to
 # recall, so it gets no concept row and is never scheduled for review.
 SKILL_ANCHOR_PREFIX = "skill:"
+
+# Chat is evidence for the "struggling" hint, never for mastery or the FSRS schedule.
+CHAT_SOURCE = "chat"
+CHAT_ERROR_WINDOW_DAYS = 14
 MAX_OBSERVATION_BATCH = 100
 
 # FSRS power-law forgetting curve: R(t) = (1 + FACTOR * t / S) ** DECAY.
@@ -106,6 +114,8 @@ FORMAT_CONFIDENCE = {
     "self_grade": 0.6,
 }
 DEFAULT_FORMAT_CONFIDENCE = 1.0
+# Formats nothing verified: they move stability and the review date, never mastery.
+SCHEDULE_ONLY_FORMATS = frozenset({"self_grade"})
 
 
 class TooManyConceptsError(ValueError):
@@ -149,6 +159,8 @@ class BatchStateResult:
     # The id the caller asked for, one per entry of ``states``: rows are stored
     # under the canonical id, callers look them up under their own.
     requested_ids: tuple[str, ...] = ()
+    # Chat-diagnosed errors per requested id inside CHAT_ERROR_WINDOW_DAYS.
+    chat_errors: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _clamp(lower: float, upper: float, value: float) -> float:
@@ -243,6 +255,7 @@ def evolve_state(
     now: datetime,
     *,
     algorithm: str = ALGORITHM_VERSION,
+    schedule_only: bool = False,
 ) -> LearnerStateSnapshot:
     """Apply one confidence-weighted observation against a power-law forgetting curve.
 
@@ -257,6 +270,9 @@ def evolve_state(
     in proportion to how far into its interval it came (:func:`_spacing_weight`);
     a wrong one always counts in full. ``algorithm`` = STUDY_ALGORITHM_VERSION
     replays v3, where mastery was multiplied by R(t) and every answer counted in full.
+    ``schedule_only`` keeps mastery as it was and still moves stability, difficulty
+    and the review date: the learner's own grade decides when to ask again, not
+    what they know.
     """
     if outcome not in {"correct", "incorrect"}:
         raise ValueError("outcome must be 'correct' or 'incorrect'")
@@ -291,10 +307,14 @@ def evolve_state(
     if not v3 and outcome == "correct" and state.attempt_count > 0:
         evidence *= _spacing_weight(elapsed_days, stability)
     target = 1.0 if outcome == "correct" else 0.0
-    posterior = _clamp(
-        MIN_MASTERY,
-        MAX_MASTERY,
-        prior_mastery + evidence * LEARNING_RATE * (target - prior_mastery),
+    posterior = (
+        state.mastery_probability
+        if schedule_only
+        else _clamp(
+            MIN_MASTERY,
+            MAX_MASTERY,
+            prior_mastery + evidence * LEARNING_RATE * (target - prior_mastery),
+        )
     )
 
     if state.attempt_count == 0:
@@ -395,7 +415,7 @@ async def get_states_for_concepts(
     *,
     limit: int = MAX_BATCH_CONCEPTS,
 ) -> BatchStateResult:
-    """Read one sparse learner overlay with exactly two bounded SELECTs.
+    """Read one sparse learner overlay with three bounded SELECTs.
 
     The first SELECT joins ``users`` so callers needing onboarding
     preferences (goal/interest) alongside the epoch get them for free —
@@ -437,12 +457,39 @@ async def get_states_for_concepts(
     ).all()
     by_id = {row.concept_id: row for row in rows}
     found = [concept_id for concept_id in ids if canonical[concept_id] in by_id]
+    since = datetime.now(UTC) - timedelta(days=CHAT_ERROR_WINDOW_DAYS)
+    error_rows = (
+        await session.execute(
+            select(
+                LearnerObservationEvent.concept_id,
+                func.count(),
+                func.max(LearnerObservationEvent.observed_at),
+            )
+            .where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.source == CHAT_SOURCE,
+                LearnerObservationEvent.outcome == "incorrect",
+                LearnerObservationEvent.observed_at >= since,
+                LearnerObservationEvent.concept_id.in_(set(canonical.values())),
+            )
+            .group_by(LearnerObservationEvent.concept_id)
+        )
+    ).all()
+    errors_by_id = {
+        row[0]: {"count_14d": int(row[1]), "last_error_at": row[2]} for row in error_rows
+    }
+    chat_errors = {
+        concept_id: errors_by_id[canonical[concept_id]]
+        for concept_id in ids
+        if canonical[concept_id] in errors_by_id
+    }
     return BatchStateResult(
         state_epoch=int(epoch or 0),
         states=tuple(by_id[canonical[concept_id]] for concept_id in found),
         goal=goal,
         interest=interest,
         requested_ids=tuple(found),
+        chat_errors=chat_errors,
     )
 
 
@@ -588,8 +635,9 @@ async def apply_observation_event(
     if event.status not in {"pending", "processing", "retry"}:
         raise ValueError(f"event status {event.status!r} is not applicable")
 
-    if event.concept_id.startswith(SKILL_ANCHOR_PREFIX):
-        # Its skill payload was scored on ingest; there is no concept to schedule.
+    if event.concept_id.startswith(SKILL_ANCHOR_PREFIX) or event.source == CHAT_SOURCE:
+        # A skill payload was scored on ingest, and chat never moves mastery or
+        # the schedule: the row stays as evidence for the struggling hint only.
         event.status = "applied"
         event.applied_at = now
         event.claimed_at = None
@@ -626,6 +674,7 @@ async def apply_observation_event(
         confidence=event.confidence,
         now=effective_observed_at,
         algorithm=algorithm_for(event.concept_id),
+        schedule_only=event.question_format in SCHEDULE_ONLY_FORMATS,
     )
     _apply_snapshot(state, next_state, now)
 

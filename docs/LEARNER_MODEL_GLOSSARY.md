@@ -19,7 +19,7 @@ One row per (user, concept). Written only through `record_concept_observation`
 
 | Term | Range / value | Defined | Notes |
 |---|---|---|---|
-| `ALGORITHM_VERSION` | `"delta-fsrs-v4"` | `bs/services/learner_state.py:37` | Stamped on every write. |
+| `ALGORITHM_VERSION` | `"delta-fsrs-v5"` | `bs/services/learner_state.py` | Stamped on every write. v5: a `self_grade` observation is schedule-only (`SCHEDULE_ONLY_FORMATS`). |
 | `STUDY_ALGORITHM_VERSION` | `"delta-fsrs-v3"` | `:40` | Used for `eval:` concepts through `algorithm_for` (`:181-185`); the learning-effectiveness study was pre-registered on v3. |
 | model default `algorithm_version` | `"bkt-fsrs-v2"` | `bs/models/learner_state.py:38-43` | A placeholder, overwritten on every write. Not the version in use. |
 | `mastery_probability` | 0.01 to 0.99 (`MIN_MASTERY`/`MAX_MASTERY`, `:45-46`) | model `:29`, update in `evolve_state` | **Not a Bayesian probability** despite the name: a delta rule, `posterior = prior + evidence * LEARNING_RATE * (target - prior)`, no transition, slip or guess parameters. `LEARNING_RATE` = 0.45 (`:44`). |
@@ -33,6 +33,7 @@ One row per (user, concept). Written only through `record_concept_observation`
 | `difficulty_level` (exercise) | CEFR `A1`-`C2` | `ExerciseResult` / `bs/services/proficiency_service.py:60` | A property of one exercise; drives skill-score step size (section 3). Unrelated to concept `difficulty`. |
 | `FORMAT_CONFIDENCE` | `true_false` .45, `multiple_choice` .65, `matching` .85, `reorder` .9, `fill_blank` / `translate` / `translation` 1.0, `self_grade` .6; default 1.0 (`DEFAULT_FORMAT_CONFIDENCE`) | `:95-108` | Multiplies the observation confidence in `record_concept_observation`. Stands in for a guess parameter. Pass `question_format` wherever it is known. |
 | `SKILL_ANCHOR_PREFIX` | `"skill:"` | `:56` | A chat turn's skill payload. Gets no concept row (`apply_observation_event` marks it applied) and is excluded from `/concepts/due`. |
+| `CHAT_SOURCE`, `CHAT_ERROR_WINDOW_DAYS` | `"chat"`, 14 | `services/learner_state.py` | Chat events are marked applied without touching a state; `chat_errors` in batch-get counts `incorrect` chat events in the window and feeds the struggling hint and `recent_error_signal`. |
 | `STUDY_CONCEPT_PREFIX` | `"eval:"` | `:52` | Owned by the learning-effectiveness study. Excluded from `/concepts/due` and the recommender by `get_due_concepts_for_user` (`:449`). |
 
 Who writes observations (all through `record_concept_observation`, except chat which goes
@@ -44,7 +45,7 @@ through the spool and `ingest_observations`):
 | `exercise` | `bs/routes/proficiency.py:571` (client-reported results) | 0.8 | `question_format` |
 | `vocab_review` | `bs/crud/vocabulary.py:672` | from `grade_to_observation` (`:205`) | `self_grade` |
 | `game_lapse` | `bs/services/game_fsrs_service.py:70` | grade 1 (`GAME_LAPSE_QUALITY`, `:38`) | none |
-| `chat` (default) | `bs/routes/learner_state.py:172`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`) | none |
+| `chat` (always, for this route) | `bs/routes/learner_state.py`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`); stored as evidence only, `apply_observation_event` never evolves a state from it (`CHAT_SOURCE`) | none |
 
 Concept ids have one namespace, `canonical_concept_id` (`bs/services/concept_ids.py`):
 `grammar:x`, `vocab:x`, `error:x`. KG ids (`concept:grammar.x`) are normalised on write.
@@ -76,10 +77,12 @@ server-graded objective evidence (`is_objective_evidence`): self-graded flashcar
 (`vocab_review`), chat turns, on-device pronunciation and client-reported results count as
 activity only (`SkillDailyStat.attempts`; correct/score/difficulty stay 0 for them). Speaking
 and writing are not measured (`UNMEASURED_SKILLS`): no score is written, required or shown;
-stored old rows stay in the DB but the profile, learner card and recommender skip them and
-`overall_score` is recomputed on read. Two exceptions still write `LearnerConceptState`: a
-flashcard self-grade (`crud/vocabulary.py`, FSRS review timing; known follow-up, it still moves
-mastery) and chat diagnoses (only when wrong, so they pull a review sooner, never raise a score).
+the old rows were deleted by migration `f7a8b9c0d1e2` (daily attempts kept, graded columns
+zeroed), the profile, learner card and recommender skip them anyway and `overall_score` is
+recomputed on read; the stored `user_proficiency_profiles.overall_score` is not read by anything.
+Two exceptions still write `LearnerConceptState`: a flashcard self-grade (`crud/vocabulary.py`,
+FSRS review timing only: `schedule_only`, it never moves mastery) and chat diagnoses (only when
+wrong, so they pull a review sooner, never raise a score).
 
 | Term | Value | Defined |
 |---|---|---|
@@ -168,7 +171,7 @@ term is 0. Design and metrics: that document, section 12.
 
 | Meaning | Where | Writes concept evidence? |
 |---|---|---|
-| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Yes, but self-graded (`question_format="self_grade"`, weight 0.6) |
+| Vocabulary SRS flashcard | `bs/routes/vocabulary.py` `submit_review`, `bs/crud/vocabulary.py:672` | Schedule only (`question_format="self_grade"`): moves stability and the review date, never mastery |
 | Concept review queue | `GET /concepts/due` (`bs/routes/concepts.py:54`; FSRS `next_review_at`), `get_due_concepts_for_user` | It is the schedule; answering goes through the writers in section 1 |
 | Mistake notebook | `PATCH /mistakes/{id}/review` (`bs/routes/mistakes.py:97`) | No. Flips `status` to `reviewed`, bumps `review_count`. |
 | Learning-effectiveness practice | `/learning-eval/practice/next`, `/practice/answer` (`bs/routes/learning_eval.py`) | Yes, on `eval:` concepts only, hidden from the general queue |
@@ -197,7 +200,7 @@ and `unknown`.
 | Excluded | Why |
 |---|---|
 | `self_grade` (vocabulary flashcards) | The learner judges themselves; nothing checks an "Easy". |
-| `chat` | ai-service emits `incorrect` (confidence 0.8) when diagnosis found errors, else `correct` (0.6) (`ai/services/learner_observation_spool.py:622`): no answer was graded, and the absence of a detected error is not a recall. |
+| `chat` | Never applied to a state at all now. ai-service emits `incorrect` (confidence 0.8) when diagnosis found errors, else `correct` (0.6) (`ai/services/learner_observation_spool.py:622`): no answer was graded, and the absence of a detected error is not a recall. |
 | `game_lapse` | Written only on a miss (`GAME_LAPSE_QUALITY`), so every row is a failure; including them biases the rate down. |
 | `exercise` (client-reported) | The client reports results, and on a learning concept it is miss-only (pronunciation). |
 | `eval:` concepts | The study measures them with its own papers and arm assignment. |

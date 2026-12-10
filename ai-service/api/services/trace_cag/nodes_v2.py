@@ -1121,6 +1121,7 @@ async def _load_learner_concept_overlay(
         logger.warning("Learner-state overlay unavailable: %s", exc)
         return {
             "learner_concept_states": {},
+            "learner_chat_errors": {},
             "learner_state_epoch": state.get("learner_profile", {}).get(
                 "_learner_state_epoch", 0
             ),
@@ -1132,6 +1133,7 @@ async def _load_learner_concept_overlay(
     readiness = prerequisite_readiness(prerequisites, result.states)
     return {
         "learner_concept_states": result.states,
+        "learner_chat_errors": result.chat_errors,
         "learner_state_epoch": result.state_epoch,
         "learner_state_degraded": result.degraded,
         "learner_state_reason": result.reason,
