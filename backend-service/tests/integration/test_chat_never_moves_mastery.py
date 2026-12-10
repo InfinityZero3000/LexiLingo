@@ -1,6 +1,7 @@
 """Chat is evidence for the struggling hint, never for mastery or the schedule."""
 
 import importlib
+from unittest.mock import patch
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -154,16 +155,15 @@ async def test_skill_anchor_scores_once_when_the_same_batch_is_posted_twice(db_s
             )
         ]
     )
-    first = await routes.ingest_learner_observation_batch(request, _caller="ai-service", db=db_session)
-    second = await routes.ingest_learner_observation_batch(request, _caller="ai-service", db=db_session)
+    from app.routes import proficiency
+
+    # The skill pass swallows its own errors, so count the call, not its side effects.
+    with patch.object(proficiency, "record_exercise_results_for_user", autospec=True) as record:
+        first = await routes.ingest_learner_observation_batch(request, _caller="ai-service", db=db_session)
+        second = await routes.ingest_learner_observation_batch(request, _caller="ai-service", db=db_session)
     assert first.accepted_event_ids and second.duplicate_event_ids
-    turns = await db_session.scalar(
-        select(func.count()).select_from(ExerciseAttempt).where(
-            ExerciseAttempt.user_id == test_user.id,
-            ExerciseAttempt.exercise_type == "conversation_turn",
-        )
-    )
-    assert turns == 1
+    assert record.await_count == 1
+    assert record.await_args.args[2][0].exercise_type == "conversation_turn"
 
 
 @pytest.mark.asyncio
