@@ -54,7 +54,8 @@ like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions stil
 `LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
 a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
 and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
-and never raise a score). A self-grade can still move mastery: known follow-up. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+and never raise a score). A self-grade moves stability and the review date only, never
+mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so "mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
 grades them, so no score is written, required or shown. Progress is XP (effort) and the certified
 level (server-graded exam). The one filter is `is_objective_evidence` in
 `record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
@@ -65,7 +66,7 @@ level (server-graded exam). The one filter is `is_objective_evidence` in
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`
-is `delta-fsrs-v4`. Retrievability, interval and the spacing bonus follow FSRS
+is `delta-fsrs-v5`. Retrievability, interval and the spacing bonus follow FSRS
 properly, but mastery moves by a delta rule with no transition probability and
 no slip/guess — do not assume Bayesian properties. Guess noise is handled by
 scaling observation confidence through `FORMAT_CONFIDENCE` (a correct
@@ -108,8 +109,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   `UNVERIFIED_EXERCISE_TYPES`; `UNCOUNTED_EXERCISE_TYPES` still keeps them out of volume
   and confidence). Turns under `MIN_SCORED_TURN_WORDS` (5, ai-service) are not scored at
   all; their errors still reach the concepts through the observation channel.
-- Self-graded flashcards (`question_format="self_grade"`) are weaker evidence than a
-  checked answer, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
+- Self-graded flashcards (`question_format="self_grade"`) are schedule-only: they move
+  stability and the review date, never mastery, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
 - **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
   on the device): activity only (attempt counts), no score, concept or learner error.
   A lesson completed with no answered question is no evidence either.
@@ -331,7 +332,7 @@ change that the models do not declare is invisible to it.
 
 ## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
 
-To measure real learner progress across the **LexiLingo (`delta-fsrs-v4`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v5`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
 
 - **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
   - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.

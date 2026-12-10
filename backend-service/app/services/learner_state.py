@@ -34,7 +34,11 @@ from app.services.concept_ids import canonical_concept_id
 # only 0.71. v3 multiplied mastery by R(t) before every update, so each on-time
 # review first lost 10%, and it counted an answer given seconds after the last
 # one as full evidence. See evolve_state.
-ALGORITHM_VERSION = "delta-fsrs-v4"
+#
+# v5: a self-graded answer (flashcard Again/Hard/Good/Easy) schedules the
+# review but no longer moves mastery. Nothing checked it, so a learner could
+# raise "mastered" by pressing Easy; mastery now comes from graded answers only.
+ALGORITHM_VERSION = "delta-fsrs-v5"
 # The learning-effectiveness study was pre-registered on v3
 # (docs/research/learning-eval-preregistration.md): its `eval:` concepts keep it.
 STUDY_ALGORITHM_VERSION = "delta-fsrs-v3"
@@ -106,6 +110,8 @@ FORMAT_CONFIDENCE = {
     "self_grade": 0.6,
 }
 DEFAULT_FORMAT_CONFIDENCE = 1.0
+# Formats nothing verified: they move stability and the review date, never mastery.
+SCHEDULE_ONLY_FORMATS = frozenset({"self_grade"})
 
 
 class TooManyConceptsError(ValueError):
@@ -243,6 +249,7 @@ def evolve_state(
     now: datetime,
     *,
     algorithm: str = ALGORITHM_VERSION,
+    schedule_only: bool = False,
 ) -> LearnerStateSnapshot:
     """Apply one confidence-weighted observation against a power-law forgetting curve.
 
@@ -257,6 +264,9 @@ def evolve_state(
     in proportion to how far into its interval it came (:func:`_spacing_weight`);
     a wrong one always counts in full. ``algorithm`` = STUDY_ALGORITHM_VERSION
     replays v3, where mastery was multiplied by R(t) and every answer counted in full.
+    ``schedule_only`` keeps mastery as it was and still moves stability, difficulty
+    and the review date: the learner's own grade decides when to ask again, not
+    what they know.
     """
     if outcome not in {"correct", "incorrect"}:
         raise ValueError("outcome must be 'correct' or 'incorrect'")
@@ -291,10 +301,14 @@ def evolve_state(
     if not v3 and outcome == "correct" and state.attempt_count > 0:
         evidence *= _spacing_weight(elapsed_days, stability)
     target = 1.0 if outcome == "correct" else 0.0
-    posterior = _clamp(
-        MIN_MASTERY,
-        MAX_MASTERY,
-        prior_mastery + evidence * LEARNING_RATE * (target - prior_mastery),
+    posterior = (
+        state.mastery_probability
+        if schedule_only
+        else _clamp(
+            MIN_MASTERY,
+            MAX_MASTERY,
+            prior_mastery + evidence * LEARNING_RATE * (target - prior_mastery),
+        )
     )
 
     if state.attempt_count == 0:
@@ -626,6 +640,7 @@ async def apply_observation_event(
         confidence=event.confidence,
         now=effective_observed_at,
         algorithm=algorithm_for(event.concept_id),
+        schedule_only=event.question_format in SCHEDULE_ONLY_FORMATS,
     )
     _apply_snapshot(state, next_state, now)
 
