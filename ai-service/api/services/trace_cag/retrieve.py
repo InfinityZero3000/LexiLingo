@@ -17,7 +17,7 @@ from api.services.trace_cag.state import TraceCAGState
 from api.services.document_intelligence import get_doc_intel_service
 from api.services.trace_cag.env_helpers import _env_float, _env_int, _clip01, kg_context_v2
 from api.services.trace_cag.retrieval_ranker import get_retrieval_ranker
-from api.services.learner_overlay import rank_with_learner_overlay
+from api.services.learner_overlay import rank_with_learner_overlay, recent_error_signal
 from api.core.config import settings
 from api.services.trace_cag.cache_utils import publish_dependency_version
 from api.services.trace_cag.dependencies import dependency_record, stable_version_token
@@ -592,12 +592,23 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         declared_budget=int(benchmark_metadata.get("_evidence_budget") or 0),
     )
     overlay_reordered = False
+    learner_states = dict(state.get("learner_concept_states") or {})
+    learner_states_late = 0
     if (
         settings.LEARNER_STATE_MODE in {"read", "primary"}
         and not benchmark_candidates
         and evidence_items
     ):
         readiness = dict(state.get("prerequisite_readiness") or {})
+        # A sparse preload omits concepts without rows; absence is not a reason
+        # to request those same concepts again during retrieval.
+        preloaded_ids = set(learner_states) | set(readiness)
+        preloaded_ids.update(str(item) for item in state.get("diagnosis_root_causes") or [] if item)
+        preloaded_ids.update(str(item) for item in state.get("kg_seed_concepts") or [] if item)
+        preloaded_ids.update(
+            str(node["id"]) for node in state.get("kg_expanded_nodes") or []
+            if isinstance(node, dict) and node.get("id")
+        )
         overlay_candidates = [
             {
                 **item,
@@ -606,14 +617,39 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
             }
             for item in evidence_items
         ]
+        missing_ids = list(dict.fromkeys(
+            candidate["concept_id"] for candidate in overlay_candidates
+            if candidate["concept_id"].startswith("concept:")
+            and candidate["concept_id"] not in preloaded_ids
+        ))[:20]
+        if missing_ids and state.get("user_id") and _elapsed_ms() <= total_budget_ms:
+            try:
+                from api.clients.learner_state_client import read_learner_state
+
+                result = await read_learner_state(str(state["user_id"]), missing_ids)
+                if result.degraded:
+                    logger.warning("Late learner-state overlay degraded: %s", result.reason)
+                else:
+                    late_states = {key: result.states[key] for key in missing_ids if key in result.states}
+                    learner_states.update(late_states)
+                    learner_states_late = len(late_states)
+            except Exception as exc:
+                logger.warning("Late learner-state overlay unavailable: %s", exc)
+        now = datetime.now(timezone.utc)
+        roots = set(state.get("diagnosis_root_causes") or [])
         for candidate in overlay_candidates:
+            candidate["recent_error_signal"] = recent_error_signal(
+                learner_states.get(candidate["concept_id"]),
+                now=now,
+                in_current_turn=candidate["concept_id"] in roots,
+            )
             if candidate["concept_id"] in readiness:
                 candidate["prerequisite_readiness"] = readiness[candidate["concept_id"]]
         before = [str(item.get("item_id") or item.get("title") or "") for item in evidence_items[:evidence_budget]]
         evidence_items = rank_with_learner_overlay(
             overlay_candidates,
-            dict(state.get("learner_concept_states") or {}),
-            now=datetime.now(timezone.utc),
+            learner_states,
+            now=now,
             top_k=len(overlay_candidates),
         )
         overlay_reordered = before != [item["concept_id"] for item in evidence_items[:evidence_budget]]
@@ -748,6 +784,7 @@ async def retrieve_node(state: TraceCAGState) -> Dict[str, Any]:
         "vector_hits": vector_hits,
         "retrieved_context": retrieved_context,
         "overlay_reordered": overlay_reordered,
+        "learner_states_late": learner_states_late,
         "card_lookup": card_lookup,
         "external_context": external_context,
         "jit_soft_graph": jit_soft_graph or None,

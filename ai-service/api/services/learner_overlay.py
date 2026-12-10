@@ -41,6 +41,32 @@ def _as_datetime(value: Any) -> datetime | None:
     return None
 
 
+def recent_error_signal(
+    state: dict | None, *, now: datetime, in_current_turn: bool, window_days: float = 14.0
+) -> float:
+    """Return the current diagnosis signal or a recency-weighted error rate."""
+    if in_current_turn:
+        return 1.0
+    if not isinstance(state, dict):
+        return 0.0
+    last_seen = _as_datetime(state.get("last_interacted_at"))
+    if last_seen is None:
+        return 0.0
+    try:
+        attempts = float(state.get("attempt_count"))
+        errors = float(state.get("error_count"))
+        window = float(window_days)
+        if not all(isfinite(value) for value in (attempts, errors, window)) or attempts <= 0 or window <= 0:
+            return 0.0
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    normalized_now = now if now.tzinfo is not None else now.replace(tzinfo=UTC)
+    normalized_last_seen = last_seen if last_seen.tzinfo is not None else last_seen.replace(tzinfo=UTC)
+    elapsed = max(0.0, (normalized_now - normalized_last_seen).total_seconds() / 86_400.0)
+    error_rate = min(attempts, max(0.0, errors)) / attempts
+    return error_rate * _clip(1.0 - elapsed / window)
+
+
 def prerequisite_readiness(
     prerequisites: dict[str, list[str]], learner_states: dict[str, dict[str, Any]]
 ) -> dict[str, float]:

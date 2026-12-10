@@ -15,6 +15,7 @@ from typing import Any
 
 SHARES = (
     ("learner_state_found", "learner state found", lambda r: r.get("learner_states_found", 0) > 0),
+    ("late_state_found", "state found by late read", lambda r: r.get("learner_states_late", 0) > 0),
     ("struggling_hint", "struggling hint in prompt", lambda r: bool(r.get("struggling_hint"))),
     ("evidence_reordered", "evidence reordered by overlay", lambda r: bool(r.get("overlay_reordered"))),
     ("prerequisite_signal", "prerequisite signal", lambda r: r.get("prereq_known", 0) > 0),
