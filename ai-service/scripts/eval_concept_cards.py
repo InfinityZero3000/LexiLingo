@@ -179,7 +179,8 @@ def first_order_on_first(seed: int, sid: str) -> bool:
     return random.Random(f"{seed}:{sid}").random() < 0.5
 
 
-async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, seed: int = SEED) -> dict[str, Any]:
+async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, seed: int = SEED,
+                     *, prompt_builder: Callable = judge_prompt) -> dict[str, Any]:
     """Two verdicts with the order swapped; a disagreement is a tie."""
     on_first = first_order_on_first(seed, sample["id"])
     verdicts: list[str] = []
@@ -187,7 +188,7 @@ async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, se
     for flipped in (False, True):
         put_on_first = on_first != flipped
         a, b = (on, off) if put_on_first else (off, on)
-        data = parse_json(await chat([{"role": "user", "content": judge_prompt(sample, a, b)}], "judge")) or {}
+        data = parse_json(await chat([{"role": "user", "content": prompt_builder(sample, a, b)}], "judge")) or {}
         w = str(data.get("winner") or "tie").strip().upper()
         reasons.append(str(data.get("reason") or "")[:300])
         if w == "A":

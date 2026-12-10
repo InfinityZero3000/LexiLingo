@@ -550,6 +550,21 @@ Lỗi "overlay đọc 0 dòng cho mọi người học" (phát hiện 2026-11-30
 - Quan sát: `python -m scripts.report_learner_overlay_metrics --since <ngày> [--json]` (chỉ đọc) in tỉ lệ lượt có state, có gợi ý struggling, có đổi thứ tự evidence, có tín hiệu tiền đề, kèm phân vị độ trễ.
 - Nhân quả (ablation): so `LEARNER_STATE_MODE=off` với `read` trên cùng bộ lượt (các nhánh của tutor benchmark), cùng model và cùng seed; đo chất lượng trả lời bằng judge mù A/B như `eval_concept_cards.py`. Chỉ số quan sát ở trên cho biết overlay *có chạm* prompt hay không; chỉ ablation mới nói nó có *làm tốt hơn* hay không.
 
+#### Chạy ablation
+
+Từ `ai-service/`, chạy lần lượt (lệnh thứ hai mới tốn quota Groq):
+
+```bash
+python scripts/eval_learner_overlay_ablation.py
+python scripts/eval_learner_overlay_ablation.py --run --resume --max-tokens-total 150000
+```
+
+Dry-run ước tính khoảng 694k token cho 120 lượt. Mỗi org key Groq chỉ có 200k token/ngày trên qwen và key prod dùng chung với chat thật, nên **không chạy một mạch**: chạy ngoài giờ cao điểm với trần 150k mỗi ngày rồi lặp lại `--resume` các ngày sau (khoảng 5 lần), dừng nếu log báo 429 TPD; ưu tiên key không phải key prod. Dry-run (2026-12-10): 120/120 ngữ cảnh khác nhau, trong đó 80 chỉ khác thứ tự và 40 khác tập evidence (`evidence_order_only`, `evidence_set_differs`).
+
+JSONL `scripts/eval_learner_overlay/results.jsonl` lưu người học giả lập, lượt, prompt và kết quả từng nhánh; báo cáo ở `scripts/eval_learner_overlay/results.report.json`. Mặc định 40 người × 3 lượt, seed 42; dùng tập ứng viên KG cố định, loader/rerank/prompt thật, tắt card/cache/vector/external và không gọi backend. Id tập đóng thiếu trong KG bị loại và ghi rõ. Có thể thêm `--kuzu-copy --kuzu-source /đường/dẫn/kuzu_runtime.db` vào **cả hai lệnh** để lấy khái niệm từ bản sao tạm (không mở DB gốc).
+
+Đăng ký trước: bootstrap ghép cặp 10.000 lần, seed 42; `pass` khi cận dưới CI95 của (win rate READ − OFF) > −0,05, ít nhất 30 cặp và toàn bộ lượt đã chấm. Mã thoát 0 = pass, 1 = fail, 2 = chưa kết luận (kể cả dry-run). Hết ngân sách/quota thì chạy lại lệnh thật với `--resume`; trần token áp dụng cho mỗi lần chạy, câu trả lời đã lưu không bị tạo lại. Xem thêm `contexts_differ_share` và `prompts_differ`: overlay không đổi gì thì hòa không phải bằng chứng cải thiện. Judge cùng họ model với answerer; đây chỉ là chốt chống hồi quy trên dữ liệu `synthetic`, chưa chứng minh dạy tốt hơn.
+
 ## 13. Bước 4 — routing sau diagnosis
 
 ```text
