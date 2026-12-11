@@ -57,7 +57,7 @@ def _trim_process_memory() -> None:
         pass
 
 
-def _release_heap() -> None:
+def release_heap() -> None:
     import gc
 
     gc.collect()
@@ -413,7 +413,7 @@ class ModelGateway:
                 model_info.instance = None
                 model_info.status = ModelStatus.UNLOADED
                 
-                _release_heap()
+                release_heap()
                 
                 logger.info(f"Model '{model_name}' unloaded")
                 return True
@@ -537,7 +537,7 @@ class ModelGateway:
             return
         used = self._get_used_memory_mb()
         if used > limit:
-            _release_heap()
+            release_heap()
             used = self._get_used_memory_mb()
         self._alarm(
             "process_guard",

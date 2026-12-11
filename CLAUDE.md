@@ -696,6 +696,8 @@ glibc had not returned, which `malloc_trim` released.
   gates loading and eviction. `process_limit_mb` is a separate guard (85% of the cgroup limit, or
   `PROCESS_MEMORY_LIMIT_MB`): over it, `_enforce_memory` first returns heap (`gc` + `malloc_trim`) and
   evicts idle models only if that is not enough. Both warn once per episode, not once per minute.
+  The retrieval warm-up ends with `release_heap()` too: it leaves ~800 MB of freed heap in RSS (1.29 GB
+  vs 515 MB steady state) that nothing else returns now that MiniLM is no longer unloaded.
 - **One MiniLM per process.** `MiniLMHandler` takes the model from `get_shared_sentence_transformer`
   (the same `_SHARED_MODELS` entry `EmbeddingServiceV3` uses), so the gateway's `minilm` is registered
   with `estimated_memory_mb=0` and a reload is a dict lookup. Models with an estimate of 0 are never

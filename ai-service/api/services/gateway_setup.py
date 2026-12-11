@@ -38,6 +38,10 @@ async def setup_gateway(
     # Configure gateway settings
     gateway.max_memory_mb = max_memory_mb
     gateway.enable_auto_unload = enable_auto_unload
+    logger.info(
+        f"ModelGateway configured: model_budget={max_memory_mb}MB "
+        f"process_guard={gateway.process_limit_mb or 'off'}MB"
+    )
     
     # Register all models
     if use_ollama:
