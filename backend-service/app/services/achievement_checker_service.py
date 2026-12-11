@@ -11,7 +11,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 import logging
 from fastapi import HTTPException, status
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,10 +74,13 @@ class AchievementCheckerService:
         Prefer check_by_trigger() for better performance.
         """
         # Get all achievements not yet unlocked by user
-        unlocked_ids = await self._get_unlocked_achievement_ids(user_id)
-
         result = await self.db.execute(
-            select(Achievement).where(~Achievement.id.in_(unlocked_ids))
+            select(Achievement).where(
+                ~select(UserAchievement.id).where(
+                    UserAchievement.user_id == user_id,
+                    UserAchievement.achievement_id == Achievement.id,
+                ).exists()
+            )
         )
         pending_achievements = list(result.scalars().all())
 
@@ -104,12 +107,13 @@ class AchievementCheckerService:
             return []
 
         # Get pending achievements of relevant types
-        unlocked_ids = await self._get_unlocked_achievement_ids(user_id)
-
         result = await self.db.execute(
             select(Achievement).where(
                 and_(
-                    ~Achievement.id.in_(unlocked_ids) if unlocked_ids else True,
+                    ~select(UserAchievement.id).where(
+                        UserAchievement.user_id == user_id,
+                        UserAchievement.achievement_id == Achievement.id,
+                    ).exists(),
                     Achievement.condition_type.in_(condition_types)
                 )
             )
@@ -154,15 +158,6 @@ class AchievementCheckerService:
                 )
         return newly_unlocked
 
-    async def _get_unlocked_achievement_ids(self, user_id: UUID) -> List[UUID]:
-        """Get IDs of achievements already unlocked by user"""
-        result = await self.db.execute(
-            select(UserAchievement.achievement_id).where(
-                UserAchievement.user_id == user_id
-            )
-        )
-        return [row[0] for row in result.all()]
-
     async def _get_user_stats(
         self,
         user_id: UUID,
@@ -189,18 +184,22 @@ class AchievementCheckerService:
         need_challenges = fetch_all or "daily_challenge_complete" in condition_types
         need_games = fetch_all or "game_complete" in condition_types
 
-        # Fetch lesson completion count
-        if need_lessons:
+        if need_lessons or need_quiz:
             result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    and_(
-                        LessonCompletion.user_id == user_id,
-                        LessonCompletion.is_passed.is_(True)
-                    )
-                )
+                select(
+                    func.count(case((LessonCompletion.is_passed.is_(True), LessonCompletion.id))),
+                    func.count(case((LessonCompletion.best_score == 100, LessonCompletion.id))),
+                    func.count(LessonCompletion.id),
+                ).where(LessonCompletion.user_id == user_id)
             )
-            stats["lessons_completed"] = result.scalar() or 0
+            passed, perfect, completed = result.one()
+            if need_lessons:
+                stats["lessons_completed"] = passed or 0
+            if need_quiz:
+                stats["perfect_scores"] = perfect or 0
+                stats["quiz_completed"] = completed or 0
 
+        if need_lessons:
             # Count completed courses (progress_percentage >= 100)
             result = await self.db.execute(
                 select(func.count(UserCourseProgress.id)).where(
@@ -249,12 +248,15 @@ class AchievementCheckerService:
             )
             stats["vocab_reviewed"] = result.scalar() or 0
 
-        # Fetch XP (sum from all user course progress)
-        if need_xp:
-            result = await self.db.execute(
-                select(User.total_xp).where(User.id == user_id)
-            )
-            stats["total_xp"] = result.scalar() or 0
+        if need_xp or need_level:
+            columns = []
+            if need_xp:
+                columns.append(User.total_xp)
+            if need_level:
+                columns.append(User.numeric_level)
+            row = (await self.db.execute(select(*columns).where(User.id == user_id))).first()
+            for index, column in enumerate(columns):
+                stats[column.key] = (row[index] if row else None) or 0
 
         if need_games:
             result = await self.db.execute(
@@ -267,27 +269,6 @@ class AchievementCheckerService:
                 )
             )
             stats["games_completed"] = result.scalar() or 0
-
-        # Fetch perfect scores and quiz completions
-        if need_quiz:
-            # Count perfect score lessons (best_score == 100)
-            result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    and_(
-                        LessonCompletion.user_id == user_id,
-                        LessonCompletion.best_score == 100
-                    )
-                )
-            )
-            stats["perfect_scores"] = result.scalar() or 0
-
-            # Total quiz/lesson completions
-            result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    LessonCompletion.user_id == user_id
-                )
-            )
-            stats["quiz_completed"] = result.scalar() or 0
 
         # Fetch voice practice count.
         #
@@ -306,13 +287,6 @@ class AchievementCheckerService:
                 )
             )
             stats["voice_practices"] = int(result.scalar() or 0)
-
-        # Fetch numeric level from User model
-        if need_level:
-            result = await self.db.execute(
-                select(User.numeric_level).where(User.id == user_id)
-            )
-            stats["numeric_level"] = result.scalar() or 0
 
         # Fetch time-based study stats from DailyActivity
         #

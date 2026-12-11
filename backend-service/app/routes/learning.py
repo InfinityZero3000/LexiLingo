@@ -997,14 +997,18 @@ async def _skill_results_for_attempt(
         return []
 
     rows = await db.execute(
-        select(QuestionAttempt).where(
+        select(
+            QuestionAttempt.question_id,
+            QuestionAttempt.is_correct,
+            QuestionAttempt.attempt_number,
+        ).where(
             QuestionAttempt.lesson_attempt_id == attempt.id
         )
     )
     # Last answer wins: a retried question is stored as a second row.
     outcomes = {
         str(row.question_id): bool(row.is_correct)
-        for row in sorted(rows.scalars().all(), key=lambda r: r.attempt_number)
+        for row in sorted(rows.all(), key=lambda r: r.attempt_number)
     }
     if not outcomes:
         return []
@@ -1298,6 +1302,7 @@ async def complete_lesson(
         float(attempt.score),
         pass_threshold,
         commit=False,
+        lesson=lesson,
     )
     
     # Decide performance-based XP to award for first-time pass

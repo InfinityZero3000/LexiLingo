@@ -275,7 +275,7 @@ async def test_reward_write_invalidates_learner_view(
     from app.services import xp_service
 
     monkeypatch.setattr(xp_service, "invalidate_cache", AsyncMock())
-    monkeypatch.setattr(xp_service, "delete_cached", AsyncMock())
+    monkeypatch.setattr(xp_service, "delete_cached_many", AsyncMock())
     build = AsyncMock(side_effect=[{"progress": 0}, {"progress": 50}])
     assert await cached_learner_view("one", "courses", {}, 5, build) == {"progress": 0}
     await xp_service.invalidate_reward_caches("one")

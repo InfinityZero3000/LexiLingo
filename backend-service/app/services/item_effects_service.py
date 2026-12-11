@@ -358,15 +358,21 @@ class ItemEffectsService:
         Checks for active double_xp boosts and returns the multiplier.
         Default is 1.0 (no boost).
         """
-        active_boosts = await self.get_active_boosts(user_id)
-        
+        now = datetime.now(timezone.utc)
+        result = await self.db.execute(
+            select(ShopItem.effects)
+            .join(UserInventory, UserInventory.shop_item_id == ShopItem.id)
+            .where(
+                UserInventory.user_id == user_id,
+                UserInventory.is_active.is_(True),
+                UserInventory.expires_at > now,
+                ShopItem.item_type == "double_xp",
+            )
+        )
         multiplier = 1.0
-        for boost in active_boosts:
-            if boost['item_type'] == 'double_xp':
-                effects = boost.get('effects') or {}
-                boost_multiplier = effects.get('multiplier', 2.0)
-                multiplier = max(multiplier, boost_multiplier)
-        
+        for effects in result.scalars():
+            multiplier = max(multiplier, (effects or {}).get("multiplier", 2.0))
+
         return multiplier
     
     async def cleanup_expired_boosts(self, user_id: UUID) -> int:
