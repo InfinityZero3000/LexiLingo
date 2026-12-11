@@ -4,11 +4,12 @@ Phase 3: Spaced Repetition System with SuperMemo SM-2 Algorithm
 """
 
 import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import and_, case, func, or_, select, text, update
+from sqlalchemy import String, and_, case, cast, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -86,7 +87,10 @@ def _valid_definition_conditions():
 
 # ponytail: no single-flight lock (an asyncio.Lock is bound to one event loop); requests racing a catalogue
 # change each compute the set once, which is what every request did before.
-_STARTER_IDS: dict[tuple, list[uuid.UUID]] = {}
+# One entry at most: catalogue fingerprint -> (starter ids, monotonic time it was last verified). An empty
+# list is remembered too: prod has no `basic_200` rows, and forgetting that rescanned every word on every call.
+_STARTER_IDS: dict[tuple, tuple[tuple[uuid.UUID, ...], float]] = {}
+_STARTER_RECHECK_SECONDS = 30.0
 
 
 class VocabularyCRUD:
@@ -929,27 +933,37 @@ class VocabularyCRUD:
         new account cost ~0.9 s of CPU (25% of all work in the 2026-12-11 300-user run). The result
         is memoised against a cheap catalogue fingerprint, so an import or edit still invalidates it.
         """
+        now = time.monotonic()
+        held = next(iter(_STARTER_IDS.items()), None)
+        if held is not None and now - held[1][1] < _STARTER_RECHECK_SECONDS:
+            return list(held[1][0])
         row = (
             await db.execute(
                 select(
                     func.count(VocabularyItem.id),
                     func.max(VocabularyItem.updated_at),
                     func.coalesce(func.sum(VocabularyItem.usage_frequency), 0),
+                    func.count(VocabularyItem.id).filter(cast(VocabularyItem.tags, String).like("%basic_200%")),
                 )
             )
         ).one()
         key = tuple(row)
-        cached = _STARTER_IDS.get(key)
-        if cached is not None:
-            return cached
+        if held is not None and held[0] == key:
+            _STARTER_IDS[key] = (held[1][0], now)
+            return list(held[1][0])
+        ids = tuple(await self._choose_starter_ids(db))
+        if next(iter(_STARTER_IDS.items()), None) == held:
+            _STARTER_IDS.clear()
+            _STARTER_IDS[key] = (ids, time.monotonic())
+        return list(ids)
+
+    async def _choose_starter_ids(self, db: AsyncSession) -> list[uuid.UUID]:
         basic_items = [
             item
             for item in (await db.execute(select(VocabularyItem))).scalars().all()
             if has_tag(item.tags, "basic_200")
         ]
         if not basic_items:
-            # The source catalog may be populated later during deployment.
-            # Leave the flag unset so a later request can retry seeding.
             return []
         try:
             assignments = select_balanced_starter_vocabulary(
@@ -964,13 +978,8 @@ class VocabularyCRUD:
                 for item in basic_items
             )
         except ValueError:
-            # Migration or catalog import has not produced a complete balanced
-            # starter set yet. Do not mark the user as seeded with partial data.
             return []
-        ids = [assignment.candidate.id for assignment in assignments]
-        _STARTER_IDS.clear()
-        _STARTER_IDS[key] = ids
-        return ids
+        return [assignment.candidate.id for assignment in assignments]
 
     async def ensure_basic_words_for_user(
         self,
