@@ -688,22 +688,26 @@ softened into a warning.
 
 On 2026-12-11 `/recommendations` took 3.4 s on every cache miss while the log said
 `Memory pressure (1404MB > 1400MB)` 158 times. `ModelGateway` compared **whole-process RSS** with
-`MAX_MEMORY_MB`, a budget for *its own models*, so it evicted the MiniLM a request had just loaded
-(46 s after load, idle timeout 300 s) without lowering RSS; the 900 MB that RSS held was freed heap
-glibc had not returned, which `malloc_trim` released.
+`MAX_MEMORY_MB`, a budget for *its own models*. After warm-up the process sits at ~1.15–1.25 GB of live
+data (concept matrix, KG, GLiNER, torch), so the 1400 line was only 150–250 MB above the baseline; what
+crossed it was a second copy of MiniLM (RSS 1374 while loaded, a 1404 plateau). The loop then evicted
+that model 46 s after it was loaded (idle timeout 300 s) and the next request loaded it again.
+Prometheus `process_resident_memory_bytes` is the series that shows this.
 
 - **`MAX_MEMORY_MB` is the model budget**: the sum of `estimated_memory_mb` of loaded models. It
   gates loading and eviction. `process_limit_mb` is a separate guard (85% of the cgroup limit, or
   `PROCESS_MEMORY_LIMIT_MB`): over it, `_enforce_memory` first returns heap (`gc` + `malloc_trim`) and
   evicts idle models only if that is not enough. Both warn once per episode, not once per minute.
-  The retrieval warm-up ends with `release_heap()` too: it leaves ~800 MB of freed heap in RSS (1.29 GB
-  vs 515 MB steady state) that nothing else returns now that MiniLM is no longer unloaded.
+  The retrieval warm-up ends with `release_heap()` too; it returns ~150 MB (1.29 → 1.14 GB), the rest
+  of that RSS is live data, not garbage.
 - **One MiniLM per process.** `MiniLMHandler` takes the model from `get_shared_sentence_transformer`
   (the same `_SHARED_MODELS` entry `EmbeddingServiceV3` uses), so the gateway's `minilm` is registered
   with `estimated_memory_mb=0` and a reload is a dict lookup. Models with an estimate of 0 are never
   evicted for memory: it would change neither budget.
 - **Candidate vectors are cached, queries are not** (`_vector_cache`, 4096 entries, ~6 MB). Encoding the
-  ~200 catalog texts was the real cost of a miss (~1.5 s in prod); the profile text is one short encode.
+  ~200 catalog texts was the real cost of a miss. Measured on prod after the fix (internal `rank`, 200
+  synthetic candidates): 1.47 s the first time after a restart, 0.04 s after that, RSS +33 MB instead of
+  +230 MB.
 
 ## Learner observation spool — what a failed delivery means
 
