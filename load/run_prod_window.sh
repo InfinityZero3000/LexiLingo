@@ -69,7 +69,11 @@ FREE="$(free_gib)"; log "container free disk: ${FREE:-unknown} GiB"
 IFS=',' read -r -a PATHS <<< "$EGRESS"
 declare -a SEEN_IPS=() DIRECT_IPS=()
 for pth in "${PATHS[@]}"; do
-  if [[ "$pth" == direct ]]; then ip="$(curl -s -m 12 https://api.ipify.org)"; [[ " ${DIRECT_IPS[*]:-} " == *" $ip "* ]] || DIRECT_IPS+=("$ip"); else ip="$(curl -s -m 12 -x "$pth" https://api.ipify.org)"; fi
+  ip=""; for _ in 1 2 3; do  # a proxy can miss one probe; three misses in a row mean the path is really down
+    if [[ "$pth" == direct ]]; then ip="$(curl -s -m 12 https://api.ipify.org)"; else ip="$(curl -s -m 12 -x "$pth" https://api.ipify.org)"; fi
+    [[ "$ip" =~ ^[0-9a-fA-F:.]+$ ]] && break; sleep 3
+  done
+  [[ "$pth" == direct && "$ip" =~ ^[0-9a-fA-F:.]+$ && " ${DIRECT_IPS[*]:-} " != *" $ip "* ]] && DIRECT_IPS+=("$ip")
   [[ "$ip" =~ ^[0-9a-fA-F:.]+$ ]] || { log "ABORT: egress '$pth' did not answer with an IP (got '${ip:0:40}')"; exit 17; }
   log "egress $pth -> $ip"
   if [[ " ${SEEN_IPS[*]:-} " != *" $ip "* ]]; then SEEN_IPS+=("$ip"); fi
