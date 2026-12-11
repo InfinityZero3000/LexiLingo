@@ -194,7 +194,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if header[:7].lower() != "bearer ":
             return client_ip
         from app.core.security import decode_token
-        payload = decode_token(header[7:].strip())
+        token = header[7:].strip()
+        payload = decode_token(token)
+        if payload is not None:
+            request.state._verified_bearer = (token, payload)
         sub = payload.get("sub") if payload else None
         if not payload or payload.get("type") != "access" or payload.get("purpose") or not isinstance(sub, str) or not sub:
             return client_ip
@@ -257,7 +260,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 max(0, self.requests_per_hour - hr_count),
             )
         except Exception as exc:
-            logger.warning(f"Redis rate-limit check failed, falling back to memory: {exc}")
+            logger.warning("Redis rate-limit check failed, falling back to memory: %s", exc)
             return None
 
     # ── In-memory fallback ───────────────────────────────────
@@ -399,8 +402,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if result is None:
             if _is_sensitive_route(method, path):
                 logger.error(
-                    f"Distributed rate limiter unavailable for sensitive route "
-                    f"{method} {path} — failing closed."
+                    "Distributed rate limiter unavailable for sensitive route "
+                    "%s %s — failing closed.", method, path
                 )
                 return self._unavailable_response()
             result = self._check_memory(client_ip, path)
@@ -408,7 +411,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         allowed, min_remaining, hr_remaining = result
 
         if not allowed:
-            logger.warning(f"Rate limit exceeded for {client_ip} on {path}")
+            logger.warning("Rate limit exceeded for %s on %s", client_ip, path)
             retry_after = self._retry_after_seconds(
                 client_ip, path, min_remaining, hr_remaining,
                 distributed=distributed, checked_at=checked_at,
@@ -475,7 +478,7 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         except Exception as exc:
-            logger.exception(f"Unhandled exception: {exc}")
+            logger.exception("Unhandled exception: %s", exc)
             
             error_response = ErrorResponse(
                 error=ErrorDetail(
@@ -506,10 +509,11 @@ class RequestLoggingMiddleware:
 
         start_time = time.time()
         request = Request(scope)
-        logger.debug(
-            f"Request: {request.method} {request.url.path} "
-            f"from {request.client.host if request.client else 'unknown'}"
-        )
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Request: %s %s from %s", request.method, request.url.path,
+                request.client.host if request.client else "unknown",
+            )
 
         async def send_logged(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -519,12 +523,11 @@ class RequestLoggingMiddleware:
                 # Healthy fast responses are in the gateway access log (same request id); the
                 # backend keeps the ones worth a trace: errors and slow requests.
                 level = logging.INFO if status_code >= 400 or duration_ms >= 1000 else logging.DEBUG
-                logger.log(
-                    level,
-                    f"Response: {request.method} {request.url.path} "
-                    f"Status: {status_code} "
-                    f"Duration: {duration_ms:.2f}ms",
-                )
+                if logger.isEnabledFor(level):
+                    logger.log(
+                        level, "Response: %s %s Status: %s Duration: %.2fms",
+                        request.method, request.url.path, status_code, duration_ms,
+                    )
                 MutableHeaders(scope=message)["X-Response-Time"] = f"{duration_ms:.2f}ms"
             await send(message)
 
@@ -533,8 +536,8 @@ class RequestLoggingMiddleware:
         except Exception as exc:
             duration_ms = (time.time() - start_time) * 1000
             logger.error(
-                f"Request failed: {request.method} {request.url.path} "
-                f"Duration: {duration_ms:.2f}ms Error: {exc}"
+                "Request failed: %s %s Duration: %.2fms Error: %s",
+                request.method, request.url.path, duration_ms, exc,
             )
             raise
 
