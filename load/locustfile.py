@@ -22,13 +22,18 @@ from locust import LoadTestShape, between, events, task
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import API, Learner, items_of, think  # noqa: E402
-from flutter_trace import open_app, open_home, refresh_after_lesson  # noqa: E402
+from flutter_trace import (  # noqa: E402
+    open_app, open_home, open_library, open_profile, refresh_after_lesson, send_browse_events,
+)
 
 _ANSWERS: dict[str, str] = {}
 CORRECT_RATE = float(os.environ.get("LOAD_CORRECT_RATE", "0.7"))
 ABORT_ERROR_SHARE = float(os.environ.get("LOAD_ABORT_ERROR_SHARE", "0.05"))
 ABORT_WINDOW_S = int(os.environ.get("LOAD_ABORT_WINDOW_S", "120"))
 DOUBLE_COMPLETE_RATE = 0.05
+STALL_TOLERANCE_S = float(os.environ.get("LOAD_STALL_TOLERANCE_S", "30"))
+# Chat spends the real LLM quota (Groq tokens/day), so it can be turned down without touching the rest.
+CHAT_WEIGHT = int(os.environ.get("LOAD_CHAT_WEIGHT", "15"))
 
 
 @events.init_command_line_parser.add_listener
@@ -46,12 +51,28 @@ def _start(environment, **_):
     gevent.spawn(_abort_guard, environment)
 
 
+def stalled(prev_wall: float, now_wall: float, interval: float, tolerance: float) -> bool:
+    """True when a loop that should tick every `interval` s was away much longer: the generator was
+    suspended (laptop sleep, SIGSTOP) or starved. Its timings and stage lengths cannot be trusted."""
+    return now_wall - prev_wall > interval + tolerance
+
+
 def _abort_guard(environment) -> None:
-    """Quit when 5xx/timeouts (429 and 409 are reported separately) stay high for the window."""
+    """Quit when 5xx/timeouts (429 and 409 are reported separately) stay high for the window, or when
+    the generator itself stalled: on 2026-12-11 a sleeping Mac froze Locust for minutes, the stages
+    overran 3x and the wake-up burst looked like a server failure."""
     bad_since = None
     last = (0, 0)
+    tick = time.time()
     while True:
         gevent.sleep(10)
+        now = time.time()
+        if stalled(tick, now, 10, STALL_TOLERANCE_S):
+            print(f"ABORT: generator stalled for {now - tick:.0f}s (sleep or CPU starvation); run is invalid", file=sys.stderr)
+            environment.process_exit_code = 4
+            environment.runner.quit()
+            return
+        tick = now
         total = environment.stats.total
         done, failed = total.num_requests, total.num_failures
         d_req, d_fail = done - last[0], failed - last[1]
@@ -93,6 +114,13 @@ class BrowseUser(Learner):
         think(5, 20)
         me = self.call("GET", f"{API}/users/me", "GET /users/me")
         _check_identity(self, me)
+        open_profile(self)
+
+    @task(1)
+    def library(self):
+        think(5, 20)
+        open_library(self)
+        send_browse_events(self)
 
 
 class LessonUser(Learner):
@@ -165,7 +193,7 @@ class LessonUser(Learner):
 
 
 class ChatUser(Learner):
-    weight = 15
+    weight = CHAT_WEIGHT
     wait_time = between(1, 2)
     PROMPTS = [
         "How do I use the present perfect?", "Can you correct: I goed to school yesterday",

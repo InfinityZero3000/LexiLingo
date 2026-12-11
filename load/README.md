@@ -5,7 +5,7 @@ really sends, not one or two requests per action.
 
 | Cohort | Weight | What it does |
 |---|---|---|
-| `BrowseUser` | 45 | cold start (`/devices`, `/users/me`, bootstrap fan-out, Home x2), then Home, roadmap, profile with human think time |
+| `BrowseUser` | 45 | cold start (`/devices`, `/users/me`, bootstrap fan-out, Home x2), then Home, roadmap, profile + rewards tabs, library tab + product events, with human think time |
 | `LessonUser` | 35 | roadmap → lesson → up to 10 answers (correct at `LOAD_CORRECT_RATE`, default 0.7) → complete → the app's progress refresh fan-out |
 | `ChatUser` | 15 | `POST /api/v1/lexi/stream` (SSE); reports time to the first `chunk` as `chat first chunk` |
 | voice | – | not generated yet (WS `/voice/stream`); do not read results as covering voice |
@@ -49,3 +49,41 @@ skips while it is held, so no deploy recreates containers mid-run. On 2026-12-06
 200-VU run were that deploy, not capacity. The script aborts (exit 15) if a deploy already holds the lock.
 It also streams server CPU, memory, swap and DB connections to `<out>/server.txt` (`sample_prod.sh`) and
 stops the load if available memory drops below 200 MiB.
+
+
+## Is it the real app's traffic? (checked 2026-12-11)
+
+Route mix measured from the gateway log (69,595 requests, 164 client IPs, 2026-12-06..11, load runs excluded). Before this
+change the suite covered about 61% of that traffic by count and sent nothing to `/recommendations`, the profile/rewards
+tabs, the library tab or `/analytics/events`. They are in `flutter_trace.py` now; each path is one the app really sent.
+
+**Left out on purpose, so do not read a run as covering it:**
+
+| Not generated | Why |
+|---|---|
+| `POST /tts/synthesize`, STT, voice WebSocket | CPU-heavy Piper/Whisper on the same 3 vCPUs; needs its own run |
+| `POST /auth/login`, `/auth/google`, `/auth/refresh` | tokens are minted, so bcrypt and Google verification are never exercised |
+| `POST /entitlements/sync` | calls RevenueCat, an external service |
+| `POST /lexi/suggest-replies`, `/chat/completions` | spend LLM quota; `/lexi/stream` already does |
+
+**Chat spends real LLM quota** (Groq tokens per day, shared with real learners). `LOAD_CHAT_WEIGHT=0` turns it off, a
+lower number turns it down; the default 15 matches the real share (about 1.5% of requests).
+
+## Pace and several client IPs
+
+- `LOAD_THINK_SCALE` multiplies every human pause: `1` is the measured pace, `0.5` is twice as busy.
+- `LOAD_EGRESS="direct,direct,socks5h://127.0.0.1:40000"` pins learners to those paths in turn. Real users are one IP
+  each, so one generator IP makes the gateway's per-IP limits the first thing to break (2026-12-11: 448 refusals by
+  `limit_conn conn_per_ip`, all from one address). WARP gives a second address on a Mac without touching the system
+  route: `warp-cli mode proxy && warp-cli connect`, and `warp-cli disconnect && warp-cli mode doh` afterwards.
+  `pip install -r load/requirements.txt` for the SOCKS support.
+- The script prints each path's public IP and aborts if two paths share one. `gateway_by_ip.md` in the run folder is the
+  gateway's own count per client IP, with 429s and gateway-refused 503s separated from 5xx the app returned.
+- `LOAD_ALLOWLIST=1` exempts the generator's own address from the per-IP limits for the run (see the script header). It
+  never exempts an address inside the gateway's Cloudflare ranges (a WARP address is shared with strangers).
+
+## A run is invalid when the generator stalled
+
+On 2026-12-11 the Mac went to sleep mid-run (`caffeinate -i` does not stop maintenance sleep): Locust froze for minutes,
+the stages overran three times and the wake-up burst showed as 503s. The script now uses `caffeinate -dimsu`, and the
+abort guard exits with code 4 when its own 10 s loop is late by more than `LOAD_STALL_TOLERANCE_S` (30).
