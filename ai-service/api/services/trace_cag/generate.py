@@ -148,8 +148,11 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
             hint += (
                 f"This learner has struggled with '{readable}' "
                 "repeatedly in recent conversations or practice, and just made a related error "
-                "again. If a natural opportunity comes up, reinforce it gently with "
-                "a short example — don't call it out as a repeated failure.\n"
+                "again. Correct this turn's error exactly as you normally would, including the "
+                "fix block whenever you would normally use one; this note never replaces the "
+                "correction. If a natural opportunity comes up, also reinforce it gently with a "
+                "short example in plain text, and never tell the learner the mistake keeps "
+                "happening.\n"
             )
     else:
         # Fallback: Redis rolling cache (last ~20 diagnosed errors, 7-day
@@ -163,9 +166,11 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
             if readable:
                 hint += (
                     f"This learner has repeatedly struggled with '{readable}' across "
-                    "recent turns. If a natural opportunity comes up in this reply, "
-                    "gently reinforce it with a short example — don't call it out as "
-                    "a repeated failure or force it into an unrelated message.\n"
+                    "recent turns. Correct this turn's error exactly as you normally would, including "
+                    "the fix block whenever you would normally use one; this note never replaces the "
+                    "correction. If a natural opportunity comes up in this reply, also gently "
+                    "reinforce it with a short example in plain text — never tell the learner the "
+                    "mistake keeps happening, and don't force it into an unrelated message.\n"
                 )
     return hint
 

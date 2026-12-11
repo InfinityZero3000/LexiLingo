@@ -428,6 +428,35 @@ class TestPersonalizationHint:
         # Only one hint fires per turn — Postgres wins, Redis fallback is skipped.
         assert "article error" not in prompt
 
+    def test_a_struggling_hint_never_replaces_the_correction_or_its_fix_block(self):
+        # r5-v2 (2026-12-11): with the old wording the read arm dropped the fix block in 22 of 200 weak turns
+        # (off 84.5% vs read 79%) and lost 19 of them, because "don't call it out" read as "skip the correction".
+        from api.services.trace_cag.generate import _build_base_system_prompt
+
+        durable = _build_base_system_prompt(
+            {
+                "learner_profile": {"level": "B1"},
+                "diagnosis_root_causes": ["concept:grammar.tenses"],
+                "learner_concept_states": {
+                    "concept:grammar.tenses": {
+                        "attempt_count": 4,
+                        "mastery_probability": 0.3,
+                        "last_interacted_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                },
+            },
+            "B1",
+            "standard",
+        )
+        cached = _build_base_system_prompt(
+            {"learner_profile": {"level": "B1", "common_errors": ["tense_error"]}}, "B1", "standard"
+        )
+        for prompt in (durable, cached):
+            assert "Correct this turn's error exactly as you normally would" in prompt
+            assert "including the fix block whenever you would normally use one" in prompt
+            assert "never replaces the correction" in prompt
+            assert "never tell the learner the mistake keeps happening" in prompt.replace("\n", " ")
+
     def test_two_chat_errors_in_the_window_fire_the_hint_and_it_expires(self):
         from api.services.trace_cag.generate import _build_base_system_prompt
 
