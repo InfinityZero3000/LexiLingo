@@ -14,9 +14,13 @@ Covers:
 """
 
 import pytest
-from datetime import date, timedelta
+from collections.abc import AsyncIterator
+from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient, ASGITransport
+from app.models.progress import DailyActivity, Streak
+from app.services.streak_state import utc_today
 
 BASE = "/api/v1/progress"
 COURSE_ID = "00000000-0000-0000-0000-000000000010"
@@ -28,19 +32,27 @@ LESSON_ID = "00000000-0000-0000-0000-000000000011"
 # ============================================================================
 
 @pytest.fixture
-async def auth_client():
+async def auth_client() -> AsyncIterator[tuple[AsyncClient, MagicMock, MagicMock, MagicMock]]:
     from app.main import app
+    from app.core import cache
     from app.core.database import get_db
     from app.core.dependencies import get_current_user
 
+    cache._memory_cache.clear()
     mock_result = MagicMock()
     mock_result.scalar.return_value = 0
     mock_result.scalar_one_or_none.return_value = None
+    mock_result.scalar_one.return_value = Streak(
+        current_streak=0, longest_streak=0, total_days_active=0, freeze_count=0
+    )
     mock_result.scalars.return_value.all.return_value = []
     mock_result.all.return_value = []
     mock_session = MagicMock()
 
-    async def fake_execute(query):
+    async def fake_execute(query: Any) -> MagicMock:
+        descriptions = getattr(query, "column_descriptions", [])
+        if len(descriptions) == 2 and descriptions[0].get("entity") is DailyActivity:
+            return MagicMock(all=MagicMock(return_value=[(None, mock_result.scalar_one_or_none())]))
         return mock_result
 
     mock_session.execute = fake_execute
@@ -75,6 +87,7 @@ async def auth_client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client, mock_session, mock_result, mock_user
+    cache._memory_cache.clear()
     app.dependency_overrides.clear()
 
 
@@ -187,7 +200,7 @@ class TestGetMyProgress:
         # Mock DailyActivity
         from app.models.progress import DailyActivity
         mock_activity = DailyActivity(
-            activity_date=date.today(),
+            activity_date=utc_today(),
             xp_earned=50,
             lessons_completed=2,
             study_time_minutes=15,
@@ -349,7 +362,7 @@ class TestGetStreak:
         mock_streak.current_streak = 5
         mock_streak.longest_streak = 10
         mock_streak.total_days_active = 20
-        mock_streak.last_activity_date = date.today()
+        mock_streak.last_activity_date = utc_today()
         mock_streak.freeze_count = 2
         mock_result.scalar_one_or_none.return_value = mock_streak
         response = await client.get(f"{BASE}/streak")
@@ -412,7 +425,7 @@ class TestUpdateStreak:
     @pytest.mark.asyncio
     async def test_increments_streak_on_consecutive_day(self, auth_client):
         client, mock_session, mock_result, _ = auth_client
-        yesterday = date.today() - timedelta(days=1)
+        yesterday = utc_today() - timedelta(days=1)
         mock_streak = MagicMock()
         mock_streak.current_streak = 3
         mock_streak.longest_streak = 5
@@ -436,7 +449,7 @@ class TestUpdateStreak:
         mock_streak = MagicMock()
         mock_streak.current_streak = 1
         mock_streak.longest_streak = 1
-        mock_streak.last_activity_date = date.today()
+        mock_streak.last_activity_date = utc_today()
         mock_streak.freeze_count = 0
         mock_streak.total_days_active = 1
         mock_result.scalar_one_or_none.return_value = mock_streak
@@ -485,7 +498,7 @@ class TestUseStreakFreeze:
         client, mock_session, mock_result, _ = auth_client
         mock_streak = MagicMock()
         mock_streak.freeze_count = 2
-        mock_streak.last_activity_date = date.today()
+        mock_streak.last_activity_date = utc_today()
         mock_result.scalar_one_or_none.return_value = mock_streak
         response = await client.post(f"{BASE}/streak/freeze")
         assert response.status_code == 400
@@ -494,7 +507,7 @@ class TestUseStreakFreeze:
     @pytest.mark.asyncio
     async def test_uses_freeze_successfully(self, auth_client):
         client, mock_session, mock_result, _ = auth_client
-        yesterday = date.today() - timedelta(days=1)
+        yesterday = utc_today() - timedelta(days=1)
         mock_streak = MagicMock()
         mock_streak.freeze_count = 2
         mock_streak.last_activity_date = yesterday
@@ -547,7 +560,7 @@ class TestRestoreStreak:
         mock_streak = MagicMock()
         mock_streak.previous_streak = 5
         mock_streak.restores_used_this_month = 3
-        mock_streak.last_restore_date = date.today()
+        mock_streak.last_restore_date = utc_today()
         mock_result.scalar_one_or_none.return_value = mock_streak
         
         response = await client.post(f"{BASE}/streak/restore")
@@ -561,11 +574,11 @@ class TestRestoreStreak:
         mock_streak.previous_streak = 10
         mock_streak.restores_used_this_month = 1
         mock_streak.longest_streak = 8
-        mock_streak.last_restore_date = date.today()
+        mock_streak.last_restore_date = utc_today()
         mock_streak.current_streak = 1
         mock_streak.total_days_active = 5
         mock_streak.freeze_count = 0
-        mock_streak.last_activity_date = date.today()
+        mock_streak.last_activity_date = utc_today()
         mock_streak.last_reward_claim_date = None
         mock_result.scalar_one_or_none.return_value = mock_streak
         
@@ -595,7 +608,7 @@ class TestClaimDailyReward:
     async def test_claim_no_activity_today(self, auth_client):
         client, mock_session, mock_result, _ = auth_client
         mock_streak = MagicMock()
-        mock_streak.last_activity_date = date.today() - timedelta(days=1)
+        mock_streak.last_activity_date = utc_today() - timedelta(days=1)
         mock_result.scalar_one_or_none.return_value = mock_streak
         
         response = await client.post(f"{BASE}/streak/claim-daily-reward")
@@ -606,8 +619,8 @@ class TestClaimDailyReward:
     async def test_claim_already_claimed_today(self, auth_client):
         client, mock_session, mock_result, _ = auth_client
         mock_streak = MagicMock()
-        mock_streak.last_activity_date = date.today()
-        mock_streak.last_reward_claim_date = date.today()
+        mock_streak.last_activity_date = utc_today()
+        mock_streak.last_reward_claim_date = utc_today()
         mock_result.scalar_one_or_none.return_value = mock_streak
         
         response = await client.post(f"{BASE}/streak/claim-daily-reward")
@@ -619,7 +632,7 @@ class TestClaimDailyReward:
         client, mock_session, mock_result, _ = auth_client
         mock_streak = MagicMock()
         mock_streak.current_streak = 5 # Day 5 reward should be 25 gems (cycle index 4: 5, 10, 15, 20, 25, 30, 50)
-        mock_streak.last_activity_date = date.today()
+        mock_streak.last_activity_date = utc_today()
         mock_streak.last_reward_claim_date = None
         mock_result.scalar_one_or_none.return_value = mock_streak
         

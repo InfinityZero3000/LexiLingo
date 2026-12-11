@@ -41,14 +41,16 @@ async def get_recommendations(
     limit: int = Query(10, ge=1, le=30),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> ApiResponse[RecommendationResponse]:
     """Top-K personalized items, ranked by RecGraph in ai-service."""
+    state_epoch = await get_state_epoch(db, current_user.id)
+    interaction_epoch = await get_interaction_epoch(current_user.id)
     cache_key = response_cache_key(
         current_user.id,
         surface,
         limit,
-        await get_state_epoch(db, current_user.id),
-        await get_interaction_epoch(current_user.id),
+        state_epoch,
+        interaction_epoch,
     )
     cached = await get_cached(cache_key)
     if isinstance(cached, dict):
@@ -59,7 +61,9 @@ async def get_recommendations(
         if hit is not None:
             return ApiResponse(data=hit.model_copy(update={"cache_hit": True}))
 
-    profile = await build_profile(db, current_user.id)
+    profile = await build_profile(
+        db, current_user.id, state_epoch=state_epoch, interaction_epoch=interaction_epoch
+    )
     candidates = await build_candidates(db, current_user.id, profile)
     profile = await attach_mastery(db, current_user.id, profile, candidates)
 

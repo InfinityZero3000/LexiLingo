@@ -105,7 +105,13 @@ async def _write_cached_insights(user_id: uuid.UUID, insights: dict[str, Any]) -
         logger.warning("insights cache write failed: %s", exc)
 
 
-async def build_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
+async def build_profile(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    state_epoch: int | None = None,
+    interaction_epoch: int | None = None,
+) -> dict[str, Any]:
     proficiency = await db.scalar(
         select(UserProficiencyProfile).where(UserProficiencyProfile.user_id == user_id)
     )
@@ -126,7 +132,7 @@ async def build_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
         )
 
     due = await get_due_concepts_for_user(db, user_id)
-    epoch = await get_state_epoch(db, user_id)
+    epoch = await get_state_epoch(db, user_id) if state_epoch is None else state_epoch
 
     insights = await _read_cached_insights(user_id)
     if insights is None:
@@ -141,7 +147,10 @@ async def build_profile(db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
         "mastery": {},
         "due_concepts": [row.concept_id for row in due],
         "state_epoch": epoch,
-        "interaction_epoch": await get_interaction_epoch(user_id),
+        "interaction_epoch": (
+            await get_interaction_epoch(user_id)
+            if interaction_epoch is None else interaction_epoch
+        ),
         "required_types": ["course", "lesson", "vocab", "video"],
         **insights,
     }
@@ -182,16 +191,30 @@ async def attach_mastery(
 async def build_candidates(
     db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any]
 ) -> list[dict[str, Any]]:
+    enrollments = (
+        await db.execute(
+            select(
+                UserCourseProgress.course_id,
+                UserCourseProgress.progress_percentage >= 100.0,
+            )
+            .where(UserCourseProgress.user_id == user_id)
+        )
+    ).all()
+    finished = {
+        course_id for course_id, is_finished in enrollments if is_finished
+    }
     return [
-        *await _course_candidates(db, user_id),
-        *await _lesson_candidates(db, user_id),
+        *await _course_candidates(db, user_id, finished=finished),
+        *await _lesson_candidates(
+            db, user_id, enrolled=[course_id for course_id, _ in enrollments]
+        ),
         *await _vocab_candidates(db, user_id, profile),
         *_video_candidates(),
     ]
 
 
 async def _course_candidates(
-    db: AsyncSession, user_id: uuid.UUID
+    db: AsyncSession, user_id: uuid.UUID, *, finished: set[uuid.UUID] | None = None
 ) -> list[dict[str, Any]]:
     # There is no is_completed flag on an enrolment — progress_percentage is
     # the only completion signal this table carries.
@@ -202,7 +225,7 @@ async def _course_candidates(
                 UserCourseProgress.progress_percentage >= 100.0,
             )
         )
-    )
+    ) if finished is None else finished
     courses = list(
         await db.scalars(
             select(Course)
@@ -244,7 +267,7 @@ def lesson_concept_ids(lesson: Lesson) -> list[str]:
 
 
 async def _lesson_candidates(
-    db: AsyncSession, user_id: uuid.UUID
+    db: AsyncSession, user_id: uuid.UUID, *, enrolled: list[uuid.UUID] | None = None
 ) -> list[dict[str, Any]]:
     enrolled = list(
         await db.scalars(
@@ -252,7 +275,7 @@ async def _lesson_candidates(
                 UserCourseProgress.user_id == user_id
             )
         )
-    )
+    ) if enrolled is None else enrolled
     if not enrolled:
         return []
 
