@@ -95,8 +95,8 @@ async def embed_node(state: RecState) -> RecState:
         )
         if not result.get("success"):
             raise RuntimeError(result.get("error", "minilm similarity failed"))
-        # ponytail: re-encodes the pool on every cache miss (~200 texts, ~150ms
-        # on CPU). Cache per item_id + content_version if the catalog grows.
+        # Only the profile text is encoded per miss; candidate vectors are cached
+        # in MiniLMHandler (bounded LRU keyed by text).
         scores = {row["text"]: row["score"] for row in result.get("data") or []}
     except Exception as exc:
         logger.warning("rec_graph embedding failed, similarity=0: %s", exc)

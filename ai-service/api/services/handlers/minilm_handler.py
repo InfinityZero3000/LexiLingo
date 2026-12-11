@@ -9,12 +9,19 @@ Manages sentence-transformers/all-MiniLM-L6-v2 for:
 
 import asyncio
 import logging
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+# Candidate texts (catalog entries, KG concepts) repeat across requests while the
+# query never does, so only candidate vectors are kept. 4096 x 384 floats ~ 6 MB.
+# Module level: the gateway builds a new handler on every reload.
+_VECTOR_CACHE_MAX = 4096
+_vector_cache: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
 
 
 @dataclass
@@ -87,11 +94,19 @@ class MiniLMHandler:
                 self._loading = False
 
     def _load_sync(self) -> None:
-        from sentence_transformers import SentenceTransformer
+        if self.config.model_path:
+            from sentence_transformers import SentenceTransformer
 
-        path = self.config.model_path or self.config.model_id
-        self.model = SentenceTransformer(path, device=self.config.device)
-        self.model.max_seq_length = self.config.max_seq_length
+            self.model = SentenceTransformer(
+                self.config.model_path, device=self.config.device
+            )
+            self.model.max_seq_length = self.config.max_seq_length
+            return
+        from api.services.embedding_service_v3 import get_shared_sentence_transformer
+
+        self.model = get_shared_sentence_transformer(
+            self.config.model_id, self.config.device
+        )
 
     async def unload(self) -> None:
         async with self._lock:
@@ -141,6 +156,26 @@ class MiniLMHandler:
         )
         return embeddings
 
+    async def _candidate_vectors(self, texts: List[str]) -> np.ndarray:
+        if not self._loaded:
+            await self.load()
+        space = (self.config.model_id, self._fallback_mode or self.model is None)
+        keys = [(space, t) for t in texts]
+        vecs = [_vector_cache.get(k) for k in keys]
+        missing = [i for i, v in enumerate(vecs) if v is None]
+        if missing:
+            fresh = await self.encode([texts[i] for i in missing], normalize=True)
+            for i, v in zip(missing, fresh):
+                # a copy, not a view: a view keeps the whole batch array alive
+                vecs[i] = np.array(v, dtype=np.float32)
+                _vector_cache[keys[i]] = vecs[i]
+        for k in keys:
+            if k in _vector_cache:
+                _vector_cache.move_to_end(k)
+        while len(_vector_cache) > _VECTOR_CACHE_MAX:
+            _vector_cache.popitem(last=False)
+        return np.asarray(vecs, dtype=np.float32)
+
     async def similarity(
         self, query: str, candidates: List[str]
     ) -> List[Dict[str, Any]]:
@@ -153,11 +188,8 @@ class MiniLMHandler:
         if not candidates:
             return []
 
-        all_texts = [query] + candidates
-        embeddings = await self.encode(all_texts, normalize=True)
-
-        query_vec = embeddings[0]
-        candidate_vecs = embeddings[1:]
+        query_vec = (await self.encode([query], normalize=True))[0]
+        candidate_vecs = await self._candidate_vectors(candidates)
 
         scores = candidate_vecs @ query_vec  # cos-sim (already normalized)
 

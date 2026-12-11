@@ -684,6 +684,25 @@ fails if a fifth flag-gated subsystem arrives unguarded, and
 `test_mongo_remains_the_one_fatal_dependency` stops the Mongo `raise` being
 softened into a warning.
 
+## ai-service memory — two budgets, one model
+
+On 2026-12-11 `/recommendations` took 3.4 s on every cache miss while the log said
+`Memory pressure (1404MB > 1400MB)` 158 times. `ModelGateway` compared **whole-process RSS** with
+`MAX_MEMORY_MB`, a budget for *its own models*, so it evicted the MiniLM a request had just loaded
+(46 s after load, idle timeout 300 s) without lowering RSS; the 900 MB that RSS held was freed heap
+glibc had not returned, which `malloc_trim` released.
+
+- **`MAX_MEMORY_MB` is the model budget**: the sum of `estimated_memory_mb` of loaded models. It
+  gates loading and eviction. `process_limit_mb` is a separate guard (85% of the cgroup limit, or
+  `PROCESS_MEMORY_LIMIT_MB`): over it, `_enforce_memory` first returns heap (`gc` + `malloc_trim`) and
+  evicts idle models only if that is not enough. Both warn once per episode, not once per minute.
+- **One MiniLM per process.** `MiniLMHandler` takes the model from `get_shared_sentence_transformer`
+  (the same `_SHARED_MODELS` entry `EmbeddingServiceV3` uses), so the gateway's `minilm` is registered
+  with `estimated_memory_mb=0` and a reload is a dict lookup. Models with an estimate of 0 are never
+  evicted for memory: it would change neither budget.
+- **Candidate vectors are cached, queries are not** (`_vector_cache`, 4096 entries, ~6 MB). Encoding the
+  ~200 catalog texts was the real cost of a miss (~1.5 s in prod); the profile text is one short encode.
+
 ## Learner observation spool — what a failed delivery means
 
 `SpoolForwarder` in `ai-service/api/services/learner_observation_spool.py` is

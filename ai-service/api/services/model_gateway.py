@@ -36,6 +36,7 @@ Architecture:
 
 import asyncio
 import logging
+import os
 import time
 import psutil
 from enum import Enum
@@ -54,6 +55,44 @@ def _trim_process_memory() -> None:
         ctypes.CDLL("libc.so.6").malloc_trim(0)
     except Exception:
         pass
+
+
+def _release_heap() -> None:
+    import gc
+
+    gc.collect()
+    _trim_process_memory()
+
+
+_CGROUP_LIMIT_FILES = (
+    "/sys/fs/cgroup/memory.max",
+    "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+)
+# Share of the container limit the process may reach before models are evicted.
+PROCESS_GUARD_RATIO = 0.85
+
+
+def _cgroup_limit_mb(paths: tuple = _CGROUP_LIMIT_FILES) -> Optional[int]:
+    """Container memory limit in MB; None when unlimited or not in a cgroup."""
+    for path in paths:
+        try:
+            with open(path) as f:
+                raw = f.read().strip()
+        except OSError:
+            continue
+        # "max" (v2) and 2^63-ish (v1) both mean no limit.
+        if raw.isdigit() and int(raw) < (1 << 50):
+            return int(raw) // (1024 * 1024)
+    return None
+
+
+def _process_limit_mb() -> Optional[int]:
+    """RSS the process may reach before the guard acts (None = guard off)."""
+    override = os.getenv("PROCESS_MEMORY_LIMIT_MB", "").strip()
+    if override.isdigit():
+        return int(override)
+    limit = _cgroup_limit_mb()
+    return int(limit * PROCESS_GUARD_RATIO) if limit else None
 
 
 class ModelStatus(Enum):
@@ -130,7 +169,10 @@ class ModelGateway:
         enable_auto_unload: bool = True,
         health_check_interval: int = 60,
     ):
+        # Budget for the models this gateway loads, not for the whole process.
         self.max_memory_mb = max_memory_mb
+        self.process_limit_mb = _process_limit_mb()
+        self._active_alarms: set = set()
         self.enable_auto_unload = enable_auto_unload
         self.health_check_interval = health_check_interval
         
@@ -148,7 +190,10 @@ class ModelGateway:
         self._started_at = datetime.now()
         self._total_requests = 0
         
-        logger.info(f"ModelGateway initialized: max_memory={max_memory_mb}MB")
+        logger.info(
+            f"ModelGateway initialized: model_budget={max_memory_mb}MB "
+            f"process_guard={f'{self.process_limit_mb}MB' if self.process_limit_mb else 'off'}"
+        )
     
     # ============================================================
     # REGISTRATION
@@ -321,10 +366,12 @@ class ModelGateway:
             raise RuntimeError(f"No loader function for model '{model_name}'")
         
         # Check memory before loading
-        current_memory = self._get_used_memory_mb()
-        if current_memory + model_info.estimated_memory_mb > self.max_memory_mb:
-            logger.warning("Memory pressure detected, freeing space...")
-            await self._free_memory(model_info.estimated_memory_mb)
+        needed = self._loaded_models_mb() + model_info.estimated_memory_mb - self.max_memory_mb
+        if needed > 0:
+            logger.warning(
+                f"Model budget full ({self.max_memory_mb}MB), freeing {needed}MB for '{model_name}'"
+            )
+            await self._free_memory(needed)
         
         logger.info(f"Loading model: {model_name} (est. {model_info.estimated_memory_mb}MB)...")
         model_info.status = ModelStatus.LOADING
@@ -366,10 +413,7 @@ class ModelGateway:
                 model_info.instance = None
                 model_info.status = ModelStatus.UNLOADED
                 
-                # Force garbage collection and ask glibc to return freed arenas to OS
-                import gc
-                gc.collect()
-                _trim_process_memory()
+                _release_heap()
                 
                 logger.info(f"Model '{model_name}' unloaded")
                 return True
@@ -384,7 +428,9 @@ class ModelGateway:
         # Sort by priority (highest value = lowest priority first), then oldest last_used
         candidates = [
             m for m in self._models.values()
-            if m.status == ModelStatus.READY and m.priority != ModelPriority.CRITICAL
+            if m.status == ModelStatus.READY
+            and m.priority != ModelPriority.CRITICAL
+            and m.estimated_memory_mb > 0  # evicting it cannot move either budget
         ]
         candidates.sort(key=lambda m: (-m.priority.value, m.last_used or datetime.min))
         
@@ -447,18 +493,60 @@ class ModelGateway:
                         )
                         await self.unload_model(model.name)
 
-                used_mb = self._get_used_memory_mb()
-                if used_mb > self.max_memory_mb:
-                    logger.warning(
-                        f"Memory pressure ({used_mb}MB > {self.max_memory_mb}MB), freeing idle models..."
-                    )
-                    await self._free_memory(used_mb - self.max_memory_mb)
+                await self._enforce_memory()
             
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 logger.error(f"Auto-unload error: {e}")
     
+    def _loaded_models_mb(self) -> int:
+        return sum(
+            m.estimated_memory_mb
+            for m in self._models.values()
+            if m.status in (ModelStatus.READY, ModelStatus.BUSY, ModelStatus.LOADING)
+        )
+
+    def _alarm(self, key: str, active: bool, message: str) -> None:
+        """Warn once per episode, not once per tick."""
+        if not active:
+            self._active_alarms.discard(key)
+        elif key not in self._active_alarms:
+            self._active_alarms.add(key)
+            logger.warning(message)
+
+    async def _enforce_memory(self) -> None:
+        """Two budgets: what models may hold, and what the whole process may reach.
+
+        Evicting a model only changes the first. The second is relieved by
+        returning free heap to the OS first, and by eviction only if that is not
+        enough; comparing process RSS with the model budget evicted models that
+        were not the cause.
+        """
+        over = self._loaded_models_mb() - self.max_memory_mb
+        self._alarm(
+            "model_budget",
+            over > 0,
+            f"Loaded models exceed the {self.max_memory_mb}MB model budget, freeing idle models",
+        )
+        if over > 0:
+            await self._free_memory(over)
+
+        limit = self.process_limit_mb
+        if not limit:
+            return
+        used = self._get_used_memory_mb()
+        if used > limit:
+            _release_heap()
+            used = self._get_used_memory_mb()
+        self._alarm(
+            "process_guard",
+            used > limit,
+            f"Process memory {used}MB is over the {limit}MB guard after trimming, evicting idle models",
+        )
+        if used > limit:
+            await self._free_memory(used - limit)
+
     # ============================================================
     # SMART ROUTING
     # ============================================================
@@ -586,6 +674,8 @@ class ModelGateway:
                 "total_requests": self._total_requests,
                 "max_memory_mb": self.max_memory_mb,
                 "used_memory_mb": self._get_used_memory_mb(),
+                "loaded_models_mb": self._loaded_models_mb(),
+                "process_limit_mb": self.process_limit_mb,
                 "auto_unload_enabled": self.enable_auto_unload,
             },
             "models": models_status,
