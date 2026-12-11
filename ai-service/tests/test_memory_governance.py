@@ -320,3 +320,92 @@ def test_minilm_vector_cache_is_bounded_even_for_one_oversized_request(monkeypat
     assert len(rows) == 10
     assert len(minilm_handler._vector_cache) == 3
     minilm_handler._vector_cache.clear()
+
+
+def test_minilm_concurrent_cold_requests_encode_the_catalog_once(monkeypatch):
+    import numpy as np
+
+    from api.services.handlers import minilm_handler
+    from api.services.handlers.minilm_handler import MiniLMConfig, MiniLMHandler
+
+    minilm_handler._vector_cache.clear()
+    handler = MiniLMHandler(MiniLMConfig(model_id="test-model"))
+    handler._loaded = True
+    handler.model = object()
+    candidate_batches: list[list[str]] = []
+
+    async def _encode(texts, normalize=None):
+        texts = [texts] if isinstance(texts, str) else texts
+        if len(texts) > 1:
+            candidate_batches.append(list(texts))
+        await asyncio.sleep(0.05)
+        return np.ones((len(texts), 2), dtype=np.float32)
+
+    monkeypatch.setattr(handler, "encode", _encode)
+    pool = [f"item {i}" for i in range(20)]
+
+    async def _burst():
+        return await asyncio.gather(*(handler.similarity(f"q{i}", pool) for i in range(8)))
+
+    results = asyncio.run(_burst())
+
+    assert candidate_batches == [pool]
+    assert all(len(r) == 20 for r in results)
+    minilm_handler._vector_cache.clear()
+
+
+def test_minilm_overlong_texts_are_encoded_but_never_kept(monkeypatch):
+    import numpy as np
+
+    from api.services.handlers import minilm_handler
+    from api.services.handlers.minilm_handler import MiniLMConfig, MiniLMHandler
+
+    minilm_handler._vector_cache.clear()
+    handler = MiniLMHandler(MiniLMConfig(model_id="test-model"))
+    handler._loaded = True
+    handler.model = object()
+
+    async def _encode(texts, normalize=None):
+        texts = [texts] if isinstance(texts, str) else texts
+        return np.ones((len(texts), 2), dtype=np.float32)
+
+    monkeypatch.setattr(handler, "encode", _encode)
+    huge = "x" * (minilm_handler._VECTOR_KEY_MAX_CHARS + 1)
+
+    rows = asyncio.run(handler.similarity("q", ["short", huge]))
+
+    assert len(rows) == 2
+    assert [k[1] for k in minilm_handler._vector_cache] == ["short"]
+    minilm_handler._vector_cache.clear()
+
+
+def test_minilm_failed_encode_does_not_wedge_later_requests(monkeypatch):
+    import numpy as np
+
+    from api.services.handlers import minilm_handler
+    from api.services.handlers.minilm_handler import MiniLMConfig, MiniLMHandler
+
+    minilm_handler._vector_cache.clear()
+    handler = MiniLMHandler(MiniLMConfig(model_id="test-model"))
+    handler._loaded = True
+    handler.model = object()
+    calls = {"n": 0}
+
+    async def _encode(texts, normalize=None):
+        texts = [texts] if isinstance(texts, str) else texts
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("encoder died")
+        return np.ones((len(texts), 2), dtype=np.float32)
+
+    monkeypatch.setattr(handler, "encode", _encode)
+
+    async def _run():
+        try:
+            await handler.similarity("q", ["a", "b"])
+        except RuntimeError:
+            pass
+        return await asyncio.wait_for(handler.similarity("q", ["a", "b"]), timeout=2)
+
+    assert len(asyncio.run(_run())) == 2
+    minilm_handler._vector_cache.clear()

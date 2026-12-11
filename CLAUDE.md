@@ -707,7 +707,10 @@ Prometheus `process_resident_memory_bytes` is the series that shows this.
 - **Candidate vectors are cached, queries are not** (`_vector_cache`, 4096 entries, ~6 MB). Encoding the
   ~200 catalog texts was the real cost of a miss. Measured on prod after the fix (internal `rank`, 200
   synthetic candidates): 1.47 s the first time after a restart, 0.04 s after that, RSS +33 MB instead of
-  +230 MB.
+  +230 MB. After a restart every concurrent request misses on the same catalog, so misses encode one at a
+  time (`_vector_lock`): the others wait and find the vectors, instead of N encodes saturating the 2 vCPUs.
+  A text over 2000 chars is encoded but never kept (the model reads 256 tokens; one huge description
+  would otherwise pin memory in 4096 slots).
 
 ## Learner observation spool — what a failed delivery means
 
@@ -866,7 +869,7 @@ re-downloadable.
 | Unit | Schedule | Does |
 |---|---|---|
 | `lexilingo-backup.timer` | daily 02:30 | dump both stores + sha256 manifest, prune > 14d |
-| `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest dump into a disposable container, assert user data |
+| `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest postgres **and** mongo dump into disposable containers, assert user data |
 | `lexilingo-backup-alert@.service` | `OnFailure` | marker in `/var/lib/lexilingo/`, crit log, optional webhook |
 
 ```bash
@@ -883,7 +886,10 @@ Rules that exist because they were violated:
   prints the exact rollback command if anything fails. Never pass
   `--skip-safety-dump` unless you are restoring *from* a safety snapshot.
 - **A dump is not a backup until it has been restored.** The weekly verify is
-  the only thing that makes the daily dumps trustworthy.
+  the only thing that makes the daily dumps trustworthy. Until 2026-12-11 it restored
+  only postgres, so the mongo archive (chat history) was checked for gzip integrity and
+  never opened; it now runs `mongorestore` into a `mongo:7.0` container (512 MB cap) and
+  needs `lexi_sessions` and `lexi_messages` non-empty (`VERIFY_MONGO_COLLECTIONS`).
 - **Size floors are per-store and relative.** Prod postgres is ~1.9MB gzipped,
   mongo ~79KB. A single absolute floor rejected a valid mongo dump; the real
   check is "under 50% of the previous good backup".

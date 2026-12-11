@@ -12,7 +12,7 @@ This policy standardizes backup/restore for PostgreSQL and MongoDB in production
 ## Backup schedule
 
 - Frequency: every 6 hours (00:30, 06:30, 12:30, 18:30 UTC) with a short random delay
-- Status: each run writes `/var/lib/lexilingo/backup-last.json`; the weekly restore test writes `verify-last.json`. Both feed the Operations Center page in the admin dashboard.
+- Status: each run writes `/var/lib/lexilingo/backup-last.json`; the weekly restore test (postgres and mongo, each into a disposable container) writes `verify-last.json`. Both feed the Operations Center page in the admin dashboard.
 - Retention: 14 days (default, configurable)
 - Location: `/opt/lexilingo/backups`
 
