@@ -323,3 +323,75 @@ async def test_starter_set_is_chosen_once_and_follows_catalogue_changes(
     await db_session.commit()
     await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
     assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_empty_starter_set_is_remembered_not_rescanned(
+    db_session: AsyncSession,
+    temp_users,
+    monkeypatch,
+):
+    """Prod has no `basic_200` rows: forgetting that empty answer rescanned every word on each request."""
+    from app.crud import vocabulary as crud_module
+
+    scans = []
+    real_choose = crud_module.VocabularyCRUD._choose_starter_ids
+
+    async def counting(self, db):
+        scans.append(1)
+        return await real_choose(self, db)
+
+    monkeypatch.setattr(crud_module.VocabularyCRUD, "_choose_starter_ids", counting)
+    monkeypatch.setattr(crud_module, "_STARTER_RECHECK_SECONDS", 30.0)
+    user_a, user_b = temp_users
+
+    for _ in range(3):
+        await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+        await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
+    assert len(scans) == 1
+    assert user_a.has_seeded_basic_words is False
+
+    monkeypatch.setattr(crud_module, "_STARTER_RECHECK_SECONDS", 0.0)
+    db_session.add(
+        VocabularyItem(word="late", definition="a word added after the first check", part_of_speech="noun",
+                       difficulty_level="A1", usage_frequency=1, tags=["daily"])
+    )
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 2
+
+
+@pytest.mark.asyncio
+async def test_basic_200_tag_added_without_touching_updated_at_is_still_noticed(
+    db_session: AsyncSession,
+    temp_users,
+    monkeypatch,
+):
+    """A script that tags words with raw SQL does not bump updated_at; the cached empty set must still expire."""
+    from app.crud import vocabulary as crud_module
+
+    scans = []
+    real_choose = crud_module.VocabularyCRUD._choose_starter_ids
+
+    async def counting(self, db):
+        scans.append(1)
+        return await real_choose(self, db)
+
+    monkeypatch.setattr(crud_module.VocabularyCRUD, "_choose_starter_ids", counting)
+    item = VocabularyItem(word="solo", definition="a word that will be tagged later", part_of_speech="noun",
+                          difficulty_level="A1", usage_frequency=1, tags=["daily"])
+    db_session.add(item)
+    await db_session.commit()
+    user_a, _ = temp_users
+
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 1
+
+    await db_session.execute(
+        update(VocabularyItem)
+        .where(VocabularyItem.id == item.id)
+        .values(tags=["daily", "basic_200"], updated_at=VocabularyItem.updated_at)
+    )
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 2
