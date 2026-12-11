@@ -11,8 +11,8 @@
 # own per-IP table is written to gateway_by_ip.md, so "several IPs" is something the report shows, not claims.
 # Allowlist (LOAD_ALLOWLIST=1): the generator's own address is exempted from the per-IP rate and connection
 # limits for the run only, put back from a saved copy at exit and by a timer on the VPS if this script dies.
-# An address inside the gateway's trusted Cloudflare ranges (WARP egress) is never exempted: it is shared with
-# strangers, and leaving the limiter on for it also shows how a normal client is treated.
+# Only the machine's own `direct` path is ever exempted. Any address reached through a proxy (WARP) is shared with
+# strangers, so it stays under the normal limits, which also shows how an ordinary client is treated.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,9 +67,13 @@ FREE="$(free_gib)"; log "container free disk: ${FREE:-unknown} GiB"
 [[ "${FREE:-0}" =~ ^[0-9]+$ ]] && (( FREE >= MIN_FREE_GIB )) || { log "ABORT: less than ${MIN_FREE_GIB} GiB free (or unreadable)"; exit 11; }
 
 IFS=',' read -r -a PATHS <<< "$EGRESS"
-declare -a SEEN_IPS=()
+declare -a SEEN_IPS=() DIRECT_IPS=()
 for pth in "${PATHS[@]}"; do
-  if [[ "$pth" == direct ]]; then ip="$(curl -s -m 12 https://api.ipify.org)"; else ip="$(curl -s -m 12 -x "$pth" https://api.ipify.org)"; fi
+  ip=""; for _ in 1 2 3; do  # a proxy can miss one probe; three misses in a row mean the path is really down
+    if [[ "$pth" == direct ]]; then ip="$(curl -s -m 12 https://api.ipify.org)"; else ip="$(curl -s -m 12 -x "$pth" https://api.ipify.org)"; fi
+    [[ "$ip" =~ ^[0-9a-fA-F:.]+$ ]] && break; sleep 3
+  done
+  [[ "$pth" == direct && "$ip" =~ ^[0-9a-fA-F:.]+$ && " ${DIRECT_IPS[*]:-} " != *" $ip "* ]] && DIRECT_IPS+=("$ip")
   [[ "$ip" =~ ^[0-9a-fA-F:.]+$ ]] || { log "ABORT: egress '$pth' did not answer with an IP (got '${ip:0:40}')"; exit 17; }
   log "egress $pth -> $ip"
   if [[ " ${SEEN_IPS[*]:-} " != *" $ip "* ]]; then SEEN_IPS+=("$ip"); fi
@@ -89,18 +93,8 @@ lx "flock -n $LOCK true" && { log "ABORT: could not hold the auto-deploy lock"; 
 log "auto-deploy lock held for up to $((STAGE_SECS + 900))s"
 
 if [[ "$ALLOWLIST" == 1 ]]; then
-  CF_RANGES="$(lx "docker exec lexilingo-gateway sh -c 'grep -h set_real_ip_from /etc/nginx/conf.d/default.conf'" 2>/dev/null | awk '{gsub(";","",$2); print $2}')"
-  EXEMPT=()
-  for ip in "${SEEN_IPS[@]}"; do
-    if CF_RANGES="$CF_RANGES" python3 - "$ip" <<'PY'
-import ipaddress, os, sys
-ip = ipaddress.ip_address(sys.argv[1])
-nets = [ipaddress.ip_network(x.strip()) for x in os.environ["CF_RANGES"].split() if x.strip()]
-sys.exit(0 if any(ip in n for n in nets if n.version == ip.version) else 1)
-PY
-    then log "not exempting $ip: inside the gateway's trusted Cloudflare ranges (shared with strangers)"
-    else EXEMPT+=("$ip"); fi
-  done
+  EXEMPT=(); (( ${#DIRECT_IPS[@]} )) && EXEMPT=("${DIRECT_IPS[@]}")
+  for ip in "${SEEN_IPS[@]}"; do [[ " ${DIRECT_IPS[*]:-} " == *" $ip "* ]] || log "not exempting $ip: reached through a proxy, shared with strangers"; done
   if (( ${#EXEMPT[@]} )); then
     LINES=""; for ip in "${EXEMPT[@]}"; do LINES+="$ip 1; # load-test $LOAD_RUN_ID\n"; done
     lxs "[ -f /tmp/allowlist.orig ] || cp $ALLOW_FILE /tmp/allowlist.orig
