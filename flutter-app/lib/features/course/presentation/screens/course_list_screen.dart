@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 // ignore: depend_on_referenced_packages
@@ -816,7 +817,9 @@ class _QuickFilterBar extends StatelessWidget {
             _QuickPill(
               label: 'course.langAll'.tr(),
               isSelected: !provider.hasActiveFilters,
-              color: AppColors.cyanGlow,
+              color: AppColorRoles.primary(
+                Theme.of(context).brightness == Brightness.dark,
+              ),
               onTap: () {
                 if (provider.hasActiveFilters) {
                   provider.clearFilters();
@@ -885,38 +888,45 @@ class _QuickPill extends StatelessWidget {
               : AppColors.surfaceLight)
         : accent;
     final restingFill = isDark
-        ? AppColors.backgroundDark.withValues(alpha: 0.88)
-        : AppColors.surfaceLight.withValues(alpha: 0.92);
+        ? AppColors.backgroundDark.withValues(alpha: 0.5)
+        : AppColors.surfaceLight.withValues(alpha: 0.55);
+    final radius = BorderRadius.circular(AppRadius.pill);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected ? accent : restingFill,
-            border: isSelected
-                ? null
-                : Border.all(color: accent.withValues(alpha: 0.55)),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 14, color: foreground),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: FontWeight.w700,
-                ),
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected ? accent : restingFill,
+                border: isSelected
+                    ? null
+                    : Border.all(color: accent.withValues(alpha: 0.55)),
+                borderRadius: radius,
               ),
-            ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 14, color: foreground),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
