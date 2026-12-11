@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
 import { DataTable, Column } from "../components/DataTable";
@@ -11,6 +10,8 @@ import { TableSkeleton } from "../components/Skeleton";
 import { useConfirm } from "../components/ConfirmDialog";
 import { CreatedPartnerKey, PartnerKey, createPartnerKey, listPartnerKeys, revokePartnerKey } from "../lib/partnerKeysApi";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
+import { Ban, KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
 
 const LIFETIMES = [0, 30, 90, 365];
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
@@ -117,9 +118,7 @@ export const PartnerKeysPage = () => {
       align: "right",
       render: (k) =>
         k.status === "active" ? (
-          <button className="ghost-button small danger" onClick={() => askRevoke(k)} disabled={revoke.isPending}>
-            {t.partnerKeys.revoke}
-          </button>
+          <RowAction label={t.partnerKeys.revoke} icon={Ban} danger onClick={() => askRevoke(k)} disabled={revoke.isPending} />
         ) : null,
     },
   ];

@@ -16,6 +16,7 @@ import {
   type TopicItem,
 } from "../lib/adminApi";
 import { DIFFICULTIES, emptyForm, formFromStory, type TopicFormState } from "../lib/topicForm";
+import { RowAction } from "../components/RowAction";
 
 type SourceFilter = "all" | "custom" | "builtin";
 type Editor = { mode: TopicFormMode; initial: TopicFormState; key: number };
@@ -300,23 +301,9 @@ export const TopicsPage = () => {
                 render: (row) => (
                   <div className="inline-actions" style={{ justifyContent: "flex-end" }}>
                     {(row.source ?? "custom") === "custom" && (
-                      <button
-                        className="ghost-button small"
-                        type="button"
-                        disabled={opening === row.story_id}
-                        onClick={() => void openExisting("edit", row)}
-                      >
-                        <Pencil size={13} aria-hidden="true" /> {t.adminPages.topicsEdit}
-                      </button>
+                      <RowAction label={t.adminPages.topicsEdit} icon={Pencil} disabled={opening === row.story_id} onClick={() => void openExisting("edit", row)} />
                     )}
-                    <button
-                      className="ghost-button small"
-                      type="button"
-                      disabled={opening === row.story_id}
-                      onClick={() => void openExisting("clone", row)}
-                    >
-                      <Copy size={13} aria-hidden="true" /> Clone
-                    </button>
+                    <RowAction label="Clone" icon={Copy} disabled={opening === row.story_id} onClick={() => void openExisting("clone", row)} />
                   </div>
                 ),
                 align: "right",

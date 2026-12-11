@@ -105,7 +105,7 @@ describe("question form", () => {
   it("loads an existing question with its options and correct radio, tags as chips", async () => {
     mount();
     await openTab("Question Bank");
-    fireEvent.click(within(await rowOf("Pick the noun")).getByRole("button", { name: "Sửa" }));
+    fireEvent.click(within(await rowOf("Pick the noun")).getByRole("button", { name: "Edit" }));
     expect((screen.getByLabelText("Option 2") as HTMLInputElement).value).toBe("table");
     expect((screen.getByLabelText("Mark option 2 as the correct answer") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Mark option 1 as the correct answer") as HTMLInputElement).checked).toBe(false);
@@ -121,9 +121,9 @@ describe("question form", () => {
     });
     mount();
     await openTab("Question Bank");
-    fireEvent.click(within(await rowOf("Pick the noun")).getByRole("button", { name: "Sửa" }));
+    fireEvent.click(within(await rowOf("Pick the noun")).getByRole("button", { name: "Edit" }));
     expect((screen.getByLabelText("Mark option 1 as the correct answer") as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(await rowOf("Broken one")).getByRole("button", { name: "Sửa" }));
+    fireEvent.click(within(await rowOf("Broken one")).getByRole("button", { name: "Edit" }));
     expect((await screen.findByRole("alert")).textContent).toContain("does not match any option");
   });
 
@@ -219,7 +219,7 @@ describe("test exam picker", () => {
   it("loads an existing exam's question ids, showing known prompts", async () => {
     mount();
     await openTab("Test Exams");
-    fireEvent.click(within(await rowOf("Placement")).getByRole("button", { name: "Sửa" }));
+    fireEvent.click(within(await rowOf("Placement")).getByRole("button", { name: "Edit" }));
     expect(screen.getByText("Selected (1)")).toBeTruthy();
     const selected = screen.getByRole("list");
     expect(within(selected).getByText("Pick the noun")).toBeTruthy();
@@ -231,7 +231,7 @@ describe("clearing optional fields", () => {
     api.listTestExams.mockResolvedValue({ data: [exam({ description: "Old text" })] });
     mount();
     await openTab("Test Exams");
-    fireEvent.click(within(await rowOf("Placement")).getByRole("button", { name: "Sửa" }));
+    fireEvent.click(within(await rowOf("Placement")).getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByDisplayValue("Old text"), { target: { value: "" } });
     fireEvent.submit(screen.getByDisplayValue("Placement").closest("form") as HTMLFormElement);
     await waitFor(() => expect(api.updateTestExam).toHaveBeenCalled());

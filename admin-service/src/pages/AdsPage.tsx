@@ -19,6 +19,8 @@ import {
 } from "../lib/adminApi";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
+import { Copy, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -487,23 +489,10 @@ export const AdsPage = () => {
                 header: t.common.actions,
                 render: (row) => (
                   <div className="table-actions">
-                    <button
-                      className="ghost-button small"
-                      style={{ borderRadius: 9999 }}
-                      onClick={() => handleToggle(row)}
-                      title={row.is_active ? t.ads.hide : t.ads.show}
-                    >
-                      {row.is_active ? t.ads.hide : t.ads.show}
-                    </button>
-                    <button className="ghost-button small" style={{ borderRadius: 9999 }} onClick={() => handleEdit(row)}>
-                      {t.common.edit}
-                    </button>
-                    <button className="ghost-button small" style={{ borderRadius: 9999 }} onClick={() => handleDuplicate(row)}>
-                      {t.ads.duplicate}
-                    </button>
-                    <button className="ghost-button small danger" style={{ borderRadius: 9999 }} onClick={() => handleDelete(row)}>
-                      {t.common.delete}
-                    </button>
+                    <RowAction label={row.is_active ? t.ads.hide : t.ads.show} icon={row.is_active ? EyeOff : Eye} onClick={() => handleToggle(row)} />
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.ads.duplicate} icon={Copy} onClick={() => handleDuplicate(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",

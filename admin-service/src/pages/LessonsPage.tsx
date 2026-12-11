@@ -3,7 +3,7 @@ import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useRef, useState } from "react";
-import { BookOpen, Sparkles } from "lucide-react";
+import { BookOpen, ListChecks, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
@@ -27,6 +27,7 @@ import {
 import { useI18n } from "../lib/i18n";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { runSequential, type SequentialFailure } from "../lib/runSequential";
+import { RowAction } from "../components/RowAction";
 
 const LESSON_TYPES = ["lesson", "practice", "review", "test", "vocabulary", "grammar"];
 
@@ -547,21 +548,15 @@ export const LessonsPage = () => {
                 header: t.common.actions,
                 render: (row: LessonItem) => (
                   <div className="table-actions">
-                    <button
-                      className="ghost-button small"
-                      style={{
-                        color: "var(--accent-2)",
-                        borderColor: "var(--accent-2)",
-                        background: "rgba(255, 77, 0, 0.08)",
-                        borderRadius: 999,
-                      }}
-                      onClick={() => handleEditExercises(row)}
+                    <RowAction
+                      label={`${t.lessons.exercisesCol} (${row.exercise_count})`}
                       title={t.lessons.manageExercisesTitle}
-                    >
-                      {t.lessons.exercisesCol} ({row.exercise_count})
-                    </button>
-                    <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row)}>{t.common.delete}</button>
+                      icon={ListChecks}
+                      badge={row.exercise_count}
+                      onClick={() => handleEditExercises(row)}
+                    />
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",
