@@ -4,12 +4,13 @@ from __future__ import annotations
 import uuid
 from typing import Iterable, Sequence
 
-from sqlalchemy import select
+from sqlalchemy import String, case, func, literal, select
+from sqlalchemy.sql.selectable import ScalarSelect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.crud.course import LessonCRUD
-from app.models.course import Lesson, Unit
+from app.models.course import Lesson, Unit, count_exercises
 
 LOCKED_DETAIL = "Lesson is locked: complete the previous lesson first"
 
@@ -25,6 +26,29 @@ def playable_in_order(units: Iterable[Unit]) -> list[Lesson]:
             )
         )
     return ordered
+
+
+async def playable_lesson_ids(
+    db: AsyncSession, course_id: uuid.UUID | str | ScalarSelect[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Project playable lesson IDs in course learning order."""
+    statement = (
+        select(Lesson.id)
+        .join(Unit, Unit.id == Lesson.unit_id)
+        .where(Unit.course_id == course_id)
+        .order_by(Unit.order_index, Unit.id, Lesson.order_index, Lesson.id)
+    )
+    if db.get_bind().dialect.name == "postgresql":
+        exercises = Lesson.content.op("->")(literal("exercises", type_=String()))
+        playable = case(
+            (func.jsonb_typeof(exercises) == "array", func.jsonb_array_length(exercises) > 0),
+            else_=False,
+        )
+        return list((await db.execute(statement.where(playable))).scalars().all())
+    rows = await db.execute(
+        statement.add_columns(Unit.order_index, Lesson.order_index, Lesson.content)
+    )
+    return [row.id for row in rows if count_exercises(row.content) > 0]
 
 
 def sequence_locked_ids(
@@ -64,15 +88,8 @@ async def next_playable_lesson_id(
     db: AsyncSession, lesson: Lesson
 ) -> uuid.UUID | None:
     """The playable lesson after this one, across units."""
-    unit = await db.get(Unit, lesson.unit_id)
-    if unit is None:
-        return None
-    rows = await db.execute(
-        select(Unit)
-        .options(selectinload(Unit.lessons))
-        .where(Unit.course_id == unit.course_id)
-    )
-    ids = [l.id for l in playable_in_order(rows.scalars().all())]
+    course_id = select(Unit.course_id).where(Unit.id == lesson.unit_id).scalar_subquery()
+    ids = await playable_lesson_ids(db, course_id)
     if lesson.id not in ids:
         return None
     position = ids.index(lesson.id) + 1

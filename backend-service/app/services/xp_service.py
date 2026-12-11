@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
 from app.models.user import User
-from app.core.cache import invalidate_cache, build_cache_key, delete_cached
+from app.core.cache import invalidate_cache, build_cache_key, delete_cached_many
 from app.services.streak_state import effective_streak_days
 from app.services.level_service import (
     check_numeric_level_up,
@@ -168,17 +168,25 @@ async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> No
         await bump_learner_views(user_id)
     except Exception:
         logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
-    for namespace in ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily"):
-        try:
-            if user_id is None:
+    namespaces = ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily")
+    if user_id is None:
+        for namespace in namespaces:
+            try:
                 await invalidate_cache(namespace)
-            elif namespace == "challenges_daily":
-                today = datetime.now(timezone.utc).date().isoformat()
-                await delete_cached(build_cache_key(namespace, user_id=str(user_id), day=today))
-            else:
-                await delete_cached(build_cache_key(namespace, user_id=str(user_id)))
+            except Exception:
+                logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
+    else:
+        today = datetime.now(timezone.utc).date().isoformat()
+        keys = [
+            build_cache_key(namespace, user_id=str(user_id), day=today)
+            if namespace == "challenges_daily"
+            else build_cache_key(namespace, user_id=str(user_id))
+            for namespace in namespaces
+        ]
+        try:
+            await delete_cached_many(keys)
         except Exception:
-            logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
+            logging.getLogger(__name__).warning("Reward cache invalidation failed", exc_info=True)
     try:
         await invalidate_cache("leaderboard")
     except Exception:

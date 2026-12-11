@@ -209,6 +209,22 @@ async def delete_cached(key: str) -> None:
         logger.debug(f"Cache delete error: {exc}")
 
 
+async def delete_cached_many(keys: list[str]) -> None:
+    """Delete exact cache keys from memory and Redis in one round trip."""
+    for key in keys:
+        _memory_delete(key)
+    if _cache_disabled():
+        keys = [key for key in keys if _allow_cache_when_disabled(key)]
+    if not keys:
+        return
+    try:
+        redis = await RedisClient.get_instance()
+        if redis is not None:
+            await redis.delete(*keys)
+    except Exception as exc:
+        logger.debug(f"Cache delete error: {exc}")
+
+
 async def invalidate_cache(prefix: str) -> int:
     """
     Delete all cache keys matching a prefix, from memory and Redis.

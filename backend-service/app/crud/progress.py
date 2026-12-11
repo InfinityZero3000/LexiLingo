@@ -9,6 +9,7 @@ from sqlalchemy import select, func, and_, desc, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.streak_state import effective_streak_days
+from app.services.lesson_unlock import playable_lesson_ids
 
 from app.core.learner_view_cache import bump_learner_views
 from app.models.progress import LessonCompletion, Streak, UserCourseProgress
@@ -145,17 +146,20 @@ class ProgressCRUD:
         lesson_id: str,
         score: float,
         pass_threshold: float = 80.0,
-        *, commit: bool = True,
+        *,
+        commit: bool = True,
+        lesson: Lesson | None = None,
     ) -> tuple[LessonCompletion, int]:
         """
         Mark a lesson as complete and return completion record + XP earned
         Returns: (LessonCompletion, xp_earned)
         """
         # Get lesson details
-        lesson_result = await db.execute(
-            select(Lesson).where(Lesson.id == lesson_id)
-        )
-        lesson = lesson_result.scalar_one_or_none()
+        if lesson is None:
+            lesson_result = await db.execute(
+                select(Lesson).where(Lesson.id == lesson_id)
+            )
+            lesson = lesson_result.scalar_one_or_none()
         
         if not lesson:
             raise ValueError(f"Lesson {lesson_id} not found")
@@ -293,14 +297,7 @@ class ProgressCRUD:
         detail only show playable lessons, so counting the rest would leave a
         learner who finishes everything below 100%.
         """
-        lessons = (
-            await db.execute(
-                select(Lesson)
-                .join(Unit, Unit.id == Lesson.unit_id)
-                .where(Unit.course_id == course_id)
-            )
-        ).scalars().all()
-        playable_ids = [l.id for l in lessons if l.exercise_count > 0]
+        playable_ids = await playable_lesson_ids(db, course_id)
 
         if not playable_ids:
             return 0.0
