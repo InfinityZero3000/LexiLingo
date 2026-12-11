@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import Streak, DailyActivity
+from app.models.learner_state import LearnerObservationEvent
 from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
 
@@ -174,8 +175,33 @@ async def record_daily_activity(
     return daily
 
 
+CHAT_TURNS_FOR_STREAK = 3
+
+
+async def chat_turns_today(db: AsyncSession, user_id: UUID) -> int:
+    """Conversation turns delivered today (UTC): observations that carry a skill payload.
+
+    `event_id` is unique, so a redelivered turn is never counted twice. The scan is
+    bounded by what one learner says in a day.
+    """
+    start = datetime.combine(_utc_today(), datetime.min.time(), tzinfo=timezone.utc)
+    payloads = (
+        await db.execute(
+            select(LearnerObservationEvent.payload).where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.created_at >= start,
+            )
+        )
+    ).scalars()
+    return sum(1 for payload in payloads if isinstance(payload, dict) and payload.get("skill"))
+
+
 async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
-    """Whether today holds XP, a passed lesson or a vocabulary review: what makes a day count."""
+    """Whether today holds XP, a passed lesson, a vocabulary review or a real chat: what makes a day count.
+
+    Chat pays no XP (more talk would mean more XP), so it counts through the turns
+    the server scored itself, never through a client claim.
+    """
     daily = (
         await db.execute(
             select(DailyActivity).where(
@@ -184,11 +210,13 @@ async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
             )
         )
     ).scalar_one_or_none()
-    return daily is not None and bool(
+    if daily is not None and bool(
         (daily.xp_earned or 0) > 0
         or (daily.lessons_completed or 0) > 0
         or (daily.vocabulary_reviewed or 0) > 0
-    )
+    ):
+        return True
+    return await chat_turns_today(db, user_id) >= CHAT_TURNS_FOR_STREAK
 
 
 async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, bool, bool, list]:

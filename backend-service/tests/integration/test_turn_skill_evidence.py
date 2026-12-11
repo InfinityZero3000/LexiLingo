@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.learner_state import LearnerObservationEvent
+from app.models.progress import Streak
 from app.models.proficiency import SkillType as ModelSkillType
 from app.models.proficiency import (
     ExerciseAttempt,
@@ -156,6 +158,38 @@ async def test_unknown_skill_label_is_skipped_not_raised(
         )
     )
     assert profile is None
+
+
+@pytest.mark.asyncio
+async def test_three_delivered_turns_credit_the_streak_and_no_xp(
+    db_session: AsyncSession, test_user
+):
+    observations = []
+    for i in range(3):
+        event_id = f"{i}" * 64
+        payload = {"error_count": 0, "skill": "writing", "score": 100.0}
+        db_session.add(
+            LearnerObservationEvent(
+                event_id=event_id,
+                user_id=test_user.id,
+                concept_id="grammar:present_perfect",
+                outcome="correct",
+                confidence=0.6,
+                observed_at=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        observations.append(_observation(test_user.id, event_id=event_id, payload=payload))
+    await db_session.commit()
+
+    await _record_turn_skill_evidence(
+        db_session, observations, {o.event_id for o in observations}
+    )
+
+    streak = await db_session.scalar(select(Streak).where(Streak.user_id == test_user.id))
+    assert streak is not None and streak.current_streak == 1
+    await db_session.refresh(test_user)
+    assert (test_user.total_xp or 0) == 0
 
 
 def test_skill_payload_keys_are_accepted_by_the_contract():

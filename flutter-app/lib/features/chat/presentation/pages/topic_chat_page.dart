@@ -871,8 +871,15 @@ class _TopicChatPageState extends State<TopicChatPage> {
   }
 
   void _showVocabularyPreview() {
-    final session = context.read<StoryProvider>().currentSession;
+    final provider = context.read<StoryProvider>();
+    final session = provider.currentSession;
     if (session == null) return;
+    final story = provider.currentStoryDetails;
+    final vocabulary = session.vocabularyPreview.isNotEmpty
+        ? session.vocabularyPreview
+        : story?.storyId == session.story.storyId
+        ? story!.vocabularyList
+        : const <VocabularyItem>[];
 
     showModalBottomSheet(
       context: context,
@@ -886,7 +893,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
         minChildSize: 0.3,
         expand: false,
         builder: (context, scrollController) => VocabularyPreviewSheet(
-          vocabulary: session.vocabularyPreview,
+          vocabulary: vocabulary,
           scrollController: scrollController,
           sourceReference: widget.story.storyId,
         ),
@@ -930,7 +937,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
     final provider = context.read<StoryProvider>();
     final mistakesSaved = provider.mistakesSavedThisSession;
     final wordsSaved = provider.wordsSavedThisSession;
-    final streak = context.read<StreakProvider>().currentStreak;
+    final streakProvider = context.read<StreakProvider>();
+    final epoch = provider.resetEpoch;
 
     Navigator.pop(dialogContext); // Close the confirm dialog
 
@@ -938,8 +946,25 @@ class _TopicChatPageState extends State<TopicChatPage> {
     provider.clearActiveSession();
 
     final progressProvider = context.read<ProgressProvider>();
-    await progressProvider.fetchMyProgress();
-    if (!mounted) return;
+    Future<void> refreshStreak() async {
+      try {
+        await streakProvider.updateStreak();
+      } catch (_) {}
+      if (!mounted || provider.isStale(epoch)) return;
+      try {
+        await streakProvider.loadStreak();
+      } catch (_) {}
+      if (!mounted || provider.isStale(epoch)) return;
+    }
+
+    try {
+      await Future.wait([
+        refreshStreak(),
+        progressProvider.fetchMyProgress(),
+      ]).timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (!mounted || provider.isStale(epoch)) return;
+    final streak = streakProvider.currentStreak;
 
     trackProductEvent(
       'session_summary_shown',
@@ -959,18 +984,19 @@ class _TopicChatPageState extends State<TopicChatPage> {
       currentStreak: streak,
       totalXp: progressProvider.summary?.totalXp,
     );
-    if (!mounted) return;
+    if (!mounted || provider.isStale(epoch)) return;
 
     final achievementProvider = context.read<AchievementProvider>();
     final newlyUnlocked = await achievementProvider.checkAchievements();
-    if (newlyUnlocked.isNotEmpty && mounted) {
+    if (!mounted || provider.isStale(epoch)) return;
+    if (newlyUnlocked.isNotEmpty) {
       await AchievementUnlockOverlay.show(
         context,
         achievements: newlyUnlocked,
         onDismiss: achievementProvider.clearRecentlyUnlocked,
       );
     }
-    if (!mounted) return;
+    if (!mounted || provider.isStale(epoch)) return;
 
     Navigator.pop(context); // Go back to story selection
   }
@@ -1412,9 +1438,21 @@ class VocabularyPreviewSheet extends StatelessWidget {
             child: ListView.separated(
               controller: scrollController,
               padding: const EdgeInsets.all(AppSpacing.lg),
-              itemCount: vocabulary.length,
+              itemCount: vocabulary.isEmpty ? 1 : vocabulary.length,
               separatorBuilder: (context, index) => const Divider(),
               itemBuilder: (context, index) {
+                if (vocabulary.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                    child: Text(
+                      'topicChat.keyVocabularyEmpty'.tr(),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }
                 final item = vocabulary[index];
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
