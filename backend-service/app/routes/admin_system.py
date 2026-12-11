@@ -1,10 +1,12 @@
 """Admin routes — seed data, system info, and quota monitoring."""
+import logging
 from typing import Optional, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_view_cache import bump_learner_views
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_admin, get_current_super_admin, require_permission
@@ -47,6 +49,10 @@ async def seed_sample_data(
     )
 
     await db.commit()
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
 
     created = {
         "achievements": achievements_created,

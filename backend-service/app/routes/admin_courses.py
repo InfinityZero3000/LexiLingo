@@ -1,4 +1,5 @@
 """Admin routes — courses, units, lessons, vocabulary, grammar, questions, test exams."""
+import logging
 import csv
 from datetime import date, datetime, time, timedelta, timezone
 import io
@@ -18,6 +19,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_view_cache import bump_learner_views
 from app.core.cache import invalidate_cache
 from app.core.config import settings
 from app.core.database import get_db
@@ -77,6 +79,10 @@ require_courses = require_resource("courses")
 
 async def invalidate_course_caches() -> None:
     """The public course list is cached for 60 s next to the category list; clear both."""
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     await invalidate_cache("categories")
     await invalidate_cache("courses")
 require_content = require_resource("content")
@@ -241,6 +247,10 @@ async def _apply_lesson_update(
         updated.reviewed_by = None
         updated.reviewed_at = None
         updated.reviewed_content_hash = None
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     return updated
 
 
@@ -678,6 +688,10 @@ async def bulk_import_courses(
             errors.append(f'Course "{course_data.title}": {str(e)}')
 
     await db.commit()
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
 
     return ApiResponse(
         success=True,
@@ -763,6 +777,10 @@ async def delete_unit(
     """
     await content_deletion.ensure_unit_deletable(db, unit_id)
     success = await UnitCRUD.delete_unit(db, unit_id)
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     
     if not success:
         raise HTTPException(
@@ -801,6 +819,10 @@ async def create_lesson(
         )
     
     new_lesson = await LessonCRUD.create_lesson(db, lesson)
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     
     return ApiResponse(
         success=True,
@@ -843,6 +865,10 @@ async def delete_lesson(
     """
     await content_deletion.ensure_lesson_deletable(db, lesson_id)
     success = await LessonCRUD.delete_lesson(db, lesson_id)
+    try:
+        await bump_learner_views()
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     
     if not success:
         raise HTTPException(
