@@ -18,5 +18,7 @@ def test_backend_outlives_nginx_upstream_idle() -> None:
     assert _keep_alive("backend-service/scripts/entrypoint.sh", r"--timeout-keep-alive (\d+)") > NGINX_UPSTREAM_IDLE_SECONDS
 
 
-def test_ai_service_outlives_nginx_upstream_idle() -> None:
-    assert _keep_alive("ai-service/Dockerfile", r'"--timeout-keep-alive", "(\d+)"') > NGINX_UPSTREAM_IDLE_SECONDS
+def test_ai_service_images_outlive_nginx_upstream_idle() -> None:
+    # CI builds Dockerfile.prod; the plain Dockerfile is the local one. Both must agree.
+    for name in ("Dockerfile", "Dockerfile.prod"):
+        assert _keep_alive(f"ai-service/{name}", r'"--timeout-keep-alive", "(\d+)"') > NGINX_UPSTREAM_IDLE_SECONDS
