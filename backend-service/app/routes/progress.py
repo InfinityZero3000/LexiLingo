@@ -455,6 +455,8 @@ async def update_streak(
                 "streak_increased": False,
                 "streak_saved": False,
                 "achievements_unlocked": [],
+                "last_activity_date": existing.last_activity_date.isoformat() if existing and existing.last_activity_date else None,
+                "is_active_today": bool(existing and existing.last_activity_date == datetime.now(timezone.utc).date()),
             },
         )
 
@@ -476,6 +478,8 @@ async def update_streak(
         'streak_increased': streak_increased,
         'streak_saved': streak_saved,
         'achievements_unlocked': unlocked_achievements,
+        'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
+        'is_active_today': streak.last_activity_date == datetime.now(timezone.utc).date(),
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
         'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
         'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),

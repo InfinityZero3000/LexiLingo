@@ -995,6 +995,7 @@ abstract class LocaleKeys {
   static const topicChat_endSessionButton = 'topicChat.endSessionButton';
   static const topicChat_contextReadyBadgeLabel =
       'topicChat.contextReadyBadgeLabel';
+  static const topicChat_keyVocabularyEmpty = 'topicChat.keyVocabularyEmpty';
   static const topicChat_keyVocabularyTitle = 'topicChat.keyVocabularyTitle';
   static const topicChat_swipeToCloseHint = 'topicChat.swipeToCloseHint';
   static const topicChat = 'topicChat';

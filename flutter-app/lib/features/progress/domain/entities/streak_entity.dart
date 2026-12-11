@@ -132,6 +132,8 @@ class StreakEntity extends Equatable {
 /// Returned after updating streak from learning activity
 class StreakUpdateResult extends Equatable {
   final int currentStreak;
+  final String? lastActivityDate;
+  final bool isActiveToday;
   final int longestStreak;
   final int totalDaysActive;
   final int freezeCount;
@@ -145,6 +147,8 @@ class StreakUpdateResult extends Equatable {
 
   const StreakUpdateResult({
     required this.currentStreak,
+    this.lastActivityDate,
+    this.isActiveToday = false,
     required this.longestStreak,
     required this.totalDaysActive,
     required this.freezeCount,
@@ -160,6 +164,8 @@ class StreakUpdateResult extends Equatable {
   @override
   List<Object?> get props => [
     currentStreak,
+    lastActivityDate,
+    isActiveToday,
     longestStreak,
     totalDaysActive,
     freezeCount,
