@@ -159,6 +159,7 @@ const en: Translations = {
     logout: "Logout",
     subtitle: "Content, system and operations control",
     toggleMenu: "Toggle menu",
+    refreshData: "Refresh data",
     themeToLight: "Switch to light theme",
     themeToDark: "Switch to dark theme",
     breadcrumb: "Breadcrumb",
