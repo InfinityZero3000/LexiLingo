@@ -37,6 +37,9 @@ HOME_SECOND = [
     ("GET", f"{API}/banners/active?position=hero", "home /banners/active"),
     ("GET", f"{API}/progress/streak", "home /progress/streak"),
     ("GET", f"{API}/progress/weekly", "home /progress/weekly#2"),
+    # TodayPlanPage's "Recommended for you" (recommendations_remote_datasource.dart). It was missing, so
+    # no load run ever exercised the backend -> ai-service rank path that the 2026-12-10 memory fix is about.
+    ("GET", f"{API}/recommendations?surface=home&limit=10", "home /recommendations"),
 ]
 
 # After a lesson the app refreshes progress providers (ProgressRefreshCoordinator).
