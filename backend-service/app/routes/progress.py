@@ -6,10 +6,11 @@ Following agent-skills/language-learning-patterns:
 - progress-learning-streaks: Robust streak system with protections (3-5x engagement)
 - gamification-achievement-badges: Meaningful achievements (25-40% engagement boost)
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_, func, literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db, release_read_transaction
@@ -38,6 +39,27 @@ from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = logging.getLogger(__name__)
+
+
+async def _activity_and_streak(
+    db: AsyncSession, user_id: UUID, start: date, end: date
+) -> tuple[list[DailyActivity], Streak | None]:
+    anchor = select(literal(1)).subquery()
+    rows = (await db.execute(
+        select(DailyActivity, Streak)
+        .select_from(anchor)
+        .outerjoin(Streak, Streak.user_id == user_id)
+        .outerjoin(
+            DailyActivity,
+            and_(
+                DailyActivity.user_id == user_id,
+                DailyActivity.activity_date >= start,
+                DailyActivity.activity_date <= end,
+            ),
+        )
+        .order_by(DailyActivity.activity_date)
+    )).all()
+    return [activity for activity, _ in rows if activity is not None], rows[0][1]
 
 
 @router.get("/me", response_model=ApiResponse[ProgressStatsResponse])
@@ -204,7 +226,7 @@ async def get_course_progress(
 async def get_weekly_progress(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[dict]:
     """
     Get user's weekly progress for the last 7 days
     
@@ -223,28 +245,14 @@ async def get_weekly_progress(
     if isinstance(cached, dict) and cached.get("week_end") == today.isoformat():
         return ApiResponse(success=True, message="Weekly progress retrieved successfully", data=cached)
 
-    # Query daily activities for the week
-    result = await db.execute(
-        select(DailyActivity)
-        .where(
-            and_(
-                DailyActivity.user_id == current_user.id,
-                DailyActivity.activity_date >= week_start,
-                DailyActivity.activity_date <= today
-            )
-        )
-        .order_by(DailyActivity.activity_date)
+    activities, streak = await _activity_and_streak(
+        db, current_user.id, week_start, today
     )
-    activities = result.scalars().all()
 
     # Aggregate weekly totals directly from DB records (missing days = 0)
     total_lessons = sum(a.lessons_completed for a in activities)
     total_study_time = sum(a.study_time_minutes for a in activities)
     goals_met_count = sum(1 for a in activities if a.daily_goal_met)
-
-    # Fetch streak for current_streak / longest_streak
-    streak_result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
-    streak = streak_result.scalar_one_or_none()
 
     # Create a map for quick lookup
     activity_map = {a.activity_date: a for a in activities}
@@ -318,7 +326,7 @@ async def get_weekly_progress(
 async def get_my_streak(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[dict]:
     """
     Get current user's streak information
     
@@ -342,10 +350,11 @@ async def get_my_streak(
         if all(k in cached for k in ['previous_streak', 'restores_used_this_month', 'restores_remaining', 'can_restore', 'is_daily_reward_available']):
             return ApiResponse(success=True, message="Streak retrieved successfully", data=cached)
 
-    result = await db.execute(
-        select(Streak).where(Streak.user_id == current_user.id)
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    activities, streak = await _activity_and_streak(
+        db, current_user.id, monday, sunday
     )
-    streak = result.scalar_one_or_none()
 
     if not streak:
         await ensure_streak_row(db, current_user.id)
@@ -368,21 +377,9 @@ async def get_my_streak(
 
     # Build weekly_activity: 7 booleans Mon–Sun for the current ISO week
     # today.weekday(): 0=Mon, 6=Sun
-    monday = today - timedelta(days=today.weekday())
-    sunday = monday + timedelta(days=6)
     weekly_activity = [False] * 7
 
-    # Query DailyActivity records for this week
-    daily_result = await db.execute(
-        select(DailyActivity.activity_date).where(
-            and_(
-                DailyActivity.user_id == current_user.id,
-                DailyActivity.activity_date >= monday,
-                DailyActivity.activity_date <= sunday,
-            )
-        )
-    )
-    active_dates = {row[0] for row in daily_result.fetchall()}
+    active_dates = {activity.activity_date for activity in activities}
 
     # Also count today as active if is_active_today (based on streak record)
     if is_active_today:

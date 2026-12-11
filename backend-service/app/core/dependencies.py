@@ -12,7 +12,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
 from app.core.database import get_db, release_read_transaction
 from app.core.refusal import refusal
@@ -97,7 +97,7 @@ async def get_current_user(
                 result = await db.execute(
                     select(User)
                     .where(User.id == user.id)
-                    .options(selectinload(User.role))
+                    .options(_AUTH_USER_LOAD)
                 )
                 loaded = result.scalar_one_or_none() or user
                 # A raw Firebase token: no session this backend issued.

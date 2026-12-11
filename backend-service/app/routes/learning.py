@@ -663,7 +663,7 @@ async def submit_answer(
     request: AnswerSubmitRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[AnswerSubmitResponse]:
     """Submit answer for a question"""
     
     # Get attempt
@@ -776,7 +776,6 @@ async def submit_answer(
     attempt.time_spent_ms += request.time_spent_ms
     
     await db.commit()
-    await db.refresh(qa)
     
     return ApiResponse(
         success=True,
@@ -1437,16 +1436,26 @@ async def get_course_roadmap(
     course_id: UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[CourseRoadmapResponse]:
     """Get course roadmap for UI visualization"""
     
     # Get course with units and lessons
     result = await db.execute(
-        select(Course)
+        select(Course, Streak.current_streak, UserCourseProgress.total_xp_earned)
+        .select_from(Course)
         .options(selectinload(Course.units).selectinload(Unit.lessons))
+        .outerjoin(Streak, Streak.user_id == current_user.id)
+        .outerjoin(
+            UserCourseProgress,
+            and_(
+                UserCourseProgress.user_id == current_user.id,
+                UserCourseProgress.course_id == Course.id,
+            ),
+        )
         .where(Course.id == course_id)
     )
-    course = result.scalar_one_or_none()
+    row = result.one_or_none()
+    course = row[0] if row else None
     
     if not course:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
@@ -1480,22 +1489,8 @@ async def get_course_roadmap(
         db, current_user.id, lesson_ids
     )
     
-    # Get streak
-    result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
-    streak = result.scalar_one_or_none()
-    current_streak = streak.current_streak if streak else 0
-
-    # Get total XP earned for this course
-    cp_result = await db.execute(
-        select(UserCourseProgress).where(
-            and_(
-                UserCourseProgress.user_id == current_user.id,
-                UserCourseProgress.course_id == course_id,
-            )
-        )
-    )
-    course_progress = cp_result.scalar_one_or_none()
-    total_xp_earned = course_progress.total_xp_earned if course_progress else 0
+    current_streak = row[1] if row[1] is not None else 0
+    total_xp_earned = row[2] if row[2] is not None else 0
 
     # Build roadmap
     units_roadmap = []
