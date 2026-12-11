@@ -75,11 +75,14 @@ case "$DB_STATE" in
         ;;
 esac
 
+# nginx keeps idle upstream connections for 60 s; uvicorn must outlive that or it closes one just as nginx
+# reuses it ("recv() failed (104: Connection reset by peer)" -> a 502 on a POST). Default is 5 s.
 echo ">>> Starting Uvicorn..."
 exec uvicorn app.main:app \
     --host 0.0.0.0 \
     --port "${PORT:-8000}" \
     --workers "${UVICORN_WORKERS:-1}" \
+    --timeout-keep-alive 75 \
     --proxy-headers \
     --no-access-log \
     --forwarded-allow-ips="*"

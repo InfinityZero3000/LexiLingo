@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -287,3 +287,39 @@ async def test_deck_and_item_isolation(db_session: AsyncSession, temp_users):
         )
     )
     assert deck_fetched_for_b is None
+
+
+@pytest.mark.asyncio
+async def test_starter_set_is_chosen_once_and_follows_catalogue_changes(
+    db_session: AsyncSession,
+    temp_users,
+    basic_vocabulary_catalog,
+    monkeypatch,
+):
+    """Choosing the starter set loads the whole vocabulary table; per new account it was 25% of the work
+    in the 300-user load run. It is now memoised, but an edit to the catalogue must still be picked up."""
+    from app.crud import vocabulary as crud_module
+
+    calls = []
+    real = crud_module.select_balanced_starter_vocabulary
+
+    def counting(candidates):
+        calls.append(1)
+        return real(candidates)
+
+    monkeypatch.setattr(crud_module, "select_balanced_starter_vocabulary", counting)
+    user_a, user_b = temp_users
+
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
+    assert len(calls) == 1
+
+    await db_session.execute(
+        update(VocabularyItem)
+        .where(VocabularyItem.id == basic_vocabulary_catalog[0].id)
+        .values(usage_frequency=VocabularyItem.usage_frequency + 7)
+    )
+    user_a.has_seeded_basic_words = False
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(calls) == 2

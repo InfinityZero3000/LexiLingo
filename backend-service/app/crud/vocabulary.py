@@ -84,6 +84,11 @@ def _valid_definition_conditions():
     )
 
 
+# ponytail: no single-flight lock (an asyncio.Lock is bound to one event loop); requests racing a catalogue
+# change each compute the set once, which is what every request did before.
+_STARTER_IDS: dict[tuple, list[uuid.UUID]] = {}
+
+
 class VocabularyCRUD:
     """CRUD operations for vocabulary management"""
 
@@ -917,6 +922,56 @@ class VocabularyCRUD:
         await db.commit()
         return True
 
+    async def _starter_vocabulary_ids(self, db: AsyncSession) -> list[uuid.UUID]:
+        """The balanced starter set every new learner gets; it does not depend on the learner.
+
+        Choosing it loads the whole vocabulary table and filters tags in Python, so doing it per
+        new account cost ~0.9 s of CPU (25% of all work in the 2026-12-11 300-user run). The result
+        is memoised against a cheap catalogue fingerprint, so an import or edit still invalidates it.
+        """
+        row = (
+            await db.execute(
+                select(
+                    func.count(VocabularyItem.id),
+                    func.max(VocabularyItem.updated_at),
+                    func.coalesce(func.sum(VocabularyItem.usage_frequency), 0),
+                )
+            )
+        ).one()
+        key = tuple(row)
+        cached = _STARTER_IDS.get(key)
+        if cached is not None:
+            return cached
+        basic_items = [
+            item
+            for item in (await db.execute(select(VocabularyItem))).scalars().all()
+            if has_tag(item.tags, "basic_200")
+        ]
+        if not basic_items:
+            # The source catalog may be populated later during deployment.
+            # Leave the flag unset so a later request can retry seeding.
+            return []
+        try:
+            assignments = select_balanced_starter_vocabulary(
+                VocabularyCandidate(
+                    id=item.id,
+                    word=item.word,
+                    definition=item.definition,
+                    usage_frequency=item.usage_frequency,
+                    tags=item.tags,
+                    created_at=item.created_at,
+                )
+                for item in basic_items
+            )
+        except ValueError:
+            # Migration or catalog import has not produced a complete balanced
+            # starter set yet. Do not mark the user as seeded with partial data.
+            return []
+        ids = [assignment.candidate.id for assignment in assignments]
+        _STARTER_IDS.clear()
+        _STARTER_IDS[key] = ids
+        return ids
+
     async def ensure_basic_words_for_user(
         self,
         db: AsyncSession,
@@ -942,39 +997,10 @@ class VocabularyCRUD:
         user_id = user_obj.id
         from sqlalchemy import insert
         
-        # 2. Fetch all 'basic_200' vocabulary item IDs
-        basic_items_query = select(VocabularyItem)
-        basic_items_result = await db.execute(basic_items_query)
-        basic_items = [
-            item
-            for item in basic_items_result.scalars().all()
-            if has_tag(item.tags, "basic_200")
-        ]
-        
-        if not basic_items:
-            # The source catalog may be populated later during deployment.
-            # Leave the flag unset so a later request can retry seeding.
+        basic_item_ids = await self._starter_vocabulary_ids(db)
+        if not basic_item_ids:
             return
 
-        try:
-            assignments = select_balanced_starter_vocabulary(
-                VocabularyCandidate(
-                    id=item.id,
-                    word=item.word,
-                    definition=item.definition,
-                    usage_frequency=item.usage_frequency,
-                    tags=item.tags,
-                    created_at=item.created_at,
-                )
-                for item in basic_items
-            )
-        except ValueError:
-            # Migration or catalog import has not produced a complete balanced
-            # starter set yet. Do not mark the user as seeded with partial data.
-            return
-
-        basic_item_ids = [assignment.candidate.id for assignment in assignments]
-            
         # 3. Fetch vocabulary item IDs already in user's collection
         user_vocab_query = select(UserVocabulary.vocabulary_id).where(
             UserVocabulary.user_id == user_id
