@@ -15,6 +15,21 @@ logger = logging.getLogger(__name__)
 def _utc_today() -> date:
     return datetime.now(timezone.utc).date()
 
+
+async def ensure_streak_row(db: AsyncSession, user_id: UUID) -> None:
+    """Create the learner's Streak row if it is missing, safe against concurrent first requests.
+
+    The app opens Home and the bootstrap fan-out in parallel, so several first
+    requests of a new learner can all see "no row". A plain INSERT lost the race on
+    `ix_streaks_user_id`; ON CONFLICT DO NOTHING makes the loser a no-op.
+    """
+    if db.bind is not None and db.bind.dialect.name == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        from sqlalchemy.dialects.postgresql import insert
+    await db.execute(insert(Streak).values(user_id=user_id).on_conflict_do_nothing(index_elements=["user_id"]))
+
+
 async def get_or_create_daily_activity(
     db: AsyncSession, user_id: UUID, today: date | None = None
 ) -> DailyActivity:
@@ -201,66 +216,56 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
     streak_saved = False
     
     if not streak:
-        # Create new streak
-        streak = Streak(
-            user_id=user_id,
-            current_streak=1,
-            longest_streak=1,
-            last_activity_date=today,
-            total_days_active=1,
-            freeze_count=0,
-            previous_streak=0,
-            restores_used_this_month=0
-        )
-        db.add(streak)
+        await ensure_streak_row(db, user_id)
+        result = await db.execute(select(Streak).where(Streak.user_id == user_id).with_for_update())
+        streak = result.scalar_one()
+
+    last_date = streak.last_activity_date
+    
+    if last_date == today:
+        # Already active today, no change
+        pass
+    elif last_date == today - timedelta(days=1):
+        # Consecutive day - increment streak
+        streak.current_streak += 1
+        streak.total_days_active += 1
+        streak.last_activity_date = today
         streak_increased = True
-    else:
-        last_date = streak.last_activity_date
         
-        if last_date == today:
-            # Already active today, no change
-            pass
-        elif last_date == today - timedelta(days=1):
-            # Consecutive day - increment streak
+        if streak.current_streak > streak.longest_streak:
+            streak.longest_streak = streak.current_streak
+    elif last_date and last_date < today - timedelta(days=1):
+        # Gap in activity
+        days_missed = (today - last_date).days - 1
+        
+        if getattr(streak, 'freeze_count', 0) > 0 and days_missed == 1:
+            # Use freeze to save streak
+            streak.freeze_count -= 1
             streak.current_streak += 1
             streak.total_days_active += 1
             streak.last_activity_date = today
+            streak_saved = True
             streak_increased = True
             
             if streak.current_streak > streak.longest_streak:
                 streak.longest_streak = streak.current_streak
-        elif last_date and last_date < today - timedelta(days=1):
-            # Gap in activity
-            days_missed = (today - last_date).days - 1
-            
-            if getattr(streak, 'freeze_count', 0) > 0 and days_missed == 1:
-                # Use freeze to save streak
-                streak.freeze_count -= 1
-                streak.current_streak += 1
-                streak.total_days_active += 1
-                streak.last_activity_date = today
-                streak_saved = True
-                streak_increased = True
-                
-                if streak.current_streak > streak.longest_streak:
-                    streak.longest_streak = streak.current_streak
-            else:
-                # Reset streak: save current streak to previous_streak before resetting
-                streak.previous_streak = streak.current_streak
-                streak.current_streak = 1
-                streak.total_days_active += 1
-                streak.last_activity_date = today
-                streak_increased = True
         else:
-            # First activity ever
+            # Reset streak: save current streak to previous_streak before resetting
+            streak.previous_streak = streak.current_streak
             streak.current_streak = 1
-            streak.total_days_active = 1
+            streak.total_days_active += 1
             streak.last_activity_date = today
             streak_increased = True
+    else:
+        # First activity ever
+        streak.current_streak = 1
+        streak.total_days_active = 1
+        streak.last_activity_date = today
+        streak_increased = True
+        
+        if streak.current_streak > streak.longest_streak:
+            streak.longest_streak = streak.current_streak
             
-            if streak.current_streak > streak.longest_streak:
-                streak.longest_streak = streak.current_streak
-                
     # Ensure a DailyActivity record exists for today so weekly_activity is accurate
     daily_activity = await get_or_create_daily_activity(db, user_id, today)
 

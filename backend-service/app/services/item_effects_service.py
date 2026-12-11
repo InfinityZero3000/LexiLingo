@@ -23,6 +23,7 @@ from app.core.shop_catalog import (
 )
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
 from app.models.progress import LessonAttempt, Streak
+from app.services.streak_service import ensure_streak_row
 
 
 class ItemEffectsService:
@@ -149,9 +150,9 @@ class ItemEffectsService:
         streak = result.scalar_one_or_none()
         
         if not streak:
-            # Create streak record
-            streak = Streak(user_id=user_id, freeze_count=0)
-            self.db.add(streak)
+            await ensure_streak_row(self.db, user_id)
+            result = await self.db.execute(select(Streak).where(Streak.user_id == user_id))
+            streak = result.scalar_one()
         
         quantity = max(1, int((shop_item.effects or {}).get("quantity", 1)))
         streak.freeze_count += quantity

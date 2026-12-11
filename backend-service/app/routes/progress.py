@@ -32,7 +32,7 @@ from app.schemas.response import ApiResponse
 from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
-from app.services.streak_service import has_activity_today, update_user_streak
+from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
 from app.services.streak_state import effective_streak_days, utc_today
 from app.crud.gamification import WalletCRUD
 
@@ -348,36 +348,15 @@ async def get_my_streak(
     streak = result.scalar_one_or_none()
 
     if not streak:
-        # Create new streak record for user — handle race condition
-        try:
-            streak = Streak(
-                user_id=current_user.id,
-                current_streak=0,
-                longest_streak=0,
-                total_days_active=0,
-                freeze_count=0,
-                previous_streak=0,
-                restores_used_this_month=0
-            )
-            db.add(streak)
-            await db.commit()
-            await db.refresh(streak)
-        except Exception:
-            await db.rollback()
-            # Another concurrent request created it — re-fetch
-            result = await db.execute(
-                select(Streak).where(Streak.user_id == current_user.id)
-            )
-            streak = result.scalar_one_or_none()
-            if not streak:
-                raise
-    else:
-        # Check monthly reset for restores
-        if streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-            streak.restores_used_this_month = 0
-            await db.commit()
-            await db.refresh(streak)
-    
+        await ensure_streak_row(db, current_user.id)
+        await db.commit()
+        result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
+        streak = result.scalar_one()
+    elif streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
+        streak.restores_used_this_month = 0
+        await db.commit()
+        await db.refresh(streak)
+
     # Determine if active today and if streak is at risk
     is_active_today = streak.last_activity_date == today if streak.last_activity_date else False
     

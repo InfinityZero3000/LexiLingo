@@ -395,19 +395,19 @@ class TestUpdateStreak:
     async def test_creates_streak_for_new_user(self, auth_client):
         client, mock_session, mock_result, _ = auth_client
         mock_result.scalar_one_or_none.return_value = None
-
-        async def refresh_side_effect(obj):
-            obj.current_streak = 1
-            obj.longest_streak = 1
-            obj.total_days_active = 1
-            obj.freeze_count = 0
-
-        mock_session.refresh = AsyncMock(side_effect=refresh_side_effect)
+        fresh = MagicMock()
+        fresh.current_streak = 0
+        fresh.longest_streak = 0
+        fresh.total_days_active = 0
+        fresh.freeze_count = 0
+        fresh.last_activity_date = None
+        mock_result.scalar_one.return_value = fresh
 
         with patch("app.services.check_achievements_for_user", new=AsyncMock(return_value=[])):
             response = await client.post(f"{BASE}/streak/update")
 
         assert response.status_code == 200
+        assert fresh.current_streak == 1
 
     @pytest.mark.asyncio
     async def test_increments_streak_on_consecutive_day(self, auth_client):
