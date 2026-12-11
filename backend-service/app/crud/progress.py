@@ -2,6 +2,7 @@
 Progress CRUD Operations
 Database operations for tracking user progress
 """
+import logging
 from typing import Optional, List
 from datetime import datetime, timezone
 from sqlalchemy import select, func, and_, desc, case
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.streak_state import effective_streak_days
 
+from app.core.learner_view_cache import bump_learner_views
 from app.models.progress import LessonCompletion, Streak, UserCourseProgress
 from app.models.gamification import UserAchievement
 from app.models.user import User
@@ -110,6 +112,10 @@ class ProgressCRUD:
 
         if commit:
             await db.commit()
+            try:
+                await bump_learner_views(user_id)
+            except Exception:
+                logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
             await db.refresh(progress)
         else:
             await db.flush()

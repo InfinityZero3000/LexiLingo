@@ -162,6 +162,12 @@ async def lock_reward_user(db: AsyncSession, user: User) -> User:
 
 async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> None:
     """Best-effort postcommit invalidation; None covers an admin batch."""
+    from app.core.learner_view_cache import bump_learner_views
+
+    try:
+        await bump_learner_views(user_id)
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     for namespace in ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily"):
         try:
             if user_id is None:
