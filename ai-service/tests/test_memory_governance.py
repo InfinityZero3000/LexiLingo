@@ -178,7 +178,7 @@ def test_process_guard_trims_heap_before_evicting(monkeypatch):
     reads = iter([1500, 900])
     monkeypatch.setattr(gw, "_get_used_memory_mb", lambda: next(reads))
     trims: list[int] = []
-    monkeypatch.setattr(model_gateway, "_release_heap", lambda: trims.append(1))
+    monkeypatch.setattr(model_gateway, "release_heap", lambda: trims.append(1))
 
     asyncio.run(gw._enforce_memory())
 
@@ -196,7 +196,7 @@ def test_process_guard_evicts_when_trim_is_not_enough_and_warns_once(
         process_limit_mb=1000,
     )
     monkeypatch.setattr(gw, "_get_used_memory_mb", lambda: 1500)
-    monkeypatch.setattr(model_gateway, "_release_heap", lambda: None)
+    monkeypatch.setattr(model_gateway, "release_heap", lambda: None)
 
     with caplog.at_level("WARNING", logger="api.services.model_gateway"):
         asyncio.run(gw._enforce_memory())
