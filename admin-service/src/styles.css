@@ -5909,3 +5909,8 @@ th {
   outline: 2px solid var(--accent-2, currentColor);
   outline-offset: 2px;
 }
+
+.status-pill,
+td.table-meta {
+  white-space: nowrap;
+}

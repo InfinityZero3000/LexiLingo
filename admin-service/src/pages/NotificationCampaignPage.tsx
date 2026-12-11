@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Bell, Calendar, Loader2, MessageSquare, Plus, Radio } from "lucide-react";
+import { Bell, Calendar, Eye, Loader2, MessageSquare, Plus, Radio } from "lucide-react";
 
 import { NotificationCampaignDrawer } from "../components/notification-campaign/NotificationCampaignDrawer";
 import { NotificationCampaignModal } from "../components/notification-campaign/NotificationCampaignModal";
@@ -16,6 +16,7 @@ import {
   type NotificationCampaignJob,
   type NotificationCampaignJobStatus,
 } from "../lib/notificationCampaignApi";
+import { RowAction } from "../components/RowAction";
 
 const JOB_TYPE_ICONS: Record<string, React.ReactNode> = {
   targeted_push: <Bell size={16} aria-hidden="true" />,
@@ -280,16 +281,16 @@ export function NotificationCampaignPage() {
                     </td>
                     <td className="table-meta">{formatDate(job.created_at)}</td>
                     <td>
-                      <button
-                        className="ghost-button small"
-                        style={{ borderRadius: 9999 }}
+                      <div className="table-actions">
+                      <RowAction
+                        label="Xem"
+                        icon={Eye}
                         onClick={(e) => {
                           e.stopPropagation();
                           setActiveJob(job);
                         }}
-                      >
-                        Xem
-                      </button>
+                      />
+                    </div>
                     </td>
                   </tr>
                 );

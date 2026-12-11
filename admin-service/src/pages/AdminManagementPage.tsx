@@ -9,7 +9,8 @@ import { apiFetch } from "../lib/api";
 import { assignRole } from "../lib/roleGrant";
 import { useConfirm } from "../components/ConfirmDialog";
 import { ENV } from "../lib/env";
-import { Shield, UserPlus, Mail, Calendar, Users, CheckCircle2 } from "lucide-react";
+import { Calendar, CheckCircle2, Mail, Shield, UserCheck, UserPlus, UserX, Users } from "lucide-react";
+import { RowAction } from "../components/RowAction";
 
 interface AdminUser {
   id: string;
@@ -233,12 +234,14 @@ export const AdminManagementPage = () => {
                       </div>
                     </td>
                     <td>
-                      <button
-                        className="ghost-button small"
-                        onClick={() => handleToggleStatus(admin.id, admin.is_active)}
-                      >
-                        {admin.is_active ? t.adminManagement.deactivate : t.adminManagement.activate}
-                      </button>
+                      <div className="table-actions">
+                        <RowAction
+                          label={admin.is_active ? t.adminManagement.deactivate : t.adminManagement.activate}
+                          icon={admin.is_active ? UserX : UserCheck}
+                          danger={admin.is_active}
+                          onClick={() => handleToggleStatus(admin.id, admin.is_active)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}

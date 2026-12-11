@@ -35,6 +35,8 @@ export const sortRows = <T,>(rows: T[], get: (row: T) => SortValue, dir: "asc" |
     .map((x) => x.row);
 };
 
+const noWrap = <T,>(col: Column<T>) => col.nowrap ?? (col.fill || (!!col.align && col.align !== "left"));
+
 export const DataTable = <T,>({
   columns,
   rows,
@@ -74,7 +76,7 @@ export const DataTable = <T,>({
               return (
                 <th
                   key={idx}
-                  style={{ textAlign: col.align || "left", whiteSpace: col.nowrap || col.fill ? "nowrap" : undefined }}
+                  style={{ textAlign: col.align || "left", whiteSpace: noWrap(col) ? "nowrap" : undefined }}
                   aria-sort={isSortable(col) ? (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none") : undefined}
                 >
                   {isSortable(col) ? (
@@ -97,7 +99,7 @@ export const DataTable = <T,>({
                   key={cIdx}
                   style={{
                     textAlign: col.align || "left",
-                    whiteSpace: col.nowrap || col.fill ? "nowrap" : undefined,
+                    whiteSpace: noWrap(col) ? "nowrap" : undefined,
                     ...(col.fill ? { width: "100%", maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis" } : null),
                   }}
                 >
