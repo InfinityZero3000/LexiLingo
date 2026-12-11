@@ -5914,3 +5914,14 @@ th {
 td.table-meta {
   white-space: nowrap;
 }
+
+.refresh-button.is-busy svg {
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-button.is-busy svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}

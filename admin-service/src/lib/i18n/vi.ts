@@ -157,6 +157,7 @@ const vi = {
     logout: "Đăng xuất",
     subtitle: "Điều khiển nội dung, hệ thống và vận hành",
     toggleMenu: "Mở hoặc đóng menu",
+    refreshData: "Làm mới dữ liệu",
     themeToLight: "Chuyển sang giao diện sáng",
     themeToDark: "Chuyển sang giao diện tối",
     breadcrumb: "Đường dẫn",
