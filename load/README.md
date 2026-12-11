@@ -80,7 +80,7 @@ lower number turns it down; the default 15 matches the real share (about 1.5% of
 - The script prints each path's public IP and aborts if two paths share one. `gateway_by_ip.md` in the run folder is the
   gateway's own count per client IP, with 429s and gateway-refused 503s separated from 5xx the app returned.
 - `LOAD_ALLOWLIST=1` exempts the generator's own address from the per-IP limits for the run (see the script header). It
-  never exempts an address inside the gateway's Cloudflare ranges (a WARP address is shared with strangers).
+  exempts only the `direct` path, never an address reached through a proxy (a WARP address is shared with strangers).
 
 ## A run is invalid when the generator stalled
 

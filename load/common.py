@@ -83,6 +83,9 @@ class Learner(HttpUser):
         self.seq += 1
         headers = {"X-Request-ID": f"perf-{RUN_ID}-{self.user_id[:8]}-{self.seq}", **kw.pop("headers", {})}
         with self.client.request(method, path, name=name, headers=headers, catch_response=True, **kw) as r:
+            if r.status_code == 0:
+                r.failure(f"connection error: {getattr(r, 'error', None)!r}"[:200])
+                return None
             if r.status_code == 429:
                 r.failure("429 rate limited")
                 return None
