@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 # query never does, so only candidate vectors are kept. 4096 x 384 floats ~ 6 MB.
 # Module level: the gateway builds a new handler on every reload.
 _VECTOR_CACHE_MAX = 4096
+# The model reads 256 tokens at most, so a longer text gains nothing from being a key; one stray
+# 100 KB description x 4096 slots would. Such texts are encoded each time and never stored.
+_VECTOR_KEY_MAX_CHARS = 2000
 _vector_cache: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
 
 
@@ -52,6 +55,7 @@ class MiniLMHandler:
         self._loading = False
         self._fallback_mode = False
         self._lock = asyncio.Lock()
+        self._vector_lock = asyncio.Lock()
 
     # ── Properties ───────────────────────────────────────────────────────
     @property
@@ -156,19 +160,29 @@ class MiniLMHandler:
         )
         return embeddings
 
+    def _cached_vectors(self, keys: List[tuple]) -> List[Optional[np.ndarray]]:
+        return [_vector_cache.get(k) for k in keys]
+
     async def _candidate_vectors(self, texts: List[str]) -> np.ndarray:
         if not self._loaded:
             await self.load()
         space = (self.config.model_id, self._fallback_mode or self.model is None)
         keys = [(space, t) for t in texts]
-        vecs = [_vector_cache.get(k) for k in keys]
-        missing = [i for i, v in enumerate(vecs) if v is None]
-        if missing:
-            fresh = await self.encode([texts[i] for i in missing], normalize=True)
-            for i, v in zip(missing, fresh):
-                # a copy, not a view: a view keeps the whole batch array alive
-                vecs[i] = np.array(v, dtype=np.float32)
-                _vector_cache[keys[i]] = vecs[i]
+        vecs = self._cached_vectors(keys)
+        if any(v is None for v in vecs):
+            # One encode at a time: after a restart every concurrent request misses on the same
+            # catalog, and N parallel encodes of it saturate the 2 vCPUs for N x the time. The
+            # ones that wait here find the vectors the first one just stored.
+            async with self._vector_lock:
+                vecs = self._cached_vectors(keys)
+                missing = [i for i, v in enumerate(vecs) if v is None]
+                if missing:
+                    fresh = await self.encode([texts[i] for i in missing], normalize=True)
+                    for i, v in zip(missing, fresh):
+                        # a copy, not a view: a view keeps the whole batch array alive
+                        vecs[i] = np.array(v, dtype=np.float32)
+                        if len(texts[i]) <= _VECTOR_KEY_MAX_CHARS:
+                            _vector_cache[keys[i]] = vecs[i]
         for k in keys:
             if k in _vector_cache:
                 _vector_cache.move_to_end(k)
