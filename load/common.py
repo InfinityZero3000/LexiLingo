@@ -18,6 +18,8 @@ _TOKENS: list[dict] = []
 _LOCK = threading.Lock()
 _NEXT = 0
 RUN_ID = os.environ.get("LOAD_RUN_ID", uuid.uuid4().hex[:8])
+# 1.0 = the pace measured from real sessions; 0.5 = twice as busy (peak hour / stress).
+THINK_SCALE = float(os.environ.get("LOAD_THINK_SCALE", "1"))
 
 
 @events.init_command_line_parser.add_listener
@@ -43,9 +45,19 @@ def items_of(body):
     return data.get("items", data) if isinstance(data, dict) else data
 
 
+def egress_list() -> list[str]:
+    """LOAD_EGRESS="direct,socks5h://127.0.0.1:40000": each learner is pinned to one path, so the
+    gateway sees several client IPs the way it sees real users instead of one busy address."""
+    return [x.strip() for x in os.environ.get("LOAD_EGRESS", "direct").split(",") if x.strip()]
+
+
+def egress_for(index: int, egresses: list[str]) -> str:
+    return egresses[index % len(egresses)]
+
+
 def think(low: float, high: float) -> None:
     """Human think time, log-normal-ish: most pauses short, a few long."""
-    gevent.sleep(min(high * 2, max(low, random.lognormvariate(0, 0.5) * (low + high) / 2)))
+    gevent.sleep(THINK_SCALE * min(high * 2, max(low, random.lognormvariate(0, 0.5) * (low + high) / 2)))
 
 
 class Learner(HttpUser):
@@ -57,10 +69,14 @@ class Learner(HttpUser):
             if _NEXT >= len(_TOKENS):
                 raise RuntimeError("fewer tokens than users")
             row = _TOKENS[_NEXT]
+            index = _NEXT
             _NEXT += 1
         self.user_id = row["user_id"]
         self.seq = 0
         self.client.headers["Authorization"] = f"Bearer {row['token']}"
+        self.egress = egress_for(index, egress_list())
+        if self.egress != "direct":
+            self.client.proxies = {"http": self.egress, "https": self.egress}
 
     def call(self, method: str, path: str, name: str, **kw):
         """One request, tagged `X-Request-ID: perf-<run>-<user>-<n>` so client, gateway and backend logs join."""

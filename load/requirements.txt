@@ -1,0 +1,2 @@
+locust>=2.30
+requests[socks]
