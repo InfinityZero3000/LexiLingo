@@ -3,7 +3,7 @@ import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { ListTree, Pencil, Search, Trash2 } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
@@ -22,6 +22,7 @@ import { ImageUrlField } from "../components/ImageUrlField";
 import { ColorField } from "../components/ColorField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
 
 const UNIT_COLOR_PRESETS = [
   "#1E3A8A", "#0F766E", "#16A34A", "#137FEC", "#FF4D00",
@@ -312,14 +313,9 @@ export const UnitsPage = () => {
                 header: t.common.actions,
                 render: (row: UnitItem) => (
                   <div className="table-actions">
-                    <button
-                      className="ghost-button small"
-                      onClick={() => navigate(`/admin/courses/${row.course_id}/units/${row.id}/lessons`)}
-                    >
-                      {t.nav.lessons}
-                    </button>
-                    <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row)}>{t.common.delete}</button>
+                    <RowAction label={t.nav.lessons} icon={ListTree} onClick={() => navigate(`/admin/courses/${row.course_id}/units/${row.id}/lessons`)} />
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",

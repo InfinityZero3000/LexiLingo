@@ -5878,3 +5878,39 @@ textarea:focus {
   .kg-arrow svg { transform: rotate(90deg); }
   .kg-actions button { min-height: 44px; flex: 1 1 auto; }
 }
+
+/* Tables: headers and row actions keep one line; actions are icon buttons. */
+th {
+  white-space: nowrap;
+}
+
+.table-actions .row-action {
+  position: relative;
+  gap: 4px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.table-actions .row-action:has(.row-action__badge) {
+  width: auto;
+  min-width: 32px;
+  padding: 0 8px;
+}
+
+.row-action__badge {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-action:focus-visible {
+  outline: 2px solid var(--accent-2, currentColor);
+  outline-offset: 2px;
+}
+
+.status-pill,
+td.table-meta {
+  white-space: nowrap;
+}

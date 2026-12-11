@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Award, Plus, RotateCcw, Trophy, Zap } from "lucide-react";
+import { Award, Eye, Plus, RotateCcw, Trophy, Zap } from "lucide-react";
 
 import { RankingAgentDrawer } from "../components/ranking-agent/RankingAgentDrawer";
 import { RankingAgentModal } from "../components/ranking-agent/RankingAgentModal";
@@ -13,6 +13,7 @@ import {
   type RankingAgentJob,
   type RankingAgentJobStatus,
 } from "../lib/rankingAgentApi";
+import { RowAction } from "../components/RowAction";
 
 const JOB_TYPE_ICONS: Record<string, React.ReactNode> = {
   league_reset: <RotateCcw className="w-4 h-4" />,
@@ -177,16 +178,16 @@ export function RankingAgentPage() {
                     {job.completed_at ? formatDate(job.completed_at) : "—"}
                   </td>
                   <td>
-                    <button
-                      className="ghost-button small rounded-full"
-                      style={{ borderRadius: 9999 }}
+                    <div className="table-actions">
+                    <RowAction
+                      label="Xem"
+                      icon={Eye}
                       onClick={(e) => {
                         e.stopPropagation();
                         setActiveJob(job);
                       }}
-                    >
-                      Xem
-                    </button>
+                    />
+                  </div>
                   </td>
                 </tr>
               ))}

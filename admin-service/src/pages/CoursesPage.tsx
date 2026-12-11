@@ -4,7 +4,6 @@ import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Search, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
@@ -36,6 +35,8 @@ import {
   listContentAgentJobs,
   type ContentAgentJob,
 } from "../lib/contentAgentApi";
+import { RowAction } from "../components/RowAction";
+import { BookOpen, EyeOff, ListTree, Pencil, Search, Send, Sparkles, Trash2 } from "lucide-react";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -478,25 +479,21 @@ export const CoursesPage = () => {
                   header: t.common.actions,
                   render: (row) => (
                     <div className="table-actions">
-                      <button className="ghost-button small" onClick={() => navigate(`/admin/courses/${row.id}/units`)}>
-                        {t.courses.units}
-                      </button>
-                      <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
+                      <RowAction label={t.courses.units} icon={ListTree} onClick={() => navigate(`/admin/courses/${row.id}/units`)} />
+                      <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
                       {row.is_published ? (
-                        <button className="ghost-button small" onClick={() => handleUnpublish(row)}>{t.deletion.unpublish}</button>
+                        <RowAction label={t.deletion.unpublish} icon={EyeOff} onClick={() => handleUnpublish(row)} />
                       ) : (
-                        <button className="ghost-button small" onClick={() => setPublishing({ id: row.id, title: row.title })}>
-                          {t.contentEvidence.reviewPublish}
-                        </button>
+                        <RowAction label={t.contentEvidence.reviewPublish} icon={Send} onClick={() => setPublishing({ id: row.id, title: row.title })} />
                       )}
-                      <button
-                        className="ghost-button small danger"
+                      <RowAction
+                        label={t.common.delete}
+                        icon={Trash2}
+                        danger
                         disabled={row.is_published}
-                        title={row.is_published ? t.deletion.published : undefined}
+                        title={row.is_published ? t.deletion.published : t.common.delete}
                         onClick={() => handleDelete(row)}
-                      >
-                        {t.common.delete}
-                      </button>
+                      />
                     </div>
                   ),
                   align: "right",

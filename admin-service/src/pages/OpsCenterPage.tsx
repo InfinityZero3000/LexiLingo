@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellOff, CheckCircle2, RotateCcw } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
@@ -57,7 +58,7 @@ const formatMb = (bytes?: number) => (bytes == null ? "—" : `${(bytes / 104857
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 const Section = ({ title, description, action, children }: {
-  title: string; description?: string; action?: React.ReactNode; children: React.ReactNode;
+  title: string; description?: string; action?: React.ReactNode; children: ReactNode;
 }) => (
   <section className="panel stack" aria-label={title}>
     <div className="cluster cluster--between">
@@ -73,6 +74,12 @@ const Section = ({ title, description, action, children }: {
 
 const ERROR_STATE_TONE: Record<ErrorState, Tone> = { open: "danger", resolved: "success", muted: "neutral" };
 const ERROR_SERVICES = ["backend", "ai-service", "worker"];
+
+const ActionIcon = ({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) => (
+  <button type="button" className="icon-button" title={label} aria-label={label} onClick={onClick} disabled={disabled}>
+    {children}
+  </button>
+);
 
 const CopyId = ({ value }: { value: string }) => {
   const { t } = useI18n();
@@ -133,14 +140,16 @@ const ErrorsSection = () => {
   };
 
   const columns: Column<ErrorGroup>[] = [
-    { header: t.ops.errService, render: (g) => <strong>{g.service}</strong> },
-    { header: t.ops.errRequest, render: (g) => <span className="mono text-small">{g.method} {g.route}</span> },
+    { header: t.ops.errService, nowrap: true, render: (g) => <strong>{g.service}</strong> },
+    { header: t.ops.errRequest, nowrap: true, render: (g) => <span className="mono text-small">{g.method} {g.route}</span> },
     {
       header: t.ops.errStatus,
+      nowrap: true,
       render: (g) => (g.status_code == null ? "—" : <StatusPill tone={g.status_code >= 500 ? "danger" : "warning"} label={String(g.status_code)} />),
     },
     {
       header: t.ops.errType,
+      nowrap: true,
       render: (g) => (
         <div className="stack" style={{ gap: 2 }}>
           <span className="mono text-small">{g.error_type ?? "—"}</span>
@@ -150,13 +159,15 @@ const ErrorsSection = () => {
     },
     {
       header: t.ops.errCount,
+      nowrap: true,
       align: "right",
       sortValue: (g) => g.count_window,
       render: (g) => `${g.count_window.toLocaleString()} / ${g.total_count.toLocaleString()}`,
     },
-    { header: t.ops.errLastSeen, sortValue: (g) => g.last_seen, render: (g) => <span title={new Date(g.last_seen).toLocaleString()}>{ago(g.last_seen)}</span> },
+    { header: t.ops.errLastSeen, nowrap: true, sortValue: (g) => g.last_seen, render: (g) => <span title={new Date(g.last_seen).toLocaleString()}>{ago(g.last_seen)}</span> },
     {
       header: t.ops.errState,
+      nowrap: true,
       render: (g) => (
         <div className="cluster">
           <StatusPill tone={ERROR_STATE_TONE[g.state]} label={t.ops.errorsStates[g.state]} />
@@ -166,26 +177,28 @@ const ErrorsSection = () => {
     },
     {
       header: t.ops.errMessage,
+      fill: true,
       render: (g) =>
         g.sample_message ? (
-          <span className="text-small" title={g.sample_message} style={{ display: "inline-block", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>
+          <span className="text-small" title={g.sample_message}>
             {g.sample_message}
           </span>
         ) : "—",
     },
-    { header: t.ops.errRequestId, render: (g) => (g.sample_request_id ? <CopyId value={g.sample_request_id} /> : "—") },
+    { header: t.ops.errRequestId, nowrap: true, render: (g) => (g.sample_request_id ? <CopyId value={g.sample_request_id} /> : "—") },
     ...(canAct
       ? [{
           header: t.common.actions,
+          nowrap: true,
           render: (g: ErrorGroup) => (
-            <div className="cluster">
+            <div className="table-actions">
               {g.state === "open" ? (
                 <>
-                  <button className="ghost-button small" onClick={() => act(g, "resolved", t.ops.errActions.resolve)} disabled={change.isPending}>{t.ops.errActions.resolve}</button>
-                  <button className="ghost-button small" onClick={() => act(g, "muted", t.ops.errActions.mute)} disabled={change.isPending}>{t.ops.errActions.mute}</button>
+                  <ActionIcon label={t.ops.errActions.resolve} onClick={() => act(g, "resolved", t.ops.errActions.resolve)} disabled={change.isPending}><CheckCircle2 size={16} /></ActionIcon>
+                  <ActionIcon label={t.ops.errActions.mute} onClick={() => act(g, "muted", t.ops.errActions.mute)} disabled={change.isPending}><BellOff size={16} /></ActionIcon>
                 </>
               ) : (
-                <button className="ghost-button small" onClick={() => act(g, "open", t.ops.errActions.reopen)} disabled={change.isPending}>{t.ops.errActions.reopen}</button>
+                <ActionIcon label={t.ops.errActions.reopen} onClick={() => act(g, "open", t.ops.errActions.reopen)} disabled={change.isPending}><RotateCcw size={16} /></ActionIcon>
               )}
             </div>
           ),

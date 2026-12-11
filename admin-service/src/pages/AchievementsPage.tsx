@@ -20,6 +20,8 @@ import { ENV } from "../lib/env";
 import { ColorField } from "../components/ColorField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
+import { Pencil, Trash2 } from "lucide-react";
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
@@ -588,12 +590,8 @@ export const AchievementsPage = () => {
                 header: "",
                 render: (row) => (
                   <div className="table-actions">
-                    <button className="ghost-button small" style={{ borderRadius: 9999 }} onClick={() => handleEdit(row)}>
-                      {t.common.edit}
-                    </button>
-                    <button className="ghost-button small danger" style={{ borderRadius: 9999 }} onClick={() => handleDelete(row)}>
-                      {t.common.delete}
-                    </button>
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",

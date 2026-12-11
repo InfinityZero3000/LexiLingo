@@ -14,6 +14,8 @@ import {
 import { ColorField } from "../components/ColorField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
+import { Eye, EyeOff, Pencil } from "lucide-react";
 
 const slugify = (text: string) =>
   text
@@ -182,11 +184,11 @@ export const CategoriesPage = () => {
       align: "right",
       render: (c) => (
         <div className="table-actions">
-          <button className="ghost-button small" onClick={() => open(c)}>{t.common.edit}</button>
+          <RowAction label={t.common.edit} icon={Pencil} onClick={() => open(c)} />
           {c.is_active ? (
-            <button className="ghost-button small danger" onClick={() => askHide(c)} disabled={hide.isPending}>{t.categoriesPage.hide}</button>
+            <RowAction label={t.categoriesPage.hide} icon={EyeOff} danger onClick={() => askHide(c)} disabled={hide.isPending} />
           ) : (
-            <button className="ghost-button small" onClick={() => show.mutate(c.id)} disabled={show.isPending}>{t.categoriesPage.show}</button>
+            <RowAction label={t.categoriesPage.show} icon={Eye} onClick={() => show.mutate(c.id)} disabled={show.isPending} />
           )}
         </div>
       ),
