@@ -5,7 +5,7 @@ Reusable dependencies for authentication, authorization, and RBAC
 """
 
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 import anyio
 from fastapi import Depends, HTTPException, Request, status
@@ -32,9 +32,17 @@ optional_security = HTTPBearer(auto_error=False)
 _AUTH_USER_LOAD = joinedload(User.role).noload(Role.permissions)
 
 
+def _request_token_payload(request: Request | None, token: str) -> dict[str, Any] | None:
+    cached = getattr(request.state, "_verified_bearer", None) if request is not None else None
+    if cached is not None and cached[0] == token and cached[1] is not None:
+        return cached[1]
+    return decode_token(token)
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,
 ) -> User:
     """
     Get current authenticated user from JWT token (REQUIRED).
@@ -52,7 +60,7 @@ async def get_current_user(
         )
     
     # 1) Try local JWT (backward compatibility)
-    payload = decode_token(token)
+    payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
             # Convert string to UUID for query
@@ -127,7 +135,8 @@ async def get_current_verified_user(
 
 async def get_current_user_optional(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,
 ) -> Optional[User]:
     """
     Get current authenticated user if token is provided (OPTIONAL).
@@ -147,16 +156,17 @@ async def get_current_user_optional(
         return None
     
     # 1) Try local JWT
-    payload = decode_token(token)
+    payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
             # Convert string to UUID for query
             user_id = uuid.UUID(sub) if isinstance(sub, str) else sub
             result = await db.execute(
-                select(User).where(User.id == user_id).options(selectinload(User.role))
+                select(User).where(User.id == user_id).options(_AUTH_USER_LOAD)
             )
             user = result.scalar_one_or_none()
             if user and user.is_active and password_still_matches(payload, user.hashed_password):
+                await release_read_transaction(db)
                 return user
         except (ValueError, TypeError):
             pass  # Invalid UUID format, try Firebase next
@@ -175,9 +185,11 @@ async def get_current_user_optional(
                 result = await db.execute(
                     select(User)
                     .where(User.id == user.id)
-                    .options(selectinload(User.role))
+                    .options(_AUTH_USER_LOAD)
                 )
-                return result.scalar_one_or_none() or user
+                loaded = result.scalar_one_or_none() or user
+                await release_read_transaction(db)
+                return loaded
         except ValueError:
             pass  # Invalid token, return None
     
