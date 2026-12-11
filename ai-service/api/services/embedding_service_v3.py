@@ -26,6 +26,21 @@ _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
 
 
+def get_shared_sentence_transformer(model_name: str, device: str) -> Any:
+    """The one SentenceTransformer per (model, device) in this process."""
+    from sentence_transformers import (
+        SentenceTransformer,
+    )  # lazy import: not available on all platforms
+
+    with _SHARED_MODELS_LOCK:
+        model = _SHARED_MODELS.get((model_name, device))
+        if model is None:
+            logger.info(f"Loading embedding model: {model_name} on {device}")
+            model = SentenceTransformer(model_name, device=device)
+            _SHARED_MODELS[(model_name, device)] = model
+        return model
+
+
 class EmbeddingServiceV3:
     def __init__(self) -> None:
         self._model = None
@@ -79,20 +94,9 @@ class EmbeddingServiceV3:
                 )
                 return None
             try:
-                from sentence_transformers import (
-                    SentenceTransformer,
-                )  # lazy import: not available on all platforms
-
-                cache_key = (self._model_name, self._device)
-                with _SHARED_MODELS_LOCK:
-                    cached = _SHARED_MODELS.get(cache_key)
-                    if cached is None:
-                        logger.info(
-                            f"Loading embedding model: {self._model_name} on {self._device}"
-                        )
-                        cached = SentenceTransformer(self._model_name, device=self._device)
-                        _SHARED_MODELS[cache_key] = cached
-                    self._model = cached
+                self._model = get_shared_sentence_transformer(
+                    self._model_name, self._device
+                )
             except Exception as exc:  # pragma: no cover - environment-dependent
                 self._fallback_mode = True
                 self._fallback_reason = str(exc)

@@ -257,7 +257,9 @@ async def _register_minilm(gateway: ModelGateway) -> None:
         loader_fn=loader,
         unloader_fn=unloader,
         description="all-MiniLM-L6-v2 for sentence embeddings and semantic search",
-        estimated_memory_mb=350,
+        # Shares EmbeddingServiceV3's resident model, so it adds nothing to the
+        # model budget; unloading only drops the reference and a reload is a lookup.
+        estimated_memory_mb=0,
         priority=ModelPriority.NORMAL,
         idle_timeout_seconds=300,  # 5 minutes
         preload=False,
