@@ -6,6 +6,10 @@ export type Column<T> = {
   header: React.ReactNode;
   render: (row: T) => React.ReactNode;
   align?: "left" | "center" | "right";
+  /** Keeps the column on one line so it fits its content. */
+  nowrap?: boolean;
+  /** Takes the remaining width; long content is cut with an ellipsis. */
+  fill?: boolean;
   /** Sorts the rows already on screen. */
   sortValue?: (row: T) => SortValue;
   /** Server-side sort: clicking reports this key through `onSort`. */
@@ -70,7 +74,7 @@ export const DataTable = <T,>({
               return (
                 <th
                   key={idx}
-                  style={{ textAlign: col.align || "left" }}
+                  style={{ textAlign: col.align || "left", whiteSpace: col.nowrap || col.fill ? "nowrap" : undefined }}
                   aria-sort={isSortable(col) ? (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none") : undefined}
                 >
                   {isSortable(col) ? (
@@ -89,7 +93,14 @@ export const DataTable = <T,>({
           {shown.map((row, idx) => (
             <tr key={rowKey ? rowKey(row) : idx}>
               {columns.map((col, cIdx) => (
-                <td key={cIdx} style={{ textAlign: col.align || "left" }}>
+                <td
+                  key={cIdx}
+                  style={{
+                    textAlign: col.align || "left",
+                    whiteSpace: col.nowrap || col.fill ? "nowrap" : undefined,
+                    ...(col.fill ? { width: "100%", maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis" } : null),
+                  }}
+                >
                   {col.render(row)}
                 </td>
               ))}
