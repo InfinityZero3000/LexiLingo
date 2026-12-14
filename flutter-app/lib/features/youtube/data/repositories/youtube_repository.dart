@@ -52,6 +52,7 @@ class YouTubeRepository {
 
   /// Search for YouTube videos.
   Future<YouTubeSearchResult> searchVideos({
+    bool popular = false,
     required String query,
     int maxResults = 10,
     String? channelId,
@@ -59,6 +60,7 @@ class YouTubeRepository {
   }) async {
     final params = {
       'q': query,
+      if (popular) 'popular': 'true',
       'max_results': maxResults.toString(),
       if (channelId != null) 'channel_id': channelId,
       if (pageToken != null) 'page_token': pageToken,

@@ -249,6 +249,7 @@ async def search_videos(
     max_results: int = Query(10, ge=1, le=25),
     channel_id: Optional[str] = Query(None, description="Filter by channel ID"),
     page_token: Optional[str] = Query(None, description="Pagination token"),
+    popular: bool = Query(False, description="Order by view count instead of relevance"),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -268,6 +269,8 @@ async def search_videos(
         cache_parts.append(f"ch:{channel_id}")
     if page_token:
         cache_parts.append(f"page:{page_token}")
+    if popular:
+        cache_parts.append("order:viewCount")
     cache_key = f"youtube:search:{':'.join(cache_parts)}"
 
     cache_service = APICacheService(db)
@@ -278,6 +281,7 @@ async def search_videos(
             api_name="youtube",
             fetch_fn=lambda: _youtube_search(
                 q=q,
+                popular=popular,
                 max_results=max_results,
                 channel_id=channel_id,
                 page_token=page_token,
@@ -666,6 +670,7 @@ async def _youtube_search(
     channel_id: Optional[str] = None,
     page_token: Optional[str] = None,
     require_captions: bool = True,
+    popular: bool = False,
 ) -> dict:
     """Call YouTube Data API v3 search.list endpoint."""
     params: dict = {
@@ -677,6 +682,8 @@ async def _youtube_search(
     }
     # Apply caption filter only for keyword searches — not for channel browsing,
     # which would exclude videos with only auto-generated captions.
+    if popular:
+        params["order"] = "viewCount"
     if require_captions:
         params["videoCaption"] = "closedCaption"
     if q:

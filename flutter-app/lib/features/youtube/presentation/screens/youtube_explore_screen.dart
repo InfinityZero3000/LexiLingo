@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
@@ -42,10 +45,10 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     _youtubeProvider = context.read<YouTubeProvider>();
     _tabController = TabController(length: 4, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _youtubeProvider.clearSearch();
       _youtubeProvider.loadChannels();
-      _youtubeProvider.loadSavedVideos();
-      _youtubeProvider.loadRecommendations();
+      _refreshFeed();
     });
     _scrollController.addListener(_onScroll);
   }
@@ -87,14 +90,33 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     });
   }
 
-  void _openVideo(YouTubeVideo video) {
+  Future<void> _refreshFeed() {
+    final words = context.read<VocabProvider?>()?.words;
+    final courses = context.read<CourseProvider?>()?.enrolledCourses;
+    return _youtubeProvider.loadRecommendations(
+      level: context.read<AuthProvider?>()?.user?.cefrLevel ?? '',
+      studyTerms: [
+        if (courses != null)
+          for (final course in courses.take(8)) ...[
+            course.title,
+            ...course.tags,
+          ],
+        if (words != null)
+          for (final word in words.where((w) => !w.isLearned).take(40))
+            word.word,
+      ],
+    );
+  }
+
+  Future<void> _openVideo(YouTubeVideo video) async {
     trackContentInteraction(
       itemType: 'video',
       itemId: video.videoId,
       action: 'open',
       source: 'youtube_explore',
     );
-    Navigator.pushNamed(context, '/youtube/player', arguments: video);
+    await Navigator.pushNamed(context, '/youtube/player', arguments: video);
+    if (mounted) await _refreshFeed();
   }
 
   @override
@@ -123,7 +145,10 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                           child: TabBarView(
                             controller: _tabController,
                             children: [
-                              _buildHome(provider),
+                              RefreshIndicator(
+                                onRefresh: _refreshFeed,
+                                child: _buildHome(provider),
+                              ),
                               _buildRecommendationsTab(provider),
                               _buildSavedTab(provider),
                               _buildHistoryTab(provider),
@@ -310,6 +335,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     final categories = _categories;
 
     return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       controller: _scrollController,
       slivers: [
         if (hero.isNotEmpty)
@@ -386,16 +412,16 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
         // leave the channels and nothing else, with no hint that anything broke.
         if (recommended.isEmpty &&
             !provider.isLoadingRecommendations &&
-            provider.error != null)
+            provider.recommendationError != null)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xl),
               child: EmptyStateWidget(
                 icon: PhosphorIconsBold.warningCircle,
                 iconSize: 40,
-                title: _localizedApiError(provider.error!),
+                title: _localizedApiError(provider.recommendationError!),
                 actionLabel: 'common.retry'.tr(),
-                onAction: provider.loadRecommendations,
+                onAction: _refreshFeed,
               ),
             ),
           ),
@@ -458,6 +484,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
 
   Widget _videoList(YouTubeProvider provider, List<YouTubeVideo> videos) {
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, AppSpacing.xxl),
       itemCount: videos.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
@@ -549,12 +576,13 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
   }
 
   Widget _buildRecommendationsTab(YouTubeProvider provider) {
-    if (provider.isLoadingRecommendations) {
+    if (provider.isLoadingRecommendations &&
+        provider.recommendedVideos.isEmpty) {
       return const Center(child: LottieLoadingWidget.medium());
     }
     final videos = provider.recommendedVideos;
     return RefreshIndicator(
-      onRefresh: provider.loadRecommendations,
+      onRefresh: _refreshFeed,
       child: videos.isEmpty
           ? _scrollableEmpty(
               EmptyStateWidget(
@@ -563,7 +591,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                 title: 'youtube.noRecommendations'.tr(),
                 description: 'youtube.noRecommendationsDesc'.tr(),
                 actionLabel: 'home.reload'.tr(),
-                onAction: provider.loadRecommendations,
+                onAction: _refreshFeed,
               ),
             )
           : _videoList(provider, videos),

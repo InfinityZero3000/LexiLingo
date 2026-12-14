@@ -85,6 +85,7 @@ class _Videos extends Fake implements YouTubeRepository {
   final gate = Completer<YouTubeSearchResult>();
   @override
   Future<YouTubeSearchResult> searchVideos({
+    bool popular = false,
     required String query,
     int maxResults = 10,
     String? channelId,

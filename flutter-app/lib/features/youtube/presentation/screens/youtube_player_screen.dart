@@ -16,6 +16,7 @@ import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/youtube_entities.dart';
+import '../../domain/services/playback_progress.dart';
 import '../providers/youtube_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -47,6 +48,10 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
   int _activeCaptionIndex = -1;
   double _playbackSpeed = 1.0;
   bool _streakUpdated = false;
+  final _view = PlaybackProgress();
+  late final YouTubeProvider _videos;
+  late final int _viewerEpoch;
+
   bool _polling = false;
 
   /// Watch time, credited in idempotent chunks by the shared tracker.
@@ -69,6 +74,8 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
   @override
   void initState() {
     super.initState();
+    _videos = context.read<YouTubeProvider>();
+    _viewerEpoch = _videos.resetEpoch;
 
     _fadeController = AnimationController(
       vsync: this,
@@ -117,9 +124,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = context.read<YouTubeProvider>();
-      provider.loadCaptions(widget.video.videoId);
-      provider.addToHistory(widget.video);
+      if (mounted && !_videos.isStale(_viewerEpoch)) {
+        _videos.loadCaptions(widget.video.videoId);
+      }
     });
   }
 
@@ -148,17 +155,25 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
       _sincePoll.reset();
       if (!mounted || posMs == _currentPositionMs) return;
 
-      _watchTime.add(
-        Duration(
-          milliseconds: (posMs - _currentPositionMs).clamp(
-            0,
-            wallMs.clamp(0, _kWatchTickCapMs),
-          ),
-        ),
+      if (_videos.isStale(_viewerEpoch)) return;
+      final elapsed = (posMs - _currentPositionMs).clamp(
+        0,
+        wallMs.clamp(0, _kWatchTickCapMs),
       );
+      _watchTime.add(Duration(milliseconds: elapsed));
+      // Suppress this video immediately, before navigation can return to
+      // Explore. A meaningful watch replaces this session-only skip.
+      if (elapsed > 0 && _view.watchedMs == 0) {
+        _videos.skipVideo(widget.video.videoId);
+      }
+      if (_view.advance(
+        elapsed,
+        _ytController.metadata.duration.inMilliseconds,
+      )) {
+        unawaited(_videos.addToHistory(widget.video, fraction: _view.fraction));
+      }
 
-      // Update streak once per session after 30 seconds of watching
-      if (!_streakUpdated && posMs >= 30000) {
+      if (!_streakUpdated && _view.watchedMs >= 30000) {
         _streakUpdated = true;
         context.read<StreakProvider>().updateStreak();
       }
