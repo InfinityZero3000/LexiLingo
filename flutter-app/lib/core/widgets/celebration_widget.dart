@@ -176,7 +176,7 @@ class _CelebrationScreenState extends State<CelebrationScreen>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  theme.primaryColor.withValues(alpha: 0.1),
+                  theme.colorScheme.primary.withValues(alpha: 0.1),
                   theme.scaffoldBackgroundColor,
                 ],
               ),
@@ -297,7 +297,7 @@ class _CelebrationScreenState extends State<CelebrationScreen>
                         onPressed: widget.onContinue,
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: theme.primaryColor,
+                          backgroundColor: theme.colorScheme.primary,
                           foregroundColor: theme.colorScheme.onPrimary,
                           shape: RoundedRectangleBorder(
                             borderRadius: AppRadius.mdAll,
