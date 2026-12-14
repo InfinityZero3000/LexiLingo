@@ -135,21 +135,29 @@ async def _record_review_proficiency(
 
 # ===== Word of the Day =====
 
-async def _revision(db: AsyncSession) -> str:
-    """Version list caches across workers, including admin edits and deletes."""
-    key = "vocab_revision:v1"
+async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
+    """Keep the size and revision together so a cold daily lookup needs only two queries."""
+    key = "vocab_revision:v2"
     cached = await get_cached(key)
     if cached is not None:
-        return cached
-    # Include every updated_at so concurrent transactions committing out of
-    # timestamp order are visible. No user identifiers leave the server.
-    count, stamp = (await db.execute(select(
-        func.count(VocabularyItem.id),
-        func.sum(func.extract("epoch", VocabularyItem.updated_at)),
-    ))).one()
+        return cached["count"], cached["revision"]
+
+    # Include every updated_at so commits out of timestamp order are visible.
+    result = await db.execute(
+        select(
+            func.count(VocabularyItem.id),
+            func.sum(func.extract("epoch", VocabularyItem.updated_at)),
+        )
+    )
+    count, stamp = result.one()
     token = f"{count}-{stamp or 0}"
-    await set_cached(key, token, ttl=3)
-    return token
+    await set_cached(key, {"count": count, "revision": token}, ttl=3)
+    return count, token
+
+
+async def _revision(db: AsyncSession) -> str:
+    _, revision = await _catalog_snapshot(db)
+    return revision
 
 
 @router.get("/items/revision")
@@ -165,19 +173,19 @@ async def get_word_of_day(
     """Return a deterministic word of the day — no auth required.
 
     Selection: date.toordinal() % total_count, giving a stable word per calendar day.
-    Cached for 24h so repeated calls within the same day hit Redis, not the DB.
+    Cache each daily selection per catalog revision for up to 24 hours.
     """
-    cache_key = build_cache_key("word_of_day", revision=await _revision(db), date=str(date.today()))
+    today = date.today()
+    total, revision = await _catalog_snapshot(db)
+    cache_key = build_cache_key("word_of_day", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
     if cached:
         return VocabularyItemResponse.model_validate(cached)
 
-    count_result = await db.execute(select(func.count()).select_from(VocabularyItem))
-    total = count_result.scalar_one()
     if total == 0:
         raise HTTPException(status_code=404, detail="No vocabulary items found")
 
-    offset = date.today().toordinal() % total
+    offset = today.toordinal() % total
     item_result = await db.execute(
         select(VocabularyItem)
         .order_by(VocabularyItem.created_at, VocabularyItem.id)
@@ -328,7 +336,7 @@ async def get_user_collection(
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid status. Must be one of: learning, reviewing, mastered, archived"
+                detail="Invalid status. Must be one of: learning, reviewing, mastered, archived"
             )
     
     # Auto-seed basic words if missing
@@ -412,7 +420,7 @@ async def _lookup_word(word: str) -> dict:
     try:
         return await asyncio.wait_for(_fetch_word_data(word), timeout=12.0)
     except Exception as exc:
-        logger.warning("Quick-save lookup failed for %r (%s)", word, type(exc).__name__)
+        logging.getLogger(__name__).warning("Quick-save lookup failed (%s)", type(exc).__name__)
         return {}
 
 
