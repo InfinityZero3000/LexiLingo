@@ -16,8 +16,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.learning_eval import LearningEvalAttempt, LearningEvalEnrollment
 from app.models.user import User
+from app.services.learning_eval_campaign import is_real_account
 from app.services.learning_eval_study import post_window
 from app.services.nurture_service import Recipient, _claim, _tokens
 from app.services.push_notification_service import PushNotificationService
@@ -82,7 +84,7 @@ async def select_due(db: AsyncSession, now: datetime) -> list[tuple[Recipient, s
     )
     due: list[tuple[Recipient, str]] = []
     for enrollment, user, pre in rows:
-        if user.id in sat_post:
+        if user.id in sat_post or not is_real_account(user):
             continue
         submitted = pre.submitted_at if pre.submitted_at.tzinfo else pre.submitted_at.replace(tzinfo=UTC)
         kind = due_kind(submitted, now)
@@ -104,6 +106,8 @@ async def select_due(db: AsyncSession, now: datetime) -> list[tuple[Recipient, s
 
 
 async def run_post_reminders(db: AsyncSession, now: datetime | None = None, push=None) -> dict[str, int]:
+    if not settings.LEARNING_EVAL_REMINDERS_ENABLED:
+        return {"selected": 0, "inbox": 0, "pushed": 0, "duplicate": 0, "push_failed": 0, "disabled": 1}
     now = now or datetime.now(UTC)
     push = push or PushNotificationService()
     result = {"selected": 0, "inbox": 0, "pushed": 0, "duplicate": 0, "push_failed": 0}

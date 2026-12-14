@@ -1,0 +1,13 @@
+[Unit]
+Description=Sample production campaign CPU memory restarts and database connections
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/lexilingo
+UMask=0077
+ExecStart=/usr/bin/flock -n /var/lib/lexilingo/research-operations.lock /usr/bin/python3 /opt/lexilingo/scripts/research_campaign.py --config /opt/lexilingo/docs/research/production-campaign-2026-12.json --operations-only
+TimeoutStartSec=60
+Nice=10

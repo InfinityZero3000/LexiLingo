@@ -151,6 +151,30 @@ class VoiceSession:
     async def _finalize_segment(self) -> None:
         if not self._segment:
             return
+        from api.services.production_telemetry import record
+
+        started = time.monotonic()
+        speech_end = self._vad_speech_end_at
+        previous_finals = self._finals_count
+        outcome = "error"
+        try:
+            await self._finalize_segment_impl()
+            outcome = "success" if self._finals_count > previous_finals else "no_speech"
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        finally:
+            record("production_voice_metrics", {
+                "event_type": "stt_segment", "outcome": outcome,
+                "latency_ms": (time.monotonic() - started) * 1000,
+                "speech_end_to_final_ms": ((time.monotonic() - speech_end) * 1000
+                                           if speech_end is not None and outcome == "success" else None),
+                "server_scope": "server_segment_finalization",
+            })
+
+    async def _finalize_segment_impl(self) -> None:
+        if not self._segment:
+            return
         audio = AudioSegment(
             pcm16=bytes(self._segment),
             start_ms=self._segment_start_ms,

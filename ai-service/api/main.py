@@ -34,6 +34,7 @@ from api.core.config import get_settings
 from api.services.lexi_session_store import LEXI_RETENTION_SECONDS
 from api.core.metrics import enable_metrics
 from api.core.request_clock import RequestClockMiddleware
+from api.services.production_telemetry import ProductionMeasurementMiddleware
 from api.services.ops_error_reporter import OpsErrorMiddleware, unhandled_exception_handler
 
 # Setup logging
@@ -453,6 +454,11 @@ async def lifespan(app: FastAPI):
         await stop_learner_observation_forwarder()
     except Exception as e:
         logger.warning(f"Failed to stop learner observation forwarder cleanly: {e}")
+    from api.services.production_telemetry import flush as flush_production_measurements
+    from api.services.trace_cag.turn_metrics import flush_turn_metrics
+
+    await flush_production_measurements()
+    await flush_turn_metrics()
     await mongodb_manager.disconnect()
     await RedisClient.close()
     try:
@@ -517,6 +523,7 @@ app.add_middleware(
 # Added first so RequestClockMiddleware (added last) stays the outermost layer.
 enable_metrics(app)
 app.add_middleware(OpsErrorMiddleware)
+app.add_middleware(ProductionMeasurementMiddleware)
 app.add_middleware(RequestClockMiddleware)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 

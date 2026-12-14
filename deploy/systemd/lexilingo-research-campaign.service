@@ -1,0 +1,13 @@
+[Unit]
+Description=Snapshot real production learning and AI campaign data
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/lexilingo
+UMask=0077
+ExecStart=/usr/bin/flock -n /var/lib/lexilingo/research-campaign.lock /usr/bin/python3 /opt/lexilingo/scripts/research_campaign.py --config /opt/lexilingo/docs/research/production-campaign-2026-12.json
+TimeoutStartSec=420
+Nice=10

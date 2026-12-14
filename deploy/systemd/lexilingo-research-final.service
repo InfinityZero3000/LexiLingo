@@ -1,0 +1,13 @@
+[Unit]
+Description=Freeze preregistered production learning campaign analysis
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/lexilingo
+UMask=0077
+ExecStart=/usr/bin/flock -w 120 /var/lib/lexilingo/research-campaign.lock /usr/bin/python3 /opt/lexilingo/scripts/research_campaign.py --config /opt/lexilingo/docs/research/production-campaign-2026-12.json --final
+TimeoutStartSec=600
+Nice=10

@@ -317,3 +317,31 @@ def test_the_turn_metrics_row_has_the_field_even_when_nothing_measured_it():
     from api.services.trace_cag import turn_metrics
 
     assert turn_metrics.build_turn_metrics({})["pre_handler_ms"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overrides", [
+    {"degraded_reason": "TimeoutError", "error": "TimeoutError", "cache_policy": "off"},
+    {"cache_policy": "off"},
+    {"cache_bypass": "learner_epoch_unavailable"},
+    {"cache_hit": None},
+])
+async def test_unobserved_cache_lookup_never_becomes_a_measured_miss(mock_db, monkeypatch, overrides):
+    from api.services.trace_cag.turn_metrics import build_turn_metrics
+
+    _, recorded = await _stream(_state(**overrides), mock_db, monkeypatch)
+
+    assert len(recorded) == 1
+    assert recorded[0]["cache_hit"] is None
+    assert build_turn_metrics(recorded[0])["cache_hit"] is None
+
+
+@pytest.mark.asyncio
+async def test_personalization_bypass_keeps_stored_cache_outcome_unknown(mock_db, monkeypatch):
+    from api.services.trace_cag.turn_metrics import build_turn_metrics
+
+    metadata, recorded = await _stream(_state(), mock_db, monkeypatch, card_facts="XP: 120")
+
+    assert metadata["cache_bypass"] == "facts"
+    assert recorded[0]["cache_hit"] is None
+    assert build_turn_metrics(recorded[0])["cache_hit"] is None

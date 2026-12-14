@@ -23,6 +23,7 @@ from app.services.learning_effectiveness_eval import (
     POST_TEST_TITLE,
     PRE_TEST_TITLE,
 )
+from app.services.learning_eval_campaign import campaign_payload, enrollment_open, is_real_account
 from app.services.learning_eval_practice_bank import PRACTICE_ITEMS, PracticeItem, grade_practice
 from app.services.learning_eval_study import (
     ASSIGNMENT_PROCEDURE,
@@ -132,9 +133,15 @@ async def status(db: AsyncSession, user: User, now: datetime) -> dict[str, Any]:
     enrollment = await get_enrollment(db, user.id)
     attempts = await get_attempts(db, user.id)
     phase = phase_of(enrollment, attempts, now)
+    eligible = is_real_account(user)
+    accepting = enrollment_open(now)
+    if enrollment is None and (not eligible or not accepting):
+        phase = "unavailable"
     pre, post = attempts.get("pre"), attempts.get("post")
     out: dict[str, Any] = {
         "phase": phase,
+        "eligible": eligible,
+        "campaign": campaign_payload(now),
         "consent_version": CONSENT_VERSION,
         "enrolled": enrollment is not None,
         "pre": _attempt_summary(pre),
@@ -172,6 +179,8 @@ def _attempt_summary(attempt: LearningEvalAttempt | None) -> dict[str, Any] | No
 
 
 async def consent(db: AsyncSession, user: User, version: str, now: datetime) -> LearningEvalEnrollment:
+    if not is_real_account(user):
+        raise StudyRefusal(403, "ineligible", "Only active real learner accounts may join the study")
     if version != CONSENT_VERSION:
         raise StudyRefusal(409, "stale_consent", "Consent text has changed", current_version=CONSENT_VERSION)
     user_id = user.id  # read before any rollback can expire the instance
@@ -182,6 +191,8 @@ async def consent(db: AsyncSession, user: User, version: str, now: datetime) -> 
             # enrolment would not be a fresh, independent participant.
             raise StudyRefusal(409, "withdrawn", "Withdrawn participants cannot re-enrol")
         return existing
+    if not enrollment_open(now):
+        raise StudyRefusal(409, "recruitment_closed", "Study recruitment is not open")
     if not await papers_ready(db):
         # Enrolling someone who then cannot start would be a dead end.
         raise StudyRefusal(409, "no_paper", "The study papers have not been seeded")
@@ -296,6 +307,8 @@ async def start(db: AsyncSession, user: User, form: str, now: datetime) -> Learn
     if form not in PAPER_TITLES:
         raise StudyRefusal(404, "bad_form", "Unknown paper")
     user_id = user.id
+    if not is_real_account(user):
+        raise StudyRefusal(403, "ineligible", "This account is not eligible for the study")
     enrollment = await get_enrollment(db, user_id)
     attempts = await get_attempts(db, user_id)
     existing = attempts.get(form)
@@ -304,6 +317,8 @@ async def start(db: AsyncSession, user: User, form: str, now: datetime) -> Learn
             await _expire(db, existing, enrollment)
             raise StudyRefusal(410, "expired", "This sitting has lapsed", keep_writes=True)
         return existing
+    if form == "pre" and not enrollment_open(now):
+        raise StudyRefusal(409, "recruitment_closed", "The Pre-test must start during recruitment")
     phase = phase_of(enrollment, attempts, now)
     if phase != form:
         details: dict[str, Any] = {"phase": phase}

@@ -120,6 +120,9 @@ async def get_current_user(
             detail="Invalid or expired authentication token",
         )
 
+    from api.services.production_telemetry import bind_actor
+
+    bind_actor(str(payload.get("sub")))
     return AuthenticatedUser(
         user_id=str(payload.get("sub")),
         token_type=str(payload.get("type") or "access"),
