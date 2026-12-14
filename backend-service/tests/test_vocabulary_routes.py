@@ -33,6 +33,14 @@ USER_VOCAB_ID = "00000000-0000-0000-0000-000000000060"
 # ============================================================================
 
 @pytest.fixture(autouse=True)
+def _mock_catalog_version():
+    # These route tests supply canned SQL results. Real revision queries are
+    # covered against PostgreSQL in test_vocabulary_live.py.
+    with patch("app.routes.vocabulary._revision", new=AsyncMock(return_value="fixture")):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _no_enrichment_broker():
     with patch("app.routes.vocabulary.schedule_enrichment", autospec=True) as queued:
         yield queued

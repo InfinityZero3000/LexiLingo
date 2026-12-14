@@ -189,16 +189,12 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
-                          if (widget.word.audioUrl != null &&
-                              widget.word.audioUrl!.isNotEmpty) ...[
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: SpeakButton(
-                                text: widget.word.word,
-                                size: 48,
-                              ),
-                            ),
-                          ],
+                          const SizedBox(width: 12),
+                          SpeakIconButton(
+                            text: widget.word.word,
+                            audioUrl: widget.word.recording,
+                            size: 32,
+                          ),
                         ],
                       ),
 
@@ -499,6 +495,7 @@ class _CardBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final credit = word.translation?['audio_credit'];
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 260),
@@ -540,12 +537,24 @@ class _CardBack extends StatelessWidget {
               const Spacer(),
               SpeakIconButton(
                 text: word.word,
+                audioUrl: word.recording,
                 size: 22,
                 color: Theme.of(context).colorScheme.primary,
               ),
             ],
           ),
 
+          if (credit is Map && word.recording != null)
+            SelectableText(
+              [
+                'Free Dictionary API · Wikimedia Commons',
+                credit['artist'],
+                credit['license'],
+                credit['source'],
+                credit['license_url'],
+              ].whereType<String>().join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const Divider(height: 24),
 
           // Definition

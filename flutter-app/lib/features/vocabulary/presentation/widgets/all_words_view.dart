@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -18,7 +19,14 @@ const _levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 /// Every word in the library, a page at a time, with its total.
 class AllWordsView extends StatefulWidget {
-  const AllWordsView({super.key, required this.dataSource, this.pageSize = 30});
+  const AllWordsView({
+    super.key,
+    required this.dataSource,
+    this.pageSize = 30,
+    this.revision,
+  });
+
+  final String? revision;
 
   final VocabularyRemoteDataSource dataSource;
   final int pageSize;
@@ -35,6 +43,7 @@ class _AllWordsViewState extends State<AllWordsView> {
           final items = await widget.dataSource.getVocabularyItems(
             difficultyLevel: filters['level'] as String?,
             search: filters['search'] as String?,
+            revision: widget.revision,
             limit: request.limit,
             offset: request.offset,
           );
@@ -53,8 +62,46 @@ class _AllWordsViewState extends State<AllWordsView> {
     _loadCount();
   }
 
+  Timer? _retry;
+
+  @override
+  void didUpdateWidget(AllWordsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revision != oldWidget.revision) {
+      _retry?.cancel();
+      final revision = widget.revision;
+      if (revision == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.revision == revision) {
+          unawaited(_refreshRevision(revision));
+        }
+      });
+    }
+  }
+
+  Future<void> _refreshRevision(String? revision) async {
+    final loaded = await _controller.refreshLoaded();
+    if (!mounted || revision != widget.revision) return;
+    if (loaded) {
+      await _loadCount();
+    } else {
+      _retry?.cancel();
+      _retry = Timer.periodic(const Duration(seconds: 15), (timer) {
+        if (!mounted || widget.revision != revision) {
+          timer.cancel();
+        } else if (WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          timer.cancel();
+          unawaited(_refreshRevision(revision));
+        }
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _retry?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -101,7 +148,7 @@ class _AllWordsViewState extends State<AllWordsView> {
   Widget build(BuildContext context) {
     final saved = {
       for (final w in context.watch<VocabProvider>().words)
-        w.word.toLowerCase(),
+        (w.word.toLowerCase(), w.partOfSpeech?.toLowerCase()),
     };
     final total = _total;
     return Column(
@@ -164,7 +211,11 @@ class _AllWordsViewState extends State<AllWordsView> {
               item: item,
               saved:
                   _savedNow.contains(item.id) ||
-                  saved.contains(item.word.toLowerCase()),
+                  saved.contains((item.word.toLowerCase(), null)) ||
+                  saved.contains((
+                    item.word.toLowerCase(),
+                    item.partOfSpeech.toLowerCase(),
+                  )),
               saving: _saving.contains(item.id),
               onSave: () => _save(item),
             ),
@@ -193,6 +244,7 @@ class _WordRow extends StatelessWidget {
     definition: item.definition,
     pronunciation: item.pronunciation,
     audioUrl: item.audioUrl,
+    example: item.examples.firstOrNull,
     partOfSpeech: item.partOfSpeech,
     tags: item.tags,
     translation: item.translation,
@@ -202,6 +254,8 @@ class _WordRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final locale = Localizations.localeOf(context).languageCode;
+    final gloss = item.getTranslation(locale);
     final ipa = item.pronunciation ?? '';
     return Material(
       color: scheme.surface,
@@ -243,9 +297,10 @@ class _WordRow extends StatelessWidget {
                           StatusPill(label: item.difficultyLevel),
                       ],
                     ),
+                    if (gloss != null) Text(gloss, style: text.bodyMedium),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      item.definition,
+                      item.getDefinitionTranslation(locale) ?? item.definition,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodyMedium?.copyWith(

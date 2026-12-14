@@ -163,6 +163,11 @@ if Celery is not None:
             "schedule": crontab(minute=0, hour=0),
         },
         # Safety net for words saved while Groq was down or the broker was unreachable.
+        "vocabulary-audio": {
+            "task": "app.tasks.vocabulary_enrichment.fetch_missing_audio",
+            "schedule": crontab(minute="*/5"),
+            "options": {"expires": 240},
+        },
         "enrich-incomplete-vocabulary": {
             "task": "app.tasks.vocabulary_enrichment.enrich_incomplete_vocabulary",
             "schedule": crontab(minute="*/30"),

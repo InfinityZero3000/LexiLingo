@@ -16,6 +16,7 @@ abstract class VocabularyRemoteDataSource {
   Future<List<VocabularyItemModel>> getVocabularyItems({
     String? courseId,
     String? lessonId,
+    String? revision,
     String? difficultyLevel,
     String? tag,
     String? search,
@@ -86,6 +87,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   Future<List<VocabularyItemModel>> getVocabularyItems({
     String? courseId,
     String? lessonId,
+    String? revision,
     String? difficultyLevel,
     String? tag,
     String? search,
@@ -100,6 +102,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
           'offset': offset.toString(),
           if (courseId != null) 'course_id': courseId,
           if (lessonId != null) 'lesson_id': lessonId,
+          if (revision != null) 'revision': revision,
           if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
           if (tag != null) 'tag': tag,
           if (search != null) 'search': search,
