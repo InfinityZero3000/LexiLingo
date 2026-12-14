@@ -128,7 +128,7 @@ class _QuizWidgetState extends State<QuizWidget>
                       SpeakIconButton(
                         text: widget.exercise.question,
                         size: 24,
-                        color: Theme.of(context).primaryColor,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ],
                   ),

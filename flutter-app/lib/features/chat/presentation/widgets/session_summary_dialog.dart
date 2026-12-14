@@ -120,7 +120,11 @@ class SessionSummaryDialog extends StatelessWidget {
                 onPressed: () => Navigator.of(context).pop(),
                 style: FilledButton.styleFrom(
                   backgroundColor: accent,
-                  foregroundColor: Theme.of(context).colorScheme.surface,
+                  foregroundColor:
+                      ThemeData.estimateBrightnessForColor(accent) ==
+                          Brightness.light
+                      ? AppColors.textDark
+                      : AppColors.surfaceLight,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),

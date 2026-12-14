@@ -96,7 +96,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                       SpeakIconButton(
                         text: widget.exercise.question,
                         size: 24,
-                        color: Theme.of(context).primaryColor,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ],
                   ),
@@ -176,7 +176,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 borderSide: BorderSide(
-                  color: Theme.of(context).primaryColor,
+                  color: Theme.of(context).colorScheme.primary,
                   width: AppBorderWidth.regular,
                 ),
               ),
@@ -288,7 +288,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                         'learning.correctAnswer'.tr(),
                         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey[700],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 4),
