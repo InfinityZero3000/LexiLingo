@@ -433,7 +433,10 @@ class VocabularyCRUD:
         if status:
             query = query.where(UserVocabulary.status == status)
 
-        query = query.limit(limit).offset(offset).order_by(UserVocabulary.added_at.desc())
+        # Starter words share a timestamp. Keep page boundaries deterministic.
+        query = query.limit(limit).offset(offset).order_by(
+            UserVocabulary.added_at.desc(), UserVocabulary.id.desc()
+        )
 
         result = await db.execute(query)
         return list(result.scalars().all())

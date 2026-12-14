@@ -202,6 +202,18 @@ async def test_vocabulary_auto_seeding_and_isolation(
     assert cnt_a_after == 200
     assert cnt_b_after == 0
 
+    # A starter batch shares added_at. Adjacent pages must cover it exactly once.
+    first = await vocabulary_crud.get_user_vocabulary_list(db_session, user_a.id, limit=100)
+    second = await vocabulary_crud.get_user_vocabulary_list(
+        db_session, user_a.id, limit=100, offset=100
+    )
+    assert len({row.id for row in first + second}) == 200
+    assert [row.id for row in first + second] == [
+        row.id for row in sorted(
+            first + second, key=lambda row: (row.added_at, row.id), reverse=True
+        )
+    ]
+
     # 3. Seed basic 200 words for User B
     await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
     cnt_b_after_seed = await db_session.scalar(

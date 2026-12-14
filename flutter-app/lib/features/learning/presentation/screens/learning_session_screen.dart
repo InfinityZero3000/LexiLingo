@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -335,7 +336,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       struck: provider.currentHint?.strikesOptions == true
                           ? provider.currentHint!.eliminated.toSet()
                           : const {},
-                      child: _buildExerciseContent(context, provider),
+                      child: QuickSaveLongPress(
+                        key: ValueKey(provider.currentExercise?.id),
+                        sourceType: 'course_lesson',
+                        sourceReference: provider.currentExercise?.id,
+                        contextSentence: provider.currentExercise?.question,
+                        child: _buildExerciseContent(context, provider),
+                      ),
                     ),
                   ),
 

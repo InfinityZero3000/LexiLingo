@@ -13,6 +13,33 @@ class _AlwaysConnectedNetworkInfo implements NetworkInfo {
 }
 
 void main() {
+  test(
+    'keeps the selected word in a bounded Unicode context and URL',
+    () async {
+      final api = ApiClient(
+        client: MockClient((request) async {
+          final body = jsonDecode(utf8.decode(request.bodyBytes));
+          expect(body['source_reference'].runes.length, 255);
+          expect(body['context_sentence'].runes.length, 240);
+          expect(body['context_sentence'], endsWith('Won’t forget.'));
+          expect(body['word'], "won't");
+          return http.Response(jsonEncode({'normalized_word': "won't"}), 201);
+        }),
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+      );
+      final service = QuickSaveVocabularyService(apiClient: api);
+      addTearDown(service.dispose);
+      await service.quickSaveWord(
+        word: "won't",
+        sourceType: 'news',
+        sourceReference: 'https://example.org/${'a' * 300}',
+        contextSentence: '${'🌱 ' * 800}Won’t forget.',
+      );
+    },
+  );
+
   test('emits saved word after quick-save succeeds', () async {
     final apiClient = ApiClient(
       client: MockClient((request) async {

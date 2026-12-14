@@ -91,13 +91,16 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   DictionaryLookupResult? get lookupResult => _lookupResult;
   bool get isLookingUp => _isLookingUp;
 
+  int _loadVersion = 0;
+
   Future<void> loadWords() async {
+    final version = ++_loadVersion;
     final epoch = resetEpoch;
     _isLoading = true;
     notifyListeners();
 
     final result = await getWordsUseCase(NoParams());
-    if (isStale(epoch)) return;
+    if (isStale(epoch) || version != _loadVersion) return;
     result.fold(
       (failure) {
         _errorMessage = (_getFailureMessage(failure));
@@ -112,14 +115,14 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     // Merge with backend collection (words saved from book reader, YouTube, news).
     if (_apiClient != null) {
       try {
-        final backendWords = await _fetchBackendCollection();
-        if (isStale(epoch)) return;
+        final backendWords = await _fetchBackendCollection(
+          () => !isStale(epoch) && version == _loadVersion,
+        );
+        if (isStale(epoch) || version != _loadVersion) return;
         final localWordSet = {for (final w in _words) w.word.toLowerCase()};
         final merged = [
           ..._words,
-          ...backendWords.where(
-            (w) => !localWordSet.contains(w.word.toLowerCase()),
-          ),
+          ...backendWords.where((w) => localWordSet.add(w.word.toLowerCase())),
         ];
         _words = merged;
       } catch (_) {
@@ -127,6 +130,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       }
     }
 
+    if (isStale(epoch) || version != _loadVersion) return;
     _isLoading = false;
     notifyListeners();
   }
@@ -145,15 +149,37 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
 
   @override
   void dispose() {
+    ++_loadVersion;
     _savedWordsSubscription?.cancel();
     super.dispose();
   }
 
-  Future<List<VocabWord>> _fetchBackendCollection() async {
-    final response = await _apiClient!.get(
-      '/vocabulary/collection?limit=$_backendCollectionPageSize',
-    );
-    final items = (response['items'] as List<dynamic>? ?? []);
+  Future<List<VocabWord>> _fetchBackendCollection(
+    bool Function() current,
+  ) async {
+    final items = <dynamic>[];
+    while (current()) {
+      final offset = items.length;
+      final Map<String, dynamic> response;
+      try {
+        response = await _apiClient!.get(
+          '/vocabulary/collection?limit=$_backendCollectionPageSize'
+          '${offset == 0 ? "" : "&offset=$offset"}',
+        );
+      } catch (_) {
+        if (items.isEmpty) rethrow;
+        break; // Keep the newest words if a later page is unavailable.
+      }
+      final page = response['items'] as List<dynamic>? ?? [];
+      if (page.isEmpty || (response['offset'] ?? offset) != offset) break;
+      items.addAll(page);
+      final total = response['total'] as int?;
+      if (total == null ||
+          items.length >= total ||
+          response['has_more'] == false) {
+        break;
+      }
+    }
     return items
         .map((item) {
           final vocab = item['vocabulary'] as Map<String, dynamic>?;
