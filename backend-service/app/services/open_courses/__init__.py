@@ -107,14 +107,16 @@ def catalog():
 
 def build_draft(item):
     cid = course_id(item["key"])
+    uploaded = "digest" in item
+    license_label = item["license"] if uploaded else "MIT"
     course = Course(
         id=cid,
         title=item["title"],
         language="en",
         level=item["level"],
-        skill="grammar",
-        description=f'{item["credit"]} (MIT)\n{item["source"]}',
-        tags=["grammar", "open-course"],
+        skill=None if uploaded else "grammar",
+        description=f'{item["credit"]} ({license_label})\n{item["source"]}',
+        tags=["practice", "file-import"] if uploaded else ["grammar", "open-course"],
         is_published=False,
         total_lessons=0,
         total_xp=0,
@@ -134,10 +136,18 @@ def build_draft(item):
                     for k, ex in enumerate(lesson["exercises"])
                 ],
             }
+            if uploaded:
+                content["import_review"] = {
+                    "checked_by": item["checked_by"],
+                    "digest": item["digest"],
+                    "credit": item["credit"],
+                    "rights_confirmed": True,
+                }
             unit.lessons.append(
                 Lesson(
                     course_id=cid,
                     title=lesson["title"],
+                    description=lesson.get("description"),
                     order_index=j,
                     lesson_type="practice",
                     xp_reward=10,

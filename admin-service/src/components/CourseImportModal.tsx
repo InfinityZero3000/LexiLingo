@@ -1,3 +1,4 @@
+import { PracticeImport } from "./PracticeImport";
 import { OpenCoursePicker } from "./OpenCoursePicker";
 import { Dialog } from "./Dialog";
 import React, { useState } from "react";
@@ -6,7 +7,7 @@ import {
   extractPdfText,
 } from "../lib/adminApi";
 
-type ImportTab = "text" | "json" | "csv" | "open";
+type ImportTab = "text" | "json" | "csv" | "open" | "practice";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -297,6 +298,10 @@ export const CourseImportModal = ({
       } else if (tab === "json") {
         const json = JSON.parse(textInput);
         parsed = Array.isArray(json) ? json : [json];
+        if (parsed.some(c => !c?.title || c.questions || c.question ||
+          c.units?.some((u: any) => u.lessons?.some((l: any) => l.exercises || l.content)))) {
+          throw new Error("JSON cần tiêu đề khóa học. Nếu có bài tập, hãy chọn tab Tệp bài tập.");
+        }
       } else {
         parsed = parseCSV(textInput);
       }
@@ -406,6 +411,7 @@ export const CourseImportModal = ({
         }}
       >
         {([
+          { key: "practice" as ImportTab, label: "Tệp bài tập" },
           { key: "open" as ImportTab, label: "Học liệu mở" },
           { key: "text" as ImportTab, label: "Văn bản" },
           { key: "json" as ImportTab, label: "JSON" },
@@ -423,7 +429,9 @@ export const CourseImportModal = ({
         ))}
       </div>
 
-      {tab === "open" ? (
+      <PracticeImport active={tab === "practice"} busy={importing} setBusy={setImporting}
+        onImported={onImported} onClose={onClose} />
+      {tab === "practice" ? null : tab === "open" ? (
         <OpenCoursePicker busy={importing} setBusy={setImporting} onImported={onImported} onClose={onClose} />
       ) : <>
       {/* File upload */}
