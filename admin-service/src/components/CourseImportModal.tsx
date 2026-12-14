@@ -1,3 +1,5 @@
+import { PracticeImport } from "./PracticeImport";
+import { OpenCoursePicker } from "./OpenCoursePicker";
 import { Dialog } from "./Dialog";
 import React, { useState } from "react";
 import {
@@ -5,7 +7,7 @@ import {
   extractPdfText,
 } from "../lib/adminApi";
 
-type ImportTab = "text" | "json" | "csv";
+type ImportTab = "text" | "json" | "csv" | "open" | "practice";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -296,6 +298,10 @@ export const CourseImportModal = ({
       } else if (tab === "json") {
         const json = JSON.parse(textInput);
         parsed = Array.isArray(json) ? json : [json];
+        if (parsed.some(c => !c?.title || c.questions || c.question ||
+          c.units?.some((u: any) => u.lessons?.some((l: any) => l.exercises || l.content)))) {
+          throw new Error("JSON cần tiêu đề khóa học. Nếu có bài tập, hãy chọn tab Tệp bài tập.");
+        }
       } else {
         parsed = parseCSV(textInput);
       }
@@ -383,10 +389,10 @@ export const CourseImportModal = ({
   };
 
   return (
-    <Dialog onClose={onClose} maxWidth={860} style={{ maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
+    <Dialog onClose={() => { if (!importing) onClose(); }} maxWidth={860} style={{ maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h3 style={{ margin: 0 }}>Nhập dữ liệu khóa học</h3>
-        <button className="ghost-button small" aria-label="Đóng" onClick={onClose} style={{ fontSize: 18, padding: "4px 8px" }}>&times;</button>
+        <button className="ghost-button small" disabled={importing} aria-label="Đóng" onClick={onClose} style={{ fontSize: 18, padding: "4px 8px" }}>&times;</button>
       </div>
 
       {/* Tab bar */}
@@ -394,6 +400,7 @@ export const CourseImportModal = ({
         className="tab-row"
         style={{
           display: "inline-flex",
+          flexWrap: "wrap",
           gap: 4,
           marginBottom: 16,
           padding: 4,
@@ -404,11 +411,14 @@ export const CourseImportModal = ({
         }}
       >
         {([
+          { key: "practice" as ImportTab, label: "Tệp bài tập" },
+          { key: "open" as ImportTab, label: "Học liệu mở" },
           { key: "text" as ImportTab, label: "Văn bản" },
           { key: "json" as ImportTab, label: "JSON" },
           { key: "csv" as ImportTab, label: "CSV" },
         ]).map((t) => (
           <button
+            disabled={importing}
             key={t.key}
             className={tab === t.key ? "tab active" : "tab"}
             style={{ borderRadius: 999 }}
@@ -419,6 +429,11 @@ export const CourseImportModal = ({
         ))}
       </div>
 
+      <PracticeImport active={tab === "practice"} busy={importing} setBusy={setImporting}
+        onImported={onImported} onClose={onClose} />
+      {tab === "practice" ? null : tab === "open" ? (
+        <OpenCoursePicker busy={importing} setBusy={setImporting} onImported={onImported} onClose={onClose} />
+      ) : <>
       {/* File upload */}
       <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
         <label className="ghost-button small" style={{ cursor: "pointer", borderRadius: 999 }}>
@@ -514,6 +529,7 @@ export const CourseImportModal = ({
           </button>
         )}
       </div>
+      </>}
     </Dialog>
   );
 };

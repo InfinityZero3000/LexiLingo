@@ -264,13 +264,15 @@ export const CoursesPage = () => {
         description={`${total} ${t.courses.description}`}
         action={
           <>
-            <button
-              className="ghost-button small"
-              style={{ borderRadius: 999 }}
-              onClick={() => setShowImport(true)}
-            >
-              {t.courses.importData}
-            </button>
+            {can("courses:create") && (
+              <button
+                className="ghost-button small"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowImport(true)}
+              >
+                {t.courses.importData}
+              </button>
+            )}
             <button
               className="ghost-button small"
               style={{ borderRadius: 999 }}
