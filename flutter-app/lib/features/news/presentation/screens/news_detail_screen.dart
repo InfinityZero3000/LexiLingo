@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/l10n/relative_time.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -286,13 +287,20 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Title
-                        Text(
-                          widget.article.title,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                height: 1.3,
-                              ),
+                        QuickSaveLongPress(
+                          sourceType: 'news',
+                          sourceReference: widget.article.id.isNotEmpty
+                              ? widget.article.id
+                              : widget.article.url,
+                          contextSentence: widget.article.title,
+                          child: Text(
+                            widget.article.title,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.3,
+                                ),
+                          ),
                         ),
 
                         // Author and date
@@ -402,37 +410,46 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                                   runSpacing: 6,
                                   children: widget.article.highlightedWords.map(
                                     (word) {
-                                      return TapTarget(
-                                        onTap: () => _onWordTap(word),
-                                        child: Container(
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.surfaceLight,
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.sm,
+                                      return QuickSaveLongPress(
+                                        sourceType: 'news',
+                                        sourceReference:
+                                            widget.article.id.isNotEmpty
+                                            ? widget.article.id
+                                            : widget.article.url,
+                                        contextSentence: widget.article.title,
+                                        child: TapTarget(
+                                          onTap: () => _onWordTap(word),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 5,
                                             ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .shadow
-                                                    .withValues(alpha: 0.04),
-                                                blurRadius: 4,
-                                              ),
-                                            ],
-                                          ),
-                                          child: Text(
-                                            word,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: cefrColor,
-                                                  fontWeight: FontWeight.w600,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.surfaceLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadius.sm,
+                                                  ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .shadow
+                                                      .withValues(alpha: 0.04),
+                                                  blurRadius: 4,
                                                 ),
+                                              ],
+                                            ),
+                                            child: Text(
+                                              word,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: cefrColor,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
                                           ),
                                         ),
                                       );
@@ -546,8 +563,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: paragraphs.map((paragraph) {
-        if (paragraph.trim().isEmpty)
+        if (paragraph.trim().isEmpty) {
           return const SizedBox(height: AppSpacing.md);
+        }
 
         // Tokenise into non-space words while keeping track of spacing.
         // Use TextSpan for plain text (preserves whitespace naturally)
@@ -610,8 +628,15 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-          child: RichText(
-            text: TextSpan(style: baseStyle, children: spans),
+          child: QuickSaveLongPress(
+            sourceType: 'news',
+            sourceReference: widget.article.id.isNotEmpty
+                ? widget.article.id
+                : widget.article.url,
+            contextSentence: paragraph,
+            child: RichText(
+              text: TextSpan(style: baseStyle, children: spans),
+            ),
           ),
         );
       }).toList(),

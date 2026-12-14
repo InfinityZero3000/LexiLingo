@@ -7,7 +7,7 @@ import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
 import { CoursesPage } from "./CoursesPage";
 
-const api = vi.hoisted(() => ({ listCoursesAdmin: vi.fn() }));
+const api = vi.hoisted(() => ({ listCoursesAdmin: vi.fn(), listOpenCourses: vi.fn(), importOpenCourse: vi.fn() }));
 vi.mock("../lib/adminApi", async (orig) => ({ ...(await orig<object>()), ...api }));
 vi.mock("../lib/categoriesApi", () => ({ listCategories: vi.fn().mockResolvedValue([]) }));
 vi.mock("../lib/contentAgentApi", async (orig) => ({
@@ -106,5 +106,37 @@ describe("CoursesPage agent launcher", () => {
     await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: /create course/i })[0]);
     await waitFor(() => expect(document.querySelector(".form-agent-callout")).not.toBeNull());
+  });
+});
+
+describe("Open course library", () => {
+  it("hides import from read-only admins", async () => {
+    perms.allowed = false;
+    mount();
+    await waitFor(() => expect(api.listCoursesAdmin).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Import Data" })).toBeNull();
+  });
+
+  it("previews answers before writing and opens the new draft instead of duplicating it", async () => {
+    api.listOpenCourses.mockResolvedValue([{
+      key: "verbs", title: "Verbs", level: "A2", credit: "Author", license: "MIT",
+      source: "https://example.org", imported_id: null,
+      units: [{ title: "Past simple", lessons: [{ title: "Past 1", exercises: [
+        { question: "I {blank} home.", correct_answer: "went" },
+      ] }] }],
+    }]);
+    api.importOpenCourse.mockResolvedValue("draft-id");
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Import Data" }));
+    fireEvent.click(screen.getByText("Học liệu mở"));
+    fireEvent.click(await screen.findByText(/Past 1/));
+    expect(screen.getByText("went")).toBeTruthy();
+    expect(api.importOpenCourse).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Nhập dưới dạng nháp"));
+    const link = await screen.findByText("Mở danh sách chương");
+    expect(link.getAttribute("href")).toBe("/admin/courses/draft-id/units");
+    expect(api.importOpenCourse).toHaveBeenCalledWith("verbs");
+    expect(screen.queryByText("Nhập dưới dạng nháp")).toBeNull();
+    expect(api.listCoursesAdmin).toHaveBeenCalledTimes(2);
   });
 });

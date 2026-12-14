@@ -121,7 +121,9 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         _revision = next;
         notifyListeners();
       }
-      final backendWords = await _fetchBackendCollection();
+      final backendWords = await _fetchBackendCollection(
+        () => !isStale(epoch) && loadId == _loadId,
+      );
       if (isStale(epoch) || loadId != _loadId) return;
       _words = _mergeCollection(backendWords);
       _collectionRevision = next;
@@ -180,7 +182,9 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     // Merge with backend collection (words saved from book reader, YouTube, news).
     if (_apiClient != null) {
       try {
-        final backendWords = await _fetchBackendCollection();
+        final backendWords = await _fetchBackendCollection(
+          () => !isStale(epoch) && loadId == _loadId,
+        );
         if (isStale(epoch) || loadId != _loadId) return;
         _words = _mergeCollection(backendWords);
       } catch (_) {
@@ -190,6 +194,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       }
     }
 
+    if (isStale(epoch) || loadId != _loadId) return;
     _isLoading = false;
     notifyListeners();
   }
@@ -216,11 +221,32 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     super.dispose();
   }
 
-  Future<List<VocabWord>> _fetchBackendCollection() async {
-    final response = await _apiClient!.get(
-      '/vocabulary/collection?limit=$_backendCollectionPageSize',
-    );
-    final items = (response['items'] as List<dynamic>? ?? []);
+  Future<List<VocabWord>> _fetchBackendCollection(
+    bool Function() current,
+  ) async {
+    final items = <dynamic>[];
+    while (current()) {
+      final offset = items.length;
+      final Map<String, dynamic> response;
+      try {
+        response = await _apiClient!.get(
+          '/vocabulary/collection?limit=$_backendCollectionPageSize'
+          '${offset == 0 ? "" : "&offset=$offset"}',
+        );
+      } catch (_) {
+        if (items.isEmpty) rethrow;
+        break; // Keep the newest words if a later page is unavailable.
+      }
+      final page = response['items'] as List<dynamic>? ?? [];
+      if (page.isEmpty || (response['offset'] ?? offset) != offset) break;
+      items.addAll(page);
+      final total = response['total'] as int?;
+      if (total == null ||
+          items.length >= total ||
+          response['has_more'] == false) {
+        break;
+      }
+    }
     return items
         .map((item) {
           final vocab = item['vocabulary'] as Map<String, dynamic>?;

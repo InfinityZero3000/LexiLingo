@@ -4,8 +4,8 @@ Application configuration
 Using Pydantic settings for type-safe configuration
 """
 
-import re
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,6 +32,30 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
     PORT: int = 8000
+
+    # A campaign is a fixed enrollment cohort; existing participants keep their
+    # seven-day follow-up when recruitment closes. No dates means closed in prod.
+    LEARNING_EVAL_CAMPAIGN_ID: str = ""
+    LEARNING_EVAL_REMINDERS_ENABLED: bool = False
+    LEARNING_EVAL_ENROLLMENT_OPENS_AT: datetime | None = None
+    LEARNING_EVAL_ENROLLMENT_CLOSES_AT: datetime | None = None
+
+    @field_validator("LEARNING_EVAL_ENROLLMENT_OPENS_AT", "LEARNING_EVAL_ENROLLMENT_CLOSES_AT", mode="before")
+    @classmethod
+    def empty_campaign_date(cls, value):
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def validate_learning_campaign(self):
+        start, end = self.LEARNING_EVAL_ENROLLMENT_OPENS_AT, self.LEARNING_EVAL_ENROLLMENT_CLOSES_AT
+        if bool(start) != bool(end):
+            raise ValueError("Both learning-eval enrollment dates are required")
+        if start is not None and end is not None:
+            if start.utcoffset() is None or end.utcoffset() is None:
+                raise ValueError("Learning-eval enrollment dates must include a timezone")
+            if end <= start or not self.LEARNING_EVAL_CAMPAIGN_ID.strip():
+                raise ValueError("Learning-eval campaign needs an ID and closes after it opens")
+        return self
 
     @field_validator("DEBUG", mode="before")
     @classmethod

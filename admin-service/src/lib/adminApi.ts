@@ -1098,3 +1098,42 @@ export const generateLessonExercises = async (lessonId: string) =>
     `${ENV.backendUrl}/admin/lessons/${lessonId}/generate-exercises`,
     { method: "POST" }
   );
+
+export type OpenCourse = {
+  key: string;
+  title: string;
+  level: string;
+  credit: string;
+  source: string;
+  license: string;
+  imported_id: string | null;
+  units: {
+    title: string;
+    lessons: {
+      title: string;
+      exercises: {
+        question: string;
+        options?: { id: string; text: string }[];
+        correct_answer: string;
+        explanation?: string;
+      }[];
+    }[];
+  }[];
+};
+
+export async function listOpenCourses() {
+  const res = await apiFetch<AdminResponse<OpenCourse[]>>(
+    `${ENV.backendUrl}/admin/courses/open/catalog`,
+  );
+  if (!res.data) throw new Error(res.message || "Không tải được kho học liệu.");
+  return res.data;
+}
+
+export async function importOpenCourse(key: string) {
+  const res = await apiFetch<AdminResponse<{ id: string }>>(
+    `${ENV.backendUrl}/admin/courses/open/${encodeURIComponent(key)}/import`,
+    { method: "POST" },
+  );
+  if (!res.data?.id) throw new Error(res.message || "Không tạo được bản nháp.");
+  return res.data.id;
+}

@@ -310,10 +310,13 @@ async def test_admin_report_needs_analytics_permission(async_client, auth_header
 
 
 async def test_post_reminder_is_sent_once_and_stops_after_the_post_test(
-    async_client, auth_headers, papers, db_session, test_user
+    async_client, auth_headers, papers, db_session, test_user, monkeypatch
 ):
+    from app.core.config import settings
     from app.models.notification import Notification
     from app.services.learning_eval_reminders import POST_OPEN, run_post_reminders
+
+    monkeypatch.setattr(settings, "LEARNING_EVAL_REMINDERS_ENABLED", True)
 
     class _Push:
         sent: list[str] = []
