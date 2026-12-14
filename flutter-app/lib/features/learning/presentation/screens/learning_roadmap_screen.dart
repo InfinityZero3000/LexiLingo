@@ -673,13 +673,13 @@ class _StarsBadge extends StatelessWidget {
           Icon(
             Icons.star_rounded,
             size: 9,
-            color: Theme.of(context).colorScheme.surface,
+            color: context.status.onWarning,
           ),
           Text(
             '$stars',
             style: TextStyle(
               fontSize: 9,
-              color: Theme.of(context).colorScheme.surface,
+              color: context.status.onWarning,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -700,6 +700,10 @@ class _CurrentLessonLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onBubble =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.light
+        ? AppColors.textDark
+        : AppColors.surfaceLight;
     return TweenAnimationBuilder<double>(
       duration: const Duration(milliseconds: 600),
       tween: Tween(begin: 0.0, end: 1.0),
@@ -733,7 +737,7 @@ class _CurrentLessonLabel extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                color: Theme.of(context).colorScheme.surface,
+                color: onBubble,
                 fontWeight: FontWeight.w700,
                 height: 1.2,
               ),
@@ -781,7 +785,10 @@ class _UnitBanner extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color, color.withValues(alpha: 0.82)],
+          colors: [
+            color,
+            isDark ? color.withValues(alpha: 0.85) : _mixWithWhite(color, 0.14),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -890,17 +897,15 @@ class _UnitProgressRing extends StatelessWidget {
             builder: (_, v, __) => CircularProgressIndicator(
               value: v,
               strokeWidth: 5,
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.surface.withValues(alpha: 0.25),
-              valueColor: const AlwaysStoppedAnimation(Colors.white),
+              backgroundColor: AppColors.surfaceLight.withValues(alpha: 0.28),
+              valueColor: const AlwaysStoppedAnimation(AppColors.surfaceLight),
               strokeCap: StrokeCap.round,
             ),
           ),
           Text(
             '${unit.completedLessons}/${unit.totalLessons}',
             style: Theme.of(context).textTheme.labelSmall!.copyWith(
-              color: Theme.of(context).colorScheme.surface,
+              color: AppColors.surfaceLight,
               fontWeight: FontWeight.bold,
             ),
           ),

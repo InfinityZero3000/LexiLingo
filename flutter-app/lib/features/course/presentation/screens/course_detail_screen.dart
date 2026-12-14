@@ -747,7 +747,7 @@ class _CourseStat extends StatelessWidget {
         vertical: AppSpacing.sm + 2,
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.surfaceDarkMuted : AppColors.grey50,
+        color: isDark ? AppColors.surfaceDarkElevated : AppColors.grey50,
         borderRadius: AppRadius.lgAll,
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(
@@ -809,6 +809,7 @@ class _UnitCard extends StatelessWidget {
     final progress = '$done/${unit.lessons.length}';
     final hasNext = unit.lessons.any((l) => l.id == nextLessonId);
     final unitColor = _parseColor(unit.backgroundColor, isDark);
+    final unitAccent = AppColorRoles.accent(unitColor, isDark);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -866,13 +867,13 @@ class _UnitCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: unitColor.withValues(alpha: isDark ? 0.18 : 0.10),
+                      color: unitAccent.withValues(alpha: isDark ? 0.20 : 0.10),
                       borderRadius: AppRadius.pillAll,
                     ),
                     child: Text(
                       progress,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: unitColor,
+                        color: unitAccent,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
