@@ -90,19 +90,17 @@ class _FakeRepo extends YouTubeRepository {
     String? channelId,
     String? pageToken,
   }) async {
-    // Discovery requests shared pools of 25. Manual searches request 10.
-    if (maxResults != 25) {
-      if (searchError != null) throw searchError!;
-      return YouTubeSearchResult(
-        videos: searchHits,
-        totalResults: searchHits.length,
-      );
-    }
-    if (recommendedError != null) throw recommendedError!;
+    if (searchError != null) throw searchError!;
     return YouTubeSearchResult(
-      videos: recommended,
-      totalResults: recommended.length,
+      videos: searchHits,
+      totalResults: searchHits.length,
     );
+  }
+
+  @override
+  Future<List<YouTubeVideo>> discoveryVideos() async {
+    if (recommendedError != null) throw recommendedError!;
+    return recommended;
   }
 
   @override

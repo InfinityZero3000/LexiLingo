@@ -330,7 +330,8 @@ class TestSearchVideos:
         call_args = mock_cache_instance.get_or_fetch.call_args
         cache_key = call_args.kwargs.get("cache_key") or call_args.args[0]
         assert "UCHaHD477h-FeBbVh9Sh7syA" in cache_key
-        assert call_args.kwargs["cost"] == 100
+        assert call_args.kwargs["cost"] == 1
+        assert call_args.kwargs["api_name"] == "youtube_search"
 
 
 # ============================================================================
@@ -481,7 +482,7 @@ class TestGetChannelVideos:
         assert data["channel_id"] == "UCHaHD477h-FeBbVh9Sh7syA"
         assert "data" in data
         assert "source" in data
-        assert mock_cache_instance.get_or_fetch.call_args.kwargs["cost"] == 100
+        assert mock_cache_instance.get_or_fetch.call_args.kwargs["cost"] == 1
 
     @pytest.mark.asyncio
     async def test_max_results_validation(self, no_db_client: AsyncClient):

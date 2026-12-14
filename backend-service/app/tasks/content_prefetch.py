@@ -30,16 +30,6 @@ logger = logging.getLogger(__name__)
 #  Curated Content IDs (hardcoded — no API cost)
 # ──────────────────────────────────────────────────────────
 
-# YouTube channels for English learning
-CURATED_YOUTUBE_CHANNELS = {
-    "BBC Learning English": "UCHaHD477h-FeBbVh9Sh7syA",
-    "TED-Ed": "UCsooa4yRKGN_zEE8iknghZA",
-    "English with Lucy": "UCz4tgANd4yy8Oe0iXCdSWfA",
-    "Rachel's English": "UCvn_XCl_mgQmt3sD753zdJA",
-    "VOA Learning English": "UCKyTokYo0nK2OA-az-sDijA",
-    "EngVid": "UCVBErcpqaokOf4fI5j73K_w",
-}
-
 # Curated podcast RSS feeds for English learning
 CURATED_PODCAST_FEEDS = {
     "BBC 6 Minute English": "https://podcasts.files.bbci.co.uk/p02pc9tn.rss",
@@ -93,41 +83,9 @@ async def prefetch_news(db: AsyncSession) -> dict:
 
 
 async def prefetch_youtube(db: AsyncSession) -> dict:
-    """
-    Fetch latest videos from curated English learning channels.
-    
-    Schedule: Run 2x/day (every 12 hours).
-    API: YouTube Data API v3 (budget: 8,000 units/day).
-    Note: search.list costs 100 units per call. 6 channels × 100 = 600 units.
-    
-    Returns summary of results.
-    """
-    cache_service = APICacheService(db)
-    results = {"fetched": 0, "cached": 0, "errors": 0}
-    
-    for channel_name, channel_id in CURATED_YOUTUBE_CHANNELS.items():
-        cache_key = f"youtube:channel:{channel_id}:{date.today().isoformat()}"
-        
-        try:
-            result = await cache_service.get_or_fetch(
-                cache_key=cache_key,
-                api_name="youtube",
-                fetch_fn=lambda cid=channel_id: _fetch_youtube_channel(cid),
-                priority=Priority.LOW,
-                cost=100,
-                redis_ttl=43200,    # 12 hours
-                db_ttl=86400,       # 24 hours
-            )
-            if result.source == "api":
-                results["fetched"] += 1
-            else:
-                results["cached"] += 1
-        except Exception as e:
-            logger.error(f"Prefetch YouTube [{channel_name}] failed: {e}")
-            results["errors"] += 1
-    
-    logger.info(f" YouTube prefetch complete: {results}")
-    return results
+    """The same snapshots serve all learners. No search.list calls."""
+    from app.services.youtube_pool import sync_pool
+    return await sync_pool(db)
 
 
 async def prefetch_podcasts(db: AsyncSession) -> dict:
@@ -175,13 +133,6 @@ async def _fetch_news_category(category: str) -> list[dict]:
     from app.routes.news import _fetch_news
     res = await _fetch_news(category=category, page=1, page_size=10)
     return res.get("articles", [])
-
-
-async def _fetch_youtube_channel(channel_id: str) -> list[dict]:
-    """Fetch latest videos from a YouTube channel using search.list."""
-    from app.routes.youtube import _youtube_search
-    res = await _youtube_search(q="", max_results=10, channel_id=channel_id, require_captions=False)
-    return res.get("videos", [])
 
 
 async def _fetch_rss_feed(feed_url: str) -> list[dict]:

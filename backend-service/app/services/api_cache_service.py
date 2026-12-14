@@ -161,7 +161,7 @@ class APICacheService:
                         source="db_stale",
                         is_stale=True,
                     )
-                raise QuotaExhaustedError(api_name, QuotaManager.get_reset_time())
+                raise QuotaExhaustedError(api_name, QuotaManager.get_reset_time(api_name))
 
             # CRITICAL (90-99%): only HIGH priority gets through
             if quota_status == QuotaStatus.CRITICAL and priority != Priority.HIGH:
@@ -226,6 +226,9 @@ class APICacheService:
         try:
             try:
                 logger.info(f"Cache MISS, fetching from {api_name}: {cache_key}")
+                # YouTube charges attempted calls, including failed requests.
+                if cost > 0 and api_name in ("youtube", "youtube_search"):
+                    await QuotaManager.record_request(api_name, cost=cost)
                 result = await fetch_fn()
             except Exception as e:
                 # API call failed → try stale cache as last resort
@@ -240,7 +243,7 @@ class APICacheService:
                 raise
 
             # Record quota usage only for calls that consume upstream quota.
-            if cost > 0:
+            if cost > 0 and api_name not in ("youtube", "youtube_search"):
                 await QuotaManager.record_request(api_name, cost=cost)
 
             # ──── Store in both cache layers ────

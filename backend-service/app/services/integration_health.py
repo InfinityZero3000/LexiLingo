@@ -67,8 +67,9 @@ async def _probe(
 
 async def _youtube(c, k):
     return await c.get(
-        "https://www.googleapis.com/youtube/v3/search",
-        params={"part": "snippet", "q": "english", "maxResults": 1, "key": k},
+        "https://www.googleapis.com/youtube/v3/channels",
+        params={"part": "id", "id": "UCHaHD477h-FeBbVh9Sh7syA"},
+        headers={"X-Goog-Api-Key": k},
     )
 
 

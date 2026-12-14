@@ -9,6 +9,8 @@ import { OpsCenterPage } from "./OpsCenterPage";
 const api = vi.hoisted(() => ({
   getIntegrationHealth: vi.fn(),
   getQuotaUsage: vi.fn(),
+  getVideoPool: vi.fn(),
+  saveVideoPool: vi.fn(),
   resetQuota: vi.fn(),
   getReminderOverview: vi.fn(),
   getProductEventOverview: vi.fn(),
@@ -47,6 +49,8 @@ beforeEach(() => {
   });
   Object.values(api).forEach((fn) => fn.mockReset());
   auth.role = "super_admin";
+  api.getVideoPool.mockResolvedValue({ channels: [{ id: "UC" + "a".repeat(22), name: "Test Channel", count: 6, synced_at: null }], videos: 6, captioned: 5, events: {} });
+  api.saveVideoPool.mockResolvedValue({ queued: true });
   api.getQuotaUsage.mockResolvedValue({ apis: [quota()], reset_in: "3h 10m" });
   api.getReminderOverview.mockResolvedValue({
     days: 14, enabled: true, dry_run: true, totals: { sent: 5, failed: 1 }, by_day: [{ date: "2026-11-10", sent: 5, failed: 1 }], by_channel: [],
@@ -83,6 +87,25 @@ const mount = () =>
   );
 
 describe("OpsCenterPage", () => {
+  it("validates unique source IDs and queues a sync", async () => {
+    mount();
+    fireEvent.click(await screen.findByText("Edit · Channel"));
+    const field = screen.getByLabelText(/Channel IDs/);
+    const id = "UC" + "b".repeat(22);
+    fireEvent.change(field, { target: { value: id + "\n" + id } });
+    expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(field, { target: { value: id } });
+    fireEvent.click(screen.getByText("Save"));
+    await screen.findByText("Saved. Sync queued.");
+    expect(api.saveVideoPool).toHaveBeenCalledWith([id]);
+  });
+  it("keeps the pool read-only for regular admins", async () => {
+    auth.role = "admin";
+    mount();
+    await screen.findByText("Test Channel");
+    expect(screen.queryByText("Edit · Channel")).toBeNull();
+  });
+
   it("does not probe third-party APIs until asked", async () => {
     mount();
     await waitFor(() => expect(screen.getByText("newsapi")).toBeTruthy());
