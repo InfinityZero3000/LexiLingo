@@ -23,15 +23,14 @@ class RoadmapHeaderWidget extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final primaryAccent = AppColorRoles.primary(isDark);
 
-    final primary = theme.primaryColor;
-    final deepPrimary =
-        Color.lerp(primary, AppColors.slate900, isDark ? 0.35 : 0.22) ??
-        primary;
+    final headerColors = isDark
+        ? const [Color(0xFF1B3A5C), Color(0xFF14263C)]
+        : const [AppColors.primary, AppColors.primaryDark];
 
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [primary, deepPrimary],
+          colors: headerColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
