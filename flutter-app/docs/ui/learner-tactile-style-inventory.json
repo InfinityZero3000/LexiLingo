@@ -32051,6 +32051,630 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_CourseBanner::BoxDecoration::1",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseBanner",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 752,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_CourseBanner::BoxDecoration::2",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseBanner",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 771,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_HorizontalCourseCard::BoxDecoration::8",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_HorizontalCourseCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 8,
+      "line": 1549,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_HorizontalCourseCard::BoxDecoration::9",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_HorizontalCourseCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 9,
+      "line": 1581,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_CourseBanner::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseBanner",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 732,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_list_screen.dart::_CourseBanner::DecoratedBox::1",
+      "path": "lib/features/course/presentation/screens/course_list_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseBanner",
+      "callKind": "DecoratedBox",
+      "ordinal": 1,
+      "line": 770,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_CourseDetailScreenState::BoxDecoration::2",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseDetailScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 442,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_ProgressPanel::BoxDecoration::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_ProgressPanel",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 587,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_CourseStat::BoxDecoration::1",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseStat",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 763,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_UnitCard::BoxDecoration::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnitCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 819,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_UnitCard::BoxDecoration::1",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnitCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 840,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_UnitCard::BoxDecoration::2",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnitCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 868,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_LessonTile::BoxDecoration::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_LessonTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 960,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_LessonTile::BoxDecoration::1",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_LessonTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 983,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_LessonTile::BoxDecoration::2",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_LessonTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 1054,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_CourseDetailScreenState::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseDetailScreenState",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 361,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_ProgressPanel::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_ProgressPanel",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 586,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/course_detail_screen.dart::_UnitCard::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/course_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnitCard",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 818,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/category_detail_screen.dart::_CourseRow::BoxDecoration::0",
+      "path": "lib/features/course/presentation/screens/category_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseRow",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 685,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/category_detail_screen.dart::_CourseTile::BoxDecoration::0",
+      "path": "lib/features/course/presentation/screens/category_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 771,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/category_detail_screen.dart::_CourseRow::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/category_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseRow",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 684,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/course/presentation/screens/category_detail_screen.dart::_CourseTile::DecoratedBox::0",
+      "path": "lib/features/course/presentation/screens/category_detail_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_CourseTile",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 770,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/learning/presentation/widgets/roadmap_header_widget.dart::RoadmapHeaderWidget::BoxDecoration::4",
+      "path": "lib/features/learning/presentation/widgets/roadmap_header_widget.dart",
+      "entryPoint": "surface",
+      "symbol": "RoadmapHeaderWidget",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 256,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/learning/presentation/widgets/roadmap_header_widget.dart::RoadmapHeaderWidget::BoxDecoration::5",
+      "path": "lib/features/learning/presentation/widgets/roadmap_header_widget.dart",
+      "entryPoint": "surface",
+      "symbol": "RoadmapHeaderWidget",
+      "callKind": "BoxDecoration",
+      "ordinal": 5,
+      "line": 269,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
     }
   ],
   "boundaries": [
