@@ -367,6 +367,8 @@ class _CategoryHero extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: AppRadius.xlAll,
+        border: Border.all(color: onCard.withValues(alpha: 0.16)),
+        boxShadow: AppShadows.card(theme),
       ),
       child: ClipRRect(
         borderRadius: AppRadius.xlAll,
@@ -679,11 +681,20 @@ class _CourseRow extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final theme = Theme.of(context);
     final description = course.description?.trim();
-    return AppSurface(
-      radius: AppRadius.lgAll,
-      onTap: onTap,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(
+            alpha: isDark ? 0.32 : 0.45,
+          ),
+        ),
+      ),
+      child: AppSurface(
+        radius: BorderRadius.circular(AppRadius.lg - 1),
+        onTap: onTap,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
@@ -735,6 +746,7 @@ class _CourseRow extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
@@ -753,40 +765,52 @@ class _CourseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
-      radius: AppRadius.lgAll,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: _Thumb(course: course),
-            ),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(
+            alpha: isDark ? 0.32 : 0.45,
           ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
+        ),
+      ),
+      child: AppSurface(
+        radius: BorderRadius.circular(AppRadius.lg - 1),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SizedBox(
+                width: double.infinity,
+                child: _Thumb(course: course),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    course.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _MetaChips(course: course),
-                _EnrolledBar(course: course, accent: accent),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  _MetaChips(course: course),
+                  _EnrolledBar(course: course, accent: accent),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

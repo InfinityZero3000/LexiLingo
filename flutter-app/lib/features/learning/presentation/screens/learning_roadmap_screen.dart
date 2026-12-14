@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
 import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
@@ -516,20 +515,35 @@ class _LessonNodeState extends State<_LessonNode>
                   width: _kNodeDiameter,
                   height: _kNodeDiameter,
                   decoration: BoxDecoration(
-                    color: color,
+                    gradient: lesson.isLocked
+                        ? null
+                        : LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              _mixWithWhite(color, 0.16),
+                              color,
+                            ],
+                          ),
+                    color: lesson.isLocked ? color : null,
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: lesson.isLocked
                           ? AppColors.grey300
-                          : Colors.white.withValues(alpha: 0.7),
+                          : Colors.white.withValues(alpha: 0.88),
                       width: 3.5,
                     ),
                     boxShadow: lesson.isLocked
                         ? null
                         : [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.14),
-                              blurRadius: 8,
+                              color: color.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 6,
                               offset: const Offset(0, 3),
                             ),
                           ],
@@ -548,25 +562,28 @@ class _LessonNodeState extends State<_LessonNode>
                         ),
                       // Lesson number badge (bottom-right)
                       Positioned(
-                        bottom: 3,
-                        right: 3,
+                        bottom: 2,
+                        right: 2,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xs,
-                            vertical: 1,
+                            horizontal: 5,
+                            vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceLight.withValues(
-                              alpha: 0.9,
+                              alpha: 0.96,
                             ),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: Border.all(
+                              color: Colors.black.withValues(alpha: 0.08),
+                            ),
                           ),
                           child: Text(
                             '${lesson.lessonNumber}',
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.textDark,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -698,10 +715,14 @@ class _CurrentLessonLabel extends StatelessWidget {
             decoration: BoxDecoration(
               color: color,
               borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.85),
+                width: 1.5,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: color.withValues(alpha: 0.35),
-                  blurRadius: 8,
+                  blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
               ],
@@ -713,7 +734,7 @@ class _CurrentLessonLabel extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall!.copyWith(
                 color: Theme.of(context).colorScheme.surface,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 height: 1.2,
               ),
             ),
@@ -760,83 +781,88 @@ class _UnitBanner extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color, color.withValues(alpha: 0.75)],
+          colors: [color, color.withValues(alpha: 0.82)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+          color: AppColors.surfaceLight.withValues(alpha: 0.24),
+        ),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: 0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 5),
+            color: color.withValues(alpha: 0.32),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                // Unit number chip
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceLight.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${unit.unitNumber}',
-                      style: Theme.of(context).textTheme.titleLarge!.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textDark,
-                      ),
+        borderRadius: BorderRadius.circular(AppRadius.lg - 1),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              // Unit number chip
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Text(
+                    '${unit.unitNumber}',
+                    style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDark,
                     ),
                   ),
                 ),
-                const SizedBox(width: 14),
-                // Title & description
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+              ),
+              const SizedBox(width: 14),
+              // Title & description
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      unit.title,
+                      style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.surfaceLight,
+                        height: 1.2,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (unit.description != null) ...[
+                      const SizedBox(height: 2),
                       Text(
-                        unit.title,
-                        style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.surface,
-                          height: 1.2,
+                        unit.description!,
+                        style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                          color: AppColors.surfaceLight.withValues(alpha: 0.85),
                         ),
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (unit.description != null) ...[
-                        SizedBox(height: 2),
-                        Text(
-                          unit.description!,
-                          style: Theme.of(context).textTheme.labelSmall!
-                              .copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.surface.withValues(alpha: 0.8),
-                              ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
-                // Progress ring
-                _UnitProgressRing(unit: unit),
-              ],
-            ),
+              ),
+              const SizedBox(width: 10),
+              // Progress ring
+              _UnitProgressRing(unit: unit),
+            ],
           ),
         ),
       ),
