@@ -107,37 +107,6 @@ class CollocationChoiceWidget extends StatelessWidget {
               ),
             );
           }),
-          if (exercise.hint != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.lightbulb_outline,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'lesson.exercise.hintLabel'.tr(
-                        namedArgs: {'hint': exercise.hint!},
-                      ),
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        color: colors.textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (isAnswered) ...[
             const SizedBox(height: 16),
             ExerciseExplanationCard(
