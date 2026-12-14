@@ -385,7 +385,8 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=15d"
+      # Recruitment + each learner's 10-day follow-up exceeds the old 15-day retention.
+      - "--storage.tsdb.retention.time=30d"
       - "--web.enable-lifecycle"
     networks:
       - lexilingo-prod

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, require_resource
 from app.core.refusal import refusal
@@ -18,6 +19,7 @@ from app.models.user import User
 from app.routes.proficiency import record_exercise_results_for_user
 from app.services import learning_eval_service as study
 from app.services.learning_eval_analysis import analyse, format_study_markdown
+from app.services.learning_eval_campaign import campaign_payload
 from app.services.learning_eval_report import export_rows, load_study
 
 router = APIRouter(prefix="/learning-eval", tags=["learning-eval"])
@@ -162,10 +164,18 @@ async def study_report(
     db: AsyncSession = Depends(get_db),
 ):
     """The pre-registered analysis on live data, pseudonymous; ``include_rows`` adds the per-concept export."""
-    learners, flow = await load_study(db)
+    learners, flow = await load_study(
+        db,
+        campaign_start=settings.LEARNING_EVAL_ENROLLMENT_OPENS_AT,
+        campaign_end=settings.LEARNING_EVAL_ENROLLMENT_CLOSES_AT,
+    )
     # Thousands of re-drawn assignments: CPU work that must not stall the event loop.
     report = await asyncio.to_thread(analyse, learners, flow, n_boot=2000, n_draws=draws)
-    out: dict[str, Any] = {**report.to_dict(), "markdown": format_study_markdown(report)}
+    out: dict[str, Any] = {
+        **report.to_dict(), "markdown": format_study_markdown(report),
+        "campaign": campaign_payload(_now()),
+        "analysis_status": "outcomes_available" if learners else "insufficient_outcomes",
+    }
     if include_rows:
         out["rows"] = export_rows(learners)
     return out

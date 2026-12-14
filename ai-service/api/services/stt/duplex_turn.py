@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import struct
+import time
 from collections.abc import Awaitable, Callable
 
 from api.services.stt.streaming_tts import (
@@ -44,6 +45,7 @@ class DuplexTurn:
         self._send_bytes = send_bytes
         self._tts = tts or get_streaming_tts()
         self._persist = persist
+        self._provider_info: dict = {}
 
     async def run(
         self,
@@ -56,8 +58,29 @@ class DuplexTurn:
         turn_id = str(final["turn_id"])
         text = str(final["text"])
         common = {"session_id": session_id, "turn_id": turn_id, "turn_seq": turn_seq}
-        await self._send_json({"type": "turn_started", **common})
+        from api.services.production_telemetry import record
+
+        started = final.get("_measurement_started_at", time.monotonic())
+        self._provider_info = {}
+        first_token_ms, first_audio_ms = None, None
+        outcome = "error"
+        original_json, original_bytes = self._send_json, self._send_bytes
+
+        async def measured_json(payload):
+            nonlocal first_token_ms
+            await original_json(payload)
+            if payload.get("type") == "llm.token" and first_token_ms is None:
+                first_token_ms = (time.monotonic() - started) * 1000
+
+        async def measured_bytes(payload):
+            nonlocal first_audio_ms
+            await original_bytes(payload)
+            if first_audio_ms is None:
+                first_audio_ms = (time.monotonic() - started) * 1000
+
+        self._send_json, self._send_bytes = measured_json, measured_bytes
         try:
+            await self._send_json({"type": "turn_started", **common})
             response = await self._run_pipeline(text, common, tts_enabled)
             await self._send_json({"type": "llm.done", **common})
             if self._persist:
@@ -86,10 +109,13 @@ class DuplexTurn:
                     **common,
                 }
             )
+            outcome = "success"
         except asyncio.CancelledError:
+            outcome = "cancelled"
             await self._send_json({"type": "turn.cancelled", **common})
             raise
         except ProviderBusyError:
+            outcome = "busy"
             await self._send_json(
                 {
                     "type": "voice.error",
@@ -109,6 +135,22 @@ class DuplexTurn:
                     **common,
                 }
             )
+        finally:
+            self._send_json, self._send_bytes = original_json, original_bytes
+            usage = self._provider_info.get("usage") or {}
+            record("production_voice_metrics", {
+                "event_type": "voice_turn", "outcome": outcome,
+                "latency_ms": (time.monotonic() - started) * 1000,
+                "ttft_ms": first_token_ms, "first_audio_ms": first_audio_ms,
+                "tts_enabled": tts_enabled,
+                "provider": self._provider_info.get("provider"),
+                "model": self._provider_info.get("model"),
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+                "cached_tokens": usage.get("cached_tokens"),
+                "usage_source": usage.get("source", "missing"),
+                "server_scope": "stt_final_dequeued_to_pcm_send",
+            })
 
     async def _run_pipeline(
         self, text: str, common: dict, tts_enabled: bool
@@ -148,6 +190,7 @@ class DuplexTurn:
             user_input=text,
             max_tokens=96,
             allow_gemini_fallback=False,
+            provider_info=self._provider_info,
         ):
             token = sanitizer.feed(raw_token)
             if not token:

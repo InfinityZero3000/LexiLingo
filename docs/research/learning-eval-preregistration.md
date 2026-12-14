@@ -68,4 +68,15 @@ venv/bin/python3 -m scripts.eval_learning_outcomes --from-study --output-json st
 
 ## Sửa đổi
 
-*(chưa có)*
+**14/12/2026 — lịch vận hành và theo dõi dữ liệu.** Bổ sung campaign tự nguyện
+trên production theo [config](production-campaign-2026-12.json) và
+[runbook](production-campaign-runbook.md): nhận người học từ 00:00 15/12 đến
+00:00 22/12/2026 (UTC+7), theo dõi Post theo mốc của từng người. Kiểm tra
+chỉ đọc production ngày 14/12 ghi nhận 0 enrollment và 0 attempt trước khi
+chuẩn bị thay đổi. Chỉ mở sau khi triển khai và kiểm tra sẵn sàng; nếu không
+kịp mốc mở, ghi thời điểm mở thực tế, không truy hồi hay tạo enrollment giả.
+Tách tài khoản test/perf/staff khỏi mẫu người học. Mục tiêu vận động 30 người
+đồng ý/20 hoàn thành là mục tiêu vận hành, không thay cỡ mẫu hay quy tắc dừng
+theo kết quả. Telemetry chat/voice/cache/vận hành là quan sát dịch vụ riêng,
+không phải kết cục chính hay bằng chứng nhân quả của can thiệp. Không thay
+giả thuyết, phép chia nhóm, đề kiểm tra, mốc 7 ngày hay phân tích chính.

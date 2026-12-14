@@ -525,6 +525,11 @@ jobs:
         run: bash scripts/tests/test_capacity_watch.sh
       - name: verify-backup readiness wait and failure marker
         run: bash scripts/tests/test_verify_backup.sh
+      - name: production campaign collection regressions
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest scripts/tests/test_research_campaign.py -q
+          bash -n scripts/install-research-campaign.sh
 
   # ──────────────────────────────────────────────
   # Images → GHCR, only after every job above is green.

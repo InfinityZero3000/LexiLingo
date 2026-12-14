@@ -1510,7 +1510,11 @@ async def _stream_lexi_chat(
         **stream_meta,
         "latency_ms": stream_meta["reply_ms"],
         "error": bool(raw_state.get("error")) or model_used == "trace-cag_safe_response",
-        "cache_hit": cache_hit,
+        # The functional fallback above uses a bool; bypass/degraded turns never
+        # observed the cache and must stay outside its measured denominator.
+        "cache_hit": (None if raw_state.get("degraded_reason") or raw_state.get("error")
+                      or raw_state.get("cache_policy") == "off" or stream_meta["cache_bypass"]
+                      else raw_state.get("cache_hit")),
         "prompt_tokens": turn_cost["prompt_tokens"],
         "completion_tokens": turn_cost["completion_tokens"],
         "cached_tokens": turn_cost["cached_tokens"],

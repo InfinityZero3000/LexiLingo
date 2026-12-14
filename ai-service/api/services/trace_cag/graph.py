@@ -241,6 +241,12 @@ class TraceCAGPipeline:
             
         except Exception as e:
             logger.error(f"[TraceCAG] Error: {e}")
+            if not defer_turn_metrics:
+                record_turn_metrics({
+                    **initial_state, "error": True, "outcome": "error",
+                    "latency_ms": int((time.time() - start_time) * 1000),
+                    "cache_hit": None,
+                })
             if return_raw_state:
                 # A raw-state caller generates from this state; an apology dict would pass for a prepared one.
                 raise
