@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 // ignore: depend_on_referenced_packages
@@ -354,22 +353,28 @@ class _CourseListScreenState extends State<CourseListScreen> {
                             (isDark
                                     ? AppColors.surfaceDark
                                     : AppColors.surfaceLight)
-                                .withValues(alpha: 0.94),
+                                .withValues(alpha: 0.96),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: AppSpacing.lg,
                           vertical: AppSpacing.md,
                         ),
-                        border: const OutlineInputBorder(
-                          borderRadius: BorderRadius.all(
+                        border: OutlineInputBorder(
+                          borderRadius: const BorderRadius.all(
                             Radius.circular(AppRadius.pill),
                           ),
-                          borderSide: BorderSide.none,
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withValues(alpha: isDark ? 0.35 : 0.45),
+                          ),
                         ),
-                        enabledBorder: const OutlineInputBorder(
-                          borderRadius: BorderRadius.all(
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: const BorderRadius.all(
                             Radius.circular(AppRadius.pill),
                           ),
-                          borderSide: BorderSide.none,
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withValues(alpha: isDark ? 0.35 : 0.45),
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: AppRadius.pillAll,
@@ -407,13 +412,23 @@ class _CourseListScreenState extends State<CourseListScreen> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.lg,
                           ),
-                          shape: const StadiumBorder(),
+                          shape: StadiumBorder(
+                            side: provider.hasActiveFilters
+                                ? BorderSide.none
+                                : BorderSide(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant
+                                        .withValues(alpha: isDark ? 0.35 : 0.45),
+                                  ),
+                          ),
+                          elevation: 0,
                           backgroundColor: provider.hasActiveFilters
                               ? AppColorRoles.primary(isDark)
                               : (isDark
                                         ? AppColors.surfaceDark
                                         : AppColors.surfaceLight)
-                                    .withValues(alpha: 0.94),
+                                    .withValues(alpha: 0.96),
                           foregroundColor: provider.hasActiveFilters
                               ? (isDark
                                     ? AppColors.backgroundDark
@@ -714,78 +729,104 @@ class _CourseBanner extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.md,
       ),
-      child: ClipRRect(
-        borderRadius: AppRadius.xlAll,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 88),
-          child: Stack(
-            alignment: Alignment.centerRight,
-            children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/course/banner_course.webp',
-                  fit: BoxFit.cover,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.xlAll,
+          boxShadow: AppShadows.card(Theme.of(context)),
+        ),
+        child: ClipRRect(
+          borderRadius: AppRadius.xlAll,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 112),
+            child: Stack(
+              alignment: Alignment.centerRight,
+              children: [
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/course/banner_course.webp',
+                    fit: BoxFit.cover,
+                  ),
                 ),
-              ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerRight,
-                      end: Alignment.centerLeft,
-                      colors: [
-                        (isDark ? AppColors.slate900 : AppColors.primaryDark)
-                            .withValues(alpha: 0.55),
-                        Colors.transparent,
-                      ],
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerRight,
+                        end: Alignment.centerLeft,
+                        colors: [
+                          (isDark ? AppColors.slate900 : AppColors.primaryDark)
+                              .withValues(alpha: 0.78),
+                          (isDark ? AppColors.slate900 : AppColors.primaryDark)
+                              .withValues(alpha: 0.36),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.0, 0.55, 1.0],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.md,
-                  20,
-                  AppSpacing.md,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'course.startLearning'.tr(),
-                      textAlign: TextAlign.right,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.textInverted,
-                        fontWeight: FontWeight.bold,
-                        shadows: [
-                          Shadow(
-                            color: AppColors.slate900.withValues(alpha: 0.4),
-                            blurRadius: 6,
-                          ),
-                        ],
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: AppRadius.xlAll,
+                        border: Border.all(
+                          color: AppColors.surfaceLight.withValues(alpha: 0.18),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'course.pickCoursePrompt'.tr(),
-                      textAlign: TextAlign.right,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textInverted.withValues(alpha: 0.9),
-                        height: 1.4,
-                        shadows: [
-                          Shadow(
-                            color: AppColors.slate900.withValues(alpha: 0.3),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.lg,
+                    20,
+                    AppSpacing.lg,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'course.startLearning'.tr(),
+                        textAlign: TextAlign.right,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppColors.textInverted,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          shadows: [
+                            Shadow(
+                              color: AppColors.slate900.withValues(alpha: 0.45),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        child: Text(
+                          'course.pickCoursePrompt'.tr(),
+                          textAlign: TextAlign.right,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textInverted.withValues(alpha: 0.92),
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
+                            shadows: [
+                              Shadow(
+                                color: AppColors.slate900.withValues(alpha: 0.35),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -806,9 +847,9 @@ class _QuickFilterBar extends StatelessWidget {
     final enrolledOnly = provider.showEnrolledOnly;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: SizedBox(
-        height: 36,
+        height: 40,
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -880,7 +921,8 @@ class _QuickPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final accent = AppColorRoles.accent(color, isDark);
     final foreground = isSelected
         ? (ThemeData.estimateBrightnessForColor(accent) == Brightness.light
@@ -888,45 +930,44 @@ class _QuickPill extends StatelessWidget {
               : AppColors.surfaceLight)
         : accent;
     final restingFill = isDark
-        ? AppColors.backgroundDark.withValues(alpha: 0.5)
-        : AppColors.surfaceLight.withValues(alpha: 0.55);
-    final radius = BorderRadius.circular(AppRadius.pill);
+        ? AppColors.surfaceDark.withValues(alpha: 0.92)
+        : AppColors.surfaceLight.withValues(alpha: 0.95);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: radius,
-        child: ClipRRect(
-          borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected ? accent : restingFill,
-                border: isSelected
-                    ? null
-                    : Border.all(color: accent.withValues(alpha: 0.55)),
-                borderRadius: radius,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 14, color: foreground),
-                    const SizedBox(width: 5),
-                  ],
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: foreground,
-                      fontWeight: FontWeight.w700,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? accent : restingFill,
+            border: Border.all(
+              color: isSelected
+                  ? accent
+                  : theme.colorScheme.outlineVariant.withValues(
+                      alpha: isDark ? 0.45 : 0.65,
                     ),
-                  ),
-                ],
-              ),
             ),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            boxShadow: isSelected ? AppShadows.softLow(theme) : const [],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: foreground),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -997,8 +1038,9 @@ class _CategorySection extends StatelessWidget {
               Container(
                 padding: EdgeInsets.all(isCompactMobile ? 8 : 9),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: color.withValues(alpha: 0.24)),
                 ),
                 child: Icon(
                   icon,
@@ -1014,7 +1056,8 @@ class _CategorySection extends StatelessWidget {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
                       ),
                     ),
                     Text(
@@ -1031,20 +1074,26 @@ class _CategorySection extends StatelessWidget {
                   onPressed: onSeeAll,
                   style: TextButton.styleFrom(
                     foregroundColor: color,
+                    backgroundColor: color.withValues(alpha: 0.10),
+                    shape: const StadiumBorder(),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 6,
                     ),
+                    minimumSize: const Size(0, 34),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         'common.seeAll'.tr(),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
                       ),
                       const SizedBox(width: 2),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: color),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: color),
                     ],
                   ),
                 ),
@@ -1113,7 +1162,7 @@ class _HorizontalCourseCard extends StatelessWidget {
   String get _fallbackUrl =>
       courseFallbackThumbnailUrl(course, preferredCategorySlug: categorySlug);
 
-  static const double _barSlot = 5 + 4;
+  static const double _barSlot = 5 + 5;
 
   static TextStyle? _titleStyle(BuildContext context) => Theme.of(
     context,
@@ -1187,8 +1236,16 @@ class _HorizontalCourseCard extends StatelessWidget {
         horizontal: AppSpacing.xs,
         vertical: 4,
       ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(cardRadius),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outlineVariant.withValues(
+            alpha: isDark ? 0.32 : 0.45,
+          ),
+        ),
+      ),
       child: AppSurface(
-        radius: BorderRadius.circular(cardRadius),
+        radius: BorderRadius.circular(cardRadius - 1),
         onTap: () => onTap(_fallbackUrl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1224,41 +1281,55 @@ class _HorizontalCourseCard extends StatelessWidget {
                         ),
                       ),
 
-                      // Level badge (CEFR + localized difficulty, e.g. "A1 · Người mới")
+                      // Level badge (frosted dark pill with colored CEFR dot)
                       Positioned(
                         top: 8,
                         left: 8,
-                        right: course.isEnrolled == true ? 34 : 8,
+                        right: course.isEnrolled == true ? 36 : 8,
                         child: Align(
                           alignment: Alignment.topLeft,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.sm,
-                              vertical: 3,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: levelColor.withValues(alpha: 0.94),
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.slate900.withValues(
-                                    alpha: 0.22,
+                              color: AppColors.slate900.withValues(alpha: 0.74),
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                              border: Border.all(
+                                color: AppColors.surfaceLight.withValues(
+                                  alpha: 0.18,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: levelColor,
+                                    shape: BoxShape.circle,
                                   ),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    courseLevelBadgeLabel(course.level),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: AppColors.surfaceLight,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: compact ? 10 : 10.5,
+                                        ),
+                                  ),
                                 ),
                               ],
-                            ),
-                            child: Text(
-                              courseLevelBadgeLabel(course.level),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: AppColors.surfaceLight,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: compact ? 10 : 10.5,
-                                  ),
                             ),
                           ),
                         ),
@@ -1269,14 +1340,18 @@ class _HorizontalCourseCard extends StatelessWidget {
                           top: 8,
                           right: 8,
                           child: Container(
-                            padding: const EdgeInsets.all(3),
+                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               color: AppColors.greenSuccessBright,
                               shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Theme.of(context).colorScheme.surface,
+                                width: 1.5,
+                              ),
                               boxShadow: [
                                 BoxShadow(
                                   color: AppColors.slate900.withValues(
-                                    alpha: 0.22,
+                                    alpha: 0.25,
                                   ),
                                   blurRadius: 4,
                                   offset: const Offset(0, 2),
@@ -1285,7 +1360,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                             ),
                             child: const Icon(
                               Icons.check_rounded,
-                              size: 13,
+                              size: 12,
                               color: AppColors.surfaceLight,
                             ),
                           ),
@@ -1362,7 +1437,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                     else ...[
                       const SizedBox(height: 5),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
                         child: LinearProgressIndicator(
                           value: ((course.userProgress ?? 0) / 100).clamp(
                             0.0,
@@ -1371,7 +1446,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                           backgroundColor: isDark
                               ? AppColors.grey700
                               : AppColors.grey200,
-                          minHeight: 4,
+                          minHeight: 5,
                           valueColor: AlwaysStoppedAnimation<Color>(
                             _getProgressColor(
                               course.userProgress ?? 0,
@@ -1468,11 +1543,16 @@ class _HorizontalCourseCard extends StatelessWidget {
     required String value,
     required Color color,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: isDark ? 0.16 : 0.09),
         borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.28 : 0.18),
+          width: 0.5,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

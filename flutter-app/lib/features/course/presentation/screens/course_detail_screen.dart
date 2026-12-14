@@ -121,9 +121,15 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                           context,
                         ).backButtonTooltip,
                         style: IconButton.styleFrom(
-                          backgroundColor: theme.colorScheme.surface,
+                          backgroundColor: theme.colorScheme.surface
+                              .withValues(alpha: 0.92),
                           foregroundColor: theme.colorScheme.onSurface,
                           minimumSize: const Size.square(kMinTapTarget),
+                          side: BorderSide(
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.45,
+                            ),
+                          ),
                         ),
                         onPressed: () => Navigator.maybePop(context),
                         icon: const BackButtonIcon(),
@@ -352,8 +358,17 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           : const Icon(Icons.play_arrow_rounded);
     }
 
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -564,49 +579,101 @@ class _ProgressPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AppSurface(
-      radius: BorderRadius.circular(AppRadius.lg),
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'course.yourProgress'.tr(),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = AppColorRoles.primary(isDark);
+    final fraction = (percent / 100).clamp(0.0, 1.0);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: AppSurface(
+        radius: BorderRadius.circular(AppRadius.lg - 1),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: fraction,
+                        strokeWidth: 4.5,
+                        backgroundColor: accent.withValues(alpha: 0.14),
+                        valueColor: AlwaysStoppedAnimation<Color>(accent),
+                        strokeCap: StrokeCap.round,
+                      ),
+                      Text(
+                        '${percent.toStringAsFixed(0)}%',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'course.yourProgress'.tr(),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'course.userProgressPercent'.tr(
+                          namedArgs: {'percent': percent.toStringAsFixed(0)},
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              child: LinearProgressIndicator(
+                value: fraction,
+                minHeight: 8,
+                backgroundColor: accent.withValues(alpha: 0.14),
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: onRoadmap,
+                icon: const Icon(Icons.route_rounded, size: 18),
+                label: Text('course.viewFullRoadmap'.tr()),
+                style: FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.sm,
                   ),
                 ),
               ),
-              Text(
-                'course.userProgressPercent'.tr(
-                  namedArgs: {'percent': percent.toStringAsFixed(0)},
-                ),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              value: (percent / 100).clamp(0.0, 1.0),
-              minHeight: 8,
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: onRoadmap,
-              child: Text('course.viewFullRoadmap'.tr()),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -673,32 +740,50 @@ class _CourseStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Container(
-          width: kMinTapTarget,
-          height: kMinTapTarget,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer,
-            borderRadius: AppRadius.mdAll,
-          ),
-          child: Icon(
-            icon,
-            size: 22,
-            color: theme.colorScheme.onPrimaryContainer,
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDarkMuted : AppColors.grey50,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(
+            alpha: isDark ? 0.35 : 0.5,
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w600,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Icon(
+              icon,
+              size: 19,
+              color: theme.colorScheme.onPrimaryContainer,
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -722,51 +807,103 @@ class _UnitCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final done = unit.lessons.where((l) => l.isCompleted ?? false).length;
     final progress = '$done/${unit.lessons.length}';
+    final hasNext = unit.lessons.any((l) => l.id == nextLessonId);
+    final unitColor = _parseColor(unit.backgroundColor, isDark);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
-        vertical: AppSpacing.xs,
+        vertical: AppSpacing.xs + 2,
       ),
-      child: AppSurface(
-        radius: BorderRadius.circular(AppRadius.lg),
-        child: ClipRRect(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: ExpansionTile(
-            shape: const Border(),
-            collapsedShape: const Border(),
-            initiallyExpanded: unit.lessons.any((l) => l.id == nextLessonId),
-            leading: CircleAvatar(
-              backgroundColor: _parseColor(unit.backgroundColor, isDark),
-              child: Text(
-                '$unitNumber',
-                style: TextStyle(
-                  color: theme.colorScheme.surface,
-                  fontWeight: FontWeight.bold,
+          border: Border.all(
+            color: hasNext
+                ? AppColorRoles.primary(isDark).withValues(alpha: 0.55)
+                : theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+            width: hasNext ? 1.5 : 1,
+          ),
+        ),
+        child: AppSurface(
+          radius: BorderRadius.circular(AppRadius.lg - 1),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.lg - 1),
+            child: ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              initiallyExpanded: hasNext,
+              leading: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: unitColor,
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: Text(
+                  '$unitNumber',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: AppColors.surfaceLight,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-            ),
-            title: Text(
-              unit.title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      unit.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: unitColor.withValues(alpha: isDark ? 0.18 : 0.10),
+                      borderRadius: AppRadius.pillAll,
+                    ),
+                    child: Text(
+                      progress,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: unitColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            subtitle: Text(
-              unit.description == null
-                  ? progress
-                  : '${unit.description!}  ·  $progress',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            children: [
-              for (final lesson in unit.lessons)
-                _LessonTile(
-                  lesson: lesson,
-                  courseId: courseId,
-                  isNext: lesson.id == nextLessonId,
+              subtitle: unit.description == null
+                  ? null
+                  : Text(
+                      unit.description!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+              children: [
+                Divider(
+                  height: 1,
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.35,
+                  ),
                 ),
-            ],
+                for (final lesson in unit.lessons)
+                  _LessonTile(
+                    lesson: lesson,
+                    courseId: courseId,
+                    isNext: lesson.id == nextLessonId,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -796,50 +933,97 @@ class _LessonTile extends StatelessWidget {
     final isCompleted = lesson.isCompleted ?? false;
     final isDark = theme.brightness == Brightness.dark;
     final muted = scheme.onSurfaceVariant;
+    final primary = AppColorRoles.primary(isDark);
 
-    return ListTile(
-      minTileHeight: kMinTapTarget,
-      leading: _lessonIcon(context, isLocked, isCompleted, isDark),
-      title: Text(
-        lesson.title,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: isLocked || isCompleted ? muted : scheme.onSurface,
-          fontWeight: isNext ? FontWeight.w700 : null,
-        ),
-      ),
-      subtitle: isNext
-          ? Text(
-              LocaleKeys.course_nextUp.tr(),
-              style: TextStyle(
-                color: AppColorRoles.primary(isDark),
-                fontWeight: FontWeight.w600,
-              ),
-            )
-          : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.star_rounded, size: 16, color: AppColors.accentYellow),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            '${lesson.xpReward}',
-            style: theme.textTheme.labelMedium?.copyWith(color: muted),
+    return Container(
+      color: isNext ? primary.withValues(alpha: isDark ? 0.08 : 0.05) : null,
+      child: ListTile(
+        minTileHeight: kMinTapTarget + 8,
+        leading: _lessonIcon(context, isLocked, isCompleted, isDark),
+        title: Text(
+          lesson.title,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: isLocked || isCompleted ? muted : scheme.onSurface,
+            fontWeight: isNext ? FontWeight.w700 : FontWeight.w500,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          if (isCompleted)
-            Icon(Icons.check_circle_rounded, color: context.status.success)
-          else if (isLocked)
-            Icon(Icons.lock_rounded, color: muted)
-          else
-            Icon(
-              Icons.play_circle_outline_rounded,
-              color: AppColorRoles.primary(isDark),
+        ),
+        subtitle: isNext
+            ? Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: isDark ? 0.20 : 0.12),
+                      borderRadius: AppRadius.pillAll,
+                    ),
+                    child: Text(
+                      LocaleKeys.course_nextUp.tr(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 3,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.accentYellow.withValues(
+                  alpha: isDark ? 0.16 : 0.14,
+                ),
+                borderRadius: AppRadius.pillAll,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 14,
+                    color: AppColors.warningDark,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${lesson.xpReward}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isDark
+                          ? AppColors.accentYellow
+                          : AppColors.warningDark,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
-        ],
+            const SizedBox(width: AppSpacing.sm),
+            if (isCompleted)
+              Icon(Icons.check_circle_rounded, color: context.status.success)
+            else if (isLocked)
+              Icon(Icons.lock_rounded, color: muted, size: 20)
+            else
+              Icon(
+                Icons.play_circle_filled_rounded,
+                color: primary,
+                size: 26,
+              ),
+          ],
+        ),
+        onTap: isLocked
+            ? () => AppNotifier.info(LocaleKeys.course_lockedHint.tr())
+            : () => _openLesson(context, courseId, lesson.id),
       ),
-      onTap: isLocked
-          ? () => AppNotifier.info(LocaleKeys.course_lockedHint.tr())
-          : () => _openLesson(context, courseId, lesson.id),
     );
   }
 
@@ -850,21 +1034,28 @@ class _LessonTile extends StatelessWidget {
     bool isDark,
   ) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    if (isLocked) return Icon(Icons.lock_rounded, color: muted);
-    if (isCompleted) {
-      return Icon(Icons.check_circle_rounded, color: context.status.success);
-    }
-    final (IconData icon, Color color) = switch (lesson.lessonType
-        .toLowerCase()) {
-      'vocabulary' => (Icons.school_rounded, AppColorRoles.primary(isDark)),
-      'grammar' => (Icons.menu_book_rounded, AppColors.orange),
-      'listening' => (Icons.headphones_rounded, AppColors.purple),
-      'speaking' => (Icons.mic_rounded, AppColors.errorBright),
-      'reading' => (Icons.book_rounded, AppColors.teal),
-      'writing' => (Icons.edit_rounded, AppColors.primaryDark),
-      'quiz' => (Icons.quiz_rounded, AppColors.warning),
-      _ => (Icons.article_rounded, muted),
-    };
-    return Icon(icon, color: color);
+    final (IconData icon, Color color) = isLocked
+        ? (Icons.lock_rounded, muted)
+        : isCompleted
+        ? (Icons.check_circle_rounded, context.status.success)
+        : switch (lesson.lessonType.toLowerCase()) {
+            'vocabulary' => (Icons.school_rounded, AppColorRoles.primary(isDark)),
+            'grammar' => (Icons.menu_book_rounded, AppColors.orange),
+            'listening' => (Icons.headphones_rounded, AppColors.purple),
+            'speaking' => (Icons.mic_rounded, AppColors.errorBright),
+            'reading' => (Icons.book_rounded, AppColors.teal),
+            'writing' => (Icons.edit_rounded, AppColors.primaryDark),
+            'quiz' => (Icons.quiz_rounded, AppColors.warningDark),
+            _ => (Icons.article_rounded, muted),
+          };
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.16 : 0.10),
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Icon(icon, color: color, size: 20),
+    );
   }
 }
