@@ -16,6 +16,7 @@ from pypdf import PdfReader
 from sqlalchemy import delete, desc, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -68,7 +69,7 @@ from app.schemas.course import (
     UnitUpdate,
 )
 from app.schemas.response import ApiResponse
-from app.services import content_deletion, content_evidence, exercise_generation
+from app.services import content_deletion, content_evidence, exercise_generation, open_courses
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -571,6 +572,48 @@ async def delete_course(
         message="Course deleted successfully",
         data={"deleted": True, "course_id": str(course_id)}
     )
+
+
+@router.get("/courses/open/catalog", response_model=ApiResponse[list[dict]])
+async def open_course_catalog(
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    items = await anyio.to_thread.run_sync(open_courses.catalog)
+    ids = [open_courses.course_id(item["key"]) for item in items]
+    existing = set(await db.scalars(select(Course.id).where(Course.id.in_(ids))))
+    for item, cid in zip(items, ids):
+        item["imported_id"] = str(cid) if cid in existing else None
+    return ApiResponse(success=True, data=items)
+
+
+@router.post("/courses/open/{key}/import", response_model=ApiResponse[dict])
+async def import_open_course(
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    items = await anyio.to_thread.run_sync(open_courses.catalog)
+    item = next((entry for entry in items if entry["key"] == key), None)
+    if item is None:
+        raise HTTPException(404, "Không tìm thấy khóa học trong thư viện.")
+    draft = open_courses.build_draft(item)
+    cid = draft.id
+    for unit in draft.units:
+        for lesson in unit.lessons:
+            _assert_exercises_playable(lesson.content)
+
+    # The stable primary key also arbitrates simultaneous imports by two admins.
+    try:
+        db.add(draft)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        if await db.get(Course, cid) is None:
+            raise
+        raise HTTPException(409, "Khóa học đã được nhập. Hãy mở khóa hiện có.") from None
+    await invalidate_course_caches()
+    return ApiResponse(success=True, data={"id": str(cid)})
 
 
 class _LessonBulkImportItem(BaseModel):
