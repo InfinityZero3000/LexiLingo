@@ -32,6 +32,51 @@ class _EmptyVocabRepository implements VocabRepository {
 }
 
 void main() {
+  test(
+    'loads older saved words and keeps page one on partial failure',
+    () async {
+      var failNext = false;
+      final api = ApiClient(
+        client: MockClient((request) async {
+          final second = request.url.queryParameters['offset'] == '100';
+          if (second && failNext) return http.Response('{}', 400);
+          return http.Response(
+            jsonEncode({
+              'items': List.generate(
+                second ? 1 : 100,
+                (i) => {
+                  'id': second ? 'old' : 'id-$i',
+                  'vocabulary': {'word': second ? 'older' : 'word$i'},
+                },
+              ),
+              'total': 101,
+              'offset': second ? 100 : 0,
+              'has_more': !second,
+            }),
+            200,
+          );
+        }),
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+      );
+      final repo = _EmptyVocabRepository();
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: api,
+      );
+      addTearDown(provider.dispose);
+      await provider.loadWords();
+      expect(provider.words, hasLength(101));
+      expect(provider.words.last.userVocabularyId, 'old');
+      failNext = true;
+      await provider.loadWords();
+      expect(provider.words, hasLength(100));
+      expect(provider.words.first.word, 'word0');
+    },
+  );
+
   test('reloads backend collection after a global quick-save event', () async {
     var saved = false;
     final apiClient = ApiClient(

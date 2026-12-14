@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -537,35 +538,42 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: hasActive
-                    ? Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: captions[_activeCaptionIndex].words.map((
-                          word,
-                        ) {
-                          return GestureDetector(
-                            onTap: () =>
-                                _onWordTap(word, contextSentence: activeText),
-                            child: Text(
-                              '$word ',
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? AppColors.textInverted
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                    decoration: TextDecoration.underline,
-                                    decorationColor: Theme.of(context)
-                                        .colorScheme
-                                        .primary
-                                        .withValues(alpha: 0.4),
-                                    decorationStyle: TextDecorationStyle.dashed,
-                                  ),
-                            ),
-                          );
-                        }).toList(),
+                    ? QuickSaveLongPress(
+                        key: ValueKey(_activeCaptionIndex),
+                        sourceType: 'youtube',
+                        sourceReference: widget.video.videoId,
+                        contextSentence: activeText,
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: captions[_activeCaptionIndex].words.map((
+                            word,
+                          ) {
+                            return GestureDetector(
+                              onTap: () =>
+                                  _onWordTap(word, contextSentence: activeText),
+                              child: Text(
+                                '$word ',
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? AppColors.textInverted
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withValues(alpha: 0.4),
+                                      decorationStyle:
+                                          TextDecorationStyle.dashed,
+                                    ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
                       )
                     : Text(
                         (switch (provider.captionsStatus) {
@@ -1047,29 +1055,34 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
               opacity: isActive ? 1 : 0.55,
               duration: const Duration(milliseconds: 350),
               curve: Curves.easeOutCubic,
-              child: Wrap(
-                spacing: 3,
-                runSpacing: 3,
-                children: segment.words.map((word) {
-                  return GestureDetector(
-                    onTap: () =>
-                        _onWordTap(word, contextSentence: segment.text),
-                    child: Text(
-                      '$word ',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppColors.textInverted
-                            : Theme.of(context).colorScheme.onSurface,
-                        decoration: TextDecoration.underline,
-                        decorationColor: Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.25),
-                        decorationStyle: TextDecorationStyle.dotted,
+              child: QuickSaveLongPress(
+                sourceType: 'youtube',
+                sourceReference: widget.video.videoId,
+                contextSentence: segment.text,
+                child: Wrap(
+                  spacing: 3,
+                  runSpacing: 3,
+                  children: segment.words.map((word) {
+                    return GestureDetector(
+                      onTap: () =>
+                          _onWordTap(word, contextSentence: segment.text),
+                      child: Text(
+                        '$word ',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? AppColors.textInverted
+                              : Theme.of(context).colorScheme.onSurface,
+                          decoration: TextDecoration.underline,
+                          decorationColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.25),
+                          decorationStyle: TextDecorationStyle.dotted,
+                        ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),

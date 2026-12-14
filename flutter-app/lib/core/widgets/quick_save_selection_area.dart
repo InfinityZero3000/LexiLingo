@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -40,7 +41,8 @@ class _QuickSaveSelectionAreaState extends State<QuickSaveSelectionArea> {
           selectableRegionState.contextMenuButtonItems,
         );
 
-        buttonItems.add(
+        buttonItems.insert(
+          0,
           ContextMenuButtonItem(
             label: 'vocabulary.saveWord'.tr(),
             onPressed: () {
@@ -72,7 +74,12 @@ class _QuickSaveSelectionAreaState extends State<QuickSaveSelectionArea> {
           buttonItems: buttonItems,
         );
       },
-      child: widget.child,
+      child: QuickSaveLongPress(
+        sourceType: widget.sourceType,
+        sourceReference: widget.sourceReference,
+        contextSentence: widget.contextSentence,
+        child: widget.child,
+      ),
     );
   }
 
@@ -90,12 +97,6 @@ class _QuickSaveSelectionAreaState extends State<QuickSaveSelectionArea> {
     final candidate = requireSingleWord
         ? collapsed
         : collapsed.split(' ').first;
-    final cleaned = candidate
-        .replaceAll(RegExp(r"^[^A-Za-z0-9']+"), '')
-        .replaceAll(RegExp(r"[^A-Za-z0-9']+$"), '')
-        .toLowerCase();
-
-    if (cleaned.isEmpty) return null;
-    return cleaned;
+    return quickSaveCandidate(candidate);
   }
 }

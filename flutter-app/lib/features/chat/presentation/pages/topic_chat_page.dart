@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -311,7 +312,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mediaQuery = MediaQuery.of(context);
-    final availableHeight = mediaQuery.size.height - mediaQuery.viewInsets.bottom;
+    final availableHeight =
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
     final isKeyboardOpen = mediaQuery.viewInsets.bottom > 0;
     final isCompactViewport = isKeyboardOpen || availableHeight < 580;
 
@@ -1259,6 +1261,7 @@ class _TopicMessageBubble extends StatelessWidget {
                         ? Text(message.displayContent, style: bubbleTextStyle)
                         : MarkdownMessageContent(
                             content: message.displayContent,
+                            selectable: false,
                             isDark: isDark,
                             saveSourceType: 'topic_chat',
                             saveSourceReference: message.sessionId,
@@ -1271,75 +1274,79 @@ class _TopicMessageBubble extends StatelessWidget {
           if (!isUser && message.hints != null && message.hints!.hasAnyHints)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm, left: 36),
-              child: EducationalHintsCard(
-                hints: message.hints!,
-                onSaveMistake: (correction) async {
-                  trackProductEvent(
-                    'mistake_save_tapped',
-                    source: 'topic_chat',
-                    properties: {
-                      'message_id': message.id,
-                      'error_type': correction.errorType,
-                    },
-                  );
-                  final saved = await const ChatMistakeRecorder()
-                      .recordGrammarCorrection(
-                        sourceType: 'topic_chat',
-                        sourceId: message.sessionId,
-                        original: correction.original,
-                        corrected: correction.corrected,
-                        explanation: correction.explanation,
-                        errorType: correction.errorType,
-                      );
-                  if (!saved || !context.mounted) return;
-                  context.read<StoryProvider>().recordMistakeSaved();
-                  AppNotifier.success('topicChat.savedToMistakes'.tr());
-                },
-                onSaveWord: (hint) {
-                  trackProductEvent(
-                    'vocabulary_save_tapped',
-                    source: 'topic_chat',
-                    properties: {'message_id': message.id, 'surface': 'hint'},
-                  );
-                  showQuickSaveWordSheet(
-                    context,
-                    word: hint.term,
-                    sourceType: 'topic_chat',
-                    sourceReference: message.sessionId,
-                    contextSentence: hint.example,
-                    definition: hint.definition,
-                    partOfSpeech: hint.partOfSpeech,
-                  );
-                },
-                onPracticeGrammar: (correction) {
-                  trackProductEvent(
-                    'grammar_practice_tapped',
-                    source: 'topic_chat',
-                    properties: {'error_type': correction.errorType},
-                  );
-                  openPracticeLabItem(
-                    context,
-                    buildPracticeLabItems().firstWhere(
-                      (item) => item.skill == SkillType.grammar,
-                    ),
-                  );
-                },
-                onPracticePronunciation: (hint) {
-                  trackProductEvent(
-                    'vocabulary_pronunciation_practice_tapped',
-                    source: 'topic_chat',
-                    properties: {'message_id': message.id},
-                  );
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => VoicePracticeScreen(
-                        initialPhrase: hint.example?.trim().isNotEmpty == true
-                            ? hint.example!
-                            : hint.term,
+              child: QuickSaveLongPress(
+                sourceType: 'topic_chat',
+                sourceReference: message.id,
+                child: EducationalHintsCard(
+                  hints: message.hints!,
+                  onSaveMistake: (correction) async {
+                    trackProductEvent(
+                      'mistake_save_tapped',
+                      source: 'topic_chat',
+                      properties: {
+                        'message_id': message.id,
+                        'error_type': correction.errorType,
+                      },
+                    );
+                    final saved = await const ChatMistakeRecorder()
+                        .recordGrammarCorrection(
+                          sourceType: 'topic_chat',
+                          sourceId: message.sessionId,
+                          original: correction.original,
+                          corrected: correction.corrected,
+                          explanation: correction.explanation,
+                          errorType: correction.errorType,
+                        );
+                    if (!saved || !context.mounted) return;
+                    context.read<StoryProvider>().recordMistakeSaved();
+                    AppNotifier.success('topicChat.savedToMistakes'.tr());
+                  },
+                  onSaveWord: (hint) {
+                    trackProductEvent(
+                      'vocabulary_save_tapped',
+                      source: 'topic_chat',
+                      properties: {'message_id': message.id, 'surface': 'hint'},
+                    );
+                    showQuickSaveWordSheet(
+                      context,
+                      word: hint.term,
+                      sourceType: 'topic_chat',
+                      sourceReference: message.sessionId,
+                      contextSentence: hint.example,
+                      definition: hint.definition,
+                      partOfSpeech: hint.partOfSpeech,
+                    );
+                  },
+                  onPracticeGrammar: (correction) {
+                    trackProductEvent(
+                      'grammar_practice_tapped',
+                      source: 'topic_chat',
+                      properties: {'error_type': correction.errorType},
+                    );
+                    openPracticeLabItem(
+                      context,
+                      buildPracticeLabItems().firstWhere(
+                        (item) => item.skill == SkillType.grammar,
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                  onPracticePronunciation: (hint) {
+                    trackProductEvent(
+                      'vocabulary_pronunciation_practice_tapped',
+                      source: 'topic_chat',
+                      properties: {'message_id': message.id},
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => VoicePracticeScreen(
+                          initialPhrase: hint.example?.trim().isNotEmpty == true
+                              ? hint.example!
+                              : hint.term,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           if (!isUser && nextSuggestion != null)
@@ -1443,7 +1450,9 @@ class VocabularyPreviewSheet extends StatelessWidget {
               itemBuilder: (context, index) {
                 if (vocabulary.isEmpty) {
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xl,
+                    ),
                     child: Text(
                       'topicChat.keyVocabularyEmpty'.tr(),
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
