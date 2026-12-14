@@ -45,6 +45,7 @@ class _Source implements VocabularyRemoteDataSource {
   Future<List<VocabularyItemModel>> getVocabularyItems({
     String? courseId,
     String? lessonId,
+    String? revision,
     String? difficultyLevel,
     String? tag,
     String? search,

@@ -44,6 +44,13 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   final QuickSaveVocabularyService? _quickSaveService;
   StreamSubscription<QuickSaveVocabularyResult>? _savedWordsSubscription;
   List<VocabWord> _words = [];
+  List<VocabWord> _localWords = [];
+  String? _revision;
+  String? _collectionRevision;
+  DateTime? _collectionCheckedAt;
+  String? get revision => _revision;
+  bool _checkingRevision = false;
+  int _loadId = 0;
   UiText? _errorMessage;
   bool _isLoading = false;
   String? _selectedTag;
@@ -91,16 +98,74 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   DictionaryLookupResult? get lookupResult => _lookupResult;
   bool get isLookingUp => _isLookingUp;
 
-  int _loadVersion = 0;
+  /// Check only while the library is visible. Keep the previous snapshot on
+  /// network failure and retry that revision on the next foreground tick.
+  Future<void> checkRevision() async {
+    if (_checkingRevision || _isLoading || _apiClient == null) return;
+    final epoch = resetEpoch;
+    final loadId = _loadId;
+    _checkingRevision = true;
+    try {
+      final response = await _apiClient.get('/vocabulary/items/revision');
+      final next = response['revision'];
+      if (next is! String || next.isEmpty) return;
+      // Syncing a saved word can change membership without changing the catalog.
+      final last = _collectionCheckedAt;
+      if (next == _collectionRevision &&
+          last != null &&
+          DateTime.now().difference(last) < const Duration(minutes: 2)) {
+        return;
+      }
+      if (isStale(epoch) || loadId != _loadId) return;
+      if (_revision != next) {
+        _revision = next;
+        notifyListeners();
+      }
+      final backendWords = await _fetchBackendCollection(
+        () => !isStale(epoch) && loadId == _loadId,
+      );
+      if (isStale(epoch) || loadId != _loadId) return;
+      _words = _mergeCollection(backendWords);
+      _collectionRevision = next;
+      _collectionCheckedAt = DateTime.now();
+      notifyListeners();
+    } catch (_) {
+      // Offline, signed out, or an older server without revision support.
+    } finally {
+      _checkingRevision = false;
+    }
+  }
+
+  List<VocabWord> _mergeCollection(List<VocabWord> backend) {
+    final remaining = backend.toList();
+    final merged = <VocabWord>[];
+    for (final local in _localWords) {
+      final matches = remaining.where((w) {
+        if (local.userVocabularyId != null) {
+          return local.userVocabularyId == w.userVocabularyId;
+        }
+        if (local.word.toLowerCase() != w.word.toLowerCase()) return false;
+        final part = local.partOfSpeech?.toLowerCase();
+        return part == null ||
+            part.isEmpty ||
+            w.partOfSpeech == null ||
+            part == w.partOfSpeech!.toLowerCase();
+      }).toList();
+      final remote = matches.length == 1 ? matches.single : null;
+      if (remote != null) remaining.remove(remote);
+      merged.add(local.withCatalogData(remote));
+    }
+    return [...merged, ...remaining];
+  }
 
   Future<void> loadWords() async {
-    final version = ++_loadVersion;
+    final loadId = ++_loadId;
     final epoch = resetEpoch;
     _isLoading = true;
     notifyListeners();
 
     final result = await getWordsUseCase(NoParams());
-    if (isStale(epoch) || version != _loadVersion) return;
+    if (isStale(epoch) || loadId != _loadId) return;
     result.fold(
       (failure) {
         _errorMessage = (_getFailureMessage(failure));
@@ -112,31 +177,33 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       },
     );
 
+    _localWords = _words;
+
     // Merge with backend collection (words saved from book reader, YouTube, news).
     if (_apiClient != null) {
       try {
         final backendWords = await _fetchBackendCollection(
-          () => !isStale(epoch) && version == _loadVersion,
+          () => !isStale(epoch) && loadId == _loadId,
         );
-        if (isStale(epoch) || version != _loadVersion) return;
-        final localWordSet = {for (final w in _words) w.word.toLowerCase()};
-        final merged = [
-          ..._words,
-          ...backendWords.where((w) => localWordSet.add(w.word.toLowerCase())),
-        ];
-        _words = merged;
+        if (isStale(epoch) || loadId != _loadId) return;
+        _words = _mergeCollection(backendWords);
       } catch (_) {
+        if (isStale(epoch) || loadId != _loadId) return;
+        _collectionRevision = null;
         // Backend unavailable — local words still shown.
       }
     }
 
-    if (isStale(epoch) || version != _loadVersion) return;
+    if (isStale(epoch) || loadId != _loadId) return;
     _isLoading = false;
     notifyListeners();
   }
 
   void reset() {
     bumpResetEpoch();
+    _localWords = [];
+    _revision = null;
+    _collectionRevision = null;
     _words = [];
     _decks = [];
     _errorMessage = null;
@@ -149,7 +216,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
 
   @override
   void dispose() {
-    ++_loadVersion;
+    bumpResetEpoch();
     _savedWordsSubscription?.cancel();
     super.dispose();
   }

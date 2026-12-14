@@ -36,6 +36,34 @@ class VocabLibraryPage extends StatefulWidget {
 
 class _VocabLibraryPageState extends State<VocabLibraryPage> {
   final TextEditingController _searchController = TextEditingController();
+  late final Timer _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRevision());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _checkRevision(),
+    );
+  }
+
+  void _checkRevision() {
+    if (!mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    unawaited(context.read<VocabProvider>().checkRevision());
+  }
+
+  @override
+  void dispose() {
+    _pollTimer.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
   bool _showAllWords = false;
   bool _allWordsOpened = false;
 
@@ -323,6 +351,9 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                         ),
                         _allWordsOpened
                             ? AllWordsView(
+                                revision: _showAllWords
+                                    ? vocabProvider.revision
+                                    : null,
                                 dataSource: vocab_di
                                     .getIt<VocabularyRemoteDataSource>(),
                               )
@@ -1050,7 +1081,11 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final word = vocabWord.word;
     final ipa = vocabWord.pronunciation ?? '';
-    final def = vocabWord.definition;
+    final locale = Localizations.localeOf(context).languageCode;
+    final def =
+        vocabWord.definitionIn(locale) ??
+        vocabWord.gloss(locale) ??
+        vocabWord.definition;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
       decoration: BoxDecoration(

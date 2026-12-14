@@ -384,6 +384,7 @@ class Settings(BaseSettings):
     # Groq (vocabulary auto-translation; comma-separated pool like ai-service)
     GROQ_API_KEYS: str | None = None
     GROQ_API_KEY: str | None = None
+    VOCAB_AUDIO_ENABLED: bool = False
     VOCAB_AUTO_TRANSLATE_ENABLED: bool = True
     # The worker runs concurrency=1 and also sends reminders; keep a sweep to ~1-2 min.
     VOCAB_ENRICH_SWEEP_BATCH: int = 10

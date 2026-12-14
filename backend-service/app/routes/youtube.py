@@ -604,9 +604,14 @@ async def _fetch_word_data(word: str, lang: str = "vi", context: str = "") -> di
     definition = ""
     examples: list[str] = []
 
+    media = {}
     if not isinstance(dict_resp, Exception) and getattr(dict_resp, "status_code", None) == 200:
         try:
             entries = dict_resp.json()
+            if settings.VOCAB_AUDIO_ENABLED:
+                from app.services.vocabulary_audio import parse_entry
+
+                media = parse_entry(word, entries)
             if entries and isinstance(entries, list):
                 entry = entries[0]
                 phonetic = entry.get("phonetic", "")
@@ -647,6 +652,7 @@ async def _fetch_word_data(word: str, lang: str = "vi", context: str = "") -> di
         "part_of_speech": part_of_speech,
         "definition": definition,
         "examples": examples,
+        "media": media,
     }
 
 

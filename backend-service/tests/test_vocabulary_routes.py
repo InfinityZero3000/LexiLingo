@@ -45,6 +45,7 @@ async def auth_client():
     from app.core.dependencies import get_current_user
 
     mock_result = MagicMock()
+    mock_result.one.return_value = (0, None)
     mock_result.scalar.return_value = None
     mock_result.scalar_one_or_none.return_value = None
     mock_result.scalars.return_value.all.return_value = []
@@ -93,6 +94,7 @@ async def no_auth_client():
     from app.core.database import get_db
 
     mock_result = MagicMock()
+    mock_result.one.return_value = (0, None)
     mock_result.scalar.return_value = None
     mock_result.scalar_one_or_none.return_value = None
     mock_result.scalars.return_value.all.return_value = []
@@ -938,7 +940,7 @@ class TestGetWordOfDay:
         from app.core.database import get_db
 
         count_result = MagicMock()
-        count_result.scalar_one.return_value = 1
+        count_result.one.return_value = (1, 123)
         item_result = MagicMock()
         item_result.scalar_one_or_none.return_value = _make_mock_vocab_item()
 
@@ -961,12 +963,35 @@ class TestGetWordOfDay:
         assert response.json()["word"] == "hello"
 
     @pytest.mark.asyncio
+    async def test_cached_revision_supplies_size_for_daily_lookup(self):
+        from app.routes import vocabulary
+
+        snapshot = MagicMock()
+        snapshot.one.return_value = (5, 123)
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = _make_mock_vocab_item()
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[snapshot, result])
+        cache = {}
+
+        async def put(key, value, ttl):
+            cache[key] = value
+
+        with patch.object(vocabulary, "get_cached", AsyncMock(side_effect=cache.get)), \
+             patch.object(vocabulary, "set_cached", put):
+            assert await vocabulary._revision(db) == "5-123"
+            first = await vocabulary.get_word_of_day(db)
+            assert first.word == "hello"
+            assert await vocabulary.get_word_of_day(db) == first
+            assert db.execute.await_count == 2
+
+    @pytest.mark.asyncio
     async def test_404_when_no_vocabulary_exists(self):
         from app.main import app
         from app.core.database import get_db
 
         count_result = MagicMock()
-        count_result.scalar_one.return_value = 0
+        count_result.one.return_value = (0, None)
         mock_session = MagicMock()
         mock_session.execute = AsyncMock(return_value=count_result)
 
@@ -979,3 +1004,11 @@ class TestGetWordOfDay:
             response = await client.get(f"{BASE}/word-of-day")
         app.dependency_overrides.clear()
         assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_quick_save_lookup_timeout_returns_empty_data():
+    from app.routes.vocabulary import _lookup_word
+
+    with patch("app.routes.youtube._fetch_word_data", new=AsyncMock(side_effect=TimeoutError)):
+        assert await _lookup_word("apple") == {}

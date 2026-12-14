@@ -148,6 +148,43 @@ class PaginatedListController<T> extends ChangeNotifier {
     _notify();
   }
 
+  /// Refresh in place without resetting filters, paging or scroll position.
+  /// Any concurrent filter change, disposal or newer refresh wins.
+  Future<bool> refreshLoaded() async {
+    if (_disposed || _loadingMore || isLoading) return false;
+    if (_status != ListStatus.ready) {
+      await refresh();
+      return _status == ListStatus.ready;
+    }
+    final generation = ++_generation;
+    final pages = _nextIndex;
+    final updated = <T>[];
+    try {
+      for (var index = 0; index < pages; index++) {
+        final result = await fetcher.fetch(
+          PageRequest(index: index, size: pageSize),
+          _filters,
+        );
+        if (_disposed || generation != _generation) return false;
+        updated.addAll(result.items);
+        final hasMore = _hasMoreAfter(result, index);
+        if (!hasMore || index + 1 == pages) {
+          if (_loadingMore || _nextIndex != pages) return false;
+          _items
+            ..clear()
+            ..addAll(updated);
+          _nextIndex = index + 1;
+          _hasMore = hasMore;
+          _notify();
+          return true;
+        }
+      }
+    } catch (_) {
+      // A failed background refresh should leave the current list intact.
+    }
+    return false;
+  }
+
   Future<void> loadMore() async {
     if (_status != ListStatus.ready || _loadingMore || !_hasMore) return;
     final generation = _generation;
