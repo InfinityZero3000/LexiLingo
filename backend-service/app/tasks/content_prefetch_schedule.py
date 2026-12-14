@@ -38,10 +38,15 @@ async def _run_news() -> dict:
 
 
 async def _run_youtube() -> dict:
+    from app.core.redis import RedisClient
     from app.tasks.content_prefetch import prefetch_youtube
 
-    async with AsyncSessionLocal() as db:
-        return await prefetch_youtube(db)
+    try:
+        await RedisClient.connect()
+        async with AsyncSessionLocal() as db:
+            return await prefetch_youtube(db)
+    finally:
+        await RedisClient.close()
 
 
 async def _run_podcasts() -> dict:

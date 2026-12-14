@@ -226,3 +226,17 @@ export const sendTestErrorReport = async () => {
   );
   return res.data;
 };
+
+export type PoolChannel = { id: string; name: string; synced_at: string | null; count: number };
+export type VideoPool = {
+  channels: PoolChannel[];
+  videos: number;
+  captioned: number;
+  events: Record<string, number>;
+};
+export const getVideoPool = () => apiFetch<VideoPool>(`${ENV.backendUrl}/admin/youtube-pool`);
+export const saveVideoPool = (ids: string[]) =>
+  apiFetch<{ queued: boolean }>(`${ENV.backendUrl}/admin/youtube-pool`, {
+    method: "PUT",
+    body: JSON.stringify({ channel_ids: ids }),
+  });

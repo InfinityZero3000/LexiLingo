@@ -1,6 +1,10 @@
 """Admin routes — seed data, system info, and quota monitoring."""
+import asyncio
 import logging
-from typing import Optional, List
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, List, Optional
+
+from pydantic import BaseModel, Field, field_validator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select, func
@@ -238,3 +242,67 @@ async def reset_quota(
         message=f"Quota reset for {api_name}",
         data=await QuotaManager.get_usage(api_name),
     )
+
+
+class YouTubeSources(BaseModel):
+    channel_ids: list[Annotated[str, Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")]] = Field(
+        min_length=1, max_length=50
+    )
+
+    @field_validator("channel_ids")
+    @classmethod
+    def unique_ids(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("Duplicate channel ID")
+        return value
+
+
+@router.get("/youtube-pool")
+async def youtube_pool_status(
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_permission("ops:read")),
+):
+    from app.models.product_event import ProductEvent
+    from app.services.youtube_pool import discovery
+
+    pool = await discovery(db)
+    counts = await db.execute(
+        select(ProductEvent.event_name, func.count(ProductEvent.id))
+        .where(
+            ProductEvent.event_name.in_(("youtube_feed_loaded", "youtube_feed_opened", "youtube_feed_watched")),
+            ProductEvent.created_at >= datetime.now(UTC) - timedelta(days=7),
+        )
+        .group_by(ProductEvent.event_name)
+    )
+    return {
+        "channels": pool["channels"],
+        "videos": len(pool["videos"]),
+        "captioned": sum(v["has_captions"] for v in pool["videos"]),
+        "events": dict(counts.all()),
+    }
+
+
+@router.put("/youtube-pool")
+async def configure_youtube_pool(
+    body: YouTubeSources, request: Request,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_super_admin),
+):
+    from app.core.cache import delete_cached
+    from app.models.app_setting import AppSetting
+    from app.services.youtube_pool import SNAPSHOT, SOURCES
+    from app.tasks.content_prefetch_schedule import prefetch_youtube_task
+
+    config = await db.get(AppSetting, SOURCES) or AppSetting(key=SOURCES)
+    config.value = body.channel_ids
+    config.updated_by = admin_user.id
+    db.add(config)
+    record_admin_action(db, admin_user, "update", "youtube_pool", SOURCES, body.model_dump(), request)
+    await db.commit()
+    await delete_cached(SNAPSHOT)
+    try:
+        await asyncio.to_thread(prefetch_youtube_task.apply_async, retry=False)
+        return {"queued": True}
+    except Exception:
+        logging.getLogger(__name__).warning("YouTube pool saved, awaiting scheduled sync")
+        return {"queued": False}

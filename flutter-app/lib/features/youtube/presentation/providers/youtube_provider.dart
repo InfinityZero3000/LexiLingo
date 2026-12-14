@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:lexilingo_app/core/services/analytics_service.dart';
 import '../../domain/services/video_discovery.dart';
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
@@ -18,7 +19,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   final Random _random;
   final Map<String, double> _completion = {};
   int _feedRequest = 0;
-  final _requests = <(String, bool), Future<YouTubeSearchResult>>{};
+  Future<List<YouTubeVideo>>? _pendingVideos;
   String? recommendationError;
   final _skipped = <String>{};
 
@@ -460,6 +461,14 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     try {
       await _ensureLoaded();
       if (!current()) return;
+      final pending = _pendingVideos ??= _repository.discoveryVideos();
+      final List<YouTubeVideo> videos;
+      try {
+        videos = await pending;
+      } finally {
+        if (identical(_pendingVideos, pending)) _pendingVideos = null;
+      }
+      if (!current()) return;
       final discovery = VideoDiscovery(
         random: _random,
         level: level,
@@ -468,55 +477,21 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
         saved: savedVideos,
         completion: _completion,
       );
-      String? failure;
-      Future<List<YouTubeVideo>> pool(
-        String query, {
-        bool popular = false,
-      }) async {
-        try {
-          final key = (query, popular);
-          final request = _requests.putIfAbsent(
-            key,
-            () => _repository.searchVideos(
-              query: query,
-              maxResults: 25,
-              popular: popular,
-            ),
-          );
-          try {
-            return (await request).videos;
-          } finally {
-            if (identical(_requests[key], request)) _requests.remove(key);
-          }
-        } catch (e) {
-          failure ??= e.toString();
-          return [];
-        }
-      }
-
-      // Fixed shared cache keys, no per-user or per-refresh search strings.
-      final pools = await Future.wait([
-        pool(discovery.levelQuery),
-        pool(discovery.topicQuery()),
-        pool('Learn English', popular: true),
-      ]);
-      if (!current()) return;
-      final excluded = {..._skipped, for (final v in _watchHistory) v.videoId};
-      List<YouTubeVideo> eligible(List<YouTubeVideo> videos) =>
-          videos.where((v) => !excluded.contains(v.videoId)).toList();
-      final previous = _recommendedVideos;
-      final next = discovery.rank(
-        general: eligible(pools[0]),
-        topic: eligible(pools[1]),
-        popular: eligible(pools[2]),
-        previous: previous,
+      _recommendedVideos = discovery.rank(
+        videos: videos.where((v) => !_skipped.contains(v.videoId)).toList(),
+        previous: _recommendedVideos,
       );
-      if (next.isEmpty && failure != null) {
-        recommendationError = failure;
-        _recommendedVideos = eligible(previous);
-      } else {
-        _recommendedVideos = next;
+      if (_recommendedVideos.isNotEmpty) {
+        trackProductEvent('youtube_feed_loaded', source: 'youtube_explore');
       }
+    } catch (e) {
+      if (!current()) return;
+      recommendationError = e.toString();
+      final excluded = {
+        ..._skipped,
+        for (final video in _watchHistory) video.videoId,
+      };
+      _recommendedVideos.removeWhere((v) => excluded.contains(v.videoId));
     } finally {
       if (current()) {
         _isLoadingRecommendations = false;
@@ -553,7 +528,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   void reset() {
     bumpResetEpoch();
     _loaded = null;
-    _requests.clear();
+    _pendingVideos = null;
     _channels = [];
     _captions = [];
     _captionsStatus = CaptionsStatus.loading;

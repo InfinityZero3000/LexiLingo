@@ -19,6 +19,9 @@ import {
   getIntegrationHealth,
   getProductEventOverview,
   getQuotaUsage,
+  getVideoPool,
+  saveVideoPool,
+  PoolChannel,
   getReminderOverview,
   getSchemaDrift,
   resetQuota,
@@ -260,6 +263,23 @@ export const OpsCenterPage = () => {
 
   // Probes make real outbound calls, so they run only on request.
   const integrations = useQuery({ queryKey: ["ops-integrations"], queryFn: getIntegrationHealth, enabled: false });
+  const pool = useQuery({ queryKey: ["ops-video-pool"], queryFn: getVideoPool, refetchInterval: 60_000 });
+  const [draft, setDraft] = useState<string | null>(null);
+  const ids = draft?.split(/\s+/).filter(Boolean) ?? [];
+  const valid = ids.length > 0 && ids.length <= 50 && new Set(ids).size === ids.length &&
+    ids.every((id) => /^UC[\w-]{22}$/.test(id));
+  const saveSources = useMutation({
+    mutationFn: (values: string[]) => saveVideoPool(values),
+    onSuccess: () => {
+      setDraft(null);
+      return queryClient.invalidateQueries({ queryKey: ["ops-video-pool"] });
+    },
+  });
+  const channelColumns: Column<PoolChannel>[] = [
+    { header: t.ops.poolSource, render: (c) => <a href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.name}</a> },
+    { header: t.ops.poolCount, render: (c) => c.count },
+    { header: t.ops.poolSync, render: (c) => c.synced_at ? new Date(c.synced_at).toLocaleString() : "—" },
+  ];
   const quotas = useQuery({ queryKey: ["ops-quotas"], queryFn: getQuotaUsage });
   const reminders = useQuery({ queryKey: ["ops-reminders", days], queryFn: () => getReminderOverview(days) });
   const events = useQuery({ queryKey: ["ops-events", days], queryFn: () => getProductEventOverview(days) });
@@ -314,6 +334,7 @@ export const OpsCenterPage = () => {
         </div>
       ),
     },
+    { header: t.ops.resetAfter, render: (q) => q.resets_in },
     { header: t.ops.state, render: (q) => <StatusPill tone={QUOTA_TONE[q.status] ?? "neutral"} label={t.ops.quotaStates[q.status] ?? q.status} /> },
     ...(role === "super_admin"
       ? [{
@@ -382,7 +403,32 @@ export const OpsCenterPage = () => {
         {quotas.isLoading ? <TableSkeleton rows={4} cols={4} /> : (
           <DataTable columns={quotaColumns} rows={quotas.data?.apis ?? []} rowKey={(q) => q.api} />
         )}
-        {quotas.data && <p className="text-small text-muted">{t.ops.resetsIn.replace("{time}", quotas.data.reset_in)}</p>}
+      </Section>
+
+      <Section title={t.ops.pool} description={t.ops.poolHint}>
+        {pool.error && <div role="alert" className="form-error">{messageOf(pool.error, t.ops.loadFailed)}</div>}
+        {pool.isLoading && <TableSkeleton rows={3} cols={3} />}
+        {pool.data && <>
+          <p>{t.ops.poolCount} <strong>{pool.data.videos}</strong> · {t.ops.poolCaption} <strong>{pool.data.captioned}</strong></p>
+          <p>{t.ops.poolEvents} <strong>{pool.data.events.youtube_feed_loaded ?? 0} / {pool.data.events.youtube_feed_opened ?? 0} / {pool.data.events.youtube_feed_watched ?? 0}</strong></p>
+          <DataTable columns={channelColumns} rows={pool.data.channels} rowKey={(row) => row.id} />
+          {role === "super_admin" && (draft === null
+            ? <button className="ghost-button" onClick={() => {
+                saveSources.reset();
+                setDraft(pool.data.channels.map(c => c.id).join("\n"));
+              }}>{t.common.edit} · {t.ops.poolSource}</button>
+            : <div className="stack">
+                <label htmlFor="channel-ids">{t.ops.poolIds}</label>
+                <textarea id="channel-ids" rows={7} className="mono" disabled={saveSources.isPending} value={draft} onChange={e => setDraft(e.target.value)} />
+                {!valid && <div role="alert" className="form-error">{t.ops.poolInvalid}</div>}
+                <div>
+                  <button className="primary-button" disabled={!valid || saveSources.isPending} onClick={() => saveSources.mutate(ids)}>{t.common.save}</button>
+                  <button className="ghost-button" disabled={saveSources.isPending} onClick={() => setDraft(null)}>{t.common.cancel}</button>
+                </div>
+              </div>)}
+          {saveSources.error && <div role="alert" className="form-error">{messageOf(saveSources.error, t.ops.loadFailed)}</div>}
+          {saveSources.data && <p role="status">{saveSources.data.queued ? t.ops.poolQueued : t.ops.poolDeferred}</p>}
+        </>}
       </Section>
 
       <Section

@@ -2,8 +2,7 @@ import 'dart:math';
 
 import '../entities/youtube_entities.dart';
 
-/// Only these shared queries go over the wire. Interests, words and course
-/// titles stay on-device, so users can share cached search results.
+/// Rank a shared catalogue on the device. No learner-specific network queries.
 class VideoDiscovery {
   static const _levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
   static const _topics = {
@@ -88,13 +87,8 @@ class VideoDiscovery {
     }
   }
 
-  String get levelQuery => _level < 0
-      ? 'Learn English'
-      : 'English ${const ['beginner A1 A2', 'intermediate B1 B2', 'advanced C1 C2'][_level ~/ 2]} lessons';
-
-  String topicQuery() {
-    // Keep cold-start queries stable through the day. Refresh changes
-    // the picks locally without cycling through all the upstream searches.
+  String preferredTopic() {
+    // Rotate the default focus daily for learners with no activity.
     final daily = Random(
       DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay,
     );
@@ -107,19 +101,30 @@ class VideoDiscovery {
       scores[entry.key] = score;
     }
     final best = scores.keys.reduce((a, b) => scores[a]! > scores[b]! ? a : b);
-    return 'English $best practice';
+    return best;
   }
 
   static final _grade = RegExp(
     r'\b([abc][12]|beginner|intermediate|advanced)\b',
     caseSensitive: false,
   );
-  double _fit(YouTubeVideo v, bool fromLevel) {
+  double _fit(YouTubeVideo v) {
     if (_level < 0) return 0;
-    final label = v.cefrLevel.isEmpty
+    final label = v.estimatedLevel.isNotEmpty
+        ? v.estimatedLevel
+        : v.cefrLevel.isEmpty
         ? _grade.firstMatch(v.title)?.group(0)
         : v.cefrLevel;
-    if (label == null) return fromLevel ? .7 : .35;
+    if (label == null) {
+      final bands = v.channelRange.split('-').map(_levels.indexOf).toList();
+      if (bands.length == 2 &&
+          bands.first >= 0 &&
+          bands.first <= _level &&
+          _level <= bands.last) {
+        return .65;
+      }
+      return .35;
+    }
     final band = [
       'beginner',
       'intermediate',
@@ -131,13 +136,11 @@ class VideoDiscovery {
   }
 
   List<YouTubeVideo> rank({
-    required List<YouTubeVideo> general,
-    required List<YouTubeVideo> topic,
-    required List<YouTubeVideo> popular,
+    required List<YouTubeVideo> videos,
     required List<YouTubeVideo> previous,
   }) {
     final candidates = <String, YouTubeVideo>{};
-    for (final v in [...general, ...topic, ...popular]) {
+    for (final v in videos) {
       if (v.videoId.trim().isEmpty ||
           v.title.trim().isEmpty ||
           _seen.contains(v.videoId)) {
@@ -145,9 +148,11 @@ class VideoDiscovery {
       }
       candidates[v.videoId] = v;
     }
-    final levelIds = general.map((v) => v.videoId).toSet();
-    final regular = {...levelIds, for (final v in topic) v.videoId};
-    final popularIds = popular.map((v) => v.videoId).toSet();
+    final focus = preferredTopic();
+    final levelIds = <String>{};
+    final byViews = candidates.values.where((v) => v.views > 0).toList()
+      ..sort((a, b) => b.views.compareTo(a.views));
+    final popularIds = byViews.take(10).map((v) => v.videoId).toSet();
     final last = previous.map((v) => v.videoId).toSet();
     final lastHero = previous.take(4).map((v) => v.videoId).toSet();
     final now = DateTime.now();
@@ -171,10 +176,14 @@ class VideoDiscovery {
       final date = DateTime.tryParse(v.publishedAt);
       final age = date == null ? null : now.difference(date).inDays;
       final freshness = age == null ? 0.0 : 5 / (1 + max(0, age) / 365);
+      final fit = _fit(v);
+      if (fit >= .6) levelIds.add(id);
       scores[id] =
+          (v.hasCaptions ? 10 : 0) +
+          (v.topic == focus ? 12 : 0) +
           25 * min(1.0, interest / 3) +
           10 * min(1.0, channel / 3) +
-          25 * _fit(v, levelIds.contains(id)) +
+          25 * fit +
           15 * min(1.0, matches / 2) +
           freshness +
           10 * random.nextDouble() -
@@ -220,12 +229,10 @@ class VideoDiscovery {
       if (result.isEmpty && previous.isNotEmpty && eligible.length > 1) {
         eligible.remove(previous.first.videoId);
       }
-      final standard = eligible.where(regular.contains).toList();
-      final pool = slot == popularIds || standard.isEmpty ? eligible : standard;
-      var choices = pool
+      var choices = eligible
           .where((id) => slot == null || slot.contains(id))
           .toList();
-      if (choices.isEmpty) choices = standard.isEmpty ? eligible : standard;
+      if (choices.isEmpty) choices = eligible;
       final id =
           choices[random.nextInt(
             min(choices.length, slot == newChannels ? 8 : 3),

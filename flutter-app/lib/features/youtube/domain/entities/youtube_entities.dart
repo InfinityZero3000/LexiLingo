@@ -33,6 +33,11 @@ class YouTubeVideo {
   final String publishedAt;
   final String thumbnailUrl;
   final String thumbnailMedium;
+  final String estimatedLevel;
+  final String channelRange;
+  final String topic;
+  final int views;
+  final bool hasCaptions;
   final String cefrLevel; // e.g. 'A1', 'B1', 'C2'; empty if not yet graded
 
   const YouTubeVideo({
@@ -44,6 +49,11 @@ class YouTubeVideo {
     required this.publishedAt,
     required this.thumbnailUrl,
     this.thumbnailMedium = '',
+    this.estimatedLevel = '',
+    this.channelRange = '',
+    this.topic = '',
+    this.views = 0,
+    this.hasCaptions = false,
     this.cefrLevel = '',
   });
 
@@ -57,6 +67,11 @@ class YouTubeVideo {
       publishedAt: json['published_at'] as String? ?? '',
       thumbnailUrl: json['thumbnail_url'] as String? ?? '',
       thumbnailMedium: json['thumbnail_medium'] as String? ?? '',
+      estimatedLevel: json['estimated_level'] as String? ?? '',
+      channelRange: json['channel_range'] as String? ?? '',
+      topic: json['topic'] as String? ?? '',
+      views: json['views'] as int? ?? 0,
+      hasCaptions: json['has_captions'] == true,
       cefrLevel: json['cefr_level'] as String? ?? '',
     );
   }

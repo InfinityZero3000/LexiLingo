@@ -108,14 +108,26 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     );
   }
 
-  Future<void> _openVideo(YouTubeVideo video) async {
+  Future<void> _openVideo(
+    YouTubeVideo video, {
+    bool recommended = false,
+  }) async {
+    if (recommended) {
+      trackProductEvent('youtube_feed_opened', source: 'youtube_explore');
+    }
     trackContentInteraction(
       itemType: 'video',
       itemId: video.videoId,
       action: 'open',
       source: 'youtube_explore',
     );
+    final epoch = _youtubeProvider.resetEpoch;
     await Navigator.pushNamed(context, '/youtube/player', arguments: video);
+    if (!mounted || _youtubeProvider.isStale(epoch)) return;
+    if (recommended &&
+        _youtubeProvider.watchHistory.any((v) => v.videoId == video.videoId)) {
+      trackProductEvent('youtube_feed_watched', source: 'youtube_explore');
+    }
     if (mounted) await _refreshFeed();
   }
 
@@ -357,7 +369,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                     label: 'youtube.watchNow'.tr(),
                     icon: PhosphorIconsFill.play,
                   ),
-                  onTap: () => _openVideo(hero[i]),
+                  onTap: () => _openVideo(hero[i], recommended: true),
                 ),
               ),
             ),
@@ -450,7 +462,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                     const SizedBox(width: AppSpacing.lg),
                 itemBuilder: (context, i) => YouTubeShelfCard(
                   video: shelf[i],
-                  onTap: () => _openVideo(shelf[i]),
+                  onTap: () => _openVideo(shelf[i], recommended: true),
                 ),
               ),
             ),
@@ -465,7 +477,11 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
   //  Video rows (search, recommended, saved, history)
   // ──────────────────────────────────────
 
-  Widget _videoTile(YouTubeProvider provider, YouTubeVideo video) {
+  Widget _videoTile(
+    YouTubeProvider provider,
+    YouTubeVideo video, {
+    bool recommended = false,
+  }) {
     final saved = provider.isVideoSaved(video.videoId);
     return YouTubeVideoTile(
       video: video,
@@ -474,7 +490,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
           ? 'youtube.removedFromSaved'.tr()
           : 'youtube.saveVideo'.tr(),
       openLabel: 'youtube.openOnYoutube'.tr(),
-      onTap: () => _openVideo(video),
+      onTap: () => _openVideo(video, recommended: recommended),
       onToggleSave: () => saved
           ? provider.unsaveVideo(video.videoId)
           : provider.saveVideo(video),
@@ -488,7 +504,11 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, AppSpacing.xxl),
       itemCount: videos.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-      itemBuilder: (context, i) => _videoTile(provider, videos[i]),
+      itemBuilder: (context, i) => _videoTile(
+        provider,
+        videos[i],
+        recommended: identical(videos, provider.recommendedVideos),
+      ),
     );
   }
 

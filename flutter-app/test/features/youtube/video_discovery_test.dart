@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,28 +30,27 @@ YouTubeVideo _video(
 );
 
 class _Repo extends Fake implements YouTubeRepository {
-  final calls = <(String, bool, int)>[];
+  int calls = 0;
   bool offline = false;
   bool popularOnly = false;
   Completer<void>? pause;
   final started = Completer<void>();
 
   @override
-  Future<YouTubeSearchResult> searchVideos({
-    required String query,
-    bool popular = false,
-    int maxResults = 10,
-    String? channelId,
-    String? pageToken,
-  }) async {
-    calls.add((query, popular, maxResults));
+  Future<List<YouTubeVideo>> discoveryVideos() async {
+    calls++;
     if (!started.isCompleted) started.complete();
     if (pause != null) await pause!.future;
-    if (offline || (popularOnly && !popular)) throw StateError('offline');
-    final videos = popular
-        ? [_video('hot')]
-        : [_video('seen'), _video('skip'), _video('one'), _video('two')];
-    return YouTubeSearchResult(videos: videos, totalResults: videos.length);
+    if (offline) throw StateError('offline');
+    return [
+      _video('hot'),
+      if (!popularOnly) ...[
+        _video('seen'),
+        _video('skip'),
+        _video('one'),
+        _video('two'),
+      ],
+    ];
   }
 }
 
@@ -75,15 +77,13 @@ void main() {
         completion: {},
         studyTerms: ['airport hotel'],
       );
-      expect(discovery.topicQuery(), 'English conversation practice');
+      expect(discovery.preferredTopic(), 'conversation');
       final ranked = discovery.rank(
-        general: [
+        videos: [
           for (var i = 0; i < 12; i++) _video('advanced$i', level: 'C2'),
           for (var i = 0; i < 3; i++)
             _video('match$i', title: 'Airport hotel', level: 'A2'),
         ],
-        topic: [],
-        popular: [],
         previous: [],
       );
       expect(ranked.first.videoId, startsWith('match'));
@@ -105,12 +105,7 @@ void main() {
       _video('invalid', title: ' '),
       for (var i = 0; i < 50; i++) _video('v$i', channel: 'channel${i % 9}'),
     ];
-    final ranked = discovery.rank(
-      general: pool,
-      topic: pool,
-      popular: pool,
-      previous: [],
-    );
+    final ranked = discovery.rank(videos: [...pool, ...pool], previous: []);
     final ids = ranked.map((v) => v.videoId).toSet();
     expect(ranked, hasLength(20));
     expect(ids, hasLength(20));
@@ -142,14 +137,16 @@ void main() {
         studyTerms: ['privateword'],
       );
       await load();
-      expect(
-        repo.calls,
-        unorderedEquals([
-          ('English intermediate B1 B2 lessons', false, 25),
-          ('English pronunciation practice', false, 25),
-          ('Learn English', true, 25),
-        ]),
+      expect(repo.calls, 1);
+      final restored = VideoDiscovery(
+        random: Random(2),
+        level: 'B1',
+        history: provider.watchHistory,
+        saved: [],
+        completion: {'seen': 1, 'short': .05},
+        studyTerms: [],
       );
+      expect(restored.preferredTopic(), 'pronunciation');
       expect(
         provider.recommendedVideos.map((v) => v.videoId),
         unorderedEquals(['one', 'two', 'hot']),
@@ -157,7 +154,7 @@ void main() {
       final lead = provider.recommendedVideos.first.videoId;
       await load();
       expect(provider.recommendedVideos.first.videoId, isNot(lead));
-      expect(repo.calls.where((call) => call.$2), hasLength(2));
+      expect(repo.calls, 2);
     },
   );
 
@@ -205,7 +202,7 @@ void main() {
       provider.skipVideo('skip');
       repo.pause!.complete();
       await Future.wait([first, second]);
-      expect(repo.calls, hasLength(3));
+      expect(repo.calls, 1);
       expect(
         provider.recommendedVideos.map((v) => v.videoId),
         unorderedEquals(['hot', 'one', 'two']),
@@ -214,11 +211,9 @@ void main() {
   );
 
   test(
-    'a saved topic shapes discovery and popular results do not dominate',
+    'a saved topic shapes discovery without remote keyword searches',
     () async {
       await provider.saveVideo(_video('saved', title: 'Grammar tenses'));
-      await provider.loadRecommendations();
-      expect(repo.calls.any((c) => c.$1 == 'English grammar practice'), isTrue);
       final discovery = VideoDiscovery(
         random: Random(4),
         level: 'B1',
@@ -227,15 +222,79 @@ void main() {
         saved: provider.savedVideos,
         completion: {},
       );
-      final feed = discovery.rank(
-        general: [for (var i = 0; i < 24; i++) _video('level$i')],
-        topic: [],
-        popular: [
-          for (var i = 0; i < 24; i++) _video('hot$i', title: 'Grammar tenses'),
-        ],
-        previous: [],
+      expect(discovery.preferredTopic(), 'grammar');
+    },
+  );
+
+  test(
+    'opening, refreshing and filtering channels use one shared read',
+    () async {
+      final urls = <Uri>[];
+      final repository = YouTubeRepository(
+        client: MockClient((request) async {
+          urls.add(request.url);
+          return http.Response(
+            jsonEncode({
+              'channels': [
+                {'id': 'c', 'category': 'academic'},
+              ],
+              'videos': [_video('a').toJson(), _video('b').toJson()],
+            }),
+            200,
+          );
+        }),
       );
-      expect(feed.where((v) => v.videoId.startsWith('hot')), hasLength(1));
+      final learner = YouTubeProvider(repository: repository);
+      addTearDown(learner.dispose);
+      await Future.wait([
+        learner.loadChannels(),
+        learner.loadRecommendations(level: 'A2', studyTerms: ['secret']),
+      ]);
+      expect(learner.recommendedVideos, hasLength(2));
+      final lead = learner.recommendedVideos.first.videoId;
+      await learner.loadRecommendations();
+      await learner.loadChannels(category: 'academic');
+      expect(learner.channels.single.id, 'c');
+      expect(learner.recommendedVideos.first.videoId, isNot(lead));
+      expect(urls.single.path, endsWith('/youtube/discovery'));
+      expect(urls.single.query, isEmpty);
+    },
+  );
+
+  test(
+    'same 2500 candidates yield different personalized feeds across seeds',
+    () {
+      final videos = List.generate(2500, (i) {
+        final basic = i.isEven;
+        return YouTubeVideo.fromJson({
+          'video_id': 'video$i',
+          'channel_id': 'channel${i % 50}',
+          'title': basic ? 'Hotel conversation $i' : 'Business interview $i',
+          'estimated_level': basic ? 'A1' : 'C1',
+          'topic': basic ? 'conversation' : 'business',
+          'views': i * 10,
+          'has_captions': true,
+        });
+      });
+      for (final level in ['A1', 'C1']) {
+        final term = level == 'A1' ? 'Hotel' : 'Business';
+        for (var seed = 0; seed < 10; seed++) {
+          final engine = VideoDiscovery(
+            random: Random(seed),
+            level: level,
+            studyTerms: [term],
+            history: [],
+            saved: [],
+            completion: {},
+          );
+          final picks = engine.rank(videos: videos, previous: []);
+          expect(picks, hasLength(20));
+          expect(
+            picks.where((v) => v.title.startsWith(term)).length,
+            greaterThanOrEqualTo(18),
+          );
+        }
+      }
     },
   );
 
@@ -243,7 +302,7 @@ void main() {
     repo.pause = Completer<void>();
     final pending = provider.loadRecommendations();
     await repo.started.future;
-    expect(repo.calls, isNotEmpty);
+    expect(repo.calls, 1);
     provider.reset();
     repo.pause!.complete();
     await pending;
