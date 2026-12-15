@@ -81,10 +81,12 @@ class NotificationCampaignRepository {
   static const _path = '/admin/notification-campaign/jobs';
   ApiClient get _api => ApiClient.instance;
 
-  NotificationCampaignJob _job(Map<String, dynamic> response) =>
-      NotificationCampaignJob.fromJson(
-        response['data'] as Map<String, dynamic>,
-      );
+  NotificationCampaignJob _job(Map<String, dynamic> response) {
+    final nested = response['data'];
+    return NotificationCampaignJob.fromJson(
+      nested is Map<String, dynamic> ? nested : response,
+    );
+  }
 
   Future<List<NotificationCampaignJob>> getJobs({
     int limit = 50,

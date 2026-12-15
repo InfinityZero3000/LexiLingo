@@ -98,7 +98,8 @@ class LessonExercisesRepository {
 
   Future<List<Exercise>> getLessonContent(String lessonId) async {
     final response = await _api.get('${ApiEndpoints.adminLessons}/$lessonId');
-    final data = response['data'] as Map<String, dynamic>? ?? {};
+    final nested = response['data'];
+    final data = nested is Map<String, dynamic> ? nested : response;
     final content = data['content'] as Map<String, dynamic>?;
     return ((content?['exercises'] as List?) ?? [])
         .map(
