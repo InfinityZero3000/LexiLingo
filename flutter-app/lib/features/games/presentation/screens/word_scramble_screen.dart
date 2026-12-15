@@ -148,6 +148,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _initWord() {
+    _fx.reset();
     final game = _game!;
     setState(() {
       _loading = false;
@@ -166,6 +167,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       if (_usingPowerUp) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
+        if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
         return;
       }
       setState(() => _timeLeft--);
@@ -194,8 +196,8 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     );
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_feedback != null || _isFinishing) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_feedback != null || _isFinishing) return false;
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
@@ -213,12 +215,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         final reveal = effects['reveal'] as Map?;
         final position = (reveal?['position'] as num?)?.toInt();
         final letter = reveal?['letter'] as String?;
-        if (position != null && letter != null) _placeLetter(position, letter);
-        break;
+        return position != null &&
+            letter != null &&
+            _placeLetter(position, letter);
       case ShopItemEntity.effectTranslateHint:
         final translation =
             effects['translation'] as String? ?? _word.vietnameseTranslation;
-        if (translation == null || translation.trim().isEmpty) return;
+        if (translation == null || translation.trim().isEmpty) return false;
         setState(() {
           _translationReveal = translation;
           _usedHint = true;
@@ -228,7 +231,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   /// The server reveals letters left to right, so a reveal is spent on
@@ -238,8 +244,8 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
 
   /// Put [letter] (revealed by the server) at [index], taking it from the
   /// pool or from a slot it was wrongly placed in.
-  void _placeLetter(int index, String letter) {
-    if (index < 0 || index >= _answerSlots.length) return;
+  bool _placeLetter(int index, String letter) {
+    if (index < 0 || index >= _answerSlots.length) return false;
     final displaced = _answerSlots[index];
     final poolIndex = _poolLetters.indexOf(letter);
     final sourceSlot = _answerSlots.indexed
@@ -248,7 +254,9 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
               e.$2 == letter && e.$1 != index && !_lockedSlots.contains(e.$1),
         )
         .firstOrNull;
-    if (displaced != letter && poolIndex < 0 && sourceSlot == null) return;
+    if (displaced != letter && poolIndex < 0 && sourceSlot == null) {
+      return false;
+    }
     setState(() {
       if (displaced != letter) {
         if (poolIndex >= 0) {
@@ -263,6 +271,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       _wrongArrangement = false;
     });
     _checkArrangement();
+    return true;
   }
 
   void _tapPool(int index) {
@@ -461,8 +470,12 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     final game = _game;
     if (game == null) {
       return PopScope(canPop: !_loading, child: _buildSetup(context));
@@ -495,6 +508,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                 padding: const EdgeInsets.only(right: AppSpacing.md),
                 child: Center(
                   child: _TimerDisplay(
+                    key: _fx.clock,
                     timeLeft: _timeLeft,
                     total: game.timerSeconds,
                     frozen: _freezeLeft > 0,
@@ -686,6 +700,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       children: [
         if (!_isPractice)
           GamePowerUpTray(
+            feedback: _fx,
             key: ValueKey(_currentWordIndex),
             availableTypes: gamePowerUpsFor(GameType.wordScramble),
             onUse: _onPowerUpUsed,
@@ -713,6 +728,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: ActivePowerUpBadge(
+              key: _fx.multiplier,
               itemType: ShopItemEntity.effectScoreMultiplier,
               label: 'games.fx.xpMultiplier'.tr(
                 namedArgs: {'multiplier': '$_scoreMultiplier'},
@@ -724,11 +740,15 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         if (_translationReveal != null)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: _TranslationBanner(text: _translationReveal!),
+            child: _TranslationBanner(
+              key: _fx.translation,
+              text: _translationReveal!,
+            ),
           ),
         const SizedBox(height: AppSpacing.lg),
         Text('wordScramble.yourAnswerLabel'.tr()),
         Wrap(
+          key: _fx.answer,
           alignment: WrapAlignment.center,
           children: [
             for (var i = 0; i < _answerSlots.length; i++)
@@ -833,6 +853,7 @@ class _TimerDisplay extends StatelessWidget {
   final int total;
   final bool frozen;
   const _TimerDisplay({
+    super.key,
     required this.timeLeft,
     required this.total,
     this.frozen = false,
@@ -881,7 +902,7 @@ class _TimerDisplay extends StatelessWidget {
 
 class _TranslationBanner extends StatelessWidget {
   final String text;
-  const _TranslationBanner({required this.text});
+  const _TranslationBanner({super.key, required this.text});
 
   @override
   Widget build(BuildContext context) {

@@ -80,6 +80,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   }
 
   void _startQuestion() {
+    _fx.reset();
     final game = context.read<GamesProvider>().grammarQuiz;
     if (game == null) return;
     setState(() {
@@ -103,6 +104,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
       if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
+        if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
         return;
       }
       setState(() => _timeLeft--);
@@ -127,10 +129,10 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     if (result != null && mounted) setState(() => _graded[q.id] = result);
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered || _isFinishing) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_answered || _isFinishing) return false;
     final game = context.read<GamesProvider>().grammarQuiz;
-    if (game == null) return;
+    if (game == null) return false;
     final q = game.questions[_questionIndex];
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
@@ -159,6 +161,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         final eliminate = (effects['eliminate'] as List? ?? const [])
             .map((e) => '$e')
             .toSet();
+        if (!q.options.any(eliminate.contains)) return false;
         setState(() {
           for (final (i, option) in q.options.indexed) {
             if (eliminate.contains(option)) _eliminatedIndices.add(i);
@@ -175,7 +178,10 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   void _handleTimeout() {
@@ -238,6 +244,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     _graded[q.id] = result;
     final correct = result.correct;
     if (!correct && _luckyCloverActive) {
+      _fx.expire(ShopItemEntity.effectLuckyClover);
       if (_luckyCloverRescue) _rescuedIds.add(q.id);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
@@ -390,8 +397,12 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -453,6 +464,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                   padding: const EdgeInsets.only(right: AppSpacing.md),
                   child: Center(
                     child: _TimerWidget(
+                      key: _fx.clock,
                       timeLeft: _timeLeft,
                       total: game.timerSecondsPerQuestion,
                       frozen: _freezeLeft > 0,
@@ -483,6 +495,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               GamePowerUpTray(
+                                feedback: _fx,
                                 availableTypes: gamePowerUpsFor(
                                   GameType.grammarQuiz,
                                 ),
@@ -517,6 +530,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                     bottom: AppSpacing.sm,
                                   ),
                                   child: ActivePowerUpBadge(
+                                    key: _fx.multiplier,
                                     itemType:
                                         ShopItemEntity.effectScoreMultiplier,
                                     label: 'games.fx.xpMultiplier'.tr(
@@ -530,6 +544,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                 Padding(
                                   padding: EdgeInsets.only(top: AppSpacing.sm),
                                   child: ActivePowerUpBadge(
+                                    key: _fx.protection,
                                     itemType: ShopItemEntity.effectLuckyClover,
                                     label: 'games.luckyCloverActive'.tr(),
                                   ),
@@ -569,6 +584,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                               const SizedBox(height: AppSpacing.lg),
                               // Question
                               Container(
+                                key: _fx.answer,
                                 width: double.infinity,
                                 padding: EdgeInsets.all(AppSpacing.lg),
                                 decoration: BoxDecoration(
@@ -745,6 +761,7 @@ class _TimerWidget extends StatelessWidget {
   final int total;
   final bool frozen;
   const _TimerWidget({
+    super.key,
     required this.timeLeft,
     required this.total,
     this.frozen = false,

@@ -151,6 +151,8 @@ class _HangmanScreenState extends State<HangmanScreen>
       AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
+    if (_shieldActive && result.raw['hit'] != true)
+      _fx.expire(ShopItemEntity.effectMistakeShield);
     setState(() {
       _guessedLetters.add(letter);
       if (result.raw['hit'] != true) _shieldActive = false;
@@ -158,22 +160,23 @@ class _HangmanScreenState extends State<HangmanScreen>
     _applyView(result.raw, game);
   }
 
-  Future<void> _onPowerUpUsed(
+  Future<bool> _onPowerUpUsed(
     String itemType,
     Map<String, dynamic> effects,
     HangmanGame game,
   ) async {
-    if (_gameOver || _isFinishing) return;
+    if (_gameOver || _isFinishing) return false;
     switch (itemType) {
       case ShopItemEntity.effectRevealHint:
         final view = effects['hangman'] as Map<String, dynamic>?;
-        if (view != null) _applyView(view, game);
+        if (view == null) return false;
+        _applyView(view, game);
         break;
       case ShopItemEntity.effectTranslateHint:
-        setState(
-          () => _translationReveal =
-              effects['translation'] as String? ?? game.vietnameseTranslation,
-        );
+        final translation =
+            effects['translation'] as String? ?? game.vietnameseTranslation;
+        if (translation == null || translation.trim().isEmpty) return false;
+        setState(() => _translationReveal = translation);
         break;
       case ShopItemEntity.effectMistakeShield:
         setState(() => _shieldActive = true);
@@ -191,10 +194,13 @@ class _HangmanScreenState extends State<HangmanScreen>
           game.sessionId,
           game.wordId,
         );
-        if (!mounted) return;
+        if (!mounted) return false;
         _endRound(game, won: false, word: result?.reveal['word'] as String?);
-        break;
+        return result != null;
+      default:
+        return false;
     }
+    return true;
   }
 
   void _useHint1(HangmanGame game) {
@@ -318,8 +324,12 @@ class _HangmanScreenState extends State<HangmanScreen>
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -387,6 +397,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                     Padding(
                       padding: const EdgeInsets.only(right: AppSpacing.md),
                       child: Row(
+                        key: _fx.lives,
                         children: List.generate(
                           _effectiveMaxLives(game),
                           (i) => Icon(
@@ -411,6 +422,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
+                          feedback: _fx,
                           availableTypes: gamePowerUpsFor(GameType.hangman),
                           gameSessionId: game.sessionId,
                           gameItemId: game.wordId,
@@ -441,6 +453,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.protection,
                             itemType: ShopItemEntity.effectMistakeShield,
                             label: 'games.shieldActive'.tr(),
                           ),
@@ -474,6 +487,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                                 Flexible(
                                   child: Text(
                                     _translationReveal!,
+                                    key: _fx.translation,
                                     style: Theme.of(
                                       context,
                                     ).textTheme.bodySmall?.copyWith(),
@@ -565,6 +579,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                         ),
                       // Word blanks
                       Padding(
+                        key: _fx.answer,
                         padding: const EdgeInsets.symmetric(
                           vertical: AppSpacing.md,
                         ),

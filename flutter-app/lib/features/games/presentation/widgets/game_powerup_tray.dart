@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/widgets/game_icon.dart';
+
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+
+import 'power_up_protocol.dart';
+
+export 'power_up_activation.dart' show PowerUpEffects;
 
 /// Horizontal tray of owned in-game power-ups (Time Freeze, Skip Token,
 /// Magnifying Glass, Shield, ...) for a mini-game screen to consume mid-play.
@@ -19,7 +23,11 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 /// gameplay effect (e.g. add seconds to a timer).
 class GamePowerUpTray extends StatefulWidget {
   final List<String> availableTypes;
-  final void Function(String itemType, Map<String, dynamic> effects) onUse;
+  final PowerUpEffects feedback;
+
+  /// True only if the current question actually accepted the effect.
+  final FutureOr<bool> Function(String itemType, Map<String, dynamic> effects)
+  onUse;
   final bool enabled;
   final String? gameSessionId;
 
@@ -33,6 +41,7 @@ class GamePowerUpTray extends StatefulWidget {
     super.key,
     required this.availableTypes,
     required this.onUse,
+    required this.feedback,
     this.enabled = true,
     this.gameSessionId,
     this.gameItemId,
@@ -63,6 +72,10 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
 
   @override
   Widget build(BuildContext context) {
+    final session = widget.gameSessionId;
+    final item = widget.gameItemId;
+    bool current() =>
+        mounted && widget.gameSessionId == session && widget.gameItemId == item;
     final onUse = widget.onUse;
     final onUsePendingChanged = widget.onUsePendingChanged;
     return Consumer<GamificationProvider>(
@@ -132,10 +145,19 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                     gameSessionId: widget.gameSessionId,
                     gameItemId: widget.gameItemId,
                     tryBeginUse: _beginUse,
-                    onUsed: (type, effects) {
-                      if (!context.mounted) return;
-                      showPowerUpActivation(context, type, effects);
-                      onUse(type, effects);
+                    onUsed: (type, effects, origin) async {
+                      if (!current()) return;
+                      if (!validPowerUpData(type, effects)) {
+                        AppNotifier.error('games.powerUpFailed'.tr());
+                        return;
+                      }
+                      final applied = await onUse(type, effects);
+                      if (!current()) return;
+                      if (applied) {
+                        widget.feedback.activate(type, effects, origin);
+                      } else {
+                        AppNotifier.error('games.powerUpFailed'.tr());
+                      }
                     },
                     onUsePendingChanged: (pending) {
                       if (mounted && !pending) setState(() => _using = false);
@@ -161,7 +183,12 @@ class _PowerUpButton extends StatefulWidget {
   final bool enabled;
   final String? gameSessionId;
   final String? gameItemId;
-  final void Function(String itemType, Map<String, dynamic> effects) onUsed;
+  final Future<void> Function(
+    String itemType,
+    Map<String, dynamic> effects,
+    Offset? origin,
+  )
+  onUsed;
   final ValueChanged<bool>? onUsePendingChanged;
   final bool Function() tryBeginUse;
 
@@ -192,6 +219,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     setState(() => _isUsing = true);
     final itemType = widget.itemType;
     final onUsed = widget.onUsed;
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? box.localToGlobal(box.size.center(Offset.zero))
+        : null;
     final onPendingChanged = widget.onUsePendingChanged;
     onPendingChanged?.call(true);
     try {
@@ -203,7 +234,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
             gameItemId: widget.gameItemId,
           );
       if (effects != null) {
-        onUsed(itemType, effects);
+        await onUsed(itemType, effects, origin);
       } else if (mounted) {
         AppNotifier.error('games.powerUpFailed'.tr());
       }
@@ -215,15 +246,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
 
   @override
   Widget build(BuildContext context) {
-    final icon = gamePowerUpIcons[widget.itemType];
     final canUse = widget.enabled && !_isUsing;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = powerUpAccentColor(widget.itemType, isDark: isDark);
-    final badgeText =
-        ThemeData.estimateBrightnessForColor(accent) == Brightness.light
-        ? AppColors.textDark
-        : AppColors.textInverted;
-
+    final badgeText = powerUpInk(accent);
     return Opacity(
       opacity: canUse ? 1.0 : 0.5,
       child: Tooltip(
@@ -255,9 +281,13 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                             color: accent,
                           ),
                         )
-                      : (icon != null
-                            ? AppGameIcon(icon, size: 26)
-                            : const Icon(Icons.bolt, size: 26)),
+                      : CustomPaint(
+                          size: const Size.square(29),
+                          painter: PowerUpGlyph(
+                            widget.itemType,
+                            Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
                 ),
                 Positioned(
                   right: -4,
@@ -304,8 +334,7 @@ class ActivePowerUpBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = gamePowerUpIcons[itemType];
-    final badge = _badge(context, icon);
+    final badge = _badge(context);
     if (MediaQuery.disableAnimationsOf(context)) return badge;
     // Pops in once when armed; no endless pulse on a screen kept open.
     return TweenAnimationBuilder<double>(
@@ -317,7 +346,7 @@ class ActivePowerUpBadge extends StatelessWidget {
     );
   }
 
-  Widget _badge(BuildContext context, GameIcon? icon) {
+  Widget _badge(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = powerUpAccentColor(itemType, isDark: isDark);
     return Container(
@@ -328,18 +357,30 @@ class ActivePowerUpBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: accent.withValues(alpha: isDark ? 0.45 : 0.35)),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.45 : 0.35),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) AppGameIcon(icon, size: 16),
+          CustomPaint(
+            size: const Size.square(18),
+            painter: PowerUpGlyph(
+              itemType,
+              Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
           const SizedBox(width: AppSpacing.sm),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: accent,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
         ],

@@ -75,6 +75,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   void _initGame() {
+    _fx.reset();
     final game = context.read<GamesProvider>().matching;
     if (game == null) return;
     setState(() {
@@ -101,6 +102,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       if (_powerUpPending) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
+        if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
         return;
       }
       setState(() => _timeLeft--);
@@ -152,6 +154,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       _rescuedPicks[wordId] = matchText;
     }
     if (!correct && _luckyCloverActive) {
+      _fx.expire(ShopItemEntity.effectLuckyClover);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }
@@ -195,10 +198,10 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     Future.delayed(const Duration(milliseconds: 800), _finishGame);
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_isFinishing || _roundSolved) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_isFinishing || _roundSolved) return false;
     final game = context.read<GamesProvider>().matching;
-    if (game == null) return;
+    if (game == null) return false;
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
@@ -212,7 +215,11 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         // The server picked the pair, and has already counted it right.
         final pair = effects['pair'] as Map?;
         final wordId = pair?['word_id'] as String?;
-        if (wordId == null || _matchedIds.contains(wordId)) return;
+        if (wordId == null ||
+            _matchedIds.contains(wordId) ||
+            !game.pairs.any((p) => p.wordId == wordId)) {
+          return false;
+        }
         _correctCount++;
         setState(() {
           _matchedTexts[wordId] = '${pair!['match_text']}';
@@ -235,7 +242,10 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   Future<void> _abandonGame() async {
@@ -336,8 +346,12 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -392,6 +406,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: AppSpacing.md),
                   child: _TimerChip(
+                    key: _fx.clock,
                     timeLeft: _timeLeft,
                     total: game.timerSeconds,
                     frozen: _freezeLeft > 0,
@@ -417,6 +432,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
+                          feedback: _fx,
                           availableTypes: gamePowerUpsFor(GameType.matching),
                           gameSessionId: game.sessionId,
                           enabled:
@@ -442,6 +458,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.multiplier,
                             itemType: ShopItemEntity.effectScoreMultiplier,
                             label: 'games.fx.xpMultiplier'.tr(
                               namedArgs: {'multiplier': '$_scoreMultiplier'},
@@ -452,6 +469,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.protection,
                             itemType: ShopItemEntity.effectLuckyClover,
                             label: 'games.luckyCloverActive'.tr(),
                           ),
@@ -465,6 +483,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                               'total': '${game.pairs.length}',
                             },
                           ),
+                          key: _fx.progress,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(
@@ -645,6 +664,7 @@ class _TimerChip extends StatelessWidget {
   final int total;
   final bool frozen;
   const _TimerChip({
+    super.key,
     required this.timeLeft,
     required this.total,
     this.frozen = false,

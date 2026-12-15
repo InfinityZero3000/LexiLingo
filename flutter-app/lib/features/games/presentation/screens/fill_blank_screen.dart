@@ -75,6 +75,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   }
 
   void _startQuestion() {
+    _fx.reset();
     final provider = context.read<GamesProvider>();
     final game = provider.fillBlank;
     if (game == null) return;
@@ -99,6 +100,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
+        if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
         return;
       }
       setState(() => _timeLeft--);
@@ -121,10 +123,10 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     if (result != null && mounted) setState(() => _graded[q.id] = result);
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered || _isFinishing) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_answered || _isFinishing) return false;
     final game = context.read<GamesProvider>().fillBlank;
-    if (game == null) return;
+    if (game == null) return false;
     final q = game.questions[_questionIndex];
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
@@ -151,6 +153,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         final eliminate = (effects['eliminate'] as List? ?? const [])
             .map((e) => '$e')
             .toSet();
+        if (!q.options.any(eliminate.contains)) return false;
         setState(() {
           for (final (i, option) in q.options.indexed) {
             if (eliminate.contains(option)) _eliminatedIndices.add(i);
@@ -167,7 +170,10 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   void _handleTimeout() {
@@ -228,6 +234,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     _graded[q.id] = result;
     final correct = result.correct;
     if (!correct && _luckyCloverActive) {
+      _fx.expire(ShopItemEntity.effectLuckyClover);
       if (_luckyCloverRescue) _rescuedIds.add(q.id);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
@@ -343,8 +350,12 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -423,6 +434,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
+                          feedback: _fx,
                           availableTypes: gamePowerUpsFor(GameType.fillBlank),
                           gameSessionId: game.sessionId,
                           gameItemId: q.id,
@@ -453,6 +465,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.multiplier,
                             itemType: ShopItemEntity.effectScoreMultiplier,
                             label: 'games.fx.xpMultiplier'.tr(
                               namedArgs: {'multiplier': '$_scoreMultiplier'},
@@ -463,6 +476,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.protection,
                             itemType: ShopItemEntity.effectLuckyClover,
                             label: 'games.luckyCloverActive'.tr(),
                           ),
@@ -479,6 +493,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                               _freezeLeft > 0
                                   ? Icons.ac_unit_rounded
                                   : Icons.timer_outlined,
+                              key: _fx.clock,
                               size: 16,
                               color: AppColors.primary,
                             ),
@@ -524,6 +539,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                             children: [
                               // Question sentence
                               Container(
+                                key: _fx.answer,
                                 width: double.infinity,
                                 padding: EdgeInsets.all(20),
                                 decoration: BoxDecoration(
