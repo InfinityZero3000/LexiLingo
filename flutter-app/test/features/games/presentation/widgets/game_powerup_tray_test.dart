@@ -77,12 +77,13 @@ InventoryItemEntity _powerUpItem({
   'purchased_at': DateTime.now().toIso8601String(),
 });
 
-Widget _wrap(GamificationProvider provider, Widget child) => MaterialApp(
-  home: ChangeNotifierProvider<GamificationProvider>.value(
-    value: provider,
-    child: Scaffold(body: child),
-  ),
-);
+Widget _wrap(GamificationProvider provider, GamePowerUpTray child) =>
+    MaterialApp(
+      home: ChangeNotifierProvider<GamificationProvider>.value(
+        value: provider,
+        child: child.feedback.wrap(Scaffold(body: child)),
+      ),
+    );
 
 void main() {
   testWidgets('renders nothing when no power-ups are owned', (tester) async {
@@ -93,8 +94,9 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
-          onUse: (_, __) {},
+          onUse: (_, __) => true,
         ),
       ),
     );
@@ -123,8 +125,9 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
-          onUse: (_, __) {},
+          onUse: (_, __) => true,
         ),
       ),
     );
@@ -153,8 +156,9 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
-          onUse: (_, __) {},
+          onUse: (_, __) => true,
         ),
       ),
     );
@@ -186,10 +190,12 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
           onUse: (type, effects) {
             usedType = type;
             usedEffects = effects;
+            return true;
           },
         ),
       ),
@@ -202,6 +208,7 @@ void main() {
     expect(repository.lastUsedInventoryId, 'a');
     expect(usedType, ShopItemEntity.effectTimeFreeze);
     expect(usedEffects?['seconds'], 10);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('using a power-up plays a burst that then clears itself', (
@@ -223,8 +230,9 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectExtraTime],
-          onUse: (_, _) {},
+          onUse: (_, _) => true,
         ),
       ),
     );
@@ -235,11 +243,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('games.fx.extraTime'), findsOneWidget);
 
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
     expect(find.text('games.fx.extraTime'), findsNothing);
   });
 
-  testWidgets('reduced motion skips the burst', (tester) async {
+  testWidgets('reduced motion keeps a static confirmation', (tester) async {
     final repository = _FakeRepository(
       items: [
         _powerUpItem(
@@ -259,6 +267,7 @@ void main() {
         child: _wrap(
           provider,
           GamePowerUpTray(
+            feedback: PowerUpEffects(),
             availableTypes: const [ShopItemEntity.effectExtraTime],
             onUse: (_, _) => used = true,
           ),
@@ -271,6 +280,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(used, isTrue);
+    expect(find.text('games.fx.extraTime'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
     expect(find.text('games.fx.extraTime'), findsNothing);
   });
 
@@ -297,6 +308,7 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
           onUse: (_, __) => called = true,
         ),
@@ -328,8 +340,9 @@ void main() {
       _wrap(
         provider,
         GamePowerUpTray(
+          feedback: PowerUpEffects(),
           availableTypes: const [ShopItemEntity.effectTimeFreeze],
-          onUse: (_, __) {},
+          onUse: (_, __) => true,
           enabled: false,
         ),
       ),

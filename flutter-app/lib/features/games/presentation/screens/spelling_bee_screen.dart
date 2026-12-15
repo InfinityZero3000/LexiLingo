@@ -72,6 +72,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   void _initWord() {
+    _fx.reset();
     final game = context.read<GamesProvider>().spellingBee;
     if (game == null) return;
     setState(() {
@@ -86,20 +87,20 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     });
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered || _isFinishing) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_answered || _isFinishing) return false;
     final game = context.read<GamesProvider>().spellingBee;
-    if (game == null) return;
+    if (game == null) return false;
     final word = game.words[_wordIndex];
     switch (itemType) {
       case ShopItemEntity.effectMistakeShield:
         setState(() => _shieldActive = true);
         break;
       case ShopItemEntity.effectTranslateHint:
-        setState(
-          () => _translationReveal =
-              effects['translation'] as String? ?? word.vietnameseTranslation,
-        );
+        final translation =
+            effects['translation'] as String? ?? word.vietnameseTranslation;
+        if (translation == null || translation.trim().isEmpty) return false;
+        setState(() => _translationReveal = translation);
         break;
       case ShopItemEntity.effectSkipToken:
         _submittedAnswers[word.wordId] = '';
@@ -111,7 +112,10 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   Future<void> _playAudio() async {
@@ -182,6 +186,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     if (spelled != null) _revealedWord[word.wordId] = spelled;
     final isCorrect = result.correct;
     if (result.shieldUsed) {
+      _fx.expire(ShopItemEntity.effectMistakeShield);
       setState(() {
         _shieldActive = false;
         _shieldUsedOnWord = true;
@@ -296,8 +301,12 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -369,6 +378,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                       vertical: AppSpacing.sm,
                     ),
                     child: GamePowerUpTray(
+                      feedback: _fx,
                       availableTypes: gamePowerUpsFor(GameType.spellingBee),
                       gameSessionId: game.sessionId,
                       gameItemId: word.wordId,
@@ -404,6 +414,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 bottom: AppSpacing.sm,
                               ),
                               child: ActivePowerUpBadge(
+                                key: _fx.multiplier,
                                 itemType: ShopItemEntity.effectScoreMultiplier,
                                 label: 'games.fx.xpMultiplier'.tr(
                                   namedArgs: {
@@ -418,6 +429,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 bottom: AppSpacing.md,
                               ),
                               child: ActivePowerUpBadge(
+                                key: _fx.protection,
                                 itemType: ShopItemEntity.effectMistakeShield,
                                 label: 'games.shieldActive'.tr(),
                               ),
@@ -451,6 +463,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                   Expanded(
                                     child: Text(
                                       _translationReveal!,
+                                      key: _fx.translation,
                                       style: Theme.of(
                                         context,
                                       ).textTheme.bodySmall?.copyWith(),
@@ -583,6 +596,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                           const SizedBox(height: AppSpacing.xxl),
                           // Input field
                           TextField(
+                            key: _fx.answer,
                             controller: _inputController,
                             enabled:
                                 !_answered && !_isFinishing && !_powerUpPending,
