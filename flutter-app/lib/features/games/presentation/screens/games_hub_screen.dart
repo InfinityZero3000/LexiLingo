@@ -161,7 +161,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
       ),
       actions: [
         IconButton(
-          tooltip: 'gamification.shop'.tr(),
+          tooltip: 'shop.title'.tr(),
           onPressed: () {
             Navigator.push(
               context,
