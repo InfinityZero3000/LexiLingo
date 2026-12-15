@@ -31795,13 +31795,39 @@
       }
     },
     {
-      "id": "lib/features/games/presentation/widgets/power_up_activation.dart::_PowerUpBurstState::BoxDecoration::0",
+      "id": "lib/features/games/presentation/widgets/power_up_activation.dart::_StageState::DecoratedBox::0",
       "path": "lib/features/games/presentation/widgets/power_up_activation.dart",
       "entryPoint": "surface",
-      "symbol": "_PowerUpBurstState",
+      "symbol": "_StageState",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 328,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/power_up_activation.dart::_StageState::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/power_up_activation.dart",
+      "entryPoint": "surface",
+      "symbol": "_StageState",
       "callKind": "BoxDecoration",
       "ordinal": 0,
-      "line": 129,
+      "line": 329,
       "category": "eligible",
       "group": 1,
       "status": "inventoried",
