@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/screens/session_complete_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/flashcard_widget.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/review_deck.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/session_header.dart';
@@ -144,6 +145,45 @@ void main() {
       loader.addFont(Future.value(ByteData.sublistView(bytes)));
     }
     await loader.load();
+  });
+
+  testWidgets('self-rated cards show progress and XP without a grade', (
+    tester,
+  ) async {
+    final session = _session(total: 37, reviewed: 37).copyWith(
+      correctCount: 32,
+      completedAt: DateTime(2026, 1, 1, 0, 2),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: SessionHeader(session: session))),
+    );
+    expect(find.text('37/37'), findsOneWidget);
+    expect(find.text('+370'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    expect(find.text('32'), findsNothing);
+
+    for (final quiz in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReviewSessionStats(
+                key: ValueKey(quiz),
+                session: session,
+                isQuiz: quiz,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('flashcard.wordsReviewed'), findsOneWidget);
+      expect(find.text('flashcard.xpEarned'), findsOneWidget);
+      expect(find.text('flashcard.timeSpent'), findsOneWidget);
+      for (final key in ['correctAnswers', 'accuracySubtitle']) {
+        expect(find.text('flashcard.$key'), quiz ? findsOneWidget : findsNothing);
+      }
+    }
   });
 
   testWidgets('the pile shows what is left, never more than it has', (
