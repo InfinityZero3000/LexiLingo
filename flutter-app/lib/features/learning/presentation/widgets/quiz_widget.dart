@@ -6,6 +6,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_palette.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/lesson_hint.dart';
 
 /// Quiz Widget for Multiple Choice and True/False exercises
 class QuizWidget extends StatefulWidget {
@@ -132,40 +133,6 @@ class _QuizWidgetState extends State<QuizWidget>
                       ),
                     ],
                   ),
-
-                  // Show hint if available
-                  if (widget.exercise.hint != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.lightbulb_outline,
-                            size: 20,
-                            color: accentColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: QuickSaveSelectionArea(
-                              sourceType: 'course_lesson',
-                              sourceReference: widget.exercise.id,
-                              contextSentence: widget.exercise.hint!,
-                              child: Text(
-                                widget.exercise.hint!,
-                                style: Theme.of(context).textTheme.bodyMedium!
-                                    .copyWith(color: accentColor),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -178,6 +145,9 @@ class _QuizWidgetState extends State<QuizWidget>
             final isSelected = _selectedAnswer == option;
             final isCorrectAnswer = widget.exercise.correctAnswer == option;
             final showResult = widget.isAnswered;
+            final isStruck =
+                !showResult && LessonHintScope.isStruck(context, option);
+            final tapDisabled = showResult || isStruck;
 
             Color? backgroundColor;
             Color textColor = palette.textPrimary;
@@ -204,10 +174,10 @@ class _QuizWidgetState extends State<QuizWidget>
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: Semantics(
                 button: true,
-                enabled: !widget.isAnswered,
+                enabled: !tapDisabled,
                 selected: isSelected,
                 label: option,
-                onTap: widget.isAnswered
+                onTap: tapDisabled
                     ? null
                     : () {
                         setState(() => _selectedAnswer = option);
@@ -215,47 +185,54 @@ class _QuizWidgetState extends State<QuizWidget>
                       },
                 excludeSemantics: true,
                 child: InkWell(
-                  onTap: widget.isAnswered
+                  onTap: tapDisabled
                       ? null
                       : () {
                           setState(() => _selectedAnswer = option);
                           widget.onAnswer(option);
                         },
                   borderRadius: BorderRadius.circular(AppRadius.lg),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: backgroundColor ?? palette.card,
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      boxShadow: showResult
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: palette.shadow,
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            option,
-                            style: Theme.of(context).textTheme.bodyLarge!
-                                .copyWith(
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                  color: textColor,
+                  child: AnimatedOpacity(
+                    opacity: isStruck ? 0.38 : 1,
+                    duration: const Duration(milliseconds: 250),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: backgroundColor ?? palette.card,
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        boxShadow: showResult
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: palette.shadow,
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
                                 ),
+                              ],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              option,
+                              style: Theme.of(context).textTheme.bodyLarge!
+                                  .copyWith(
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                    color: textColor,
+                                    decoration: isStruck
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                            ),
                           ),
-                        ),
-                        if (showResult && icon != null)
-                          Icon(icon, color: iconColor),
-                      ],
+                          if (showResult && icon != null)
+                            Icon(icon, color: iconColor),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -7,11 +7,12 @@ from app.core.shop_catalog import (
 
 
 def test_catalog_contains_affordable_consumables_and_many_avatars():
-    assert len(CONSUMABLE_SHOP_ITEMS) == 19
+    assert len(CONSUMABLE_SHOP_ITEMS) == 20
     assert len(AVATAR_SHOP_ITEMS) == 36
-    assert len(SHOP_CATALOG) == 55
+    assert len(SHOP_CATALOG) == 56
 
     prices = {item["name"]: item["price_gems"] for item in CONSUMABLE_SHOP_ITEMS}
+    assert prices["Hint Pack (2)"] == 5
     assert prices["Hint Pack (5)"] == 12
     assert prices["Heart Refill"] == 15
     assert prices["Double XP (1 hour)"] == 25

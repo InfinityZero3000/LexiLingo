@@ -430,12 +430,16 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     );
 
     if (imageUrls.isNotEmpty) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       return Stack(
         fit: StackFit.expand,
         children: [
           _CourseHeroNetworkImage(
             imageUrls: imageUrls,
-            placeholder: _buildCourseImagePlaceholder(context),
+            loadingPlaceholder: ColoredBox(
+              color: isDark ? AppColors.surfaceDarkMuted : AppColors.grey200,
+            ),
+            fallbackPlaceholder: _buildCourseImagePlaceholder(context),
             cacheScopeKey: cacheScopeKey,
           ),
           Container(
@@ -500,12 +504,14 @@ List<String> buildCourseThumbnailCandidates({
 
 class _CourseHeroNetworkImage extends StatelessWidget {
   final List<String> imageUrls;
-  final Widget placeholder;
+  final Widget loadingPlaceholder;
+  final Widget fallbackPlaceholder;
   final String cacheScopeKey;
 
   const _CourseHeroNetworkImage({
     required this.imageUrls,
-    required this.placeholder,
+    required this.loadingPlaceholder,
+    required this.fallbackPlaceholder,
     required this.cacheScopeKey,
   });
 
@@ -516,14 +522,13 @@ class _CourseHeroNetworkImage extends StatelessWidget {
 
   Widget _buildCandidate(int index) {
     if (index >= imageUrls.length) {
-      return placeholder;
+      return fallbackPlaceholder;
     }
 
     return CourseNetworkImage(
       url: imageUrls[index],
-      placeholder: placeholder,
+      placeholder: loadingPlaceholder,
       onError: () => _buildCandidate(index + 1),
-      memCacheWidth: 960,
     );
   }
 }
@@ -747,7 +752,7 @@ class _CourseStat extends StatelessWidget {
         vertical: AppSpacing.sm + 2,
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.surfaceDarkMuted : AppColors.grey50,
+        color: isDark ? AppColors.surfaceDarkElevated : AppColors.grey50,
         borderRadius: AppRadius.lgAll,
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(
@@ -809,6 +814,7 @@ class _UnitCard extends StatelessWidget {
     final progress = '$done/${unit.lessons.length}';
     final hasNext = unit.lessons.any((l) => l.id == nextLessonId);
     final unitColor = _parseColor(unit.backgroundColor, isDark);
+    final unitAccent = AppColorRoles.accent(unitColor, isDark);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -866,13 +872,13 @@ class _UnitCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: unitColor.withValues(alpha: isDark ? 0.18 : 0.10),
+                      color: unitAccent.withValues(alpha: isDark ? 0.20 : 0.10),
                       borderRadius: AppRadius.pillAll,
                     ),
                     child: Text(
                       progress,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: unitColor,
+                        color: unitAccent,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
