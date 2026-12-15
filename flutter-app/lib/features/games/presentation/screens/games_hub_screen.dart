@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
@@ -159,6 +160,16 @@ class _GamesHubScreenState extends State<GamesHubScreen>
         ),
       ),
       actions: [
+        IconButton(
+          tooltip: 'gamification.shop'.tr(),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ShopScreen()),
+            );
+          },
+          icon: Icon(Icons.storefront_rounded, color: titleColor),
+        ),
         Padding(
           padding: const EdgeInsets.only(right: AppSpacing.md),
           child: StreakIndicator(

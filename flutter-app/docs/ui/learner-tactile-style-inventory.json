@@ -32675,6 +32675,30 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::Navigator.push::1",
+      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_GamesHubScreenState",
+      "callKind": "Navigator.push",
+      "ordinal": 1,
+      "line": 164,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/screens/games_hub_screen.dart::_GamesHubScreenState::MaterialPageRoute::1",
+      "path": "lib/features/games/presentation/screens/games_hub_screen.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_GamesHubScreenState",
+      "callKind": "MaterialPageRoute",
+      "ordinal": 1,
+      "line": 166,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
     }
   ],
   "boundaries": [

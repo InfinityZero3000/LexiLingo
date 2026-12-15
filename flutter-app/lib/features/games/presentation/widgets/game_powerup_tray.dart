@@ -217,6 +217,12 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
   Widget build(BuildContext context) {
     final icon = gamePowerUpIcons[widget.itemType];
     final canUse = widget.enabled && !_isUsing;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = powerUpAccentColor(widget.itemType, isDark: isDark);
+    final badgeText =
+        ThemeData.estimateBrightnessForColor(accent) == Brightness.light
+        ? AppColors.textDark
+        : AppColors.textInverted;
 
     return Opacity(
       opacity: canUse ? 1.0 : 0.5,
@@ -230,10 +236,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.purple.withValues(alpha: 0.12),
+              color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
-                color: AppColors.purple.withValues(alpha: 0.35),
+                color: accent.withValues(alpha: isDark ? 0.45 : 0.35),
               ),
             ),
             child: Stack(
@@ -246,7 +252,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppColors.purple,
+                            color: accent,
                           ),
                         )
                       : (icon != null
@@ -262,14 +268,14 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.purple,
+                      color: accent,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Text(
                       '${widget.quantity}',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textInverted,
+                        color: badgeText,
                       ),
                     ),
                   ),
@@ -312,15 +318,17 @@ class ActivePowerUpBadge extends StatelessWidget {
   }
 
   Widget _badge(BuildContext context, GameIcon? icon) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = powerUpAccentColor(itemType, isDark: isDark);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: AppColors.purple.withValues(alpha: 0.12),
+        color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.purple.withValues(alpha: 0.35)),
+        border: Border.all(color: accent.withValues(alpha: isDark ? 0.45 : 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -331,7 +339,7 @@ class ActivePowerUpBadge extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: AppColors.purple,
+              color: accent,
             ),
           ),
         ],
