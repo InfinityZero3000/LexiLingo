@@ -2,10 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/chat/presentation/widgets/chat_rich_blocks.dart';
 import 'package:lexilingo_app/features/chat/presentation/widgets/markdown_message_content.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
 void main() {
+  testWidgets('grammar wraps long formulas without a voice provider', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        const SingleChildScrollView(
+          child: SizedBox(
+            width: 240,
+            child: ChatGrammarCard(
+              body:
+                  'formula: [He / She / It] + [Verb + s] -> [Object] + '
+                  '[Time or place expression]\n'
+                  'right: She likes tea.',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verb + s'), findsOneWidget);
+    expect(find.text('Time or place expression'), findsOneWidget);
+    expect(find.text('She likes tea.', findRichText: true), findsOneWidget);
+    expect(find.byType(SpeakIconButton), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders a GFM table without throwing', (tester) async {
     const content = '''
 | Form | Use |

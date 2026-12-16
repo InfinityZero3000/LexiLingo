@@ -414,8 +414,6 @@ class ChatGrammarCard extends StatelessWidget {
   final String body;
   const ChatGrammarCard({super.key, required this.body});
 
-  static final _connectorSplit = RegExp(r'\s*(\+|->|=>|→)\s*');
-
   List<String> _collectLines(List<String> prefixes) {
     final results = <String>[];
     for (final raw in body.split('\n')) {
@@ -430,37 +428,6 @@ class ChatGrammarCard extends StatelessWidget {
       }
     }
     return results;
-  }
-
-  /// Splits `[Subject] + [Verb + s] -> [Object]` into alternating tokens and
-  /// connectors (`+` or `→`).
-  List<({String text, bool isConnector})> _tokenizeFormula(String raw) {
-    final cleaned = raw.trim();
-    if (cleaned.isEmpty) return const [];
-    final out = <({String text, bool isConnector})>[];
-    var cursor = 0;
-    for (final m in _connectorSplit.allMatches(cleaned)) {
-      if (m.start > cursor) {
-        final seg = _stripBrackets(cleaned.substring(cursor, m.start));
-        if (seg.isNotEmpty) out.add((text: seg, isConnector: false));
-      }
-      final op = m.group(1) == '+' ? '+' : '→';
-      out.add((text: op, isConnector: true));
-      cursor = m.end;
-    }
-    if (cursor < cleaned.length) {
-      final seg = _stripBrackets(cleaned.substring(cursor));
-      if (seg.isNotEmpty) out.add((text: seg, isConnector: false));
-    }
-    return out;
-  }
-
-  String _stripBrackets(String s) {
-    var t = s.trim();
-    if (t.startsWith('[') && t.endsWith(']') && t.length > 2) {
-      t = t.substring(1, t.length - 1).trim();
-    }
-    return t.replaceAll('**', '').trim();
   }
 
   @override
@@ -613,7 +580,7 @@ class ChatGrammarCard extends StatelessWidget {
               ),
               child: Builder(
                 builder: (_) {
-                  final tokens = _tokenizeFormula(formulas[r]);
+                  final tokens = tokenizeFormula(formulas[r]);
                   var colorIdx = 0;
                   return Wrap(
                     spacing: 6,

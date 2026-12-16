@@ -9,8 +9,15 @@ class ChatSegment {
 }
 
 const _kinds = 'chart|callout|vocab|fix|steps|grammar|compare';
-final _closedFence = RegExp('```($_kinds)[ \\t]*\\n(.*?)```', dotAll: true);
-final _openFence = RegExp('```($_kinds)[ \\t]*(\\n|\$)');
+final _closedFence = RegExp(
+  '```($_kinds)[ \\t]*\\r?\\n(.*?)```',
+  dotAll: true,
+  caseSensitive: false,
+);
+final _openFence = RegExp(
+  '```($_kinds)[ \\t]*(\\r?\\n|\$)',
+  caseSensitive: false,
+);
 
 /// Splits [content] so rich fences render as their own widgets instead of
 /// sitting inside the markdown code-block box. A fence still being streamed
@@ -22,7 +29,7 @@ List<ChatSegment> splitChatBlocks(String content) {
     if (m.start > pos) {
       out.add(ChatSegment.markdown(content.substring(pos, m.start)));
     }
-    out.add(ChatSegment.block(m.group(1)!, m.group(2)!.trim()));
+    out.add(ChatSegment.block(m.group(1)!.toLowerCase(), m.group(2)!.trim()));
     pos = m.end;
   }
   var tail = content.substring(pos);
@@ -49,4 +56,45 @@ Map<String, String> parseChatFields(String body) {
     if (v.isNotEmpty) out[line.substring(0, i).trim().toLowerCase()] = v;
   }
   return out;
+}
+
+/// Only operators outside brackets connect chips. Keep malformed formulas
+/// intact so a partial model response never changes the lesson's meaning.
+List<({String text, bool isConnector})> tokenizeFormula(String raw) {
+  final source = raw.trim();
+  final tokens = <({String text, bool isConnector})>[];
+  var depth = 0;
+  var start = 0;
+  var groups = 0;
+
+  void flush(int end) {
+    var text = source.substring(start, end).trim();
+    if (groups == 1 && text.startsWith('[') && text.endsWith(']')) {
+      text = text.substring(1, text.length - 1);
+    }
+    text = text.replaceAll('**', '').trim();
+    if (text.isNotEmpty) tokens.add((text: text, isConnector: false));
+    groups = 0;
+  }
+
+  for (var i = 0; i < source.length; i++) {
+    final char = source[i];
+    if (char == '[') {
+      if (depth == 0) groups++;
+      depth++;
+    } else if (char == ']') {
+      depth--;
+      if (depth < 0) break;
+    } else if (depth == 0) {
+      final arrow = source.startsWith('->', i) || source.startsWith('=>', i);
+      if (!arrow && char != '+' && char != '→') continue;
+      flush(i);
+      tokens.add((text: char == '+' ? '+' : '→', isConnector: true));
+      if (arrow) i++;
+      start = i + 1;
+    }
+  }
+  if (depth != 0) return [(text: source, isConnector: false)];
+  flush(source.length);
+  return tokens;
 }
