@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 /// Session Header Widget
@@ -15,8 +14,7 @@ class SessionHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
 
-    // One line: the bar and the count say where you are, the two chips say
-    // how it is going. "Reviewed" and "Remaining" only repeated the count.
+    // A flashcard rating schedules the next review; it is not a grade.
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, AppSpacing.md),
       child: Row(
@@ -49,13 +47,6 @@ class SessionHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          _StatChip(
-            icon: Icons.check_circle_rounded,
-            value: '${session.correctCount}',
-            color: context.status.success,
-            semanticLabel: 'assessment.correct'.tr(),
-          ),
-          const SizedBox(width: 8),
           _StatChip(
             icon: Icons.star_rounded,
             value: '+${session.totalXpEarned}',

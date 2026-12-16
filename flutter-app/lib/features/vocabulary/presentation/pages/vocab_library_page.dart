@@ -268,7 +268,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                             ),
 
                             // Filters
-                            _buildTopicFilterBar(context, vocabProvider),
+                            _buildTopicFilterBar(vocabProvider),
 
                             // Words Header
                             Padding(
@@ -1000,39 +1000,17 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     }
   }
 
-  Widget _buildTopicFilterBar(
-    BuildContext context,
-    VocabProvider vocabProvider,
-  ) {
-    final availableTags = vocabProvider.availableTags;
-    final selectedTag = vocabProvider.selectedTag;
-
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        children: [
-          _buildFilterChip(
-            'vocabulary.filterAll'.tr(),
-            selectedTag == null,
-            onTap: () => vocabProvider.setTagFilter(null),
-          ),
-          ...availableTags.where((tag) => !_internalTags.contains(tag)).map((
-            tag,
-          ) {
-            return Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.sm),
-              child: _buildFilterChip(
-                _tagLabel(tag),
-                selectedTag == tag,
-                onTap: () =>
-                    vocabProvider.setTagFilter(selectedTag == tag ? null : tag),
-              ),
-            );
-          }),
-        ],
-      ),
+  Widget _buildTopicFilterBar(VocabProvider vocabProvider) {
+    return FilterChipBar<String?>(
+      selected: vocabProvider.selectedTag,
+      allowClear: true,
+      onSelected: vocabProvider.setTagFilter,
+      options: [
+        FilterOption<String?>(value: null, label: 'vocabulary.filterAll'.tr()),
+        for (final tag in vocabProvider.availableTags)
+          if (!_internalTags.contains(tag))
+            FilterOption<String?>(value: tag, label: _tagLabel(tag)),
+      ],
     );
   }
 
@@ -1043,41 +1021,6 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
 
   String _capitalizeTag(String tag) =>
       tag.isEmpty ? tag : tag[0].toUpperCase() + tag.substring(1);
-
-  Widget _buildFilterChip(
-    String label,
-    bool isSelected, {
-    VoidCallback? onTap,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : (isDark
-                    ? AppColors.textInverted.withValues(alpha: 0.06)
-                    : AppColors.grey100),
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-            color: isSelected
-                ? AppColors.textInverted
-                : (isDark ? AppColors.textOnDarkSecondary : AppColors.textDark),
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _buildWordCard(BuildContext context, VocabWord vocabWord) {
     final colorScheme = Theme.of(context).colorScheme;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -6,48 +8,81 @@ import 'package:lexilingo_app/core/widgets/network_avatar_image.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_asset_icon.dart';
 
-const _podiumBackgroundAspectRatio = 941 / 1672;
-const _podiumLabelGap = 13.0;
-const _podiumLabelHeight = 36.0;
-const _sheetHandleAndHeader = 96.0;
-const _sheetGapBelowPodium = 6.0;
+/// Geometry shared by the artwork, loading state, podium and collapsed sheet.
+/// The available height is the area *below* the league card and tabs.
+class PodiumLayout {
+  static const labelGap = 13.0;
+  static const _header = 96.0;
+  static const _gap = 10.0;
+  static const _slots = {1: (0.5, 0.17), 2: (0.265, 0.368), 3: (0.735, 0.368)};
 
-/// Slot centres as fractions of the background height, carefully fitted to the background art.
-const _podiumSlots = {1: (0.5, 0.17), 2: (0.265, 0.368), 3: (0.735, 0.368)};
+  final Size size;
+  final double labelHeight;
 
-double _podiumAvatarSize(double canvasWidth, int rank) =>
-    (canvasWidth * (rank == 1 ? 0.255 : 0.185))
-        .clamp(rank == 1 ? 86.0 : 64.0, rank == 1 ? 150.0 : 98.0)
-        .toDouble();
+  PodiumLayout(this.size, TextScaler scaler)
+    : labelHeight = math.max(36.0, (scaler.scale(13) * 1.3).ceilToDouble() + 18);
 
-/// Lowest pixel any of the top-3 labels reaches, measured from the canvas top.
-double podiumBottom(double canvasWidth) {
-  final backgroundHeight = canvasWidth / _podiumBackgroundAspectRatio;
-  var bottom = 0.0;
-  for (final entry in _podiumSlots.entries) {
-    final avatar = _podiumAvatarSize(canvasWidth, entry.key);
-    final slotBottom =
-        backgroundHeight * entry.value.$2 +
-        avatar / 2 +
-        _podiumLabelGap +
-        _podiumLabelHeight;
-    if (slotBottom > bottom) bottom = slotBottom;
+  double get artHeight => size.width * 1672 / 941;
+
+  double _diameter(int rank) => (size.width * (rank == 1 ? 0.255 : 0.185))
+      .clamp(rank == 1 ? 86.0 : 64.0, rank == 1 ? 150.0 : 98.0)
+      .toDouble();
+
+  double get _lowerEdge =>
+      artHeight * _slots[2]!.$2 + _diameter(2) / 2 + labelGap + labelHeight;
+
+  // Crop spare sky before giving up the triangular arrangement. Keep the
+  // first avatar on screen and slide the illustration by the same amount.
+  double get _crop => math.max(0.0, _lowerEdge + _gap + _header - size.height);
+
+  bool get compact {
+    final firstY = artHeight * _slots[1]!.$2;
+    final secondY = artHeight * _slots[2]!.$2;
+    final firstBottom = firstY + _diameter(1) / 2 + labelGap + labelHeight;
+    return _crop > firstY - _diameter(1) / 2 - 8 ||
+        firstBottom > secondY - _diameter(2) / 2 ||
+        size.width < 320;
   }
-  return bottom;
-}
 
-/// Sheet sizes (fractions of [canvasHeight]) so the sheet starts just under the podium and
-/// never covers 2nd/3rd place, however short the screen is.
-({double min, double max}) podiumSheetExtents({
-  required double canvasWidth,
-  required double canvasHeight,
-}) {
-  if (canvasHeight <= 0 || canvasWidth <= 0) return (min: 0.38, max: 0.67);
-  final sheetTop = podiumBottom(canvasWidth) + _sheetGapBelowPodium;
-  final floor = (_sheetHandleAndHeader / canvasHeight).clamp(0.08, 0.3);
-  final min = (1 - sheetTop / canvasHeight).clamp(floor, 0.6).toDouble();
-  final max = (min + 0.25 > 0.67 ? min + 0.25 : 0.67).clamp(min + 0.1, 0.95);
-  return (min: min, max: max.toDouble());
+  double get artOffset => compact ? 0.0 : _crop;
+
+  // For very shallow landscape viewports the scrollable ranking itself
+  // still contains all three leaders. Don't layer a sheet over their names.
+  bool get listOnly =>
+      size.width < 200 || size.height < _compactBottom + _gap + _header;
+
+  double get _compactBottom => 68 + labelGap + labelHeight;
+
+  double get _bottom => compact ? _compactBottom : _lowerEdge - artOffset;
+
+  double get minExtent =>
+      (1 - (_bottom + _gap) / size.height).clamp(0.0, 0.6).toDouble();
+  double get maxExtent => math.max(0.67, minExtent + 0.25);
+
+  ({double left, double top, double width, double diameter}) slot(int rank) {
+    final (x, y) = _slots[rank]!;
+    if (compact) {
+      final column = rank == 1 ? 1 : (rank == 2 ? 0 : 2);
+      final width = size.width / 3;
+      final diameter = math.min(width - 8, rank == 1 ? 60.0 : 48.0);
+      return (
+        left: column * width + 2,
+        top: 68 - diameter,
+        width: width - 4,
+        diameter: diameter,
+      );
+    }
+    final diameter = _diameter(rank);
+    final width = (diameter * (rank == 1 ? 1.58 : 1.76))
+        .clamp(112.0, rank == 1 ? 166.0 : 150.0)
+        .toDouble();
+    return (
+      left: size.width * x - width / 2,
+      top: artHeight * y - diameter / 2 - artOffset,
+      width: width,
+      diameter: diameter,
+    );
+  }
 }
 
 /// Leaderboard Podium Widget
@@ -117,70 +152,34 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
     widget.onEntrySelected?.call(entry);
   }
 
-  static const _backgroundAspectRatio = _podiumBackgroundAspectRatio;
-
   @override
   Widget build(BuildContext context) {
-    final first = widget.topThree.isNotEmpty ? widget.topThree[0] : null;
-    final second = widget.topThree.length > 1 ? widget.topThree[1] : null;
-    final third = widget.topThree.length > 2 ? widget.topThree[2] : null;
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final backgroundHeight = width / _backgroundAspectRatio;
-        final sheet = podiumSheetExtents(
-          canvasWidth: width,
-          canvasHeight: constraints.maxHeight,
+        final layout = PodiumLayout(
+          constraints.biggest,
+          MediaQuery.textScalerOf(context),
         );
+        if (layout.listOnly) return _buildRankingListPanel(context, null);
 
-        return SizedBox(
-          width: width,
-          height: constraints.maxHeight,
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              // Dont change slot positions, they are carefully calculated to fit the background design
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var rank = 1; rank <= 3; rank++)
               _buildHonorSlot(
                 context,
-                canvasWidth: width,
-                backgroundHeight: backgroundHeight,
-                entry: first,
-                rank: 1,
-                centerX: _podiumSlots[1]!.$1,
-                centerY: _podiumSlots[1]!.$2,
+                layout: layout,
+                entry: widget.topThree.elementAtOrNull(rank - 1),
+                rank: rank,
               ),
-              _buildHonorSlot(
-                context,
-                canvasWidth: width,
-                backgroundHeight: backgroundHeight,
-                entry: second,
-                rank: 2,
-                centerX: _podiumSlots[2]!.$1,
-                centerY: _podiumSlots[2]!.$2,
-              ),
-              _buildHonorSlot(
-                context,
-                canvasWidth: width,
-                backgroundHeight: backgroundHeight,
-                entry: third,
-                rank: 3,
-                centerX: _podiumSlots[3]!.$1,
-                centerY: _podiumSlots[3]!.$2,
-              ),
-              DraggableScrollableSheet(
-                key: ValueKey('${sheet.min}-${sheet.max}'),
-                initialChildSize: sheet.min,
-                minChildSize: sheet.min,
-                maxChildSize: sheet.max,
-                snap: true,
-                snapSizes: [sheet.min, sheet.max],
-                builder: (context, scrollController) {
-                  return _buildRankingListPanel(context, scrollController);
-                },
-              ),
-            ],
-          ),
+            DraggableScrollableSheet(
+              initialChildSize: layout.minExtent,
+              minChildSize: layout.minExtent,
+              maxChildSize: layout.maxExtent,
+              snap: true,
+              builder: _buildRankingListPanel,
+            ),
+          ],
         );
       },
     );
@@ -188,29 +187,20 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
 
   Widget _buildHonorSlot(
     BuildContext context, {
+    required PodiumLayout layout,
     required LeaderboardEntryEntity? entry,
     required int rank,
-    required double canvasWidth,
-    required double backgroundHeight,
-    required double centerX,
-    required double centerY,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppColorRoles.primary(isDark);
-    final avatarSize = (canvasWidth * (rank == 1 ? 0.255 : 0.185))
-        .clamp(rank == 1 ? 86.0 : 64.0, rank == 1 ? 150.0 : 98.0)
-        .toDouble();
-    final labelWidth = (avatarSize * (rank == 1 ? 1.58 : 1.76))
-        .clamp(112.0, rank == 1 ? 166.0 : 150.0)
-        .toDouble();
-    final left = canvasWidth * centerX - labelWidth / 2;
-    final top = backgroundHeight * centerY - avatarSize / 2;
+    final slot = layout.slot(rank);
+    final avatarSize = slot.diameter;
     final rankColor = _getRankColor(rank);
 
     return Positioned(
-      left: left,
-      top: top,
-      width: labelWidth,
+      left: slot.left,
+      top: slot.top,
+      width: slot.width,
       child: GestureDetector(
         onTap: entry != null ? () => _onEntryTap(entry) : null,
         child: Column(
@@ -296,9 +286,11 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                 ),
               ],
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: PodiumLayout.labelGap),
             if (entry != null)
               Container(
+                key: ValueKey('podium-name-$rank'),
+                height: layout.labelHeight,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.sm,
                   vertical: AppSpacing.sm,
@@ -320,25 +312,26 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                     ),
                   ],
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      entry.displayName,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: rank == 1 ? 13 : 12,
-                        fontWeight: entry.isCurrentUser
-                            ? FontWeight.w800
-                            : FontWeight.w700,
-                        color: entry.isCurrentUser
-                            ? primaryColor
-                            : AppColors.textDark,
-                      ),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    entry.displayName.isEmpty
+                        ? entry.username
+                        : entry.displayName,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rank == 1 ? 13 : 12,
+                      height: 1.3,
+                      fontWeight: entry.isCurrentUser
+                          ? FontWeight.w800
+                          : FontWeight.w700,
+                      color: entry.isCurrentUser
+                          ? AppColors.primaryDark
+                          : AppColors.textDark,
                     ),
-                  ],
+                  ),
                 ),
               )
             else
@@ -394,7 +387,7 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
 
   Widget _buildRankingListPanel(
     BuildContext context,
-    ScrollController scrollController,
+    ScrollController? scrollController,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderColor = AppColors.surfaceLight.withValues(
@@ -405,6 +398,7 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
         : AppColors.surfaceLight.withValues(alpha: 0.94);
 
     return Padding(
+      key: const ValueKey('ranking-panel'),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(
@@ -440,17 +434,18 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                       ),
                       child: Column(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 4,
-                            margin: const EdgeInsets.only(
-                              bottom: AppSpacing.md,
+                          if (scrollController != null)
+                            Container(
+                              width: 40,
+                              height: 4,
+                              margin: const EdgeInsets.only(
+                                bottom: AppSpacing.md,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.grey500.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: AppColors.grey500.withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
                           _buildLeaguePanelHeader(context),
                         ],
                       ),
