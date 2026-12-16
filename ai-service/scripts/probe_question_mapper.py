@@ -77,7 +77,7 @@ async def probe(questions: list[str], full: bool, out: Any = print) -> int:
 
     for q in questions:
         text = " ".join(q.split())
-        retrieval_style = await asyncio.to_thread(embedder.embed_text, text.strip())
+        retrieval_style = await asyncio.to_thread(embedder.embed_text, text.strip(), allow_cloud=False)
         fresh_vec = fresh.encode([text], normalize_embeddings=True)[0]
         problem = cc.vector_problem(retrieval_style, matrix.shape[1])
         out(f"\nQ: {q}")

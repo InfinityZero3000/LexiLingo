@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -69,6 +70,39 @@ class RetrievalConfig:
     enable_pruning: bool = True
 
 
+@dataclass(frozen=True)
+class _ConceptIndex:
+    encoder: str
+    concepts: Dict[str, Dict[str, str]]
+    ids: List[str]
+    rows: Dict[str, int]
+    matrix: np.ndarray
+    levels: np.ndarray
+    topic_ids: List[str]
+    topic_matrix: np.ndarray
+
+    @classmethod
+    def build(cls, encoder: str, concepts: Dict[str, Dict[str, str]], vectors: np.ndarray):
+        matrix = np.asarray(vectors, dtype=np.float32)
+        if matrix.ndim != 2 or matrix.shape[0] != len(concepts) or not matrix.shape[1]:
+            raise ValueError("Incomplete concept embedding batch")
+        ids = list(concepts)
+        rows = {cid: i for i, cid in enumerate(ids)}
+        levels = np.asarray([
+            _CEFR_ORD.get(str(concepts[cid].get("level") or "").upper(), 0)
+            if level_is_reliable(cid) else 0 for cid in ids
+        ], dtype=np.int16)
+        topics = [cid for cid in ids if cid.startswith(_TOPIC_PREFIX)]
+        return cls(encoder, concepts, ids, rows, matrix, levels, topics,
+                   matrix[[rows[cid] for cid in topics]])
+
+
+@dataclass(frozen=True)
+class _Search:
+    index: _ConceptIndex
+    vector: np.ndarray
+
+
 class RetrievalServiceV3:
     """
     Enhanced retrieval service with Graph Analytics.
@@ -79,13 +113,6 @@ class RetrievalServiceV3:
     - Smart pruning: Output only necessary information
     """
     
-    # Concept embeddings stacked for one matmul; rebuilt when _concept_embeddings is replaced.
-    _concept_order: List[str] = []
-    _concept_row: Dict[str, int] = {}
-    _concept_matrix: Optional[np.ndarray] = None
-    _matrix_source: Optional[Dict[str, np.ndarray]] = None
-    _concept_level_ord: np.ndarray = np.zeros(0, dtype=np.int16)
-
     def __init__(
         self,
         kg: KnowledgeGraphServiceV3,
@@ -102,13 +129,11 @@ class RetrievalServiceV3:
         self.embedder = EmbeddingServiceV3()
         self.analytics = get_graph_analytics(kg)
         
-        # Cache for embeddings
-        self._concept_cache: Dict[str, Dict[str, str]] = {}
-        self._concept_embeddings: Dict[str, np.ndarray] = {}
-        # Tier-1 routing index: topic ids, their stacked embeddings, members
-        self._topic_ids: List[str] = []
-        self._topic_matrix: Optional[np.ndarray] = None
-        
+        # One cloud and one fallback index at most. Each request keeps a
+        # snapshot while awaiting KG expansion, even if another build finishes.
+        self._indexes: dict[tuple[str, int], _ConceptIndex] = {}
+        self._index_lock = threading.Lock()
+
         # Pre-compute analytics on init
         if analytics_enabled:
             self._precompute_analytics()
@@ -159,10 +184,11 @@ class RetrievalServiceV3:
         # second encode is ~30ms against an 80ms vector budget — enough on its
         # own to push the stage past its deadline and drop it entirely.
         # Off the event loop: the encode is the rest of this stage's cost, and wait_for cannot interrupt it here.
-        query_vec = await asyncio.to_thread(self.embedder.embed_text, (query or "").strip())
-        # Handed to the caller on the per-request context so concept cards reuse it instead of encoding again.
-        ctx.query_vec = query_vec
-        routed_topics, topic_similarity = self.route_to_topics(query, query_vec=query_vec)
+        search = await asyncio.to_thread(self._prepare_search, query)
+        # Concept cards are calibrated on the local sentence transformer. Do
+        # not pass them a cloud or hash vector, even of the same dimension.
+        ctx.query_vec = search.vector if search.index.encoder.startswith("sentence-transformers:") else None
+        routed_topics, topic_similarity = self.route_to_topics(query, search=search)
         if routed_topics:
             members = self.kg.get_topic_members()
             pool = [cid for topic in routed_topics for cid in members.get(topic, [])]
@@ -176,7 +202,7 @@ class RetrievalServiceV3:
                         query,
                         limit=self.config.vector_top_k,
                         restrict_to=pool,
-                        query_vec=query_vec,
+                        search=search,
                         learner_level=ctx.learner_level,
                     ),
                     kg_hits=KGHits(seed_nodes=routed_topics, expanded_nodes=[], paths=[]),
@@ -191,7 +217,7 @@ class RetrievalServiceV3:
         all_vector_hits = self._semantic_retrieval(
             query,
             limit=self.config.vector_top_k,
-            query_vec=query_vec,
+            search=search,
             learner_level=ctx.learner_level,
         )
         
@@ -236,7 +262,7 @@ class RetrievalServiceV3:
         query: str,
         limit: int = 10,
         restrict_to: Optional[List[str]] = None,
-        query_vec: Optional[np.ndarray] = None,
+        search: Optional[_Search] = None,
         learner_level: Optional[str] = None,
     ) -> List[VectorHit]:
         """Embedding-based semantic retrieval over KG concepts.
@@ -248,19 +274,11 @@ class RetrievalServiceV3:
         if not normalized:
             return []
 
-        concepts = self.kg.get_concepts()
-        if not concepts:
-            return []
-
-        self._refresh_concept_cache(concepts)
-
-        if query_vec is None:
-            query_vec = self.embedder.embed_text(normalized)
-
-        ranked = self._similar_concepts(query_vec, restrict_to, limit, learner_level)
+        search = search or self._prepare_search(normalized)
+        ranked = self._similar_concepts(search, restrict_to, limit, learner_level)
         hits: List[VectorHit] = []
         for concept_id, similarity in ranked:
-            meta = self._concept_cache.get(concept_id) or {}
+            meta = search.index.concepts[concept_id]
             # The embedding was made from "title. keywords"; the prompt must get that content back, not the bare title
             title = meta.get("title", concept_id)
             if kg_context_v2() or concept_id.startswith("phrase:"):
@@ -271,7 +289,7 @@ class RetrievalServiceV3:
         return hits
 
     def _similar_concepts(
-        self, query_vec: np.ndarray, restrict_to: Optional[List[str]], limit: int,
+        self, search: _Search, restrict_to: Optional[List[str]], limit: int,
         learner_level: Optional[str] = None,
     ) -> List[Tuple[str, float]]:
         """Top concepts by cosine, in one matmul.
@@ -279,17 +297,15 @@ class RetrievalServiceV3:
         A Python loop of np.dot over 18,694 concepts held the event loop on every turn and alone
         spent the 80 ms vector budget: 11% of production turns lost the whole dense stage to it.
         """
-        self._ensure_concept_matrix()
-        matrix = self._concept_matrix
-        if matrix is None or matrix.shape[1] != np.shape(query_vec)[0]:
-            return []
+        index, query_vec = search.index, search.vector
+        matrix = index.matrix
         if restrict_to is None:
             rows = None
             sims = matrix @ query_vec
         else:
             rows = np.asarray(
-                [self._concept_row[cid] for cid in dict.fromkeys(restrict_to)
-                 if cid in self._concept_row and cid in self._concept_cache],
+                [index.rows[cid] for cid in dict.fromkeys(restrict_to)
+                 if cid in index.rows],
                 dtype=np.intp,
             )
             if rows.size == 0:
@@ -300,34 +316,15 @@ class RetrievalServiceV3:
         learner_ord = _CEFR_ORD.get(str(learner_level or "").upper())
         if learner_ord is not None and keep.size:
             # The threshold above stays on the raw cosine; only the order is level-aware, as in query_concepts.
-            levels = self._concept_level_ord[keep if rows is None else rows[keep]]
+            levels = index.levels[keep if rows is None else rows[keep]]
             distance = np.minimum(np.abs(levels - learner_ord), len(CEFR_DISTANCE_BOOST) - 1)
             boost = np.where(levels == 0, 1.0, np.asarray(CEFR_DISTANCE_BOOST, dtype=np.float32)[distance])
             weighted = weighted * boost
         # Stable on ties, as the sort it replaces was.
         order = keep[np.argsort(-weighted, kind="stable")][:limit]
         return [
-            (self._concept_order[int(i if rows is None else rows[i])], float(sims[i])) for i in order
+            (index.ids[int(i if rows is None else rows[i])], float(sims[i])) for i in order
         ]
-
-    def _ensure_concept_matrix(self) -> None:
-        if self._matrix_source is self._concept_embeddings:
-            return
-        ids = [cid for cid in self._concept_embeddings if cid in self._concept_cache]
-        self._concept_order = ids
-        self._concept_row = {cid: i for i, cid in enumerate(ids)}
-        self._concept_matrix = (
-            np.stack([self._concept_embeddings[cid] for cid in ids]).astype(np.float32) if ids else None
-        )
-        # 0 = no reliable label (the loader stores "B1" for an unlabelled concept), so it is never boosted or demoted.
-        self._concept_level_ord = np.asarray(
-            [
-                _CEFR_ORD.get(str(self._concept_cache[cid].get("level") or "").upper(), 0) if level_is_reliable(cid) else 0
-                for cid in ids
-            ],
-            dtype=np.int16,
-        )
-        self._matrix_source = self._concept_embeddings
 
     def _rank_by_centrality(
         self,
@@ -475,40 +472,51 @@ class RetrievalServiceV3:
         
         return examples
     
-    def _refresh_concept_cache(self, concepts: Dict[str, Dict[str, str]]) -> None:
-        """Refresh cached concept embeddings."""
-        if concepts is self._concept_cache or concepts == self._concept_cache:
-            return
+    def _refresh_concept_cache(
+        self, concepts: Dict[str, Dict[str, str]], version: tuple[str, int] | None = None
+    ) -> _ConceptIndex:
+        """Single-flight rebuild. Do not publish metadata until both matrices exist."""
+        with self._index_lock:
+            cached = self._indexes.get(version) if version else None
+            if cached and (concepts is cached.concepts or concepts == cached.concepts):
+                return cached
+            texts = [
+                f"{meta.get('title', cid)}. {meta.get('keywords', '')}".strip()
+                for cid, meta in concepts.items()
+            ]
+            encoder, vectors = self.embedder.encode_batch(
+                texts, allow_cloud=version is None or version[0].startswith("gemini:")
+            )
+            index = _ConceptIndex.build(encoder, concepts, vectors)
+            key = (encoder, index.matrix.shape[1])
+            if key not in self._indexes and len(self._indexes) >= 2:
+                del self._indexes[next(iter(self._indexes))]
+            self._indexes[key] = index
+            return index
 
-        self._concept_cache = concepts
-        texts = []
-        ids = []
-        for concept_id, meta in concepts.items():
-            text = f"{meta.get('title', concept_id)}. {meta.get('keywords', '')}".strip()
-            ids.append(concept_id)
-            texts.append(text)
-
-        embeddings = self.embedder.embed_texts(texts)
-        self._concept_embeddings = {cid: emb for cid, emb in zip(ids, embeddings)}
-        self._ensure_concept_matrix()
-        self._refresh_topic_index()
-
-    def _refresh_topic_index(self) -> None:
-        """Stack the topic-node embeddings so tier-1 routing is one matmul."""
-        topic_ids = [
-            cid for cid in self._concept_cache
-            if cid.startswith(_TOPIC_PREFIX) and cid in self._concept_embeddings
-        ]
-        self._topic_ids = topic_ids
-        self._topic_matrix = (
-            np.stack([self._concept_embeddings[cid] for cid in topic_ids])
-            if topic_ids else None
-        )
+    def _prepare_search(self, query: str) -> _Search:
+        texts = [(query or "").strip()]
+        encoder, vectors = self.embedder.encode_batch(texts)
+        version = (encoder, vectors.shape[1])
+        concepts = self.kg.get_concepts()
+        if not concepts:
+            return _Search(_ConceptIndex.build(encoder, {}, vectors[:0]), vectors[0])
+        # A warm query need not wait for another provider's cold index build.
+        index = self._indexes.get(version)
+        if index is None or index.concepts is not concepts:
+            index = self._refresh_concept_cache(concepts, version)
+        if version != (index.encoder, index.matrix.shape[1]):
+            # Cloud failed partway through the corpus. Re-encode this query in
+            # the fallback space, even if the two models share a dimension.
+            encoder, vectors = self.embedder.encode_batch(texts, allow_cloud=False)
+            if encoder != index.encoder or vectors.shape[1] != index.matrix.shape[1]:
+                raise ValueError("Inconsistent embedding model or dimension")
+        return _Search(index, vectors[0])
 
     def route_to_topics(
         self,
         query: str,
-        query_vec: Optional[np.ndarray] = None,
+        search: Optional[_Search] = None,
     ) -> Tuple[List[str], float]:
         """Tier 1: which topics is this turn about, if any?
 
@@ -518,20 +526,16 @@ class RetrievalServiceV3:
         questions, lexical retrieval answers ~100% of them and this path would
         only bury that under an unrelated topic's material.
         """
-        if self._topic_matrix is None or not self._topic_ids:
-            # Normally built by the boot-time warmup; rebuild rather than
-            # silently disable routing if a request beat it here.
-            self._refresh_topic_index()
-        if self._topic_matrix is None or not self._topic_ids:
+        search = search or self._prepare_search(query)
+        index = search.index
+        if not index.topic_ids:
             return [], 0.0
-        if query_vec is None:
-            query_vec = self.embedder.embed_text((query or "").strip())
-        sims = self._topic_matrix @ query_vec
+        sims = index.topic_matrix @ search.vector
         best = float(sims.max())
         if best < _TOPIC_ROUTE_MIN_SIM:
             return [], best
         order = np.argsort(-sims)[:_TOPIC_ROUTE_TOP_N]
-        return [self._topic_ids[i] for i in order], best
+        return [index.topic_ids[i] for i in order], best
     
     def get_analytics_summary(self) -> Dict:
         """Get summary of graph analytics for debugging."""

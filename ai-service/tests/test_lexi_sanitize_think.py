@@ -6,7 +6,10 @@ cannot match an unpaired closing tag — measured on `lexilingo-qwen3-1.7b`, the
 model `OLLAMA_MODEL` names as the fallback provider when Groq is unavailable.
 """
 
-from api.services.lexi_pipeline_helpers import sanitize_lexi_response
+from api.services.lexi_pipeline_helpers import (
+    sanitize_lexi_response,
+    strip_rich_fences_for_tts,
+)
 
 
 def test_unpaired_closing_tag_is_stripped():
@@ -52,3 +55,24 @@ def test_requested_arabic_is_preserved_for_a_vietnamese_learner():
         reply,
         expected_language="vi",
     ) == reply
+
+
+def test_strip_rich_fences_for_tts_keeps_natural_prose_only():
+    reply = (
+        "Here is the **Present Simple** rule:\n"
+        "```grammar\n"
+        "title: Present Simple\n"
+        "formula: [I / You / We / They] + [like]\n"
+        "formula2: [He / She / It] + [likes]\n"
+        "```\n"
+        "Try making your own sentence!"
+    )
+    spoken = strip_rich_fences_for_tts(reply)
+    assert "formula2" not in spoken
+    assert "Here is the **Present Simple** rule:" in spoken
+    assert "Try making your own sentence!" in spoken
+
+
+def test_strip_rich_fences_for_tts_drops_chart_json_even_without_prose():
+    only_chart = '```chart\n{"type":"bar","labels":["A"],"series":[{"name":"XP","values":[5]}]}\n```'
+    assert strip_rich_fences_for_tts(only_chart) == ""

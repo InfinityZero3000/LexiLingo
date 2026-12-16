@@ -241,6 +241,13 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U lexilingo"
           --health-interval 2s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 10
 
     defaults:
       run:
@@ -282,13 +289,18 @@ jobs:
       - name: Check app import
         run: python -c "from api.main import app; print(app.title)"
 
-      - name: Check RecGraph ranking
+      - name: Check chat concurrency, session retention and retrieval fallback
         env:
+          TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
           ENVIRONMENT: development
           LEARNER_STATE_MODE: "off"
           BENCHMARK_REDIS_DISABLED: "1"
           HF_HUB_OFFLINE: "1"
-        run: pytest tests/test_rec_graph*.py --tb=short -q
+          V3_FORCE_HASH_EMBEDDINGS: "1"
+          TRACECAG_PREFER_CLOUD_LLM: "false"
+        run: |
+          pytest tests/test_ai_debt_regressions.py tests/test_lexi_redis_claims.py \
+            tests/trace_cag/test_topic_routing.py tests/test_eval_learner_overlay_ablation.py tests/test_rec_graph*.py --tb=short -q
 
       - name: Set up Flutter for the recommendation flow
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

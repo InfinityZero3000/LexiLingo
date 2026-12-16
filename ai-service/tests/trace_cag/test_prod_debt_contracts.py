@@ -283,17 +283,18 @@ def test_matmul_retrieval_ranks_like_the_loop_it_replaced(restricted):
     matrix /= np.linalg.norm(matrix, axis=1, keepdims=True)
     svc = rs.RetrievalServiceV3.__new__(rs.RetrievalServiceV3)
     svc.config = rs.RetrievalConfig()
-    svc._concept_cache = {f"c{i}": {"title": f"t{i}"} for i in range(300)}
-    svc._concept_embeddings = {f"c{i}": matrix[i] for i in range(300)}
+    concepts = {f"c{i}": {"title": f"t{i}"} for i in range(300)}
+    embeddings = {f"c{i}": matrix[i] for i in range(300)}
     query = matrix[3]
     subset = [f"c{i}" for i in range(0, 300, 3)] + ["missing"] if restricted else None
-    pool_ids = subset or list(svc._concept_cache)
+    pool_ids = subset or list(concepts)
     expected = sorted(
-        ((c, float(query @ svc._concept_embeddings[c])) for c in pool_ids if c in svc._concept_cache),
+        ((c, float(query @ embeddings[c])) for c in pool_ids if c in concepts),
         key=lambda x: x[1], reverse=True,
     )
     expected = [(c, s) for c, s in expected if s >= svc.config.min_similarity][:10]
-    got = svc._similar_concepts(query, subset, 10)
+    index = rs._ConceptIndex.build("test", concepts, matrix)
+    got = svc._similar_concepts(rs._Search(index, query), subset, 10)
     assert [c for c, _ in got] == [c for c, _ in expected]
     assert [s for _, s in got] == pytest.approx([s for _, s in expected], abs=1e-5)
 

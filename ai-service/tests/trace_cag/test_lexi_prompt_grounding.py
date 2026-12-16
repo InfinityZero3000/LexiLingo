@@ -77,8 +77,7 @@ def test_name_rule_present_and_no_name_without_a_profile_name():
 def test_levels_get_different_guidance_beyond_the_label():
     a2, c1 = _prompt(level="A2"), _prompt(level="C1")
     assert "Level guidance for A2:" in a2 and "Level guidance for C1:" in c1
-    strip = lambda p, lvl: p.replace(lvl, "")
-    assert strip(a2, "A2") != strip(c1, "C1")
+    assert a2.replace("A2", "") != c1.replace("C1", "")
     assert "8-12 words" in a2 and "8-12 words" not in c1
     assert "sophisticated vocabulary" in c1
 
@@ -113,8 +112,8 @@ def test_boost_is_the_one_used_by_query_concepts():
 
 
 class _Embedder:
-    def embed_texts(self, texts):
-        return np.stack([self._one(t) for t in texts])
+    def encode_batch(self, texts, *, allow_cloud=True):
+        return "test", np.stack([self._one(t) for t in texts])
 
     def embed_text(self, text):
         return self._one(text)
@@ -128,24 +127,25 @@ class _Embedder:
 
 
 @pytest.fixture()
-def service():
-    svc = rs_module.RetrievalServiceV3.__new__(rs_module.RetrievalServiceV3)
-    svc.config = rs_module.RetrievalConfig()
-    svc.embedder = _Embedder()
-    svc._concept_cache = {
+def service(monkeypatch):
+    monkeypatch.setenv("V3_ENABLE_GRAPH_ANALYTICS", "false")
+    monkeypatch.setattr(rs_module, "get_graph_analytics", lambda kg: None)
+    concepts = {
         "concept:grammar.far": {"title": "far node", "keywords": "x", "level": "C1"},
         "concept:grammar.same": {"title": "same node", "keywords": "x", "level": "A2"},
         "concept:grammar.unlabelled-a87a422d3f": {"title": "unlabelled node", "keywords": "x", "level": "B1"},
     }
-    # Same cosine for all three: only the level can separate them.
-    svc._concept_embeddings = {cid: _Embedder._one("x") for cid in svc._concept_cache}
-    svc.kg = create_autospec(rs_module.KnowledgeGraphServiceV3, instance=True)
-    svc.kg.get_concepts.return_value = svc._concept_cache
+    kg = create_autospec(rs_module.KnowledgeGraphServiceV3, instance=True)
+    kg.get_concepts.return_value = concepts
+    svc = rs_module.RetrievalServiceV3(kg)
+    svc.embedder = _Embedder()
     return svc
 
 
 def test_dense_retrieval_prefers_the_learners_level(service):
-    ids = lambda level: [h.id for h in service._semantic_retrieval("q", limit=3, learner_level=level)]
+    def ids(level):
+        return [h.id for h in service._semantic_retrieval("q", limit=3, learner_level=level)]
+
     assert ids("A2")[0] == "concept:grammar.same"
     assert ids("A2").index("concept:grammar.same") < ids("A2").index("concept:grammar.far")
     assert ids("C1")[0] == "concept:grammar.far"
@@ -153,7 +153,7 @@ def test_dense_retrieval_prefers_the_learners_level(service):
 
 def test_dense_retrieval_without_a_level_is_unchanged(service):
     hits = service._semantic_retrieval("q", limit=3)
-    assert [h.id for h in hits] == list(service._concept_cache)
+    assert [h.id for h in hits] == list(service.kg.get_concepts())
     assert [h.id for h in service._semantic_retrieval("q", limit=3, learner_level="")] == [h.id for h in hits]
 
 

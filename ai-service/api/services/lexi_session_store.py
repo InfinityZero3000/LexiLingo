@@ -1,7 +1,10 @@
 """Redis-backed Lexi session + message store with in-memory fallback."""
 
 import json
+from collections import OrderedDict
+from dataclasses import dataclass, field
 from datetime import timedelta
+from time import monotonic
 from typing import Any, Dict, List, Optional
 
 # Lexi history retention in Mongo. TTL only fires on BSON Dates and every Lexi
@@ -11,6 +14,13 @@ LEXI_RETENTION_SECONDS = 90 * 24 * 60 * 60
 # Redis keeps only the newest messages per session; the prompt uses 12 and the
 # history endpoints fall back to Mongo when the cache is shorter than message_count.
 LEXI_MESSAGE_CACHE_LIMIT = 50
+
+
+@dataclass
+class _CachedSession:
+    deadline: float
+    metadata: Optional[Dict[str, Any]] = None
+    messages: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class LexiSessionStore:
@@ -24,9 +34,26 @@ class LexiSessionStore:
     _MSG_PREFIX = "lexi:msgs:"
     _TTL = timedelta(hours=24)
 
+    _MEMORY_LIMIT = 512
+
     def __init__(self):
-        self._mem_sessions: Dict[str, Dict[str, Any]] = {}
-        self._mem_messages: Dict[str, List[Dict[str, Any]]] = {}
+        self._memory: OrderedDict[str, _CachedSession] = OrderedDict()
+
+    def _local(self, sid: str, *, create: bool = False) -> Optional[_CachedSession]:
+        """Idle TTL and LRU use the same ordering. Evict history with its owner."""
+        now = monotonic()
+        while self._memory and next(iter(self._memory.values())).deadline <= now:
+            self._memory.popitem(last=False)
+        entry = self._memory.pop(sid, None)
+        if entry is None:
+            if not create:
+                return None
+            if len(self._memory) >= self._MEMORY_LIMIT:
+                self._memory.popitem(last=False)
+            entry = _CachedSession(deadline=0)
+        entry.deadline = now + self._TTL.total_seconds()
+        self._memory[sid] = entry
+        return entry
 
     async def _redis(self):
         try:
@@ -42,7 +69,8 @@ class LexiSessionStore:
             if raw:
                 return json.loads(raw)
             return None
-        return self._mem_sessions.get(sid)
+        entry = self._local(sid)
+        return entry.metadata if entry else None
 
     async def set_session(self, sid: str, data: Dict[str, Any]):
         r = await self._redis()
@@ -53,7 +81,7 @@ class LexiSessionStore:
                 ex=self._TTL,
             )
         else:
-            self._mem_sessions[sid] = data
+            self._local(sid, create=True).metadata = data
 
     async def has_session(self, sid: str) -> bool:
         return (await self.get_session(sid)) is not None
@@ -63,7 +91,8 @@ class LexiSessionStore:
         if r:
             raw_list = await r.lrange(f"{self._MSG_PREFIX}{sid}", 0, -1)
             return [json.loads(m) for m in raw_list] if raw_list else []
-        return self._mem_messages.get(sid, [])
+        entry = self._local(sid)
+        return entry.messages if entry else []
 
     async def get_session_with_messages(
         self,
@@ -79,21 +108,11 @@ class LexiSessionStore:
             messages = [json.loads(m) for m in raw_messages] if raw_messages else []
             return session, messages
 
-        return self._mem_sessions.get(sid), self._mem_messages.get(sid, [])
+        entry = self._local(sid)
+        return (entry.metadata, entry.messages) if entry else (None, [])
 
     async def append_message(self, sid: str, msg: Dict[str, Any]):
-        r = await self._redis()
-        if r:
-            key = f"{self._MSG_PREFIX}{sid}"
-            pipe = r.pipeline(transaction=False)
-            pipe.rpush(key, json.dumps(msg))
-            pipe.ltrim(key, -LEXI_MESSAGE_CACHE_LIMIT, -1)
-            pipe.expire(key, self._TTL)
-            await pipe.execute()
-        else:
-            bucket = self._mem_messages.setdefault(sid, [])
-            bucket.append(msg)
-            del bucket[:-LEXI_MESSAGE_CACHE_LIMIT]
+        await self.append_messages(sid, [msg])
 
     async def append_messages(self, sid: str, messages: List[Dict[str, Any]]):
         messages = list(messages)
@@ -109,25 +128,28 @@ class LexiSessionStore:
             pipe.expire(key, self._TTL)
             await pipe.execute()
         else:
-            bucket = self._mem_messages.setdefault(sid, [])
+            bucket = self._local(sid, create=True).messages
             bucket.extend(messages)
             del bucket[:-LEXI_MESSAGE_CACHE_LIMIT]
 
     async def init_messages(self, sid: str):
         """Ensure the message list exists (no-op for Redis, inits list for mem)."""
-        self._mem_messages.setdefault(sid, [])
+        if await self._redis() is None:
+            self._local(sid, create=True)
 
     async def delete_session(self, sid: str):
         r = await self._redis()
         if r:
             await r.delete(f"{self._SESSION_PREFIX}{sid}")
-        self._mem_sessions.pop(sid, None)
+        self._memory.pop(sid, None)
 
     async def delete_messages(self, sid: str):
         r = await self._redis()
         if r:
             await r.delete(f"{self._MSG_PREFIX}{sid}")
-        self._mem_messages.pop(sid, None)
+        entry = self._local(sid)
+        if entry:
+            entry.messages.clear()
 
 
 _store: Optional[LexiSessionStore] = None
