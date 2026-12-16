@@ -147,15 +147,41 @@ def _generate_gtts_b64(clean_text: str) -> str:
 
 
 _RICH_FENCE_RE = re.compile(
-    r"```(?:chart|callout|vocab|fix|steps|grammar|compare)[ \t]*\n(.*?)```",
+    r"```(chart|callout|vocab|fix|steps|grammar|compare)[ \t]*(?:\r?\n|\Z)(.*?)(```|\Z)",
     flags=re.DOTALL | re.IGNORECASE,
 )
+_SPOKEN_FIELDS = {
+    "fix": {"right", "why"},
+    "grammar": {"title", "use", "right", "example", "tip"},
+    "vocab": {"word", "meaning", "example"},
+    "compare": {"left", "right", "tip"},
+}
+
+
+def _spoken_card_lines(kind: str, body: str):
+    if kind == "chart" or body.startswith(("{", "[")):
+        return
+    for index, raw in enumerate(body.splitlines()):
+        line = raw.strip()
+        key, sep, value = line.partition(":")
+        key = key.strip().lower()
+        if kind == "grammar":
+            key = key.rstrip("0123456789")
+        if kind in _SPOKEN_FIELDS:
+            if not sep or key not in _SPOKEN_FIELDS[kind]:
+                continue
+            line = value.strip()
+        elif kind == "callout" and index == 0:
+            line = re.sub(r"^(tip|warning|note|example)\b[:：]?\s*", "", line, flags=re.I)
+        if sep and key in {"wrong", "ipa", "pos", "formula", "formula2"}:
+            continue
+        if line:
+            yield line.replace("|", " ")
 
 
 def strip_rich_fences_for_tts(text: str) -> str:
-    """Remove structured visual card blocks so TTS only speaks natural prose."""
+    """Prefer prose. Only speak safe fields of complete cards as a fallback."""
     without_fences = _RICH_FENCE_RE.sub(" ", text)
-    # Also drop markdown table separator lines and pipes if a table is present.
     lines = [
         line.replace("|", " ")
         for line in without_fences.splitlines()
@@ -165,26 +191,13 @@ def strip_rich_fences_for_tts(text: str) -> str:
     if prose:
         return prose
 
-    # Fallback when a reply consisted solely of a structured block: keep values
-    # of human-readable lines without field prefixes or JSON.
-    fallback_parts: List[str] = []
-    for match in _RICH_FENCE_RE.finditer(text):
-        body = match.group(1).strip()
-        if body.startswith("{"):
-            continue
-        for raw_line in body.splitlines():
-            line = raw_line.strip()
-            if not line:
-                continue
-            if ":" in line:
-                key, val = line.split(":", 1)
-                if key.strip().lower() in {"ipa", "pos"}:
-                    continue
-                line = val.strip()
-            line = re.sub(r"[\[\]|]", " ", line)
-            if line:
-                fallback_parts.append(line)
-    return re.sub(r"\s+", " ", ". ".join(fallback_parts)).strip()
+    parts = [
+        line
+        for kind, body, closing in _RICH_FENCE_RE.findall(text)
+        if closing
+        for line in _spoken_card_lines(kind.lower(), body.strip())
+    ]
+    return re.sub(r"\s+", " ", ". ".join(parts)).strip()
 
 
 async def synthesize_tts(text: str) -> Optional[str]:
