@@ -485,7 +485,9 @@ class RetrievalServiceV3:
                 for cid, meta in concepts.items()
             ]
             encoder, vectors = self.embedder.encode_batch(
-                texts, allow_cloud=version is None or version[0].startswith("gemini:")
+                texts,
+                allow_cloud=version is None or version[0].startswith("gemini:"),
+                cache=True,
             )
             index = _ConceptIndex.build(encoder, concepts, vectors)
             key = (encoder, index.matrix.shape[1])

@@ -112,7 +112,7 @@ def test_boost_is_the_one_used_by_query_concepts():
 
 
 class _Embedder:
-    def encode_batch(self, texts, *, allow_cloud=True):
+    def encode_batch(self, texts, *, allow_cloud=True, cache=False):
         return "test", np.stack([self._one(t) for t in texts])
 
     def embed_text(self, text):

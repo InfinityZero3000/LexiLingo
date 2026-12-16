@@ -22,7 +22,7 @@ from api.models.v3_schemas import RetrievalBundleV3, VectorHit
 class _Embedder:
     """Two clusters: 'hotel' words point one way, 'grammar' words the other."""
 
-    def encode_batch(self, texts, *, allow_cloud=True):
+    def encode_batch(self, texts, *, allow_cloud=True, cache=False):
         return "test", np.stack([self._one(t) for t in texts])
 
     def embed_text(self, text):
