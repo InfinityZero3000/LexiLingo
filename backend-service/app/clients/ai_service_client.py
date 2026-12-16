@@ -300,7 +300,7 @@ class AIServiceClient:
         target_text: str,
         authorization: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Send audio to the AI service for HuBERT pronunciation assessment."""
+        """Send audio to the AI service for pronunciation assessment."""
         url = f"{self._base_url}/stt/assess-pronunciation"
         headers = {}
         if authorization:

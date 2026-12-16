@@ -1,12 +1,15 @@
-"""Pronunciation assessment routes backed by HuBERT."""
+"""Pronunciation practice: transcribe a short clip on this server and compare it with the target."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import re
 import tempfile
 import time
 import uuid
+from difflib import SequenceMatcher
 from typing import Tuple
 
 import numpy as np
@@ -17,7 +20,7 @@ from api.core.auth import AuthenticatedUser, get_current_user
 from api.core.audit_emitter import emit_ai_audit_event
 from api.core.quota_guard import default_token_cost_for_endpoint, enforce_user_quota
 from api.routes.stt import _validate_audio_magic
-from api.services.hubert_service import get_hubert_service
+from api.services.model_gateway import get_gateway
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -28,6 +31,34 @@ _UPLOAD_MAX_BYTES = int(
         os.getenv("STT_LEGACY_UPLOAD_MAX_BYTES", str(10 * 1024 * 1024)),
     )
 )
+_MAX_SECONDS = 30
+# The box has 2 vCPUs for the whole AI service; clips wait their turn.
+_ONE_AT_A_TIME = asyncio.Lock()
+_NUMBER_WORDS = {
+    str(number): word
+    for number, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+        "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+    )
+}
+# The small model mishears "ship" as a swear word; never print one back to a learner.
+_NOT_SHOWN = {"shit", "fuck", "fucking", "bitch", "cunt", "dick"}
+
+
+def _words(text: str) -> list[str]:
+    return [_NUMBER_WORDS.get(word, word) for word in re.findall(r"[a-z0-9']+", text.lower())]
+
+
+def score_pronunciation(heard: str, target: str, confidence: float) -> float:
+    """0-100: 80 or more only when the whole target was heard; a wrong single word stays below 60."""
+    said, wanted = _words(heard), _words(target)
+    if not said or not wanted:
+        return 0.0
+    if f" {' '.join(wanted)} " in f" {' '.join(said)} ":
+        return round(80 + 20 * min(1.0, confidence / 0.6), 1)
+    if len(wanted) == 1:
+        return round(59 * SequenceMatcher(None, " ".join(said), wanted[0]).ratio(), 1)
+    return round(79 * SequenceMatcher(None, said, wanted).ratio(), 1)
 
 
 def _decode_audio_file(path: str) -> Tuple[np.ndarray, int]:
@@ -59,7 +90,7 @@ def _decode_audio_file(path: str) -> Tuple[np.ndarray, int]:
 
 @router.post(
     "/assess-pronunciation",
-    summary="Assess pronunciation with HuBERT",
+    summary="Assess pronunciation",
     description="Upload audio and a target word or phrase to receive pronunciation feedback.",
 )
 async def assess_pronunciation(
@@ -107,12 +138,23 @@ async def assess_pronunciation(
                 raise HTTPException(status_code=400, detail="Audio file is empty")
 
         waveform, sample_rate = await run_in_threadpool(_decode_audio_file, tmp_path)
-        hubert = await get_hubert_service()
-        result = await hubert.analyze_pronunciation(
-            waveform,
-            sample_rate=sample_rate,
-            reference_text=target_text,
-        )
+        if len(waveform) > _MAX_SECONDS * sample_rate:
+            raise HTTPException(status_code=413, detail="Audio clip is too long")
+        gateway = await get_gateway()
+        async with _ONE_AT_A_TIME:
+            response = await gateway.invoke(
+                "pronunciation",
+                "transcribe_path",
+                {"path": tmp_path, "language": "en"},
+                timeout=45,
+            )
+        if not response["success"]:
+            logger.error("Pronunciation transcription failed: %s", response["error"])
+            raise HTTPException(
+                status_code=503,
+                detail="Pronunciation check is unavailable, please try again",
+            )
+        heard = response["data"]
 
         await emit_ai_audit_event(
             {
@@ -134,10 +176,15 @@ async def assess_pronunciation(
             }
         )
 
+        hidden = _NOT_SHOWN.intersection(_words(heard.text)) - set(_words(target_text))
         return {
             "success": True,
             "target_text": target_text,
-            **result.to_dict(),
+            "overall_score": score_pronunciation(heard.text, target_text, heard.confidence),
+            "transcription": "" if hidden else heard.text,
+            "phoneme_scores": {},
+            "errors": [],
+            "duration_ms": int(response["latency_ms"]),
         }
     except HTTPException:
         raise

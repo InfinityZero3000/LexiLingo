@@ -410,9 +410,6 @@ class Settings(BaseSettings):
     # LLaMA3-8B-VI - Vietnamese explanations (lazy load)
     LLAMA_MODEL_NAME: str = os.getenv("LLAMA_MODEL_NAME", "vilm/vinallama-7b-chat")
     
-    # HuBERT - Pronunciation analysis
-    HUBERT_MODEL_NAME: str = os.getenv("HUBERT_MODEL_NAME", "facebook/hubert-large-ls960-ft")
-    HUBERT_DEVICE: str = os.getenv("HUBERT_DEVICE", "cpu")
 
     # ============================================================
     # STT / TTS Configuration
