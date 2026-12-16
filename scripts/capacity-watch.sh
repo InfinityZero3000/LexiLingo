@@ -44,6 +44,9 @@ DISK_WARN_FREE_PCT="${DISK_WARN_FREE_PCT:-20}"
 DISK_CRIT_FREE_PCT="${DISK_CRIT_FREE_PCT:-10}"
 SWAPIN_PAGES_PER_SEC="${SWAPIN_PAGES_PER_SEC:-100}"
 SWAPIN_CONSECUTIVE="${SWAPIN_CONSECUTIVE:-2}"
+SWAPIN_DEPLOY_GRACE_SECONDS="${SWAPIN_DEPLOY_GRACE_SECONDS:-900}"
+# auto-deploy writes this as a deploy starts (and `mv` keeps that mtime when it succeeds).
+DEPLOY_MARKER="${DEPLOY_MARKER:-${STATE_DIR}/auto-deploy/image-tags.env}"
 MEM_WARN_PCT="${MEM_WARN_PCT:-90}"
 PG_WARN_PCT="${PG_WARN_PCT:-80}"
 PG_CRIT_PCT="${PG_CRIT_PCT:-90}"
@@ -100,11 +103,19 @@ check_disk() {
 # /proc/vmstat inside the LXD container is the HOST's counter (lxcfs does not
 # virtualise it), so this is swap-in of the whole VPS, other tenants included.
 check_swap() {
-  local cur prev prevts prevhits hits=0 dt rate level=ok note
+  local cur prev prevts prevhits hits=0 dt rate level=ok note deployed
   cur="$(awk '$1=="pswpin"{print $2}' "${VMSTAT_FILE}" 2>/dev/null)"
   if [[ -z "${cur}" ]]; then record swap skip "no pswpin in ${VMSTAT_FILE}"; return; fi
   prev="$(state_get swap.pages)"; prevts="$(state_get swap.ts)"; prevhits="$(state_get swap.hits)"
   state_put swap.pages "${cur}"; state_put swap.ts "${NOW}"
+  # A restarting ai-service loads its models while the container is at its memory cap, so idle
+  # pages of other services go to swap and come back. Expected, not a capacity problem.
+  deployed="$(date -r "${DEPLOY_MARKER}" +%s 2>/dev/null)"
+  if [[ -n "${deployed}" ]] && (( NOW - deployed < SWAPIN_DEPLOY_GRACE_SECONDS )); then
+    state_put swap.hits 0
+    record swap skip "deployed $((NOW - deployed))s ago; swap-in not judged for ${SWAPIN_DEPLOY_GRACE_SECONDS}s"
+    return
+  fi
   if [[ -z "${prev}" || -z "${prevts}" ]] || (( cur < prev )) || (( NOW <= prevts )); then
     state_put swap.hits 0
     record swap ok "swap-in baseline recorded (${cur} pages)"

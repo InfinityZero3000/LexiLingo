@@ -76,7 +76,7 @@ snapshot and a quiet window**, and look at the quota first (`sudo lxc storage in
 | Check | Warn | Crit | Notes |
 |---|---|---|---|
 | Root fs free | < 20% | < 10% | against `min(df total, DISK_QUOTA_GIB)`; the unit sets 40 |
-| Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat` |
+| Host swap-in | > 100 pages/s on 2 runs in a row | | `pswpin` from `/proc/vmstat`; not judged for 15 min after an auto-deploy starts (`SWAPIN_DEPLOY_GRACE_SECONDS`) |
 | Container memory | >= 90% of its limit | | one check per container, `docker stats` |
 | Restarts, OOM | `RestartCount` up, or `OOMKilled` turned true | | event, reported once; a recreated container is not an alert |
 | Postgres connections | >= 80% of `max_connections` | >= 90% | client backends only |
@@ -99,6 +99,11 @@ Delivery, on a state change only (ok to warn/crit, and recovery):
    container's own environment, so the token is never in the script, the unit or the log. Recovery is not sent (the
    pipeline ignores status < 400). `OPS_PUSH=0` turns it off. If backend or redis is the thing that is down, this
    channel is down with it: that is why the journal and the webhook exist.
+
+Why a deploy swaps (measured 2026-12-16): the container sits at its 4 GB cap with about 1.4 GB of process
+memory and the rest file cache, while the host still has about 4 GB available. A restarting `ai-service`
+loads its models into that full cgroup, so idle pages go to swap; backend-only deploys did not do it. A deploy
+rolled out by hand (`deploy-one-shot.sh`) does not move the marker and can still warn.
 
 State lives in `/var/lib/lexilingo/capacity-watch.state` (override `STATE_DIR`).
 

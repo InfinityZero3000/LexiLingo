@@ -127,6 +127,23 @@ run bash "${SCRIPT}" >/dev/null
 expect_contains "swap recovery is announced" "$(cat "${OUT}/logger")" "RECOVERED swap"
 NOW="${NOW_SAVE}"
 
+# ---- 3b. swap: not judged right after a deploy
+reset; run bash "${SCRIPT}" >/dev/null
+mkdir -p "${STATE}/auto-deploy"; : > "${STATE}/auto-deploy/image-tags.env"
+deployed="$(date -r "${STATE}/auto-deploy/image-tags.env" +%s)"
+NOW=$((deployed + 300)); printf 'pswpin 999999999\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+NOW=$((deployed + 600)); printf 'pswpin 1999999999\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "swap during the deploy grace alerts nothing" || bad "swap during the deploy grace alerts nothing" "$(cat "${OUT}/logger")"
+NOW=$((deployed + 900)); printf 'pswpin 2000999999\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+[[ ! -s "${OUT}/logger" ]] && ok "the first run after the grace is only the first hit" || bad "the first run after the grace is only the first hit"
+NOW=$((deployed + 1200)); printf 'pswpin 2001999999\n' > "${FIX}/vmstat"
+run bash "${SCRIPT}" >/dev/null
+expect_contains "swap that outlasts the grace still alerts" "$(cat "${OUT}/logger")" "BREACH [warn] swap"
+NOW="${NOW_SAVE}"
+
 # ---- 4. memory
 reset; printf 'lexilingo-backend-service 94.1%%\nlexilingo-postgres 33.5%%\n' > "${FIX}/stats"
 run bash "${SCRIPT}" >/dev/null
