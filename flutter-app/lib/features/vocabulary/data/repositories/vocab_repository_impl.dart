@@ -214,8 +214,9 @@ class VocabRepositoryImpl implements VocabRepository {
           if (await UserScopeService.getScopeOrDefault() != userScope) break;
 
           try {
-            await api.post(
+            await api.postForUser(
               '/vocabulary/collection/quick-save',
+              userId: userScope,
               body: {
                 'word': next['word'],
                 'source_type': 'manual',

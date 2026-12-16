@@ -33,13 +33,14 @@ class _Api extends Fake implements ApiClient {
   final attempted = <String>[];
 
   @override
-  Future<Map<String, dynamic>> post(
+  Future<Map<String, dynamic>> postForUser(
     String path, {
+    required String userId,
     Map<String, String>? headers,
     Object? body,
     Duration? timeout,
   }) async {
-    final word = (body! as Map)['word'] as String;
+    final word = (body as Map)['word'] as String;
     lastHeaders = headers;
     attempted.add(word);
     final held = gate;
@@ -51,7 +52,7 @@ class _Api extends Fake implements ApiClient {
     if (fail || (failAfter != null && posted.length >= failAfter!)) {
       throw Exception('offline');
     }
-    posted.add(Map<String, dynamic>.from(body as Map));
+    posted.add(Map<String, dynamic>.from(body));
     afterPost?.call(word);
     return {};
   }

@@ -8,6 +8,8 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.vocabulary_catalog_policy import normalize_all_tags
+
 
 # ===== VocabularyItem Schemas =====
 
@@ -57,6 +59,12 @@ class VocabularyItemResponse(VocabularyItemBase):
     updated_at: datetime
     
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("tags", mode="before")
+    @classmethod
+    def normalize_response_tags(cls, tags: Any) -> list[str] | None:
+        # Keep structured source metadata in storage and the public list contract.
+        return None if tags is None else normalize_all_tags(tags)
 
 
 # ===== UserVocabulary Schemas =====

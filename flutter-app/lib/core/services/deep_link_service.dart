@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
@@ -51,7 +52,10 @@ class DeepLinkService {
 
   void _route(Uri uri) {
     debugPrint('DeepLink: /${uri.pathSegments.join('/')}');
-    final segments = uri.pathSegments;
+    final segments = [
+      if (uri.scheme == 'lexilingo' && uri.host.isNotEmpty) uri.host,
+      ...uri.pathSegments,
+    ];
 
     if (segments.isEmpty) return;
 
@@ -67,6 +71,10 @@ class DeepLinkService {
       case 'vocabulary':
         if (segments.length > 1 && segments[1] == 'review') {
           AppNavigationService.openRoute('/vocabulary/review');
+        } else if (segments.length > 1 && segments[1] == 'word-of-day') {
+          AppNavigationService.openRoute(
+            dailyWordRoute(uri.queryParameters['vocabulary_id']),
+          );
         }
       case 'leaderboard':
         AppNavigationService.openRoute('/leaderboard');

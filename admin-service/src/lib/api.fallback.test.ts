@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock is hoisted above plain declarations, so the stub has to be too.
 const { ENV } = vi.hoisted(() => ({
@@ -14,7 +14,7 @@ const { ENV } = vi.hoisted(() => ({
 vi.mock("./env", () => ({ ENV }));
 vi.mock("./auth", () => ({ authStore: { accessToken: null, refreshToken: null, clear: vi.fn() } }));
 
-import { resolveFallbackTarget } from "./api";
+import { apiFetch, resolveFallbackTarget } from "./api";
 
 /**
  * Which fallback host a failed request retries against.
@@ -80,5 +80,39 @@ describe("resolveFallbackTarget", () => {
     const target = resolveFallbackTarget("https://backend.example/api/v1/courses?page=2")!;
     const path = "https://backend.example/api/v1/courses?page=2".slice(target.base.length);
     expect(`${target.fallback}${path}`).toBe("https://backup.example/api/v1/courses?page=2");
+  });
+});
+
+describe("network failure after dispatch", () => {
+  beforeEach(() => {
+    ENV.backendUrl = "https://api.example/api/v1";
+    ENV.backendUrlFallback = "https://backup.example/api/v1";
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it.each(["POST", "PUT", "patch", "DELETE"])("does not replay %s after losing its response", async (method) => {
+    const request = vi.fn().mockRejectedValue(new TypeError("lost response after commit"));
+    vi.stubGlobal("fetch", request);
+    await expect(apiFetch(ENV.backendUrl + "/courses", { method })).rejects.toThrow("lost response");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry an aborted read even when the transport reports a TypeError", async () => {
+    const controller = new AbortController();
+    const request = vi.fn().mockImplementation(async () => {
+      controller.abort();
+      throw new TypeError("aborted");
+    });
+    vi.stubGlobal("fetch", request);
+    await expect(apiFetch(ENV.backendUrl + "/courses", { signal: controller.signal })).rejects.toThrow("aborted");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, "get", "HEAD"])("retains read fallback for %s", async (method) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const request = vi.fn().mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(new Response(""));
+    vi.stubGlobal("fetch", request);
+    await apiFetch(ENV.backendUrl + "/courses", { method });
+    expect(request).toHaveBeenLastCalledWith(ENV.backendUrlFallback + "/courses", expect.anything());
   });
 });

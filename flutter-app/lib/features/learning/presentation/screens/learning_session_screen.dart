@@ -1158,6 +1158,22 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       ),
                     ),
 
+                  if ((provider.lessonResult?.unitGemsAwarded ?? 0) > 0) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'unitRewards.earned'.tr(
+                          namedArgs: {
+                            'count':
+                                '${provider.lessonResult!.unitGemsAwarded}',
+                          },
+                        ),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   const PushPermissionCard(),
                   const SizedBox(height: 24),

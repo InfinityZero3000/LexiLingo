@@ -152,32 +152,24 @@ def score_candidate(
 
 
 def mmr_rerank(
-    scored: list[dict[str, Any]],
-    k: int,
-    *,
-    lambda_: float = 0.75,
-    similarity_of=None,
+    scored: list[dict[str, Any]], k: int, *, lambda_: float = 0.75, similarity_of=None
 ) -> list[dict[str, Any]]:
-    """Maximal Marginal Relevance: relevance minus redundancy.
-
-    Without it the top-K collapses onto one topic — the learner's favourite
-    topic wins every slot, which is exactly the filter bubble the affinity
-    signal creates on its own.
-    """
+    """Maximal marginal relevance, maintaining max redundancy in O(k * n)."""
     if k <= 0 or not scored:
         return []
     pool = sorted(scored, key=lambda item: item["score"], reverse=True)
     similarity_of = similarity_of or _topic_overlap
-    selected: list[dict[str, Any]] = [pool.pop(0)]
-
+    selected = [pool.pop(0)]
+    redundancy = [0.0] * len(pool)
     while pool and len(selected) < k:
         best_idx, best_value = 0, -math.inf
-        for idx, candidate in enumerate(pool):
-            redundancy = max(similarity_of(candidate, chosen) for chosen in selected)
-            value = lambda_ * candidate["score"] - (1.0 - lambda_) * redundancy
+        for idx, item in enumerate(pool):
+            redundancy[idx] = max(redundancy[idx], similarity_of(item, selected[-1]))
+            value = lambda_ * item["score"] - (1.0 - lambda_) * redundancy[idx]
             if value > best_value:
                 best_idx, best_value = idx, value
         selected.append(pool.pop(best_idx))
+        redundancy.pop(best_idx)
     return selected
 
 
@@ -185,6 +177,8 @@ def enforce_type_quota(
     ranked: list[dict[str, Any]],
     pool: list[dict[str, Any]],
     required_types: Sequence[str],
+    *,
+    preserve_order: bool = False,
 ) -> list[dict[str, Any]]:
     """Guarantee one slot per content type when the pool can supply it.
 
@@ -194,40 +188,37 @@ def enforce_type_quota(
     if not required_types:
         return ranked
     present = {item.get("item_type") for item in ranked}
-    ranked_ids = {item.get("item_id") for item in ranked}
     result = list(ranked)
 
     for item_type in required_types:
         if item_type in present:
             continue
-        replacement = next(
-            (
-                item
-                for item in sorted(pool, key=lambda i: i["score"], reverse=True)
-                if item.get("item_type") == item_type
-                and item.get("item_id") not in ranked_ids
-            ),
-            None,
+        replacement = max(
+            (item for item in pool if item.get("item_type") == item_type),
+            key=lambda item: item["score"],
+            default=None,
         )
         if replacement is None:
             continue
         # Drop the weakest item of an over-represented type, never the top pick.
-        victim = _weakest_over_represented(result, required_types)
+        victim = _weakest_over_represented(result)
         if victim is None:
             continue
         result.remove(victim)
         result.append(replacement)
-        ranked_ids.add(replacement.get("item_id"))
+        present.add(item_type)
+    if preserve_order:
+        return result
     return sorted(result, key=lambda item: item["score"], reverse=True)
 
 
 def _weakest_over_represented(
-    ranked: list[dict[str, Any]], required_types: Sequence[str]
+    ranked: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
     counts: dict[str, int] = {}
     for item in ranked:
         counts[item.get("item_type")] = counts.get(item.get("item_type"), 0) + 1
-    over = [item for item in ranked if counts.get(item.get("item_type"), 0) > 1]
+    over = [item for item in ranked[1:] if counts.get(item.get("item_type"), 0) > 1]
     if not over:
         return None
     return min(over, key=lambda item: item["score"])

@@ -61,6 +61,10 @@ class UnitRoadmapModel extends UnitRoadmap {
   const UnitRoadmapModel({
     required super.unitId,
     required super.unitNumber,
+    super.rewardGems,
+    super.rewardClaimed,
+    super.bonusGems,
+    super.bonusClaimed,
     required super.title,
     super.description,
     required super.totalLessons,
@@ -75,6 +79,10 @@ class UnitRoadmapModel extends UnitRoadmap {
   factory UnitRoadmapModel.fromJson(Map<String, dynamic> json) {
     return UnitRoadmapModel(
       unitId: json['unit_id'] as String,
+      rewardGems: json['reward_gems'] as int?,
+      rewardClaimed: json['reward_claimed'] == true,
+      bonusGems: json['bonus_gems'] as int?,
+      bonusClaimed: json['bonus_claimed'] == true,
       unitNumber: json['unit_number'] as int? ?? 1,
       title: json['title'] as String,
       description: json['description'] as String?,
@@ -98,6 +106,12 @@ class UnitRoadmapModel extends UnitRoadmap {
   Map<String, dynamic> toJson() {
     return {
       'unit_id': unitId,
+      if (rewardGems != null) ...{
+        'reward_gems': rewardGems,
+        'reward_claimed': rewardClaimed,
+        'bonus_gems': bonusGems,
+        'bonus_claimed': bonusClaimed,
+      },
       'unit_number': unitNumber,
       'title': title,
       'description': description,

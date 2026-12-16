@@ -24,6 +24,8 @@ from eval_concept_cards import judge_pair, paired_bootstrap_ci
 
 MODEL = "qwen/qwen3.8-27b"
 SEED = 42
+JUDGE_TOKENS = 1000
+ANSWER_TOKENS = 512
 MIN_N = 30  # Registered before any generation: default cohort has 120 paired turns.
 THRESHOLD = -0.05
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -233,7 +235,7 @@ def judge_prompt(sample, answer_a, answer_b):
 
 def make_chat(client, seed):
     async def chat(messages, kind):
-        output_limit = 200 if kind == "judge" else 512
+        output_limit = JUDGE_TOKENS if kind == "judge" else ANSWER_TOKENS
         # A byte per token is a conservative BPE upper bound, plus framing overhead.
         # The printed cost estimate uses chars/4; that estimate is NOT the spending guard.
         estimate = sum(len(m["content"].encode("utf-8")) + 64 for m in messages) + output_limit + 256
@@ -281,6 +283,114 @@ def build_report(rows, meta, stopped=None, dry_run=False):
             "clock": NOW.isoformat()}
 
 
+RELATED_PREFIX = "Related concept ("
+CONTRADICTION_LIMIT = 0.25  # r5-v2: a judge that picks opposite tutors when the order flips on more pairs proves nothing
+
+
+def permute_related(messages, seed, sample_id):
+    """Reorder only the 'Related concept (' lines of the system prompt; every other byte stays put.
+
+    The same set of lines, a different order, and the target ('Grammar concept:', 'Error:') lines untouched, so it is a
+    meaningless reorder of the kind the overlay performs. None when fewer than two distinct lines can move.
+    """
+    lines = messages[0]["content"].split("\n")
+    where = [i for i, line in enumerate(lines) if line.startswith(RELATED_PREFIX)]
+    texts = [lines[i] for i in where]
+    if len(set(texts)) < 2:
+        return None
+    rng = random.Random(int(hashlib.sha256(f"{seed}|{sample_id}|null".encode()).hexdigest()[:12], 16))
+    for _ in range(50):
+        shuffled = texts[:]
+        rng.shuffle(shuffled)
+        if shuffled != texts:
+            break
+    else:
+        return None
+    for i, text in zip(where, shuffled):
+        lines[i] = text
+    return [{**messages[0], "content": "\n".join(lines)}, *messages[1:]]
+
+
+def cluster_bootstrap_ci(diffs, groups, rounds=10_000, seed=SEED):
+    """(mean, lo, hi) resampling whole groups (concepts), because many learners share a target concept."""
+    by = {}
+    for diff, group in zip(diffs, groups):
+        by.setdefault(group, []).append(diff)
+    keys, rng, means = sorted(by), random.Random(seed), []
+    for _ in range(rounds):
+        picked = [by[keys[rng.randrange(len(keys))]] for _ in keys]
+        means.append(sum(sum(g) for g in picked) / sum(len(g) for g in picked))
+    means.sort()
+    return sum(diffs) / len(diffs), means[int(0.025 * rounds)], means[min(rounds - 1, int(0.975 * rounds))]
+
+
+def score(outcome, positive):
+    return 1.0 if outcome == positive else -1.0 if outcome == "off" else 0.0
+
+
+def judge_stats(rows, key="verdicts"):
+    """Genuine ties (both orders say tie) are not the same as order disagreements (position bias)."""
+    verdicts = [r[key] for r in rows if key in r]
+    disagree = sum(v[0] != v[1] for v in verdicts)
+    opposite = sum(set(v) == {"on", "off"} for v in verdicts)
+    return {"pairs": len(verdicts), "genuine_ties": sum(v == ["tie", "tie"] for v in verdicts),
+            "order_disagreements": disagree, "disagreement_share": disagree / len(verdicts) if verdicts else None,
+            "contradictions": opposite, "contradiction_share": opposite / len(verdicts) if verdicts else None}
+
+
+def format_confound(rows):
+    """Diagnostic only: the judge likes a ```fix block and the arms do not always agree on using one."""
+    def has(text):
+        return "```fix" in (text or "")
+
+    split, rate = {}, {"off": 0, "read": 0}
+    for r in rows:
+        off, read = has(r["arms"]["off"]["reply"]), has(r["arms"]["read"]["reply"])
+        rate["off"] += off
+        rate["read"] += read
+        counts = split.setdefault(f"off_fix={off},read_fix={read}", {"on": 0, "off": 0, "tie": 0})
+        counts[r["outcome"]] += 1
+    n = len(rows) or 1
+    return {"fix_block_rate": {k: v / n for k, v in rate.items()}, "outcomes_by_fix_pair": split,
+            "note": "post-treatment diagnostic, not a causal adjustment"}
+
+
+def build_report_v2(rows, meta, stopped=None, dry_run=False):
+    """Mutually exclusive verdict: worse > superior > pass > inconclusive; judge reliability gates all of them."""
+    report = build_report(rows, meta, stopped, dry_run)
+    judged = [r for r in rows if r.get("status") == "done"]
+    diffs = [score(r["outcome"], "on") for r in judged]
+    stats = judge_stats(judged)
+    control = [r for r in rows if r.get("arms", {}).get("null") is not None]
+    control_done = [r for r in control if "null_outcome" in r]
+    complete = (report["n"] == len(rows) >= MIN_N and not stopped and not dry_run
+                and (not meta.get("null_control") or (control_done and len(control_done) == len(control))))
+    unreliable = stats["pairs"] < len(judged) or (stats["contradiction_share"] or 0) > CONTRADICTION_LIMIT
+    lo, hi = report["ci95"] or (0.0, 0.0)
+    label = ("inconclusive" if not complete or unreliable else "worse" if hi < 0 else
+             "superior" if lo > 0 else "pass" if lo > THRESHOLD else "inconclusive")
+    # Flags follow the final label, so they can never contradict it or the judge-reliability gate.
+    report.update(result=label, non_inferior=label in {"pass", "superior"}, superior=label == "superior",
+                  worse=label == "worse", judge_unreliable=unreliable, judge_reliability=stats, contradiction_limit=CONTRADICTION_LIMIT,
+                  ci95_by_concept=(list(cluster_bootstrap_ci(diffs, [r["sample"]["concept_id"] for r in judged]))
+                                   if judged else None),
+                  format_confound=format_confound(judged),
+                  protocol="r5-v2: one independent weak turn per learner, "
+                           + ("reorder control, " if meta.get("null_control") else "")
+                           + "fixed KG candidates, cards/dense/external/cache off; no prerequisites")
+    report["pass"] = label in {"pass", "superior"} if complete else None
+    if control_done:
+        c = [score(r["null_outcome"], "on") for r in control_done]
+        cm, cl, ch = paired_bootstrap_ci(c, rounds=10_000, seed=SEED)
+        report["reorder_control"] = {
+            "meaning": "off vs the same prompt with only the 'Related concept' lines shuffled; ~0 expected",
+            "pairs": len(c), "wins_shuffled": c.count(1.0), "wins_off": c.count(-1.0), "ties": c.count(0.0),
+            "win_rate_shuffled_minus_off": cm, "ci95": [cl, ch], "judge_reliability": judge_stats(control_done, "null_verdicts"),
+            "unavailable": len(rows) - len(control),
+            "control_warning": bool(cl > 0 or ch < 0)}
+    return report
+
+
 def read_rows(path):
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
 
@@ -294,7 +404,11 @@ def save_rows(path, rows):
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--learners", type=int, default=40)
-    parser.add_argument("--turns-per-learner", type=int, default=3)
+    parser.add_argument("--turns-per-learner", type=int, default=None, help="r5-v1: 3 (weak, mastered, unseen); r5-v2: 1")
+    parser.add_argument("--protocol", choices=("r5-v1", "r5-v2"), default="r5-v1",
+                        help="r5-v2: one independent weak turn per learner, mutually exclusive verdict, judge reliability")
+    parser.add_argument("--null-control", action="store_true",
+                        help="r5-v2: also judge off against off with only the related-concept lines shuffled")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--output", type=Path, default=Path("scripts/eval_learner_overlay/results.jsonl"))
     parser.add_argument("--run", action="store_true")
@@ -305,6 +419,12 @@ def arguments(argv=None):
     args = parser.parse_args(argv)
     if args.max_tokens_total <= 0:
         parser.error("--max-tokens-total must be positive")
+    if args.null_control and args.protocol != "r5-v2":
+        parser.error("--null-control needs --protocol r5-v2")
+    if args.turns_per_learner is None:
+        args.turns_per_learner = 1 if args.protocol == "r5-v2" else 3
+    if args.protocol == "r5-v2" and args.turns_per_learner != 1:
+        parser.error("r5-v2 uses one weak turn per learner (repeats of a learner are not independent)")
     return args
 
 
@@ -343,13 +463,15 @@ async def run(args):
             print(f"Closed ids absent from this KG (excluded, never fabricated): {missing}")
         samples = make_samples(concepts, args.learners, args.turns_per_learner, args.seed)
         meta = {"seed": args.seed, "learners": args.learners, "turns_per_learner": args.turns_per_learner,
-                "catalog_hash": digest(catalog), "samples_hash": digest(samples), "protocol_version": "r5-v1",
+                "catalog_hash": digest(catalog), "samples_hash": digest(samples), "protocol_version": args.protocol,
                 "code_hash": digest({name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
                     for name in ("scripts/eval_learner_overlay_ablation.py", "scripts/_card_common.py",
                                  "scripts/eval_concept_cards.py", "api/services/trace_cag/retrieve.py",
                                  "api/services/trace_cag/generate.py", "api/services/trace_cag/nodes_v2.py",
                                  "api/services/learner_overlay.py")}),
                 "concepts": concepts, "excluded_missing_concepts": missing}
+        if args.protocol == "r5-v2":
+            meta["null_control"] = args.null_control
         path = args.output
         path.parent.mkdir(parents=True, exist_ok=True)
         meta_path = path.with_suffix(".meta.json")
@@ -370,31 +492,51 @@ async def run(args):
             if "arms" not in row:
                 row["arms"] = await retrieve_arms(row["sample"], catalog)
                 row["status"] = "retrieved"
+            if args.null_control and "null" not in row["arms"]:
+                shuffled = permute_related(row["arms"]["off"]["messages"], args.seed, row["id"])
+                row["arms"]["null"] = {"messages": shuffled, "reply": None} if shuffled else None
         save_rows(path, rows)
         budget = TokenBudget(args.max_tokens_total)
         stopped = None
+        usage_path = path.with_suffix(".usage.json")
         if args.run:
             chat = make_chat(GroqClient(budget), args.seed)
             try:
                 for row in rows:
-                    if row["status"] == "done":
-                        continue
-                    for arm in ("off", "read"):
-                        if not row["arms"][arm]["reply"]:
-                            row["arms"][arm]["reply"] = await chat(row["arms"][arm]["messages"], "answer")
+                    if row["status"] != "done":
+                        for arm in ("off", "read"):
+                            if not row["arms"][arm]["reply"]:
+                                row["arms"][arm]["reply"] = await chat(row["arms"][arm]["messages"], "answer")
+                                save_rows(path, rows)
+                        verdict = await judge_pair(row["sample"], row["arms"]["off"]["reply"],
+                            row["arms"]["read"]["reply"], chat, args.seed, prompt_builder=judge_prompt)
+                        row.update(verdict, status="done")
+                        save_rows(path, rows)
+                    control = row["arms"].get("null")
+                    if control and "null_outcome" not in row:
+                        if not control["reply"]:
+                            control["reply"] = await chat(control["messages"], "answer")
                             save_rows(path, rows)
-                    verdict = await judge_pair(row["sample"], row["arms"]["off"]["reply"],
-                        row["arms"]["read"]["reply"], chat, args.seed, prompt_builder=judge_prompt)
-                    row.update(verdict, status="done")
-                    save_rows(path, rows)
+                        # A separate id so the A/B order draw is independent of the read-vs-off pair.
+                        verdict = await judge_pair({**row["sample"], "id": row["sample"]["id"] + "|null"},
+                            row["arms"]["off"]["reply"], control["reply"], chat, args.seed, prompt_builder=judge_prompt)
+                        row.update(null_outcome=verdict["outcome"], null_verdicts=verdict["verdicts"])
+                        save_rows(path, rows)
             except BudgetExhausted as exc:
                 stopped = str(exc)
                 save_rows(path, rows)
-        estimate = sum(sum(approx_tokens(m["content"]) + 16 for m in a["messages"]) + 512
-                       for r in rows for a in r["arms"].values())
-        estimate += sum(2 * (approx_tokens(judge_prompt(r["sample"], "x" * 2048, "y" * 2048)) + 216)
-                        for r in rows)
-        report = build_report(rows, {**meta, "tokens_used_this_invocation": budget.used,
+            finally:
+                # Spent tokens are recorded even when something other than a budget stop ends the run.
+                logged = json.loads(usage_path.read_text()) if usage_path.exists() else []
+                logged.append({"at": datetime.now(timezone.utc).isoformat(), "tokens": budget.used})
+                usage_path.write_text(json.dumps(logged, indent=2))
+        estimate = sum(sum(approx_tokens(m["content"]) + 16 for m in a["messages"]) + ANSWER_TOKENS
+                       for r in rows for a in r["arms"].values() if a)
+        estimate += sum(2 * (approx_tokens(judge_prompt(r["sample"], "x" * 2048, "y" * 2048)) + JUDGE_TOKENS + 16)
+                        * (1 + bool(r["arms"].get("null"))) for r in rows)
+        spent = json.loads(usage_path.read_text()) if usage_path.exists() else []
+        report = (build_report_v2 if args.protocol == "r5-v2" else build_report)(rows, {**meta, "tokens_used_this_invocation": budget.used,
+                                    "tokens_cumulative": sum(x["tokens"] for x in spent),
                                     "max_tokens_total": args.max_tokens_total, "estimated_tokens": estimate},
                               stopped=stopped, dry_run=not args.run)
         report_path = path.with_suffix(".report.json")
@@ -410,6 +552,8 @@ async def run(args):
         print(report["overlay_note"])
         print(CAVEAT)
         print(f"report={report_path}; tokens_used={budget.used}; stopped={stopped}")
+        if args.protocol == "r5-v2":
+            return 0 if report["result"] in {"pass", "superior"} else 1 if report["result"] == "worse" else 2
         return 0 if report["pass"] else 1 if report["pass"] is False else 2
     finally:
         settings.KUZU_DB_PATH = original_kg_path

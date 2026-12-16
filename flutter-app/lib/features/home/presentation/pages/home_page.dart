@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/learning_eval/presentation/widgets/learning_eval_home_card.dart';
@@ -171,6 +172,7 @@ class _HomePageNewState extends State<HomePageNew> {
                   if (sl.isRegistered<ProgressRefreshCoordinator>())
                     sl<ProgressRefreshCoordinator>().refresh(),
                   homeProvider.refreshData(),
+                  RecommendationSection.refresh(RecSurface.home),
                   streakProvider.loadStreak(),
                 ]);
                 final error =
@@ -210,6 +212,7 @@ class _HomePageNewState extends State<HomePageNew> {
                           ),
                         ),
                         const WordOfDayCard(),
+                        const RecommendationSection(RecSurface.home),
                         const PromoBannerSection(),
                         const DiscoverSection(),
                       ],

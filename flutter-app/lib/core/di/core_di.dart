@@ -22,6 +22,7 @@ import 'package:lexilingo_app/core/services/theme_preference_store.dart';
 import 'package:lexilingo_app/core/network/api_config.dart';
 import 'package:lexilingo_app/features/auth/data/datasources/token_storage.dart';
 // import 'package:lexilingo_app/core/services/course_import_service.dart'; // Disabled - old schema
+import 'package:lexilingo_app/features/recommendations/recommendation_store.dart';
 import 'service_locator.dart';
 
 // Mutex to prevent concurrent token refresh races.
@@ -194,6 +195,11 @@ Future<void> registerCore({required bool skipDatabase}) async {
   );
   sl.registerLazySingleton<AnalyticsService>(
     () => AnalyticsService(apiClient: sl<ApiClient>()),
+    dispose: (service) => service.dispose(),
+  );
+  sl.registerLazySingleton<RecommendationStore>(
+    () => RecommendationStore(sl<ApiClient>(), sl<ProgressRefreshCoordinator>()),
+    dispose: (store) => store.dispose(),
   );
   sl.registerLazySingleton<EntitlementService>(
     () => EntitlementService(apiClient: sl<ApiClient>()),

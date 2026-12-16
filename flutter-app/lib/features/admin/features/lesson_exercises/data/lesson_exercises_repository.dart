@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/network/envelope.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 
@@ -98,7 +99,7 @@ class LessonExercisesRepository {
 
   Future<List<Exercise>> getLessonContent(String lessonId) async {
     final response = await _api.get('${ApiEndpoints.adminLessons}/$lessonId');
-    final data = response['data'] as Map<String, dynamic>? ?? {};
+    final data = unwrapObject(response);
     final content = data['content'] as Map<String, dynamic>?;
     return ((content?['exercises'] as List?) ?? [])
         .map(

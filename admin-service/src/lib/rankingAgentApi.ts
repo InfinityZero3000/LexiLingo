@@ -132,8 +132,8 @@ export async function listRankingAgentJobs(
   return (res.data ?? []) as RankingAgentJob[];
 }
 
-export async function getRankingAgentJob(id: string): Promise<RankingAgentJob> {
-  const res = await apiFetch<ApiResponse<RankingAgentJob>>(`${ENV.backendUrl}/admin/ranking-agent/jobs/${id}`);
+export async function getRankingAgentJob(id: string, signal?: AbortSignal): Promise<RankingAgentJob> {
+  const res = await apiFetch<ApiResponse<RankingAgentJob>>(`${ENV.backendUrl}/admin/ranking-agent/jobs/${id}`, { signal });
   return res.data as RankingAgentJob;
 }
 

@@ -36,6 +36,27 @@ void main() {
     });
   });
 
+  group('unwrapObject', () {
+    test('admin jobs and lessons support raw and wrapped objects', () {
+      final job = {
+        'id': 'job',
+        'data': {'status': 'done'},
+      };
+      expect(unwrapObject(job), same(job));
+      expect(unwrapObject({'success': true, 'data': job}), same(job));
+      final lesson = {
+        'content': {'exercises': []},
+      };
+      expect(unwrapObject(lesson), same(lesson));
+      expect(unwrapObject({'data': lesson}), same(lesson));
+    });
+
+    test('invalid shapes cannot become empty jobs', () {
+      expect(() => unwrapObject({'data': []}), throwsFormatException);
+      expect(() => unwrapObject({'data': null}), throwsFormatException);
+    });
+  });
+
   group('extractPage', () {
     test('raw list has no total', () {
       final page = extractPage([1, 2]);

@@ -183,20 +183,17 @@ def rec_app(store, monkeypatch):
     user.id = uuid.uuid4()
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: MagicMock()
-    monkeypatch.setattr(recommendations, "get_cached", store.get)
-    monkeypatch.setattr(recommendations, "set_cached", store.set)
+    from app.services import rec_ranking
+
+    monkeypatch.setattr(rec_ranking, "get_cached", store.get)
+    monkeypatch.setattr(rec_ranking, "set_cached", store.set)
+    monkeypatch.setattr(recommendations, "release_read_transaction", AsyncMock())
     epochs = {"state": 1, "interaction": 1}
-    monkeypatch.setattr(
-        recommendations, "get_state_epoch", AsyncMock(side_effect=lambda *_: epochs["state"])
-    )
-    monkeypatch.setattr(
-        recommendations,
-        "get_interaction_epoch",
-        AsyncMock(side_effect=lambda *_: epochs["interaction"]),
-    )
     build = {
-        "profile": AsyncMock(return_value={}),
-        "candidates": AsyncMock(return_value=[]),
+        "profile": AsyncMock(side_effect=lambda *_, **kwargs: {"level": "B1", **epochs}),
+        "candidates": AsyncMock(return_value=[{
+            "item_id": "c1", "item_type": "course", "title": "T", "level": "B1", "payload": {}
+        }]),
         "mastery": AsyncMock(side_effect=lambda db, uid, profile, cands: profile),
     }
     monkeypatch.setattr(recommendations, "build_profile", build["profile"])
@@ -219,7 +216,7 @@ async def _rec(app, **params):
         return await c.get("/api/v1/recommendations", params=params)
 
 
-async def test_recommendations_second_call_skips_build_and_ranker(rec_app):
+async def test_recommendations_second_call_revalidates_catalog_and_skips_ranker(rec_app):
     app, _, build = rec_app
     with patch.object(
         RecommendationClient, "rank", autospec=True, return_value=_ranked()
@@ -230,7 +227,8 @@ async def test_recommendations_second_call_skips_build_and_ranker(rec_app):
     assert second.json()["data"]["cache_hit"] is True
     assert second.json()["data"]["items"] == first.json()["data"]["items"]
     assert rank.await_count == 1
-    assert build["profile"].await_count == 1
+    assert build["profile"].await_count == 2
+    assert build["candidates"].await_count == 2
 
 
 @pytest.mark.parametrize("which", ["state", "interaction"])

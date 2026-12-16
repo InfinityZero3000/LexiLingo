@@ -118,3 +118,17 @@ async def test_integration_openapi_requires_key_and_excludes_other_routes(
     assert schema["info"]["title"] == "LexiLingo Partner Integrations API"
     assert schema["paths"]
     assert all(path.startswith("/api/v1/integrations/") for path in schema["paths"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource", ["content", "context"])
+async def test_partner_lesson_requires_publication(
+    async_client, db_session, test_course, test_lesson, resource
+):
+    await _seed_partner_key(db_session)
+    url = f"/api/v1/integrations/lessons/{test_lesson.id}/{resource}"
+    headers = {"X-LexiLingo-API-Key": RAW_KEY}
+    assert (await async_client.get(url, headers=headers)).status_code == 200
+    test_course.is_published = False
+    await db_session.commit()
+    assert (await async_client.get(url, headers=headers)).status_code == 404

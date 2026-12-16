@@ -1,4 +1,50 @@
 {
+  "recs": {
+    "focus": "Practica {skills}",
+    "home": "Para ti",
+    "course": "Cursos para ti",
+    "vocab": "Descubre palabras nuevas",
+    "path": "Tus próximos pasos",
+    "known": "Ya la sé",
+    "offline": "No se pudieron cargar las sugerencias. Reintentar",
+    "empty": "Sin más sugerencias. Actualizar",
+    "failed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+    "type": {
+      "vocab": "Vocabulario",
+      "lesson": "Seguir aprendiendo",
+      "course": "Curso sugerido",
+      "video": "Comprensión oral"
+    },
+    "band": {
+      "foundation": "Refuerza las bases",
+      "current": "A tu nivel",
+      "challenge": "Sube de nivel",
+      "stretch": "Supera tus límites",
+      "review": "Repaso"
+    },
+    "reason": {
+      "due": "Toca repasar",
+      "goal": "Encaja con tu objetivo de aprendizaje",
+      "skill": "Refuerza una habilidad que te cuesta",
+      "progress": "Continúa donde lo dejaste",
+      "topic": "Un tema que eliges a menudo",
+      "gap": "Repasa un concepto difícil",
+      "level": "Se ajusta a tu nivel",
+      "similar": "Similar a tu práctica reciente",
+      "default": "Explora algo nuevo"
+    }
+  },
+  "unitRewards": {
+    "earned": "Unidad completada · +{count} gemas",
+    "bonusEarned": "Premio · +{count} gemas",
+    "finish": "Completa la unidad para ganar {count} gemas",
+    "replay": "Vuelve a aprobar una lección para ganar {count} gemas",
+    "play": "Juega por {count} gemas más",
+    "game": "Premio opcional",
+    "rules": "Acierta 3 de 5 palabras para ganar el premio una vez. Las omitidas no cuentan, ni con una ficha.",
+    "back": "Volver a la ruta",
+    "noBonus": "Sin premio nuevo. Solo se otorga una vez por unidad."
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "Aprende inglés de forma inteligente"

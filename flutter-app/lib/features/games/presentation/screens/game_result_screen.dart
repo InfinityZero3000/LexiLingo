@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 /// and triggers level-up dialog if the player levelled up.
 class GameResultScreen extends StatefulWidget {
   final GameResult result;
+  final String? unitId;
   final XPAwardResult? xpResult;
   final VoidCallback? onPlayAgain;
   final WidgetBuilder? reviewBuilder;
@@ -27,6 +28,7 @@ class GameResultScreen extends StatefulWidget {
   const GameResultScreen({
     super.key,
     required this.result,
+    this.unitId,
     this.xpResult,
     this.onPlayAgain,
     this.reviewBuilder,
@@ -145,6 +147,23 @@ class _GameResultScreenState extends State<GameResultScreen>
               _buildScoreCard(result),
               const SizedBox(height: 20),
               _buildXpCard(xpResult),
+              if (widget.unitId != null && xpResult != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    xpResult.bonusGemsAwarded > 0
+                        ? 'unitRewards.bonusEarned'.tr(
+                            namedArgs: {
+                              'count': '${xpResult.bonusGemsAwarded}',
+                            },
+                          )
+                        : 'unitRewards.noBonus'.tr(),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
               if (xpResult != null && xpResult.multiplier > 1.0) ...[
                 const SizedBox(height: AppSpacing.md),
                 _buildMultiplierBadge(xpResult.multiplier),
@@ -460,6 +479,7 @@ class _GameResultScreenState extends State<GameResultScreen>
                   builder: (_) => gameScreenFor(
                     widget.result.gameType,
                     initialLevel: widget.result.cefrLevel,
+                    unitId: widget.unitId,
                   ),
                 ),
               );
@@ -486,6 +506,10 @@ class _GameResultScreenState extends State<GameResultScreen>
           width: double.infinity,
           child: OutlinedButton(
             onPressed: () {
+              if (widget.unitId != null) {
+                Navigator.pop(context);
+                return;
+              }
               // Pop back to hub
               Navigator.popUntil(
                 context,
@@ -501,7 +525,10 @@ class _GameResultScreenState extends State<GameResultScreen>
               ),
             ),
             child: Text(
-              'gameResult.backToGamesButton'.tr(),
+              (widget.unitId != null
+                      ? 'unitRewards.back'
+                      : 'gameResult.backToGamesButton')
+                  .tr(),
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: AppColors.primary,

@@ -17,26 +17,21 @@ import {
   type AchievementItem,
 } from "../lib/adminApi";
 import { ENV } from "../lib/env";
+import { BADGE_PRESETS } from "../lib/badgePresets";
 import { ColorField } from "../components/ColorField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
 import { RowAction } from "../components/RowAction";
 import { Pencil, Trash2 } from "lucide-react";
 
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+import {
+  BADGE_CATEGORIES, TRACKED_BADGE_CONDITIONS, badgeFileError, suggestBadgeFromFilename,
+  type BadgeSuggestion,
+} from "../lib/badgeSuggestions";
 
-const CATEGORIES = [
-  "lessons", "streak", "vocabulary", "xp", "quiz", "course",
-  "voice", "level", "special", "skill", "social", "milestone",
-];
+const CATEGORIES = BADGE_CATEGORIES;
 const RARITIES = ["common", "rare", "epic", "legendary"];
-// Backed by a real stat in AchievementCheckerService._get_user_stats() and
-// checked right after the action that would satisfy it.
-const TRACKED_CONDITION_TYPES = [
-  "lesson_complete", "reach_streak", "vocab_mastered", "xp_earned",
-  "perfect_score", "first_perfect", "course_complete", "voice_practice",
-  "numeric_level", "daily_challenge_complete",
-];
+const TRACKED_CONDITION_TYPES = TRACKED_BADGE_CONDITIONS;
 
 // _get_user_stats() hardcodes these to 0 (no route records the underlying
 // event yet — lesson category tags, time-of-day, "helped another learner",
@@ -68,53 +63,12 @@ type BadgeSource = {
 const BACKEND_BASE = ENV.backendUrl.replace("/api/v1", "");
 const CDN_BASE = "https://cdn.jsdelivr.net/gh/InfinityZero3000/LexiLingo@main/flutter-app/assets/badges";
 
-const BADGE_ASSET_BY_SLUG: Record<string, string> = {
-  first_steps: "common-lesson.png",
-  dedicated_learner: "common-lesson.png",
-  knowledge_seeker: "rare-lesson.png",
-  scholar: "epic-lesson.png",
-  professor: "legendary-lesson.png",
-  getting_started: "streak3.png",
-  week_warrior: "streak7.png",
-  two_weeks_strong: "streak30.png",
-  month_master: "streak30.png",
-  quarterly_champion: "streak90.png",
-  year_legend: "streak365.png",
-  word_collector: "common-vocabulary.png",
-  vocab_builder: "rare-vocabulary.png",
-  vocab_master: "epic-vocabulary.png",
-  walking_dictionary: "legendary-vocabulary.png",
-  perfectionist: "100%.png",
-  first_perfect_score: "first-perfect.png",
-  accuracy_master: "perfect-10.png",
-  flawless: "perfect-50.png",
-  quiz_champion: "quiz-champion.png",
-  course_explorer: "course-graduate.png",
-  course_champion: "course-master.png",
-  voice_beginner: "voice-starter.png",
-  voice_talent: "voice-pro.png",
-  pronunciation_master: "pronunciation-pro.png",
-  level_25: "lv25.png",
-  level_50: "lv50.png",
-  level_100: "lv100.png",
-  level_150: "lv150.png",
-  level_200: "lv200.png",
-  level_300: "lv300.png",
-  level_500: "lv500.png",
-  night_owl: "moon.png",
-  early_bird: "early-bird.png",
-  speed_demon: "speed-demon.png",
-  grammar_guardian: "grammar-guardian.png",
-  culture_explorer: "culture-explorer.png",
-  writing_wizard: "writing-wizard.png",
-  listening_legend: "listening-legend.png",
-  social_butterfly: "social-butterfly.png",
-  conversation_champion: "conversation-champion.png",
-  feedback_friend: "feedback-friend.png",
-  challenge_crusher: "challenge-crusher.png",
-  milestone_maker: "milestone-maker.png",
-  comeback_king: "comeback-king.png",
-};
+// XP artwork is upload-only until those assets ship in the bundled catalog.
+const BADGE_ASSET_BY_SLUG = new Map(
+  BADGE_PRESETS.filter(preset => !preset.filename.startsWith("xp-"))
+    .map(({ slug, filename }) => [slug, filename]),
+);
+BADGE_ASSET_BY_SLUG.set("pronunciation_master", "pronunciation-pro.png");
 
 const isBadgeFilename = (value: string) => /\.(png|jpe?g|webp)$/i.test(value);
 
@@ -131,7 +85,7 @@ const safeDecode = (value: string) => {
 
 export const badgeImgUrl = (badge: BadgeSource) => {
   const icon = badge.badge_icon?.trim();
-  const mappedFile = badge.slug ? BADGE_ASSET_BY_SLUG[badge.slug.toLowerCase()] : null;
+  const mappedFile = badge.slug ? BADGE_ASSET_BY_SLUG.get(badge.slug.toLowerCase()) : null;
 
   if (!icon) return mappedFile ? badgeCdnUrl(mappedFile) : null;
 
@@ -238,8 +192,14 @@ export const AchievementsPage = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadVersion = useRef(0);
+  const uploadingRef = useRef(false);
+  const editedFields = useRef(new Set<string>());
+  const [uploadedFilename, setUploadedFilename] = useState("");
+  const [suggestion, setSuggestion] = useState<ReturnType<typeof suggestBadgeFromFilename> | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [form, setForm] = useState({
+    slug: "",
     name: "",
     description: "",
     badge_icon: "",
@@ -253,9 +213,32 @@ export const AchievementsPage = () => {
     is_hidden: false,
   });
 
+  const invalidateUpload = () => {
+    uploadVersion.current += 1;
+    uploadingRef.current = false;
+    setUploading(false);
+  };
+  const closeForm = () => {
+    if (saving) return;
+    invalidateUpload();
+    setShowForm(false);
+  };
+  useEffect(() => () => { uploadVersion.current += 1; }, []);
+
+  const changeField = <K extends keyof typeof form>(key: K, value: typeof form[K]) => {
+    editedFields.current.add(key);
+    setForm(f => ({ ...f, [key]: value }));
+  };
+
   const resetForm = () => {
+    invalidateUpload();
+    editedFields.current.clear();
+    setUploadedFilename("");
+    setSuggestion(null);
+    setUploadError(null);
+    setError(null);
     setForm({
-      name: "", description: "", badge_icon: "", badge_color: "#FF4D00",
+      slug: "", name: "", description: "", badge_icon: "", badge_color: "#FF4D00",
       condition_type: "lesson_complete", condition_value: 1,
       category: "lessons", rarity: "common", xp_reward: 0, gems_reward: 0, is_hidden: false,
     });
@@ -277,15 +260,22 @@ export const AchievementsPage = () => {
 
   useEffect(() => { void loadItems(); }, []);
 
-  const handleEdit = (item: AchievementItem) => {
+  const handleEdit = (item: AchievementItem, imageUrl?: string) => {
+    invalidateUpload();
+    editedFields.current.clear();
+    setSuggestion(null);
+    setUploadedFilename("");
+    setUploadError(null);
+    setError(null);
     setEditingId(item.id);
     setForm({
+      slug: item.slug || "",
       name: item.name,
       description: item.description,
-      badge_icon: item.badge_icon || "",
+      badge_icon: imageUrl ?? item.badge_icon ?? "",
       badge_color: item.badge_color || "#FF4D00",
       condition_type: item.condition_type,
-      condition_value: item.condition_value || 1,
+      condition_value: item.condition_value ?? 1,
       category: item.category,
       rarity: item.rarity,
       xp_reward: item.xp_reward,
@@ -297,19 +287,30 @@ export const AchievementsPage = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || uploadingRef.current) return;
+    if (!form.condition_type) {
+      setUploadError(t.achievements.chooseCondition);
+      return;
+    }
+    const slug = form.slug.trim() || undefined;
+    if (slug && items.some(item => item.id !== editingId && item.slug === slug)) {
+      setUploadError(t.achievements.duplicateSlug);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
+      const payload = { ...form, slug };
       if (editingId) {
-        await updateAchievement(editingId, form);
+        await updateAchievement(editingId, payload);
       } else {
-        await createAchievement(form);
+        await createAchievement(payload);
       }
       resetForm();
       setShowForm(false);
       await loadItems();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setUploadError(err?.message || t.common.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -326,27 +327,59 @@ export const AchievementsPage = () => {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError("File vượt quá 2 MB.");
-      if (fileInputRef.current) fileInputRef.current.value = "";
+  const applySuggestion = (fields: BadgeSuggestion, overwrite = false) => {
+    setForm(current => {
+      const next = { ...current };
+      for (const key of Object.keys(fields) as (keyof BadgeSuggestion)[]) {
+        if (overwrite || !editedFields.current.has(key)) Object.assign(next, { [key]: fields[key] });
+      }
+      return next;
+    });
+  };
+
+  const uploadFile = async (file?: File) => {
+    if (!file || uploadingRef.current || saving) return;
+    const validationError = badgeFileError(file);
+    if (validationError) {
+      setUploadError(validationError === "size" ? t.achievements.fileTooLarge
+        : validationError === "empty" ? t.achievements.emptyFile : t.achievements.invalidFileType);
       return;
     }
+    const version = ++uploadVersion.current;
+    uploadingRef.current = true;
     setUploading(true);
+    setUploadError(null);
     try {
       const res = await uploadBadgeImage(file);
-      if (res.data?.url) {
-        setForm((f) => ({ ...f, badge_icon: res.data!.url }));
+      if (version !== uploadVersion.current) return;
+      if (!res.data?.url) throw new Error(t.achievements.uploadFailed);
+      const inferred = suggestBadgeFromFilename(file.name);
+      setSuggestion(inferred);
+      setUploadedFilename(file.name);
+      setForm(current => ({ ...current, badge_icon: res.data!.url }));
+      if (!editingId) applySuggestion(inferred.fields);
+    } catch (err: unknown) {
+      if (version === uploadVersion.current) {
+        setUploadError(err instanceof Error ? err.message : t.achievements.uploadFailed);
       }
-    } catch (err: any) {
-      setError(err?.message || "Upload failed");
     } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (version === uploadVersion.current) {
+        uploadingRef.current = false;
+        setUploading(false);
+      }
     }
   };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    void uploadFile(file);
+  };
+
+  const existingMatches = suggestion ? items.filter(item => item.id !== editingId && (
+    suggestion.candidates.some(candidate => candidate.slug === item.slug || candidate.name.toLowerCase() === item.name.toLowerCase()) ||
+    item.slug === suggestion.fields.slug
+  )) : [];
 
   const needle = search.trim().toLowerCase();
   const filtered = items.filter((a) => {
@@ -481,7 +514,7 @@ export const AchievementsPage = () => {
               selection.column,
               {
                 header: "Badge",
-                render: (row) => <BadgeImage badge={row} />,
+                render: (row) => <BadgeImage key={badgeImgUrl(row) ?? row.id} badge={row} />,
                 align: "center",
               },
               {
@@ -604,66 +637,90 @@ export const AchievementsPage = () => {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <Dialog onClose={() => setShowForm(false)} maxWidth={720}>
+        <Dialog onClose={closeForm} maxWidth={720}>
           <h3>{editingId ? t.achievements.editAchievement : t.achievements.createNew}</h3>
           <form className="form" onSubmit={handleSave}>
+            <fieldset
+              className="form"
+              style={{ minWidth: 0, borderColor: "var(--line)", borderRadius: "var(--radius-inner)" }}
+              disabled={uploading || saving}
+              onDragOver={event => event.preventDefault()}
+              onDrop={event => {
+                event.preventDefault();
+                if (event.dataTransfer.files.length !== 1) {
+                  setUploadError(t.achievements.oneFileOnly);
+                  return;
+                }
+                void uploadFile(event.dataTransfer.files[0]);
+              }}
+            >
+              <legend>{t.achievements.uploadTitle}</legend>
+              <p className="table-sub">{editingId ? t.achievements.uploadEditHint : t.achievements.uploadHint}</p>
+              <label>
+                {t.achievements.chooseImage}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleFileUpload}
+                  aria-describedby="badge-upload-help"
+                />
+              </label>
+              <small id="badge-upload-help">{t.achievements.uploadHelp}</small>
+              {uploading && <p role="status">{t.achievements.uploadingImage}</p>}
+              {uploadedFilename && <p className="table-sub" style={{ overflowWrap: "anywhere" }}>{uploadedFilename}</p>}
+              {form.badge_icon && <BadgeImage key={form.badge_icon} badge={form} size={64} />}
+            </fieldset>
+            {uploadError && <p className="form-error" role="alert">{uploadError}</p>}
+            {suggestion && (
+              <section className="form" aria-label={t.achievements.filenameSuggestions}>
+                <p role="status">
+                  {t.achievements.filenameSuggestions}: {suggestion.fields.name} · {suggestion.fields.category} · {suggestion.fields.rarity}
+                </p>
+                {(!suggestion.recognized || UNTRACKED_CONDITION_TYPES.includes(suggestion.fields.condition_type)) && (
+                  <p className="table-sub">{t.achievements.reviewCondition}</p>
+                )}
+                <button type="button" className="ghost-button small" disabled={uploading || saving}
+                  onClick={() => applySuggestion(suggestion.fields, true)}>
+                  {t.achievements.applySuggestions}
+                </button>
+                {existingMatches.length > 0 && <p className="table-sub">{t.achievements.existingBadgeHint}</p>}
+                {existingMatches.map(item => (
+                  <button key={item.id} type="button" className="ghost-button small" disabled={uploading || saving}
+                    onClick={() => handleEdit(item, form.badge_icon)}>
+                    {t.achievements.replaceExisting}: {item.name}
+                  </button>
+                ))}
+              </section>
+            )}
+            <fieldset className="form" disabled={saving} style={{ minWidth: 0, borderColor: "var(--line)", borderRadius: "var(--radius-inner)" }}>
+            <legend>{t.achievements.detailsTitle}</legend>
+            <label>
+              {t.achievements.slugLabel}
+              <input value={form.slug} maxLength={100} pattern="[a-z0-9]+(?:_[a-z0-9]+)*"
+                onChange={e => changeField("slug", e.target.value)} />
+              <small>{t.achievements.slugHelp}</small>
+            </label>
+
             <label>
               {t.achievements.nameRequired}
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+              <input maxLength={100} value={form.name} onChange={(e) => changeField("name", e.target.value)} required />
             </label>
             <label>
               {t.achievements.descriptionRequired}
-              <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
+              <textarea rows={2} value={form.description} onChange={(e) => changeField("description", e.target.value)} required />
             </label>
 
-            {/* Badge Image */}
             <label>
-              Badge Image
-              <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 4 }}>
-                <div style={{ flex: 1 }}>
-                  <input
-                    type="text"
-                    value={form.badge_icon}
-                    onChange={(e) => setForm({ ...form, badge_icon: e.target.value })}
-                    placeholder="/static/badges/streak7.png or https://..."
-                    style={{ width: "100%", marginBottom: 6 }}
-                  />
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button
-                      type="button"
-                      className="ghost-button small"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                    >
-                      {uploading ? "Uploading..." : "Upload Image"}
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      hidden
-                      onChange={handleFileUpload}
-                    />
-                  </div>
-                </div>
-                {/* Preview */}
-                <div style={{
-                  width: 64, height: 64, borderRadius: 12,
-                  border: "1px solid var(--line)", background: "var(--panel-soft-2, #f8fafc)",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  overflow: "hidden", flexShrink: 0,
-                }}>
-                  <BadgeImage badge={{ ...form, name: form.name || "Badge" }} size={56} />
-                </div>
-              </div>
+              {t.achievements.badgeIcon}
+              <input disabled={uploading} value={form.badge_icon} maxLength={500} onChange={e => changeField("badge_icon", e.target.value)}
+                placeholder="/media/badges/image.png" />
             </label>
-
             <div className="form-row">
               <label>
-                Badge Color
+                {t.achievements.badgeColor}
                 <ColorField
                   value={form.badge_color}
-                  onChange={(hex) => setForm({ ...form, badge_color: hex })}
+                  onChange={(hex) => changeField("badge_color", hex)}
                   presets={BADGE_COLOR_PRESETS}
                   fallback="#FF4D00"
                 />
@@ -673,7 +730,11 @@ export const AchievementsPage = () => {
             <div className="form-row">
               <label>
                 {t.achievements.conditionRequired}
-                <select value={form.condition_type} onChange={(e) => setForm({ ...form, condition_type: e.target.value })}>
+                <select required value={form.condition_type} onChange={(e) => changeField("condition_type", e.target.value)}>
+                  <option value="">{t.achievements.chooseCondition}</option>
+                  {form.condition_type && ![...TRACKED_CONDITION_TYPES, ...UNTRACKED_CONDITION_TYPES].includes(form.condition_type) && (
+                    <option value={form.condition_type}>{form.condition_type}</option>
+                  )}
                   <optgroup label={t.achievements.conditionTrackedGroup}>
                     {TRACKED_CONDITION_TYPES.map((ct) => <option key={ct} value={ct}>{ct}</option>)}
                   </optgroup>
@@ -684,19 +745,20 @@ export const AchievementsPage = () => {
               </label>
               <label>
                 {t.achievements.conditionValueLabel}
-                <input type="number" min={1} value={form.condition_value} onChange={(e) => setForm({ ...form, condition_value: Number(e.target.value) })} />
+                <input type="number" min={1} value={form.condition_value} onChange={(e) => changeField("condition_value", Number(e.target.value))} />
               </label>
             </div>
             <div className="form-row">
               <label>
                 {t.achievements.categoryLabel}
-                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                <select value={form.category} onChange={(e) => changeField("category", e.target.value)}>
+                  {!CATEGORIES.includes(form.category) && <option value={form.category}>{form.category}</option>}
                   {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
               <label>
                 {t.achievements.rarityLabel}
-                <select value={form.rarity} onChange={(e) => setForm({ ...form, rarity: e.target.value })}>
+                <select value={form.rarity} onChange={(e) => changeField("rarity", e.target.value)}>
                   {RARITIES.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </label>
@@ -704,26 +766,27 @@ export const AchievementsPage = () => {
             <div className="form-row">
               <label>
                 {t.achievements.xpRewardLabel}
-                <input type="number" min={0} value={form.xp_reward} onChange={(e) => setForm({ ...form, xp_reward: Number(e.target.value) })} />
+                <input type="number" min={0} value={form.xp_reward} onChange={(e) => changeField("xp_reward", Number(e.target.value))} />
               </label>
               <label>
                 {t.achievements.gemsRewardLabel}
-                <input type="number" min={0} value={form.gems_reward} onChange={(e) => setForm({ ...form, gems_reward: Number(e.target.value) })} />
+                <input type="number" min={0} value={form.gems_reward} onChange={(e) => changeField("gems_reward", Number(e.target.value))} />
               </label>
             </div>
             <label className="checkbox">
               <input
                 type="checkbox"
                 checked={form.is_hidden}
-                onChange={(e) => setForm({ ...form, is_hidden: e.target.checked })}
+                onChange={(e) => changeField("is_hidden", e.target.checked)}
               />
               <span>{t.achievements.hiddenUntilUnlocked}</span>
             </label>
+            </fieldset>
             <div className="table-actions">
-              <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={() => setShowForm(false)}>
+              <button className="ghost-button" type="button" style={{ borderRadius: 9999 }} onClick={closeForm} disabled={saving}>
                 {t.common.cancel}
               </button>
-              <button className="primary-button" type="submit" style={{ borderRadius: 9999 }} disabled={saving}>
+              <button className="primary-button" type="submit" style={{ borderRadius: 9999 }} disabled={saving || uploading || !form.condition_type}>
                 {saving ? t.common.saving : editingId ? t.common.update : t.common.create}
               </button>
             </div>

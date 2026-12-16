@@ -138,7 +138,11 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
 
   // ── Game Loading ──────────────────────────────────────────────────────────
 
-  Future<void> loadWordScramble({int count = 10, String? level}) async {
+  Future<void> loadWordScramble({
+    int count = 10,
+    String? level,
+    String? unitId,
+  }) async {
     _resetAwardState();
     _wordScramble = null;
     final epoch = resetEpoch;
@@ -146,6 +150,7 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     _currentGame = GameType.wordScramble;
     try {
       final loaded = await _repository.getWordScramble(
+        unitId: unitId,
         level: level ?? _selectedLevel,
         count: count,
       );

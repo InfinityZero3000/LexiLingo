@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
@@ -119,6 +120,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
             ),
           ),
           actions: [
+            const RecommendationSection(RecSurface.vocab, launcher: true),
             TapTarget(
               onTap: () => _showAddWordDialog(context, vocabProvider),
               child: Container(

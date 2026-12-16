@@ -698,3 +698,75 @@ def test_configured_exercises_skip_long_dictionary_glosses_that_fail_publish_lin
     for ex in exercises:
         blocking, _ = lint_item(ex.model_dump(), level="A1", targets=targets)
         assert not blocking, f"{ex.ui_type} failed lint: {blocking}"
+
+
+@pytest.mark.asyncio
+async def test_exercise_ids_are_unique_across_courses_and_repeated_topic_units():
+    records = normalize_source_records(
+        [
+            {
+                "record_id": f"upload:{level}:{index}",
+                "word": f"{level.lower()}word{index:02d}",
+                "part_of_speech": "noun",
+                "declared_cefr": level,
+                "declared_topic": "technology",
+                "definition": f"Owned definition {index}",
+                "example": f"An example about {level.lower()}word{index:02d}.",
+            }
+            for level in ("A1", "A2")
+            for index in range(40)
+        ],
+        source_name="admin_upload",
+    )
+    request = GenerationRequest(levels=["A1", "A2"], units_per_course=2, lessons_per_unit=2)
+    plan = plan_curriculum(records, request)
+    generator = DeterministicCourseGenerator()
+    first = await generator.generate_courses(plan, request)
+    second = await generator.generate_courses(plan, request)
+    exercises = [e for c in first for u in c.units for lesson in u.lessons for e in lesson.exercises]
+    assert len(exercises) == 80
+    assert len({e.id for e in exercises}) == 80
+    assert first == second
+    assert all([lesson.order_index for lesson in unit.lessons] == [0, 1] for c in first for unit in c.units)
+
+
+@pytest.mark.asyncio
+async def test_assembly_scopes_resumed_ids_and_preserves_verification_links():
+    from dataclasses import replace
+    from api.services.content_agent.generator import assemble_courses
+
+    request = GenerationRequest(levels=["A1"], units_per_course=1, lessons_per_unit=1)
+    plan = plan_curriculum(_records(), request)
+    lesson = await DeterministicCourseGenerator().generate_lesson(
+        plan.courses[0].units[0].lessons[0], request, []
+    )
+    old_id = lesson.exercises[0].id
+    lesson.verification = {
+        "method": "test",
+        "status": "partial",
+        "checked": 2,
+        "exercises": {old_id: "verified", "dropped-id": "dropped"},
+        "flags": {old_id: ["Review this answer"]},
+        "dropped": ["dropped-id"],
+    }
+    before = lesson.model_dump()
+    # A persisted lesson can carry the same old IDs as a lesson in another unit.
+    unit = plan.courses[0].units[0]
+    course = replace(plan.courses[0], units=(unit, replace(unit, order_index=1)))
+    plan = replace(plan, courses=(course,))
+    first = assemble_courses(plan, [lesson, lesson], "template")
+    second = assemble_courses(plan, [lesson, lesson], "template")
+    assert first == second
+    assert lesson.model_dump() == before
+    ids = [e.id for u in first[0].units for item in u.lessons for e in item.exercises]
+    assert len(ids) == len(set(ids))
+    for unit in first[0].units:
+        result = unit.lessons[0]
+        new_id = result.exercises[0].id
+        assert new_id != old_id
+        assert result.verification["exercises"][new_id] == "verified"
+        assert result.verification["flags"][new_id] == ["Review this answer"]
+        dropped_id = result.verification["dropped"][0]
+        assert dropped_id != "dropped-id"
+        assert result.verification["exercises"][dropped_id] == "dropped"
+        assert result.exercises[0].model_dump(exclude={"id"}) == lesson.exercises[0].model_dump(exclude={"id"})

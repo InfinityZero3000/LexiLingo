@@ -49,6 +49,8 @@ ACTION_WEIGHTS = {
     "open": 0.4,
     "impression": 0.05,
     "skip": -0.5,
+    "save": 0.9,
+    "known": 0.0,
 }
 DECAY_HALF_LIFE_DAYS = 14.0
 EVENT_WINDOW_DAYS = 60

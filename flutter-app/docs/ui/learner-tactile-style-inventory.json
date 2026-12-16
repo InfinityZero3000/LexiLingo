@@ -4054,7 +4054,7 @@
       "symbol": "MarkdownMessageContent",
       "callKind": "BoxDecoration",
       "ordinal": 0,
-      "line": 48,
+      "line": 178,
       "category": "eligible",
       "group": 3,
       "status": "inventoried",
@@ -4080,7 +4080,7 @@
       "symbol": "MarkdownMessageContent",
       "callKind": "BoxDecoration",
       "ordinal": 1,
-      "line": 58,
+      "line": 191,
       "category": "eligible",
       "group": 3,
       "status": "inventoried",
@@ -11483,39 +11483,13 @@
       "status": "inventoried"
     },
     {
-      "id": "lib/features/learning/presentation/widgets/lesson_content_widget.dart::_LessonContentWidgetState::BoxDecoration::0",
-      "path": "lib/features/learning/presentation/widgets/lesson_content_widget.dart",
-      "entryPoint": "surface",
-      "symbol": "_LessonContentWidgetState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 109,
-      "category": "eligible",
-      "group": 2,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/learning/presentation/widgets/lesson_content_widget.dart::_LessonContentWidgetState::Card::0",
       "path": "lib/features/learning/presentation/widgets/lesson_content_widget.dart",
       "entryPoint": "surface",
       "symbol": "_LessonContentWidgetState",
       "callKind": "Card",
       "ordinal": 0,
-      "line": 56,
+      "line": 55,
       "category": "eligible",
       "group": 2,
       "status": "inventoried",
@@ -11541,7 +11515,7 @@
       "symbol": "_LessonContentWidgetState",
       "callKind": "Card",
       "ordinal": 1,
-      "line": 239,
+      "line": 204,
       "category": "eligible",
       "group": 2,
       "status": "inventoried",
@@ -33413,6 +33387,43 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/recommendations/recommendation_store.dart::RecommendationStore::namedRoute::0",
+      "path": "lib/features/recommendations/recommendation_store.dart",
+      "entryPoint": "namedRoute",
+      "symbol": "RecommendationStore",
+      "callKind": "namedRoute",
+      "ordinal": 0,
+      "line": 185,
+      "category": "excluded",
+      "group": 1,
+      "status": "excluded",
+      "reason": "HTTP endpoint selected by the recommendation store, outside learner navigation."
+    },
+    {
+      "id": "lib/features/recommendations/recommendation_section.dart::_SuggestionState::Navigator.pushNamed::0",
+      "path": "lib/features/recommendations/recommendation_section.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_SuggestionState",
+      "callKind": "Navigator.pushNamed",
+      "ordinal": 0,
+      "line": 291,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/recommendations/recommendation_section.dart::_SuggestionState::Navigator.pushNamed::1",
+      "path": "lib/features/recommendations/recommendation_section.dart",
+      "entryPoint": "imperativeRoute",
+      "symbol": "_SuggestionState",
+      "callKind": "Navigator.pushNamed",
+      "ordinal": 1,
+      "line": 298,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried"
     }
   ],
   "boundaries": [

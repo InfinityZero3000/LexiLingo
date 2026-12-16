@@ -26,7 +26,13 @@ async def _rank(client):
 
 @pytest.mark.parametrize(
     "payload",
-    [{"ok": True}, {"recommendations": None}, ["not", "a", "dict"]],
+    [
+        {"ok": True},
+        {"recommendations": None},
+        ["not", "a", "dict"],
+        {"recommendations": [], "metadata": []},
+        {"recommendations": [], "metadata": None},
+    ],
 )
 async def test_a_200_that_is_not_a_ranking_degrades(monkeypatch, payload):
     client = _client_with(monkeypatch, lambda request: httpx.Response(200, json=payload))

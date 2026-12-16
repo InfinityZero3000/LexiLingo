@@ -20,6 +20,14 @@ dynamic unwrapEnvelope(dynamic body) {
   return onlyEnvelopeKeys ? body['data'] : body;
 }
 
+/// Object endpoints return either a raw object or an envelope containing one.
+Map<String, dynamic> unwrapObject(Map<String, dynamic> response) {
+  final body = unwrapEnvelope(response);
+  if (body is Map<String, dynamic>) return body;
+  if (body is Map) return Map<String, dynamic>.from(body);
+  throw const FormatException('Expected a response object');
+}
+
 class PageBody {
   const PageBody(this.items, this.total);
 

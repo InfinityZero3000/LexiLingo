@@ -9,31 +9,35 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_redis
-from app.crud.vocabulary import _vocab_concept_id
 from app.crud.course import LessonCRUD
+from app.crud.vocabulary import _vocab_concept_id, vocabulary_crud
 from app.models.course import Course, Lesson, Unit
 from app.models.learner_state import LearnerConceptState, LearnerStateProfile
 from app.models.proficiency import SkillType, UserProficiencyProfile, UserSkillScore
 from app.models.progress import UserCourseProgress
-from app.models.vocabulary import UserVocabulary, VocabularyItem
+from app.models.user import User
+from app.models.vocabulary import UserVocabulary, VocabularyItem, VocabularyReview
 from app.routes.youtube import CURATED_CHANNELS
+from app.services import rec_policy
+from app.services.cefr_level_service import CEFR_LEVELS, level_index
+from app.services.concept_ids import canonical_concept_id
+from app.services.course_discovery import discover_courses
 from app.services.feature_processor import (
     INSIGHTS_CACHE_PREFIX,
     INSIGHTS_CACHE_TTL_SECONDS,
     compute_insights,
 )
-from app.services.concept_ids import canonical_concept_id
 from app.services.learner_state import get_due_concepts_for_user
+from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
 from app.services.proficiency_service import UNMEASURED_SKILLS
-from app.services.lesson_unlock import playable_in_order, sequence_locked_ids
+from app.services.vocabulary_catalog_policy import normalize_all_tags
 
 logger = logging.getLogger(__name__)
 
@@ -57,20 +61,95 @@ async def get_interaction_epoch(user_id: uuid.UUID) -> int:
         return 0
 
 
-async def get_state_epoch(db: AsyncSession, user_id: uuid.UUID) -> int:
-    epoch = await db.scalar(
-        select(LearnerStateProfile.state_epoch).where(
-            LearnerStateProfile.user_id == user_id
-        )
-    )
-    return int(epoch or 0)
-
-
 async def get_assessed_level(db: AsyncSession, user_id: uuid.UUID) -> str:
-    proficiency = await db.scalar(
-        select(UserProficiencyProfile).where(UserProficiencyProfile.user_id == user_id)
+    row = (
+        await db.execute(
+            select(UserProficiencyProfile.assessed_level, User.level)
+            .select_from(User)
+            .outerjoin(UserProficiencyProfile, UserProficiencyProfile.user_id == User.id)
+            .where(User.id == user_id)
+        )
+    ).first()
+    return rec_policy.working_level(*row) if row else "A1"
+
+
+_LEARNER = (
+    select(
+        User.level,
+        User.certified_level,
+        User.onboarding_profile,
+        User.goal,
+        User.interest,
+        User.target_language,
+        UserProficiencyProfile.assessed_level,
+        UserProficiencyProfile.id.label("profile_id"),
+        LearnerStateProfile.state_epoch,
     )
-    return (proficiency.assessed_level if proficiency else None) or "A1"
+    .select_from(User)
+    .outerjoin(UserProficiencyProfile, UserProficiencyProfile.user_id == User.id)
+    .outerjoin(LearnerStateProfile, LearnerStateProfile.user_id == User.id)
+    .where(User.id == bindparam("learner_id"))
+)
+
+_CHALLENGE_GRADES = (
+    select(VocabularyReview.quality)
+    .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
+    .join(VocabularyItem, VocabularyItem.id == UserVocabulary.vocabulary_id)
+    .where(
+        UserVocabulary.user_id == bindparam("learner_id"),
+        VocabularyItem.difficulty_level == bindparam("challenge_level"),
+    )
+    .order_by(VocabularyReview.reviewed_at.desc(), VocabularyReview.id.desc())
+    .limit(20)
+)
+
+
+async def discovery_profile(db: AsyncSession, user_id: uuid.UUID, *, adapt: bool = True) -> dict:
+    user = (await db.execute(_LEARNER, {"learner_id": user_id})).one()
+    level = rec_policy.working_level(user.assessed_level, user.level)
+    onboarding = user.onboarding_profile or {}
+    weak = []
+    if user.profile_id:
+        skills = await db.scalars(
+            select(UserSkillScore.skill)
+            .where(
+                UserSkillScore.profile_id == user.profile_id,
+                UserSkillScore.skill.notin_([SkillType(s.value) for s in UNMEASURED_SKILLS]),
+                UserSkillScore.exercises_completed > 0,
+            )
+            .order_by(UserSkillScore.score, UserSkillScore.skill)
+            .limit(2)
+        )
+        weak = [skill.value for skill in skills]
+    goal = (user.goal or "").lower()
+    index = level_index(level)
+    adaptive = "balanced"
+    if adapt and index < len(CEFR_LEVELS) - 1:
+        # Only actual graded reviews of the challenge band count as readiness.
+        grades = list(
+            await db.scalars(
+                _CHALLENGE_GRADES,
+                {"learner_id": user_id, "challenge_level": CEFR_LEVELS[index + 1]},
+            )
+        )
+        if len(grades) == 20:
+            hits = sum(quality >= 3 for quality in grades)
+            adaptive = "harder" if hits >= 16 else "easier" if hits < 10 else "balanced"
+    return {
+        "level": level,
+        "certified_level": user.certified_level,
+        "state_epoch": user.state_epoch or 0,
+        "language": user.target_language or "en",
+        "goal": goal,
+        "weak_skills": list(dict.fromkeys(weak + (onboarding.get("priority_skills") or []))),
+        "interests": sorted(
+            set(onboarding.get("interests") or []) | ({user.interest} if user.interest else set())
+        ),
+        "daily_minutes": onboarding.get("daily_minutes") or 15,
+        "adaptive": adaptive,
+        "allow_stretch": adaptive == "harder"
+        and goal in {"ielts", "exam", "academic", "advanced", "test_prep"},
+    }
 
 
 async def _read_cached_insights(user_id: uuid.UUID) -> dict[str, Any] | None:
@@ -106,33 +185,11 @@ async def _write_cached_insights(user_id: uuid.UUID, insights: dict[str, Any]) -
 
 
 async def build_profile(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    *,
-    state_epoch: int | None = None,
-    interaction_epoch: int | None = None,
+    db: AsyncSession, user_id: uuid.UUID, *, include_due: bool = True
 ) -> dict[str, Any]:
-    proficiency = await db.scalar(
-        select(UserProficiencyProfile).where(UserProficiencyProfile.user_id == user_id)
-    )
-    level = (proficiency.assessed_level if proficiency else None) or "A1"
-
-    skill_rows = []
-    if proficiency:
-        skill_rows = list(
-            await db.scalars(
-                select(UserSkillScore)
-                .where(
-                    UserSkillScore.profile_id == proficiency.id,
-                    UserSkillScore.skill.notin_([SkillType(s.value) for s in UNMEASURED_SKILLS]),
-                )
-                .order_by(UserSkillScore.score.asc())
-                .limit(2)
-            )
-        )
-
-    due = await get_due_concepts_for_user(db, user_id)
-    epoch = await get_state_epoch(db, user_id) if state_epoch is None else state_epoch
+    learner = await discovery_profile(db, user_id, adapt=rec_policy.enabled(user_id))
+    level = learner["level"]
+    due = await get_due_concepts_for_user(db, user_id) if include_due else []
 
     insights = await _read_cached_insights(user_id)
     if insights is None:
@@ -140,17 +197,12 @@ async def build_profile(
         await _write_cached_insights(user_id, insights)
 
     return {
-        "level": level,
-        "weak_skills": [row.skill.value for row in skill_rows],
+        **learner,
         # `mastery` is filled in by attach_mastery() once candidates are known
         # — see the note there for why it is not loaded here.
         "mastery": {},
         "due_concepts": [row.concept_id for row in due],
-        "state_epoch": epoch,
-        "interaction_epoch": (
-            await get_interaction_epoch(user_id)
-            if interaction_epoch is None else interaction_epoch
-        ),
+        "interaction_epoch": await get_interaction_epoch(user_id),
         "required_types": ["course", "lesson", "vocab", "video"],
         **insights,
     }
@@ -189,33 +241,36 @@ async def attach_mastery(
 
 
 async def build_candidates(
-    db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any]
+    db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any], surface: str = "home"
 ) -> list[dict[str, Any]]:
-    enrollments = (
-        await db.execute(
-            select(
-                UserCourseProgress.course_id,
-                UserCourseProgress.progress_percentage >= 100.0,
-            )
-            .where(UserCourseProgress.user_id == user_id)
-        )
-    ).all()
-    finished = {
-        course_id for course_id, is_finished in enrollments if is_finished
-    }
-    return [
-        *await _course_candidates(db, user_id, finished=finished),
-        *await _lesson_candidates(
-            db, user_id, enrolled=[course_id for course_id, _ in enrollments]
-        ),
-        *await _vocab_candidates(db, user_id, profile),
-        *_video_candidates(),
-    ]
+    if profile.get("strategy_version") != rec_policy.VERSION:
+        return [
+            *await _legacy_course_candidates(db, user_id),
+            *await _lesson_candidates(db, user_id),
+            *await _legacy_vocab_candidates(db, user_id, profile),
+            *_video_candidates(),
+        ]
+    result = []
+    if surface in ("home", "practice"):
+        result.extend(await _lesson_candidates(db, user_id, profile))
+    if surface in ("home", "course"):
+        result.extend(await discover_courses(db, user_id, profile))
+    if surface in ("home", "vocab"):
+        from app.services.vocabulary_discovery import fresh_vocabulary
+
+        if surface == "home":
+            due = await vocabulary_crud.get_due_vocabulary(db, user_id=user_id, limit=1)
+            result.extend(_word_item(row.vocabulary, True) for row in due)
+        words = await fresh_vocabulary(db, user_id, profile, limit=CANDIDATES_PER_TYPE)
+        result.extend(_word_item(item, False) for item in words)
+    if surface in ("home", "video"):
+        result.extend(_video_candidates())
+    for item in result:
+        item["payload"].update(rec_policy.signals(profile, item["tags"], item.get("skill")))
+    return result
 
 
-async def _course_candidates(
-    db: AsyncSession, user_id: uuid.UUID, *, finished: set[uuid.UUID] | None = None
-) -> list[dict[str, Any]]:
+async def _legacy_course_candidates(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
     # There is no is_completed flag on an enrolment — progress_percentage is
     # the only completion signal this table carries.
     finished = set(
@@ -225,7 +280,7 @@ async def _course_candidates(
                 UserCourseProgress.progress_percentage >= 100.0,
             )
         )
-    ) if finished is None else finished
+    )
     courses = list(
         await db.scalars(
             select(Course)
@@ -257,7 +312,9 @@ MAX_LESSON_CONCEPTS = 12
 
 def lesson_concept_ids(lesson: Lesson) -> list[str]:
     """Concepts a lesson's exercises test, so mastery and due reviews can rank it."""
-    exercises = (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
+    exercises = (
+        (lesson.content or {}).get("exercises") if isinstance(lesson.content, dict) else None
+    )
     seen: dict[str, None] = {}
     for exercise in exercises or []:
         raw = exercise.get("concept_id") if isinstance(exercise, dict) else None
@@ -267,15 +324,25 @@ def lesson_concept_ids(lesson: Lesson) -> list[str]:
 
 
 async def _lesson_candidates(
-    db: AsyncSession, user_id: uuid.UUID, *, enrolled: list[uuid.UUID] | None = None
+    db: AsyncSession, user_id: uuid.UUID, profile: dict | None = None
 ) -> list[dict[str, Any]]:
-    enrolled = list(
-        await db.scalars(
-            select(UserCourseProgress.course_id).where(
-                UserCourseProgress.user_id == user_id
-            )
+    query = (
+        select(UserCourseProgress.course_id, Course.level, UserCourseProgress.progress_percentage)
+        .join(Course, Course.id == UserCourseProgress.course_id)
+        .where(
+            UserCourseProgress.user_id == user_id,
+            Course.is_published.is_(True),
+            UserCourseProgress.progress_percentage < 100,
         )
-    ) if enrolled is None else enrolled
+        .order_by(
+            (UserCourseProgress.progress_percentage > 0).desc(),
+            UserCourseProgress.last_activity_at.desc(),
+            Course.id,
+        )
+    )
+    if profile:
+        query = query.where(Course.language == profile["language"])
+    enrolled = {cid: (level, progress) for cid, level, progress in await db.execute(query)}
     if not enrolled:
         return []
 
@@ -284,29 +351,26 @@ async def _lesson_candidates(
             select(Unit)
             .join(Course, Course.id == Unit.course_id)
             .options(selectinload(Unit.lessons))
-            .where(Unit.course_id.in_(enrolled), Course.is_published.is_(True))
+            .where(Unit.course_id.in_(list(enrolled)), Course.is_published.is_(True))
         )
     )
     by_course: dict[uuid.UUID, list[Unit]] = {}
     for unit in units:
         by_course.setdefault(unit.course_id, []).append(unit)
     ordered_by_course = {
-        course_id: playable_in_order(course_units)
-        for course_id, course_units in by_course.items()
+        course_id: playable_in_order(course_units) for course_id, course_units in by_course.items()
     }
     passed = await LessonCRUD.get_completed_lesson_ids(
         db,
         user_id,
-        [l.id for ordered in ordered_by_course.values() for l in ordered],
+        completion_ids(row for ordered in ordered_by_course.values() for row in ordered),
     )
 
     open_lessons: list[Lesson] = []
-    for ordered in ordered_by_course.values():
+    for cid in enrolled:
+        ordered = ordered_by_course.get(cid, [])
         locked = sequence_locked_ids(ordered, passed)
-        open_lessons.extend(
-            l for l in ordered if l.id not in passed and l.id not in locked
-        )
-    open_lessons.sort(key=lambda l: l.order_index)
+        open_lessons.extend(row for row in ordered if row.id not in passed and row.id not in locked)
     return [
         {
             "item_id": str(lesson.id),
@@ -314,44 +378,34 @@ async def _lesson_candidates(
             "title": lesson.title,
             "description": lesson.description or "",
             "topic": None,
-            "level": None,
+            "level": enrolled[lesson.course_id][0],
             "skill": lesson.skill,
             "tags": [],
             "concept_ids": lesson_concept_ids(lesson),
-            "payload": {"course_id": str(lesson.course_id)},
+            "payload": {
+                "course_id": str(lesson.course_id),
+                "progress_fit": 1.0 if enrolled[lesson.course_id][1] > 0 else 0.5,
+            },
         }
         for lesson in open_lessons[:CANDIDATES_PER_TYPE]
     ]
 
 
-async def _vocab_candidates(
+async def _legacy_vocab_candidates(
     db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    now = datetime.now(UTC)
-    due_rows = list(
-        await db.scalars(
-            select(UserVocabulary)
-            .where(
-                UserVocabulary.user_id == user_id,
-                UserVocabulary.next_review_date <= now,
-            )
-            .order_by(UserVocabulary.next_review_date.asc())
-            .limit(CANDIDATES_PER_TYPE)
-        )
+    # Share the review queue's eligibility and ordering, including archived
+    # and placeholder filtering. An IN query alone loses the due-date order.
+    due_rows = await vocabulary_crud.get_due_vocabulary(
+        db, user_id=user_id, limit=CANDIDATES_PER_TYPE
     )
-    due_ids = [row.vocabulary_id for row in due_rows]
-    items = list(
-        await db.scalars(
-            select(VocabularyItem).where(VocabularyItem.id.in_(due_ids))
-        )
-    ) if due_ids else []
+    due_ids = {row.vocabulary_id for row in due_rows}
+    items = [row.vocabulary for row in due_rows]
 
     if len(items) < CANDIDATES_PER_TYPE:
         known = set(
             await db.scalars(
-                select(UserVocabulary.vocabulary_id).where(
-                    UserVocabulary.user_id == user_id
-                )
+                select(UserVocabulary.vocabulary_id).where(UserVocabulary.user_id == user_id)
             )
         )
         fresh = list(
@@ -363,21 +417,26 @@ async def _vocab_candidates(
         )
         items += [item for item in fresh if item.id not in known]
 
-    return [
-        {
-            "item_id": str(item.id),
-            "item_type": "vocab",
-            "title": item.word,
-            "description": item.definition or "",
-            "topic": _first_tag(item.tags),
-            "level": _level_value(item.difficulty_level),
-            "skill": "vocabulary",
-            "tags": _as_tags(item.tags),
-            "concept_ids": [_vocab_concept_id(item.word)],
-            "payload": {"pronunciation": item.pronunciation},
-        }
-        for item in items[:CANDIDATES_PER_TYPE]
-    ]
+    return [_word_item(item, item.id in due_ids) for item in items[:CANDIDATES_PER_TYPE]]
+
+
+def _word_item(item: VocabularyItem, due: bool) -> dict:
+    raw = item.tags
+    if isinstance(raw, dict):
+        raw = {key: val for key, val in raw.items() if key != "source"}
+    tags = normalize_all_tags(raw)
+    return {
+        "item_id": str(item.id),
+        "item_type": "vocab",
+        "title": item.word,
+        "description": item.definition or "",
+        "topic": next(iter(tags), None),
+        "level": _level_value(item.difficulty_level),
+        "skill": "vocabulary",
+        "tags": tags,
+        "concept_ids": [_vocab_concept_id(item.word)],
+        "payload": {"pronunciation": item.pronunciation, "is_due": due},
+    }
 
 
 def _video_candidates() -> list[dict[str, Any]]:

@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import '../services/progress_refresh_coordinator.dart';
+
 import 'package:http/http.dart' as http;
+
 import '../error/exceptions.dart';
+import '../services/progress_refresh_coordinator.dart';
+import '../services/user_scope_service.dart';
 import 'api_config.dart';
 import 'bootstrap_seed.dart';
 import 'interceptors/api_interceptor.dart';
@@ -11,6 +14,7 @@ import 'interceptors/logging_interceptor.dart';
 import 'models.dart';
 import 'network_info.dart';
 import 'response_models.dart';
+import 'token_subject.dart';
 
 /// HTTP client with basic interceptors, connectivity check, and error mapping.
 class ApiClient {
@@ -168,6 +172,22 @@ class ApiClient {
     final uri = _resolve(path);
     return _send('POST', uri, headers: headers, body: body, timeout: timeout);
   }
+
+  /// Bind persisted writes to their owner, including token-refresh retries.
+  Future<Map<String, dynamic>> postForUser(
+    String path, {
+    required String userId,
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    _resolve(path),
+    headers: headers,
+    body: body,
+    expectedUserId: userId,
+    timeout: timeout,
+  );
 
   /// PUT request returning unwrapped data
   Future<Map<String, dynamic>> put(
@@ -384,6 +404,7 @@ class ApiClient {
     Map<String, String>? headers,
     Object? body,
     Duration? timeout,
+    String? expectedUserId,
   }) async {
     final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
@@ -392,6 +413,7 @@ class ApiClient {
         uri,
         headers: headers,
         expectedSessionEpoch: requestEpoch,
+        expectedUserId: expectedUserId,
         body: body,
         timeout: timeout,
       );
@@ -402,6 +424,7 @@ class ApiClient {
         uri,
         headers: headers,
         expectedSessionEpoch: requestEpoch,
+        expectedUserId: expectedUserId,
         body: body,
         timeout: timeout,
       );
@@ -432,6 +455,7 @@ class ApiClient {
     Duration? timeout,
     int progressRetries = 0,
     int? expectedSessionEpoch,
+    String? expectedUserId,
   }) async {
     if (method != 'GET') {
       // Any write may change what a seeded read would say (a profile edit is not a progress mutation).
@@ -461,6 +485,7 @@ class ApiClient {
         timeout: timeout,
         progressRetries: progressRetries,
         expectedSessionEpoch: expectedSessionEpoch,
+        expectedUserId: expectedUserId,
       );
     }
     final epoch = expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
@@ -505,6 +530,7 @@ class ApiClient {
     Duration? timeout,
     int progressRetries = 0,
     int? expectedSessionEpoch,
+    String? expectedUserId,
     Map<String, String>? resolvedHeaders,
   }) async {
     final requestEpoch =
@@ -546,6 +572,21 @@ class ApiClient {
         await Future.delayed(Duration(seconds: attempt));
       }
 
+      if (expectedUserId != null) {
+        // Stored credentials can rotate before the session coordinator hears
+        // about a switch. Inspect the actual outgoing JWT after interceptors.
+        final active = await UserScopeService.getActiveUserId();
+        final auth = req.headers.entries
+            .where((entry) => entry.key.toLowerCase() == 'authorization')
+            .singleOrNull
+            ?.value;
+        if (active != expectedUserId ||
+            auth == null ||
+            !auth.startsWith('Bearer ') ||
+            tokenSubject(auth.substring(7)) != expectedUserId) {
+          throw const UnauthorizedException('Queued request owner changed');
+        }
+      }
       try {
         _requireSessionEpoch(requestEpoch);
         final response = await _dispatch(

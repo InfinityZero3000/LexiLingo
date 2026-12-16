@@ -40,7 +40,7 @@ class PushNotificationService:
         title: str,
         body: str,
         data: dict[str, str],
-    ) -> bool:
+    ) -> bool | None:
         clean_tokens = [token for token in tokens if token]
         kind = data["type"]
         if not clean_tokens:
@@ -54,14 +54,23 @@ class PushNotificationService:
             return False
 
         success_count = failure_count = 0
+        uncertain = False
         for start in range(0, len(clean_tokens), _MULTICAST_LIMIT):
             batch = clean_tokens[start : start + _MULTICAST_LIMIT]
-            sent, failed = await self._send_batch(batch, title=title, body=body, data=data)
+            result = await self._send_batch(batch, title=title, body=body, data=data)
+            if result is None:
+                uncertain = True
+                failure_count += len(batch)
+                continue
+            sent, failed = result
             success_count += sent
             failure_count += failed
 
         if failure_count:
             logger.warning("%s push had %s failed FCM delivery attempt(s)", kind, failure_count)
+        if uncertain and not success_count and kind == "word_of_day":
+            # No acknowledgement. Retrying could duplicate a successful delivery.
+            return None
         return success_count > 0
 
     async def _send_batch(
@@ -71,7 +80,7 @@ class PushNotificationService:
         title: str,
         body: str,
         data: dict[str, str],
-    ) -> tuple[int, int]:
+    ) -> tuple[int, int] | None:
         kind = data["type"]
         message = messaging.MulticastMessage(
             notification=messaging.Notification(title=title, body=body),
@@ -98,7 +107,7 @@ class PushNotificationService:
             response = await run_in_threadpool(messaging.send_each_for_multicast, message)
         except Exception as exc:  # pragma: no cover - external IO
             logger.exception("Failed to send %s push: %s", kind, exc)
-            return 0, len(tokens)
+            return None
 
         return (
             int(getattr(response, "success_count", 0) or 0),
@@ -178,7 +187,8 @@ class PushNotificationService:
         lang: str = "en",
         pronunciation: str | None = None,
         translation: dict | None = None,
-    ) -> bool:
+        vocabulary_id: str | None = None,
+    ) -> bool | None:
         """Send the daily Word of the Day push notification."""
         title, body = word_of_day_copy(
             lang,
@@ -191,7 +201,10 @@ class PushNotificationService:
             tokens=tokens,
             title=title,
             body=body,
-            data={"type": "word_of_day", "route": "/vocabulary/word-of-day", "word": word},
+            data={
+                "type": "word_of_day", "route": "/vocabulary/word-of-day", "word": word,
+                **({"vocabulary_id": vocabulary_id} if vocabulary_id else {}),
+            },
         )
 
     async def send_nurture(
