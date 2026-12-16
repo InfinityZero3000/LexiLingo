@@ -1,3 +1,6 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
@@ -70,24 +73,26 @@ class _WordScrambleReviewScreenState extends State<WordScrambleReviewScreen> {
   Future<void> _practiceMissed(List<ScrambleWordReview> missed) async {
     _audio.stop();
     final timed = widget.timerSeconds > 0
-        ? await showModalBottomSheet<bool>(
-            context: context,
-            builder: (sheetContext) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.timer_off_outlined),
-                    title: Text('wordScramble.practiceUntimed'.tr()),
-                    onTap: () => Navigator.pop(sheetContext, false),
+        ? await showListSheet<bool>(
+            context,
+            (sheetContext) => ListSheet(
+              title: 'wordScramble.practiceMissed'.tr(),
+              children: [
+                for (final (timed, icon, label) in const [
+                  (false, Icons.timer_off_outlined, 'practiceUntimed'),
+                  (true, Icons.timer_outlined, 'practiceTimed'),
+                ])
+                  SheetTile(
+                    leading: AppIconTile(
+                      icon: icon,
+                      color: AppColors.primary,
+                      size: 44,
+                    ),
+                    title: 'wordScramble.$label'.tr(),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.pop(sheetContext, timed),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.timer_outlined),
-                    title: Text('wordScramble.practiceTimed'.tr()),
-                    onTap: () => Navigator.pop(sheetContext, true),
-                  ),
-                ],
-              ),
+              ],
             ),
           )
         : false;

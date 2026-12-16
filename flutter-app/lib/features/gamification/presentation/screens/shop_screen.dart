@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -373,11 +374,7 @@ class _ShopScreenState extends State<ShopScreen>
 
   void _showInventory() {
     context.read<GamificationProvider>().loadInventory();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const ShopInventorySheet(),
-    );
+    showListSheet<void>(context, (_) => const ShopInventorySheet());
   }
 
   void _showNotEnoughGemsDialog() {

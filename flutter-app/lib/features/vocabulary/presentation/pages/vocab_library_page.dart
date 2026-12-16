@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
@@ -720,57 +721,39 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
 
   /// Ask the user whether to study via quiz or flashcards.
   Future<_ReviewMode?> _chooseReviewMode(BuildContext context) {
-    return showModalBottomSheet<_ReviewMode>(
-      context: context,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                20,
-                AppSpacing.md,
-                20,
-                AppSpacing.xs,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'vocabQuiz.chooseMode'.tr(),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            ListTile(
-              leading: Icon(
-                Icons.quiz_rounded,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              title: Text('vocabQuiz.modeQuizTitle'.tr()),
-              subtitle: Text('vocabQuiz.modeQuizSubtitle'.tr()),
-              onTap: () => Navigator.of(sheetContext).pop(_ReviewMode.quiz),
-            ),
-            ListTile(
-              leading: Icon(
-                Icons.style_rounded,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              title: Text('vocabQuiz.modeFlashcardTitle'.tr()),
-              subtitle: Text('vocabQuiz.modeFlashcardSubtitle'.tr()),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_ReviewMode.flashcards),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
+    Widget option(
+      BuildContext sheetContext,
+      _ReviewMode mode,
+      IconData icon,
+      String title,
+      String subtitle,
+    ) => SheetTile(
+      leading: AppIconTile(icon: icon, color: AppColors.primary, size: 44),
+      title: title,
+      subtitle: subtitle,
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.of(sheetContext).pop(mode),
+    );
+    return showListSheet<_ReviewMode>(
+      context,
+      (sheetContext) => ListSheet(
+        title: 'vocabQuiz.chooseMode'.tr(),
+        children: [
+          option(
+            sheetContext,
+            _ReviewMode.quiz,
+            Icons.quiz_rounded,
+            'vocabQuiz.modeQuizTitle'.tr(),
+            'vocabQuiz.modeQuizSubtitle'.tr(),
+          ),
+          option(
+            sheetContext,
+            _ReviewMode.flashcards,
+            Icons.style_rounded,
+            'vocabQuiz.modeFlashcardTitle'.tr(),
+            'vocabQuiz.modeFlashcardSubtitle'.tr(),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,7 @@
+import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
+import 'package:lexilingo_app/core/widgets/network_avatar_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
@@ -73,93 +77,102 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
     final items = provider.inventory
         .where((entry) => entry.quantity > 0 || activeBoosts.contains(entry))
         .toList();
-    return SafeArea(
-      child: FractionallySizedBox(
-        heightFactor: 0.72,
-        widthFactor: 1,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Text(
-                'shop.inventoryTitle'.tr(),
-                style: Theme.of(context).textTheme.titleLarge,
+    return ListSheet(
+      title: 'shop.inventoryTitle'.tr(),
+      children: [
+        if (_usedSuccessfully case final bool used)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              used ? 'shop.inventoryUsed'.tr() : 'games.powerUpFailed'.tr(),
+              style: TextStyle(
+                color: used
+                    ? context.status.success
+                    : Theme.of(context).colorScheme.error,
               ),
             ),
-            if (_usedSuccessfully case final bool used)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    used
-                        ? 'shop.inventoryUsed'.tr()
-                        : 'games.powerUpFailed'.tr(),
-                  ),
-                ),
+          ),
+        if (provider.isLoadingInventory) const LinearProgressIndicator(),
+        if (provider.inventoryError != null && items.isEmpty)
+          TextButton(
+            onPressed: provider.loadInventory,
+            child: Text('games.retryPowerUps'.tr()),
+          )
+        else if (items.isEmpty && !provider.isLoadingInventory)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+            child: Text(
+              'shop.inventoryEmpty'.tr(),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        for (final entry in items)
+          _row(context, entry, active: activeBoosts.contains(entry)),
+      ],
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    InventoryItemEntity entry, {
+    required bool active,
+  }) {
+    final theme = Theme.of(context);
+    final item = entry.item;
+    const fallback = AppIconTile(
+      icon: Icons.card_giftcard,
+      color: AppColors.purple,
+      size: 44,
+    );
+    final usable = const {
+      ShopItemEntity.effectDoubleXP,
+      ShopItemEntity.effectStreakFreeze,
+      ShopItemEntity.effectHintRefill,
+      ShopItemEntity.effectHeartRefill,
+    }.contains(item.effectType);
+    return SheetTile(
+      key: ValueKey(entry.id),
+      leading: item.isAvatar
+          ? ClipOval(
+              child: NetworkAvatarImage(
+                imageUrl: item.avatarUrl,
+                width: 48,
+                height: 48,
+                cacheSize: 48,
+                fallback: fallback,
               ),
-            if (provider.isLoadingInventory) const LinearProgressIndicator(),
-            if (provider.inventoryError != null && items.isEmpty)
-              TextButton(
-                onPressed: provider.loadInventory,
-                child: Text('games.retryPowerUps'.tr()),
-              )
-            else if (items.isEmpty && !provider.isLoadingInventory)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text('shop.inventoryEmpty'.tr()),
-              ),
-            Expanded(
-              child: ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final entry = items[index];
-                  final item = entry.item;
-                  final active = activeBoosts.contains(entry);
-                  final usableInInventory = const {
-                    ShopItemEntity.effectDoubleXP,
-                    ShopItemEntity.effectStreakFreeze,
-                    ShopItemEntity.effectHintRefill,
-                    ShopItemEntity.effectHeartRefill,
-                  }.contains(item.effectType);
-                  final usage = shopItemUsage(item);
-                  return ListTile(
-                    leading: item.isAvatar
-                        ? null
-                        : ShopItemIcon(
-                            item: item,
-                            size: 40,
-                            fallback: const Icon(Icons.card_giftcard),
-                          ),
-                    title: Text(item.name),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          [
-                            '×${entry.quantity}',
-                            if (active) 'shop.inventoryUsed'.tr(),
-                            if (usage != null) usage,
-                          ].join(' · '),
-                        ),
-                        if (usableInInventory && !active && entry.quantity > 0)
-                          TextButton(
-                            onPressed: _usingId == null
-                                ? () => _use(entry)
-                                : null,
-                            child: Text('shop.activateInventoryItem'.tr()),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+            )
+          : ShopItemIcon(item: item, size: 48, fallback: fallback),
+      title: item.name,
+      subtitle: shopItemUsage(item),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            '×${entry.quantity}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          if (active)
+            Text(
+              'shop.inventoryUsed'.tr(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: context.status.success,
               ),
             ),
-          ],
-        ),
+        ],
       ),
+      footer: usable && !active && entry.quantity > 0
+          ? FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(kMinTapTarget),
+              ),
+              onPressed: _usingId == null ? () => _use(entry) : null,
+              child: Text('shop.activateInventoryItem'.tr()),
+            )
+          : null,
     );
   }
 }

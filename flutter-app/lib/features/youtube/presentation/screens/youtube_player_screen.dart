@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -266,95 +267,17 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     }
   }
 
-  void _showSpeedSheet() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        padding: const EdgeInsets.fromLTRB(20, AppSpacing.md, 20, 28),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.surfaceDark : AppColors.textInverted,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.textInverted.withValues(alpha: 0.24)
-                      : AppColors.grey300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'voice.playbackSpeed'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _kSpeeds.map((speed) {
-                final isSelected = speed == _playbackSpeed;
-                return GestureDetector(
-                  onTap: () {
-                    Navigator.pop(context);
-                    _setPlaybackSpeed(speed);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : (isDark
-                                ? AppColors.textInverted.withValues(alpha: 0.08)
-                                : AppColors.grey100),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color: isSelected
-                            ? Theme.of(context).colorScheme.primary
-                            : (isDark
-                                  ? AppColors.textInverted.withValues(
-                                      alpha: 0.1,
-                                    )
-                                  : AppColors.grey200),
-                      ),
-                    ),
-                    child: Text(
-                      speed == 1.0 ? 'voice.speedNormal'.tr() : '${speed}x',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: isSelected
-                            ? AppColors.textInverted
-                            : (isDark
-                                  ? AppColors.textOnDarkSecondary
-                                  : Theme.of(context).colorScheme.onSurface),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _showSpeedSheet() async {
+    final speed = await showChoiceSheet<double>(
+      context,
+      title: 'voice.playbackSpeed'.tr(),
+      selected: _playbackSpeed,
+      options: {
+        for (final speed in _kSpeeds)
+          speed: speed == 1.0 ? 'voice.speedNormal'.tr() : '${speed}x',
+      },
     );
+    if (speed != null && mounted) await _setPlaybackSpeed(speed);
   }
 
   @override
