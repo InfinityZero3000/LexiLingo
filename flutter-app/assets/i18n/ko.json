@@ -2981,7 +2981,7 @@
         "to": "To {name}",
         "amount": "Gems",
         "reason": "Reason",
-        "reasonHint": "Why is this being given? At least {min} characters.",
+        "reasonHint": "A note to the learner, who will read it. At least {min} characters.",
         "limit": "You can give up to {max} gems now. Left in today's budget: {left}.",
         "limitUnknown": "Your gem limit could not be loaded. The server still enforces it.",
         "amountInvalid": "Enter a whole number from 1 to {max}.",

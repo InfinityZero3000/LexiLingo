@@ -39,7 +39,10 @@ class WalletTransactionRow extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
-                  maxLines: 2,
+                  maxLines:
+                      transaction.referenceType?.startsWith('admin_') ?? false
+                      ? 10
+                      : 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
@@ -79,6 +82,7 @@ class WalletTransactionRow extends StatelessWidget {
         'achievement' => (Icons.emoji_events, AppColors.purple),
         'referral_bonus' ||
         'referral_reward' => (Icons.people, AppColors.primary),
+        'admin_gift' ||
         'new_user_starter_reward' ||
         'starter_reward' => (Icons.card_giftcard, AppColors.pink),
         'shop_purchase' => (Icons.storefront, AppColors.orange),
