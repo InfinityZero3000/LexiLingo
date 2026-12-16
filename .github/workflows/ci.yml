@@ -118,7 +118,7 @@ jobs:
         run: |
           pytest tests/test_proficiency_api_integration.py \
             --tb=long -v 2>&1 | tee proficiency-output.txt
-          exit ${PIPESTATUS[0]}
+          exit "${PIPESTATUS[0]}"
 
       - name: Run tests with coverage
         run: |
@@ -129,7 +129,7 @@ jobs:
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
             -v 2>&1 | tee pytest-output.txt
-          exit ${PIPESTATUS[0]}
+          exit "${PIPESTATUS[0]}"
 
       - name: Upload test output
         if: always()
@@ -229,6 +229,19 @@ jobs:
     name: AI Lint, Import & STT Tests
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lexilingo
+          POSTGRES_PASSWORD: lexilingo_pass
+          POSTGRES_DB: lexilingo_rec_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U lexilingo"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+
     defaults:
       run:
         working-directory: ai-service
@@ -268,6 +281,38 @@ jobs:
 
       - name: Check app import
         run: python -c "from api.main import app; print(app.title)"
+
+      - name: Check RecGraph ranking
+        env:
+          ENVIRONMENT: development
+          LEARNER_STATE_MODE: "off"
+          BENCHMARK_REDIS_DISABLED: "1"
+          HF_HUB_OFFLINE: "1"
+        run: pytest tests/test_rec_graph*.py --tb=short -q
+
+      - name: Set up Flutter for the recommendation flow
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.38.9
+          channel: stable
+          cache: true
+
+      - name: Prepare Flutter test assets
+        working-directory: flutter-app
+        run: |
+          flutter pub get --enforce-lockfile
+          cp lib/firebase_options.dart.example lib/firebase_options.dart
+          touch .env .env.production
+
+      - name: Exercise Flutter, backend and RecGraph over HTTP
+        env:
+          RECSYS_FLUTTER_LIVE: "1"
+          TEST_DATABASE_URL: postgresql+asyncpg://lexilingo:lexilingo_pass@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/lexilingo_rec_test
+        run: |
+          python -m venv "$RUNNER_TEMP/rec-backend"
+          "$RUNNER_TEMP/rec-backend/bin/pip" install -r ../backend-service/requirements.txt
+          AI_PYTHON="$(command -v python)" BACKEND_PYTHON="$RUNNER_TEMP/rec-backend/bin/python" \
+            ../scripts/test_recsys_e2e.sh
 
       - name: Run focused STT tests
         run: |
@@ -468,7 +513,7 @@ jobs:
           ANALYZE_EXIT=${ANALYZE_EXIT:-0}
           echo "=== Analyze exit code: $ANALYZE_EXIT ==="
           tail -5 analyze-output.txt
-          exit $ANALYZE_EXIT
+          exit "$ANALYZE_EXIT"
 
       - name: Upload analyze output
         if: always()
