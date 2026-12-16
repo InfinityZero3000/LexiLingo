@@ -27,7 +27,7 @@ Architecture:
 │    ┌──────────────────────┼──────────────────────┐          │
 │    ▼           ▼          ▼          ▼           ▼          │
 │ ┌──────┐  ┌──────┐   ┌──────┐   ┌──────┐   ┌──────┐         │
-│ │ Qwen │  │Whispr│   │ TTS  │   │HuBERT│   │LLaMA │         │
+│ │ Qwen │  │Whispr│   │ TTS  │   │Pronun│   │LLaMA │         │
 │ │(chat)│  │(stt) │   │(piper│   │(pron)│   │ (vi) │         │
 │ └──────┘  └──────┘   └──────┘   └──────┘   └──────┘         │
 │                                                             │
@@ -348,12 +348,13 @@ class ModelGateway:
         """Ensure model is loaded (with lock for thread safety)"""
         model_info = self._models[model_name]
         
-        if model_info.status == ModelStatus.READY:
+        # BUSY is loaded too: reloading it for a second caller would hold two copies.
+        if model_info.status in (ModelStatus.READY, ModelStatus.BUSY):
             return
         
         async with self._locks[model_name]:
             # Double check after acquiring lock
-            if model_info.status == ModelStatus.READY:
+            if model_info.status in (ModelStatus.READY, ModelStatus.BUSY):
                 return
             
             await self._load_model(model_name)
@@ -580,9 +581,7 @@ class ModelGateway:
             "speak": "piper",
             
             # Pronunciation
-            "pronunciation": "hubert",
-            "phoneme": "hubert",
-            "accent": "hubert",
+            "pronunciation": "pronunciation",
             
             # Vietnamese — routes to Qwen (llama_vi not registered)
             "translate_vi": "qwen",

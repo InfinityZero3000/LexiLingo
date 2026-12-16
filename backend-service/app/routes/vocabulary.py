@@ -60,7 +60,7 @@ router = APIRouter(tags=["vocabulary"])
 
 
 def _pronunciation_feedback(score: float) -> tuple[int, str, int]:
-    """Map HuBERT score to UI stars, label, and review quality."""
+    """Map a pronunciation score to UI stars, label, and review quality."""
     if score >= 80:
         return 3, "Amazing", 5
     if score >= 60:
@@ -597,7 +597,7 @@ async def evaluate_pronunciation(
     Evaluate a user's pronunciation for a vocabulary item.
 
     The backend keeps this as a thin authenticated proxy so Flutter only talks
-    to backend-service while ai-service owns HuBERT model execution.
+    to backend-service while ai-service owns speech recognition.
     """
     vocab = await vocabulary_crud.get_vocabulary_item(db, vocabulary_id)
     if not vocab:

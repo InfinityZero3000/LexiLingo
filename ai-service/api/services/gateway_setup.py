@@ -50,7 +50,7 @@ async def setup_gateway(
         logger.info("Skipped: qwen (OLLAMA_ENABLED is off) — chat runs on Groq")
     await _register_whisper(gateway)
     await _register_piper(gateway)
-    await _register_hubert(gateway)
+    await _register_pronunciation(gateway)
     await _register_minilm(gateway)
     
     if use_gemini_fallback:
@@ -170,37 +170,37 @@ async def _register_piper(gateway: ModelGateway) -> None:
     logger.info("Registered: piper (tts)")
 
 
-async def _register_hubert(gateway: ModelGateway) -> None:
-    """Register HuBERT model for pronunciation analysis."""
-    from api.services.handlers.hubert_handler import HuBERTHandler, HuBERTConfig
-    
+async def _register_pronunciation(gateway: ModelGateway) -> None:
+    """A small Whisper model for pronunciation practice, loaded on demand and dropped when idle."""
+    from api.services.stt.engines.faster_whisper import FasterWhisperVerifier
+
     async def loader():
-        config = HuBERTConfig(
-            model_id=os.getenv("HUBERT_MODEL_ID", "facebook/hubert-large-ls960-ft"),
-            model_path=os.getenv("HUBERT_MODEL_PATH"),
-            device=os.getenv("MODEL_DEVICE", "auto"),
+        verifier = FasterWhisperVerifier(
+            os.getenv("PRONUNCIATION_MODEL", "tiny.en"),
+            device="cpu",
+            compute_type="int8",
+            beam_size=5,
         )
-        handler = HuBERTHandler(config)
-        await handler.load()
-        return handler
-    
+        await verifier.load()
+        return verifier
+
     async def unloader(instance):
         if instance:
-            await instance.unload()
-    
+            await instance.close()
+
     gateway.register(
-        name="hubert",
+        name="pronunciation",
         model_type="pronunciation",
         loader_fn=loader,
         unloader_fn=unloader,
-        description="HuBERT for pronunciation analysis",
-        estimated_memory_mb=1200,
-        priority=ModelPriority.LOW,  # Less frequently used
-        idle_timeout_seconds=120,  # 2 minutes
+        description="Faster-Whisper for pronunciation practice",
+        estimated_memory_mb=300,
+        priority=ModelPriority.LOW,
+        idle_timeout_seconds=120,
         preload=False,
     )
-    
-    logger.info("Registered: hubert (pronunciation)")
+
+    logger.info("Registered: pronunciation")
 
 
 async def _register_gemini(gateway: ModelGateway) -> None:
@@ -286,7 +286,7 @@ TASK_ROUTING = {
     "tts": "piper",
     "synthesize": "piper",
     
-    "pronunciation": "hubert",
+    "pronunciation": "pronunciation",
     
     # Embeddings
     "embed": "minilm",
