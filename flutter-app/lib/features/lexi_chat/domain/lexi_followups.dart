@@ -1,9 +1,14 @@
+import 'package:lexilingo_app/features/chat/presentation/widgets/chat_rich_blocks.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 
 /// [i18nKey] is what the learner reads (their app language); [prompt] is what
 /// Lexi receives — always English, since Lexi only works in English.
 enum LexiFollowup {
   explainMistake('lexiChat.followupExplainMistake', 'Explain my mistake'),
+  visualize(
+    'lexiChat.followupVisualize',
+    'Visualize that with a clear grammar formula or comparison card and examples',
+  ),
   useInSentence(
     'lexiChat.followupUseInSentence',
     'Use that word in a sentence',
@@ -38,12 +43,26 @@ List<LexiFollowup> lexiFollowups(
 }) {
   final text = message.content;
   final isQuestion = endsWithQuestion(text);
+  final alreadyVisual = hasVisualChatBlock(text);
+  final hasRuleOrHighlights =
+      text.contains('**') ||
+      text.contains('\n•') ||
+      text.contains('\n- ') ||
+      text.contains('\n* ');
+
   final picks = <LexiFollowup>[
     if (message.hasCorrections) LexiFollowup.explainMistake,
     if (text.contains('```vocab')) LexiFollowup.useInSentence,
-    if (text.contains('```vocab') || text.contains('```fix'))
+    if (text.contains('```vocab') ||
+        text.contains('```fix') ||
+        text.contains('```grammar') ||
+        text.contains('```compare'))
       LexiFollowup.quizMe,
-    if (text.contains('```steps') || text.contains('|---'))
+    if (!alreadyVisual && hasRuleOrHighlights) LexiFollowup.visualize,
+    if (text.contains('```steps') ||
+        text.contains('```grammar') ||
+        text.contains('```compare') ||
+        text.contains('|---'))
       LexiFollowup.giveExample,
     LexiFollowup.giveExample,
     LexiFollowup.simpler,

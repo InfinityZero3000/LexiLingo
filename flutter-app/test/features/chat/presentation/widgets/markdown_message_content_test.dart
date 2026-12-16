@@ -137,16 +137,110 @@ Here is your progress:
       expect(find.byIcon(Icons.bookmark_add_outlined), findsOneWidget);
     });
 
+    testWidgets('grammar and compare cards render visual formula and columns', (
+      t,
+    ) async {
+      await pump(
+        t,
+        'Let us break it down:\n'
+        '```grammar\n'
+        'title: Present Simple — like vs likes\n'
+        'use: Habits and preferences\n'
+        'formula: [I / You / We / They] + [like] + [noun]\n'
+        'formula2: [He / She / It] + [likes] + [noun]\n'
+        'right: She **likes** coffee.\n'
+        'wrong: He like pizza.\n'
+        'tip: Add -s for he, she, it.\n'
+        '```\n'
+        '```compare\n'
+        'title: Make vs Do\n'
+        'left: Make | Create or produce | make coffee\n'
+        'right: Do | Actions and tasks | do homework\n'
+        'tip: Use **make** for results.\n'
+        '```',
+      );
+
+      for (final expected in [
+        'Present Simple — like vs likes',
+        'Habits and preferences',
+        'I / You / We / They',
+        'He / She / It',
+        'He like pizza.',
+        'Make vs Do',
+        'Create or produce',
+        'Actions and tasks',
+      ]) {
+        expect(
+          find.textContaining(expected, findRichText: true),
+          findsWidgets,
+          reason: expected,
+        );
+      }
+      expect(find.textContaining('formula:', findRichText: true), findsNothing);
+      expect(find.textContaining('left:', findRichText: true), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('interactive highlight pills render brightly and fire onTap', (
+      t,
+    ) async {
+      final tapped = <String>[];
+      final palette = ChatHighlightPalette.forBrightness(true);
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: MarkdownMessageContent(
+              content:
+                  'Go to the **Learn** tab and notice *likes* vs **like**.',
+              isDark: true,
+              selectable: false,
+              highlightColor: palette.strongFill,
+              onHighlightTap: tapped.add,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.byType(MarkdownHighlightPill), findsNWidgets(3));
+
+      await t.tap(find.text('Learn'));
+      await t.pump();
+      await t.tap(find.text('likes'));
+      await t.pump();
+
+      expect(tapped, ['Learn', 'likes']);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('malformed blocks render nothing and never crash', (t) async {
       await pump(
         t,
-        '```vocab\nmeaning only\n```\n```fix\nwrong: x\n```\n```steps\n\n```',
+        '```vocab\nmeaning only\n```\n```fix\nwrong: x\n```\n```steps\n\n```\n'
+        '```grammar\n\n```\n```compare\nleft: Only one side\n```',
       );
       expect(t.takeException(), isNull);
     });
   });
 
-  group('splitChatBlocks', () {
+  group('splitChatBlocks & hasVisualChatBlock', () {
+    test('detects visual fences and markdown tables', () {
+      expect(hasVisualChatBlock('Plain **bold** bullet'), isFalse);
+      expect(
+        hasVisualChatBlock('Rule:\n```grammar\ntitle: X\n```'),
+        isTrue,
+      );
+      expect(
+        hasVisualChatBlock('Compare:\n```compare\nleft: A|b\nright: C|d\n```'),
+        isTrue,
+      );
+      expect(
+        hasVisualChatBlock('| A | B |\n| --- | --- |\n| 1 | 2 |'),
+        isTrue,
+      );
+    });
     test('plain text stays one markdown segment', () {
       final s = splitChatBlocks('hello **x**');
       expect(s.length, 1);

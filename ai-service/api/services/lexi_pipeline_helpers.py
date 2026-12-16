@@ -146,10 +146,52 @@ def _generate_gtts_b64(clean_text: str) -> str:
     return base64.b64encode(buf.read()).decode('utf-8')
 
 
+_RICH_FENCE_RE = re.compile(
+    r"```(?:chart|callout|vocab|fix|steps|grammar|compare)[ \t]*\n(.*?)```",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_rich_fences_for_tts(text: str) -> str:
+    """Remove structured visual card blocks so TTS only speaks natural prose."""
+    without_fences = _RICH_FENCE_RE.sub(" ", text)
+    # Also drop markdown table separator lines and pipes if a table is present.
+    lines = [
+        line.replace("|", " ")
+        for line in without_fences.splitlines()
+        if not re.match(r"^\s*\|?[\s:-]+\|[\s|:-]*$", line)
+    ]
+    prose = re.sub(r"\s+", " ", " ".join(lines)).strip()
+    if prose:
+        return prose
+
+    # Fallback when a reply consisted solely of a structured block: keep values
+    # of human-readable lines without field prefixes or JSON.
+    fallback_parts: List[str] = []
+    for match in _RICH_FENCE_RE.finditer(text):
+        body = match.group(1).strip()
+        if body.startswith("{"):
+            continue
+        for raw_line in body.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if ":" in line:
+                key, val = line.split(":", 1)
+                if key.strip().lower() in {"ipa", "pos"}:
+                    continue
+                line = val.strip()
+            line = re.sub(r"[\[\]|]", " ", line)
+            if line:
+                fallback_parts.append(line)
+    return re.sub(r"\s+", " ", ". ".join(fallback_parts)).strip()
+
+
 async def synthesize_tts(text: str) -> Optional[str]:
     """Generate TTS audio and return base64-encoded MP3."""
     try:
-        clean = re.sub(r'[*_~`#]', '', text)
+        spoken = strip_rich_fences_for_tts(text)
+        clean = re.sub(r'[*_~`#]', '', spoken)
         clean = re.sub(r'[\U00010000-\U0010ffff]', '', clean, flags=re.UNICODE)
         clean = clean.strip()
         if not clean:

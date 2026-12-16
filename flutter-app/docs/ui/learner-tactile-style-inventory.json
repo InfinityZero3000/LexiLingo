@@ -32725,6 +32725,694 @@
       "category": "eligible",
       "group": 5,
       "status": "inventoried"
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/markdown_message_content.dart::MarkdownMessageContent::BoxDecoration::2",
+      "path": "lib/features/chat/presentation/widgets/markdown_message_content.dart",
+      "entryPoint": "surface",
+      "symbol": "MarkdownMessageContent",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 227,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/markdown_message_content.dart::MarkdownHighlightPill::BoxDecoration::0",
+      "path": "lib/features/chat/presentation/widgets/markdown_message_content.dart",
+      "entryPoint": "surface",
+      "symbol": "MarkdownHighlightPill",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 349,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatSegment::Card::5",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatSegment",
+      "callKind": "Card",
+      "ordinal": 5,
+      "line": 63,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatSegment::Card::6",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatSegment",
+      "callKind": "Card",
+      "ordinal": 6,
+      "line": 64,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::Card::0",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 472,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::Card::0",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 837,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::Card::1",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "Card",
+      "ordinal": 1,
+      "line": 908,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::Card::2",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "Card",
+      "ordinal": 2,
+      "line": 1015,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::Card::3",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "Card",
+      "ordinal": 3,
+      "line": 1017,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::Card::4",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "Card",
+      "ordinal": 4,
+      "line": 1026,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::BoxDecoration::0",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 593,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::BoxDecoration::1",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 610,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::BoxDecoration::2",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 660,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::BoxDecoration::3",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 3,
+      "line": 701,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatGrammarCard::BoxDecoration::4",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatGrammarCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 786,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::BoxDecoration::0",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 917,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::BoxDecoration::1",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 953,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart::ChatCompareCard::BoxDecoration::2",
+      "path": "lib/features/chat/presentation/widgets/chat_rich_blocks.dart",
+      "entryPoint": "surface",
+      "symbol": "ChatCompareCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 976,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::showModalBottomSheet::0",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "overlay",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 44,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::0",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 158,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::1",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 187,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::2",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 203,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::3",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 3,
+      "line": 252,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::4",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 308,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::5",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 5,
+      "line": 335,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::6",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 6,
+      "line": 399,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart::LexiHighlightSheet::BoxDecoration::7",
+      "path": "lib/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LexiHighlightSheet",
+      "callKind": "BoxDecoration",
+      "ordinal": 7,
+      "line": 541,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF137FEC",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFF6F7F8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFF19FCFC",
+          "fill": "0xFF243241",
+          "pageBackground": "0xFF151C26",
+          "intermediateFill": null
+        }
+      }
     }
   ],
   "boundaries": [

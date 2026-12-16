@@ -1910,7 +1910,17 @@
     "wentQuiet": "嘎嘎！好像断了。能再问一次吗？",
     "smallGlitch": "嘎嘎！出了点小故障。能再问一次吗？",
     "somethingWrong": "嘎嘎！出错了。",
-    "voiceMessagePlaceholder": "语音消息..."
+    "voiceMessagePlaceholder": "语音消息...",
+    "followupVisualize": "可视化讲解",
+    "visualizeButton": "图解",
+    "highlightKeyTermBadge": "重点词汇",
+    "highlightPhraseBadge": "重点短语",
+    "highlightCopyTooltip": "复制",
+    "highlightCopied": "已复制",
+    "highlightContextLabel": "Lexi 消息中的语境",
+    "highlightVisualizeAction": "图解与详细解析",
+    "highlightExamplesAction": "查看例句",
+    "highlightSaveWordAction": "保存单词"
   },
   "youtube": {
     "subtitles": "字幕",
