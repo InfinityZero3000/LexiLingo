@@ -43,8 +43,10 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) =>
-              SessionCompleteScreen(session: provider.buildSummary()),
+          builder: (_) => SessionCompleteScreen(
+            session: provider.buildSummary(),
+            isQuiz: true,
+          ),
         ),
       );
     }

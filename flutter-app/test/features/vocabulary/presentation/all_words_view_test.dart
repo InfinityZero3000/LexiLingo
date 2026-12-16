@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dar
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocab_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_words_usecase.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/pages/vocab_library_page.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/all_words_view.dart';
 
@@ -101,6 +102,42 @@ Future<VocabProvider> _pump(
 }
 
 void main() {
+  testWidgets('topic chips stay centred and All clears the active tag', (
+    tester,
+  ) async {
+    final repo = _Repo([
+      VocabWord(word: 'cat', definition: 'animal', tags: ['pets', 'seed']),
+      VocabWord(word: 'car', definition: 'vehicle'),
+    ]);
+    final vocab = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+    );
+    await vocab.loadWords();
+    addTearDown(vocab.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: vocab,
+        child: const MaterialApp(home: VocabLibraryPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final all = find.text('vocabulary.filterAll');
+    final chip = find.ancestor(of: all, matching: find.byType(ChoiceChip));
+    expect(tester.getSize(chip).height, greaterThanOrEqualTo(44));
+    expect(tester.getCenter(all).dy, closeTo(tester.getCenter(chip).dy, 1));
+    expect(find.text('Seed'), findsNothing);
+    await tester.tap(find.text('Pets'));
+    await tester.pumpAndSettle();
+    expect(vocab.selectedTag, 'pets');
+    expect(vocab.filteredWords.single.word, 'cat');
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(vocab.selectedTag, isNull);
+    expect(vocab.filteredWords, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shows the library total and loads the next page on scroll', (
     tester,
   ) async {
