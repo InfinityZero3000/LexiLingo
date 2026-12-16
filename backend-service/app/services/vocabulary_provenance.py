@@ -4,8 +4,10 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from app.models.vocabulary import BASIC_DISCOVERY_WORDS, normalized_vocabulary_word
-from app.services.vocabulary_catalog_policy import has_tag, is_placeholder_definition
+from sqlalchemy import inspect
+
+from app.models.vocabulary import BASIC_DISCOVERY_WORDS, VocabularyItem, normalized_vocabulary_word
+from app.services.vocabulary_catalog_policy import is_placeholder_definition
 
 POS_ALIASES = {
     "n": "noun", "number": "noun", "v": "verb", "be-verb": "verb", "do-verb": "verb",
@@ -30,17 +32,28 @@ def load_cefr_labels(cefr_j: Path, octanove: Path) -> dict[tuple[str, str], tupl
     return result
 
 
-def provenance_values(item, labels: dict) -> dict:
+def invalidate_edited_provenance(item: VocabularyItem) -> None:
+    """An edited entry needs manual review even if its original Anki tags remain."""
+    attrs = inspect(item).attrs
+    if any(attrs[key].history.has_changes() for key in ("word", "part_of_speech", "definition", "difficulty_level")):
+        item.cefr_source = "manual"
+        item.content_status = "unverified"
+
+
+def provenance_values(item: VocabularyItem, labels: dict) -> dict:
     normalized = normalized_vocabulary_word(item.word)
     values = {"normalized_word": normalized, "is_basic": normalized in BASIC_DISCOVERY_WORDS}
+    # Preserve both approved and pending manual reviews across backfills.
+    if item.cefr_source == "manual":
+        return values
     pos = getattr(item.part_of_speech, "value", item.part_of_speech)
     label = labels.get((normalized, pos))
-    trusted_source = has_tag(item.tags, "anki_5000")
-    # Manually reviewed metadata stays authoritative across idempotent reruns.
-    if item.cefr_source == "manual" and item.content_status == "trusted":
-        return values
-    if trusted_source and not is_placeholder_definition(item.definition) and label:
+    # A topic or flattened tag cannot prove where a definition came from.
+    trusted_source = isinstance(item.tags, dict) and item.tags.get("source") == "anki_5000"
+    if not trusted_source:
+        values.update(cefr_source="unverified", content_status="unverified")
+    elif label and not is_placeholder_definition(item.definition):
         values.update(difficulty_level=label[0], cefr_source=label[1], content_status="trusted")
-    elif trusted_source:
+    else:
         values.update(cefr_source="frequency", content_status="unverified")
     return values

@@ -70,6 +70,7 @@ from app.schemas.course import (
 )
 from app.schemas.response import ApiResponse
 from app.services.open_courses import adapters, quality
+from app.services.vocabulary_provenance import invalidate_edited_provenance
 from app.services import content_deletion, content_evidence, exercise_generation, open_courses
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -1388,7 +1389,8 @@ async def update_vocabulary(
     if part_of_speech is not None: vocab.part_of_speech = part_of_speech
     if pronunciation is not None: vocab.pronunciation = pronunciation
     if difficulty_level is not None: vocab.difficulty_level = difficulty_level
-    
+    invalidate_edited_provenance(vocab)
+
     await db.commit()
     await db.refresh(vocab)
     
