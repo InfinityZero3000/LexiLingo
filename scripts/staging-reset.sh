@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib-staging.sh"
 [[ -f "${STG_BASELINE}" ]] || { echo "no baseline: run staging-load-dump.sh first" >&2; exit 1; }
 gzip -t "${STG_BASELINE}"
 
-compose stop backend-service backend-reminder-worker backend-reminder-beat >/dev/null 2>&1 || true
+compose stop backend-service backend-reminder-worker >/dev/null 2>&1 || true
 psql_stg -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 gunzip -c "${STG_BASELINE}" | psql_stg -q >/dev/null
 compose exec -T redis sh -c 'redis-cli -a "$REDIS_PASSWORD" FLUSHALL' >/dev/null 2>&1

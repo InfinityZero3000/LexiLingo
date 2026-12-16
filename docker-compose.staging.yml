@@ -54,10 +54,6 @@ services:
     profiles: [reminders]
     volumes: !override []
 
-  backend-reminder-beat:
-    <<: *staging-env
-    profiles: [reminders]
-
   ai-service:
     <<: *staging-env
     depends_on:

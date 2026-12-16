@@ -11,7 +11,7 @@ PASSWORD="${2:-$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c
 [[ -f "$DUMP" ]] || { echo "no such file: $DUMP" >&2; exit 1; }
 gzip -t "$DUMP"
 
-compose stop backend-service backend-reminder-worker backend-reminder-beat >/dev/null 2>&1 || true
+compose stop backend-service backend-reminder-worker >/dev/null 2>&1 || true
 psql_stg -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 gunzip -c "$DUMP" | psql_stg -q >/dev/null
 
