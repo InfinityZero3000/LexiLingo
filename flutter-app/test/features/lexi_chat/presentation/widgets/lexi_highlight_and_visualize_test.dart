@@ -46,6 +46,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LexiHighlightSheet), findsOneWidget);
+      expect(find.text('lexiChat.highlightSaveWordAction'), findsNothing);
       expect(
         find.textContaining('He / She / It', findRichText: true),
         findsWidgets,

@@ -7,6 +7,7 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_corrections_sheet.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:provider/provider.dart';
@@ -91,24 +92,6 @@ class LexiHighlightSheet extends StatelessWidget {
     return candidates.isNotEmpty ? candidates.first : withoutFences;
   }
 
-  bool _hasVoiceProvider(BuildContext context) {
-    try {
-      Provider.of<VoiceProvider>(context, listen: false);
-      return true;
-    } on ProviderNotFoundException {
-      return false;
-    }
-  }
-
-  bool _hasVocabProvider(BuildContext context) {
-    try {
-      // QuickSaveWordSheet reads VocabProvider from hostContext; check safely.
-      return hostContext.mounted;
-    } catch (_) {
-      return false;
-    }
-  }
-
   LexiCorrection? _matchingCorrection() {
     final lower = term.toLowerCase();
     for (final c in message.corrections) {
@@ -139,7 +122,10 @@ class LexiHighlightSheet extends StatelessWidget {
       message.linkedConcepts,
       message.conceptLabels,
     ).take(4).toList();
-    final canSpeak = _hasVoiceProvider(hostContext);
+    final voice = hostContext.mounted
+        ? hostContext.read<VoiceProvider?>()
+        : null;
+    final canSave = context.read<VocabProvider?>() != null;
 
     final highlightFill = isDark
         ? const Color(0xFF544210)
@@ -274,18 +260,13 @@ class LexiHighlightSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (canSpeak)
-                      Builder(
-                        builder: (_) => ChangeNotifierProvider<VoiceProvider>.value(
-                          value: Provider.of<VoiceProvider>(
-                            hostContext,
-                            listen: false,
-                          ),
-                          child: SpeakIconButton(
-                            text: term,
-                            size: 22,
-                            color: primary,
-                          ),
+                    if (voice != null)
+                      ChangeNotifierProvider<VoiceProvider>.value(
+                        value: voice,
+                        child: SpeakIconButton(
+                          text: term,
+                          size: 22,
+                          color: primary,
                         ),
                       ),
                   ],
@@ -397,7 +378,9 @@ class LexiHighlightSheet extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: primary.withValues(alpha: isDark ? 0.14 : 0.08),
+                          color: primary.withValues(
+                            alpha: isDark ? 0.14 : 0.08,
+                          ),
                           borderRadius: BorderRadius.circular(AppRadius.pill),
                           border: Border.all(
                             color: primary.withValues(alpha: 0.3),
@@ -475,9 +458,9 @@ class LexiHighlightSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
+                    if (canSave) const SizedBox(width: AppSpacing.sm),
                   ],
-                  if (_hasVocabProvider(context))
+                  if (canSave)
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () {
