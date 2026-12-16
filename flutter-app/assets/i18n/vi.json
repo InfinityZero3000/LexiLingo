@@ -2046,7 +2046,17 @@
     "wentQuiet": "Squawk! Mình bị im bặt mất rồi. Bạn hỏi lại được không?",
     "smallGlitch": "Squawk! Mình gặp chút trục trặc. Bạn hỏi lại được không?",
     "somethingWrong": "Squawk! Đã có lỗi xảy ra.",
-    "voiceMessagePlaceholder": "Tin nhắn thoại..."
+    "voiceMessagePlaceholder": "Tin nhắn thoại...",
+    "followupVisualize": "Minh hoạ trực quan",
+    "visualizeButton": "Minh hoạ",
+    "highlightKeyTermBadge": "Từ khoá nổi bật",
+    "highlightPhraseBadge": "Cụm từ trọng tâm",
+    "highlightCopyTooltip": "Sao chép",
+    "highlightCopied": "Đã sao chép",
+    "highlightContextLabel": "Ngữ cảnh trong tin nhắn của Lexi",
+    "highlightVisualizeAction": "Giải thích & minh hoạ trực quan",
+    "highlightExamplesAction": "Cho ví dụ",
+    "highlightSaveWordAction": "Lưu từ vựng"
   },
   "youtube": {
     "subtitles": "Phụ đề",

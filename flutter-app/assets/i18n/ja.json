@@ -1910,7 +1910,17 @@
     "wentQuiet": "スクワーク！途中で途切れちゃった。もう一度聞いてくれる？",
     "smallGlitch": "スクワーク！ちょっと不具合が起きた。もう一度聞いてくれる？",
     "somethingWrong": "スクワーク！問題が発生しました。",
-    "voiceMessagePlaceholder": "ボイスメッセージ..."
+    "voiceMessagePlaceholder": "ボイスメッセージ...",
+    "followupVisualize": "図解で説明して",
+    "visualizeButton": "図解",
+    "highlightKeyTermBadge": "重要語句",
+    "highlightPhraseBadge": "重要フレーズ",
+    "highlightCopyTooltip": "コピー",
+    "highlightCopied": "コピーしました",
+    "highlightContextLabel": "Lexiのメッセージ内の文脈",
+    "highlightVisualizeAction": "わかりやすく図解・解説",
+    "highlightExamplesAction": "例文を見る",
+    "highlightSaveWordAction": "単語を保存"
   },
   "youtube": {
     "subtitles": "字幕",

@@ -1,43 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
+import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
+import 'package:provider/provider.dart';
 
 import 'chat_chart_block.dart';
 import 'markdown_message_content.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-/// One piece of an AI message: plain markdown, or a fenced rich block.
-class ChatSegment {
-  final String? markdown;
-  final String? kind;
-  final String body;
-
-  const ChatSegment.markdown(this.markdown) : kind = null, body = '';
-  const ChatSegment.block(this.kind, this.body) : markdown = null;
-}
-
-const _kinds = 'chart|callout|vocab|fix|steps';
-final _closedFence = RegExp('```($_kinds)[ \\t]*\\n(.*?)```', dotAll: true);
-final _openFence = RegExp('```($_kinds)[ \\t]*(\\n|\$)');
-
-/// Splits [content] so rich fences render as their own widgets instead of
-/// sitting inside the markdown code-block box. A fence still being streamed
-/// (no closing ```) is dropped until it completes.
-List<ChatSegment> splitChatBlocks(String content) {
-  final out = <ChatSegment>[];
-  var pos = 0;
-  for (final m in _closedFence.allMatches(content)) {
-    if (m.start > pos)
-      out.add(ChatSegment.markdown(content.substring(pos, m.start)));
-    out.add(ChatSegment.block(m.group(1)!, m.group(2)!.trim()));
-    pos = m.end;
-  }
-  var tail = content.substring(pos);
-  final open = _openFence.firstMatch(tail);
-  if (open != null) tail = tail.substring(0, open.start);
-  if (tail.trim().isNotEmpty) out.add(ChatSegment.markdown(tail));
-  return out;
-}
+export 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 
 /// [saveSource] enables the bookmark on vocab cards (`sourceType`, `sourceReference`).
 Widget buildChatBlock(
@@ -49,20 +22,10 @@ Widget buildChatBlock(
   'vocab' => ChatVocabCard(body: s.body, saveSource: saveSource),
   'fix' => ChatFixCard(body: s.body),
   'steps' => ChatStepsCard(body: s.body),
+  'grammar' => ChatGrammarCard(body: s.body),
+  'compare' => ChatCompareCard(body: s.body),
   _ => const SizedBox.shrink(),
 };
-
-/// `key: value` lines → map (keys lower-cased, first colon splits).
-Map<String, String> parseChatFields(String body) {
-  final out = <String, String>{};
-  for (final line in body.split('\n')) {
-    final i = line.indexOf(':');
-    if (i <= 0) continue;
-    final v = line.substring(i + 1).trim();
-    if (v.isNotEmpty) out[line.substring(0, i).trim().toLowerCase()] = v;
-  }
-  return out;
-}
 
 Widget _md(String text, bool isDark, {double size = 14, Color? color}) =>
     MarkdownMessageContent(
@@ -76,6 +39,24 @@ Widget _md(String text, bool isDark, {double size = 14, Color? color}) =>
       ),
     );
 
+/// Renders a compact TTS listen button only when [VoiceProvider] is mounted
+/// in [context] (keeps standalone widget tests lightweight and mock-free).
+Widget? _maybeSpeakIcon(BuildContext context, String rawText, Color color) {
+  final cleaned = rawText
+      .replaceAll('**', '')
+      .replaceAll('*', '')
+      .replaceAll('`', '')
+      .trim();
+  if (cleaned.isEmpty || context.read<VoiceProvider?>() == null) return null;
+  return SizedBox(
+    width: 30,
+    height: 30,
+    child: FittedBox(
+      child: SpeakIconButton(text: cleaned, size: 18, color: color),
+    ),
+  );
+}
+
 class _Card extends StatelessWidget {
   final Color accent;
   final Widget child;
@@ -83,14 +64,15 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = _dark(context);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.1),
+        color: accent.withValues(alpha: isDark ? 0.12 : 0.08),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        border: Border.all(color: accent.withValues(alpha: isDark ? 0.4 : 0.3)),
       ),
       child: child,
     );
@@ -119,7 +101,10 @@ class ChatCalloutCard extends StatelessWidget {
     if (text.isEmpty) return const SizedBox.shrink();
 
     final (icon, color) = switch (kind) {
-      'tip' => (Icons.lightbulb_rounded, AppColors.warningDark),
+      'tip' => (
+        Icons.lightbulb_rounded,
+        isDark ? AppColors.accentYellow : AppColors.warningDark,
+      ),
       'warning' => (
         Icons.warning_amber_rounded,
         Theme.of(context).colorScheme.error,
@@ -158,6 +143,7 @@ class ChatVocabCard extends StatelessWidget {
     if (word == null) return const SizedBox.shrink();
     final primary = AppColorRoles.primary(isDark);
     final muted = AppColorRoles.textSecondary(isDark);
+    final speakBtn = _maybeSpeakIcon(context, word, primary);
 
     return _Card(
       accent: primary,
@@ -200,6 +186,7 @@ class ChatVocabCard extends StatelessWidget {
                     context,
                   ).textTheme.bodySmall?.copyWith(color: muted),
                 ),
+              if (speakBtn != null) speakBtn,
               if (saveSource != null)
                 InkWell(
                   onTap: () => showQuickSaveWordSheet(
@@ -263,22 +250,23 @@ class ChatFixCard extends StatelessWidget {
     final wrong = f['wrong'];
     final right = f['right'];
     if (wrong == null || right == null) return const SizedBox.shrink();
-    final bad = isDark
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.error;
-    final good = isDark ? context.status.success : context.status.success;
+    final bad = Theme.of(context).colorScheme.error;
+    final good = context.status.success;
+    final speakBtn = _maybeSpeakIcon(context, right, good);
 
-    Widget line(IconData icon, Color color, Widget text) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 16, color: color),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: text),
-      ],
-    );
+    Widget line(IconData icon, Color color, Widget text, {Widget? trailing}) =>
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: 16, color: color),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: text),
+            if (trailing != null) trailing,
+          ],
+        );
 
     return _Card(
       accent: good,
@@ -298,7 +286,12 @@ class ChatFixCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          line(Icons.check_rounded, good, _md(right, isDark, color: good)),
+          line(
+            Icons.check_rounded,
+            good,
+            _md(right, isDark, color: good),
+            trailing: speakBtn,
+          ),
           if (f['why'] != null) ...[
             const SizedBox(height: AppSpacing.sm),
             _md(
@@ -401,6 +394,576 @@ class ChatStepsCard extends StatelessWidget {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ```grammar — visual syntax/formula builder card for grammar patterns.
+///
+/// Fields:
+/// - `title:` Rule name (e.g. `Present Simple — like vs likes`)
+/// - `use:` When to use it
+/// - `formula:` / `formula2:` / `pattern:` / `rule:` Token chain like
+///   `[I / You / We / They] + [like] + [noun / V-ing]`
+/// - `right:` / `example:` Correct example sentence(s)
+/// - `wrong:` Common mistake to avoid
+/// - `tip:` Quick memory hook
+class ChatGrammarCard extends StatelessWidget {
+  final String body;
+  const ChatGrammarCard({super.key, required this.body});
+
+  List<String> _collectLines(List<String> prefixes) {
+    final results = <String>[];
+    for (final raw in body.split('\n')) {
+      final line = raw.trim();
+      final colon = line.indexOf(':');
+      if (colon <= 0) continue;
+      final key = line.substring(0, colon).trim().toLowerCase();
+      final val = line.substring(colon + 1).trim();
+      if (val.isEmpty) continue;
+      if (prefixes.any((p) => key == p || key.startsWith(p))) {
+        results.add(val);
+      }
+    }
+    return results;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = _dark(context);
+    final f = parseChatFields(body);
+    final formulas = _collectLines(['formula', 'pattern', 'rule']);
+    final rights = _collectLines(['right', 'example']);
+    final wrongs = _collectLines(['wrong']);
+    final title = f['title'];
+    final use = f['use'];
+    final tip = f['tip'];
+
+    if (formulas.isEmpty && rights.isEmpty && title == null) {
+      return const SizedBox.shrink();
+    }
+
+    final primary = AppColorRoles.primary(isDark);
+    final good = context.status.success;
+    final bad = Theme.of(context).colorScheme.error;
+    final warn = isDark ? AppColors.accentYellow : AppColors.warningDark;
+
+    final tokenPalette = isDark
+        ? const [
+            (
+              fill: Color(0xFF133E52),
+              border: Color(0xFF19FCFC),
+              text: Color(0xFFC8FFFF),
+            ),
+            (
+              fill: Color(0xFF564310),
+              border: Color(0xFFFFD644),
+              text: Color(0xFFFFF5BE),
+            ),
+            (
+              fill: Color(0xFF173D2B),
+              border: Color(0xFF3DFF8F),
+              text: Color(0xFFC8FFE0),
+            ),
+            (
+              fill: Color(0xFF35244F),
+              border: Color(0xFFA855F7),
+              text: Color(0xFFEFD9FF),
+            ),
+          ]
+        : const [
+            (
+              fill: Color(0xFFE0F2FE),
+              border: Color(0xFF0284C7),
+              text: Color(0xFF0A447A),
+            ),
+            (
+              fill: Color(0xFFFFECB3),
+              border: Color(0xFFF59E0B),
+              text: Color(0xFF3D2500),
+            ),
+            (
+              fill: Color(0xFFDCFCE7),
+              border: Color(0xFF16A34A),
+              text: Color(0xFF14532D),
+            ),
+            (
+              fill: Color(0xFFF3E8FF),
+              border: Color(0xFF9333EA),
+              text: Color(0xFF4C1D95),
+            ),
+          ];
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDarkCard : AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+          color: primary.withValues(alpha: isDark ? 0.45 : 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          if (title != null || use != null) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(
+                    Icons.account_tree_rounded,
+                    size: 16,
+                    color: primary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (title != null)
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColorRoles.textPrimary(isDark),
+                              ),
+                        ),
+                      if (use != null)
+                        Text(
+                          use,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColorRoles.textSecondary(isDark),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (formulas.isNotEmpty || rights.isNotEmpty)
+              const SizedBox(height: AppSpacing.md),
+          ],
+
+          // Visual formula chip chains
+          for (var r = 0; r < formulas.length; r++) ...[
+            if (r > 0) const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.surfaceDarkInk.withValues(alpha: 0.65)
+                    : AppColors.skyBackground,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                  color: isDark
+                      ? AppColors.borderDarkSoft
+                      : AppColors.skyBorder,
+                ),
+              ),
+              child: Builder(
+                builder: (_) {
+                  final tokens = tokenizeFormula(formulas[r]);
+                  var colorIdx = 0;
+                  return Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final tok in tokens)
+                        if (tok.isConnector)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Text(
+                              tok.text,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColorRoles.textSecondary(isDark),
+                                  ),
+                            ),
+                          )
+                        else
+                          Builder(
+                            builder: (_) {
+                              final c =
+                                  tokenPalette[colorIdx++ %
+                                      tokenPalette.length];
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.fill,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: c.border.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                                child: Text(
+                                  tok.text,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: c.text,
+                                      ),
+                                ),
+                              );
+                            },
+                          ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+
+          // Examples (Right & Wrong)
+          if (rights.isNotEmpty || wrongs.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            for (final right in rights)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Icon(
+                        Icons.check_circle_rounded,
+                        size: 16,
+                        color: good,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: _md(right, isDark)),
+                    if (_maybeSpeakIcon(context, right, good) case final speak?)
+                      speak,
+                  ],
+                ),
+              ),
+            for (final wrong in wrongs)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Icon(Icons.cancel_rounded, size: 16, color: bad),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        wrong.replaceAll('**', ''),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          height: 1.45,
+                          color: bad,
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+
+          // Tip footer
+          if (tip != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: warn.withValues(alpha: isDark ? 0.14 : 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.lightbulb_rounded, size: 15, color: warn),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(child: _md(tip, isDark, size: 12.5)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CompareItem {
+  final String label;
+  final String meaning;
+  final String example;
+
+  const _CompareItem({
+    required this.label,
+    required this.meaning,
+    required this.example,
+  });
+}
+
+/// ```compare — side-by-side visual comparison cards (e.g. `like vs likes`,
+/// `make vs do`, `Past Simple vs Present Perfect`).
+///
+/// Format:
+/// ```compare
+/// title: Make vs Do
+/// left: Make | Create or produce something | make coffee, make a plan
+/// right: Do | Actions, tasks, and work | do homework, do laundry
+/// tip: Use **make** for results you create, **do** for activities.
+/// ```
+class ChatCompareCard extends StatelessWidget {
+  final String body;
+  const ChatCompareCard({super.key, required this.body});
+
+  _CompareItem? _parseItem(String raw) {
+    final parts = raw
+        .split('|')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return null;
+    return _CompareItem(
+      label: parts[0],
+      meaning: parts.length > 1 ? parts[1] : '',
+      example: parts.length > 2 ? parts.sublist(2).join(' · ') : '',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = _dark(context);
+    String? title;
+    String? tip;
+    final items = <_CompareItem>[];
+
+    for (final rawLine in body.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final colon = line.indexOf(':');
+      if (colon > 0) {
+        final key = line.substring(0, colon).trim().toLowerCase();
+        final val = line.substring(colon + 1).trim();
+        if (key == 'title') {
+          if (val.isNotEmpty) title = val;
+          continue;
+        }
+        if (key == 'tip' || key == 'note') {
+          if (val.isNotEmpty) tip = val;
+          continue;
+        }
+        if (key == 'left' ||
+            key == 'right' ||
+            key.startsWith('item') ||
+            key.startsWith('option') ||
+            key == 'a' ||
+            key == 'b') {
+          final parsed = _parseItem(val);
+          if (parsed != null) items.add(parsed);
+          continue;
+        }
+      }
+      if (line.contains('|')) {
+        final parsed = _parseItem(line);
+        if (parsed != null) items.add(parsed);
+      }
+    }
+
+    if (items.length < 2) return const SizedBox.shrink();
+
+    final accents = isDark
+        ? const [
+            AppColors.primaryDarkMode,
+            AppColors.accentYellow,
+            AppColors.successNeon,
+            AppColors.purpleLight,
+          ]
+        : const [
+            AppColors.primary,
+            AppColors.cefrC,
+            AppColors.cefrA,
+            AppColors.warningDark,
+          ];
+
+    Widget buildColumnCard(int index, _CompareItem item) {
+      final accent = accents[index % accents.length];
+      final speakBtn = _maybeSpeakIcon(
+        context,
+        item.example.isNotEmpty ? item.example : item.label,
+        accent,
+      );
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.12 : 0.07),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+            color: accent.withValues(alpha: isDark ? 0.45 : 0.3),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.label.replaceAll('**', ''),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                if (speakBtn != null) speakBtn,
+              ],
+            ),
+            if (item.meaning.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              _md(item.meaning, isDark, size: 13),
+            ],
+            if (item.example.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.surfaceDarkInk.withValues(alpha: 0.6)
+                      : AppColors.surfaceLight.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: _md(
+                  item.example,
+                  isDark,
+                  size: 12,
+                  color: AppColorRoles.textSecondary(isDark),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDarkCard : AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+          color: isDark ? AppColors.borderDarkSoft : AppColors.grey200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null) ...[
+            Row(
+              children: [
+                Icon(
+                  Icons.compare_arrows_rounded,
+                  size: 18,
+                  color: AppColorRoles.primary(isDark),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColorRoles.textPrimary(isDark),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (items.length == 2 && constraints.maxWidth >= 260) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: buildColumnCard(0, items[0])),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: buildColumnCard(1, items[1])),
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.sm),
+                    buildColumnCard(i, items[i]),
+                  ],
+                ],
+              );
+            },
+          ),
+          if (tip != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.lightbulb_outline_rounded,
+                    size: 15,
+                    color: isDark
+                        ? AppColors.accentYellow
+                        : AppColors.warningDark,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _md(
+                    tip,
+                    isDark,
+                    size: 12.5,
+                    color: AppColorRoles.textSecondary(isDark),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

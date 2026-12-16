@@ -2046,7 +2046,17 @@
     "wentQuiet": "Squawk! Something went quiet. Can you ask that again?",
     "smallGlitch": "Squawk! I had a small glitch. Can you ask that again?",
     "somethingWrong": "Squawk! Something went wrong.",
-    "voiceMessagePlaceholder": "Voice message..."
+    "voiceMessagePlaceholder": "Voice message...",
+    "followupVisualize": "Visualize this rule",
+    "visualizeButton": "Visualize",
+    "highlightKeyTermBadge": "Highlighted Term",
+    "highlightPhraseBadge": "Key Phrase",
+    "highlightCopyTooltip": "Copy term",
+    "highlightCopied": "Copied to clipboard",
+    "highlightContextLabel": "In Lexi’s message",
+    "highlightVisualizeAction": "Explain & visualize",
+    "highlightExamplesAction": "Examples",
+    "highlightSaveWordAction": "Save Word"
   },
   "youtube": {
     "subtitles": "Subtitles",

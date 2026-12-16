@@ -1910,7 +1910,17 @@
     "wentQuiet": "끼룩! 답이 끊겼어. 다시 물어봐 줄래?",
     "smallGlitch": "끼룩! 작은 오류가 생겼어. 다시 물어봐 줄래?",
     "somethingWrong": "끼룩! 문제가 생겼어.",
-    "voiceMessagePlaceholder": "음성 메시지..."
+    "voiceMessagePlaceholder": "음성 메시지...",
+    "followupVisualize": "시각적으로 설명해 줘",
+    "visualizeButton": "시각화",
+    "highlightKeyTermBadge": "핵심 단어",
+    "highlightPhraseBadge": "핵심 표현",
+    "highlightCopyTooltip": "복사",
+    "highlightCopied": "클립보드에 복사됨",
+    "highlightContextLabel": "Lexi 메시지 맥락",
+    "highlightVisualizeAction": "시각 카드로 설명 보기",
+    "highlightExamplesAction": "예문 보기",
+    "highlightSaveWordAction": "단어 저장"
   },
   "youtube": {
     "subtitles": "자막",
