@@ -1,0 +1,124 @@
+word,part_of_speech,translation_vi,declared_cefr,declared_topic
+meticulous,adjective,tỉ mỉ,C1,work
+ubiquitous,adjective,có mặt khắp nơi,C1,technology
+mitigate,verb,giảm nhẹ,C1,business
+scrutinize,verb,xem xét kỹ lưỡng,C1,business
+leverage,verb,tận dụng,C1,business
+resilient,adjective,kiên cường,C1,economy
+ambiguity,noun,sự mơ hồ,C1,law
+substantiate,verb,chứng minh,C1,academic
+pragmatic,adjective,thực tế,C1,work
+exacerbate,verb,làm trầm trọng thêm,C1,health
+scalable,adjective,có thể mở rộng,C1,technology
+discrepancy,noun,sự chênh lệch,C1,business
+contentious,adjective,gây tranh cãi,C1,politics
+inevitable,adjective,không thể tránh khỏi,C1,general
+advocate,verb,ủng hộ,C1,environment
+sustainable,adjective,bền vững,C1,environment
+comprehensive,adjective,toàn diện,C1,academic
+underpin,verb,làm nền tảng cho,C1,general
+volatile,adjective,biến động,C1,economy
+negotiate,verb,đàm phán,C1,business
+compelling,adjective,thuyết phục,C1,academic
+deteriorate,verb,xấu đi,C1,health
+fluctuate,verb,dao động,C1,economy
+integrity,noun,sự chính trực,C1,work
+tangible,adjective,hữu hình,C1,business
+reluctant,adjective,miễn cưỡng,C1,general
+elaborate,verb,giải thích chi tiết,C1,work
+inherent,adjective,vốn có,C1,economy
+foster,verb,thúc đẩy,C1,education
+adhere,verb,tuân thủ,C1,work
+implication,noun,hệ quả,C1,academic
+disseminate,verb,phổ biến,C1,academic
+alleviate,verb,làm dịu bớt,C1,health
+coherent,adjective,mạch lạc,C1,education
+prevalent,adjective,phổ biến,C1,work
+undermine,verb,làm suy yếu,C1,work
+curriculum,noun,chương trình giảng dạy,C1,education
+autonomy,noun,sự tự chủ,C1,work
+mandatory,adjective,bắt buộc,C1,work
+trajectory,noun,"quỹ đạo, lộ trình",C1,business
+nuance,noun,sắc thái,C1,language
+eloquent,adjective,hùng biện,C1,language
+indispensable,adjective,không thể thiếu,C1,work
+feasible,adjective,khả thi,C1,business
+empirical,adjective,dựa trên thực nghiệm,C1,academic
+infrastructure,noun,cơ sở hạ tầng,C1,economy
+stringent,adjective,nghiêm ngặt,C1,law
+ramification,noun,hệ lụy,C1,business
+endeavor,noun,nỗ lực,C1,general
+perpetuate,verb,duy trì,C1,society
+overhaul,verb,đại tu,C1,technology
+credible,adjective,đáng tin cậy,C1,academic
+bureaucracy,noun,bộ máy quan liêu,C1,politics
+diversify,verb,đa dạng hóa,C1,economy
+tenacious,adjective,kiên trì,C1,work
+paradigm,noun,mô hình,C1,technology
+accountable,adjective,chịu trách nhiệm,C1,work
+surge,noun,sự tăng vọt,C1,economy
+revenue,noun,doanh thu,C1,business
+pollutant,noun,chất gây ô nhiễm,C1,environment
+algorithm,noun,thuật toán,C1,technology
+architecture,noun,kiến trúc,C1,technology
+refactor,verb,tái cấu trúc mã,C1,technology
+deprecate,verb,ngừng hỗ trợ,C1,technology
+latency,noun,độ trễ,C1,technology
+redundancy,noun,dự phòng,C1,technology
+encryption,noun,mã hóa,C1,technology
+vulnerability,noun,lỗ hổng,C1,technology
+deploy,verb,triển khai,C1,technology
+bottleneck,noun,điểm nghẽn,C1,technology
+maintainable,adjective,dễ bảo trì,C1,technology
+legacy,adjective,"cũ, kế thừa",C1,technology
+iterate,verb,lặp để cải tiến,C1,technology
+robust,adjective,"mạnh mẽ, ổn định",C1,technology
+compatibility,noun,khả năng tương thích,C1,technology
+optimize,verb,tối ưu hóa,C1,technology
+integrate,verb,tích hợp,C1,technology
+prototype,noun,bản mẫu,C1,technology
+debug,verb,gỡ lỗi,C1,technology
+automate,verb,tự động hóa,C1,technology
+bandwidth,noun,băng thông,C1,technology
+stakeholder,noun,bên liên quan,C1,business
+milestone,noun,cột mốc,C1,business
+deadline,noun,hạn chót,C1,work
+prioritize,verb,ưu tiên,C1,work
+collaborate,verb,cộng tác,C1,work
+requirement,noun,yêu cầu,C1,work
+deliverable,noun,sản phẩm bàn giao,C1,work
+workaround,noun,giải pháp tạm thời,C1,technology
+oversight,noun,sự sơ suất,C1,work
+compliance,noun,sự tuân thủ,C1,law
+mitigation,noun,sự giảm thiểu,C1,business
+procurement,noun,mua sắm,C1,business
+benchmark,noun,chuẩn so sánh,C1,business
+metric,noun,chỉ số,C1,business
+forecast,verb,dự báo,C1,economy
+liability,noun,trách nhiệm pháp lý,C1,business
+expedite,verb,đẩy nhanh,C1,work
+streamline,verb,tinh giản,C1,work
+cumbersome,adjective,rườm rà,C1,work
+concurrent,adjective,đồng thời,C1,technology
+granular,adjective,chi tiết,C1,technology
+seamless,adjective,liền mạch,C1,technology
+proprietary,adjective,độc quyền,C1,technology
+obsolete,adjective,lỗi thời,C1,technology
+intricate,adjective,"phức tạp, tinh vi",C1,technology
+cohesive,adjective,gắn kết,C1,work
+proactive,adjective,chủ động,C1,work
+tedious,adjective,tẻ nhạt,C1,work
+profound,adjective,sâu sắc,C1,general
+mandate,noun,sự ủy quyền,C1,business
+meticulously,adverb,một cách tỉ mỉ,C1,work
+inadvertently,adverb,vô tình,C1,work
+substantially,adverb,đáng kể,C1,economy
+consequently,adverb,do đó,C1,general
+nevertheless,adverb,tuy nhiên,C1,general
+arguably,adverb,có thể cho rằng,C1,general
+predominantly,adverb,chủ yếu,C1,general
+henceforth,adverb,từ nay về sau,C1,work
+subsequently,adverb,sau đó,C1,general
+unprecedented,adjective,chưa từng có,C1,general
+spearhead,verb,dẫn đầu,C1,business
+facilitate,verb,tạo điều kiện,C1,work

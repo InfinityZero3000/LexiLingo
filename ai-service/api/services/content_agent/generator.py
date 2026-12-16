@@ -86,6 +86,30 @@ def assemble_courses(
 ) -> list[CourseArtifact]:
     """`lessons` are in `planned_lessons` order."""
     done = iter(lessons)
+
+    def scoped_lesson(course_index: int, unit_index: int, lesson_index: int) -> LessonArtifact:
+        # Lesson order starts over in each unit. Scope IDs at assembly so both
+        # freshly generated and resumed lessons are unique across the artifact.
+        lesson = next(done).model_copy(deep=True)
+
+        def scoped_id(exercise_id: str) -> str:
+            return _stable_id("exercise", course_index, unit_index, lesson_index, exercise_id)
+
+        for exercise in lesson.exercises:
+            exercise.id = scoped_id(exercise.id)
+        if lesson.verification is not None:
+            for key in ("exercises", "flags"):
+                if key in lesson.verification:
+                    lesson.verification[key] = {
+                        scoped_id(exercise_id): value
+                        for exercise_id, value in lesson.verification[key].items()
+                    }
+            if "dropped" in lesson.verification:
+                lesson.verification["dropped"] = [
+                    scoped_id(exercise_id) for exercise_id in lesson.verification["dropped"]
+                ]
+        return lesson
+
     return [
         CourseArtifact(
             title=course.title,
@@ -97,12 +121,15 @@ def assemble_courses(
                     title=unit.title,
                     description=f"Topic-based {course.level.value} practice.",
                     order_index=unit.order_index,
-                    lessons=[next(done) for _ in unit.lessons],
+                    lessons=[
+                        scoped_lesson(course_index, unit_index, lesson_index)
+                        for lesson_index, _ in enumerate(unit.lessons)
+                    ],
                 )
-                for unit in course.units
+                for unit_index, unit in enumerate(course.units)
             ],
         )
-        for course in plan.courses
+        for course_index, course in enumerate(plan.courses)
     ]
 
 
