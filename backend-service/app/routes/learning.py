@@ -32,7 +32,7 @@ from app.services.xp_service import (
     record_xp_reward,
 )
 from app.models.user import User
-from app.models.course import Course, Unit, Lesson, base_type_for
+from app.models.course import Course, Unit, Lesson, UI_TYPE_TO_BASE_TYPE, base_type_for, option_text
 from app.models.progress import (
     UserProgress,
     UserCourseProgress,
@@ -117,6 +117,54 @@ def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
     return ex.model_copy(update=update)
 
 
+def _grading_type(ex: dict, options: list[str]) -> str:
+    """Never let a client select a more permissive grading rule."""
+    ui_type = ex.get("ui_type")
+    grade = base_type_for(ui_type) or ex.get("type")
+    if grade in UI_TYPE_TO_BASE_TYPE.values():
+        return grade
+
+    # Old lessons without either type are unambiguous only when one displayed
+    # choice matches the stored answer under the same rules used for grading.
+    if grade in (None, "") and ui_type in (None, "") and len(options) >= 2:
+        choices = [_exact_choice(option) for option in options]
+        answer = ex.get("correct_answer")
+        if isinstance(answer, str) and choices.count(_exact_choice(answer)) == 1:
+            return "multiple_choice"
+    raise HTTPException(status.HTTP_409_CONFLICT, "Question grading type is missing or unsupported")
+
+
+def _resolved_exercises(lesson: Lesson) -> dict[str, dict]:
+    """Resolve stored questions identically at start, display and submission."""
+    raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
+    if not isinstance(raw, list):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Invalid lesson exercises")
+    resolved = {}
+    for ex in raw:
+        key = ex.get("id") if isinstance(ex, dict) else None
+        if isinstance(key, bool) or not isinstance(key, (str, int)):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Invalid question ID")
+        qid = str(key)
+        if not qid.strip() or len(qid) > 255 or qid in resolved:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Invalid or duplicate question ID")
+
+        options = ex.get("options")
+        if options is None:
+            options = []
+        if not isinstance(options, list):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Invalid question options")
+        texts = []
+        for opt in options:
+            text = option_text(opt) if isinstance(opt, (str, dict)) else None
+            if not isinstance(text, str) or not text.strip():
+                raise HTTPException(status.HTTP_409_CONFLICT, "Invalid option text")
+            texts.append(text)
+        if ex.get("ui_type") is not None and not isinstance(ex["ui_type"], str):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Invalid question UI type")
+        resolved[qid] = {**ex, "id": qid, "type": _grading_type(ex, texts), "options": texts}
+    return resolved
+
+
 async def _published_lesson(db: AsyncSession, lesson_id: UUID) -> Lesson:
     """Unpublishing also suspends open attempts and partner access."""
     result = await db.execute(
@@ -151,8 +199,7 @@ async def get_exercise_audio(
     """Speech for a listening exercise whose answer is what is spoken."""
     lesson = await _accessible_lesson(db, lesson_id, current_user)
     await enforce_tts_rate_limit(current_user.id)
-    raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
-    ex = next((e for e in raw if str(e.get("id", "")) == exercise_id), None)
+    ex = _resolved_exercises(lesson).get(exercise_id)
     text = str((ex or {}).get("correct_answer") or "").strip()
     if not ex or str(ex.get("ui_type") or "") not in _HEARD_ANSWER_UI_TYPES or not text:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No audio for this exercise")
@@ -177,6 +224,13 @@ async def start_lesson(
     # Match answer/complete lock order. Serialize even when no attempt exists yet.
     current_user = await lock_reward_user(db, current_user)
     lesson = await _accessible_lesson(db, lesson_id, current_user)
+
+    # Validate before closing an exhausted attempt or granting a new one.
+    total_questions = len(_resolved_exercises(lesson))
+    if total_questions == 0:
+        if settings.is_production:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Lesson content is missing exercises")
+        total_questions = len(_generate_demo_exercises(lesson.title))
 
     # Check for active attempt (not finished)
     result = await db.execute(
@@ -221,16 +275,6 @@ async def start_lesson(
             )
         )
     
-    # Determine total questions dynamically from lesson content or demo fallback
-    total_questions = lesson.exercise_count
-    if total_questions == 0:
-        if settings.is_production:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                "Lesson content is missing exercises",
-            )
-        total_questions = len(_generate_demo_exercises(lesson.title))
-
     # Create new attempt
     new_attempt = LessonAttempt(
         user_id=current_user.id,
@@ -284,39 +328,30 @@ async def lesson_content(
 
     # Parse exercises from lesson.content (JSON field)
     exercises = []
-    if lesson.content and isinstance(lesson.content, dict):
-        raw_exercises = lesson.content.get('exercises', [])
-        for idx, ex in enumerate(raw_exercises):
-            # Parse options if present
-            options = None
-            if 'options' in ex and ex['options']:
-                options = [
-                    ExerciseOption(
-                        id=str(i),
-                        text=opt if isinstance(opt, str) else opt.get('text', ''),
-                    )
-                    for i, opt in enumerate(
-                        learner_option_order(ex.get('id', str(idx + 1)), ex.get('ui_type'), ex['options'])
-                    )
-                ]
-            
-            exercises.append(Exercise(
-                id=ex.get('id', str(idx + 1)),
-                type=ex.get('type', 'multiple_choice'),
-                ui_type=ex.get('ui_type'),
-                phase=ex.get('phase'),
-                question=ex.get('question', ''),
-                options=options,
-                correct_answer=str(ex.get('correct_answer', '')),
-                explanation=ex.get('explanation'),
-                hint=ex.get('hint'),
-                hint_kind=hint_kind(ex),
-                audio_url=ex.get('audio_url'),
-                image_url=ex.get('image_url'),
-                difficulty=ex.get('difficulty', 1),
-                points=ex.get('points', 10)
-            ))
-    
+    for ex in _resolved_exercises(lesson).values():
+        options = [
+            ExerciseOption(id=str(i), text=text)
+            for i, text in enumerate(
+                learner_option_order(ex["id"], ex.get("ui_type"), ex["options"])
+            )
+        ] or None
+        exercises.append(Exercise(
+            id=ex["id"],
+            type=ex["type"],
+            ui_type=ex.get('ui_type'),
+            phase=ex.get('phase'),
+            question=ex.get('question', ''),
+            options=options,
+            correct_answer=str(ex.get('correct_answer', '')),
+            explanation=ex.get('explanation'),
+            hint=ex.get('hint'),
+            hint_kind=hint_kind(ex),
+            audio_url=ex.get('audio_url'),
+            image_url=ex.get('image_url'),
+            difficulty=ex.get('difficulty', 1),
+            points=ex.get('points', 10)
+        ))
+
     # If no exercises in DB, generate default exercises for demo
     if not exercises:
         if settings.is_production:
@@ -821,11 +856,7 @@ async def request_hint(
 
     lesson = await _published_lesson(db, attempt.lesson_id)
 
-    exercises = (lesson.content or {}).get("exercises", [])
-    exercise = next(
-        (ex for ex in exercises if str(ex.get("id", "")) == request.question_id),
-        None,
-    )
+    exercise = _resolved_exercises(lesson).get(request.question_id)
     if exercise is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
     hint = build_hint(exercise)
@@ -899,37 +930,29 @@ async def _validate_answer(
     Validate user answer against lesson content.
     Returns (is_correct, correct_answer, explanation, concept_id, grading_type).
     """
-    correct_answer = ""
-    explanation = "Keep practicing!"
+    ex = _resolved_exercises(lesson).get(question_id) if lesson else None
+    if ex is not None:
+        correct_answer = str(ex.get('correct_answer', ''))
+        explanation = ex.get('explanation', 'Check the correct answer and try again.')
 
-    # Try to find the exercise in lesson content
-    if lesson and lesson.content and isinstance(lesson.content, dict):
-        exercises = lesson.content.get('exercises', [])
-        for ex in exercises:
-            if str(ex.get('id', '')) == question_id:
-                correct_answer = str(ex.get('correct_answer', ''))
-                explanation = ex.get('explanation', 'Check the correct answer and try again.')
-
-                ui_type = ex.get("ui_type")
-                graded_as = base_type_for(ui_type) or ex.get("type")
-                if not graded_as:
-                    raise HTTPException(status.HTTP_409_CONFLICT, "Question grading type is missing")
-                is_correct = _answers_match(
-                    user_answer,
-                    correct_answer,
-                    graded_as,
-                    ui_type,
-                    str(ex.get("question") or ""),
-                )
-                # A free-form answer we merely accepted is not evidence about
-                # the concept: we know the learner wrote something, not whether
-                # they were right. Withholding concept_id keeps that guess out
-                # of the BKT/FSRS schedule, which would otherwise move mastery
-                # on an outcome nothing actually verified. A spoken repeat is the
-                # same: the transcript is client-produced and the sentence is on screen.
-                unverified = _is_free_form_writing(ui_type) or (ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES
-                concept_id = None if unverified else ex.get("concept_id")
-                return is_correct, correct_answer, explanation, concept_id, graded_as
+        ui_type = ex.get("ui_type")
+        graded_as = ex["type"]
+        is_correct = _answers_match(
+            user_answer,
+            correct_answer,
+            graded_as,
+            ui_type,
+            str(ex.get("question") or ""),
+        )
+        # A free-form answer we merely accepted is not evidence about
+        # the concept: we know the learner wrote something, not whether
+        # they were right. Withholding concept_id keeps that guess out
+        # of the BKT/FSRS schedule, which would otherwise move mastery
+        # on an outcome nothing actually verified. A spoken repeat is the
+        # same: the transcript is client-produced and the sentence is on screen.
+        unverified = _is_free_form_writing(ui_type) or (ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES
+        concept_id = None if unverified else ex.get("concept_id")
+        return is_correct, correct_answer, explanation, concept_id, graded_as
 
     # Fallback: look up in the dynamic demo exercise set for this lesson
     if lesson and lesson.exercise_count == 0 and not settings.is_production:

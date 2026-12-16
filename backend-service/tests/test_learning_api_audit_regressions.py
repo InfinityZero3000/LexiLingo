@@ -516,3 +516,69 @@ async def test_concurrent_duplicate_answers_award_xp_once_and_replay_same_score(
                 QuestionAttempt.question_id == QUESTION,
             )
         ) == 1
+
+
+async def test_legacy_choice_uses_one_grading_rule_from_start_to_retry(
+    async_client, db_session, auth_headers, test_lesson
+):
+    test_lesson.content = {"exercises": [{
+        "id": 7, "question": "Choose the country abbreviation",
+        "options": [{"text": "US"}, "us", {"text": "them"}], "correct_answer": "US",
+    }]}
+    await db_session.commit()
+    path = f"/api/v1/learning/lessons/{test_lesson.id}"
+    start = await async_client.post(f"{path}/start", headers=auth_headers)
+    assert start.status_code == 200, start.text
+    attempt_id = start.json()["data"]["attempt_id"]
+    content = await async_client.get(f"{path}/content", headers=auth_headers)
+    assert content.status_code == 200, content.text
+    question, = content.json()["data"]["exercises"]
+    assert question["id"] == "7"
+    assert question["type"] == "multiple_choice"
+    assert question["correct_answer"] == ""
+    assert sorted(opt["text"] for opt in question["options"]) == ["US", "them", "us"]
+    hint = await async_client.post(
+        f"/api/v1/learning/attempts/{attempt_id}/hint", headers=auth_headers,
+        json={"question_id": "7"},
+    )
+    assert hint.status_code == 200, hint.text
+    assert hint.json()["data"]["kind"] == question["hint_kind"] == "eliminate"
+
+    # A client asking for case-insensitive grading cannot change the rule.
+    request = {**_answer(question["id"], "us"), "question_type": "fill_blank"}
+    for _ in range(2):
+        answer = await async_client.post(
+            ANSWER_PATH.format(attempt_id), headers=auth_headers, json=request
+        )
+        assert answer.status_code == 200, answer.text
+        data = answer.json()["data"]
+        assert data["is_correct"] is False
+        assert data["lives_remaining"] == 2
+        assert data["xp_earned"] == 0
+    saved = (await db_session.scalars(select(QuestionAttempt))).one()
+    assert saved.question_type == "multiple_choice"
+
+
+@pytest.mark.parametrize("questions", [
+    [{"type": "fill_blank"}],
+    [{"id": 1, "type": "fill_blank"}, {"id": "1", "type": "fill_blank"}],
+    [{"id": "a"}],
+    [{"id": "a", "options": ["A"]}],
+    [{"id": "a", "options": ["B", "C"]}],
+    [{"id": "a", "options": ["A", {"text": " A "}]}],
+    [{"id": "a", "options": ["A", {}]}],
+    [{"id": "a", "type": "unsupported", "options": ["A", "B"]}],
+])
+async def test_ambiguous_exercise_blocks_content_and_start_without_creating_attempt(
+    async_client, db_session, auth_headers, test_lesson, questions
+):
+    test_lesson.content = {"exercises": [
+        {"question": "Choose", "correct_answer": "A", **q} for q in questions
+    ]}
+    await db_session.commit()
+    path = f"/api/v1/learning/lessons/{test_lesson.id}"
+    content = await async_client.get(f"{path}/content", headers=auth_headers)
+    assert content.status_code == 409, content.text
+    start = await async_client.post(f"{path}/start", headers=auth_headers)
+    assert start.status_code == 409, start.text
+    assert await db_session.scalar(select(func.count()).select_from(LessonAttempt)) == 0
