@@ -25,15 +25,20 @@ import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_
 /// tiles to build the answer. Includes a timer and hint button.
 class WordScrambleScreen extends StatefulWidget {
   final String? initialLevel;
+  final String? unitId;
   final List<ScrambleWord>? practiceWords;
   final int practiceTimerSeconds;
 
   const WordScrambleScreen({
     super.key,
     this.initialLevel,
+    this.unitId,
     this.practiceWords,
     this.practiceTimerSeconds = 0,
-  }) : assert(practiceWords == null || initialLevel != null);
+  }) : assert(practiceWords == null || initialLevel != null),
+       assert(
+         unitId == null || (initialLevel != null && practiceWords == null),
+       );
 
   @override
   State<WordScrambleScreen> createState() => _WordScrambleScreenState();
@@ -129,14 +134,19 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       _loadFailed = false;
     });
     final provider = context.read<GamesProvider>();
-    await provider.loadWordScramble(count: _wordCount, level: _selectedLevel);
+    await provider.loadWordScramble(
+      count: _wordCount,
+      level: _selectedLevel,
+      unitId: widget.unitId,
+    );
     if (!mounted) return;
     final game = provider.wordScramble;
     // The API may still be on an older version that substitutes other levels.
     if (game == null ||
         game.words.isEmpty ||
-        game.cefrLevel != _selectedLevel ||
-        game.words.any((word) => word.cefrLevel != _selectedLevel)) {
+        (widget.unitId == null && game.cefrLevel != _selectedLevel) ||
+        (widget.unitId != null && game.words.length != _wordCount) ||
+        game.words.any((word) => word.cefrLevel != game.cefrLevel)) {
       setState(() {
         _loading = false;
         _loadFailed = true;
@@ -414,7 +424,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       return;
     }
     final game = _game!;
-    await context.read<GamesProvider>().completeGame(
+    final result = await context.read<GamesProvider>().completeGame(
       gameType: GameType.wordScramble,
       sessionId: game.sessionId,
       cefrLevel: game.cefrLevel,
@@ -424,7 +434,15 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       answers: _answersFor(game),
       rescuedIds: _rescuedIds,
     );
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if ((result?.bonusGemsAwarded ?? 0) > 0) {
+      AppNotifier.success(
+        'unitRewards.bonusEarned'.tr(
+          namedArgs: {'count': '${result!.bonusGemsAwarded}'},
+        ),
+      );
+    }
+    Navigator.of(context).pop();
   }
 
   Future<void> _finishGame() async {
@@ -454,10 +472,12 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       xpResult: xpResult,
     );
     final reviews = List<ScrambleWordReview>.unmodifiable(_reviews);
+    final unitId = widget.unitId;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute<void>(
         builder: (_) => GameResultScreen(
+          unitId: unitId,
           result: result,
           xpResult: xpResult,
           reviewBuilder: (_) => WordScrambleReviewScreen(
@@ -626,45 +646,57 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                 color: AppColors.primary,
               ),
               const SizedBox(height: AppSpacing.xl),
-              Text(
-                'wordScramble.chooseLevel'.tr(),
-                style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'wordScramble.roundDescription'.tr(
-                  namedArgs: {'count': '$_wordCount'},
+              if (widget.unitId != null) ...[
+                Text(
+                  'unitRewards.game'.tr(),
+                  style: theme.textTheme.headlineSmall,
                 ),
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (final level in _levels)
-                    ChoiceChip(
-                      label: Text(level),
-                      selected: _selectedLevel == level,
-                      onSelected: _loading
-                          ? null
-                          : (_) => setState(() {
-                              _selectedLevel = level;
-                              _loadFailed = false;
-                            }),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'unitRewards.rules'.tr(),
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ] else ...[
+                Text(
+                  'wordScramble.chooseLevel'.tr(),
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'wordScramble.roundDescription'.tr(
+                    namedArgs: {'count': '$_wordCount'},
+                  ),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final level in _levels)
+                      ChoiceChip(
+                        label: Text(level),
+                        selected: _selectedLevel == level,
+                        onSelected: _loading
+                            ? null
+                            : (_) => setState(() {
+                                _selectedLevel = level;
+                                _loadFailed = false;
+                              }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'course.difficulty.$difficulty'.tr(),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  'course.difficulty.$difficulty'.tr(),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: AppSpacing.xl),
               if (_loadFailed)
                 Padding(

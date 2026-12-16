@@ -199,10 +199,10 @@ def _embed_descriptions(embedder: Any) -> "tuple[list[str], Any] | None":
     import numpy as np
 
     ids = sorted(CARD_CONCEPT_DESCRIPTIONS)
-    matrix = embedder.embed_texts([description_text(i) for i in ids])
+    matrix = embedder.embed_texts([description_text(i) for i in ids], allow_cloud=False)
     if getattr(embedder, "_fallback_mode", False):
         return None
-    probe = np.asarray(embedder.embed_texts([description_text(ids[0])])[0], dtype=np.float32)
+    probe = np.asarray(embedder.embed_texts([description_text(ids[0])], allow_cloud=False)[0], dtype=np.float32)
     row = np.asarray(matrix[0], dtype=np.float32)
     cos = float(probe @ row / ((np.linalg.norm(probe) * np.linalg.norm(row)) or 1.0))
     if not np.isfinite(cos) or cos < MATRIX_SELF_CHECK_MIN_COS:
@@ -291,7 +291,7 @@ async def map_question(user_input: str, query_vec: Any = None) -> MapOutcome:
             vec = None
     if vec is None:
         source = "thread"
-        vec = await asyncio.to_thread(embedder.embed_text, text)
+        vec = await asyncio.to_thread(embedder.embed_text, text, allow_cloud=False)
         if vector_problem(vec, int(cached[1].shape[1])):
             return MapOutcome(None, "mapper_bad_vector", vec_source=source, flags=tuple(flags + ["mapper_bad_vector"]))
     if getattr(embedder, "_fallback_mode", False):

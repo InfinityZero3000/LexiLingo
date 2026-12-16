@@ -1117,6 +1117,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                       ),
                 onSuggestedPracticeTap: (practice) =>
                     _sendQuickReply(practice.prompt),
+                onAskLexi: _sendQuickReply,
                 captionHidden: provider.isCaptionHidden(message),
                 onRevealCaption: () => provider.revealCaption(message.id),
                 onMisheardTap: message.heardUncertain

@@ -2,6 +2,8 @@
 Tests for Admin Gifting Functionality
 """
 
+from datetime import datetime
+from uuid import uuid4
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +14,7 @@ from app.models.course import Course
 from app.models.gamification import ShopItem, UserInventory, UserWallet, WalletTransaction
 from app.models.progress import UserCourseProgress
 from app.models.notification import Notification
+from app.schemas.gamification import WalletTransactionResponse
 
 
 @pytest.mark.asyncio
@@ -58,6 +61,7 @@ class TestAdminGifting:
         assert tx is not None
         assert tx.amount == 150
         assert tx.source == "admin_gift"
+        assert tx.description == "Quà từ LexiLingo: support goodwill"
 
         # Verify notification
         stmt_notif = select(Notification).where(Notification.user_id == test_user.id)
@@ -65,6 +69,7 @@ class TestAdminGifting:
         notif = result_notif.scalars().first()
         assert notif is not None
         assert "150 Gems" in notif.body
+        assert "support goodwill" in notif.body
         assert notif.type == "system"
 
     async def test_gift_course(
@@ -253,3 +258,19 @@ class TestAdminGifting:
         )
 
         assert response.status_code in (401, 403)
+
+
+@pytest.mark.parametrize(
+    "source, stored, shown",
+    [
+        ("admin_gift", "Gifted by admin boss", "Quà từ LexiLingo"),
+        ("admin_adjust", "Admin adjustment by boss: refund", "LexiLingo điều chỉnh: refund"),
+        ("shop_purchase", "Gifted by admin boss", "Gifted by admin boss"),
+    ],
+)
+def test_wallet_history_never_names_the_admin(source: str, stored: str, shown: str):
+    row = WalletTransactionResponse(
+        id=uuid4(), transaction_type="earn", amount=5, balance_after=5,
+        source=source, description=stored, created_at=datetime.now(),
+    )
+    assert row.description == shown

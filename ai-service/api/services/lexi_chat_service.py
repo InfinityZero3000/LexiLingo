@@ -28,7 +28,7 @@ from api.utils.cursor import to_iso_timestamp
 from api.services.lexi_memory import load_memory_block, save_facts
 from api.services.lexi_reply_stream import ReplyStreamer, chunk_texts
 from api.services.lexi_session_store import LexiSessionStore, get_lexi_store
-from api.services.lexi_idempotency_store import LexiIdempotencyStore, get_lexi_idempotency_store
+from api.services.lexi_idempotency_store import IdempotencyClaim, LexiIdempotencyStore, get_lexi_idempotency_store
 from api.services.lexi_pipeline_helpers import (
     sanitize_lexi_response as _sanitize_lexi_response,
     synthesize_tts as _synthesize_tts,
@@ -350,7 +350,10 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
         intents = detect_learner_intents(user_text)
         # A recall question is answered from memory and history, which the card does not hold.
         data_intents = intents - {"recall"}
-        fetch = asyncio.ensure_future(get_learner_card(user_id))
+        # Course availability and enrollment can change between chat turns.
+        fetch = asyncio.ensure_future(
+            get_learner_card(user_id, refresh=True) if "course" in intents else get_learner_card(user_id)
+        )
         try:
             card = await asyncio.wait_for(
                 asyncio.shield(fetch), timeout=None if data_intents else _PROFILE_WAIT_SECONDS
@@ -412,50 +415,13 @@ def idempotency_request_hash(request: "LexiChatRequest") -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-async def replay_or_claim(
-    *, user_id: str, session_id: str, idempotency_key: str, request_hash: str
-) -> Optional[Dict[str, Any]]:
-    """The stored answer for this key, or a claim to produce it (409 if one is running).
-
-    /chat and /stream share one key space, so a /stream fallback to /chat with the
-    same key replays the answer instead of persisting the turn a second time.
-    The caller must `lexi_idempotency_store.release(...)` once it has claimed.
-    """
-    cached = await lexi_idempotency_store.get(
-        user_id=user_id,
-        session_id=session_id,
-        idempotency_key=idempotency_key,
-        request_hash=request_hash,
-    )
-    if cached:
-        return cached
-    if not await lexi_idempotency_store.claim(
-        user_id=user_id, session_id=session_id, idempotency_key=idempotency_key
-    ):
-        raise HTTPException(status_code=409, detail="This message is still being answered")
-    return None
-
-
 async def remember_response(
-    *,
-    user_id: str,
-    session_id: str,
-    idempotency_key: str,
-    request_hash: str,
-    response: Dict[str, Any],
-    model_used: str,
+    *, claim: IdempotencyClaim, response: Dict[str, Any], model_used: str
 ) -> None:
-    # The canned apology is not an answer: storing it made every retry of that
-    # key replay "temporarily unavailable" for 24h instead of trying again.
-    if model_used == SAFE_RESPONSE_MODEL:
-        return
-    await lexi_idempotency_store.set(
-        user_id=user_id,
-        session_id=session_id,
-        idempotency_key=idempotency_key,
-        request_hash=request_hash,
-        response=response,
-    )
+    # A canned apology must leave the key free for a real retry.
+    if model_used != SAFE_RESPONSE_MODEL:
+        if not await lexi_idempotency_store.finish(claim, response):
+            logger.warning("Lexi response skipped after lease expiry")
 
 
 # ─── Session bootstrapping ───────────────────────────────────────────────────
@@ -690,6 +656,7 @@ async def run_lexi_pipeline(
     quota: Any,
     start_time: float,
     skip_tts: bool = False,
+    claim: Optional[IdempotencyClaim] = None,
 ) -> PipelineResult:
     """Execute the full Lexi pipeline (STT → TraceCAG → TTS → persist) and return results.
 
@@ -871,6 +838,8 @@ async def run_lexi_pipeline(
             metadata["pipeline_steps"].append("tts_timeout")
 
     # ── Persist messages ──
+    if claim is not None and not await lexi_idempotency_store.renew(claim):
+        raise HTTPException(status_code=409, detail="Chat request lease expired")
     message_id = str(uuid.uuid4())
     timestamp = datetime.now(timezone.utc).isoformat()
     user_message = {
@@ -1039,8 +1008,7 @@ async def stream_lexi_chat(
     request_id: str,
     current_user: AuthenticatedUser,
     db: AsyncIOMotorDatabase,
-    idempotency_key: Optional[str] = None,
-    request_hash: str = "",
+    claim: Optional[IdempotencyClaim] = None,
     pre_handler_ms: Optional[int] = None,
 ) -> AsyncGenerator[str, None]:
     """SSE generator for the streaming Lexi chat pipeline. See lexi_stream_chat
@@ -1049,14 +1017,12 @@ async def stream_lexi_chat(
     try:
         async for event in _stream_lexi_chat(
             request, session_id, prechecked_history, quota, start_time,
-            request_id, current_user, db, idempotency_key, request_hash, pre_handler_ms,
+            request_id, current_user, db, claim, pre_handler_ms,
         ):
             yield event
     finally:
-        if idempotency_key:
-            await lexi_idempotency_store.release(
-                user_id=request.user_id, session_id=session_id, idempotency_key=idempotency_key,
-            )
+        if claim is not None:
+            await lexi_idempotency_store.finish(claim)
 
 
 async def replay_lexi_stream(response: Dict[str, Any]) -> AsyncGenerator[str, None]:
@@ -1074,8 +1040,7 @@ async def _stream_lexi_chat(
     request_id: str,
     current_user: AuthenticatedUser,
     db: AsyncIOMotorDatabase,
-    idempotency_key: Optional[str],
-    request_hash: str,
+    claim: Optional[IdempotencyClaim],
     pre_handler_ms: Optional[int] = None,
 ) -> AsyncGenerator[str, None]:
     from api.core.audit_emitter import emit_ai_audit_event
@@ -1388,6 +1353,15 @@ async def _stream_lexi_chat(
             logger.warning("Lexi stream TTS failed: %s", tts_err)
 
     # 5. Persist messages (parallelised)
+    if claim is not None:
+        try:
+            renewed = await lexi_idempotency_store.renew(claim)
+        except HTTPException:
+            yield 'event: error\ndata: {"error":"Chat replay service unavailable"}\n\n'
+            return
+        if not renewed:
+            yield 'event: error\ndata: {"error":"Chat request lease expired"}\n\n'
+            return
     message_id = str(uuid.uuid4())
     timestamp = datetime.now(timezone.utc).isoformat()
     user_message = {
@@ -1565,13 +1539,10 @@ async def _stream_lexi_chat(
     # Stored before `done` goes out: a client that drops here retries the same key
     # (through /chat or /stream) and must get this answer, not a second turn. A
     # turn that did not persist is not remembered, so its retry can store one.
-    if idempotency_key and not persistence_degraded:
+    if claim is not None and not persistence_degraded:
         try:
             await remember_response(
-                user_id=request.user_id,
-                session_id=session_id,
-                idempotency_key=idempotency_key,
-                request_hash=request_hash,
+                claim=claim,
                 response=LexiChatResponse(**done).model_dump(),
                 model_used=model_used,
             )

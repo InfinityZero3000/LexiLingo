@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/features/learning/presentation/widgets/unit_milestone.dart';
+import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'dart:math';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
@@ -86,7 +88,8 @@ class _NodeLayout {
 class _BannerLayout {
   final double top;
   final UnitRoadmap unit;
-  _BannerLayout({required this.top, required this.unit});
+  final double? rewardTop;
+  _BannerLayout({required this.top, required this.unit, this.rewardTop});
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -132,54 +135,6 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
   }
 
   // ── Layout computation ─────────────────────────────────────
-
-  double _totalH(CourseRoadmap roadmap) {
-    double h = _kTopPad;
-    for (final unit in roadmap.units) {
-      h += _kBannerTopMargin + _kBannerH + 48.0;
-      h += unit.lessons.length * _kRowH;
-    }
-    return h + _kBotPad;
-  }
-
-  ({List<_NodeLayout> nodes, List<_BannerLayout> banners}) _buildLayouts(
-    CourseRoadmap roadmap,
-    double width,
-  ) {
-    final nodes = <_NodeLayout>[];
-    final banners = <_BannerLayout>[];
-    double y = _kTopPad;
-    int gi = 0;
-
-    for (final unit in roadmap.units) {
-      // Banner
-      y += _kBannerTopMargin;
-      banners.add(_BannerLayout(top: y, unit: unit));
-      y += _kBannerH + 48.0;
-
-      // Nodes
-      for (final lesson in unit.lessons) {
-        final xNorm = _kXCycle[gi % _kXCycle.length];
-        final cx = (xNorm * width).clamp(
-          _kNodeRadius + _kEdgeMargin,
-          width - _kNodeRadius - _kEdgeMargin,
-        );
-        final cy = y + _kNodeRadius;
-        nodes.add(
-          _NodeLayout(
-            center: Offset(cx, cy),
-            lesson: lesson,
-            unit: unit,
-            globalIndex: gi + 1,
-          ),
-        );
-        y += _kRowH;
-        gi++;
-      }
-    }
-
-    return (nodes: nodes, banners: banners);
-  }
 
   // ── Build ──────────────────────────────────────────────────
 
@@ -227,8 +182,6 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
                   return _ZigzagRoadmap(
                     roadmap: roadmap,
                     courseId: widget.courseId,
-                    buildLayouts: _buildLayouts,
-                    totalH: _totalH,
                   );
                 },
               ),
@@ -247,15 +200,50 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
 class _ZigzagRoadmap extends StatelessWidget {
   final CourseRoadmap roadmap;
   final String courseId;
-  final Function(CourseRoadmap, double) buildLayouts;
-  final Function(CourseRoadmap) totalH;
 
-  const _ZigzagRoadmap({
-    required this.roadmap,
-    required this.courseId,
-    required this.buildLayouts,
-    required this.totalH,
-  });
+  const _ZigzagRoadmap({required this.roadmap, required this.courseId});
+
+  ({List<_NodeLayout> nodes, List<_BannerLayout> banners, double height})
+  _buildLayouts(double width, double milestoneHeight) {
+    final nodes = <_NodeLayout>[];
+    final banners = <_BannerLayout>[];
+    double y = _kTopPad;
+    int gi = 0;
+
+    for (final unit in roadmap.units) {
+      // Banner
+      y += _kBannerTopMargin;
+      final top = y;
+      y += _kBannerH + 48.0;
+
+      // Nodes
+      for (final lesson in unit.lessons) {
+        final xNorm = _kXCycle[gi % _kXCycle.length];
+        final cx = (xNorm * width).clamp(
+          _kNodeRadius + _kEdgeMargin,
+          width - _kNodeRadius - _kEdgeMargin,
+        );
+        final cy = y + _kNodeRadius;
+        nodes.add(
+          _NodeLayout(
+            center: Offset(cx, cy),
+            lesson: lesson,
+            unit: unit,
+            globalIndex: gi + 1,
+          ),
+        );
+        y += _kRowH;
+        gi++;
+      }
+      final hasReward = (unit.rewardGems ?? 0) > 0;
+      banners.add(
+        _BannerLayout(top: top, unit: unit, rewardTop: hasReward ? y : null),
+      );
+      if (hasReward) y += milestoneHeight;
+    }
+
+    return (nodes: nodes, banners: banners, height: y + _kBotPad);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -268,20 +256,18 @@ class _ZigzagRoadmap extends StatelessWidget {
           ),
         ),
         SliverToBoxAdapter(
+          child: RecommendationSection(RecSurface.path, courseId: courseId),
+        ),
+        SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              final contentH = totalH(roadmap);
-              final layouts =
-                  buildLayouts(roadmap, width)
-                      as ({
-                        List<_NodeLayout> nodes,
-                        List<_BannerLayout> banners,
-                      });
+              final milestoneHeight = UnitMilestone.extent(context);
+              final layouts = _buildLayouts(width, milestoneHeight);
 
               return SizedBox(
                 key: const Key('roadmapZigzag'),
-                height: contentH,
+                height: layouts.height,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -316,6 +302,18 @@ class _ZigzagRoadmap extends StatelessWidget {
                           child: _UnitBanner(unit: entry.value.unit),
                         ),
                       ),
+                    for (final banner in layouts.banners)
+                      if (banner.rewardTop != null)
+                        Positioned(
+                          top: banner.rewardTop,
+                          left: AppSpacing.lg,
+                          right: AppSpacing.lg,
+                          height: milestoneHeight,
+                          child: UnitMilestone(
+                            unit: banner.unit,
+                            level: roadmap.level,
+                          ),
+                        ),
                     // ── Lesson nodes ─────────────────────────
                     for (final n in layouts.nodes)
                       Positioned(

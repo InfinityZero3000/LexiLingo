@@ -13,7 +13,6 @@ import pytest
 
 import api.services.trace_cag.concept_cards as cards
 import api.services.trace_cag.retrieve as retrieve_mod
-from api.services.embedding_service_v3 import EmbeddingServiceV3
 from api.services.trace_cag.turn_metrics import build_turn_metrics
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
@@ -42,11 +41,13 @@ class FakeEmbedder:
                 v[i] = 1.0
         return v
 
-    def embed_texts(self, texts):
+    def embed_texts(self, texts, *, allow_cloud):
+        assert allow_cloud is False
         self.calls += 1
         return np.stack([self._vec(t) for t in texts])
 
-    def embed_text(self, text):
+    def embed_text(self, text, *, allow_cloud=False):
+        assert allow_cloud is False
         if self.delay:
             time.sleep(self.delay)
         return self._vec(text)
@@ -300,7 +301,7 @@ async def test_a_fallback_warmup_is_not_cached_forever() -> None:
         def __init__(self) -> None:
             self._fallback_mode = True
 
-        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        def embed_texts(self, texts: list[str], *, allow_cloud: bool) -> list[list[float]]:
             return [[1.0, 0.0] for _ in texts]
 
     embedder = Embedder()
@@ -348,9 +349,9 @@ async def test_a_matrix_that_does_not_reproduce_itself_is_discarded_and_rebuilt_
     good = embedder.embed_texts
     state = {"n": 0}
 
-    def noisy(texts):
+    def noisy(texts, *, allow_cloud):
         state["n"] += 1
-        out = good(texts)
+        out = good(texts, allow_cloud=allow_cloud)
         if state["n"] == 1:
             return out[::-1].copy() if len(texts) > 1 else out
         return out

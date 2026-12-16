@@ -195,9 +195,12 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   @override
   Future<UserVocabularyModel> addToCollection(String vocabularyId) async {
     try {
-      final response = await apiClient.post(
-        '/vocabulary/collection?vocabulary_id=$vocabularyId',
-      );
+      final owner = apiClient.progressCoordinator?.sessionUserId;
+      final path =
+          '/vocabulary/collection?vocabulary_id=${Uri.encodeQueryComponent(vocabularyId)}';
+      final response = owner == null
+          ? await apiClient.post(path)
+          : await apiClient.postForUser(path, userId: owner);
 
       return UserVocabularyModel.fromJson(response);
     } on ServerException {
@@ -316,7 +319,11 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   @override
   Future<VocabularyItemModel> getWordOfDay() async {
     try {
-      final response = await apiClient.get('/vocabulary/word-of-day');
+      const path = '/vocabulary/word-of-day';
+      // /me applies the rollout itself. An empty selection must not be
+      // replaced with a public word this learner may already have dismissed.
+      final signedIn = apiClient.progressCoordinator?.hasSession == true;
+      final response = await apiClient.get(signedIn ? '$path/me' : path);
       final data = response['data'] ?? response;
       return VocabularyItemModel.fromJson(data as Map<String, dynamic>);
     } on ServerException {

@@ -1,4 +1,50 @@
 {
+  "recs": {
+    "focus": "{skills} 집중 연습",
+    "home": "맞춤 추천",
+    "course": "추천 강좌",
+    "vocab": "새 단어 찾기",
+    "path": "다음 단계",
+    "known": "이미 알아요",
+    "offline": "추천을 불러오지 못했어요. 다시 시도",
+    "empty": "추천이 더 없어요. 새로고침",
+    "failed": "선택을 저장하지 못했어요. 다시 시도하세요.",
+    "type": {
+      "vocab": "어휘",
+      "lesson": "이어서 학습하기",
+      "course": "추천 강좌",
+      "video": "듣기 연습"
+    },
+    "band": {
+      "foundation": "기초 다지기",
+      "current": "현재 수준",
+      "challenge": "한 단계 높이기",
+      "stretch": "더 높이 도전",
+      "review": "복습"
+    },
+    "reason": {
+      "due": "복습할 시간이에요",
+      "goal": "학습 목표와 맞아요",
+      "skill": "부족한 능력을 연습해요",
+      "progress": "지난번에 멈춘 곳부터 이어가요",
+      "topic": "자주 선택하는 주제예요",
+      "gap": "어려운 개념을 복습해요",
+      "level": "수준에 맞아요",
+      "similar": "최근 연습과 비슷해요",
+      "default": "새로운 내용을 배워 보세요"
+    }
+  },
+  "unitRewards": {
+    "earned": "단원 완료 · +{count} 보석",
+    "bonusEarned": "보너스 · +{count} 보석",
+    "finish": "단원을 완료하면 보석 {count}개를 받아요",
+    "replay": "수업 하나를 다시 통과하면 보석 {count}개를 받아요",
+    "play": "게임으로 보석 {count}개 더 받기",
+    "game": "선택 보너스 게임",
+    "rules": "5개 중 3개를 맞히면 한 번 보너스를 받아요. 토큰을 사용해 건너뛴 단어도 제외돼요.",
+    "back": "로드맵으로 돌아가기",
+    "noBonus": "새 보너스가 없어요. 단원마다 한 번만 받아요."
+  },
   "app": {
     "name": "렉시링고",
     "tagline": "스마트하게 영어 배우기"
@@ -1910,7 +1956,17 @@
     "wentQuiet": "끼룩! 답이 끊겼어. 다시 물어봐 줄래?",
     "smallGlitch": "끼룩! 작은 오류가 생겼어. 다시 물어봐 줄래?",
     "somethingWrong": "끼룩! 문제가 생겼어.",
-    "voiceMessagePlaceholder": "음성 메시지..."
+    "voiceMessagePlaceholder": "음성 메시지...",
+    "followupVisualize": "시각적으로 설명해 줘",
+    "visualizeButton": "시각화",
+    "highlightKeyTermBadge": "핵심 단어",
+    "highlightPhraseBadge": "핵심 표현",
+    "highlightCopyTooltip": "복사",
+    "highlightCopied": "클립보드에 복사됨",
+    "highlightContextLabel": "Lexi 메시지 맥락",
+    "highlightVisualizeAction": "시각 카드로 설명 보기",
+    "highlightExamplesAction": "예문 보기",
+    "highlightSaveWordAction": "단어 저장"
   },
   "youtube": {
     "subtitles": "자막",
@@ -2971,7 +3027,7 @@
         "to": "To {name}",
         "amount": "Gems",
         "reason": "Reason",
-        "reasonHint": "Why is this being given? At least {min} characters.",
+        "reasonHint": "A note to the learner, who will read it. At least {min} characters.",
         "limit": "You can give up to {max} gems now. Left in today's budget: {left}.",
         "limitUnknown": "Your gem limit could not be loaded. The server still enforces it.",
         "amountInvalid": "Enter a whole number from 1 to {max}.",

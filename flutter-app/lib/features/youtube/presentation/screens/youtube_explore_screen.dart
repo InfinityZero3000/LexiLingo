@@ -47,6 +47,15 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _youtubeProvider.clearSearch();
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is Map && args['channelId'] is String) {
+        final name = args['channelName']?.toString() ?? '';
+        _searchController.text = name;
+        _youtubeProvider.loadChannelVideos(
+          args['channelId'],
+          channelName: name,
+        );
+      }
       _youtubeProvider.loadChannels();
       _refreshFeed();
     });

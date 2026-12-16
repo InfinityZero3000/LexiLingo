@@ -261,16 +261,19 @@ async def _has_permission(db: AsyncSession, user: User, slugs: tuple[str, ...]) 
     return found.first() is not None
 
 
-def require_permission(slug: str):
-    """Admin guard for one fixed permission. Super admins always pass."""
-    resource = slug.split(":", 1)[0]
+def require_permission(slug: str, *alternatives: str):
+    """Allow an admin with any listed permission (or its resource manage grant)."""
+    slugs = (slug, *alternatives)
+    accepted = tuple(dict.fromkeys(
+        grant for action in slugs for grant in (action, f"{action.split(':', 1)[0]}:manage")
+    ))
 
     async def dependency(
         current_user: User = Depends(get_current_admin),
         db: AsyncSession = Depends(get_db),
     ) -> User:
-        if not await _has_permission(db, current_user, (slug, f"{resource}:manage")):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Permission required: {slug}")
+        if not await _has_permission(db, current_user, accepted):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Permission required: " + " or ".join(slugs))
         return current_user
 
     return dependency

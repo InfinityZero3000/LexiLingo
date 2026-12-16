@@ -87,25 +87,27 @@ async def test_cached_message_list_is_capped(monkeypatch):
 @pytest.mark.asyncio
 async def test_same_key_while_running_is_refused_then_replayed(idem_store):
     args = dict(user_id="u1", session_id="s", idempotency_key="k", request_hash="h")
-    assert await svc.replay_or_claim(**args) is None
+    claim = await idem_store.replay_or_claim(**args)
+    assert isinstance(claim, svc.IdempotencyClaim)
     with pytest.raises(HTTPException) as exc:
-        await svc.replay_or_claim(**args)  # /chat fallback while /stream still runs
+        await idem_store.replay_or_claim(**args)  # /chat fallback while /stream still runs
     assert exc.value.status_code == 409
 
-    await svc.remember_response(**args, response={"lexi_response": "ok"}, model_used="groq/x")
-    await idem_store.release(user_id="u1", session_id="s", idempotency_key="k")
-    assert await svc.replay_or_claim(**args) == {"lexi_response": "ok"}
+    await svc.remember_response(claim=claim, response={"lexi_response": "ok"}, model_used="groq/x")
+    await idem_store.finish(claim)
+    assert await idem_store.replay_or_claim(**args) == {"lexi_response": "ok"}
 
 
 @pytest.mark.asyncio
 async def test_canned_apology_is_not_replayed(idem_store):
     args = dict(user_id="u1", session_id="s", idempotency_key="k", request_hash="h")
-    await svc.replay_or_claim(**args)
+    claim = await idem_store.replay_or_claim(**args)
     await svc.remember_response(
-        **args, response={"lexi_response": svc.SAFE_FIXED_RESPONSE}, model_used=svc.SAFE_RESPONSE_MODEL
+        claim=claim, response={"lexi_response": svc.SAFE_FIXED_RESPONSE}, model_used=svc.SAFE_RESPONSE_MODEL
     )
-    await idem_store.release(user_id="u1", session_id="s", idempotency_key="k")
-    assert await svc.replay_or_claim(**args) is None  # retry runs again instead
+    await idem_store.finish(claim)
+    claim = await idem_store.replay_or_claim(**args)
+    assert isinstance(claim, svc.IdempotencyClaim)  # retry runs again instead
 
 
 @pytest.mark.asyncio
@@ -115,15 +117,16 @@ async def test_stream_releases_its_claim_even_when_the_pipeline_fails(idem_store
         yield  # pragma: no cover
 
     monkeypatch.setattr(svc, "_stream_lexi_chat", _boom)
-    await idem_store.claim(user_id="u1", session_id="s", idempotency_key="k")
+    args = dict(user_id="u1", session_id="s", idempotency_key="k", request_hash="h")
+    claim = await idem_store.replay_or_claim(**args)
     request = svc.LexiChatRequest(user_id="u1", session_id="s", message="hi")
     with pytest.raises(RuntimeError):
         async for _ in svc.stream_lexi_chat(
             request=request, session_id="s", prechecked_history=[], quota=None, start_time=0.0,
-            request_id="r", current_user=U1, db=MagicMock(), idempotency_key="k", request_hash="h",
+            request_id="r", current_user=U1, db=MagicMock(), claim=claim,
         ):
             pass
-    assert await idem_store.claim(user_id="u1", session_id="s", idempotency_key="k")
+    assert isinstance(await idem_store.replay_or_claim(**args), svc.IdempotencyClaim)
 
 
 @pytest.mark.asyncio

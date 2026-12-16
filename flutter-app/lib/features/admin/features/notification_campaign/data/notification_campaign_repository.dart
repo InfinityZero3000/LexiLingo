@@ -82,9 +82,7 @@ class NotificationCampaignRepository {
   ApiClient get _api => ApiClient.instance;
 
   NotificationCampaignJob _job(Map<String, dynamic> response) =>
-      NotificationCampaignJob.fromJson(
-        response['data'] as Map<String, dynamic>,
-      );
+      NotificationCampaignJob.fromJson(unwrapObject(response));
 
   Future<List<NotificationCampaignJob>> getJobs({
     int limit = 50,

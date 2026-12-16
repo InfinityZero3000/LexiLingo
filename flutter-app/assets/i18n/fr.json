@@ -1,4 +1,50 @@
 {
+  "recs": {
+    "focus": "Travaille {skills}",
+    "home": "Pour toi",
+    "course": "Cours pour toi",
+    "vocab": "Découvre de nouveaux mots",
+    "path": "Tes prochaines étapes",
+    "known": "Je connais déjà",
+    "offline": "Suggestions indisponibles. Réessayer",
+    "empty": "Plus de suggestions. Actualiser",
+    "failed": "Impossible d’enregistrer ton choix. Réessaie.",
+    "type": {
+      "vocab": "Vocabulaire",
+      "lesson": "Continuer à apprendre",
+      "course": "Cours suggéré",
+      "video": "Compréhension orale"
+    },
+    "band": {
+      "foundation": "Consolide les bases",
+      "current": "À ton niveau",
+      "challenge": "Passe au niveau supérieur",
+      "stretch": "Va plus loin",
+      "review": "Révision"
+    },
+    "reason": {
+      "due": "À réviser",
+      "goal": "Correspond à ton objectif",
+      "skill": "Renforce une compétence à améliorer",
+      "progress": "Reprends où tu en étais",
+      "topic": "Un thème que tu choisis souvent",
+      "gap": "Revois une notion difficile",
+      "level": "Adapté à ton niveau",
+      "similar": "Proche de tes exercices récents",
+      "default": "Découvre une nouveauté"
+    }
+  },
+  "unitRewards": {
+    "earned": "Unité terminée · +{count} gemmes",
+    "bonusEarned": "Bonus · +{count} gemmes",
+    "finish": "Termine cette unité pour gagner {count} gemmes",
+    "replay": "Réussis à nouveau une leçon pour gagner {count} gemmes",
+    "play": "Joue pour {count} gemmes en plus",
+    "game": "Bonus facultatif",
+    "rules": "Trouve 3 mots sur 5 pour gagner le bonus une fois. Les mots passés ne comptent pas, même avec un jeton.",
+    "back": "Retour au parcours",
+    "noBonus": "Aucun nouveau bonus. Un seul bonus par unité."
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "Apprenez l'anglais intelligemment"
@@ -1910,7 +1956,17 @@
     "wentQuiet": "Squawk ! Plus rien ne sort. Tu peux reposer la question ?",
     "smallGlitch": "Squawk ! J'ai eu un petit bug. Tu peux reposer la question ?",
     "somethingWrong": "Squawk ! Quelque chose s'est mal passé.",
-    "voiceMessagePlaceholder": "Message vocal..."
+    "voiceMessagePlaceholder": "Message vocal...",
+    "followupVisualize": "Visualiser cette règle",
+    "visualizeButton": "Visualiser",
+    "highlightKeyTermBadge": "Terme surligné",
+    "highlightPhraseBadge": "Expression clé",
+    "highlightCopyTooltip": "Copier le terme",
+    "highlightCopied": "Copié dans le presse-papiers",
+    "highlightContextLabel": "Dans le message de Lexi",
+    "highlightVisualizeAction": "Expliquer et visualiser",
+    "highlightExamplesAction": "Exemples",
+    "highlightSaveWordAction": "Enregistrer le mot"
   },
   "youtube": {
     "subtitles": "Sous-titres",
@@ -2971,7 +3027,7 @@
         "to": "To {name}",
         "amount": "Gems",
         "reason": "Reason",
-        "reasonHint": "Why is this being given? At least {min} characters.",
+        "reasonHint": "A note to the learner, who will read it. At least {min} characters.",
         "limit": "You can give up to {max} gems now. Left in today's budget: {left}.",
         "limitUnknown": "Your gem limit could not be loaded. The server still enforces it.",
         "amountInvalid": "Enter a whole number from 1 to {max}.",

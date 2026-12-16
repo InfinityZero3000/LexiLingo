@@ -24,7 +24,7 @@ from app.core.learner_view_cache import bump_learner_views
 from app.core.cache import invalidate_cache
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.dependencies import require_resource
+from app.core.dependencies import require_permission, require_resource
 from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
 from app.models.content import GrammarItem, QuestionItem, TestExam
@@ -70,6 +70,7 @@ from app.schemas.course import (
 )
 from app.schemas.response import ApiResponse
 from app.services.open_courses import adapters, quality
+from app.services.vocabulary_provenance import invalidate_edited_provenance
 from app.services import content_deletion, content_evidence, exercise_generation, open_courses
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -88,6 +89,7 @@ async def invalidate_course_caches() -> None:
     await invalidate_cache("categories")
     await invalidate_cache("courses")
 require_content = require_resource("content")
+require_badge_upload = require_permission("achievements:create", "achievements:update")
 
 
 async def _assert_publishable(
@@ -1387,7 +1389,8 @@ async def update_vocabulary(
     if part_of_speech is not None: vocab.part_of_speech = part_of_speech
     if pronunciation is not None: vocab.pronunciation = pronunciation
     if difficulty_level is not None: vocab.difficulty_level = difficulty_level
-    
+    invalidate_edited_provenance(vocab)
+
     await db.commit()
     await db.refresh(vocab)
     
@@ -1562,7 +1565,7 @@ def _public_media_url(request: Request, path: str) -> str:
 @router.post("/upload/badge", response_model=ApiResponse[dict])
 async def upload_badge_image(
     file: UploadFile = File(...),
-    admin_user: User = Depends(require_content)
+    admin_user: User = Depends(require_badge_upload)
 ):
     """Upload a badge image (PNG, JPG, WEBP, up to 2MB); returns its relative URL path."""
     url, filename = await _save_uploaded_image(file, "badges")

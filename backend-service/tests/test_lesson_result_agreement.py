@@ -1,6 +1,6 @@
 """The result screen and the daily quests must agree with what was awarded."""
 
-from datetime import date
+from datetime import UTC, datetime
 
 from httpx import AsyncClient
 
@@ -34,7 +34,7 @@ async def test_failed_lesson_pays_nothing_and_completes_no_quest(
 
     assert first["passed"] is False
     assert (first["total_xp_earned"], replay["total_xp_earned"]) == (0, 0)
-    assert await calculate_challenge_progress(db_session, user_id, QUEST, date.today()) == 0
+    assert await calculate_challenge_progress(db_session, user_id, QUEST, datetime.now(UTC).date()) == 0
 
 
 async def test_passed_lesson_reports_its_xp_and_completes_the_quest(
@@ -53,7 +53,7 @@ async def test_passed_lesson_reports_its_xp_and_completes_the_quest(
 
     await db_session.refresh(test_user)
     assert result["total_xp_earned"] == 24 == test_user.total_xp
-    assert await calculate_challenge_progress(db_session, user_id, QUEST, date.today()) == 1
+    assert await calculate_challenge_progress(db_session, user_id, QUEST, datetime.now(UTC).date()) == 1
 
 
 async def test_failed_lesson_does_not_start_a_streak_or_an_active_day(

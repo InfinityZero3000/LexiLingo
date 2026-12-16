@@ -1,4 +1,50 @@
 {
+  "recs": {
+    "focus": "重点练习{skills}",
+    "home": "为你推荐",
+    "course": "推荐课程",
+    "vocab": "发现新单词",
+    "path": "下一步学习计划",
+    "known": "已掌握",
+    "offline": "无法加载推荐。重试",
+    "empty": "没有更多推荐。刷新",
+    "failed": "无法保存选择，请重试。",
+    "type": {
+      "vocab": "词汇",
+      "lesson": "继续学习",
+      "course": "推荐课程",
+      "video": "听力练习"
+    },
+    "band": {
+      "foundation": "打好基础",
+      "current": "当前水平",
+      "challenge": "进阶挑战",
+      "stretch": "更高挑战",
+      "review": "复习"
+    },
+    "reason": {
+      "due": "该复习了",
+      "goal": "符合你的学习目标",
+      "skill": "练习薄弱技能",
+      "progress": "从上次停下的地方继续",
+      "topic": "你常选的主题",
+      "gap": "复习难点",
+      "level": "符合你的水平",
+      "similar": "与最近的练习相似",
+      "default": "探索新内容"
+    }
+  },
+  "unitRewards": {
+    "earned": "单元完成 · +{count} 宝石",
+    "bonusEarned": "额外奖励 · +{count} 宝石",
+    "finish": "完成本单元可获得 {count} 颗宝石",
+    "replay": "重新通过一节课可领取 {count} 颗宝石",
+    "play": "玩游戏再赢 {count} 颗宝石",
+    "game": "可选奖励游戏",
+    "rules": "答对 5 个单词中的 3 个即可获得一次奖励。跳过的单词不计入，即使使用跳过令牌。",
+    "back": "返回学习路线",
+    "noBonus": "本轮没有新奖励。每个单元只能领取一次。"
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "智慧学英语"
@@ -1910,7 +1956,17 @@
     "wentQuiet": "嘎嘎！好像断了。能再问一次吗？",
     "smallGlitch": "嘎嘎！出了点小故障。能再问一次吗？",
     "somethingWrong": "嘎嘎！出错了。",
-    "voiceMessagePlaceholder": "语音消息..."
+    "voiceMessagePlaceholder": "语音消息...",
+    "followupVisualize": "可视化讲解",
+    "visualizeButton": "图解",
+    "highlightKeyTermBadge": "重点词汇",
+    "highlightPhraseBadge": "重点短语",
+    "highlightCopyTooltip": "复制",
+    "highlightCopied": "已复制",
+    "highlightContextLabel": "Lexi 消息中的语境",
+    "highlightVisualizeAction": "图解与详细解析",
+    "highlightExamplesAction": "查看例句",
+    "highlightSaveWordAction": "保存单词"
   },
   "youtube": {
     "subtitles": "字幕",
@@ -2971,7 +3027,7 @@
         "to": "To {name}",
         "amount": "Gems",
         "reason": "Reason",
-        "reasonHint": "Why is this being given? At least {min} characters.",
+        "reasonHint": "A note to the learner, who will read it. At least {min} characters.",
         "limit": "You can give up to {max} gems now. Left in today's budget: {left}.",
         "limitUnknown": "Your gem limit could not be loaded. The server still enforces it.",
         "amountInvalid": "Enter a whole number from 1 to {max}.",

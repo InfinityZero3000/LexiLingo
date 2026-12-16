@@ -1,3 +1,4 @@
+import { useCourses } from "../lib/useCurriculum";
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -17,7 +18,6 @@ import {
   isContentAgentJobActive,
 } from "../components/content-agent/ContentAgentDrawer";
 import {
-  listCoursesAdmin,
   courseImageUploader,
   createCourse,
   updateCourse,
@@ -72,11 +72,8 @@ export const CoursesPage = () => {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
   const { can } = usePermissions();
-  const [courses, setCourses] = useState<CourseItem[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showContentAgent, setShowContentAgent] = useState(false);
   const [showContentAgentDrawer, setShowContentAgentDrawer] = useState(false);
@@ -113,33 +110,19 @@ export const CoursesPage = () => {
     setEditingId(null);
   };
 
-  const loadCourses = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listCoursesAdmin({
-        page,
-        page_size: 20,
-        search: submittedSearch || undefined,
-        level: filterLevel || undefined,
-        is_published: filterPublished === "" ? undefined : filterPublished === "true",
-        category_id: filterCategory || undefined,
-        ...(dateFrom ? { date_from: dateFrom } : {}),
-        ...(dateTo ? { date_to: dateTo } : {}),
-      });
-      const data = res.data;
-      if (data) {
-        setCourses(data.courses || []);
-        setTotal(data.total || 0);
-      }
-    } catch (err: any) {
-      setError(err?.message || t.courses.loadFailed);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory, dateFrom, dateTo]);
+  const { data, loading, error: loadError, reload: loadCourses } = useCourses({
+    page,
+    page_size: 20,
+    search: submittedSearch || undefined,
+    level: filterLevel || undefined,
+    is_published: filterPublished === "" ? undefined : filterPublished === "true",
+    category_id: filterCategory || undefined,
+    ...(dateFrom ? { date_from: dateFrom } : {}),
+    ...(dateTo ? { date_to: dateTo } : {}),
+  });
+  const courses = data?.courses ?? [];
+  const total = data?.total ?? 0;
+  const error = actionError ?? (loadError && (loadError.message || t.courses.loadFailed));
 
   useEffect(() => {
     let disposed = false;
@@ -189,7 +172,7 @@ export const CoursesPage = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setActionError(null);
     try {
       const payload = {
         ...form,
@@ -209,7 +192,7 @@ export const CoursesPage = () => {
       setShowForm(false);
       await loadCourses();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -220,22 +203,24 @@ export const CoursesPage = () => {
   const handleUnpublish = async (row: CourseItem) => {
     const message = fillText(t.deletion.unpublishOne, { name: row.title });
     if (!(await confirm({ message, confirmLabel: t.deletion.unpublish }))) return;
+    setActionError(null);
     try {
       await updateCourse(row.id, { is_published: false });
       await loadCourses();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     }
   };
 
   const handleDelete = async (row: CourseItem) => {
     const message = `${fillText(t.deletion.one, { name: row.title })} ${t.deletion.withUnits}`;
     if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+    setActionError(null);
     try {
       await deleteCourse(row.id);
       await loadCourses();
     } catch (err) {
-      setError(describeDeletionError(err, t));
+      setActionError(describeDeletionError(err, t));
     }
   };
 

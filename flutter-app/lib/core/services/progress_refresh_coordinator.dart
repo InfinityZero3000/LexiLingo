@@ -33,6 +33,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
 
   int get sessionEpoch => _sessionEpoch;
   int get revision => _revision;
+  String? get sessionUserId => _userId;
   bool get hasSession => _userId != null;
   bool get needsRefresh => _dirty || _lastError != null;
   bool get isRefreshing => _running != null;

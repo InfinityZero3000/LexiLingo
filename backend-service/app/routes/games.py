@@ -47,7 +47,7 @@ from app.services.game_fsrs_service import (
 )
 from app.services.item_effects_service import ItemEffectsService
 from app.services.xp_service import award_xp_transaction, get_existing_xp_award, invalidate_reward_caches
-from app.services import check_achievements_for_user
+from app.services import check_achievements_for_user, unit_milestones
 from app.services.streak_service import update_user_streak
 from app.services.proficiency_service import ProficiencyService
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel
@@ -1092,6 +1092,7 @@ def _hangman_for_client(payload: dict, protocol: int) -> dict:
 @router.get("/word-scramble")
 async def get_word_scramble(
     protocol: Protocol,
+    unit_id: uuid.UUID | None = None,
     level: str = Query("A1", description="CEFR level (A1-C2)"),
     count: int = Query(10, ge=3, le=20, description="Number of words to return"),
     db: AsyncSession = Depends(get_db),
@@ -1106,6 +1107,9 @@ async def get_word_scramble(
     Returns words with word_id, shuffled_letters, hint, definition, xp_value,
     and cefr_level.
     """
+    if unit_id is not None:
+        level = await unit_milestones.challenge_level(db, current_user.id, unit_id)
+        count = unit_milestones.ROUND_SIZE
     level = level.strip().upper()
     if level not in VALID_CEFR_LEVELS:
         raise HTTPException(status_code=422, detail="Choose a CEFR level from A1 to C2.")
@@ -1173,7 +1177,10 @@ async def get_word_scramble(
             }
             for item in items
         ],
-        session_metadata={"protocol": protocol},
+        session_metadata={
+            "protocol": protocol,
+            **({"unit_id": str(unit_id)} if unit_id is not None else {}),
+        },
     )
 
     return {
@@ -1858,6 +1865,7 @@ async def complete_game_session(
                 existing_award.base_xp if existing_award else 0,
             ),
             xp_awarded=existing_award.xp_awarded if existing_award else 0,
+            bonus_gems_awarded=score_result.get("bonus_gems_awarded", 0),
             award_status="practice" if practice else "already_awarded",
             duration_seconds=session.duration_seconds or 0,
             rescued_count=len(score_result.get("rescued_ids") or []),
@@ -1997,6 +2005,7 @@ async def complete_game_session(
     session.xp_earned = xp_result.xp_awarded
     session.xp_awarded = True
     session.completed_at = completed_at
+    bonus_gems = await unit_milestones.reward_scramble(db, session)
     session.session_data = {
         **session_data,
         "submitted_answers": [
@@ -2006,6 +2015,7 @@ async def complete_game_session(
         "hints_used": body.hints_used,
         "score_result": {
             "score": session_score,
+            "bonus_gems_awarded": bonus_gems,
             "raw_xp": score.raw_xp,
             "penalties": score.penalties,
             "base_xp": base_xp,
@@ -2076,6 +2086,7 @@ async def complete_game_session(
         penalties=score.penalties,
         base_xp=base_xp,
         xp_awarded=xp_result.xp_awarded,
+        bonus_gems_awarded=bonus_gems,
         award_status="awarded" if xp_result.xp_awarded > 0 else "no_reward",
         duration_seconds=duration_seconds,
         rescued_count=len(rescued_ids),

@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import asyncpg
+from alembic.script import ScriptDirectory
 from sqlalchemy.engine import make_url
 
 from tests.conftest import TEST_DATABASE_URL
@@ -30,9 +31,11 @@ def _alembic(*args: str, url: str = TEST_DATABASE_URL) -> str:
 
 
 def test_alembic_has_a_single_head_and_it_chains_from_the_old_one():
-    assert _alembic("heads").strip().splitlines() == [f"{PERMS_REV} (head)"]
-    history = _alembic("history", "-r", f"{PARENT}:{PERMS_REV}")
-    assert TABLE_REV in history and PERMS_REV in history
+    scripts = ScriptDirectory(str(BACKEND_ROOT / "alembic"))
+    head, = scripts.get_heads()
+    assert scripts.get_revision(TABLE_REV).down_revision == PARENT
+    assert scripts.get_revision(PERMS_REV).down_revision == TABLE_REV
+    assert PERMS_REV in {rev.revision for rev in scripts.walk_revisions(head=head)}
 
 
 async def test_upgrade_creates_table_and_permissions_and_downgrade_drops_the_table():

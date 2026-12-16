@@ -34,7 +34,9 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   String? _error;
   String _selectedCategory = 'general';
   String? _selectedLevel;
-  int _currentPage = 1;
+  int _currentPage = 0;
+  int _articleRequest = 0;
+  String? _query;
 
   // Quiz state
   Map<int, int> _answers = {}; // questionId → selectedIndex
@@ -66,32 +68,39 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   // ── Actions ──
 
   /// Load articles for the selected category and level.
-  Future<void> loadArticles({bool refresh = false}) async {
-    if (refresh) _currentPage = 1;
+  Future<void> loadArticles({bool refresh = false}) {
+    _query = null;
+    return _loadPage(1, clear: refresh);
+  }
 
+  Future<void> _loadPage(int page, {bool clear = false}) async {
+    final request = ++_articleRequest;
     final epoch = resetEpoch;
+    bool current() => request == _articleRequest && !isStale(epoch);
+    final query = _query;
+    final category = query == null ? _selectedCategory : 'general';
+    final level = query == null ? _selectedLevel : null;
+    if (page == 1) _currentPage = 0;
+    if (clear) _articles = [];
     _isLoading = true;
     _error = null;
-    if (refresh) _articles = [];
     notifyListeners();
 
     try {
       final result = await _repository.getArticles(
-        category: _selectedCategory,
-        level: _selectedLevel,
-        page: _currentPage,
+        category: category,
+        level: level,
+        query: query,
+        page: page,
       );
-      if (isStale(epoch)) return;
-      if (refresh || _currentPage == 1) {
-        _articles = result;
-      } else {
-        _articles.addAll(result);
-      }
+      if (!current()) return;
+      _articles = page == 1 ? result : [..._articles, ...result];
+      // Advance only when the page was accepted, so a retry cannot skip it.
+      _currentPage = page;
     } catch (e) {
-      if (isStale(epoch)) return;
-      _error = userErrorText(e);
+      if (current()) _error = userErrorText(e);
     } finally {
-      if (!isStale(epoch)) {
+      if (current()) {
         _isLoading = false;
         notifyListeners();
       }
@@ -113,48 +122,32 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
 
   /// Change selected category and reload.
   Future<void> selectCategory(String category) async {
-    if (_selectedCategory == category) return;
+    if (_query == null && _selectedCategory == category) return;
     _selectedCategory = category;
     await loadArticles(refresh: true);
   }
 
   /// Change selected CEFR level filter and reload.
   Future<void> selectLevel(String? level) async {
-    if (_selectedLevel == level) return;
+    if (_query == null && _selectedLevel == level) return;
     _selectedLevel = level;
     await loadArticles(refresh: true);
   }
 
   /// Search articles.
   Future<void> searchArticles(String query) async {
-    if (query.length < 2) return;
-
-    final epoch = resetEpoch;
-    _isLoading = true;
-    _error = null;
-    _articles = [];
-    notifyListeners();
-
-    try {
-      final found = await _repository.getArticles(query: query);
-      if (isStale(epoch)) return;
-      _articles = found;
-    } catch (e) {
-      if (isStale(epoch)) return;
-      _error = userErrorText(e);
-    } finally {
-      if (!isStale(epoch)) {
-        _isLoading = false;
-        notifyListeners();
-      }
+    if (query.length < 2) {
+      if (_query != null) await loadArticles(refresh: true);
+      return;
     }
+    _query = query;
+    await _loadPage(1, clear: true);
   }
 
   /// Load next page of articles.
   Future<void> loadMore() async {
     if (_isLoading) return;
-    _currentPage++;
-    await loadArticles();
+    await _loadPage(_currentPage + 1);
   }
 
   // ── Quiz ──
@@ -338,7 +331,8 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     _error = null;
     _selectedCategory = 'general';
     _selectedLevel = null;
-    _currentPage = 1;
+    _currentPage = 0;
+    _query = null;
     _answers = {};
     _quizSubmitted = false;
     notifyListeners();

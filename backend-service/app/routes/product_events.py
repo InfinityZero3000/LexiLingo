@@ -53,14 +53,15 @@ async def ingest_product_events(
     # rowcount excludes rows skipped by on_conflict_do_nothing, so a resent
     # (already-seen) batch doesn't bump the epoch and thrash the rec cache.
     if result.rowcount and any(
-        event.event_name == "content_interaction" for event in request.events
+        event.event_name == "content_interaction" and event.properties.get("action") != "impression"
+        for event in request.events
     ):
-        await _signal_content_interaction(current_user.id)
+        await signal_content_interaction(current_user.id)
 
     return ProductEventBatchResponse(accepted=len(request.events))
 
 
-async def _signal_content_interaction(user_id: uuid.UUID) -> None:
+async def signal_content_interaction(user_id: uuid.UUID) -> None:
     """Two signals for one trigger: bump the cache-freshness epoch (cheap,
     read synchronously on the next request), and XADD to the Event Worker's
     stream so it recomputes this user's insights off the request path — see

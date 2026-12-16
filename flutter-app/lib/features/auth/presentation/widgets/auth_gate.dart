@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/app_splash.dart';
 import 'package:provider/provider.dart';
@@ -39,6 +40,10 @@ class _AuthGateState extends State<AuthGate> {
     final name = route?.settings.name;
     if (name != null && name != '/' && route?.settings.arguments == null) {
       PendingRoute.name = name;
+    } else if (name == dailyWordPath && route?.settings.arguments is Map) {
+      PendingRoute.name = dailyWordRoute(
+        (route!.settings.arguments as Map)['vocabulary_id'],
+      );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

@@ -3,10 +3,11 @@ Gamification Schemas
 Phase 4: Schemas for Achievements, Leaderboards, Shop, and Social Features
 """
 
+import re
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from enum import Enum
 
 
@@ -135,6 +136,14 @@ class WalletTransactionResponse(BaseModel):
     created_at: datetime
     
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def _hide_staff_username(self) -> "WalletTransactionResponse":
+        # Rows written before 2026-12-16 name the admin account.
+        if self.source in ("admin_gift", "admin_adjust") and self.description:
+            text = re.sub(r"^Gifted by admin .*$", "Quà từ LexiLingo", self.description)
+            self.description = re.sub(r"^Admin adjustment by [^:]+", "LexiLingo điều chỉnh", text)
+        return self
 
 
 class StarterRewardResponse(BaseModel):

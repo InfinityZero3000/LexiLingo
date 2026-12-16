@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 // ignore: depend_on_referenced_packages
@@ -17,7 +18,6 @@ import 'package:lexilingo_app/features/course/presentation/utils/course_thumbnai
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
-import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Course List Screen
 /// Displays courses in horizontal scrolling sections grouped by category
@@ -190,6 +190,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
                     child: RefreshIndicator(
                       onRefresh: () async {
                         await Future.wait([
+                          RecommendationSection.refresh(RecSurface.course),
                           provider.refreshCourses(),
                           provider.loadCategories(),
                         ]);
@@ -238,6 +239,11 @@ class _CourseListScreenState extends State<CourseListScreen> {
                           SliverToBoxAdapter(
                             child: _QuickFilterBar(provider: provider),
                           ),
+
+                          if (_searchQuery.isEmpty && !provider.hasActiveFilters)
+                            const SliverToBoxAdapter(
+                              child: RecommendationSection(RecSurface.course),
+                            ),
 
                           // Content
                           if ((provider.isLoadingCourses ||

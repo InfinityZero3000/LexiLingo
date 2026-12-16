@@ -4,12 +4,12 @@ Phase 3: Spaced Repetition System with SuperMemo SM-2 Algorithm
 """
 
 import re
-import time
+import time as clock
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import String, and_, case, cast, func, or_, select, text, update
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -390,8 +390,13 @@ class VocabularyCRUD:
             .values(
                 resave_count=UserVocabulary.resave_count + 1,
                 last_resaved_at=now,
+                # An untyped aware literal promotes CASE to timestamptz and
+                # shifts the stored UTC time on servers with a local timezone.
                 next_review_date=case(
-                    (UserVocabulary.next_review_date > now, now),
+                    (
+                        UserVocabulary.next_review_date > now,
+                        literal(now, type_=UserVocabulary.next_review_date.type),
+                    ),
                     else_=UserVocabulary.next_review_date,
                 ),
                 status=case(
@@ -613,6 +618,22 @@ class VocabularyCRUD:
         )
         return result.scalar() or 0
     
+    async def count_reviewed_on(
+        self, db: AsyncSession, user_id: uuid.UUID, day: date
+    ) -> int:
+        """Count distinct words reviewed on a UTC day, including failed recalls."""
+        day_start = datetime.combine(day, time.min, tzinfo=UTC)
+        return await db.scalar(
+            select(func.count(func.distinct(UserVocabulary.vocabulary_id)))
+            .select_from(VocabularyReview)
+            .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
+            .where(
+                UserVocabulary.user_id == user_id,
+                VocabularyReview.reviewed_at >= day_start,
+                VocabularyReview.reviewed_at < day_start + timedelta(days=1),
+            )
+        ) or 0
+
     # ===== Review status =====
     #
     # Scheduling itself lives in app/services/learner_state.py (one engine for
@@ -936,7 +957,7 @@ class VocabularyCRUD:
         new account cost ~0.9 s of CPU (25% of all work in the 2026-12-11 300-user run). The result
         is memoised against a cheap catalogue fingerprint, so an import or edit still invalidates it.
         """
-        now = time.monotonic()
+        now = clock.monotonic()
         held = next(iter(_STARTER_IDS.items()), None)
         if held is not None and now - held[1][1] < _STARTER_RECHECK_SECONDS:
             return list(held[1][0])
@@ -957,7 +978,7 @@ class VocabularyCRUD:
         ids = tuple(await self._choose_starter_ids(db))
         if next(iter(_STARTER_IDS.items()), None) == held:
             _STARTER_IDS.clear()
-            _STARTER_IDS[key] = (ids, time.monotonic())
+            _STARTER_IDS[key] = (ids, clock.monotonic())
         return list(ids)
 
     async def _choose_starter_ids(self, db: AsyncSession) -> list[uuid.UUID]:
@@ -994,6 +1015,13 @@ class VocabularyCRUD:
         If any are missing, bulk add them.
         """
         from app.models.user import User
+        from app.services.rec_policy import enabled
+
+        user_id = user if isinstance(user, uuid.UUID) else user.id
+        if enabled(user_id):
+            # Discovery replaces implicit enrollment; explicit saved/review
+            # records stay intact and the legacy flag remains reversible.
+            return
         
         # 1. Resolve User object and check has_seeded_basic_words flag
         if isinstance(user, uuid.UUID):

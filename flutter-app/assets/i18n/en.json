@@ -1,4 +1,50 @@
 {
+  "unitRewards": {
+    "earned": "Unit complete · +{count} gems",
+    "bonusEarned": "Bonus · +{count} gems",
+    "finish": "Complete this unit for {count} gems",
+    "replay": "Pass a lesson again to claim {count} gems",
+    "play": "Play for {count} extra gems",
+    "game": "Optional unit bonus",
+    "rules": "Solve 3 of 5 words to earn the bonus once. Skips don’t count, even with a Skip Token.",
+    "back": "Back to roadmap",
+    "noBonus": "No new bonus this round. Each unit pays once."
+  },
+  "recs": {
+    "focus": "Focus on {skills}",
+    "home": "Picked for you",
+    "course": "Courses for you",
+    "vocab": "Discover new words",
+    "path": "Your next steps",
+    "known": "Already know",
+    "offline": "Couldn’t load suggestions. Retry",
+    "empty": "No more suggestions. Refresh",
+    "failed": "Couldn’t save your choice. Try again.",
+    "type": {
+      "vocab": "Vocabulary",
+      "lesson": "Continue learning",
+      "course": "Suggested course",
+      "video": "Listening practice"
+    },
+    "band": {
+      "foundation": "Build a foundation",
+      "current": "At your level",
+      "challenge": "Step up",
+      "stretch": "Reach further",
+      "review": "Review"
+    },
+    "reason": {
+      "due": "Due for review",
+      "goal": "Fits your learning goal",
+      "skill": "Practise a weaker skill",
+      "progress": "Continue where you left off",
+      "topic": "A topic you often choose",
+      "gap": "Revisit a tricky concept",
+      "level": "Matches your level",
+      "similar": "Similar to your recent practice",
+      "default": "Explore something new"
+    }
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "Learn English Smartly"
@@ -2046,7 +2092,17 @@
     "wentQuiet": "Squawk! Something went quiet. Can you ask that again?",
     "smallGlitch": "Squawk! I had a small glitch. Can you ask that again?",
     "somethingWrong": "Squawk! Something went wrong.",
-    "voiceMessagePlaceholder": "Voice message..."
+    "voiceMessagePlaceholder": "Voice message...",
+    "followupVisualize": "Visualize this rule",
+    "visualizeButton": "Visualize",
+    "highlightKeyTermBadge": "Highlighted Term",
+    "highlightPhraseBadge": "Key Phrase",
+    "highlightCopyTooltip": "Copy term",
+    "highlightCopied": "Copied to clipboard",
+    "highlightContextLabel": "In Lexi’s message",
+    "highlightVisualizeAction": "Explain & visualize",
+    "highlightExamplesAction": "Examples",
+    "highlightSaveWordAction": "Save Word"
   },
   "youtube": {
     "subtitles": "Subtitles",
@@ -2971,7 +3027,7 @@
         "to": "To {name}",
         "amount": "Gems",
         "reason": "Reason",
-        "reasonHint": "Why is this being given? At least {min} characters.",
+        "reasonHint": "A note to the learner, who will read it. At least {min} characters.",
         "limit": "You can give up to {max} gems now. Left in today's budget: {left}.",
         "limitUnknown": "Your gem limit could not be loaded. The server still enforces it.",
         "amountInvalid": "Enter a whole number from 1 to {max}.",

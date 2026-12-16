@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -40,8 +41,9 @@ class LocalLlamaKVService:
     def __init__(self) -> None:
         self._llm = None
         self._llama_cpp_lib = None
-        self._load_lock = asyncio.Lock()
-        self._gen_lock = asyncio.Lock()
+        # A cancelled await cannot stop native inference. A single worker keeps
+        # all KV operations serialized even after the request has gone away.
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="llama-kv")
         self._active_session_id: Optional[str] = None
         self._pinned_token_count: int = 0
         self._core_prompt_cache: str = ""
@@ -59,13 +61,20 @@ class LocalLlamaKVService:
         if not cfg.enabled:
             return None
 
-        llm = await self._ensure_model(cfg)
+        return await asyncio.get_running_loop().run_in_executor(
+            self._worker, self._generate_turn, cfg, session_id or "default",
+            core_system_prompt, dynamic_system_prompt, user_query, soft_graph,
+        )
+
+    def _generate_turn(
+        self, cfg: LocalLlamaConfig, sid: str, core_system_prompt: str,
+        dynamic_system_prompt: str, user_query: str, soft_graph: str,
+    ) -> Optional[Dict[str, Any]]:
+        llm = self._ensure_model(cfg)
         if llm is None:
             return None
 
-        sid = session_id or "default"
-
-        async with self._gen_lock:
+        try:
             if self._active_session_id != sid or self._core_prompt_cache != core_system_prompt:
                 self._reset_and_pin_core(core_system_prompt)
                 self._active_session_id = sid
@@ -100,47 +109,46 @@ class LocalLlamaKVService:
                     "n_ctx": cfg.n_ctx,
                 },
             }
+        except Exception:
+            # A partial decode cannot be reused by a subsequent turn.
+            self._active_session_id = None
+            raise
 
-    async def _ensure_model(self, cfg: LocalLlamaConfig):
+    def _ensure_model(self, cfg: LocalLlamaConfig):
         if self._llm is not None:
             return self._llm
 
-        async with self._load_lock:
-            if self._llm is not None:
-                return self._llm
+        if not cfg.model_path or not os.path.exists(cfg.model_path):
+            logger.warning("[LocalLlamaKVService] Model path missing or not found: %s", cfg.model_path)
+            return None
 
-            if not cfg.model_path or not os.path.exists(cfg.model_path):
-                logger.warning("[LocalLlamaKVService] Model path missing or not found: %s", cfg.model_path)
-                return None
+        try:
+            from llama_cpp import Llama
+            from llama_cpp import llama_cpp as llama_cpp_lib
+        except Exception as exc:
+            logger.warning("[LocalLlamaKVService] llama-cpp-python unavailable: %s", exc)
+            return None
 
-            try:
-                from llama_cpp import Llama
-                from llama_cpp import llama_cpp as llama_cpp_lib
-            except Exception as exc:
-                logger.warning("[LocalLlamaKVService] llama-cpp-python unavailable: %s", exc)
-                return None
-
-            try:
-                self._llm = await asyncio.to_thread(
-                    Llama,
-                    model_path=cfg.model_path,
-                    n_ctx=cfg.n_ctx,
-                    n_batch=cfg.n_batch,
-                    n_threads=cfg.n_threads,
-                    n_threads_batch=cfg.n_threads_batch,
-                    n_gpu_layers=0,
-                    f16_kv=True,
-                    use_mmap=True,
-                    use_mlock=False,
-                    verbose=False,
-                )
-                self._llama_cpp_lib = llama_cpp_lib
-                logger.info("[LocalLlamaKVService] Loaded local llama model: %s", cfg.model_path)
-                return self._llm
-            except Exception as exc:
-                logger.warning("[LocalLlamaKVService] Failed to initialize local llama model: %s", exc)
-                self._llm = None
-                return None
+        try:
+            self._llm = Llama(
+                model_path=cfg.model_path,
+                n_ctx=cfg.n_ctx,
+                n_batch=cfg.n_batch,
+                n_threads=cfg.n_threads,
+                n_threads_batch=cfg.n_threads_batch,
+                n_gpu_layers=0,
+                f16_kv=True,
+                use_mmap=True,
+                use_mlock=False,
+                verbose=False,
+            )
+            self._llama_cpp_lib = llama_cpp_lib
+            logger.info("[LocalLlamaKVService] Loaded local llama model: %s", cfg.model_path)
+            return self._llm
+        except Exception as exc:
+            logger.warning("[LocalLlamaKVService] Failed to initialize local llama model: %s", exc)
+            self._llm = None
+            return None
 
     def _reset_and_pin_core(self, core_system_prompt: str) -> None:
         if self._llm is None:

@@ -37,7 +37,7 @@ def store(monkeypatch):
 @pytest.fixture
 def idem(monkeypatch):
     i = create_autospec(LexiIdempotencyStore, instance=True)
-    i.get.return_value = None
+    i.replay_or_claim.return_value = svc.IdempotencyClaim("k", "h", "owner", None)
     monkeypatch.setattr(svc, "lexi_idempotency_store", i)
     return i
 
@@ -151,7 +151,7 @@ def _chat_kwargs(session_id):
 
 @pytest.mark.asyncio
 async def test_idempotent_replay_does_not_charge_the_quota(store, idem):
-    idem.get.return_value = lexi_route.LexiChatResponse(
+    idem.replay_or_claim.return_value = lexi_route.LexiChatResponse(
         session_id="s1", message_id="m1", lexi_response="Cached!"
     ).model_dump()
     with patch.object(lexi_route, "enforce_user_scope", autospec=True, side_effect=lambda cu, uid: uid), \

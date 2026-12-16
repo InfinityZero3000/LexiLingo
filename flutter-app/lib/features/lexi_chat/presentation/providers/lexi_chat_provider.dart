@@ -750,7 +750,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     required String idempotencyKey,
   }) async {
     final userScope = await UserScopeService.getScopeOrDefault();
-    if (userScope == 'anonymous') {
+    if (userScope == 'anonymous' || userScope != userId) {
       return;
     }
 
