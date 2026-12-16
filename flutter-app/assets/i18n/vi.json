@@ -2981,7 +2981,7 @@
         "to": "Cho {name}",
         "amount": "Số gem",
         "reason": "Lý do",
-        "reasonHint": "Vì sao tặng? Ít nhất {min} ký tự.",
+        "reasonHint": "Lời nhắn gửi người nhận, họ sẽ đọc được. Ít nhất {min} ký tự.",
         "limit": "Bạn có thể tặng tối đa {max} gem lúc này. Ngân sách hôm nay còn: {left}.",
         "limitUnknown": "Không tải được hạn mức gem của bạn. Máy chủ vẫn kiểm tra hạn mức.",
         "amountInvalid": "Nhập số nguyên từ 1 đến {max}.",

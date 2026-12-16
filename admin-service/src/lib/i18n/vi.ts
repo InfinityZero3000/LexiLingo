@@ -1236,7 +1236,7 @@ const vi = {
     errPickAvatar: "Vui lòng chọn Avatar",
     errPickItem: "Vui lòng chọn vật phẩm",
     giftReason: "Lý do tặng quà",
-    giftReasonHint: "Ghi vào nhật ký và sổ cái (tối thiểu 5 ký tự)",
+    giftReasonHint: "Người nhận sẽ đọc được lời nhắn này (tối thiểu 5 ký tự)",
     giftLimits: "Tối đa {max} gems mỗi lần · còn {left}/{budget} gems hôm nay",
     errGiftReason: "Vui lòng nhập lý do (tối thiểu 5 ký tự)",
   },

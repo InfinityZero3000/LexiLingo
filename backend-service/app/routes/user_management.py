@@ -978,7 +978,7 @@ async def send_gift_to_user(
             user_id=user_id,
             amount=data.amount,
             source="admin_gift",
-            description=f"Gifted by admin {admin.username}",
+            description=f"Quà từ LexiLingo: {data.reason}",
             commit=True
         )
         gift_desc = f"{data.amount} Gems"
@@ -1101,8 +1101,8 @@ async def send_gift_to_user(
     from app.models.notification import Notification
     notification = Notification(
         user_id=user_id,
-        title="Quà tặng từ Admin",
-        body=f"Bạn đã nhận được quà tặng từ Admin: {gift_desc}!",
+        title="Quà tặng từ LexiLingo",
+        body=f"Bạn nhận được {gift_desc}. Lời nhắn: {data.reason}",
         type="system",
         data={"gift_type": data.gift_type, "gift_desc": gift_desc}
     )

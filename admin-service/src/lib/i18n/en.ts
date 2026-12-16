@@ -1238,7 +1238,7 @@ const en: Translations = {
     errPickAvatar: "Please choose an avatar",
     errPickItem: "Please choose an item",
     giftReason: "Reason for the gift",
-    giftReasonHint: "Recorded in the audit log and the ledger (min. 5 characters)",
+    giftReasonHint: "The recipient will read this note (min. 5 characters)",
     giftLimits: "Up to {max} gems per gift · {left}/{budget} gems left today",
     errGiftReason: "Please enter a reason (min. 5 characters)",
   },
