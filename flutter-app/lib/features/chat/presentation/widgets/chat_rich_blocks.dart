@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
@@ -9,46 +10,7 @@ import 'package:provider/provider.dart';
 import 'chat_chart_block.dart';
 import 'markdown_message_content.dart';
 
-/// One piece of an AI message: plain markdown, or a fenced rich block.
-class ChatSegment {
-  final String? markdown;
-  final String? kind;
-  final String body;
-
-  const ChatSegment.markdown(this.markdown) : kind = null, body = '';
-  const ChatSegment.block(this.kind, this.body) : markdown = null;
-}
-
-const _kinds = 'chart|callout|vocab|fix|steps|grammar|compare';
-final _closedFence = RegExp('```($_kinds)[ \\t]*\\n(.*?)```', dotAll: true);
-final _openFence = RegExp('```($_kinds)[ \\t]*(\\n|\$)');
-
-/// Splits [content] so rich fences render as their own widgets instead of
-/// sitting inside the markdown code-block box. A fence still being streamed
-/// (no closing ```) is dropped until it completes.
-List<ChatSegment> splitChatBlocks(String content) {
-  final out = <ChatSegment>[];
-  var pos = 0;
-  for (final m in _closedFence.allMatches(content)) {
-    if (m.start > pos) {
-      out.add(ChatSegment.markdown(content.substring(pos, m.start)));
-    }
-    out.add(ChatSegment.block(m.group(1)!, m.group(2)!.trim()));
-    pos = m.end;
-  }
-  var tail = content.substring(pos);
-  final open = _openFence.firstMatch(tail);
-  if (open != null) tail = tail.substring(0, open.start);
-  if (tail.trim().isNotEmpty) out.add(ChatSegment.markdown(tail));
-  return out;
-}
-
-/// Returns true when [content] already contains at least one rich visual card
-/// or markdown comparison table.
-bool hasVisualChatBlock(String content) {
-  if (_closedFence.hasMatch(content)) return true;
-  return RegExp(r'\|[ \t]*:?-{3,}:?[ \t]*\|').hasMatch(content);
-}
+export 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 
 /// [saveSource] enables the bookmark on vocab cards (`sourceType`, `sourceReference`).
 Widget buildChatBlock(
@@ -64,18 +26,6 @@ Widget buildChatBlock(
   'compare' => ChatCompareCard(body: s.body),
   _ => const SizedBox.shrink(),
 };
-
-/// `key: value` lines → map (keys lower-cased, first colon splits).
-Map<String, String> parseChatFields(String body) {
-  final out = <String, String>{};
-  for (final line in body.split('\n')) {
-    final i = line.indexOf(':');
-    if (i <= 0) continue;
-    final v = line.substring(i + 1).trim();
-    if (v.isNotEmpty) out[line.substring(0, i).trim().toLowerCase()] = v;
-  }
-  return out;
-}
 
 Widget _md(String text, bool isDark, {double size = 14, Color? color}) =>
     MarkdownMessageContent(
@@ -97,19 +47,14 @@ Widget? _maybeSpeakIcon(BuildContext context, String rawText, Color color) {
       .replaceAll('*', '')
       .replaceAll('`', '')
       .trim();
-  if (cleaned.isEmpty) return null;
-  try {
-    Provider.of<VoiceProvider>(context, listen: false);
-    return SizedBox(
-      width: 30,
-      height: 30,
-      child: FittedBox(
-        child: SpeakIconButton(text: cleaned, size: 18, color: color),
-      ),
-    );
-  } on ProviderNotFoundException {
-    return null;
-  }
+  if (cleaned.isEmpty || context.read<VoiceProvider?>() == null) return null;
+  return SizedBox(
+    width: 30,
+    height: 30,
+    child: FittedBox(
+      child: SpeakIconButton(text: cleaned, size: 18, color: color),
+    ),
+  );
 }
 
 class _Card extends StatelessWidget {
@@ -127,9 +72,7 @@ class _Card extends StatelessWidget {
       decoration: BoxDecoration(
         color: accent.withValues(alpha: isDark ? 0.12 : 0.08),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-          color: accent.withValues(alpha: isDark ? 0.4 : 0.3),
-        ),
+        border: Border.all(color: accent.withValues(alpha: isDark ? 0.4 : 0.3)),
       ),
       child: child,
     );
@@ -471,8 +414,6 @@ class ChatGrammarCard extends StatelessWidget {
   final String body;
   const ChatGrammarCard({super.key, required this.body});
 
-  static final _connectorSplit = RegExp(r'\s*(\+|->|=>|→)\s*');
-
   List<String> _collectLines(List<String> prefixes) {
     final results = <String>[];
     for (final raw in body.split('\n')) {
@@ -487,37 +428,6 @@ class ChatGrammarCard extends StatelessWidget {
       }
     }
     return results;
-  }
-
-  /// Splits `[Subject] + [Verb + s] -> [Object]` into alternating tokens and
-  /// connectors (`+` or `→`).
-  List<({String text, bool isConnector})> _tokenizeFormula(String raw) {
-    final cleaned = raw.trim();
-    if (cleaned.isEmpty) return const [];
-    final out = <({String text, bool isConnector})>[];
-    var cursor = 0;
-    for (final m in _connectorSplit.allMatches(cleaned)) {
-      if (m.start > cursor) {
-        final seg = _stripBrackets(cleaned.substring(cursor, m.start));
-        if (seg.isNotEmpty) out.add((text: seg, isConnector: false));
-      }
-      final op = m.group(1) == '+' ? '+' : '→';
-      out.add((text: op, isConnector: true));
-      cursor = m.end;
-    }
-    if (cursor < cleaned.length) {
-      final seg = _stripBrackets(cleaned.substring(cursor));
-      if (seg.isNotEmpty) out.add((text: seg, isConnector: false));
-    }
-    return out;
-  }
-
-  String _stripBrackets(String s) {
-    var t = s.trim();
-    if (t.startsWith('[') && t.endsWith(']') && t.length > 2) {
-      t = t.substring(1, t.length - 1).trim();
-    }
-    return t.replaceAll('**', '').trim();
   }
 
   @override
@@ -663,12 +573,14 @@ class ChatGrammarCard extends StatelessWidget {
                     : AppColors.skyBackground,
                 borderRadius: BorderRadius.circular(AppRadius.sm),
                 border: Border.all(
-                  color: isDark ? AppColors.borderDarkSoft : AppColors.skyBorder,
+                  color: isDark
+                      ? AppColors.borderDarkSoft
+                      : AppColors.skyBorder,
                 ),
               ),
               child: Builder(
                 builder: (_) {
-                  final tokens = _tokenizeFormula(formulas[r]);
+                  final tokens = tokenizeFormula(formulas[r]);
                   var colorIdx = 0;
                   return Wrap(
                     spacing: 6,
@@ -692,7 +604,8 @@ class ChatGrammarCard extends StatelessWidget {
                           Builder(
                             builder: (_) {
                               final c =
-                                  tokenPalette[colorIdx++ % tokenPalette.length];
+                                  tokenPalette[colorIdx++ %
+                                      tokenPalette.length];
                               return Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 9,
@@ -742,8 +655,7 @@ class ChatGrammarCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(child: _md(right, isDark)),
-                    if (_maybeSpeakIcon(context, right, good)
-                        case final speak?)
+                    if (_maybeSpeakIcon(context, right, good) case final speak?)
                       speak,
                   ],
                 ),
@@ -792,11 +704,7 @@ class ChatGrammarCard extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.lightbulb_rounded,
-                      size: 15,
-                      color: warn,
-                    ),
+                    child: Icon(Icons.lightbulb_rounded, size: 15, color: warn),
                   ),
                   const SizedBox(width: 6),
                   Expanded(child: _md(tip, isDark, size: 12.5)),

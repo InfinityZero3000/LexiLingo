@@ -3,7 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/features/chat/presentation/widgets/chat_rich_blocks.dart';
+import 'package:lexilingo_app/features/lexi_chat/domain/lexi_followups.dart';
 import 'package:lexilingo_app/features/chat/presentation/widgets/markdown_message_content.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_course_suggestions.dart';
@@ -59,6 +59,7 @@ class LexiDialogueBubble extends StatelessWidget {
   Widget _buildLexiBubble(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final showVisualize = _shouldShowVisualizeAction();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -151,7 +152,7 @@ class LexiDialogueBubble extends StatelessWidget {
               if (message.hasAudio ||
                   onShowCorrections != null ||
                   message.suggestedPractice != null ||
-                  _shouldShowVisualizeAction())
+                  showVisualize)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Wrap(
@@ -165,7 +166,7 @@ class LexiDialogueBubble extends StatelessWidget {
                           label: 'lexiChat.listenButton'.tr(),
                           onTap: onPlayAudio,
                         ),
-                      if (_shouldShowVisualizeAction())
+                      if (showVisualize)
                         _buildActionChip(
                           context,
                           icon: Icons.auto_awesome_mosaic_rounded,
@@ -247,14 +248,7 @@ class LexiDialogueBubble extends StatelessWidget {
     if (message.id == 'greeting' || message.syncStatus == 'streaming') {
       return false;
     }
-    final text = message.content.trim();
-    if (text.isEmpty || hasVisualChatBlock(text)) return false;
-    return text.contains('**') ||
-        text.contains('\n•') ||
-        text.contains('\n- ') ||
-        text.contains('\n* ') ||
-        message.hasCorrections ||
-        message.linkedConcepts.isNotEmpty;
+    return canVisualizeExplanation(message);
   }
 
   void _handleVisualizeTap() {
@@ -267,7 +261,9 @@ class LexiDialogueBubble extends StatelessWidget {
         .replaceAll('**', '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-    final excerpt = plain.length > 220 ? '${plain.substring(0, 220)}...' : plain;
+    final excerpt = plain.length > 220
+        ? '${plain.substring(0, 220)}...'
+        : plain;
     onAskLexi?.call(
       'Break down and visualize this explanation using a clear grammar formula '
       'or comparison card with examples: "$excerpt"',
