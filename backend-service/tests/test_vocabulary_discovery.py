@@ -107,7 +107,9 @@ async def test_daily_assignment_is_stable_and_does_not_create_saved_words(db_ses
 async def test_personal_daily_endpoint_returns_raw_word_and_requires_auth(async_client, db_session, test_user, auth_headers, monkeypatch):
     monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", 100)
     test_user.level = "B1"
-    db_session.add(_word("personal-day"))
+    tags = {"source": "anki_5000", "anki_tags": ["Travel", "travel", "daily_life"]}
+    item = _word("personal-day", tags=tags)
+    db_session.add(item)
     await db_session.commit()
     unauthenticated = await async_client.get("/api/v1/vocabulary/word-of-day/me")
     assert unauthenticated.status_code == 401
@@ -115,6 +117,41 @@ async def test_personal_daily_endpoint_returns_raw_word_and_requires_auth(async_
     assert response.status_code == 200, response.text
     assert response.json()["word"] == "personal-day"
     assert "data" not in response.json()
+    assert response.json()["tags"] == ["anki_5000", "travel", "daily"]
+    retry = await async_client.get("/api/v1/vocabulary/word-of-day/me", headers=auth_headers)
+    assert retry.json() == response.json()
+    await db_session.refresh(item)
+    assert item.tags == tags
+    assert await db_session.scalar(select(func.count()).select_from(VocabularyDailyWord)) == 1
+    assert await db_session.scalar(select(func.count()).select_from(ProductEvent)) == 1
+
+
+async def test_failed_daily_response_validation_does_not_commit(db_session, test_user, monkeypatch):
+    from pydantic import ValidationError
+
+    from app.routes.vocabulary import get_personal_word_of_day
+
+    monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", 100)
+    test_user.level = "B1"
+    # Legacy JSON is not constrained to a dictionary in the database.
+    db_session.add(_word("invalid-translation", translation=["not a dictionary"]))
+    await db_session.commit()
+    with pytest.raises(ValidationError):
+        await get_personal_word_of_day(current_user=test_user, db=db_session)
+    await db_session.rollback()  # get_db rolls back failed requests
+    assert await db_session.scalar(select(func.count()).select_from(VocabularyDailyWord)) == 0
+    assert await db_session.scalar(select(func.count()).select_from(ProductEvent)) == 0
+
+
+async def test_daily_assignment_rolls_over_on_next_utc_day(db_session, test_user):
+    db_session.add_all([_word("day-one"), _word("day-two")])
+    await db_session.commit()
+    today = datetime.now(UTC).date()
+    first = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=today)
+    await db_session.commit()
+    second = await personalized_word_of_day(db_session, test_user.id, PROFILE, day=today + timedelta(days=1))
+    assert first.id != second.id
+    assert await db_session.scalar(select(func.count()).select_from(VocabularyDailyWord)) == 2
 
 
 async def test_enabled_learner_does_not_get_automatic_starter_enrollment(db_session, test_user, monkeypatch):

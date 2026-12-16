@@ -900,6 +900,23 @@ class TestGetUserDecks:
         assert response.status_code == 200
 
 
+@pytest.mark.parametrize(("tags", "expected"), [
+    (None, None),
+    ("Travel", ["travel"]),
+    ([" Travel ", "travel", "business"], ["travel", "business"]),
+    ({"source": "anki_5000", "topic": ["daily_life", {"tags": ["Travel"]}]}, ["anki_5000", "daily", "travel"]),
+    ({"unsupported": "private"}, []),
+    ([None, 42, True, {}, " "], []),
+])
+def test_response_normalizes_legacy_tags_in_nested_vocabulary(tags, expected):
+    from app.schemas.vocabulary import UserVocabularyWithItem
+
+    saved = _make_mock_user_vocab()
+    saved.vocabulary = _make_mock_vocab_item()
+    saved.vocabulary.tags = tags
+    assert UserVocabularyWithItem.model_validate(saved).vocabulary.tags == expected
+
+
 class TestGetWordOfDay:
     """GET /vocabulary/word-of-day — public, no auth.
 

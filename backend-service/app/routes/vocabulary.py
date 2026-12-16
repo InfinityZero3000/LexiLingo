@@ -218,8 +218,11 @@ async def get_personal_word_of_day(
     item = await personalized_word_of_day(db, current_user.id, profile)
     if item is None:
         raise HTTPException(status_code=404, detail="No eligible word of the day")
+    # get_db rolls back the assignment and impression if validation fails.
+    response = VocabularyItemResponse.model_validate(item)
     await db.commit()
-    return VocabularyItemResponse.model_validate(item)
+    return response
+
 
 @router.get("/items", response_model=List[VocabularyItemResponse])
 async def get_vocabulary_items(
