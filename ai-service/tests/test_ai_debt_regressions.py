@@ -198,7 +198,7 @@ async def test_cloud_vector_never_reused_for_local_cards(service, monkeypatch):
 async def test_concurrent_cold_queries_share_one_complete_index(service, monkeypatch):
     builds = []
 
-    def encode(texts, *, allow_cloud=True):
+    def encode(texts, *, allow_cloud=True, cache=False):
         if texts == ["hotel."]:
             builds.append(texts)
         return "test", np.ones((len(texts), 3), dtype=np.float32)
@@ -241,17 +241,19 @@ def test_catalogue_embeddings_survive_a_restart(monkeypatch, tmp_path):
             return np.ones((len(texts), 4), dtype=np.float32) * len(calls)
 
     monkeypatch.setattr(embeddings, "_DISK_CACHE_DIR", tmp_path)
-    monkeypatch.setattr(embeddings, "_DISK_CACHE_MIN_TEXTS", 3)
     service = embeddings.EmbeddingServiceV3()
     texts = ["a", "b", "c"]
 
-    first = service._encode_local(Model(), texts)
-    again = service._encode_local(Model(), texts)
+    first = service._encode_local(Model(), texts, cache=True)
+    again = service._encode_local(Model(), texts, cache=True)
     assert calls == [3] and np.array_equal(first, again)
 
-    service._encode_local(Model(), ["a"])
-    service._encode_local(Model(), ["a", "b", "changed"])
-    assert calls == [3, 1, 3]
+    # A batch that did not ask for the cache must not replace the catalogue file.
+    service._encode_local(Model(), ["a"] * 2000)
+    again = service._encode_local(Model(), texts, cache=True)
+    assert calls == [3, 2000] and np.array_equal(first, again)
+    service._encode_local(Model(), ["a", "b", "changed"], cache=True)
+    assert calls == [3, 2000, 3]
     assert len(list(tmp_path.glob("*.npy"))) == 1
 
 

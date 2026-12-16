@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.achievement_catalog import ACTIVITY_ACHIEVEMENTS
-from app.models.gamification import Achievement
+from app.models.gamification import Achievement, UserAchievement
 from app.models.games import XPTransaction
 from app.models.progress import DailyActivity
 from app.models.user import User
@@ -69,6 +69,25 @@ async def test_activity_unlocks_only_what_was_done(db_session):
     assert await _slugs(db_session, user) == {
         "news_starter", "podcast_explorer", "event_summer", "cefr_a1", "cefr_a2", "cefr_b1",
     }
+
+
+@pytest.mark.asyncio
+async def test_unlocked_badges_are_not_measured_again(db_session, monkeypatch):
+    user = await _learner(db_session)
+    for row in await db_session.scalars(select(Achievement).where(Achievement.condition_type == "news_quiz")):
+        db_session.add(UserAchievement(user_id=user.id, achievement_id=row.id))
+    await db_session.commit()
+    asked: set[str] = set()
+    measure = AchievementCheckerService._get_user_stats
+
+    async def spy(self, user_id, condition_types=None):
+        asked.update(condition_types)
+        return await measure(self, user_id, condition_types)
+
+    monkeypatch.setattr(AchievementCheckerService, "_get_user_stats", spy)
+    await _slugs(db_session, user)
+
+    assert "ielts_attempt" in asked and "news_quiz" not in asked
 
 
 @pytest.mark.asyncio

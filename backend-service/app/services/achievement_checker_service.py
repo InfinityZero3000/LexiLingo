@@ -144,8 +144,10 @@ class AchievementCheckerService:
         if not pending_achievements:
             return []
 
-        # Get only needed stats
-        user_stats = await self._get_user_stats(user_id, condition_types)
+        # Only measure what can still unlock: this runs on every lesson and XP award.
+        user_stats = await self._get_user_stats(
+            user_id, [a.condition_type for a in pending_achievements]
+        )
 
         return await self._unlock_eligible(user_id, pending_achievements, user_stats)
 

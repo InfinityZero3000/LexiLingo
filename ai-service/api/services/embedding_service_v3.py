@@ -26,8 +26,6 @@ logger = logging.getLogger(__name__)
 _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
 _GEMINI_MODEL = "models/text-embedding-004"
-# Only a whole-catalogue batch is worth keeping; chat queries are far below this.
-_DISK_CACHE_MIN_TEXTS = 1000
 _DISK_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 
 
@@ -114,7 +112,9 @@ class EmbeddingServiceV3:
     def embed_texts(self, texts: List[str], *, allow_cloud: bool = True) -> np.ndarray:
         return self.encode_batch(texts, allow_cloud=allow_cloud)[1]
 
-    def encode_batch(self, texts: List[str], *, allow_cloud: bool = True) -> tuple[str, np.ndarray]:
+    def encode_batch(
+        self, texts: List[str], *, allow_cloud: bool = True, cache: bool = False
+    ) -> tuple[str, np.ndarray]:
         """Return the actual encoder with the batch, never shared last-call state."""
         if not texts:
             return "hash-v1", np.empty((0, self._fallback_dim), dtype=np.float32)
@@ -163,11 +163,14 @@ class EmbeddingServiceV3:
         model = self._load_model()
         if model is None:
             return "hash-v1", self._embed_texts_fallback(texts)
-        return f"sentence-transformers:{self._model_name}", self._encode_local(model, texts)
+        return f"sentence-transformers:{self._model_name}", self._encode_local(model, texts, cache=cache)
 
-    def _encode_local(self, model: Any, texts: List[str]) -> np.ndarray:
-        """A catalogue batch is read back from disk, so a restart does not re-encode the whole graph."""
-        if len(texts) < _DISK_CACHE_MIN_TEXTS:
+    def _encode_local(self, model: Any, texts: List[str], *, cache: bool = False) -> np.ndarray:
+        """A catalogue batch is read back from disk, so a restart does not re-encode the whole graph.
+
+        Only one file is kept, so `cache` is for the concept catalogue alone.
+        """
+        if not cache:
             return np.asarray(model.encode(texts, normalize_embeddings=True))
         # ponytail: keyed by model name and texts; new weights under the same name need the file deleted.
         key = hashlib.sha256("\0".join([self._model_name, *texts]).encode("utf-8")).hexdigest()
