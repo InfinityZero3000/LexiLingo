@@ -3364,6 +3364,10 @@ Các mốc dưới đây là **đề xuất sản phẩm**, trừ mốc XP đã 
 
 **Giới hạn kiểm chứng lần rà soát này:** đã kiểm tra tĩnh seed, mapper, route, thống kê và evaluator; đối chiếu được các số lượng nêu trên. Chưa xác nhận luồng chạy thật trên app/database. Đã thử chạy nhóm pytest achievement nhưng bị chặn ngay lúc import cấu hình (`ALLOWED_HOSTS` sai định dạng và `LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT` rỗng); chưa có kết quả test pass và chưa sửa cấu hình trong tác vụ này.
 
+### Đã triển khai (16/12/2026)
+
+30 achievement mới nằm ở `backend-service/app/core/achievement_catalog.py`, theo các mốc đề xuất ở bảng trên (Podcast/Video đếm số nội dung khác nhau, IELTS đếm bài đã chấm). Thêm ngoài bảng: ba badge Event theo khung ngày, và `pronunciation_master` đặt tên "Tireless Speaker" vì chỉ đếm số lượt nói. Các dòng phía trên ghi "chưa có" là trạng thái ngày 14/12.
+
 ## D. Kiểm kê và nghiệm thu hình ảnh
 
 - Phần A: đủ **44/44 PNG cũ**, kể cả `streak14.png` và `pronunciation-pro.png`.

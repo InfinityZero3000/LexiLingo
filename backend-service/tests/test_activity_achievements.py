@@ -54,9 +54,14 @@ async def test_nothing_unlocks_without_activity(db_session):
 async def test_activity_unlocks_only_what_was_done(db_session):
     user = await _learner(db_session, certified_level="B1")
     db_session.add(XPTransaction(user_id=user.id, amount=5, base_amount=5, source="news", source_detail="news_quiz", source_id="a"))
-    # Reading time is not a chapter quiz; 30 one-minute-capped awards are podcast minutes.
+    # Reading time is not a chapter quiz. Two chunks of one video are one video.
     db_session.add(XPTransaction(user_id=user.id, amount=5, base_amount=5, source="book", source_detail="reading_time", source_id="b"))
-    db_session.add(XPTransaction(user_id=user.id, amount=5, base_amount=5, source="podcast", source_id="c", duration_seconds=30 * 60))
+    for source, source_id in [
+        *(("podcast", f"https://feed/{n}") for n in range(5)),
+        *(("youtube", f"video{n}:0") for n in range(4)),
+        ("youtube", "video0:1"),
+    ]:
+        db_session.add(XPTransaction(user_id=user.id, amount=5, base_amount=5, source=source, source_id=source_id, duration_seconds=300))
     # Inside a future summer window.
     db_session.add(DailyActivity(user_id=user.id, activity_date=date(2027, 7, 1), xp_earned=10))
     await db_session.commit()

@@ -320,6 +320,8 @@ async def _finalize_bands(db: AsyncSession, attempt_id: UUID) -> None:
         attempt.status = "graded"
         attempt.graded_at = datetime.now(timezone.utc)
     await db.commit()
+    if not still_pending:
+        await unlock_after_activity(db, attempt.user_id)
 
 
 @router.post("/attempts/{attempt_id}/submit", response_model=ApiResponse[dict])

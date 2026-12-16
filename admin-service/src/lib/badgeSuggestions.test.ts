@@ -25,8 +25,12 @@ describe("badge metadata inferred from filenames", () => {
     expect(fields(filename)).toMatchObject({ slug, condition_type, condition_value });
   });
 
-  it("suggests category and readable name without inventing a working news condition", () => {
-    expect(fields("news-explorer.png")).toMatchObject({ name: "News Explorer", category: "news", rarity: "rare", condition_type: "", is_hidden: true });
+  it("takes a seeded news badge's goal from the catalog", () => {
+    expect(fields("news-explorer.png")).toMatchObject({ name: "News Explorer", category: "news", rarity: "rare", condition_type: "news_quiz", condition_value: 10, is_hidden: false });
+  });
+
+  it("suggests category and readable name without inventing a goal for an unseeded badge", () => {
+    expect(fields("news-legend.png")).toMatchObject({ name: "News Legend", category: "news", rarity: "legendary", condition_type: "", is_hidden: true });
   });
 
   it("keeps unknown images editable and hidden until their unlock goal is reviewed", () => {

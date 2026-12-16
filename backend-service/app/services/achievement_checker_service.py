@@ -26,7 +26,6 @@ from app.models.mistake import MistakeNotebookEntry
 from app.services.cefr_level_service import CEFR_LEVELS
 from app.services.xp_service import (
     award_xp_transaction,
-    capped_duration_seconds,
     invalidate_reward_caches,
 )
 
@@ -37,9 +36,9 @@ _QUIZ_CONDITIONS = {
     "news_quiz": ("news", "news_quiz"),
     "chapter_quiz": ("book", "chapter_quiz"),
 }
-_MINUTE_CONDITIONS = {"podcast_minutes": "podcast", "video_minutes": "youtube"}
+_CONTENT_CONDITIONS = {"podcast_content": "podcast", "video_content": "youtube"}
 _ACTIVITY_CONDITIONS = [
-    *_QUIZ_CONDITIONS, *_MINUTE_CONDITIONS,
+    *_QUIZ_CONDITIONS, *_CONTENT_CONDITIONS,
     "mistake_reviewed", "ielts_attempt", "certified_level", "study_in_window",
 ]
 
@@ -246,14 +245,23 @@ class AchievementCheckerService:
                     )
                 ) or 0
 
-        for name, source in _MINUTE_CONDITIONS.items():
+        for name, source in _CONTENT_CONDITIONS.items():
             if wanted(name):
-                seconds = await self.db.scalar(
-                    select(func.coalesce(func.sum(capped_duration_seconds()), 0)).where(
-                        XPTransaction.user_id == user_id, XPTransaction.source == source
+                ids = (
+                    await self.db.scalars(
+                        select(XPTransaction.source_id).distinct().where(
+                            XPTransaction.user_id == user_id,
+                            XPTransaction.source == source,
+                            XPTransaction.source_id.is_not(None),
+                            XPTransaction.duration_seconds > 0,
+                        )
                     )
-                )
-                stats[name] = int(seconds or 0) // 60
+                ).all()
+                # Videos report one "<videoId>:<chunk>" row per 5 minutes; an
+                # episode id is a feed guid and may itself contain colons.
+                if source == "youtube":
+                    ids = {i.rsplit(":", 1)[0] for i in ids}
+                stats[name] = len(ids)
 
         if wanted("mistake_reviewed"):
             stats["mistake_reviewed"] = await self.db.scalar(
@@ -267,7 +275,7 @@ class AchievementCheckerService:
             stats["ielts_attempt"] = await self.db.scalar(
                 select(func.count(IeltsAttempt.id)).where(
                     IeltsAttempt.user_id == user_id,
-                    IeltsAttempt.submitted_at.is_not(None),
+                    IeltsAttempt.status == "graded",
                 )
             ) or 0
 
