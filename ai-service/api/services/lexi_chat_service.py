@@ -350,7 +350,10 @@ async def _resolve_learner_card(user_id: str, user_text: str) -> _CardContext:
         intents = detect_learner_intents(user_text)
         # A recall question is answered from memory and history, which the card does not hold.
         data_intents = intents - {"recall"}
-        fetch = asyncio.ensure_future(get_learner_card(user_id))
+        # Course availability and enrollment can change between chat turns.
+        fetch = asyncio.ensure_future(
+            get_learner_card(user_id, refresh=True) if "course" in intents else get_learner_card(user_id)
+        )
         try:
             card = await asyncio.wait_for(
                 asyncio.shield(fetch), timeout=None if data_intents else _PROFILE_WAIT_SECONDS

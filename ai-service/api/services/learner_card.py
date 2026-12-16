@@ -131,7 +131,7 @@ async def invalidate(user_id: str) -> None:
         logger.debug("learner_card invalidate skipped: %s", exc)
 
 
-async def get_learner_card(user_id: str) -> dict[str, Any] | None:
+async def get_learner_card(user_id: str, *, refresh: bool = False) -> dict[str, Any] | None:
     """Cached aggregate of this learner's own facts, or None if unavailable.
 
     Never raises: a chat turn must still answer when the backend is down, it
@@ -140,7 +140,7 @@ async def get_learner_card(user_id: str) -> dict[str, Any] | None:
     if not user_id or not settings.LEARNER_STATE_INTERNAL_TOKEN:
         return None
 
-    cached = await _cache_get(user_id)
+    cached = None if refresh else await _cache_get(user_id)
     if cached is not None:
         return cached
 

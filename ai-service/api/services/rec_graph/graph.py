@@ -69,7 +69,7 @@ class RecGraphPipeline:
         surface: str = "home",
         k: int = 10,
     ) -> Dict[str, Any]:
-        started = time.time()
+        started = time.monotonic()
         initial: RecState = {
             "user_id": user_id,
             "surface": surface,
@@ -80,18 +80,23 @@ class RecGraphPipeline:
         try:
             final = await self.compiled.ainvoke(initial)
         except Exception as exc:
-            logger.error("RecGraph failed: %s", exc)
+            logger.error("RecGraph failed: %s", type(exc).__name__)
             return {
                 "recommendations": [],
-                "metadata": {"error": str(exc), "cache_hit": False, "latency_ms": 0},
+                "metadata": {
+                    "error": "ranking_failed",
+                    "cache_hit": False,
+                    "latency_ms": 0,
+                },
             }
 
         return {
             "recommendations": final.get("recommendations", []),
             "metadata": {
                 "cache_hit": bool(final.get("cache_hit")),
-                "candidates_considered": len(candidates),
-                "latency_ms": int((time.time() - started) * 1000),
+                "candidates_considered": len(final.get("candidates", [])),
+                "embedding_degraded": bool(final.get("embedding_degraded")),
+                "latency_ms": int((time.monotonic() - started) * 1000),
             },
         }
 
