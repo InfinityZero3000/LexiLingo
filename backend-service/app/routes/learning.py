@@ -43,6 +43,7 @@ from app.models.progress import (
     LessonCompletion
 )
 from app.schemas.progress import (
+    QUESTION_ID_MAX_LENGTH,
     LessonStartRequest,
     LessonStartResponse,
     AnswerSubmitRequest,
@@ -145,7 +146,7 @@ def _resolved_exercises(lesson: Lesson) -> dict[str, dict]:
         if isinstance(key, bool) or not isinstance(key, (str, int)):
             raise HTTPException(status.HTTP_409_CONFLICT, "Invalid question ID")
         qid = str(key)
-        if not qid.strip() or len(qid) > 255 or qid in resolved:
+        if not qid.strip() or len(qid) > QUESTION_ID_MAX_LENGTH or qid in resolved:
             raise HTTPException(status.HTTP_409_CONFLICT, "Invalid or duplicate question ID")
 
         options = ex.get("options")

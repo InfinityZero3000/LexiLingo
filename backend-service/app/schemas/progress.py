@@ -119,8 +119,11 @@ class AnswerSubmitRequest(BaseModel):
     confidence_score: Optional[float] = Field(None, ge=0.0, le=1.0)
 
 
+QUESTION_ID_MAX_LENGTH = 255  # QuestionAttempt.question_id storage limit
+
+
 class LessonHintRequest(BaseModel):
-    question_id: str = Field(..., min_length=1, max_length=100)
+    question_id: str = Field(..., min_length=1, max_length=QUESTION_ID_MAX_LENGTH)
 
 
 class LessonHintResponse(BaseModel):

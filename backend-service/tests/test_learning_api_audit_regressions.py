@@ -518,11 +518,12 @@ async def test_concurrent_duplicate_answers_award_xp_once_and_replay_same_score(
         ) == 1
 
 
+@pytest.mark.parametrize("question_id", [7, "x" * 255])
 async def test_legacy_choice_uses_one_grading_rule_from_start_to_retry(
-    async_client, db_session, auth_headers, test_lesson
+    async_client, db_session, auth_headers, test_lesson, question_id
 ):
     test_lesson.content = {"exercises": [{
-        "id": 7, "question": "Choose the country abbreviation",
+        "id": question_id, "question": "Choose the country abbreviation",
         "options": [{"text": "US"}, "us", {"text": "them"}], "correct_answer": "US",
     }]}
     await db_session.commit()
@@ -533,13 +534,13 @@ async def test_legacy_choice_uses_one_grading_rule_from_start_to_retry(
     content = await async_client.get(f"{path}/content", headers=auth_headers)
     assert content.status_code == 200, content.text
     question, = content.json()["data"]["exercises"]
-    assert question["id"] == "7"
+    assert question["id"] == str(question_id)
     assert question["type"] == "multiple_choice"
     assert question["correct_answer"] == ""
     assert sorted(opt["text"] for opt in question["options"]) == ["US", "them", "us"]
     hint = await async_client.post(
         f"/api/v1/learning/attempts/{attempt_id}/hint", headers=auth_headers,
-        json={"question_id": "7"},
+        json={"question_id": str(question_id)},
     )
     assert hint.status_code == 200, hint.text
     assert hint.json()["data"]["kind"] == question["hint_kind"] == "eliminate"
@@ -561,6 +562,7 @@ async def test_legacy_choice_uses_one_grading_rule_from_start_to_retry(
 
 @pytest.mark.parametrize("questions", [
     [{"type": "fill_blank"}],
+    [{"id": "x" * 256, "type": "fill_blank"}],
     [{"id": 1, "type": "fill_blank"}, {"id": "1", "type": "fill_blank"}],
     [{"id": "a"}],
     [{"id": "a", "options": ["A"]}],
