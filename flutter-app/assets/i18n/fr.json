@@ -1956,7 +1956,17 @@
     "wentQuiet": "Squawk ! Plus rien ne sort. Tu peux reposer la question ?",
     "smallGlitch": "Squawk ! J'ai eu un petit bug. Tu peux reposer la question ?",
     "somethingWrong": "Squawk ! Quelque chose s'est mal passé.",
-    "voiceMessagePlaceholder": "Message vocal..."
+    "voiceMessagePlaceholder": "Message vocal...",
+    "followupVisualize": "Visualiser cette règle",
+    "visualizeButton": "Visualiser",
+    "highlightKeyTermBadge": "Terme surligné",
+    "highlightPhraseBadge": "Expression clé",
+    "highlightCopyTooltip": "Copier le terme",
+    "highlightCopied": "Copié dans le presse-papiers",
+    "highlightContextLabel": "Dans le message de Lexi",
+    "highlightVisualizeAction": "Expliquer et visualiser",
+    "highlightExamplesAction": "Exemples",
+    "highlightSaveWordAction": "Enregistrer le mot"
   },
   "youtube": {
     "subtitles": "Sous-titres",

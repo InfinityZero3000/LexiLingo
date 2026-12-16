@@ -82,13 +82,10 @@ class RankingAgentRepository {
   static const _jobs = '/admin/ranking-agent/jobs';
   ApiClient get _api => ApiClient.instance;
 
-  Map<String, dynamic> _data(Map<String, dynamic> response) =>
-      response['data'] is Map
-      ? Map<String, dynamic>.from(response['data'] as Map)
-      : <String, dynamic>{};
-
   Future<RankingAgentJob> createJob(Map<String, dynamic> payload) async =>
-      RankingAgentJob.fromJson(_data(await _api.post(_jobs, data: payload)));
+      RankingAgentJob.fromJson(
+        unwrapObject(await _api.post(_jobs, data: payload)),
+      );
 
   Future<List<RankingAgentJob>> listJobs({
     int limit = 50,
@@ -107,19 +104,24 @@ class RankingAgentRepository {
   }
 
   Future<RankingAgentJob> getJob(String id) async =>
-      RankingAgentJob.fromJson(_data(await _api.get('$_jobs/$id')));
+      RankingAgentJob.fromJson(unwrapObject(await _api.get('$_jobs/$id')));
 
   Future<RankingAgentPreview> getPreview(String id) async =>
-      RankingAgentPreview.fromJson(_data(await _api.get('$_jobs/$id/preview')));
+      RankingAgentPreview.fromJson(
+        unwrapObject(await _api.get('$_jobs/$id/preview')),
+      );
 
   Future<RankingAgentJob> applyJob(String id) async {
-    final result = _data(await _api.post('$_jobs/$id/apply'));
+    final result = unwrapObject(await _api.post('$_jobs/$id/apply'));
     return RankingAgentJob.fromJson(RankingAgentJob._map(result['job']));
   }
 
   Future<RankingAgentJob> cancelJob(String id) async =>
-      RankingAgentJob.fromJson(_data(await _api.post('$_jobs/$id/cancel')));
+      RankingAgentJob.fromJson(
+        unwrapObject(await _api.post('$_jobs/$id/cancel')),
+      );
 
-  Future<RankingAgentJob> retryJob(String id) async =>
-      RankingAgentJob.fromJson(_data(await _api.post('$_jobs/$id/retry')));
+  Future<RankingAgentJob> retryJob(String id) async => RankingAgentJob.fromJson(
+    unwrapObject(await _api.post('$_jobs/$id/retry')),
+  );
 }

@@ -31,10 +31,22 @@ class SyncQueueLifecycleRunner {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _started = false;
   bool _isProcessing = false;
+  int _generation = 0;
+  String? _sessionUserId;
+
+  void _onSessionChanged() {
+    final userId = _apiClient.progressCoordinator?.sessionUserId;
+    if (userId == _sessionUserId) return;
+    _sessionUserId = userId;
+    _generation++;
+    if (userId != null) unawaited(processPending(reason: 'sign-in'));
+  }
 
   Future<void> start() async {
     if (_started) return;
     _started = true;
+    _sessionUserId = _apiClient.progressCoordinator?.sessionUserId;
+    _apiClient.progressCoordinator?.addListener(_onSessionChanged);
 
     _connectivitySub = _connectivity.onConnectivityChanged.listen((results) {
       final online = results.any((r) => r != ConnectivityResult.none);
@@ -47,9 +59,12 @@ class SyncQueueLifecycleRunner {
   }
 
   Future<void> stop() async {
-    await _connectivitySub?.cancel();
-    _connectivitySub = null;
+    _generation++;
     _started = false;
+    _apiClient.progressCoordinator?.removeListener(_onSessionChanged);
+    final subscription = _connectivitySub;
+    _connectivitySub = null;
+    await subscription?.cancel();
   }
 
   Future<void> onAppResumed() async {
@@ -57,23 +72,35 @@ class SyncQueueLifecycleRunner {
   }
 
   Future<void> processPending({required String reason}) async {
-    if (_isProcessing) return;
-
-    final userScope = await UserScopeService.getActiveUserId();
-    if (userScope == null || userScope.isEmpty) {
-      return;
-    }
+    final coordinator = _apiClient.progressCoordinator;
+    if (_isProcessing || coordinator?.hasSession == false) return;
 
     _isProcessing = true;
+    final generation = _generation;
     try {
+      final epoch = coordinator?.sessionEpoch;
+      final userScope = await UserScopeService.getActiveUserId();
+      if (userScope == null ||
+          userScope.isEmpty ||
+          userScope == 'anonymous' ||
+          (coordinator != null && coordinator.sessionUserId != userScope)) {
+        return;
+      }
+
       logDebug(_tag, 'Processing queue for $userScope ($reason)');
       await _queueService.processPending(
         userScope: userScope,
         processor: (item) async {
+          if (generation != _generation ||
+              epoch != _apiClient.progressCoordinator?.sessionEpoch ||
+              item.userScope != userScope) {
+            throw const UnauthorizedException('Queue session changed');
+          }
           switch (item.queueType) {
             case 'vocab.add_word.v1':
-              await _apiClient.post(
+              await _apiClient.postForUser(
                 '/vocabulary/collection/quick-save',
+                userId: userScope,
                 body: {
                   'word': item.payload['word'],
                   'source_type': item.payload['source_type'] ?? 'manual',
@@ -86,9 +113,13 @@ class SyncQueueLifecycleRunner {
               );
               return;
             case 'lexi.chat.send.v1':
+              if (item.payload['user_id'] != userScope) {
+                throw StateError('Chat item does not belong to its queue');
+              }
               try {
-                await _apiClient.post(
+                await _apiClient.postForUser(
                   '/lexi/chat',
+                  userId: userScope,
                   body: {
                     'user_id': item.payload['user_id'],
                     'session_id': item.payload['session_id'],
@@ -129,6 +160,10 @@ class SyncQueueLifecycleRunner {
       logWarn(_tag, 'Queue processing failed: $e');
     } finally {
       _isProcessing = false;
+      // A sign-in may have arrived while the old batch still held the runner.
+      if (_started && generation != _generation && _sessionUserId != null) {
+        unawaited(processPending(reason: 'session-changed'));
+      }
     }
   }
 

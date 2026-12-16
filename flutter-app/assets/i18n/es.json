@@ -1956,7 +1956,17 @@
     "wentQuiet": "¡Squawk! Me quedé en silencio. ¿Puedes preguntarlo otra vez?",
     "smallGlitch": "¡Squawk! Tuve un pequeño fallo. ¿Puedes preguntarlo otra vez?",
     "somethingWrong": "¡Squawk! Algo salió mal.",
-    "voiceMessagePlaceholder": "Mensaje de voz..."
+    "voiceMessagePlaceholder": "Mensaje de voz...",
+    "followupVisualize": "Visualizar esta regla",
+    "visualizeButton": "Visualizar",
+    "highlightKeyTermBadge": "Término destacado",
+    "highlightPhraseBadge": "Frase clave",
+    "highlightCopyTooltip": "Copiar término",
+    "highlightCopied": "Copiado al portapapeles",
+    "highlightContextLabel": "En el mensaje de Lexi",
+    "highlightVisualizeAction": "Explicar y visualizar",
+    "highlightExamplesAction": "Ejemplos",
+    "highlightSaveWordAction": "Guardar palabra"
   },
   "youtube": {
     "subtitles": "Subtítulos",

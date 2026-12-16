@@ -1,22 +1,41 @@
+import 'dart:convert';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/services/user_scope_service.dart';
+import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
 import 'package:lexilingo_app/core/services/background_sync_queue_service.dart';
 import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, String> _headers(String owner) {
+  final payload = base64Url.encode(utf8.encode(jsonEncode({'sub': owner})));
+  return {'Authorization': 'Bearer header.$payload.signature'};
+}
 
 class _Online implements NetworkInfo {
   @override
   Future<bool> get isConnected async => true;
 }
 
-/// Runs the processor once and mirrors the real contract: returning normally
-/// means the item is dropped, throwing means it is rescheduled.
+class _Connectivity extends Fake implements Connectivity {
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged =>
+      const Stream.empty();
+}
+
+/// Run one item and distinguish session suspension from transient failure.
 class _FakeQueue implements BackgroundSyncQueueService {
   _FakeQueue(this.item);
   final SyncQueueItem item;
+  int calls = 0;
+  Future<void> Function()? beforeItem;
+  bool suspended = false;
   bool dropped = false;
   bool retried = false;
 
@@ -26,9 +45,13 @@ class _FakeQueue implements BackgroundSyncQueueService {
     required Future<void> Function(SyncQueueItem item) processor,
     int limit = 50,
   }) async {
+    calls++;
+    await beforeItem?.call();
     try {
       await processor(item);
       dropped = true;
+    } on UnauthorizedException {
+      suspended = true;
     } catch (_) {
       retried = true;
     }
@@ -53,6 +76,7 @@ Future<_FakeQueue> _run(int status, String body) async {
   final queue = _FakeQueue(_lexiItem());
   final runner = SyncQueueLifecycleRunner(
     apiClient: ApiClient(
+      authHeaderProvider: () async => _headers('u1'),
       client: MockClient((_) async => http.Response(body, status)),
       baseUrl: 'http://test',
       networkInfo: _Online(),
@@ -64,6 +88,146 @@ Future<_FakeQueue> _run(int status, String body) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _FakeQueue queue;
+  late ProgressRefreshCoordinator coordinator;
+  late List<http.Request> sent;
+  late String tokenOwner;
+
+  SyncQueueLifecycleRunner runner({Future<bool> Function()? refresh}) =>
+      SyncQueueLifecycleRunner(
+        queueService: queue,
+        connectivity: _Connectivity(),
+        apiClient: ApiClient(
+          progressCoordinator: coordinator,
+          baseUrl: 'http://test',
+          networkInfo: _Online(),
+          authHeaderProvider: () async => _headers(tokenOwner),
+          onUnauthorized: refresh,
+          client: MockClient((request) async {
+            sent.add(request);
+            return http.Response('{}', refresh == null ? 200 : 401);
+          }),
+        ),
+      );
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({'active_user_id': 'u1'});
+    tokenOwner = 'u1';
+    coordinator = ProgressRefreshCoordinator()..setSession('u1');
+    sent = [];
+    queue = _FakeQueue(
+      SyncQueueItem(
+        id: 1,
+        userScope: 'u1',
+        queueType: 'vocab.add_word.v1',
+        payload: {'word': 'private'},
+        idempotencyKey: 'word-1',
+        retryCount: 0,
+        nextRetryAt: DateTime(2026),
+      ),
+    );
+  });
+
+  test('a running listener only drains on a matching sign-in', () async {
+    coordinator.setSession(null);
+    final sync = runner();
+    await sync.start();
+    expect(queue.calls, 0);
+    coordinator.setSession('u2');
+    await pumpEventQueue();
+    expect(queue.calls, 0);
+    coordinator.setSession('u1');
+    await pumpEventQueue();
+    expect(sent, hasLength(1));
+    await sync.stop();
+    coordinator.setSession(null);
+    coordinator.setSession('u1');
+    await pumpEventQueue();
+    expect(queue.calls, 1);
+  });
+
+  test('resume and reconnect claim one batch before scope lookup', () async {
+    final sync = runner();
+    await Future.wait([
+      sync.onAppResumed(),
+      sync.processPending(reason: 'reconnect'),
+    ]);
+    expect(queue.calls, 1);
+    expect(sent.single.headers['X-Idempotency-Key'], 'word-1');
+    expect(queue.dropped, isTrue);
+  });
+
+  test('empty scope and queue failure both release the runner', () async {
+    final sync = runner();
+    await UserScopeService.clearActiveUserId();
+    await sync.onAppResumed();
+    expect(queue.calls, 0);
+    await UserScopeService.setActiveUserId('u1');
+    queue.beforeItem = () async => throw StateError('read failed');
+    await sync.onAppResumed();
+    queue.beforeItem = null;
+    await sync.onAppResumed();
+    expect(sent, hasLength(1));
+  });
+
+  test(
+    'switch during a pending batch keeps the old job for its owner',
+    () async {
+      final sync = runner();
+      queue.beforeItem = () async {
+        tokenOwner = 'u2';
+        await UserScopeService.setActiveUserId('u2');
+        coordinator.setSession('u2');
+      };
+      await sync.onAppResumed();
+      expect(queue.suspended, isTrue);
+      expect(queue.dropped, isFalse);
+      expect(sent, isEmpty);
+      queue.beforeItem = null;
+      tokenOwner = 'u1';
+      coordinator.setSession('u1');
+      await UserScopeService.setActiveUserId('u1');
+      await sync.onAppResumed();
+      expect(sent, hasLength(1));
+      expect(queue.dropped, isTrue);
+    },
+  );
+
+  test('scope change without coordinator event blocks chat dispatch', () async {
+    queue = _FakeQueue(_lexiItem())
+      ..beforeItem = () => UserScopeService.setActiveUserId('u2');
+    await runner().onAppResumed();
+    expect(sent, isEmpty);
+    expect(queue.suspended, isTrue);
+  });
+
+  test(
+    'a foreign JWT before the scope switch cannot send private data',
+    () async {
+      tokenOwner = 'u2';
+      await runner().onAppResumed();
+      expect(sent, isEmpty);
+      expect(queue.suspended, isTrue);
+    },
+  );
+
+  test('a token refresh cannot replay a write as a different user', () async {
+    final sync = runner(
+      refresh: () async {
+        tokenOwner = 'u2';
+        return true;
+      },
+    );
+    await sync.onAppResumed();
+    expect(
+      sent.single.headers['Authorization'],
+      _headers('u1')['Authorization'],
+    );
+    expect(queue.suspended, isTrue);
+    expect(queue.dropped, isFalse);
+  });
+
   test(
     'lexi message queued against a missing session is dropped on 404',
     () async {
