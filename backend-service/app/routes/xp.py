@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
@@ -180,6 +181,7 @@ async def award_xp(
         daily_xp_loader=_get_daily_xp,
         streak_loader=_get_streak_days,
     )
+    await unlock_after_activity(db, current_user.id)
     return XPAwardResponse(**result.to_dict())
 
 

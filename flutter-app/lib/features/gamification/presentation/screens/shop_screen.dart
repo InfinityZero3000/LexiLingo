@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -177,13 +178,8 @@ class _ShopScreenState extends State<ShopScreen>
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.purple,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
+                        SizedBox.square(
+                          dimension: 48,
                           child: item.isAvatar
                               ? ClipRRect(
                                   borderRadius: BorderRadius.circular(
@@ -193,9 +189,14 @@ class _ShopScreenState extends State<ShopScreen>
                                     imageUrl: item.avatarUrl,
                                   ),
                                 )
-                              : Icon(
-                                  Icons.card_giftcard,
-                                  color: AppColors.surfaceLight,
+                              : ShopItemIcon(
+                                  item: item,
+                                  size: 48,
+                                  fallback: const Icon(
+                                    Icons.card_giftcard,
+                                    color: AppColors.purple,
+                                    size: 32,
+                                  ),
                                 ),
                         ),
                         const SizedBox(width: AppSpacing.md),

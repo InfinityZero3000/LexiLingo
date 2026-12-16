@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
@@ -125,6 +126,13 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
                   }.contains(item.effectType);
                   final usage = shopItemUsage(item);
                   return ListTile(
+                    leading: item.isAvatar
+                        ? null
+                        : ShopItemIcon(
+                            item: item,
+                            size: 40,
+                            fallback: const Icon(Icons.card_giftcard),
+                          ),
                     title: Text(item.name),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

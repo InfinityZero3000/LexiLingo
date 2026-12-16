@@ -163,24 +163,20 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     );
     switch (image.kind) {
       case BadgeImageKind.asset:
-        return ClipOval(
-          child: Image.asset(
-            image.value!,
-            width: badgeSize,
-            height: badgeSize,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
+        return Image.asset(
+          image.value!,
+          width: badgeSize,
+          height: badgeSize,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         );
       case BadgeImageKind.network:
-        return ClipOval(
-          child: Image.network(
-            image.value!,
-            width: badgeSize,
-            height: badgeSize,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
+        return Image.network(
+          image.value!,
+          width: badgeSize,
+          height: badgeSize,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         );
       case BadgeImageKind.none:
         return const SizedBox.shrink();

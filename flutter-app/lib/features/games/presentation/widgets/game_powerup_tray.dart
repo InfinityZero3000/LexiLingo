@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
 
@@ -281,12 +282,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                             color: accent,
                           ),
                         )
-                      : CustomPaint(
-                          size: const Size.square(29),
-                          painter: PowerUpGlyph(
-                            widget.itemType,
-                            Theme.of(context).colorScheme.onSurface,
-                          ),
+                      : Image.asset(
+                          shopItemAsset(widget.itemType)!,
+                          width: 40,
+                          height: 40,
                         ),
                 ),
                 Positioned(

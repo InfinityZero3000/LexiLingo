@@ -16,6 +16,7 @@ from app.core.dependencies import get_current_user
 from app.models.proficiency import LevelAssessmentTest, LevelExamAttempt
 from app.models.user import User
 from app.services import level_exam_service as exam
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.cefr_level_service import (
     apply_level_change,
     get_or_create_profile,
@@ -204,6 +205,7 @@ async def submit_exam(
     )
     await db.commit()
     await publish_level_change(change)
+    await unlock_after_activity(db, current_user.id)
 
     return {
         "attempt_id": str(attempt.id),

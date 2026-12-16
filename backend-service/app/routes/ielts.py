@@ -20,6 +20,7 @@ from app.clients.ai_service_client import grade_ielts_submission
 from app.models.ielts import IeltsAttempt, IeltsGrading, IeltsTest
 from app.models.user import User
 from app.schemas.response import ApiResponse
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.ielts_service import (
     OBJECTIVE_SKILLS,
     build_result_summary,
@@ -402,6 +403,7 @@ async def submit_attempt(
         queued += 1
 
     await db.commit()
+    await unlock_after_activity(db, current_user.id)
 
     if queued:
         background.add_task(_grade_productive_in_background, attempt.id)

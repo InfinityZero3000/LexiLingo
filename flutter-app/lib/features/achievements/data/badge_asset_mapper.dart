@@ -25,7 +25,7 @@ class BadgeAssetMapper {
     // ===================== STREAK ACHIEVEMENTS =====================
     'getting_started': 'streak3.png',
     'week_warrior': 'streak7.png',
-    'two_weeks_strong': 'streak30.png',
+    'two_weeks_strong': 'streak14.png',
     'month_master': 'streak30.png',
     'quarterly_champion': 'streak90.png',
     'year_legend': 'streak365.png',
@@ -81,6 +81,43 @@ class BadgeAssetMapper {
     'challenge_crusher': 'challenge-crusher.png',
     'milestone_maker': 'milestone-maker.png',
     'comeback_king': 'comeback-king.png',
+
+    // ===================== XP ======================================
+    'xp_hunter': 'xp-hunter.png',
+    'xp_warrior': 'xp-warrior.png',
+    'xp_champion': 'xp-champion.png',
+    'xp_legend': 'xp-legend.png',
+
+    // ===================== ACTIVITY, CEFR, EVENTS ===================
+    'game_starter': 'game-starter.png',
+    'game_adept': 'game-adept.png',
+    'game_champion': 'game-champion.png',
+    'review_starter': 'review-starter.png',
+    'review_keeper': 'review-keeper.png',
+    'news_starter': 'news-starter.png',
+    'news_explorer': 'news-explorer.png',
+    'news_scholar': 'news-scholar.png',
+    'reading_starter': 'reading-starter.png',
+    'reading_explorer': 'reading-explorer.png',
+    'reading_scholar': 'reading-scholar.png',
+    'mistake_reviewer': 'mistake-reviewer.png',
+    'mistake_keeper': 'mistake-keeper.png',
+    'podcast_explorer': 'podcast-explorer.png',
+    'podcast_regular': 'podcast-regular.png',
+    'video_explorer': 'video-explorer.png',
+    'video_regular': 'video-regular.png',
+    'ielts_practice_starter': 'ielts-practice-starter.png',
+    'ielts_practice_regular': 'ielts-practice-regular.png',
+    'ielts_practice_scholar': 'ielts-practice-scholar.png',
+    'cefr_a1': 'cefr-a1.png',
+    'cefr_a2': 'cefr-a2.png',
+    'cefr_b1': 'cefr-b1.png',
+    'cefr_b2': 'cefr-b2.png',
+    'cefr_c1': 'cefr-c1.png',
+    'cefr_c2': 'cefr-c2.png',
+    'event_tet': 'event-tet.png',
+    'event_summer': 'event-summer.png',
+    'event_halloween': 'event-halloween.png',
   };
 
   /// Get badge asset path for an achievement

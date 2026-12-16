@@ -57,6 +57,13 @@ Double XP and Score Multiplier stack in a game up to `MAX_COMBINED_ITEM_MULTIPLI
 Until a release with step 3 is installed, that app hides the new type in the
 shop. Nothing is sold that cannot be used.
 
+## Item art
+
+The app bundles one picture per catalog item in `flutter-app/assets/shop/`,
+chosen by `shopItemAsset` from `item_type` and the amounts in `effects`, not by
+name. An `icon_url` set by an admin (`/media/...` or http) wins over the bundled
+picture. A new type needs a case there and a PNG (256px, under 60KB).
+
 ## Lesson hints
 
 - Each lesson attempt has 3 free hints plus whatever Hint Packs added
