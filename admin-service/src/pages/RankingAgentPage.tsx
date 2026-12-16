@@ -60,19 +60,19 @@ export function RankingAgentPage() {
       const inProgress = data.find(
         (j) => isRankingAgentJobActive(j.status) || j.status === "preview_ready"
       );
-      if (inProgress && !activeJob) {
-        setActiveJob(inProgress);
+      if (inProgress) {
+        setActiveJob(current => current ?? inProgress);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Không tải được danh sách jobs");
     } finally {
       setLoading(false);
     }
-  }, [activeJob]);
+  }, []);
 
   useEffect(() => {
     void loadJobs();
-  }, []);
+  }, [loadJobs]);
 
   const handleJobCreated = useCallback((job: RankingAgentJob) => {
     setJobs((prev) => [job, ...prev]);
@@ -82,7 +82,7 @@ export function RankingAgentPage() {
 
   const handleJobUpdated = useCallback((updated: RankingAgentJob) => {
     setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
-    setActiveJob(updated);
+    setActiveJob((current) => current?.id === updated.id ? updated : current);
   }, []);
 
   return (

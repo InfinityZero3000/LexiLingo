@@ -1,6 +1,7 @@
 import { useConfirm } from "../ConfirmDialog";
 import { useI18n } from "../../lib/i18n";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
+import { useJobActions } from "../../lib/useJobActions";
 import {
   AlertTriangle,
   Award,
@@ -29,78 +30,29 @@ import {
   type RankingAgentJob,
 } from "../../lib/rankingAgentApi";
 
-const POLL_MS = 2500;
-
 type Props = {
   job: RankingAgentJob;
   onClose: () => void;
   onJobUpdated: (job: RankingAgentJob) => void;
 };
 
-export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: Props) {
-  const [job, setJob] = useState<RankingAgentJob>(initialJob);
+export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
   const confirm = useConfirm();
   const { t } = useI18n();
-  const [applying, setApplying] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(true);
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const updateJob = useCallback(
-    (updated: RankingAgentJob) => {
-      setJob(updated);
-      onJobUpdated(updated);
-    },
-    [onJobUpdated]
+  const { runAction, pending, actionError } = useJobActions(
+    job.id,
+    isRankingAgentJobActive(job.status),
+    getRankingAgentJob,
+    onJobUpdated,
   );
 
-  useEffect(() => {
-    if (!isRankingAgentJobActive(job.status)) return;
-    pollRef.current = setInterval(async () => {
-      try {
-        const updated = await getRankingAgentJob(job.id);
-        updateJob(updated);
-        if (!isRankingAgentJobActive(updated.status)) {
-          clearInterval(pollRef.current!);
-        }
-      } catch {
-        // ignore transient
-      }
-    }, POLL_MS);
-    return () => clearInterval(pollRef.current!);
-  }, [job.id, job.status, updateJob]);
-
-  async function handleApply() {
-    setActionError(null);
-    setApplying(true);
-    try {
-      const { job: updated } = await applyRankingAgentJob(job.id);
-      updateJob(updated);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Apply failed.");
-    } finally {
-      setApplying(false);
-    }
-  }
+  const handleApply = () => runAction(async () => (await applyRankingAgentJob(job.id)).job, "Apply failed.");
+  const handleRetry = () => runAction(() => retryRankingAgentJob(job.id), "Retry failed.");
 
   async function handleCancel() {
     const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
-    if (!ok) return;
-    setActionError(null);
-    try {
-      updateJob(await cancelRankingAgentJob(job.id));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Cancel failed.");
-    }
-  }
-
-  async function handleRetry() {
-    setActionError(null);
-    try {
-      updateJob(await retryRankingAgentJob(job.id));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Retry failed.");
-    }
+    if (ok) await runAction(() => cancelRankingAgentJob(job.id), "Cancel failed.");
   }
 
   const jobTypeIcon = {
@@ -268,6 +220,7 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
             <button
               type="button"
               onClick={handleCancel}
+              disabled={pending}
               className="px-4 py-1.5 text-sm text-red-600 hover:text-red-700 bg-transparent border border-red-200 rounded-full hover:bg-red-50 transition-colors cursor-pointer"
             >
               Cancel
@@ -277,6 +230,7 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
             <button
               type="button"
               onClick={handleRetry}
+              disabled={pending}
               className="px-4 py-1.5 text-sm text-orange-600 bg-transparent border border-orange-200 rounded-full hover:bg-orange-50 transition-colors cursor-pointer"
             >
               Retry
@@ -287,10 +241,10 @@ export function RankingAgentDrawer({ job: initialJob, onClose, onJobUpdated }: P
           <button
             type="button"
             onClick={handleApply}
-            disabled={applying}
+            disabled={pending}
             className="px-5 py-2 text-sm bg-orange-600 text-white border-0 rounded-full hover:bg-orange-700 disabled:opacity-50 transition-colors font-medium cursor-pointer"
           >
-            {applying ? "Applying…" : "Apply to live DB"}
+            {pending ? "Applying…" : "Apply to live DB"}
           </button>
         )}
       </div>

@@ -61,7 +61,7 @@ const shouldRefreshAccessToken = (token: string | null): boolean => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Fallback fetch: thử primary URL trước, nếu network error → thử fallback.
+// Fallback GET/HEAD: thử primary URL trước, nếu network error → thử fallback.
 // Chỉ fallback khi lỗi là TypeError (connection refused / DNS / network down).
 // Lỗi HTTP (4xx, 5xx) KHÔNG fallback — đó là response hợp lệ từ server.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -87,13 +87,17 @@ async function fetchWithFallback(
   primaryUrl: string,
   options: RequestInit
 ): Promise<Response> {
+  // A lost response does not tell us whether a write (including refresh)
+  // committed. Only read requests are safe to send to a second host.
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return fetch(primaryUrl, options);
   const target = resolveFallbackTarget(primaryUrl);
 
   try {
     return await fetch(primaryUrl, options);
   } catch (err) {
     // Chỉ fallback khi là network error (không phải HTTP error)
-    if (!(err instanceof TypeError) || !target) {
+    if (!(err instanceof TypeError) || !target || options.signal?.aborted) {
       throw err;
     }
 
@@ -117,7 +121,7 @@ async function fetchWithFallback(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Refresh token (cũng có fallback)
+// Refresh token
 // ─────────────────────────────────────────────────────────────────────────────
 const canRefresh = (): boolean => Boolean(authStore.refreshToken) || Boolean(authStore.cookieSession);
 

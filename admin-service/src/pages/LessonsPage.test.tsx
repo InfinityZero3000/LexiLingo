@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
@@ -46,15 +47,17 @@ afterEach(cleanup);
 
 const mount = () =>
   render(
-    <I18nProvider>
-      <ConfirmProvider>
-        <MemoryRouter initialEntries={["/admin/lessons"]}>
-          <Routes>
-            <Route path="/admin/lessons" element={<LessonsPage />} />
-          </Routes>
-        </MemoryRouter>
-      </ConfirmProvider>
-    </I18nProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <I18nProvider>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={["/admin/lessons"]}>
+            <Routes>
+              <Route path="/admin/lessons" element={<LessonsPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
   );
 
 const bulkButton = () => screen.findByRole("button", { name: "Generate for 3 empty lessons" });
@@ -164,4 +167,38 @@ describe("editing from the standalone lessons page", () => {
 
     await waitFor(() => expect(api.updateLesson).toHaveBeenCalledWith("b", expect.objectContaining({ title: "Beta 2" })));
   });
+});
+
+it("ignores old lessons and unit options when the selected course changes", async () => {
+  let finishLessons!: (value: unknown) => void;
+  let finishUnits!: (value: unknown) => void;
+  api.listCoursesAdmin.mockResolvedValue({ data: { courses: [{ id: "c", title: "Course" }] } });
+  api.listLessonsAdmin.mockImplementationOnce(() => new Promise((resolve) => { finishLessons = resolve; }));
+  api.listUnitsAdmin.mockImplementationOnce(() => new Promise((resolve) => { finishUnits = resolve; }));
+  api.listUnitsAdmin.mockResolvedValue({ data: [{ id: "u1", title: "Current unit", course_id: "c" }] });
+  mount();
+  fireEvent.change((await screen.findByRole("option", { name: "Course" })).closest("select")!, { target: { value: "c" } });
+  await screen.findByText("Beta");
+  await screen.findByRole("option", { name: "Current unit" });
+  await act(async () => {
+    finishLessons({ data: [lesson("old", "Old lesson", 0)] });
+    finishUnits({ data: [{ id: "old", title: "Old unit" }] });
+  });
+  expect(screen.queryByText("Old lesson")).toBeNull();
+  expect(screen.queryByText("Old unit")).toBeNull();
+  expect(screen.getByText("Beta")).toBeTruthy();
+});
+
+it("keeps an explicit zero lesson position in a populated list", async () => {
+  api.listUnitsAdmin.mockResolvedValue({ data: [{ id: "u1", title: "Unit one", course_id: "c" }] });
+  mount();
+  await screen.findByText("Beta");
+  fireEvent.click(screen.getByRole("button", { name: /Create Lesson/ }));
+  fireEvent.change(screen.getByLabelText("Unit *"), { target: { value: "u1" } });
+  fireEvent.change(screen.getByLabelText("Title *"), { target: { value: "First" } });
+  const order = screen.getByLabelText("Order") as HTMLInputElement;
+  expect(order.value).toBe("4");
+  fireEvent.change(order, { target: { value: "0" } });
+  fireEvent.submit(order.form!);
+  await waitFor(() => expect(api.createLesson).toHaveBeenCalledWith(expect.objectContaining({ order_index: 0, unit_id: "u1" })));
 });
