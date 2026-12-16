@@ -226,3 +226,59 @@ async def test_redis_error_blocks_writes_but_release_preserves_http_result(caplo
     assert not await store.finish(claim)
     assert "lease release failed" in caplog.text
     assert "private-key" not in caplog.text
+
+
+def test_catalogue_embeddings_survive_a_restart(monkeypatch, tmp_path):
+    import numpy as np
+
+    from api.services import embedding_service_v3 as embeddings
+
+    calls = []
+
+    class Model:
+        def encode(self, texts, normalize_embeddings):
+            calls.append(len(texts))
+            return np.ones((len(texts), 4), dtype=np.float32) * len(calls)
+
+    monkeypatch.setattr(embeddings, "_DISK_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(embeddings, "_DISK_CACHE_MIN_TEXTS", 3)
+    service = embeddings.EmbeddingServiceV3()
+    texts = ["a", "b", "c"]
+
+    first = service._encode_local(Model(), texts)
+    again = service._encode_local(Model(), texts)
+    assert calls == [3] and np.array_equal(first, again)
+
+    service._encode_local(Model(), ["a"])
+    service._encode_local(Model(), ["a", "b", "changed"])
+    assert calls == [3, 1, 3]
+    assert len(list(tmp_path.glob("*.npy"))) == 1
+
+
+def test_centrality_releases_the_graph_and_keeps_scores():
+    from api.services.graph_analytics import GraphAnalyticsService
+
+    class Result:
+        rows = [("a", "b", "related"), ("b", "c", "related")]
+
+        def has_next(self):
+            return bool(self.rows)
+
+        def get_next(self):
+            return self.rows.pop(0)
+
+    class Conn:
+        def execute(self, _query):
+            return Result()
+
+    class KG:
+        _conn = Conn()
+
+        def get_concepts(self):
+            return {c: {"title": c, "keywords": c} for c in "abc"}
+
+    analytics = GraphAnalyticsService(KG())
+    analytics.compute_centrality()
+
+    assert analytics._nx_graph is None
+    assert analytics.rank_concepts(["a", "b"])[0][0] == "b"

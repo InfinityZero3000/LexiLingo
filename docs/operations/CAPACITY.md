@@ -8,9 +8,20 @@ estimated, and say where they come from.
 | Resource | Value | Note |
 |---|---|---|
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
-| LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=4GB`, root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `free` inside it shows 3.8 GB; `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
-| Compose memory limits | 7.4 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, beat 384 M, gateway 128 M) | more than the container's 4 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
+| LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=5GB` (4 GB until 2026-12-16; set on the instance, so `lxc config unset lexilingo limits.memory` returns to the profile), root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
+| Compose memory limits | 7.4 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, beat 384 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
 | Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
+
+### Where the memory goes (measured 2026-12-16)
+
+Anonymous memory, about 1.6 GB at idle: ai-service 770 MB, backend-service 350 MB (2 workers), Celery worker
+and beat 300 MB (three processes), everything else under 200 MB. The rest of the container's usage is file cache.
+
+It is a fixed baseline, not a per-learner cost: in-process caches are size-capped. ai-service grows with the
+knowledge graph (18,694 concepts). Its startup replayed locally: torch and transformers 325 MB, app imports 80 MB,
+knowledge graph indexes 145 MB, retrieval (centrality scores, concept embeddings) 50-100 MB. Concept embeddings are
+cached in `ai-service/data/cache/`; re-encoding them at every restart took about 4 minutes of CPU and raised the
+startup peak from 780 MB to 1000 MB. `MALLOC_ARENA_MAX=2` was tried and changed nothing.
 
 ## Load results (2026-12-04, against prod)
 

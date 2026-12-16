@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import threading
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -25,6 +26,9 @@ logger = logging.getLogger(__name__)
 _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
 _GEMINI_MODEL = "models/text-embedding-004"
+# Only a whole-catalogue batch is worth keeping; chat queries are far below this.
+_DISK_CACHE_MIN_TEXTS = 1000
+_DISK_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
 
 
 def get_shared_sentence_transformer(model_name: str, device: str) -> Any:
@@ -159,8 +163,34 @@ class EmbeddingServiceV3:
         model = self._load_model()
         if model is None:
             return "hash-v1", self._embed_texts_fallback(texts)
-        embeddings = model.encode(texts, normalize_embeddings=True)
-        return f"sentence-transformers:{self._model_name}", np.asarray(embeddings)
+        return f"sentence-transformers:{self._model_name}", self._encode_local(model, texts)
+
+    def _encode_local(self, model: Any, texts: List[str]) -> np.ndarray:
+        """A catalogue batch is read back from disk, so a restart does not re-encode the whole graph."""
+        if len(texts) < _DISK_CACHE_MIN_TEXTS:
+            return np.asarray(model.encode(texts, normalize_embeddings=True))
+        # ponytail: keyed by model name and texts; new weights under the same name need the file deleted.
+        key = hashlib.sha256("\0".join([self._model_name, *texts]).encode("utf-8")).hexdigest()
+        path = _DISK_CACHE_DIR / f"embeddings-{key}.npy"
+        try:
+            vectors = np.load(path)
+            if len(vectors) == len(texts):
+                return vectors
+        except (OSError, ValueError):
+            pass
+        vectors = np.asarray(model.encode(texts, normalize_embeddings=True), dtype=np.float32)
+        try:
+            _DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".partial")
+            with partial.open("wb") as handle:
+                np.save(handle, vectors)
+            partial.replace(path)
+            for old in _DISK_CACHE_DIR.glob("embeddings-*.npy"):
+                if old != path:
+                    old.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Could not cache embeddings: %s", exc)
+        return vectors
 
     def embed_text(self, text: str, *, allow_cloud: bool = True) -> np.ndarray:
         return self.embed_texts([text], allow_cloud=allow_cloud)[0]

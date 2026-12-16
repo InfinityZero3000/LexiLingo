@@ -150,7 +150,6 @@ class KnowledgeGraphServiceV3:
         # TF-IDF structures (Phase 3, pure Python)
         self._tfidf_concept_ids: List[str] = []
         self._tfidf_idf: Dict[str, float] = {}
-        self._tfidf_vectors: List[Dict[str, float]] = []
         self._tfidf_postings: Dict[str, List[Tuple[int, float]]] = {}
         # topic id → concept ids its edges declare as content
         self._topic_members: Dict[str, List[str]] = {}
@@ -601,7 +600,6 @@ class KnowledgeGraphServiceV3:
         self._title_phrase = {}
         self._tfidf_concept_ids = []
         self._tfidf_idf = {}
-        self._tfidf_vectors = []
         self._tfidf_postings = {}
         self._topic_members = {}
         self._prerequisites = {}
@@ -698,7 +696,6 @@ class KnowledgeGraphServiceV3:
 
         self._tfidf_concept_ids = concept_ids
         self._tfidf_idf = idf
-        self._tfidf_vectors = vectors
         self._tfidf_postings = postings
         logger.info("[KG] TF-IDF index built: %d concepts, %d unique terms", N, len(idf))
 
@@ -709,7 +706,7 @@ class KnowledgeGraphServiceV3:
         exact keyword matching misses (e.g. 'struggling' → 'error_*' concepts).
         """
 
-        if not self._tfidf_vectors or not self._tfidf_idf:
+        if not self._tfidf_postings or not self._tfidf_idf:
             return []
 
         tokens = [tok for tok in re.findall(r"[a-z0-9_']+", text.lower()) if len(tok) >= 3]
