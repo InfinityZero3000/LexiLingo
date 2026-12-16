@@ -53,7 +53,7 @@ loaded" with a retry button, and a failed lookup is never cached
 sudo lxc exec lexilingo -- systemctl disable --now lexilingo-warp-proxy
 # remove the YOUTUBE_TRANSCRIPT_PROXY_URL line from /opt/lexilingo/.env.production
 # (a pre-change copy is in /opt/lexilingo/.deploy/env.production.pre-warp-*), then recreate
-# backend-service, backend-reminder-worker and backend-reminder-beat.
+# backend-service, backend-reminder-worker.
 ```
 
 ## Notes

@@ -9,13 +9,13 @@ estimated, and say where they come from.
 |---|---|---|
 | VPS | 4 vCPU, 7.7 GB RAM, 8 GB swap (3.3 GB in use on 2026-12-06) | shared with other projects (`MULTI_PROJECT_VPS.md`) |
 | LXD container `lexilingo` | `limits.cpu=3`, `limits.memory=5GB` (4 GB until 2026-12-16; set on the instance, so `lxc config unset lexilingo limits.memory` returns to the profile), root disk quota 40 GiB (btrfs; 30 GiB until 2026-12-06) | `df` shows the storage pool size (44 GiB loop device), **not** the 30 GiB quota |
-| Compose memory limits | 7.4 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, beat 384 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
+| Compose memory limits | 7.0 GiB summed (ai 2 G, backend 1.5 G, redis 768 M, postgres/mongo/prometheus/grafana/worker 512 M, gateway 128 M) | more than the container's 5 GB: the limits only hold while services stay far under them (about 1.3 GB used at idle), and swap absorbs the rest |
 | Postgres | `max_connections=100`, `shared_buffers=128MB` | about 38 client connections at idle |
 
 ### Where the memory goes (measured 2026-12-16)
 
 Anonymous memory, about 1.6 GB at idle: ai-service 770 MB, backend-service 350 MB (2 workers), Celery worker
-and beat 300 MB (three processes), everything else under 200 MB. The rest of the container's usage is file cache.
+and beat 300 MB (three processes; merged into one container, about 180 MB, afterwards), everything else under 200 MB. The rest of the container's usage is file cache.
 
 It is a fixed baseline, not a per-learner cost: in-process caches are size-capped. ai-service grows with the
 knowledge graph (18,694 concepts). Its startup replayed locally: torch and transformers 325 MB, app imports 80 MB,
@@ -56,13 +56,13 @@ ai-service and the Groq quota decide it, see CLAUDE.md); behaviour with real ans
 
 Per backend worker the pool is 15 + 5 overflow (`effective_pool_size`, `effective_max_overflow`), so
 
-    UVICORN_WORKERS x 20 <= 100 - (reminder worker + beat pools + admin/psql sessions)
+    UVICORN_WORKERS x 20 <= 100 - (reminder worker pool + admin/psql sessions)
 
 2 workers use 40 of 100. It was 25 + 10 (70 of 100) until 2026-12-07: the 250-300 VU runs showed postgres at
 445-486 MiB of its 512 MiB limit (capacity-watch warned at 90% and 95%) while only 1-2 queries were ever active, the
 rest being idle connections at roughly 5-10 MiB each. At 250 VU the peak was 20 sessions `idle in transaction`
 across both workers, which 2 x 20 covers; a worker that runs out waits `pool_timeout` (30 s) rather than failing.
-More workers need PgBouncer (transaction pooling) or smaller pools first. The worker and beat pools were not measured
+More workers need PgBouncer (transaction pooling) or smaller pools first. The worker pool was not measured
 here; read the live count with `scripts/capacity-watch.sh --report`.
 
 ## Incident 2026-12-05 (about 07:00-07:35 UTC)

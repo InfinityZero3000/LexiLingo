@@ -35,7 +35,7 @@ rollback() {
   local result=$?
   trap - ERR
   cp "${BACKUP}" .env.production
-  compose up -d --no-deps --no-build backend-service backend-reminder-worker backend-reminder-beat prometheus
+  compose up -d --no-deps --no-build backend-service backend-reminder-worker prometheus
   echo "Campaign activation failed; previous environment restored. Exit ${result}. Check service health."
   exit "${result}"
 }
@@ -64,7 +64,7 @@ with os.fdopen(fd, 'w') as stream:
 os.replace(temporary, path)
 PY
 compose config --quiet
-compose up -d --no-deps --no-build backend-service backend-reminder-worker backend-reminder-beat prometheus
+compose up -d --no-deps --no-build backend-service backend-reminder-worker prometheus
 
 healthy=false
 for attempt in $(seq 1 60); do

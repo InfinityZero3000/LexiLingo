@@ -34,7 +34,7 @@ Flutter web and the admin dashboard keep deploying to Vercel from `cd.yml`.
 | Uploaded media (~300 MB) | bind mount `backend-service/data/media` in the checkout | No. Same mount, new image |
 | ai-service data, runtime graph | bind mount `ai-service/data` in the checkout | Tracked files follow the commit, runtime files are untouched |
 
-`docker-compose.images.yml` changes **only the `image:` of the four application services**; volumes,
+`docker-compose.images.yml` changes **only the `image:` of the three application services**; volumes,
 networks and mounts come from `docker-compose.yml` unchanged. `scripts/tests/test_auto_deploy.sh` fails
 if the deploy script ever contains `down`, `-v`, `volume rm`, `system prune`, `--force-recreate`,
 `--remove-orphans` or `rm -rf`.
@@ -97,7 +97,7 @@ Roll back by hand to the previous images:
 cd /opt/lexilingo
 docker compose -f docker-compose.yml -f docker-compose.images.yml --env-file .env.production \
   --env-file .env.production.secrets --env-file /var/lib/lexilingo/auto-deploy/image-tags.env.prev \
-  up -d --no-deps --no-build backend-service backend-reminder-worker backend-reminder-beat ai-service
+  up -d --no-deps --no-build backend-service backend-reminder-worker ai-service
 ```
 
 State in `/var/lib/lexilingo/auto-deploy/`: `image-tags.env` (+ `.prev`), `last_deployed`, `failed_sha`,

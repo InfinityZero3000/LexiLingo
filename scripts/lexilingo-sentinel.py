@@ -48,7 +48,6 @@ CONTAINERS = [
     "lexilingo-redis",
     "lexilingo-backend-service",
     "lexilingo-reminder-worker",
-    "lexilingo-reminder-beat",
     "lexilingo-ai-service",
     "lexilingo-kong",
     "lexilingo-grafana",

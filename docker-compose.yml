@@ -207,9 +207,11 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    # Measured ~139 MiB resident (concurrency=1).
+    # Worker and beat in one container, about 180 MB (310 MB as two). The threads pool keeps beat the only
+    # extra process; no task has a time limit, which that pool would not enforce.
+    # Only ever one replica: a second one would send every scheduled task twice.
     mem_limit: 512m
-    command: celery -A app.core.celery_app:celery_app worker --loglevel=INFO --concurrency=1
+    command: celery -A app.core.celery_app:celery_app worker --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
     env_file:
       - .env.production
       - .env.production.secrets
@@ -244,46 +246,11 @@ services:
     networks:
       - lexilingo-prod
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 || exit 1"]
+      # Ping finds a hung worker; the heartbeat finds a dead beat. The heartbeat queues behind running
+      # tasks, so its window is wide enough not to restart a worker in the middle of a long one.
+      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 && python -c 'from app.core.celery_status import healthcheck_beat; healthcheck_beat(900)' || exit 1"]
       interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-
-  backend-reminder-beat:
-    build:
-      context: ./backend-service
-      dockerfile: Dockerfile.prod
-    container_name: lexilingo-reminder-beat
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    # Measured ~113 MiB resident.
-    mem_limit: 384m
-    command: celery -A app.core.celery_app:celery_app beat --loglevel=INFO
-    env_file:
-      - .env.production
-      - .env.production.secrets
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      REMINDERS_ENABLED: ${REMINDERS_ENABLED:-false}
-      REMINDER_DRY_RUN: ${REMINDER_DRY_RUN:-true}
-    depends_on:
-      redis:
-        condition: service_healthy
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    networks:
-      - lexilingo-prod
-    healthcheck:
-      test: ["CMD-SHELL", "python -c 'from app.core.celery_status import healthcheck_beat; healthcheck_beat()'"]
-      interval: 60s
-      timeout: 10s
+      timeout: 20s
       retries: 3
       start_period: 120s
 

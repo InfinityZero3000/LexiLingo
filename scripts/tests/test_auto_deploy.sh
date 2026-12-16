@@ -35,10 +35,10 @@ expect "older green, newer red" "red ddd" "$(run_json '{"workflow_runs":[
 expect "cancelled counts as red" "red eee" "$(run_json '{"workflow_runs":[
   {"created_at":"2026-11-13T12:00:00Z","status":"completed","conclusion":"cancelled","head_sha":"eee"}]}')"
 
-expect "backend change" "backend-service backend-reminder-worker backend-reminder-beat" \
+expect "backend change" "backend-service backend-reminder-worker" \
   "$(printf 'backend-service/app/main.py\n' | services_for_changes)"
 expect "ai change" "ai-service" "$(printf 'ai-service/api/main.py\n' | services_for_changes)"
-expect "both" "backend-service backend-reminder-worker backend-reminder-beat ai-service" \
+expect "both" "backend-service backend-reminder-worker ai-service" \
   "$(printf 'ai-service/x.py\nbackend-service/requirements.txt\n' | services_for_changes)"
 expect "flutter and admin only" "" "$(printf 'flutter-app/lib/a.dart\nadmin-service/src/b.tsx\n' | services_for_changes)"
 expect "tests and docs do not rebuild" "" \
@@ -51,11 +51,11 @@ expect "compose override change is flagged" "yes" "$(infra 'docker-compose.image
 expect "gateway change is flagged" "yes" "$(infra $'backend-service/a.py\ngateway/nginx/templates/default.conf.template')"
 expect "app change is not" "no" "$(infra 'backend-service/a.py')"
 
-ALL="backend-service backend-reminder-worker backend-reminder-beat ai-service"
+ALL="backend-service backend-reminder-worker ai-service"
 expect "first switch pins both images" $'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1' "$(next_tags "${ALL}" s1 </dev/null)"
 # A backend-only commit must not move ai-service: its cold start rebuilds the embedding index.
 expect "backend-only keeps ai tag" $'BACKEND_TAG=sha-s2\nAI_TAG=sha-s1' \
-  "$(printf 'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1\n' | next_tags "backend-service backend-reminder-worker backend-reminder-beat" s2)"
+  "$(printf 'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1\n' | next_tags "backend-service backend-reminder-worker" s2)"
 expect "ai-only keeps backend tag" $'BACKEND_TAG=sha-s1\nAI_TAG=sha-s3' \
   "$(printf 'BACKEND_TAG=sha-s1\nAI_TAG=sha-s1\n' | next_tags "ai-service" s3)"
 
