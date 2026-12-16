@@ -1513,6 +1513,7 @@ class GameAttempt {
 }
 
 class XPAwardResult {
+  final int bonusGemsAwarded;
   final int xpAwarded;
   final int? gameScore;
   final int baseXp;
@@ -1530,6 +1531,7 @@ class XPAwardResult {
   final String message;
 
   const XPAwardResult({
+    this.bonusGemsAwarded = 0,
     required this.xpAwarded,
     this.gameScore,
     required this.baseXp,
@@ -1551,6 +1553,7 @@ class XPAwardResult {
     return XPAwardResult(
       xpAwarded: json['xp_awarded'] as int? ?? 0,
       gameScore: json['game_score'] as int?,
+      bonusGemsAwarded: json['bonus_gems_awarded'] as int? ?? 0,
       baseXp: json['base_xp'] as int? ?? 0,
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
       newTotalXp: json['new_total_xp'] as int? ?? 0,
@@ -1571,6 +1574,7 @@ class XPAwardResult {
   Map<String, dynamic> toJson() => {
     'xp_awarded': xpAwarded,
     if (gameScore != null) 'game_score': gameScore,
+    if (bonusGemsAwarded > 0) 'bonus_gems_awarded': bonusGemsAwarded,
     'base_xp': baseXp,
     'multiplier': multiplier,
     'new_total_xp': newTotalXp,
@@ -1587,6 +1591,7 @@ class XPAwardResult {
   };
 
   XPAwardResult copyWith({
+    int? bonusGemsAwarded,
     int? xpAwarded,
     int? gameScore,
     int? baseXp,
@@ -1606,6 +1611,7 @@ class XPAwardResult {
     return XPAwardResult(
       xpAwarded: xpAwarded ?? this.xpAwarded,
       gameScore: gameScore ?? this.gameScore,
+      bonusGemsAwarded: bonusGemsAwarded ?? this.bonusGemsAwarded,
       baseXp: baseXp ?? this.baseXp,
       multiplier: multiplier ?? this.multiplier,
       newTotalXp: newTotalXp ?? this.newTotalXp,

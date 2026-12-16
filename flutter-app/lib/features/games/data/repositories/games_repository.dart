@@ -11,9 +11,9 @@ class GamesRepository {
   final ApiClient _apiClient;
   final LocalCacheService _cache;
 
-  GamesRepository({ApiClient? apiClient})
+  GamesRepository({ApiClient? apiClient, LocalCacheService? cache})
     : _apiClient = apiClient ?? ApiClient(),
-      _cache = LocalCacheService.instance;
+      _cache = cache ?? LocalCacheService.instance;
 
   // ── Word Scramble ─────────────────────────────────────────────────────────
 
@@ -21,10 +21,18 @@ class GamesRepository {
   Future<WordScrambleGame> getWordScramble({
     String level = 'A2',
     int count = 10,
+    String? unitId,
   }) async {
-    final data = await _apiClient.get(
-      '/games/word-scramble?protocol=2&level=$level&count=$count',
+    final route = Uri(
+      path: '/games/word-scramble',
+      queryParameters: {
+        'protocol': '2',
+        'level': level,
+        'count': '$count',
+        if (unitId != null) 'unit_id': unitId,
+      },
     );
+    final data = await _apiClient.get(route.toString());
     return WordScrambleGame.fromJson(data);
   }
 
@@ -153,6 +161,8 @@ class GamesRepository {
     await _cache.invalidate('xp:leaderboard:limit:20');
     return XPAwardResult.fromJson({
       ...xpData,
+      if (data['bonus_gems_awarded'] case final int gems)
+        'bonus_gems_awarded': gems,
       if (data['score'] case final int score) 'game_score': score,
     });
   }

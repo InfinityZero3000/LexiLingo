@@ -209,6 +209,20 @@ void main() {
     }
   }
 
+  testWidgets('a unit reward is visible even on a zero XP replay', (
+    tester,
+  ) async {
+    final data = {'attempt_id': 'a1', 'passed': true, 'final_score': 100};
+    expect(LessonCompleteModel.fromJson(data).unitGemsAwarded, 0);
+    final outcome = LessonCompleteModel.fromJson({
+      ...data,
+      'unit_gems_awarded': 10,
+    });
+    expect(outcome.toJson()['unit_gems_awarded'], 10);
+    await finish(tester, _Repo(outcome), 'en');
+    expect(find.text('Unit complete · +10 gems'), findsOneWidget);
+  });
+
   testWidgets('a failed lesson says so, with the lesson pass mark and no XP', (
     tester,
   ) async {

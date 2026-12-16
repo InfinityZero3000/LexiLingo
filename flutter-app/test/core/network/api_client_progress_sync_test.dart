@@ -35,6 +35,18 @@ void main() {
       );
 
   test(
+    'unit and game awards invalidate shared roadmap and wallet progress',
+    () async {
+      final api = client((_) async => http.Response('{}', 200));
+      final initial = coordinator.revision;
+      await api.post('/learning/attempts/a1/complete');
+      expect(coordinator.revision, initial + 1);
+      await api.post('/games/sessions/s1/complete');
+      expect(coordinator.revision, initial + 2);
+    },
+  );
+
+  test(
     'successful reward writes publish a revision for all progress readers',
     () async {
       final api = client((_) async => http.Response('{"xp_awarded":10}', 200));
@@ -69,8 +81,9 @@ void main() {
       final readStarted = Completer<void>();
       var reads = 0;
       final api = client((request) async {
-        if (request.method == 'POST')
+        if (request.method == 'POST') {
           return http.Response('{"xp_awarded":10}', 200);
+        }
         reads++;
         if (reads == 1) {
           readStarted.complete();

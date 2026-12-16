@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -21,17 +22,44 @@ class WordOfDayScreen extends StatefulWidget {
 
 class _WordOfDayScreenState extends State<WordOfDayScreen> {
   bool _addedToCollection = false;
+  bool _saving = false;
+  Future<VocabularyItemEntity?>? _lookup;
+
+  Future<VocabularyItemEntity?> _load(Object? args) async {
+    final id = vocabularyLinkId(args is Map ? args['vocabulary_id'] : args);
+    final repo = sl<VocabularyRepository>();
+    final result = await (id == null
+        ? repo.getWordOfDay()
+        : repo.getVocabularyItem(id));
+    return result.fold((_) => null, (item) => item);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final word =
-        ModalRoute.of(context)?.settings.arguments as VocabularyItemEntity?;
-    if (word == null) {
-      return Scaffold(
-        body: Center(child: Text('vocabulary.noWordAvailable'.tr())),
-      );
-    }
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is VocabularyItemEntity) return _content(context, args);
+    return FutureBuilder<VocabularyItemEntity?>(
+      future: _lookup ??= _load(args),
+      builder: (context, snapshot) {
+        final word = snapshot.data;
+        if (word != null) return _content(context, word);
+        return Scaffold(
+          appBar: AppBar(),
+          body: Center(
+            child: snapshot.connectionState != ConnectionState.done
+                ? const CircularProgressIndicator()
+                : TextButton.icon(
+                    icon: const Icon(Icons.refresh),
+                    label: Text('common.retry'.tr()),
+                    onPressed: () => setState(() => _lookup = _load(args)),
+                  ),
+          ),
+        );
+      },
+    );
+  }
 
+  Widget _content(BuildContext context, VocabularyItemEntity word) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final localizedTranslation = word.getTranslation(
       context.locale.languageCode,
@@ -244,7 +272,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _addedToCollection
+                  onPressed: _addedToCollection || _saving
                       ? null
                       : () => _addToCollection(context, word),
                   style: FilledButton.styleFrom(
@@ -283,10 +311,14 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
     VocabularyItemEntity word,
   ) async {
     HapticFeedback.lightImpact();
+    setState(() => _saving = true);
     final repo = sl<VocabularyRepository>();
     final result = await repo.addToCollection(word.id);
     if (!mounted) return;
-    result.fold((_) {}, (_) {
+    setState(() => _saving = false);
+    result.fold((_) => AppNotifier.error('vocabulary.failedToSaveWord'.tr()), (
+      _,
+    ) {
       setState(() => _addedToCollection = true);
       AppNotifier.success(
         'vocabulary.addedToFlashcards'.tr(namedArgs: {'word': word.word}),
