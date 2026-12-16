@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from app.models.course import Lesson
@@ -43,7 +45,7 @@ async def test_only_passed_work_counts_and_a_lesson_counts_once(
 
     db_session.add_all([
         LessonCompletion(user_id=uid, lesson_id=test_lesson.id, is_passed=True),
-        LessonAttempt(user_id=uid, lesson_id=test_lesson.id, passed=True),
+        LessonAttempt(user_id=uid, lesson_id=test_lesson.id, passed=True, finished_at=datetime.now(UTC)),
         UserProgress(user_id=uid, lesson_id=third.id, course_id=cid, status="completed"),
     ])
     await db_session.commit()

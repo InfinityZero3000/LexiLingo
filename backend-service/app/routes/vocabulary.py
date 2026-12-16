@@ -16,7 +16,7 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -202,6 +202,24 @@ async def get_word_of_day(
 
 
 # ===== Vocabulary Items (Master List) =====
+
+@router.get("/word-of-day/me", response_model=VocabularyItemResponse)
+async def get_personal_word_of_day(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> VocabularyItemResponse:
+    from app.services.rec_policy import enabled
+    from app.services.recommendation_service import discovery_profile
+    from app.services.vocabulary_discovery import personalized_word_of_day
+
+    if not enabled(current_user.id):
+        return await get_word_of_day(db)
+    profile = await discovery_profile(db, current_user.id)
+    item = await personalized_word_of_day(db, current_user.id, profile)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No eligible word of the day")
+    await db.commit()
+    return VocabularyItemResponse.model_validate(item)
 
 @router.get("/items", response_model=List[VocabularyItemResponse])
 async def get_vocabulary_items(
@@ -672,7 +690,10 @@ async def get_due_vocabulary(
     # Calculate progress
     total_due = await vocabulary_crud.count_due_vocabulary(db, current_user.id)
     daily_target = 20
-    progress = min(100.0, (len(due_vocab) / daily_target) * 100) if daily_target > 0 else 0.0
+    reviewed_today = await vocabulary_crud.count_reviewed_on(
+        db, current_user.id, datetime.now(UTC).date()
+    )
+    progress = min(100.0, reviewed_today / daily_target * 100)
     
     return DueVocabularyResponse(
         items=items_with_vocab,

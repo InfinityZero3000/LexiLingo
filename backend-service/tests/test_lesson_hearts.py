@@ -1,7 +1,5 @@
 """Hearts are enforced by the server: no answers at 0, refill or restart brings them back."""
 
-from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
@@ -12,21 +10,15 @@ from app.models.gamification import ShopItem, UserInventory
 from app.models.progress import LessonAttempt
 from app.models.user import User
 
-WRONG = (False, "right", None, None)
 
-
-def _answer_body() -> dict:
+def _answer_body(answer="nope") -> dict:
     return {
-        "question_id": "22222222-2222-2222-2222-222222222222",
+        "question_id": "00000000-0000-0000-0000-000000000002",
         "question_type": "fill_blank",
-        "user_answer": "nope",
+        "user_answer": answer,
         "time_spent_ms": 3000,
         "hint_used": False,
     }
-
-
-def _grade_wrong():
-    return patch("app.routes.learning._validate_answer", AsyncMock(return_value=WRONG))
 
 
 @pytest.mark.asyncio
@@ -41,12 +33,11 @@ class TestLessonHearts:
         test_lesson_attempt.lives_remaining = 1
         await db_session.commit()
 
-        with _grade_wrong():
-            response = await async_client.post(
-                f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
-                json=_answer_body(),
-                headers=auth_headers,
-            )
+        response = await async_client.post(
+            f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
+            json=_answer_body(),
+            headers=auth_headers,
+        )
 
         assert response.status_code == 200
         data = response.json()["data"]
@@ -107,12 +98,11 @@ class TestLessonHearts:
         )
         assert used.status_code == 200, used.text
 
-        with _grade_wrong():
-            response = await async_client.post(
-                f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
-                json=_answer_body(),
-                headers=auth_headers,
-            )
+        response = await async_client.post(
+            f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer",
+            json=_answer_body(),
+            headers=auth_headers,
+        )
         assert response.status_code == 200
         assert response.json()["data"]["lives_remaining"] == 2
 
@@ -169,10 +159,8 @@ class TestAnswerReplay:
         test_lesson_attempt: LessonAttempt,
     ):
         url = f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer"
-        right = (True, "right", None, None)
-        with patch("app.routes.learning._validate_answer", AsyncMock(return_value=right)):
-            first = await async_client.post(url, json=_answer_body(), headers=auth_headers)
-            second = await async_client.post(url, json=_answer_body(), headers=auth_headers)
+        first = await async_client.post(url, json=_answer_body("am"), headers=auth_headers)
+        second = await async_client.post(url, json=_answer_body("am"), headers=auth_headers)
 
         assert first.status_code == second.status_code == 200
         assert first.json()["data"]["xp_earned"] > 0
@@ -195,11 +183,8 @@ class TestAnswerReplay:
         # A wrong answer reveals the right one, so a second submission would
         # turn every mistake into a free look-up.
         url = f"/api/v1/learning/attempts/{test_lesson_attempt.id}/answer"
-        with _grade_wrong():
-            first = await async_client.post(url, json=_answer_body(), headers=auth_headers)
-        right = (True, "right", None, None)
-        with patch("app.routes.learning._validate_answer", AsyncMock(return_value=right)):
-            retry = await async_client.post(url, json=_answer_body(), headers=auth_headers)
+        first = await async_client.post(url, json=_answer_body(), headers=auth_headers)
+        retry = await async_client.post(url, json=_answer_body("am"), headers=auth_headers)
 
         data = retry.json()["data"]
         assert data["is_correct"] is False

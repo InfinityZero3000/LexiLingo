@@ -42,6 +42,7 @@ class GameSessionCompleteResponse(BaseModel):
     penalties: int
     base_xp: int
     xp_awarded: int
+    bonus_gems_awarded: int = 0
     award_status: str
     duration_seconds: int
     rescued_count: int = 0

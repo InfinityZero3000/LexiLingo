@@ -59,7 +59,7 @@ from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
 from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
 from app.services.option_order import learner_option_order
 from app.schemas.response import ApiResponse
-from app.services import check_achievements_for_user
+from app.services import check_achievements_for_user, unit_milestones
 from app.services.proficiency_service import ProficiencyService
 from app.services.skill_attribution import attribute_exercises
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
@@ -70,6 +70,7 @@ from app.crud.progress import ProgressCRUD
 from app.services.lesson_unlock import (
     LOCKED_DETAIL,
     is_lesson_locked,
+    completion_ids,
     next_playable_lesson_id,
     sequence_locked_ids,
 )
@@ -116,6 +117,29 @@ def _public_exercise(ex: Exercise, lesson_id: UUID) -> Exercise:
     return ex.model_copy(update=update)
 
 
+async def _published_lesson(db: AsyncSession, lesson_id: UUID) -> Lesson:
+    """Unpublishing also suspends open attempts and partner access."""
+    result = await db.execute(
+        select(Lesson)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(Lesson.id == lesson_id, Course.is_published.is_(True))
+    )
+    lesson = result.scalar_one_or_none()
+    if lesson is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
+    return lesson
+
+
+async def _accessible_lesson(
+    db: AsyncSession, lesson_id: UUID, current_user: User | None
+) -> Lesson:
+    """Check sequence at entry. Partner requests have no learner progress."""
+    lesson = await _published_lesson(db, lesson_id)
+    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
+        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    return lesson
+
+
 @router.get("/lessons/{lesson_id}/exercises/{exercise_id}/audio")
 async def get_exercise_audio(
     lesson_id: UUID,
@@ -125,11 +149,7 @@ async def get_exercise_audio(
     current_user: User = Depends(get_current_user),
 ):
     """Speech for a listening exercise whose answer is what is spoken."""
-    lesson = (await db.execute(select(Lesson).where(Lesson.id == lesson_id))).scalar_one_or_none()
-    if not lesson:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-    if await is_lesson_locked(db, current_user.id, lesson):
-        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    lesson = await _accessible_lesson(db, lesson_id, current_user)
     await enforce_tts_rate_limit(current_user.id)
     raw = lesson.content.get("exercises", []) if isinstance(lesson.content, dict) else []
     ex = next((e for e in raw if str(e.get("id", "")) == exercise_id), None)
@@ -154,21 +174,19 @@ async def start_lesson(
 ):
     """Start a new lesson or resume existing attempt"""
     
-    # Check if lesson exists
-    result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
-    lesson = result.scalar_one_or_none()
-    if not lesson:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-    
+    # Match answer/complete lock order. Serialize even when no attempt exists yet.
+    current_user = await lock_reward_user(db, current_user)
+    lesson = await _accessible_lesson(db, lesson_id, current_user)
+
     # Check for active attempt (not finished)
     result = await db.execute(
         select(LessonAttempt).where(
             and_(
                 LessonAttempt.user_id == current_user.id,
                 LessonAttempt.lesson_id == lesson_id,
-                LessonAttempt.finished_at == None
+                LessonAttempt.finished_at.is_(None)
             )
-        )
+        ).with_for_update().execution_options(populate_existing=True)
     )
     existing = result.scalar_one_or_none()
 
@@ -203,9 +221,6 @@ async def start_lesson(
             )
         )
     
-    if await is_lesson_locked(db, current_user.id, lesson):
-        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
-
     # Determine total questions dynamically from lesson content or demo fallback
     total_questions = lesson.exercise_count
     if total_questions == 0:
@@ -265,15 +280,7 @@ async def lesson_content(
 ) -> ApiResponse[LessonContentResponse]:
     """Lesson content; `public=False` keeps the key for a partner that grades itself."""
     
-    # Get lesson
-    result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
-    lesson = result.scalar_one_or_none()
-    
-    if not lesson:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-    # Partner integrations call this with no learner, so there is no sequence to lock.
-    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
-        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    lesson = await _accessible_lesson(db, lesson_id, current_user)
 
     # Parse exercises from lesson.content (JSON field)
     exercises = []
@@ -347,13 +354,7 @@ async def get_lesson_context(
     current_user: User = Depends(get_current_user),
 ):
     """Return real lesson context without answer material or demo fallback."""
-    result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
-    lesson = result.scalar_one_or_none()
-    if not lesson:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
-
-    if current_user is not None and await is_lesson_locked(db, current_user.id, lesson):
-        raise HTTPException(status.HTTP_409_CONFLICT, LOCKED_DETAIL)
+    lesson = await _accessible_lesson(db, lesson_id, current_user)
 
     raw_content = lesson.content if isinstance(lesson.content, dict) else {}
     # Evidence about how a lesson was made is for admins, not for the learner's response.
@@ -666,46 +667,42 @@ async def submit_answer(
 ) -> ApiResponse[AnswerSubmitResponse]:
     """Submit answer for a question"""
     
-    # Get attempt
-    result = await db.execute(
-        select(LessonAttempt).where(
-            and_(
-                LessonAttempt.id == attempt_id,
-                LessonAttempt.user_id == current_user.id
-            )
+    # Use the same lock order as completion: user, then attempt. Answers,
+    # hints and completion must serialize before reading the attempt state.
+    # Answers only need the learner lock, not a reload of roles and permissions.
+    await db.scalar(select(User.id).where(User.id == current_user.id).with_for_update())
+    row = (await db.execute(
+        select(LessonAttempt, Lesson)
+        .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            LessonAttempt.id == attempt_id,
+            LessonAttempt.user_id == current_user.id,
+            Course.is_published.is_(True),
         )
-    )
-    attempt = result.scalar_one_or_none()
-    
-    if not attempt:
+        .with_for_update(of=LessonAttempt)
+        .execution_options(populate_existing=True)
+    )).one_or_none()
+    if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
+    attempt, lesson = row
     if attempt.finished_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
-    if attempt.lives_remaining <= 0:
-        raise HTTPException(status.HTTP_409_CONFLICT, OUT_OF_HEARTS_DETAIL)
-    
-    # Get lesson to validate answer
-    lesson_result = await db.execute(select(Lesson).where(Lesson.id == attempt.lesson_id))
-    lesson = lesson_result.scalar_one_or_none()
 
-    # One answer per question. Re-answering after the answer was revealed
-    # would turn a wrong submission into a free look-up of the right one.
-    previous = (
-        await db.execute(
-            select(QuestionAttempt)
-            .where(
-                QuestionAttempt.lesson_attempt_id == attempt_id,
-                QuestionAttempt.question_id == str(request.question_id),
-            )
-            .order_by(QuestionAttempt.is_correct.desc())
-            .limit(1)
+    # Read after locking so a concurrent retry sees the first committed answer.
+    previous = await db.scalar(
+        select(QuestionAttempt)
+        .where(
+            QuestionAttempt.lesson_attempt_id == attempt_id,
+            QuestionAttempt.question_id == str(request.question_id),
         )
-    ).scalar_one_or_none()
+        .order_by(QuestionAttempt.is_correct.desc())
+        .limit(1)
+    )
     if previous is not None:
-        _, correct_answer, explanation, _ = await _validate_answer(
+        _, correct_answer, explanation, _, _ = await _validate_answer(
             lesson=lesson,
             question_id=str(request.question_id),
-            question_type=request.question_type.value,
             user_answer=previous.user_answer,
         )
         return ApiResponse(
@@ -723,11 +720,13 @@ async def submit_answer(
             ),
         )
 
-    # Validate answer against lesson content
-    is_correct, correct_answer, explanation, concept_id = await _validate_answer(
+    if attempt.lives_remaining <= 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, OUT_OF_HEARTS_DETAIL)
+
+    # Both grading and mastery evidence use the stored exercise type.
+    is_correct, correct_answer, explanation, concept_id, graded_as = await _validate_answer(
         lesson=lesson,
         question_id=str(request.question_id),
-        question_type=request.question_type.value,
         user_answer=request.user_answer
     )
 
@@ -737,7 +736,7 @@ async def submit_answer(
             user_id=current_user.id,
             concept_id=concept_id,
             is_correct=is_correct,
-            question_format=request.question_type.value,
+            question_format=graded_as,
         )
 
     # Calculate XP based on correctness, hint usage, and time. Whether a hint
@@ -755,7 +754,7 @@ async def submit_answer(
     qa = QuestionAttempt(
         lesson_attempt_id=attempt_id,
         question_id=str(request.question_id),
-        question_type=request.question_type.value,
+        question_type=graded_as,
         user_answer=json.dumps(request.user_answer) if isinstance(request.user_answer, dict) else str(request.user_answer),
         is_correct=is_correct,
         time_spent_ms=request.time_spent_ms,
@@ -820,8 +819,9 @@ async def request_hint(
     if attempt.finished_at is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lesson completed")
 
-    lesson = await db.get(Lesson, attempt.lesson_id)
-    exercises = (lesson.content or {}).get("exercises", []) if lesson else []
+    lesson = await _published_lesson(db, attempt.lesson_id)
+
+    exercises = (lesson.content or {}).get("exercises", [])
     exercise = next(
         (ex for ex in exercises if str(ex.get("id", "")) == request.question_id),
         None,
@@ -893,12 +893,11 @@ async def _emit_concept_observation(
 async def _validate_answer(
     lesson: Optional[Lesson],
     question_id: str,
-    question_type: str,
     user_answer: any
-) -> tuple[bool, str, str, Optional[str]]:
+) -> tuple[bool, str, str, Optional[str], str]:
     """
     Validate user answer against lesson content.
-    Returns (is_correct, correct_answer, explanation, concept_id)
+    Returns (is_correct, correct_answer, explanation, concept_id, grading_type).
     """
     correct_answer = ""
     explanation = "Keep practicing!"
@@ -912,9 +911,9 @@ async def _validate_answer(
                 explanation = ex.get('explanation', 'Check the correct answer and try again.')
 
                 ui_type = ex.get("ui_type")
-                # The stored exercise decides how it is graded; the client's
-                # question_type is only a fallback for content with no ui_type.
-                graded_as = base_type_for(ui_type) or question_type
+                graded_as = base_type_for(ui_type) or ex.get("type")
+                if not graded_as:
+                    raise HTTPException(status.HTTP_409_CONFLICT, "Question grading type is missing")
                 is_correct = _answers_match(
                     user_answer,
                     correct_answer,
@@ -930,10 +929,10 @@ async def _validate_answer(
                 # same: the transcript is client-produced and the sentence is on screen.
                 unverified = _is_free_form_writing(ui_type) or (ui_type or "").lower() in _PROMPT_IS_ANSWER_UI_TYPES
                 concept_id = None if unverified else ex.get("concept_id")
-                return is_correct, correct_answer, explanation, concept_id
+                return is_correct, correct_answer, explanation, concept_id, graded_as
 
     # Fallback: look up in the dynamic demo exercise set for this lesson
-    if lesson and not settings.is_production:
+    if lesson and lesson.exercise_count == 0 and not settings.is_production:
         demo_ex_list = _generate_demo_exercises(lesson.title)
         for demo_ex in demo_ex_list:
             if demo_ex.id == question_id:
@@ -942,20 +941,13 @@ async def _validate_answer(
                 is_correct = _answers_match(
                     user_answer,
                     correct_answer,
-                    question_type,
+                    demo_ex.type,
                     demo_ex.ui_type,
                     demo_ex.question,
                 )
-                return is_correct, correct_answer, explanation, None
+                return is_correct, correct_answer, explanation, None, demo_ex.type
 
-    # Last resort: direct comparison
-    is_correct = _normalize_answer(user_answer, question_type) == _normalize_answer(correct_answer, question_type)
-    return is_correct, correct_answer, explanation, None
-
-
-async def _find_next_lesson(db: AsyncSession, current_lesson: Lesson) -> Optional[UUID]:
-    """The next playable lesson in the course, across units, or None."""
-    return await next_playable_lesson_id(db, current_lesson)
+    raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
 
 
 async def _skill_results_for_attempt(
@@ -1196,7 +1188,8 @@ def _stars_for_score(score: float) -> int:
 
 
 def _lesson_complete_payload(
-    attempt: LessonAttempt, lesson: Lesson, next_lesson_id: UUID | None, achievements: list
+    attempt: LessonAttempt, lesson: Lesson, next_lesson_id: UUID | None, achievements: list,
+    unit_gems_awarded: int = 0,
 ) -> LessonCompleteResponse:
     """Response body for a finished attempt."""
     return LessonCompleteResponse(
@@ -1205,6 +1198,7 @@ def _lesson_complete_payload(
         final_score=attempt.score,
         pass_threshold=round(lesson.pass_threshold or 80.0),
         total_xp_earned=attempt.xp_earned,
+        unit_gems_awarded=unit_gems_awarded,
         time_spent_seconds=attempt.time_spent_ms // 1000,
         accuracy=(
             attempt.correct_answers / attempt.total_questions * 100
@@ -1242,15 +1236,11 @@ async def complete_lesson(
     if not attempt:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
 
-    # Get lesson info for course_id
-    result = await db.execute(select(Lesson).where(Lesson.id == attempt.lesson_id))
-    lesson = result.scalar_one_or_none()
-    if not lesson:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lesson not found")
+    lesson = await _published_lesson(db, attempt.lesson_id)
 
     if attempt.finished_at is not None:
         # A retry after a lost response: replay the stored result, award nothing.
-        next_id = await _find_next_lesson(db, lesson) if attempt.passed else None
+        next_id = await next_playable_lesson_id(db, lesson, current_user.id) if attempt.passed else None
         return ApiResponse(
             success=True,
             message="Congratulations!" if attempt.passed else "Keep practicing!",
@@ -1347,11 +1337,13 @@ async def complete_lesson(
             current_user.id,
             lessons_completed=1,
             study_time_minutes=attempt.time_spent_ms // 60_000,
+            league=current_user.rank,
         )
 
 
-    # A failed lesson is practice, not an active day.
+    unit_gems = 0
     if attempt.passed:
+        unit_gems = await unit_milestones.reward_passed_unit(db, current_user.id, lesson)
         await update_user_streak(db, current_user.id)
     
     # Check achievements after a passed lesson; a failed one is practice only.
@@ -1418,7 +1410,7 @@ async def complete_lesson(
 
     next_lesson_id = None
     if attempt.passed:
-        next_lesson_id = await _find_next_lesson(db, lesson)
+        next_lesson_id = await next_playable_lesson_id(db, lesson, current_user.id)
 
     return ApiResponse(
         success=True,
@@ -1426,7 +1418,8 @@ async def complete_lesson(
         # check_achievements_for_user returns rich dicts but the schema and the
         # Flutter model expect bare ids; passing the dicts 500'd the reward moment.
         data=_lesson_complete_payload(
-            attempt, lesson, next_lesson_id, [a["id"] for a in unlocked_achievements]
+            attempt, lesson, next_lesson_id, [a["id"] for a in unlocked_achievements],
+            unit_gems_awarded=unit_gems,
         ),
     )
 
@@ -1443,7 +1436,7 @@ async def get_course_roadmap(
     result = await db.execute(
         select(Course, Streak.current_streak, UserCourseProgress.total_xp_earned)
         .select_from(Course)
-        .options(selectinload(Course.units).selectinload(Unit.lessons))
+        .options(selectinload(Course.units).joinedload(Unit.lessons))
         .outerjoin(Streak, Streak.user_id == current_user.id)
         .outerjoin(
             UserCourseProgress,
@@ -1452,7 +1445,7 @@ async def get_course_roadmap(
                 UserCourseProgress.course_id == Course.id,
             ),
         )
-        .where(Course.id == course_id)
+        .where(Course.id == course_id, Course.is_published.is_(True))
     )
     row = result.one_or_none()
     course = row[0] if row else None
@@ -1486,7 +1479,7 @@ async def get_course_roadmap(
     # LessonCompletion is the one record of "passed": course detail, unlock
     # prerequisites and course progress read it, so the roadmap must too.
     passed_ids = await LessonCRUD.get_completed_lesson_ids(
-        db, current_user.id, lesson_ids
+        db, current_user.id, completion_ids(row for rows in playable_lessons.values() for row in rows)
     )
     
     current_streak = row[1] if row[1] is not None else 0
@@ -1505,6 +1498,9 @@ async def get_course_roadmap(
     locked_ids = sequence_locked_ids(
         [lesson for unit in sorted_units for lesson in playable_lessons[unit.id]],
         passed_ids,
+    )
+    rewards = await unit_milestones.roadmap_rewards(
+        db, current_user.id, (unit.id for unit in sorted_units)
     )
     for unit_number, unit in enumerate(sorted_units, start=1):
         lessons_items = []
@@ -1553,6 +1549,7 @@ async def get_course_roadmap(
         unit_roadmap = UnitProgressRoadmap(
             unit_id=unit.id,
             unit_number=unit_number,
+            **rewards[unit.id],
             title=unit.title,
             description=unit.description,
             total_lessons=len(sorted_lessons),

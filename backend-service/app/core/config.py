@@ -25,6 +25,8 @@ if os.getenv("APP_ENV", "").lower() == "production":
 class Settings(BaseSettings):
     """Application settings."""
 
+    RECSYS_ROLLOUT_PERCENT: int = Field(default=0, ge=0, le=100)
+
     # Application
     APP_NAME: str = "LexiLingo Backend Service"
     APP_VERSION: str = "1.17.0"

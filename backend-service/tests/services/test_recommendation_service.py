@@ -252,7 +252,7 @@ async def test_weak_skills_never_name_speaking_or_writing(db_session, test_user,
         (ModelSkillType.GRAMMAR, 50.0),
         (ModelSkillType.READING, 60.0),
     ):
-        db_session.add(UserSkillScore(profile_id=profile.id, skill=skill, score=score))
+        db_session.add(UserSkillScore(profile_id=profile.id, skill=skill, score=score, exercises_completed=1))
     await db_session.commit()
 
     async def fake_get_instance():
