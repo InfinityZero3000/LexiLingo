@@ -127,8 +127,8 @@ describe("achievement image upload", () => {
 
   it("requires a reviewed unlock condition for a new unsupported badge", async () => {
     const dialog = await openCreate();
-    upload(image("news-explorer.png"));
-    await waitFor(() => expect((dialog.getByLabelText("Name *") as HTMLInputElement).value).toBe("News Explorer"));
+    upload(image("news-legend.png"));
+    await waitFor(() => expect((dialog.getByLabelText("Name *") as HTMLInputElement).value).toBe("News Legend"));
     expect((dialog.getByLabelText("Condition *") as HTMLSelectElement).value).toBe("");
     expect((dialog.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
     expect((dialog.getByLabelText("Hidden until unlocked") as HTMLInputElement).checked).toBe(true);

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -118,7 +119,11 @@ class _BoostPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: boostColor),
+          ShopItemIcon(
+            item: boost.item,
+            size: 20,
+            fallback: Icon(icon, size: 14, color: boostColor),
+          ),
           const SizedBox(width: AppSpacing.sm),
           Text(
             label,

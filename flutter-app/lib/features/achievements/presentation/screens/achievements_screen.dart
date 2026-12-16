@@ -301,6 +301,21 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         return 'achievements.categorySocial'.tr();
       case 'milestone':
         return 'achievements.categoryMilestone'.tr();
+      case 'games':
+        return 'home.games'.tr();
+      case 'news':
+        return 'home.news'.tr();
+      case 'reading':
+        return 'home.books'.tr();
+      case 'podcast':
+        return 'home.podcast'.tr();
+      case 'video':
+        return 'Video';
+      case 'ielts':
+      case 'cefr':
+        return category.toUpperCase();
+      case 'event':
+        return 'achievements.categoryEvent'.tr();
       default:
         return category[0].toUpperCase() + category.substring(1);
     }

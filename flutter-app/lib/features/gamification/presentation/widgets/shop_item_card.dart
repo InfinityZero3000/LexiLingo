@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/gamification/presentation/theme/reward_palette.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
@@ -356,38 +357,42 @@ class ShopItemCard extends StatelessWidget {
         icon = Icons.card_giftcard;
     }
 
-    return Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _getCategoryColor(context, item.category),
-            _getCategoryColor(context, item.category).withValues(alpha: 0.7),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [
-          BoxShadow(
-            color: _getCategoryColor(
-              context,
-              item.category,
-            ).withValues(alpha: 0.4),
-            blurRadius: 12,
-            offset: Offset(0, 6),
+    return ShopItemIcon(
+      item: item,
+      size: 96,
+      fallback: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              _getCategoryColor(context, item.category),
+              _getCategoryColor(context, item.category).withValues(alpha: 0.7),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-        ],
-      ),
-      child: Center(
-        child: gameIcon != null
-            ? AppGameIcon(
-                gameIcon,
-                size: 32,
-                fallbackColor: AppColors.surfaceLight,
-              )
-            : Icon(icon, color: AppColors.surfaceLight, size: 32),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          boxShadow: [
+            BoxShadow(
+              color: _getCategoryColor(
+                context,
+                item.category,
+              ).withValues(alpha: 0.4),
+              blurRadius: 12,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Center(
+          child: gameIcon != null
+              ? AppGameIcon(
+                  gameIcon,
+                  size: 32,
+                  fallbackColor: AppColors.surfaceLight,
+                )
+              : Icon(icon, color: AppColors.surfaceLight, size: 32),
+        ),
       ),
     );
   }

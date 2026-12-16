@@ -48,6 +48,7 @@ from app.services.rank_service import (
     calculate_rank,
     rank_proficiency_level,
 )
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.learner_error_service import record_learner_error
 from app.services.learner_state import record_concept_observation
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
@@ -840,6 +841,7 @@ async def set_working_level(
     )
     await db.commit()
     await publish_level_change(change)
+    await unlock_after_activity(db, current_user.id)
 
     return {
         "level": current_user.level,
@@ -995,6 +997,7 @@ async def submit_placement_test(
 
     await db.commit()
     await publish_level_change(change)
+    await unlock_after_activity(db, current_user.id)
 
     return {
         "assessed_level": current_user.level,

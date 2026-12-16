@@ -16,6 +16,8 @@ export const TRACKED_BADGE_CONDITIONS = [
   "lesson_complete", "reach_streak", "vocab_mastered", "vocab_reviewed", "xp_earned",
   "perfect_score", "first_perfect", "quiz_complete", "course_complete", "voice_practice",
   "numeric_level", "daily_challenge_complete", "game_complete",
+  "news_quiz", "chapter_quiz", "mistake_reviewed", "podcast_content", "video_content",
+  "ielts_attempt", "certified_level", "study_in_window",
 ];
 
 export const BADGE_CATEGORIES = [

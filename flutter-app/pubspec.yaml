@@ -179,6 +179,7 @@ flutter:
     - assets/background-roadmap/
     - assets/background-course/
     - assets/badges/
+    - assets/shop/
     - assets/course/
     - assets/ranking/
     - assets/i18n/

@@ -4,13 +4,17 @@ Seed and backfill achievements with stable slugs and badge CDN links.
 This script is idempotent:
 - Updates existing rows by slug (or by name for legacy rows without slug).
 - Inserts missing achievements.
+- ``--missing-only`` inserts and leaves every existing row alone (use on prod:
+  an admin's edits and uploaded badges survive).
 """
 
 import asyncio
+import sys
 from typing import Any
 
 from sqlalchemy import func, select
 
+from app.core.achievement_catalog import ACTIVITY_ACHIEVEMENTS
 from app.core.database import AsyncSessionLocal
 from app.models.gamification import Achievement
 
@@ -29,7 +33,7 @@ BADGE_FILES: dict[str, str] = {
     "professor": "legendary-lesson.png",
     "getting_started": "streak3.png",
     "week_warrior": "streak7.png",
-    "two_weeks_strong": "streak30.png",
+    "two_weeks_strong": "streak14.png",
     "month_master": "streak30.png",
     "quarterly_champion": "streak90.png",
     "year_legend": "streak365.png",
@@ -66,6 +70,16 @@ BADGE_FILES: dict[str, str] = {
     "challenge_crusher": "challenge-crusher.png",
     "milestone_maker": "milestone-maker.png",
     "comeback_king": "comeback-king.png",
+    "pronunciation_master": "pronunciation-pro.png",
+    "xp_hunter": "xp-hunter.png",
+    "xp_warrior": "xp-warrior.png",
+    "xp_champion": "xp-champion.png",
+    "xp_legend": "xp-legend.png",
+}
+BADGE_FILES |= {
+    item["slug"]: f"{item['slug'].replace('_', '-')}.png"
+    for item in ACTIVITY_ACHIEVEMENTS
+    if item["slug"] != "pronunciation_master"
 }
 
 
@@ -730,10 +744,11 @@ ACHIEVEMENT_SEED: list[dict[str, Any]] = [
         "badge_color": "#8D6E63",
         "is_hidden": True,
     },
+    *ACTIVITY_ACHIEVEMENTS,
 ]
 
 
-async def seed_achievements() -> None:
+async def seed_achievements(missing_only: bool = False) -> None:
     created = 0
     updated = 0
 
@@ -758,6 +773,9 @@ async def seed_achievements() -> None:
             if existing is None:
                 db.add(Achievement(**payload))
                 created += 1
+                continue
+
+            if missing_only:
                 continue
 
             row_changed = False
@@ -788,4 +806,4 @@ async def seed_achievements() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(seed_achievements())
+    asyncio.run(seed_achievements(missing_only="--missing-only" in sys.argv[1:]))

@@ -20,6 +20,7 @@ from app.routes.proficiency import record_exercise_results_for_user
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.api_cache_service import APICacheService
 from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, quiz_xp
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.xp_service import award_xp_transaction, invalidate_reward_caches
 
 logger = logging.getLogger(__name__)
@@ -149,6 +150,7 @@ async def complete_quiz(
         attempt.completed_at = datetime.now(UTC)
         await db.commit()
         await invalidate_reward_caches(current_user.id)
+        await unlock_after_activity(db, current_user.id)
         await _record_skill_evidence(db, current_user, award, questions, answers, body.cefr_level)
 
     return {

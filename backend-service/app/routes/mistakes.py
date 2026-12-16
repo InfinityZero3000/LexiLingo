@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.services.achievement_checker_service import unlock_after_activity
 from app.models.mistake import MistakeNotebookEntry
 from app.models.user import User
 from app.schemas.common import ApiResponse, MessageResponse
@@ -110,6 +111,7 @@ async def mark_mistake_reviewed(
     entry.review_count += 1
     entry.updated_at = now
     await db.commit()
+    await unlock_after_activity(db, current_user.id)
     await db.refresh(entry)
     return ApiResponse(data=_to_response(entry))
 
