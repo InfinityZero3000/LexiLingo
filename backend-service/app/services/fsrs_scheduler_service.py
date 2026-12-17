@@ -10,20 +10,20 @@ from uuid import UUID
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crud.vocabulary import _valid_definition_conditions
+from app.crud.vocabulary import _reviewable_conditions
 from app.models.vocabulary import UserVocabulary, VocabularyItem, VocabularyStatus
 
 
 def _due_conditions(user_id: UUID, now: datetime) -> tuple:
-    # The same filter as the review session: a reminder that counted words with
-    # a placeholder definition promised more than the session would show.
+    # The same filter as the review session: a reminder that counted more
+    # words promised more than the session would show.
     return (
         and_(
             UserVocabulary.user_id == user_id,
             UserVocabulary.next_review_date <= now,
             UserVocabulary.status != VocabularyStatus.ARCHIVED,
         ),
-        *_valid_definition_conditions(),
+        *_reviewable_conditions(),
     )
 
 

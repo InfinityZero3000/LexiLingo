@@ -132,6 +132,7 @@ def _make_mock_vocab_item(vocab_id: str = VOCAB_ID):
     item.course_id = None
     item.lesson_id = None
     item.usage_frequency = 0
+    item.is_basic = False
     item.created_at = datetime.now(UTC)
     item.updated_at = datetime.now(UTC)
     return item

@@ -30,7 +30,7 @@ from app.core.cache import build_cache_key, get_cached, set_cached, delete_cache
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
 from app.models.vocabulary import VocabularyItem, VocabularyStatus
-from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
+from app.crud.vocabulary import _reviewable_conditions, USER_SAVED_PLACEHOLDER, vocabulary_crud
 from app.services.streak_service import update_user_streak
 from app.services.xp_service import (
     apply_xp_boost,
@@ -137,15 +137,16 @@ async def _record_review_proficiency(
 
 async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
     """Keep the size and revision together so a cold daily lookup needs only two queries."""
-    key = "vocab_revision:v2"
+    key = "vocab_revision:v3"
     cached = await get_cached(key)
     if cached is not None:
         return cached["count"], cached["revision"]
 
-    # Include every updated_at so commits out of timestamp order are visible.
+    # The count is of words that may be shown (word of the day picks by it); the stamp
+    # sums every updated_at so commits out of timestamp order are visible.
     result = await db.execute(
         select(
-            func.count(VocabularyItem.id),
+            func.count(VocabularyItem.id).filter(*_reviewable_conditions()),
             func.sum(func.extract("epoch", VocabularyItem.updated_at)),
         )
     )
@@ -172,12 +173,12 @@ async def get_word_of_day(
 ) -> VocabularyItemResponse:
     """Return a deterministic word of the day — no auth required.
 
-    Selection: date.toordinal() % total_count, giving a stable word per calendar day.
+    Selection: date.toordinal() % reviewable_count, giving a stable word per calendar day.
     Cache each daily selection per catalog revision for up to 24 hours.
     """
     today = date.today()
     total, revision = await _catalog_snapshot(db)
-    cache_key = build_cache_key("word_of_day", revision=revision, date=str(today))
+    cache_key = build_cache_key("word_of_day:v2", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
     if cached:
         return VocabularyItemResponse.model_validate(cached)
@@ -188,6 +189,7 @@ async def get_word_of_day(
     offset = today.toordinal() % total
     item_result = await db.execute(
         select(VocabularyItem)
+        .where(*_reviewable_conditions())
         .order_by(VocabularyItem.created_at, VocabularyItem.id)
         .offset(offset)
         .limit(1)
@@ -563,6 +565,8 @@ async def quick_save_to_collection(
             await db.commit()
             await db.refresh(user_vocab)
 
+    review_scheduled = review_scheduled and vocabulary_crud.is_reviewable(vocab_item)
+
     if request.review_now and review_scheduled:
         await delete_cached(build_cache_key("vocab_stats", user_id=str(current_user.id)))
     await schedule_enrichment(vocab_item)
@@ -578,7 +582,7 @@ async def quick_save_to_collection(
         in_review_queue=(
             user_vocab.is_due
             and user_vocab.status != VocabularyStatus.ARCHIVED
-            and vocabulary_crud.has_reviewable_definition(vocab_item.definition)
+            and vocabulary_crud.is_reviewable(vocab_item)
         ),
     )
 

@@ -85,6 +85,15 @@ def _valid_definition_conditions():
     )
 
 
+def _reviewable_conditions():
+    """What may be put in front of a learner: a real definition, not a function word."""
+    return (
+        *_valid_definition_conditions(),
+        VocabularyItem.definition.not_like(f"{USER_SAVED_PLACEHOLDER}%"),
+        VocabularyItem.is_basic.is_(False),
+    )
+
+
 # ponytail: no single-flight lock (an asyncio.Lock is bound to one event loop); requests racing a catalogue
 # change each compute the set once, which is what every request did before.
 # One entry at most: catalogue fingerprint -> (starter ids, monotonic time it was last verified). An empty
@@ -101,6 +110,13 @@ class VocabularyCRUD:
         return (
             definition is not None
             and definition.strip().lower() not in _PLACEHOLDER_DEFINITION_VALUES
+        )
+
+    def is_reviewable(self, item: VocabularyItem) -> bool:
+        return (
+            self.has_reviewable_definition(item.definition)
+            and not item.definition.startswith(USER_SAVED_PLACEHOLDER)
+            and not item.is_basic
         )
 
     def normalize_word(self, word: str) -> str:
@@ -585,7 +601,7 @@ class VocabularyCRUD:
                     UserVocabulary.next_review_date <= datetime.now(timezone.utc),
                     UserVocabulary.status != VocabularyStatus.ARCHIVED,
                 ),
-                *_valid_definition_conditions(),
+                *_reviewable_conditions(),
             )
             .order_by(UserVocabulary.next_review_date)
             .limit(limit)
@@ -613,7 +629,7 @@ class VocabularyCRUD:
                     UserVocabulary.next_review_date <= datetime.now(timezone.utc),
                     UserVocabulary.status != VocabularyStatus.ARCHIVED,
                 ),
-                *_valid_definition_conditions(),
+                *_reviewable_conditions(),
             )
         )
         return result.scalar() or 0

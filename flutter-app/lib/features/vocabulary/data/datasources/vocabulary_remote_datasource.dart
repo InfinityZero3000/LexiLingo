@@ -213,7 +213,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   @override
   Future<List<UserVocabularyModel>> getDueVocabulary({int limit = 20}) async {
     try {
-      final cacheKey = 'due_vocab_$limit';
+      final cacheKey = 'due_vocab_v2_$limit';
       final cached = await LocalCacheService.instance.getOrFetchList(
         key: cacheKey,
         type: 'flashcard',

@@ -22,7 +22,7 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.vocabulary import VocabularyItem
+from app.models.vocabulary import VocabularyItem, discovery_columns
 
 
 def normalize_word(word: str) -> str:
@@ -126,6 +126,7 @@ async def upsert_vocabulary_batch(
                     {
                         "id": uuid.uuid4(),
                         "word": key[0],
+                        **discovery_columns(key[0]),
                         "definition": item.get("definition") or "",
                         "translation": item.get("translation"),
                         "pronunciation": item.get("pronunciation"),
