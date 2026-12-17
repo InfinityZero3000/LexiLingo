@@ -9,6 +9,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
@@ -354,6 +355,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                         ),
                         _allWordsOpened
                             ? AllWordsView(
+                                initialLevel: context
+                                    .read<AuthProvider?>()
+                                    ?.currentUser
+                                    ?.cefrLevel,
                                 revision: _showAllWords
                                     ? vocabProvider.revision
                                     : null,

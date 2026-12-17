@@ -25,6 +25,7 @@ class VocabularyRepositoryImpl implements VocabularyRepository {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) async {
@@ -35,6 +36,7 @@ class VocabularyRepositoryImpl implements VocabularyRepository {
         difficultyLevel: difficultyLevel,
         tag: tag,
         search: search,
+        excludeBasic: excludeBasic,
         limit: limit,
         offset: offset,
       );
@@ -42,6 +44,27 @@ class VocabularyRepositoryImpl implements VocabularyRepository {
       // Convert models to entities
       final entities = models.map((model) => model.toEntity()).toList();
       return Right(entities);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } on NetworkException catch (e) {
+      return Left(NetworkFailure(e.message));
+    } catch (e) {
+      debugPrint('Unexpected error: $e');
+      return const Left(ServerFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<VocabularyItemEntity>>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  }) async {
+    try {
+      final models = await remoteDataSource.getStudyWords(
+        tag: tag,
+        limit: limit,
+      );
+      return Right(models.map((model) => model.toEntity()).toList());
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));
     } on NetworkException catch (e) {

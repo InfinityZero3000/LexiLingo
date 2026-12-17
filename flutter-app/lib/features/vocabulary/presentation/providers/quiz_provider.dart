@@ -159,8 +159,8 @@ class QuizProvider extends ChangeNotifier {
     }
   }
 
-  /// Quiz the words belonging to a topic (tag), adding them to the user's
-  /// collection on the fly so reviews can be persisted.
+  /// Quiz unsaved words of a topic (tag); a word joins the collection when
+  /// its result is submitted.
   Future<void> startTopicSession({
     required String tag,
     int limit = _defaultWordTarget,
@@ -171,18 +171,18 @@ class QuizProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final itemsResult = await vocabularyRepository.getVocabularyItems(
+      final result = await vocabularyRepository.getStudyWords(
         tag: tag,
         limit: limit,
       );
-      await itemsResult.fold(
+      await result.fold(
         (failure) async {
           _errorMessage = UiText.failure(failure);
           _isLoading = false;
           notifyListeners();
         },
-        (vocabItems) async {
-          if (vocabItems.isEmpty) {
+        (items) async {
+          if (items.isEmpty) {
             _errorMessage = UiText.key(
               'flashcard.noVocabularyForTopic',
               namedArgs: {'topic': tag},
@@ -191,31 +191,7 @@ class QuizProvider extends ChangeNotifier {
             notifyListeners();
             return;
           }
-
-          final collectionResult = await vocabularyRepository.getUserCollection(
-            limit: 200,
-          );
-          final collectionMap = collectionResult.fold(
-            (failure) => <String, UserVocabularyEntity>{},
-            (collection) => {for (final uc in collection) uc.vocabularyId: uc},
-          );
-
-          final cardFutures = vocabItems.map((item) async {
-            var userVocab = collectionMap[item.id];
-            if (userVocab == null) {
-              final added = await vocabularyRepository.addToCollection(item.id);
-              userVocab = added.fold((failure) => null, (uv) => uv);
-            }
-            if (userVocab == null) return null;
-            return ReviewCardEntity(
-              userVocabulary: userVocab,
-              vocabularyItem: item,
-            );
-          });
-          final cards = (await Future.wait(
-            cardFutures,
-          )).whereType<ReviewCardEntity>().toList();
-          await _finalizeWithCards(cards);
+          await _finalizeWithCards(items.map(ReviewCardEntity.draft).toList());
         },
       );
     } catch (e) {
@@ -280,6 +256,8 @@ class QuizProvider extends ChangeNotifier {
 
     final result = await vocabularyRepository.getVocabularyItems(
       limit: _distractorPoolSize,
+      difficultyLevel: cards.first.vocabularyItem.difficultyLevel,
+      excludeBasic: true,
     );
     result.fold(
       (failure) =>

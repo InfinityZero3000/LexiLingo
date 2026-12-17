@@ -17,13 +17,25 @@ class SubmitReviewUseCase
   Future<Either<Failure, ReviewResultEntity>> call(
     SubmitReviewParams params,
   ) async {
-    return await repository.submitReview(
-      params.userVocabularyId,
-      params.quality,
-      timeSpentMs: params.timeSpentMs,
-      reviewId: params.reviewId,
+    final id = params.userVocabularyId;
+    if (!id.startsWith(ReviewCardEntity.draftIdPrefix)) {
+      return _submit(id, params);
+    }
+    final added = await repository.addToCollection(
+      id.substring(ReviewCardEntity.draftIdPrefix.length),
     );
+    return added.fold(Left.new, (saved) => _submit(saved.id, params));
   }
+
+  Future<Either<Failure, ReviewResultEntity>> _submit(
+    String userVocabularyId,
+    SubmitReviewParams params,
+  ) => repository.submitReview(
+    userVocabularyId,
+    params.quality,
+    timeSpentMs: params.timeSpentMs,
+    reviewId: params.reviewId,
+  );
 }
 
 class SubmitReviewParams extends Equatable {

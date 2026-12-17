@@ -50,6 +50,7 @@ class _Source implements VocabularyRemoteDataSource {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) async {
@@ -62,6 +63,7 @@ class _Source implements VocabularyRemoteDataSource {
   Future<int> countVocabularyItems({
     String? difficultyLevel,
     String? search,
+    bool excludeBasic = false,
   }) async {
     countedLevel = difficultyLevel;
     return total;
@@ -102,6 +104,30 @@ Future<VocabProvider> _pump(
 }
 
 void main() {
+  testWidgets('starts at the working level', (tester) async {
+    final source = _Source(3);
+    final repo = _Repo(const []);
+    final vocab = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+    );
+    addTearDown(vocab.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: vocab,
+        child: MaterialApp(
+          home: Scaffold(
+            body: AllWordsView(dataSource: source, initialLevel: 'B1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(source.requests.first.level, 'B1');
+    expect(source.countedLevel, 'B1');
+  });
+
   testWidgets('topic chips stay centred and All clears the active tag', (
     tester,
   ) async {

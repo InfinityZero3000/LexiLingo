@@ -146,7 +146,8 @@ class VocabularyCRUD:
         difficulty_level: Optional[str] = None,
         tag: Optional[str] = None,
         limit: int = 50,
-        offset: int = 0
+        offset: int = 0,
+        exclude_basic: bool = False,
     ) -> List[VocabularyItem]:
         """Get vocabulary items with filters"""
         query = select(VocabularyItem)
@@ -177,6 +178,8 @@ class VocabularyCRUD:
         if difficulty_level:
             conditions.append(VocabularyItem.difficulty_level == difficulty_level)
         conditions.extend(_valid_definition_conditions())
+        if exclude_basic:
+            conditions.append(VocabularyItem.is_basic.is_(False))
         
         if conditions:
             query = query.where(and_(*conditions))
@@ -238,6 +241,7 @@ class VocabularyCRUD:
         db: AsyncSession,
         difficulty_level: Optional[str] = None,
         search_term: Optional[str] = None,
+        exclude_basic: bool = False,
     ) -> int:
         """Words the learner can browse, under the same filters as the list."""
         query = select(func.count(VocabularyItem.id)).where(
@@ -247,6 +251,8 @@ class VocabularyCRUD:
             query = query.where(VocabularyItem.difficulty_level == difficulty_level)
         if search_term:
             query = query.where(VocabularyItem.word.ilike(f"%{search_term}%"))
+        if exclude_basic and not search_term:
+            query = query.where(VocabularyItem.is_basic.is_(False))
         result = await db.execute(query)
         return result.scalar() or 0
 

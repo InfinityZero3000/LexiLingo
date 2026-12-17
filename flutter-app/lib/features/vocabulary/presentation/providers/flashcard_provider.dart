@@ -13,7 +13,6 @@ import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary
 /// Manages flashcard review session state
 /// Clean Architecture: Presentation layer orchestrates use cases
 class FlashcardProvider extends ChangeNotifier with ResetEpoch {
-  static const int _collectionCompatibilityPageSize = 100;
   static const int _initialBatchSize = 10;
   static const int _batchSize = 10;
   // Trigger background preload when this many loaded cards remain unreviewed
@@ -205,91 +204,32 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
     notifyListeners();
 
     try {
-      final itemsResult = await vocabularyRepository.getVocabularyItems(
+      final result = await vocabularyRepository.getStudyWords(
         tag: tag,
         limit: limit,
       );
       if (generation != _sessionGeneration) return;
 
-      await itemsResult.fold(
-        (failure) async {
-          _errorMessage = (_getFailureMessage(failure));
-          _isLoading = false;
-          notifyListeners();
-        },
-        (vocabItems) async {
-          if (vocabItems.isEmpty) {
-            _errorMessage = UiText.key(
-              'flashcard.noVocabularyForTopic',
-              namedArgs: {'topic': tag},
-            );
-            _isLoading = false;
-            notifyListeners();
-            return;
-          }
-
-          final collectionResult = await vocabularyRepository.getUserCollection(
-            limit: _collectionCompatibilityPageSize,
+      result.fold((failure) => _errorMessage = _getFailureMessage(failure), (
+        items,
+      ) {
+        if (items.isEmpty) {
+          _errorMessage = UiText.key(
+            'flashcard.noVocabularyForTopic',
+            namedArgs: {'topic': tag},
           );
-          if (generation != _sessionGeneration) return;
-
-          await collectionResult.fold(
-            (failure) async {
-              _errorMessage = (_getFailureMessage(failure));
-              _isLoading = false;
-              notifyListeners();
-            },
-            (userCollection) async {
-              final collectionMap = {
-                for (var uc in userCollection) uc.vocabularyId: uc,
-              };
-
-              // Parallelize addToCollection calls for items not yet in collection
-              final cardFutures = vocabItems.map((item) async {
-                var userVocab = collectionMap[item.id];
-                if (userVocab == null) {
-                  final addResult = await vocabularyRepository.addToCollection(
-                    item.id,
-                  );
-                  addResult.fold(
-                    (failure) => debugPrint(
-                      'Failed to auto-add item to collection: ${item.id}',
-                    ),
-                    (added) => userVocab = added,
-                  );
-                }
-                if (userVocab == null) return null;
-                return ReviewCardEntity(
-                  userVocabulary: userVocab!,
-                  vocabularyItem: item,
-                );
-              });
-
-              final results = await Future.wait(cardFutures);
-              if (generation != _sessionGeneration) return;
-              final cards = results.whereType<ReviewCardEntity>().toList();
-
-              if (cards.isEmpty) {
-                _errorMessage = UiText.key('flashcard.prepareFailed');
-                _isLoading = false;
-                notifyListeners();
-                return;
-              }
-
-              _currentSession = ReviewSessionEntity(
-                cards: cards,
-                startedAt: DateTime.now(),
-                totalCards: cards.length,
-              );
-
-              _cardStartTime = DateTime.now();
-              _isLoading = false;
-              _isCardFlipped = false;
-              notifyListeners();
-            },
-          );
-        },
-      );
+          return;
+        }
+        _currentSession = ReviewSessionEntity(
+          cards: items.map(ReviewCardEntity.draft).toList(),
+          startedAt: DateTime.now(),
+          totalCards: items.length,
+        );
+        _cardStartTime = DateTime.now();
+        _isCardFlipped = false;
+      });
+      _isLoading = false;
+      notifyListeners();
     } catch (e) {
       if (generation != _sessionGeneration) return;
       debugPrint('Unexpected vocabulary error: $e');

@@ -203,6 +203,21 @@ async def get_word_of_day(
     return response
 
 
+@router.get("/study", response_model=List[VocabularyItemResponse])
+async def get_study_words(
+    tag: Optional[str] = Query(None, max_length=50, description="Topic tag"),
+    limit: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> List[VocabularyItemResponse]:
+    """New words at the learner's level. Nothing is saved until one is graded."""
+    from app.services.recommendation_service import discovery_profile
+    from app.services.vocabulary_discovery import fresh_vocabulary
+
+    profile = await discovery_profile(db, current_user.id)
+    return await fresh_vocabulary(db, current_user.id, profile, limit, tag=tag)
+
+
 # ===== Vocabulary Items (Master List) =====
 
 @router.get("/word-of-day/me", response_model=VocabularyItemResponse)
@@ -210,16 +225,13 @@ async def get_personal_word_of_day(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> VocabularyItemResponse:
-    from app.services.rec_policy import enabled
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
 
-    if not enabled(current_user.id):
-        return await get_word_of_day(db)
     profile = await discovery_profile(db, current_user.id)
     item = await personalized_word_of_day(db, current_user.id, profile)
     if item is None:
-        raise HTTPException(status_code=404, detail="No eligible word of the day")
+        return await get_word_of_day(db)
     # get_db rolls back the assignment and impression if validation fails.
     response = VocabularyItemResponse.model_validate(item)
     await db.commit()
@@ -233,6 +245,7 @@ async def get_vocabulary_items(
     difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
     tag: Optional[str] = Query(None, description="Filter by tag (e.g. 'general')"),
     search: Optional[str] = Query(None, min_length=1, max_length=100, description="Search by word"),
+    exclude_basic: bool = Query(False, description="Hide function words (ignored when searching)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db)
@@ -257,7 +270,7 @@ async def get_vocabulary_items(
         cache_key = build_cache_key("vocab_items", revision=await _revision(db), course_id=course_id,
                                     lesson_id=lesson_id,
                                     difficulty_level=difficulty_level,
-                                    tag=tag,
+                                    tag=tag, exclude_basic=exclude_basic,
                                     limit=limit, offset=offset)
         cached = await get_cached(cache_key)
         if cached is not None:
@@ -274,7 +287,8 @@ async def get_vocabulary_items(
             difficulty_level=difficulty_level,
             tag=tag,
             limit=limit,
-            offset=offset
+            offset=offset,
+            exclude_basic=exclude_basic,
         )
         
         # Cache the serialized result
@@ -291,17 +305,19 @@ async def get_vocabulary_items(
 async def count_vocabulary_items(
     difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
     search: Optional[str] = Query(None, min_length=1, max_length=100),
+    exclude_basic: bool = Query(False),
     db: AsyncSession = Depends(get_db),
 ):
     """How many words `/items` can page through under the same filters."""
     cache_key = None
     if not search:
-        cache_key = build_cache_key("vocab_items_count", revision=await _revision(db), difficulty_level=difficulty_level)
+        cache_key = build_cache_key("vocab_items_count", revision=await _revision(db), difficulty_level=difficulty_level,
+                                    exclude_basic=exclude_basic)
         cached = await get_cached(cache_key)
         if cached is not None:
             return cached
     total = await vocabulary_crud.count_vocabulary_items(
-        db, difficulty_level=difficulty_level, search_term=search
+        db, difficulty_level=difficulty_level, search_term=search, exclude_basic=exclude_basic
     )
     body = {"total": total}
     if cache_key:

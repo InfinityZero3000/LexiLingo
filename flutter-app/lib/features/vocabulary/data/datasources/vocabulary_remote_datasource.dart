@@ -20,12 +20,23 @@ abstract class VocabularyRemoteDataSource {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   });
 
+  /// Unsaved words at the learner's level, shuffled per learner and day.
+  Future<List<VocabularyItemModel>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  });
+
   /// How many words [getVocabularyItems] can page through with these filters.
-  Future<int> countVocabularyItems({String? difficultyLevel, String? search});
+  Future<int> countVocabularyItems({
+    String? difficultyLevel,
+    String? search,
+    bool excludeBasic = false,
+  });
 
   /// Get vocabulary item by ID
   Future<VocabularyItemModel> getVocabularyItem(String vocabularyId);
@@ -91,6 +102,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) async {
@@ -106,6 +118,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
           if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
           if (tag != null) 'tag': tag,
           if (search != null) 'search': search,
+          if (excludeBasic) 'exclude_basic': 'true',
         },
       );
       final response = await apiClient.get(uri.toString());
@@ -125,9 +138,37 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   }
 
   @override
+  Future<List<VocabularyItemModel>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  }) async {
+    try {
+      final uri = Uri(
+        path: '/vocabulary/study',
+        queryParameters: {
+          'limit': limit.toString(),
+          if (tag != null) 'tag': tag,
+        },
+      );
+      final response = await apiClient.get(uri.toString());
+      return _readList(response)
+          .map(
+            (json) =>
+                VocabularyItemModel.fromJson(json as Map<String, dynamic>),
+          )
+          .toList();
+    } on ServerException {
+      rethrow;
+    } catch (e) {
+      throw ServerException('Failed to fetch study words: $e');
+    }
+  }
+
+  @override
   Future<int> countVocabularyItems({
     String? difficultyLevel,
     String? search,
+    bool excludeBasic = false,
   }) async {
     try {
       final uri = Uri(
@@ -135,6 +176,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
         queryParameters: {
           if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
           if (search != null) 'search': search,
+          if (excludeBasic) 'exclude_basic': 'true',
         },
       );
       final response = await apiClient.get(uri.toString());
