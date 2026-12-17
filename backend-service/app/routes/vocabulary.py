@@ -30,7 +30,12 @@ from app.core.cache import build_cache_key, get_cached, set_cached, delete_cache
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
 from app.models.vocabulary import VocabularyDeckItem, VocabularyItem, VocabularyStatus
-from app.crud.vocabulary import _reviewable_conditions, USER_SAVED_PLACEHOLDER, vocabulary_crud
+from app.crud.vocabulary import (
+    USER_SAVED_PLACEHOLDER,
+    _public_condition,
+    _reviewable_conditions,
+    vocabulary_crud,
+)
 from app.services.streak_service import update_user_streak
 from app.services.xp_service import (
     apply_xp_boost,
@@ -146,7 +151,9 @@ async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
     # sums every updated_at so commits out of timestamp order are visible.
     result = await db.execute(
         select(
-            func.count(VocabularyItem.id).filter(*_reviewable_conditions()),
+            func.count(VocabularyItem.id).filter(
+                *_reviewable_conditions(), _public_condition()
+            ),
             func.sum(func.extract("epoch", VocabularyItem.updated_at)),
         )
     )
@@ -189,7 +196,7 @@ async def get_word_of_day(
     offset = today.toordinal() % total
     item_result = await db.execute(
         select(VocabularyItem)
-        .where(*_reviewable_conditions())
+        .where(*_reviewable_conditions(), _public_condition())
         .order_by(VocabularyItem.created_at, VocabularyItem.id)
         .offset(offset)
         .limit(1)
@@ -407,7 +414,10 @@ async def get_user_collection(
             items_with_vocab.append({
                 **uv.__dict__,
                 "vocabulary": vocab_item,
-                "is_due": uv.is_due,
+                # Due only if the review queue would actually serve it.
+                "is_due": uv.is_due
+                and uv.status != VocabularyStatus.ARCHIVED
+                and vocabulary_crud.is_reviewable(vocab_item),
                 "accuracy": uv.accuracy,
                 "in_deck": uv.id in decked,
             })

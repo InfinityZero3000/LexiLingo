@@ -193,6 +193,9 @@ void main() {
           'word': word,
           'definition': 'meaning of $word',
           'is_basic': basic,
+          'translation': {
+            'definitions': {'vi': 'nghia cua $word'},
+          },
         },
       };
       final api = ApiClient(
@@ -232,6 +235,8 @@ void main() {
       provider.setTagFilter(null);
       provider.setSearch('OF OL');
       expect(shown(), ['old']);
+      provider.setSearch('cua new');
+      expect(shown(), ['new']);
     },
   );
 

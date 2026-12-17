@@ -17,7 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.models.content import GrammarItem, QuestionItem
 from app.models.course import Course, Lesson
-from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
+from app.models.vocabulary import (
+    DifficultyLevel,
+    PartOfSpeech,
+    VocabularyItem,
+    discovery_columns,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -336,6 +341,8 @@ async def _upsert(
         elif overwrite:
             counts["updated"] += 1
             values = {c: _db_value(c, clean[c]) for c in columns if c != "id"}
+            if table_name == "vocabulary_items":
+                values.update(discovery_columns(clean["word"]))
             await session.execute(update(table).where(table.c.id == uuid.UUID(row["id"])).values(**values))
         else:
             counts["unchanged"] += 1

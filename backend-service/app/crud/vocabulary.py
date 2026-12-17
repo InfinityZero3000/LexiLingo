@@ -85,6 +85,14 @@ def _valid_definition_conditions():
     )
 
 
+# A word someone added by saving it: theirs to study, never offered to anyone else.
+USER_WORD_STATUS = "user"
+
+
+def _public_condition():
+    return VocabularyItem.content_status != USER_WORD_STATUS
+
+
 def _reviewable_conditions():
     """What may be put in front of a learner: a real definition, not a function word."""
     return (
@@ -178,6 +186,7 @@ class VocabularyCRUD:
         if difficulty_level:
             conditions.append(VocabularyItem.difficulty_level == difficulty_level)
         conditions.extend(_valid_definition_conditions())
+        conditions.append(_public_condition())
         if exclude_basic:
             conditions.append(VocabularyItem.is_basic.is_(False))
         
@@ -222,6 +231,7 @@ class VocabularyCRUD:
         query = select(VocabularyItem).where(
             VocabularyItem.word.ilike(f"%{search_term}%"),
             *_valid_definition_conditions(),
+            _public_condition(),
         )
         if difficulty_level:
             query = query.where(VocabularyItem.difficulty_level == difficulty_level)
@@ -245,7 +255,7 @@ class VocabularyCRUD:
     ) -> int:
         """Words the learner can browse, under the same filters as the list."""
         query = select(func.count(VocabularyItem.id)).where(
-            *_valid_definition_conditions()
+            *_valid_definition_conditions(), _public_condition()
         )
         if difficulty_level:
             query = query.where(VocabularyItem.difficulty_level == difficulty_level)
@@ -322,6 +332,7 @@ class VocabularyCRUD:
             "pronunciation": (pronunciation or "").strip()[:100] or None,
             "part_of_speech": pos,
             "difficulty_level": level,
+            "content_status": USER_WORD_STATUS,
         }
         if self._is_postgres(db):
             now = datetime.now(timezone.utc)

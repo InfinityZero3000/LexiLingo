@@ -44,7 +44,7 @@ def provenance_values(item: VocabularyItem, labels: dict) -> dict:
     normalized = normalized_vocabulary_word(item.word)
     values = {"normalized_word": normalized, "is_basic": normalized in BASIC_DISCOVERY_WORDS}
     # Preserve both approved and pending manual reviews across backfills.
-    if item.cefr_source == "manual":
+    if item.cefr_source == "manual" or item.content_status == "user":
         return values
     pos = getattr(item.part_of_speech, "value", item.part_of_speech)
     label = labels.get((normalized, pos))

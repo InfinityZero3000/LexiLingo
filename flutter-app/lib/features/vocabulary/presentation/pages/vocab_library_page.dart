@@ -49,6 +49,8 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
   @override
   void initState() {
     super.initState();
+    // The filter outlives the page: show it rather than filter silently.
+    _searchController.text = context.read<VocabProvider>().searchQuery;
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRevision());
     _pollTimer = Timer.periodic(
       const Duration(seconds: 15),

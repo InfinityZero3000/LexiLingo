@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.db_types import GUID
-from app.crud.vocabulary import _reviewable_conditions
+from app.crud.vocabulary import _public_condition, _reviewable_conditions
 from app.models.course import Course
 from app.models.learner_state import LearnerConceptState
 from app.models.product_event import ProductEvent
@@ -39,6 +39,7 @@ def _discoverable_word():
         VocabularyItem.normalized_word != "",
         or_(VocabularyItem.course_id.is_(None), published),
         *_reviewable_conditions(),
+        _public_condition(),
     )
 
 
