@@ -9,6 +9,8 @@ Design:
   transactions; a follow-up SELECT re-fetches rows inserted by others.
 * Curated fields (non-blank definition, non-null translation, pronunciation,
   audio_url) are never overwritten by content-agent data.
+* The exception is a row a learner added (``content_status == "user"``): their
+  text is not curated, so the course's text takes the row over.
 """
 
 from __future__ import annotations
@@ -22,7 +24,15 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.crud.vocabulary import USER_WORD_STATUS
 from app.models.vocabulary import VocabularyItem, discovery_columns
+
+
+def _catalogue_tags(item: dict[str, Any]) -> dict[str, list[str]]:
+    return {
+        "source": ["content-agent", item.get("source_name", "generated")],
+        "topic": [item.get("topic", "general")],
+    }
 
 
 def normalize_word(word: str) -> str:
@@ -103,6 +113,13 @@ async def upsert_vocabulary_batch(
         row = existing.get(key)
         if row is None:
             continue
+        if row.content_status == USER_WORD_STATUS and item.get("definition"):
+            # A course must not show what one learner typed.
+            row.definition = item["definition"]
+            row.translation = item.get("translation")
+            row.difficulty_level = item.get("difficulty_level") or row.difficulty_level
+            row.tags = _catalogue_tags(item)
+            row.content_status = "unverified"
         if not (row.definition or "").strip():
             row.definition = item.get("definition") or ""
         if row.translation is None:
@@ -133,10 +150,7 @@ async def upsert_vocabulary_batch(
                         "audio_url": item.get("audio_url"),
                         "part_of_speech": key[1],
                         "difficulty_level": item.get("difficulty_level") or "A1",
-                        "tags": {
-                            "source": ["content-agent", item.get("source_name", "generated")],
-                            "topic": [item.get("topic", "general")],
-                        },
+                        "tags": _catalogue_tags(item),
                     }
                 )
             stmt = pg_insert(VocabularyItem).values(rows_to_insert)
@@ -159,10 +173,7 @@ async def upsert_vocabulary_batch(
                     audio_url=item.get("audio_url"),
                     part_of_speech=key[1],
                     difficulty_level=item.get("difficulty_level") or "A1",
-                    tags={
-                        "source": ["content-agent", item.get("source_name", "generated")],
-                        "topic": [item.get("topic", "general")],
-                    },
+                    tags=_catalogue_tags(item),
                 )
                 session.add(new_row)
                 try:
