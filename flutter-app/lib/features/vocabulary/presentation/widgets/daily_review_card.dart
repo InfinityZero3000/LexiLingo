@@ -26,11 +26,16 @@ class DailyReviewCard extends StatefulWidget {
 
 class _DailyReviewCardState extends State<DailyReviewCard> {
   int _dueCount = 0;
+  int _request = 0;
+  bool _current = false;
 
   @override
-  void initState() {
-    super.initState();
-    _loadDueCount();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reviews can start anywhere above this page: count again on return.
+    final current = ModalRoute.isCurrentOf(context) != false;
+    if (current && !_current) _loadDueCount();
+    _current = current;
   }
 
   @override
@@ -40,17 +45,21 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
   }
 
   Future<void> _loadDueCount() async {
+    final request = ++_request;
     int? count;
     try {
       count = await (widget.loadDueCount ?? fetchDueVocabularyCount)();
     } catch (_) {
       count = null;
     }
-    if (mounted) setState(() => _dueCount = count ?? 0);
+    // An older reply must not undo a newer one.
+    if (mounted && request == _request) {
+      setState(() => _dueCount = count ?? 0);
+    }
   }
 
-  Future<void> _startFlashcards() async {
-    await Navigator.of(context).push(
+  void _startFlashcards() {
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => vocab_di.getIt<FlashcardProvider>(),
@@ -58,11 +67,10 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
         ),
       ),
     );
-    if (mounted) await _loadDueCount();
   }
 
-  Future<void> _startQuiz() async {
-    await Navigator.of(context).push(
+  void _startQuiz() {
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => vocab_di.getIt<QuizProvider>(),
@@ -70,7 +78,6 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
         ),
       ),
     );
-    if (mounted) await _loadDueCount();
   }
 
   void _startReview() {

@@ -89,7 +89,17 @@ class _FeedViewState extends State<_FeedView> {
     builder: (context, _) {
       final feed = store.feed(surface);
       if (feed?.enabled == false) return const SizedBox.shrink();
+      // A word saved elsewhere on this screen is no longer a suggestion.
+      final saved = surface == RecSurface.vocab
+          ? {
+              for (final w
+                  in context.watch<VocabProvider?>()?.words ??
+                      const <VocabWord>[])
+                w.word.toLowerCase(),
+            }
+          : const <String>{};
       final items = (feed?.items ?? const <Recommendation>[])
+          .where((item) => !saved.contains(item.title.toLowerCase()))
           .where(
             (item) =>
                 widget.config.courseId == null ||
