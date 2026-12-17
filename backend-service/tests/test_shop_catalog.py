@@ -1,5 +1,6 @@
 from app.core.shop_catalog import (
     AVATAR_SHOP_ITEMS,
+    BUNDLE_SHOP_ITEMS,
     CONSUMABLE_SHOP_ITEMS,
     GAME_POWERUP_ITEM_TYPES,
     SHOP_CATALOG,
@@ -9,7 +10,8 @@ from app.core.shop_catalog import (
 def test_catalog_contains_affordable_consumables_and_many_avatars():
     assert len(CONSUMABLE_SHOP_ITEMS) == 20
     assert len(AVATAR_SHOP_ITEMS) == 36
-    assert len(SHOP_CATALOG) == 56
+    assert len(BUNDLE_SHOP_ITEMS) == 4
+    assert len(SHOP_CATALOG) == 60
 
     prices = {item["name"]: item["price_gems"] for item in CONSUMABLE_SHOP_ITEMS}
     assert prices["Hint Pack (2)"] == 5
