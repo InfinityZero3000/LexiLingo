@@ -760,13 +760,17 @@ class _CourseBanner extends StatelessWidget {
                         begin: Alignment.centerRight,
                         end: Alignment.centerLeft,
                         colors: [
-                          (isDark ? AppColors.slate900 : AppColors.primaryDark)
-                              .withValues(alpha: 0.78),
-                          (isDark ? AppColors.slate900 : AppColors.primaryDark)
-                              .withValues(alpha: 0.36),
+                          (isDark
+                                  ? AppColors.backgroundDark
+                                  : AppColors.primaryDark)
+                              .withValues(alpha: isDark ? 0.68 : 0.50),
+                          (isDark
+                                  ? AppColors.backgroundDark
+                                  : AppColors.primary)
+                              .withValues(alpha: isDark ? 0.26 : 0.16),
                           Colors.transparent,
                         ],
-                        stops: const [0.0, 0.55, 1.0],
+                        stops: const [0.0, 0.52, 1.0],
                       ),
                     ),
                   ),
@@ -936,8 +940,8 @@ class _QuickPill extends StatelessWidget {
               : AppColors.surfaceLight)
         : accent;
     final restingFill = isDark
-        ? AppColors.surfaceDark.withValues(alpha: 0.92)
-        : AppColors.surfaceLight.withValues(alpha: 0.95);
+        ? AppColors.surfaceDarkElevated.withValues(alpha: 0.94)
+        : AppColors.surfaceLight.withValues(alpha: 0.96);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1287,7 +1291,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                         ),
                       ),
 
-                      // Level badge (frosted dark pill with colored CEFR dot)
+                      // Level badge (frosted surface pill with colored CEFR dot)
                       Positioned(
                         top: 8,
                         left: 8,
@@ -1300,13 +1304,26 @@ class _HorizontalCourseCard extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.slate900.withValues(alpha: 0.74),
-                              borderRadius: BorderRadius.circular(AppRadius.pill),
-                              border: Border.all(
-                                color: AppColors.surfaceLight.withValues(
-                                  alpha: 0.18,
-                                ),
+                              color: isDark
+                                  ? AppColors.surfaceDarkElevated.withValues(
+                                      alpha: 0.90,
+                                    )
+                                  : AppColors.surfaceLight.withValues(
+                                      alpha: 0.92,
+                                    ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
                               ),
+                              border: Border.all(
+                                color: isDark
+                                    ? AppColors.surfaceLight.withValues(
+                                        alpha: 0.16,
+                                      )
+                                    : AppColors.slate900.withValues(
+                                        alpha: 0.08,
+                                      ),
+                              ),
+                              boxShadow: AppShadows.softLow(Theme.of(context)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1329,7 +1346,9 @@ class _HorizontalCourseCard extends StatelessWidget {
                                         .textTheme
                                         .labelSmall
                                         ?.copyWith(
-                                          color: AppColors.surfaceLight,
+                                          color: isDark
+                                              ? AppColors.surfaceLight
+                                              : AppColors.textDark,
                                           fontWeight: FontWeight.w700,
                                           fontSize: compact ? 10 : 10.5,
                                         ),
@@ -1499,13 +1518,13 @@ class _HorizontalCourseCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Theme.of(ctx).colorScheme.surface.withValues(alpha: 0.2),
+            color: AppColors.surfaceLight.withValues(alpha: 0.2),
             shape: BoxShape.circle,
           ),
-          child: Icon(
+          child: const Icon(
             Icons.school,
             size: 32,
-            color: Theme.of(ctx).colorScheme.surface,
+            color: AppColors.surfaceLight,
           ),
         ),
       ),
@@ -1747,7 +1766,9 @@ class _FilterSheetState extends State<_FilterSheet> {
                           ),
                           child: Icon(
                             Icons.tune_rounded,
-                            color: Theme.of(context).colorScheme.surface,
+                            color: isDark
+                                ? AppColors.backgroundDark
+                                : AppColors.surfaceLight,
                             size: 20,
                           ),
                         ),
@@ -2104,10 +2125,10 @@ class _Chip extends StatelessWidget {
             ),
             if (isSelected) ...[
               const SizedBox(width: 4),
-              Icon(
+              const Icon(
                 Icons.check,
                 size: 14,
-                color: Theme.of(context).colorScheme.surface,
+                color: AppColors.textInverted,
               ),
             ],
           ],
