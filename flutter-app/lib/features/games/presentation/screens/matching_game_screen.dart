@@ -105,6 +105,8 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         t.cancel();
         return;
       }
+      // Nothing counts down behind a sheet, a dialog or another page.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_powerUpPending || _checking) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
@@ -164,6 +166,11 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       final resolved = await provider.resolveItem(game.sessionId, wordId);
       if (!mounted || _isFinishing) return;
       confirmedText = resolved?.reveal['match_text'] as String?;
+      if (confirmedText == null || confirmedText.trim().isEmpty) {
+        setState(() => _checking = false);
+        AppNotifier.error('errors.submitFailed'.tr());
+        return;
+      }
       if (!_rescuedIds.contains(wordId)) _rescuedIds.add(wordId);
       _rescuedPicks[wordId] = matchText;
     }

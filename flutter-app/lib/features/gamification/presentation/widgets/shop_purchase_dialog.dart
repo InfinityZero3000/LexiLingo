@@ -167,6 +167,11 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                         children: [
                           Row(
                             children: [
+                              Expanded(
+                                child: Wrap(
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
+                                  children: [
                               if (widget.ownedQuantity > 0 && !item.isAvatar)
                                 _TopBadge(
                                   icon: Icons.inventory_2_rounded,
@@ -194,7 +199,6 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                                 ),
                               if (item.isLimitedStock &&
                                   !item.isOutOfStock) ...[
-                                const SizedBox(width: AppSpacing.xs),
                                 _TopBadge(
                                   icon: Icons.bolt_rounded,
                                   label: 'shop.stockLeft'.tr(
@@ -206,7 +210,9 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                                   isDark: isDark,
                                 ),
                               ],
-                              const Spacer(),
+                                  ],
+                                ),
+                              ),
                               IconButton(
                                 onPressed: () => Navigator.of(context).pop(),
                                 tooltip: 'common.cancel'.tr(),
@@ -323,7 +329,7 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                           if (item.contents.isNotEmpty) ...[
                             const SizedBox(height: AppSpacing.md),
                             for (final part in item.contents)
-                              BundleContentRow(part: part),
+                              BundleContentRow(part: part, packs: _quantity),
                           ],
                           if (compatibleGames.isNotEmpty) ...[
                             const SizedBox(height: AppSpacing.md),
@@ -520,7 +526,7 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                               children: [
                                 Row(
                                   children: [
-                                    Flexible(
+                                    Expanded(
                                       child: Text(
                                         'shop.totalCostLabel'.tr(),
                                         style: theme.textTheme.bodyMedium
@@ -540,7 +546,7 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                                             ),
                                       ),
                                     ],
-                                    const Spacer(),
+                                    
                                     const Icon(
                                       Icons.diamond_rounded,
                                       size: 18,

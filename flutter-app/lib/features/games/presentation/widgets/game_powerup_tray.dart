@@ -121,7 +121,8 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        showDragHandle: true,
+        // A drag would close it mid-purchase, past the PopScope guard.
+        enableDrag: false,
         builder: (_) => _QuickBuyPowerUpSheet(
           itemType: itemType,
           gameSessionId: widget.gameSessionId,
@@ -659,23 +660,18 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
     HapticFeedback.lightImpact();
     setState(() => _submitting = true);
     final provider = context.read<GamificationProvider>();
-    final effects = await provider.purchaseAndUseGamePowerUp(
+    final result = await provider.purchaseAndUseGamePowerUp(
       item,
       gameSessionId: widget.gameSessionId,
       gameItemId: widget.gameItemId,
     );
-    if (effects != null) {
-      widget.onEffectsApplied(effects);
-    }
     if (!mounted) return;
     setState(() => _submitting = false);
-    if (effects != null) {
+    final effects = result.effects;
+    if (effects != null) widget.onEffectsApplied(effects);
+    if (result.held) {
       Navigator.of(context).pop();
-      return;
-    }
-    if (provider.powerUpsOf(widget.itemType).isNotEmpty) {
-      Navigator.of(context).pop();
-      AppNotifier.error('games.powerUpFailed'.tr());
+      if (effects == null) AppNotifier.warning('games.boughtNotUsed'.tr());
     } else if (provider.purchaseNeedsVerifiedEmail) {
       AppNotifier.warning('shop.verifyEmailRequired'.tr());
     } else {
@@ -790,6 +786,18 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  if (!provider.isLoadingShop &&
+                      !provider.isLoadingWallet &&
+                      (provider.walletUnavailable ||
+                          (item == null && provider.shopError != null)))
+                    TextButton.icon(
+                      onPressed: () {
+                        provider.loadShopItems();
+                        provider.loadWallet();
+                      },
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text('common.retry'.tr()),
+                    ),
                   if (provider.isLoadingShop && item == null)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: AppSpacing.md),

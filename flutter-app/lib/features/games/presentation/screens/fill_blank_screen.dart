@@ -101,6 +101,8 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         return;
       }
       // The clock waits while an answer is being graded.
+      // Nothing counts down behind a sheet, a dialog or another page.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
@@ -618,7 +620,11 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                 crossAxisCount: 2,
                                 mainAxisSpacing: 12,
                                 crossAxisSpacing: 12,
-                                childAspectRatio: 2.4,
+                                childAspectRatio:
+                                    2.4 /
+                                    (MediaQuery.textScalerOf(context).scale(14) /
+                                            14)
+                                        .clamp(1.0, 1.6),
                                 children: List.generate(
                                   q.options.length,
                                   (i) => _optionCard(q, i),
@@ -635,7 +641,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                     child: ActivePowerUpBadge(
                                       itemType:
                                           ShopItemEntity.effectLuckyClover,
-                                      label: 'games.fx.skip_token'.tr(),
+                                      label: 'games.fx.lucky_clover'.tr(),
                                     ),
                                   ),
                                 AnswerFeedbackPanel(

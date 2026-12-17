@@ -2227,7 +2227,8 @@
       "lucky_clover": "30 % de chances de garder les XP à la prochaine erreur.",
       "score_multiplier": "Double votre score pour cette partie.",
       "pair_swap": "Associe automatiquement une paire restante."
-    }
+    },
+    "boughtNotUsed": "Ajouté à votre inventaire, mais pas utilisé dans cette manche."
   },
   "learning": {
     "checkAnswer": "Vérifier la réponse",

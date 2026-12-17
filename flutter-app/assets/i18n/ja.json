@@ -2227,7 +2227,8 @@
       "lucky_clover": "30%の確率で次の誤答でもXPを保ちます。",
       "score_multiplier": "このラウンドのスコアが2倍になります。",
       "pair_swap": "残りのペアを1組自動で合わせます。"
-    }
+    },
+    "boughtNotUsed": "持ち物に保存しましたが、このラウンドでは使えませんでした。"
   },
   "learning": {
     "checkAnswer": "答えを確認する",

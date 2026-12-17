@@ -492,7 +492,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                             fit: BoxFit.scaleDown,
                             child: ActivePowerUpBadge(
                               itemType: ShopItemEntity.effectMistakeShield,
-                              label: 'spellingBee.shieldRetry'.tr(),
+                              label: 'games.fx.mistake_shield'.tr(),
                             ),
                           ),
                         if (_shieldActive)

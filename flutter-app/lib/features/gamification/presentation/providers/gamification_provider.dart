@@ -70,6 +70,7 @@ class GamificationProvider extends ChangeNotifier {
   bool _hasLoadedInventory = false;
   int _inventoryRequest = 0;
   String? _inventoryError;
+  final Set<String> _usingInventoryIds = {};
 
   List<InventoryItemEntity> get inventory => _inventory;
 
@@ -543,6 +544,8 @@ class GamificationProvider extends ChangeNotifier {
     String? gameItemId,
     String? lessonAttemptId,
   }) async {
+    // The shop card and the inventory sheet can both ask for the same copy.
+    if (!_usingInventoryIds.add(inventoryId)) return null;
     final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
@@ -558,25 +561,36 @@ class GamificationProvider extends ChangeNotifier {
       // The reply may be lost after the item was spent.
       if (epoch == _epoch) unawaited(loadInventory());
       return null;
+    } finally {
+      _usingInventoryIds.remove(inventoryId);
     }
   }
 
-  /// Buys 1 unit of [item] and immediately consumes it in the active game
-  /// session so a player with 0 stock can quick-buy & activate mid-game.
-  Future<Map<String, dynamic>?> purchaseAndUseGamePowerUp(
+  /// Uses a power-up in the running game, buying one first unless a copy is
+  /// already owned. [held] true means the learner has paid or had one, so it
+  /// must not be offered for sale again even when [effects] is null.
+  Future<({bool held, Map<String, dynamic>? effects})> purchaseAndUseGamePowerUp(
     ShopItemEntity item, {
     String? gameSessionId,
     String? gameItemId,
   }) async {
-    final bought = await purchaseItem(item.id);
-    if (!bought) return null;
-    final owned = _ownedOf(item.effectType ?? '');
-    if (owned == null) return null;
-    return useItemWithEffects(
-      owned.id,
-      gameSessionId: gameSessionId,
-      gameItemId: gameItemId,
-    );
+    final type = item.effectType ?? '';
+    // An earlier purchase may have gone through without this copy showing it.
+    await loadInventory();
+    if (_inventoryError != null) return (held: false, effects: null);
+    var owned = _ownedOf(type);
+    if (owned == null) {
+      if (!await purchaseItem(item.id)) return (held: false, effects: null);
+      owned = _ownedOf(type);
+    }
+    final effects = owned == null
+        ? null
+        : await useItemWithEffects(
+            owned.id,
+            gameSessionId: gameSessionId,
+            gameItemId: gameItemId,
+          );
+    return (held: true, effects: effects);
   }
 
   Future<String?> equipAvatar(String shopItemId) async {

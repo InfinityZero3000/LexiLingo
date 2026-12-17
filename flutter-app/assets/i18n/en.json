@@ -2363,7 +2363,8 @@
       "lucky_clover": "30% chance to preserve XP on your next wrong answer.",
       "score_multiplier": "Double your score for this game round.",
       "pair_swap": "Automatically match one remaining pair."
-    }
+    },
+    "boughtNotUsed": "Saved to your inventory, but not used in this round."
   },
   "learning": {
     "checkAnswer": "Check Answer",

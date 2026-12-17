@@ -105,6 +105,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         return;
       }
       // The clock waits while an answer is being graded.
+      // Nothing counts down behind a sheet, a dialog or another page.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_powerUpPending || _grading) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
@@ -686,7 +688,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                     child: ActivePowerUpBadge(
                                       itemType:
                                           ShopItemEntity.effectLuckyClover,
-                                      label: 'games.fx.skip_token'.tr(),
+                                      label: 'games.fx.lucky_clover'.tr(),
                                     ),
                                   ),
                                 AnswerFeedbackPanel(

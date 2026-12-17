@@ -2227,7 +2227,8 @@
       "lucky_clover": "30% 확률로 다음 오답에도 XP를 지킵니다.",
       "score_multiplier": "이번 라운드 점수가 2배가 됩니다.",
       "pair_swap": "남은 짝 하나를 자동으로 맞춥니다."
-    }
+    },
+    "boughtNotUsed": "보관함에 저장했지만 이번 라운드에는 사용되지 않았습니다."
   },
   "learning": {
     "checkAnswer": "답변 확인",

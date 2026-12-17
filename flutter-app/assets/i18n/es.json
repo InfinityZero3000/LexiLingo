@@ -2227,7 +2227,8 @@
       "lucky_clover": "30 % de probabilidad de conservar XP en tu próximo fallo.",
       "score_multiplier": "Duplica tu puntuación en esta ronda.",
       "pair_swap": "Une automáticamente una pareja restante."
-    }
+    },
+    "boughtNotUsed": "Guardado en tu inventario, pero no se usó en esta ronda."
   },
   "learning": {
     "checkAnswer": "Verificar respuesta",

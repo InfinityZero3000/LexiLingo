@@ -171,6 +171,8 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     _timer?.cancel();
     if (game.timerSeconds <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Nothing counts down behind a sheet, a dialog or another page.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_usingPowerUp || _checking || _resolving) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
@@ -361,7 +363,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   Future<void> _resolveWord(AnswerVerdict verdict, {String? answer}) async {
-    if (_feedback != null || _isFinishing || _resolving) return;
+    if (_feedback != null || _isFinishing || _resolving || _checking) return;
     _timer?.cancel();
     if (verdict != AnswerVerdict.correct && !_isPractice) {
       // Timed out, skipped or given up: the server records the miss and
@@ -1096,7 +1098,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
               ),
             ),
             TextButton(
-              onPressed: _usingPowerUp || _resolving
+              onPressed: _usingPowerUp || _resolving || _checking
                   ? null
                   : () => _resolveWord(AnswerVerdict.skipped),
               style: TextButton.styleFrom(

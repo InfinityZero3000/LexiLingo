@@ -182,7 +182,7 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
                           // Later rows share the fifth slot, so the end stays put.
                           _rise(
                             220 + 55 * index.clamp(0, 4),
-                            BundleContentRow(part: part),
+                            BundleContentRow(part: part, packs: widget.quantity),
                           ),
                       ],
                       const SizedBox(height: AppSpacing.lg),
@@ -243,9 +243,10 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
 
 /// One item of a bundle: its art, name and how many.
 class BundleContentRow extends StatelessWidget {
-  const BundleContentRow({super.key, required this.part});
+  const BundleContentRow({super.key, required this.part, this.packs = 1});
 
   final BundleContent part;
+  final int packs;
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +272,7 @@ class BundleContentRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              '×${part.quantity}',
+              '×${part.quantity * packs}',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.primary,

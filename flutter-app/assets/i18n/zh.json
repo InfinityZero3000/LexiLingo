@@ -2227,7 +2227,8 @@
       "lucky_clover": "30% 几率在下次答错时保住经验。",
       "score_multiplier": "本局得分翻倍。",
       "pair_swap": "自动完成一组配对。"
-    }
+    },
+    "boughtNotUsed": "已存入背包，但本回合未能使用。"
   },
   "learning": {
     "checkAnswer": "检查答案",

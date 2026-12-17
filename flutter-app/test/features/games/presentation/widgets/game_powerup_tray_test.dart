@@ -24,10 +24,15 @@ class _FakeRepository implements GamificationRepository {
   final Map<String, dynamic>? useItemEffects;
   String? lastUsedInventoryId;
   String? lastPurchasedItemId;
+  bool failInventoryAfterPurchase = false;
 
   @override
-  Future<List<InventoryItemEntity>> getInventory() async =>
-      List<InventoryItemEntity>.unmodifiable(_items);
+  Future<List<InventoryItemEntity>> getInventory() async {
+    if (failInventoryAfterPurchase && lastPurchasedItemId != null) {
+      throw Exception('offline');
+    }
+    return List<InventoryItemEntity>.unmodifiable(_items);
+  }
 
   @override
   Future<Map<String, dynamic>?> useItem(
@@ -116,6 +121,49 @@ Widget _wrap(GamificationProvider provider, GamePowerUpTray child) =>
     );
 
 void main() {
+  const freeze = ShopItemEntity(
+    id: 'shop_tf',
+    name: 'Time Freeze',
+    description: '',
+    category: ShopItemEntity.categoryPowerUps,
+    priceGems: 10,
+    iconUrl: '',
+    effectType: ShopItemEntity.effectTimeFreeze,
+  );
+
+  test('quick-buy uses an owned copy instead of selling another', () async {
+    final repo = _FakeRepository(
+      items: [
+        _powerUpItem(
+          id: 'had',
+          itemType: ShopItemEntity.effectTimeFreeze,
+          quantity: 1,
+        ),
+      ],
+      shopItems: const [freeze],
+      useItemEffects: const {'seconds': 10},
+    );
+    final result = await GamificationProvider(
+      repository: repo,
+    ).purchaseAndUseGamePowerUp(freeze);
+
+    expect(repo.lastPurchasedItemId, isNull);
+    expect(repo.lastUsedInventoryId, 'had');
+    expect(result.effects, isNotNull);
+  });
+
+  test('a paid copy that cannot be listed is not offered for sale again', () async {
+    final repo = _FakeRepository(shopItems: const [freeze])
+      ..failInventoryAfterPurchase = true;
+    final result = await GamificationProvider(
+      repository: repo,
+    ).purchaseAndUseGamePowerUp(freeze);
+
+    expect(repo.lastPurchasedItemId, 'shop_tf');
+    expect(result.held, isTrue);
+    expect(result.effects, isNull);
+  });
+
   testWidgets(
     'keeps available power-up slots visible for quick-buy even when none are owned',
     (tester) async {

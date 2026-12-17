@@ -423,7 +423,7 @@ class _ShopScreenState extends State<ShopScreen>
                         maxCrossAxisExtent: 200,
                         // Taller cards for larger text, so the art keeps room.
                         childAspectRatio:
-                            0.62 /
+                            0.56 /
                             (MediaQuery.textScalerOf(context).scale(14) / 14)
                                 .clamp(1.0, 1.6),
                         crossAxisSpacing: 12,
@@ -443,6 +443,14 @@ class _ShopScreenState extends State<ShopScreen>
                             isOwnedAvatar &&
                             currentAvatar != null &&
                             currentAvatar == item.avatarUrl;
+                        // Only the highest multiplier applies.
+                        final boostBlocked =
+                            item.effectType == ShopItemEntity.effectDoubleXP &&
+                            provider.activeBoosts.any(
+                              (b) =>
+                                  b.item.effectType ==
+                                  ShopItemEntity.effectDoubleXP,
+                            );
                         final canDirectUse =
                             isOwnedAvatar ||
                             gamesUsingPowerUp(item.effectType).isNotEmpty ||
@@ -462,7 +470,7 @@ class _ShopScreenState extends State<ShopScreen>
                           isLoading: _purchasingItemId == item.id,
                           isUsing: _usingItemId == item.id,
                           onPurchase: () => _handlePurchase(item),
-                          onUseOwned: canDirectUse
+                          onUseOwned: canDirectUse && !boostBlocked
                               ? () => _handleUseOwned(item)
                               : null,
                         );
