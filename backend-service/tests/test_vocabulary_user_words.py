@@ -5,7 +5,11 @@ from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.models.user import User
-from app.models.vocabulary import VocabularyItem
+from app.models.games import GameWord
+from app.models.vocabulary import UserVocabulary, VocabularyItem
+from app.services.game_fsrs_service import record_game_vocab_lapse
+from app.services.reference_content import fetch_reference
+from app.services.vocabulary_provenance import invalidate_edited_provenance
 
 
 @pytest.mark.asyncio
@@ -38,6 +42,24 @@ async def test_a_saved_word_is_not_offered_to_other_learners(
     for path in ("/api/v1/vocabulary/word-of-day", "/api/v1/vocabulary/word-of-day/me"):
         response = await async_client.get(path, headers=headers)
         assert "zzprivate" not in response.text, path
+
+    # A game miss by someone else must not enrol them in it.
+    game_word = GameWord(word="zzprivate", definition="d", cefr_level="A1", category="x")
+    db_session.add(game_word)
+    await db_session.commit()
+    await record_game_vocab_lapse(db_session, user_id=other.id, game_word_id=str(game_word.id))
+    assert not await db_session.scalar(
+        select(UserVocabulary.id).where(UserVocabulary.user_id == other.id)
+    )
+
+    # Nor does it travel with the reference content.
+    exported = await fetch_reference(await db_session.connection())
+    assert "zzprivate" not in [row["word"] for row in exported["vocabulary_items"]]
+
+    # An admin edit does not publish it.
+    item.difficulty_level = "B2"
+    invalidate_edited_provenance(item)
+    assert item.content_status == "user"
 
     # Its author still reviews it.
     mine = await async_client.get("/api/v1/vocabulary/collection", headers=auth_headers)

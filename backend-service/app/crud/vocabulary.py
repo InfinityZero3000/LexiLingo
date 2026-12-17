@@ -127,6 +127,14 @@ class VocabularyCRUD:
             and not item.is_basic
         )
 
+    def is_servable_due(self, uv: UserVocabulary) -> bool:
+        """Due, and the review queue would actually serve it."""
+        return (
+            uv.is_due
+            and uv.status != VocabularyStatus.ARCHIVED
+            and self.is_reviewable(uv.vocabulary)
+        )
+
     def normalize_word(self, word: str) -> str:
         """Normalize user-selected text for stable vocabulary lookup/creation."""
         cleaned = re.sub(r"[^a-zA-Z0-9'\-\s]", "", (word or "").strip().lower())

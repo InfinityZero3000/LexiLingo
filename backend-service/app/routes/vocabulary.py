@@ -414,10 +414,7 @@ async def get_user_collection(
             items_with_vocab.append({
                 **uv.__dict__,
                 "vocabulary": vocab_item,
-                # Due only if the review queue would actually serve it.
-                "is_due": uv.is_due
-                and uv.status != VocabularyStatus.ARCHIVED
-                and vocabulary_crud.is_reviewable(vocab_item),
+                "is_due": vocabulary_crud.is_servable_due(uv),
                 "accuracy": uv.accuracy,
                 "in_deck": uv.id in decked,
             })
@@ -1009,7 +1006,7 @@ async def get_deck_items(
         result.append({
             **uv.__dict__,
             "vocabulary": uv.vocabulary,
-            "is_due": uv.is_due,
+            "is_due": vocabulary_crud.is_servable_due(uv),
             "accuracy": uv.accuracy
         })
     return result

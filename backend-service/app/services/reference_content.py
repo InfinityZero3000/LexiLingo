@@ -69,7 +69,14 @@ def _row(record: Any, columns: list[str]) -> dict[str, Any]:
 
 
 async def fetch_reference(conn: AsyncConnection) -> dict[str, list[dict[str, Any]]]:
-    vocab = (await conn.execute(select(*[VOCAB.c[c] for c in VOCAB_COLUMNS]).order_by(VOCAB.c.id))).mappings().all()
+    vocab = (
+        await conn.execute(
+            select(*[VOCAB.c[c] for c in VOCAB_COLUMNS])
+            # Words learners added are theirs, not reference content.
+            .where(VOCAB.c.content_status != "user")
+            .order_by(VOCAB.c.id)
+        )
+    ).mappings().all()
     questions = (
         await conn.execute(select(*[QUESTIONS.c[c] for c in QUESTION_COLUMNS]).order_by(QUESTIONS.c.id))
     ).mappings().all()

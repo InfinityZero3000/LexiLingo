@@ -37,7 +37,8 @@ def invalidate_edited_provenance(item: VocabularyItem) -> None:
     attrs = inspect(item).attrs
     if any(attrs[key].history.has_changes() for key in ("word", "part_of_speech", "definition", "difficulty_level")):
         item.cefr_source = "manual"
-        item.content_status = "unverified"
+        if item.content_status != "user":
+            item.content_status = "unverified"
 
 
 def provenance_values(item: VocabularyItem, labels: dict) -> dict:

@@ -13,14 +13,17 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Saved words had no marker. Only they lack tags, a course and a review.
+    # Saved words had no marker. They have no tags, course or review, and their
+    # author saved them as they were created (unlike an admin's own additions).
     op.execute(
         "UPDATE vocabulary_items v SET content_status = 'user' "
         "WHERE v.content_status = 'unverified' AND v.cefr_source = 'unverified' "
         "AND v.course_id IS NULL AND v.lesson_id IS NULL "
         "AND (v.tags IS NULL OR v.tags::text IN ('null', '{}', '[]')) "
         "AND v.created_at >= '2026-07-01' "
-        "AND EXISTS (SELECT 1 FROM user_vocabulary u WHERE u.vocabulary_id = v.id)"
+        "AND EXISTS (SELECT 1 FROM user_vocabulary u WHERE u.vocabulary_id = v.id "
+        "AND u.added_at BETWEEN v.created_at - INTERVAL '5 minutes' "
+        "AND v.created_at + INTERVAL '5 minutes')"
     )
 
 
