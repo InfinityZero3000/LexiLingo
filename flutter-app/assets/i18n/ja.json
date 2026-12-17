@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "ハートがなくなりました",
     "outOfHeartsMessage": "ハートを回復して続けるか、満タンのハートでこのレッスンをやり直せます。XPと進捗には影響しません。",
     "refillHearts": "ハートを回復 — {price}ジェム",
+    "useHeartRefill": "ハート回復を使う（残り{count}）",
     "refillNotEnoughGems": "ハートの回復には{price}ジェムが必要です（所持：{gems}）。",
     "refillFailed": "ハートを回復できませんでした。接続を確認してもう一度お試しください。",
     "tryLessonAgain": "このレッスンをやり直す",
@@ -1593,9 +1594,11 @@
     "soldOut": "売り切れ",
     "stockLeft": "残り {count}",
     "boost": "ブースト",
-    "useEverywhere": "レッスン・復習・ゲーム・読書のXPが倍増",
+    "useEverywhere": "レッスン・復習・ゲーム・読書のXPが{multiplier}倍",
     "useForStreak": "学習できなかった日のストリークを守る",
-    "useBundle": "中身はすぐに持ち物に追加されます"
+    "useBundle": "中身はすぐに持ち物に追加されます",
+    "bundleAdded": "{count}個のアイテムを持ち物に追加しました",
+    "boostAlreadyActive": "XPブースト発動中"
   },
   "leaderboard": {
     "title": "リーダーボード",

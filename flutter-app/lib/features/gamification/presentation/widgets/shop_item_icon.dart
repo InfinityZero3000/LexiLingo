@@ -28,6 +28,13 @@ String? shopItemAsset(String? type, [Map<String, dynamic> effects = const {}]) {
     // The art says x2.
     'score_multiplier' when amount('multiplier') <= 2 => 'score-x2',
     'pair_swap' => 'pair-swap',
+    'bundle' => switch (effects['pack']) {
+      'starter' => 'bundle-starter',
+      'streak' => 'bundle-streak',
+      'gamer' => 'bundle-gamer',
+      'xp_rush' => 'bundle-xp-rush',
+      _ => null,
+    },
     _ => null,
   };
   return name == null ? null : 'assets/shop/shop-$name.png';

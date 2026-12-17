@@ -24,7 +24,7 @@ class _FakeRepository implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-    String? gameItemId,
+    String? gameItemId, String? lessonAttemptId,
   }) async {
     lastUsedInventoryId = inventoryId;
     return useItemEffects;

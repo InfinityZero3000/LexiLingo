@@ -148,7 +148,7 @@ class _ShopRepo implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-    String? gameItemId,
+    String? gameItemId, String? lessonAttemptId,
   }) async => null;
   @override
   Future<String?> equipAvatar(String inventoryId) async => null;

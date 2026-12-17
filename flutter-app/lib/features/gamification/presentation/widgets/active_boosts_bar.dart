@@ -186,7 +186,8 @@ class _BoostPill extends StatelessWidget {
   };
 
   String _labelForEffect(String effectType) => switch (effectType) {
-    ShopItemEntity.effectDoubleXP => '2× XP',
+    ShopItemEntity.effectDoubleXP =>
+      '${boost.item.effects['multiplier'] ?? 2}× XP',
     ShopItemEntity.effectStreakFreeze => 'Freeze',
     ShopItemEntity.effectUnlimitedHearts => '∞ Hearts',
     ShopItemEntity.effectHintRefill => 'Hints',

@@ -35,4 +35,19 @@ void main() {
     );
     expect(calls.length, 2);
   });
+
+  // A lost response would otherwise charge or consume twice.
+  for (final path in [
+    '/gamification/shop/purchase',
+    '/gamification/inventory/use',
+  ]) {
+    test('$path is never resent', () async {
+      final calls = <String>[];
+      await expectLater(
+        _client([502, 200], calls).post(path),
+        throwsException,
+      );
+      expect(calls.length, 1);
+    });
+  }
 }

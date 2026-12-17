@@ -96,7 +96,9 @@ async def test_generic_use_rejects_cosmetic_without_consuming_inventory():
         effects={"avatar_url": "https://example.com/avatar.svg"},
     )
     db = MagicMock()
-    db.execute = AsyncMock(side_effect=[_result(inventory), _result(shop_item)])
+    db.execute = AsyncMock(
+        side_effect=[_result(None), _result(inventory), _result(shop_item)]  # user lock first
+    )
     db.commit = AsyncMock()
 
     service = ItemEffectsService(db)

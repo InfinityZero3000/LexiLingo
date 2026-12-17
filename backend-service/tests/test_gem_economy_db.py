@@ -7,7 +7,7 @@ this; the arithmetic only goes wrong on real rows.
 """
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -18,8 +18,9 @@ from app.core.shop_catalog import BUNDLE_PACKS
 from app.core.security import create_access_token
 from app.crud.gamification import WalletCRUD
 from app.main import app
+from app.models.course import Lesson
 from app.models.gamification import ShopItem, UserInventory, UserWallet
-from app.models.progress import Streak
+from app.models.progress import LessonAttempt, Streak
 
 
 def _auth(user_id):
@@ -214,3 +215,127 @@ async def test_bundle_grants_its_items_and_charges_once(async_client, db_session
         await db_session.execute(select(UserInventory).where(UserInventory.user_id == uid))
     ).scalars().all()
     assert {(row.shop_item_id, row.quantity) for row in rows} == {(i, 2) for i in part_ids}
+
+
+@pytest.mark.asyncio
+async def test_shop_lists_bundle_contents_and_a_bundle_respects_component_stock(
+    async_client, db_session, test_user
+):
+    uid = test_user.id
+    parts = {name: ShopItem(name=name, description="x", item_type="hint_pack", price_gems=1)
+             for name in BUNDLE_PACKS["starter"]}
+    parts["Heart Refill"].stock_quantity = 1
+    bundle = ShopItem(name="Starter Bundle", description="x", item_type="bundle",
+                      price_gems=40, effects={"pack": "starter"})
+    db_session.add_all([*parts.values(), bundle, UserWallet(user_id=uid, gems=200)])
+    await db_session.commit()
+    bundle_id = bundle.id
+
+    listed = (await async_client.get("/api/v1/gamification/shop", headers=_auth(uid))).json()["data"]
+    contents = next(i for i in listed if i["id"] == str(bundle_id))["contents"]
+    assert {(c["name"], c["quantity"]) for c in contents} == set(BUNDLE_PACKS["starter"].items())
+
+    codes = []
+    for _ in range(2):
+        resp = await async_client.post(
+            "/api/v1/gamification/shop/purchase",
+            json={"item_id": str(bundle_id), "quantity": 1},
+            headers=_auth(uid),
+        )
+        codes.append(resp.status_code)
+    assert codes == [200, 400]
+    assert await _gems(db_session, uid) == 160
+    listed = (await async_client.get("/api/v1/gamification/shop", headers=_auth(uid))).json()["data"]
+    assert next(i for i in listed if i["id"] == str(bundle_id))["stock_quantity"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_second_xp_boost_is_refused_and_kept(async_client, db_session, test_user):
+    uid = test_user.id
+    boosts = [
+        ShopItem(name=f"XP {m}", description="x", item_type="double_xp", price_gems=1,
+                 effects={"multiplier": m})  # no duration: the default hour applies
+        for m in (3, 2)
+    ]
+    db_session.add_all(boosts)
+    await db_session.flush()
+    rows = [UserInventory(user_id=uid, shop_item_id=b.id, quantity=1) for b in boosts]
+    db_session.add_all(rows)
+    await db_session.commit()
+    first, second = rows[0].id, rows[1].id
+
+    codes = []
+    for inventory_id in (first, second):
+        resp = await async_client.post(
+            "/api/v1/gamification/inventory/use",
+            json={"inventory_id": str(inventory_id)},
+            headers=_auth(uid),
+        )
+        codes.append(resp.status_code)
+    assert codes == [200, 400]
+    db_session.expire_all()
+    assert (await db_session.get(UserInventory, second)).quantity == 1
+
+
+@pytest.mark.asyncio
+async def test_heart_refill_goes_to_the_lesson_being_played(
+    async_client, db_session, test_user, test_lesson
+):
+    uid, lesson_id = test_user.id, test_lesson.id
+    refill = ShopItem(name="Heart Refill", description="x", item_type="heart_refill",
+                      price_gems=15, effects={"hearts": 3})
+    db_session.add(refill)
+    await db_session.flush()
+    row = UserInventory(user_id=uid, shop_item_id=refill.id, quantity=1)
+    now = datetime.now(timezone.utc)
+    other = Lesson(course_id=test_lesson.course_id, unit_id=test_lesson.unit_id,
+                   title="Other", order_index=99)
+    db_session.add(other)
+    await db_session.flush()
+    playing, newer = (
+        LessonAttempt(user_id=uid, lesson_id=lesson, total_questions=5, lives_remaining=0,
+                      started_at=now - timedelta(hours=age))
+        for lesson, age in ((lesson_id, 2), (other.id, 1))
+    )
+    db_session.add_all([row, playing, newer])
+    await db_session.commit()
+    row_id, playing_id, newer_id = row.id, playing.id, newer.id
+
+    resp = await async_client.post(
+        "/api/v1/gamification/inventory/use",
+        json={"inventory_id": str(row_id), "lesson_attempt_id": str(playing_id)},
+        headers=_auth(uid),
+    )
+    assert resp.status_code == 200, resp.text
+    db_session.expire_all()
+    assert (await db_session.get(LessonAttempt, playing_id)).lives_remaining == 3
+    assert (await db_session.get(LessonAttempt, newer_id)).lives_remaining == 0
+
+    # Full hearts: a second refill is refused and stays in the inventory.
+    (await db_session.get(UserInventory, row_id)).quantity = 1
+    await db_session.commit()
+    resp = await async_client.post(
+        "/api/v1/gamification/inventory/use",
+        json={"inventory_id": str(row_id), "lesson_attempt_id": str(playing_id)},
+        headers=_auth(uid),
+    )
+    assert resp.status_code == 400
+    db_session.expire_all()
+    assert (await db_session.get(UserInventory, row_id)).quantity == 1
+
+
+@pytest.mark.asyncio
+async def test_a_free_item_is_granted_without_touching_gems(async_client, db_session, test_user):
+    uid = test_user.id
+    gift = ShopItem(name="Gift", description="x", item_type="hint_pack", price_gems=0)
+    db_session.add_all([gift, UserWallet(user_id=uid, gems=5)])
+    await db_session.commit()
+
+    resp = await async_client.post(
+        "/api/v1/gamification/shop/purchase",
+        json={"item_id": str(gift.id), "quantity": 1},
+        headers=_auth(uid),
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert await _gems(db_session, uid) == 5

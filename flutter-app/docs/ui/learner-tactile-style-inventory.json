@@ -8212,44 +8212,6 @@
       }
     },
     {
-      "id": "lib/features/gamification/presentation/widgets/boost_purchase_animation.dart::BoostPurchaseAnimation::showGeneralDialog::0",
-      "path": "lib/features/gamification/presentation/widgets/boost_purchase_animation.dart",
-      "entryPoint": "overlay",
-      "symbol": "BoostPurchaseAnimation",
-      "callKind": "showGeneralDialog",
-      "ordinal": 0,
-      "line": 24,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/boost_purchase_animation.dart::_BoostPurchaseAnimationState::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/widgets/boost_purchase_animation.dart",
-      "entryPoint": "surface",
-      "symbol": "_BoostPurchaseAnimationState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 112,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/gamification/presentation/widgets/gem_counter.dart::GemIcon::BoxDecoration::0",
       "path": "lib/features/gamification/presentation/widgets/gem_counter.dart",
       "entryPoint": "surface",

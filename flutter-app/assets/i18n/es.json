@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "Te quedaste sin corazones",
     "outOfHeartsMessage": "Recarga para seguir, o repite esta lección con todos los corazones. Tu XP y tu progreso no se ven afectados.",
     "refillHearts": "Recargar corazones — {price} gemas",
+    "useHeartRefill": "Usar recarga de corazones (quedan {count})",
     "refillNotEnoughGems": "Necesitas {price} gemas para recargar corazones (tienes {gems}).",
     "refillFailed": "No se pudieron recargar los corazones. Revisa tu conexión e inténtalo de nuevo.",
     "tryLessonAgain": "Repetir esta lección",
@@ -1593,9 +1594,11 @@
     "soldOut": "AGOTADO",
     "stockLeft": "QUEDAN {count}",
     "boost": "Potenciador",
-    "useEverywhere": "Duplica la XP de lecciones, repasos, juegos y lectura",
+    "useEverywhere": "×{multiplier} XP en lecciones, repasos, juegos y lectura",
     "useForStreak": "Protege tu racha el día que no estudies",
-    "useBundle": "Todo el contenido va directo a tu inventario"
+    "useBundle": "Todo el contenido va directo a tu inventario",
+    "bundleAdded": "{count} objetos añadidos a tu inventario",
+    "boostAlreadyActive": "Ya hay un potenciador de XP activo"
   },
   "leaderboard": {
     "title": "Tabla de clasificación",

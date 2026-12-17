@@ -23,6 +23,7 @@ from app.core.shop_catalog import (
 )
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
 from app.models.progress import LessonAttempt, Streak
+from app.models.user import User
 from app.services.lesson_hints import hints_remaining
 from app.services.streak_service import ensure_streak_row
 
@@ -43,6 +44,7 @@ class ItemEffectsService:
     
     def __init__(self, db: AsyncSession):
         self.db = db
+        self._lesson_attempt_id: Optional[UUID] = None
     
     async def use_item(
         self, 
@@ -50,6 +52,7 @@ class ItemEffectsService:
         inventory_id: UUID,
         game_session_id: Optional[UUID] = None,
         game_item_id: Optional[str] = None,
+        lesson_attempt_id: Optional[UUID] = None,
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """
         Use an item from inventory.
@@ -61,6 +64,12 @@ class ItemEffectsService:
         Returns:
             Tuple of (success, message, effects_applied)
         """
+        self._lesson_attempt_id = lesson_attempt_id
+        # User row first, as purchases and lesson rewards do, so they cannot deadlock.
+        # It also serialises boost activations. NO KEY UPDATE still lets inserts reference the user.
+        await self.db.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
         # Get inventory item. Locked: the `quantity <= 0` check and the
         # decrement below are a read-modify-write, so two uses in flight on a
         # quantity of 1 both passed the check and both applied the effect.
@@ -127,8 +136,9 @@ class ItemEffectsService:
             inventory.quantity -= 1
             
             # Mark activation if applicable
-            if shop_item.effects and shop_item.effects.get('duration_hours'):
-                duration = shop_item.effects['duration_hours']
+            # The handler's duration, which has its default filled in.
+            if effects and effects.get('duration_hours'):
+                duration = effects['duration_hours']
                 inventory.is_active = True
                 inventory.activated_at = datetime.now(timezone.utc)
                 inventory.expires_at = datetime.now(timezone.utc) + timedelta(hours=duration)
@@ -170,6 +180,9 @@ class ItemEffectsService:
         shop_item: ShopItem,
     ) -> Tuple[bool, str, Optional[Dict]]:
         """Handle double XP boost activation."""
+        # Only the highest multiplier applies, so a second boost would burn unused.
+        if await self.get_xp_multiplier(user_id) > 1.0:
+            return False, "An XP boost is already active", None
         effects = shop_item.effects or {}
         duration = effects.get('duration_hours', 1)
         multiplier = effects.get('multiplier', 2)
@@ -216,6 +229,9 @@ class ItemEffectsService:
             return False, "Start a lesson before using a heart refill", None
 
         max_hearts = max(1, int((shop_item.effects or {}).get("hearts", 3)))
+        # A second tap, or a resend, must not burn another refill.
+        if attempt.lives_remaining >= max_hearts:
+            return False, "Hearts are already full", None
         attempt.lives_remaining = max_hearts
         return True, "Hearts refilled to maximum!", {
             "hearts_restored": max_hearts,
@@ -226,15 +242,14 @@ class ItemEffectsService:
         self,
         user_id: UUID,
     ) -> Optional[LessonAttempt]:
+        query = select(LessonAttempt).where(
+            LessonAttempt.user_id == user_id,
+            LessonAttempt.finished_at.is_(None),
+        )
+        if self._lesson_attempt_id is not None:
+            query = query.where(LessonAttempt.id == self._lesson_attempt_id)
         result = await self.db.execute(
-            select(LessonAttempt)
-            .where(
-                and_(
-                    LessonAttempt.user_id == user_id,
-                    LessonAttempt.finished_at.is_(None),
-                )
-            )
-            .order_by(LessonAttempt.started_at.desc())
+            query.order_by(LessonAttempt.started_at.desc()).limit(1).with_for_update()
         )
         return result.scalars().first()
     
