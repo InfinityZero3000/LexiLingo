@@ -1594,7 +1594,8 @@
     "stockLeft": "ENCORE {count}",
     "boost": "Boost",
     "useEverywhere": "Double l'XP des leçons, révisions, jeux et lectures",
-    "useForStreak": "Protège votre série un jour manqué"
+    "useForStreak": "Protège votre série un jour manqué",
+    "useBundle": "Tout le contenu va directement dans votre inventaire"
   },
   "leaderboard": {
     "title": "Classement",

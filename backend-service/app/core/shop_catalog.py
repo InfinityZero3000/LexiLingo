@@ -180,6 +180,34 @@ CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     },
 ]
 
+# A bundle is never held in the inventory: buying it grants these catalog items.
+BUNDLE_PACKS: dict[str, dict[str, int]] = {
+    "starter": {"Hint Pack (5)": 1, "Heart Refill": 1, "Streak Freeze": 1},
+    "streak": {"Streak Freeze Pack (3)": 1, "Double XP (1 hour)": 1, "Heart Refill": 1},
+    "gamer": {"Time Freeze": 3, "Skip Token": 2, "Magnifying Glass": 3, "Shield": 1},
+    "xp_rush": {"Double XP (1 hour)": 2, "Triple XP (1 hour)": 1, "Score Multiplier": 2},
+}
+
+BUNDLE_SHOP_ITEMS: list[dict[str, Any]] = [
+    {
+        "name": name,
+        "description": ", ".join(
+            f"{quantity} x {item}" for item, quantity in BUNDLE_PACKS[pack].items()
+        ),
+        "item_type": "bundle",
+        "price_gems": price,
+        "effects": {"pack": pack},
+        "is_available": True,
+    }
+    for name, pack, price in (
+        ("Starter Bundle", "starter", 40),
+        ("Streak Guard Bundle", "streak", 80),
+        ("Gamer Bundle", "gamer", 70),
+        ("XP Rush Bundle", "xp_rush", 110),
+    )
+]
+
+
 @dataclass(frozen=True, slots=True)
 class EffectParam:
     """One key an item's ``effects`` may carry, and the range it must stay in."""
@@ -203,7 +231,7 @@ class ItemTypeSpec:
     docs/SHOP_ITEMS.md.
     """
 
-    category: str  # "boost" | "power_up" | "cosmetic"
+    category: str  # "boost" | "power_up" | "cosmetic" | "special"
     usable_in: tuple[str, ...]  # "lesson" | "streak" | "profile" | "game:<game_type>"
     consumable: bool
     params: dict[str, EffectParam] = field(default_factory=dict)
@@ -257,6 +285,10 @@ ITEM_TYPE_REGISTRY: dict[str, ItemTypeSpec] = {
     "avatar": ItemTypeSpec(
         "cosmetic", ("profile",), False,
         {"avatar_url": EffectParam("str", "")},
+    ),
+    "bundle": ItemTypeSpec(
+        "special", ("shop",), True,
+        {"pack": EffectParam("str", "starter", choices=tuple(BUNDLE_PACKS))},
     ),
     "time_freeze": _power_up("time_freeze", seconds=EffectParam("int", 10, 5, 30)),
     "extra_time": _power_up("extra_time", seconds=EffectParam("int", 20, 5, 60)),
@@ -342,5 +374,5 @@ AVATAR_SHOP_ITEMS = [
     for seed in seeds
 ]
 
-SHOP_CATALOG = CONSUMABLE_SHOP_ITEMS + AVATAR_SHOP_ITEMS
+SHOP_CATALOG = CONSUMABLE_SHOP_ITEMS + BUNDLE_SHOP_ITEMS + AVATAR_SHOP_ITEMS
 

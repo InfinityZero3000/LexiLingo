@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from app.core.database import get_db
+from app.core.shop_catalog import BUNDLE_PACKS
 from app.core.security import create_access_token
 from app.crud.gamification import WalletCRUD
 from app.main import app
@@ -185,3 +186,31 @@ async def test_one_streak_freeze_cannot_be_used_twice_concurrently(
     # the status codes are what show one item being spent twice.
     assert sorted(r.status_code for r in results) == [200, 400]
     assert (freezes, qty) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_bundle_grants_its_items_and_charges_once(async_client, db_session, test_user):
+    uid = test_user.id
+    parts = {name: ShopItem(name=name, description="x", item_type="hint_pack", price_gems=1)
+             for name in BUNDLE_PACKS["starter"]}
+    bundle = ShopItem(name="Starter Bundle", description="x", item_type="bundle",
+                      price_gems=40, effects={"pack": "starter"})
+    broken = ShopItem(name="Broken", description="x", item_type="bundle", price_gems=1, effects={})
+    db_session.add_all([*parts.values(), bundle, broken, UserWallet(user_id=uid, gems=100)])
+    await db_session.commit()
+    bundle_id, broken_id = bundle.id, broken.id
+    part_ids = {item.id for item in parts.values()}
+
+    for item_id, expected in ((bundle_id, 200), (bundle_id, 200), (broken_id, 400)):
+        resp = await async_client.post(
+            "/api/v1/gamification/shop/purchase",
+            json={"item_id": str(item_id), "quantity": 1},
+            headers=_auth(uid),
+        )
+        assert resp.status_code == expected
+
+    assert await _gems(db_session, uid) == 20
+    rows = (
+        await db_session.execute(select(UserInventory).where(UserInventory.user_id == uid))
+    ).scalars().all()
+    assert {(row.shop_item_id, row.quantity) for row in rows} == {(i, 2) for i in part_ids}

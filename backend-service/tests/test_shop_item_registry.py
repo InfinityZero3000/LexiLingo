@@ -10,6 +10,7 @@ from app.services.shop_item_validation import validate_item
 
 def test_every_registered_type_can_be_used():
     usable = set(ItemEffectsService.ITEM_HANDLERS) | ItemEffectsService.COSMETIC_ITEM_TYPES
+    usable.add("bundle")  # opened at purchase, never used from the inventory
     assert set(ITEM_TYPE_REGISTRY) == usable
 
 

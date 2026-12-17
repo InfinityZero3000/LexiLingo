@@ -31,6 +31,7 @@ A longer Time Freeze, a bigger Hint Pack, a 3-hour Triple XP: no code.
 | `hint_pack` | lessons (adds hints to the active lesson) | `quantity` 1–20 |
 | `heart_refill` | lessons (offered when hearts run out) | `hearts` 1–5 |
 | `avatar` | profile | `avatar_url` |
+| `bundle` | shop (opened at purchase: its items go straight into the inventory) | `pack`, one of `BUNDLE_PACKS` |
 | `time_freeze`, `extra_time` | timed games | `seconds` |
 | `extra_heart` | Hangman | `lives` 1–3 |
 | `lucky_clover` | Fill Blank, Grammar Quiz, Matching | `chance` 0.05–0.9 |
@@ -39,6 +40,10 @@ A longer Time Freeze, a bigger Hint Pack, a 3-hour Triple XP: no code.
 
 Double XP and Score Multiplier stack in a game up to `MAX_COMBINED_ITEM_MULTIPLIER`
 (3) in `routes/games.py`. The 500 XP/day cap still applies.
+
+A bundle is granted from `BUNDLE_PACKS` by catalog item **name**: renaming or
+deleting a component stops that bundle from selling (no gems are taken). A new
+pack or different contents is a code change.
 
 ## Adding a new type (a new mechanic): code in four places
 

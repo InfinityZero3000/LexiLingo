@@ -1594,7 +1594,8 @@
     "stockLeft": "剩余 {count}",
     "boost": "加速道具",
     "useEverywhere": "课程、复习、游戏和阅读的经验翻倍",
-    "useForStreak": "在漏学的那天保住连胜"
+    "useForStreak": "在漏学的那天保住连胜",
+    "useBundle": "礼包内的道具直接放入背包"
   },
   "leaderboard": {
     "title": "排行榜",

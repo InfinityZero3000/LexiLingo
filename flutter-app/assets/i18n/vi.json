@@ -1730,7 +1730,8 @@
     "stockLeft": "CÒN {count}",
     "boost": "Tăng tốc",
     "useEverywhere": "Nhân XP từ bài học, ôn từ, trò chơi và đọc/nghe",
-    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học"
+    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học",
+    "useBundle": "Vật phẩm trong gói vào thẳng kho đồ"
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",

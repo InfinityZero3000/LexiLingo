@@ -43,6 +43,7 @@ class ShopItemEntity extends Equatable {
   static const String effectHintRefill = 'hint_pack';
   static const String effectHeartRefill = 'heart_refill';
   static const String effectAvatar = 'avatar';
+  static const String effectBundle = 'bundle';
 
   /// In-game power-up effect types — instant, single-use consumables
   /// applied directly inside a mini-game session (see GameIcon mappings).
@@ -79,6 +80,7 @@ class ShopItemEntity extends Equatable {
     effectHintRefill,
     effectHeartRefill,
     effectAvatar,
+    effectBundle,
     ...gamePowerUpEffectTypes,
   };
 

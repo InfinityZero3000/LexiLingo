@@ -1594,7 +1594,8 @@
     "stockLeft": "QUEDAN {count}",
     "boost": "Potenciador",
     "useEverywhere": "Duplica la XP de lecciones, repasos, juegos y lectura",
-    "useForStreak": "Protege tu racha el día que no estudies"
+    "useForStreak": "Protege tu racha el día que no estudies",
+    "useBundle": "Todo el contenido va directo a tu inventario"
   },
   "leaderboard": {
     "title": "Tabla de clasificación",

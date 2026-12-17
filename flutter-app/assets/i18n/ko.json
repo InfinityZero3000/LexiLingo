@@ -1594,7 +1594,8 @@
     "stockLeft": "{count}개 남음",
     "boost": "부스트",
     "useEverywhere": "레슨, 복습, 게임, 읽기의 XP 2배",
-    "useForStreak": "학습을 놓친 날 연속 기록 보호"
+    "useForStreak": "학습을 놓친 날 연속 기록 보호",
+    "useBundle": "구성품이 바로 보관함에 들어갑니다"
   },
   "leaderboard": {
     "title": "리더보드",

@@ -41,6 +41,7 @@ String? shopItemUsage(ShopItemEntity item) {
     ShopItemEntity.effectAvatar => 'shop.useInProfile'.tr(),
     ShopItemEntity.effectDoubleXP => 'shop.useEverywhere'.tr(),
     ShopItemEntity.effectStreakFreeze => 'shop.useForStreak'.tr(),
+    ShopItemEntity.effectBundle => 'shop.useBundle'.tr(),
     _ => null,
   };
 }
