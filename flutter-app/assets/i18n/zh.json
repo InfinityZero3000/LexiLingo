@@ -578,7 +578,7 @@
     "outOfHeartsTitle": "爱心用完了",
     "outOfHeartsMessage": "补充爱心继续学习，或用满爱心重新学习本课。你的 XP 和进度不受影响。",
     "refillHearts": "补充爱心 — {price} 宝石",
-    "useHeartRefill": "使用爱心补给（剩余 {count}）",
+    "useHeartRefill": "使用生命补充（剩余 {count}）",
     "refillNotEnoughGems": "补充爱心需要 {price} 宝石（你有 {gems}）。",
     "refillFailed": "无法补充爱心。请检查网络后重试。",
     "tryLessonAgain": "重新学习本课",
@@ -1597,8 +1597,19 @@
     "useEverywhere": "课程、复习、游戏和阅读经验 {multiplier} 倍",
     "useForStreak": "在漏学的那天保住连胜",
     "useBundle": "礼包内的道具直接放入背包",
-    "bundleAdded": "已将 {count} 件道具放入背包",
-    "boostAlreadyActive": "经验加成进行中"
+    "bundleAdded": "已将 {count} 件物品放入背包",
+    "boostAlreadyActive": "经验加成正在生效",
+    "useNow": "使用",
+    "equipShort": "装备",
+    "equipped": "已装备",
+    "currentlyOwned": "已拥有：{count}",
+    "unitPriceLabel": "每个",
+    "quantityLabel": "数量",
+    "maxCanBuy": "最多 {count} 个",
+    "maxShort": "最多",
+    "totalCostLabel": "合计",
+    "balanceAfterLabel": "购买后的宝石",
+    "addedManyToInventory": "已将 {count} 个{name}放入背包。"
   },
   "leaderboard": {
     "title": "排行榜",
@@ -2191,7 +2202,35 @@
       "mistake_shield": "护盾已开启",
       "lucky_clover": "幸运草已开启",
       "pair_swap": "已配对一组"
-    }
+    },
+    "buyAndUseNow": "购买并立即使用",
+    "powerUpNames": {
+      "time_freeze": "时间冻结",
+      "extra_time": "加时",
+      "skip_token": "跳过",
+      "reveal_hint": "提示",
+      "translate_hint": "翻译",
+      "mistake_shield": "护盾",
+      "extra_heart": "额外生命",
+      "lucky_clover": "幸运草",
+      "score_multiplier": "双倍得分",
+      "pair_swap": "配对"
+    },
+    "powerUpDescs": {
+      "time_freeze": "倒计时暂停 10 秒。",
+      "extra_time": "直接增加 20 秒。",
+      "skip_token": "跳过本题并保留经验。",
+      "reveal_hint": "显示一个字母或去掉 2 个错误选项。",
+      "translate_hint": "显示当前单词的越南语意思。",
+      "mistake_shield": "抵消下一次答错或扣生命。",
+      "extra_heart": "本局猜词增加 1 条生命。",
+      "lucky_clover": "30% 几率在下次答错时保住经验。",
+      "score_multiplier": "本局得分翻倍。",
+      "pair_swap": "自动完成一组配对。"
+    },
+    "boughtNotUsed": "无法确认道具是否已使用，请查看背包。",
+    "cloverSaved": "四叶草保住了你的经验值",
+    "shieldUsed": "护盾挡下了一次失误"
   },
   "learning": {
     "checkAnswer": "检查答案",

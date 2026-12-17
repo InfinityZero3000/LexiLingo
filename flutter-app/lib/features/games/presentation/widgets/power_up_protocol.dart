@@ -47,13 +47,15 @@ bool validPowerUpData(String type, Map<String, dynamic> data) {
 bool _validHangman(Map<String, dynamic> view) {
   final positions = view['positions'];
   if (positions is! Map || positions.isEmpty) return false;
+  var revealed = false;
+  // A missed letter is listed with no positions.
   for (final indices in positions.values) {
-    if (indices is! List ||
-        indices.isEmpty ||
-        indices.any((i) => i is! int || i < 0)) {
+    if (indices is! List || indices.any((i) => i is! int || i < 0)) {
       return false;
     }
+    revealed = revealed || indices.isNotEmpty;
   }
+  if (!revealed) return false;
   if (view['resolved'] == true) {
     final reveal = view['reveal'];
     if (reveal is! Map || reveal['word'] is! String) return false;

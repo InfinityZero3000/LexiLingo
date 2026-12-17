@@ -578,7 +578,7 @@
     "outOfHeartsTitle": "Vous n'avez plus de cœurs",
     "outOfHeartsMessage": "Rechargez pour continuer, ou refaites cette leçon avec tous vos cœurs. Votre XP et votre progression ne sont pas affectés.",
     "refillHearts": "Recharger les cœurs — {price} gemmes",
-    "useHeartRefill": "Utiliser une recharge de cœurs ({count} restantes)",
+    "useHeartRefill": "Utiliser une recharge de vies ({count} restantes)",
     "refillNotEnoughGems": "Il vous faut {price} gemmes pour recharger les cœurs (vous en avez {gems}).",
     "refillFailed": "Impossible de recharger les cœurs. Vérifiez votre connexion et réessayez.",
     "tryLessonAgain": "Refaire cette leçon",
@@ -1598,7 +1598,18 @@
     "useForStreak": "Protège votre série un jour manqué",
     "useBundle": "Tout le contenu va directement dans votre inventaire",
     "bundleAdded": "{count} objets ajoutés à votre inventaire",
-    "boostAlreadyActive": "Un bonus d'XP est déjà actif"
+    "boostAlreadyActive": "Un boost d'XP est déjà actif",
+    "useNow": "Utiliser",
+    "equipShort": "Équiper",
+    "equipped": "Équipé",
+    "currentlyOwned": "Possédés : {count}",
+    "unitPriceLabel": "l'unité",
+    "quantityLabel": "Quantité",
+    "maxCanBuy": "Jusqu'à {count}",
+    "maxShort": "Max",
+    "totalCostLabel": "Total",
+    "balanceAfterLabel": "Gemmes après l'achat",
+    "addedManyToInventory": "{count}× {name} ajoutés à votre inventaire."
   },
   "leaderboard": {
     "title": "Classement",
@@ -2191,7 +2202,35 @@
       "mistake_shield": "Bouclier actif",
       "lucky_clover": "Trèfle actif",
       "pair_swap": "Paire associée"
-    }
+    },
+    "buyAndUseNow": "Acheter et utiliser",
+    "powerUpNames": {
+      "time_freeze": "Gel du temps",
+      "extra_time": "Temps bonus",
+      "skip_token": "Passer",
+      "reveal_hint": "Révéler",
+      "translate_hint": "Traduire",
+      "mistake_shield": "Bouclier",
+      "extra_heart": "Vie bonus",
+      "lucky_clover": "Trèfle porte-bonheur",
+      "score_multiplier": "Score x2",
+      "pair_swap": "Associer une paire"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Met le compte à rebours en pause pendant 10 secondes.",
+      "extra_time": "Ajoute 20 secondes au chrono.",
+      "skip_token": "Passe cette question en gardant ses XP.",
+      "reveal_hint": "Révèle une lettre ou retire 2 mauvaises réponses.",
+      "translate_hint": "Affiche le mot actuel en vietnamien.",
+      "mistake_shield": "Annule votre prochaine erreur ou perte de vie.",
+      "extra_heart": "Ajoute 1 vie pour cette partie de pendu.",
+      "lucky_clover": "30 % de chances de garder les XP à la prochaine erreur.",
+      "score_multiplier": "Double votre score pour cette partie.",
+      "pair_swap": "Associe automatiquement une paire restante."
+    },
+    "boughtNotUsed": "Impossible de confirmer l'utilisation de l'objet. Vérifiez votre inventaire.",
+    "cloverSaved": "Le trèfle a préservé vos XP",
+    "shieldUsed": "Le bouclier a bloqué une erreur"
   },
   "learning": {
     "checkAnswer": "Vérifier la réponse",

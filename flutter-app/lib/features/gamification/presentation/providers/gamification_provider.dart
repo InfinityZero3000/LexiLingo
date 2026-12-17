@@ -70,6 +70,7 @@ class GamificationProvider extends ChangeNotifier {
   bool _hasLoadedInventory = false;
   int _inventoryRequest = 0;
   String? _inventoryError;
+  final Set<String> _usingInventoryIds = {};
 
   List<InventoryItemEntity> get inventory => _inventory;
 
@@ -83,6 +84,62 @@ class GamificationProvider extends ChangeNotifier {
   List<InventoryItemEntity> powerUpsOf(String itemType) => _inventory
       .where((i) => i.item.effectType == itemType && i.quantity > 0)
       .toList();
+
+  /// Total remaining quantity owned for a specific shop item ID.
+  int ownedQuantityOfItem(String shopItemId) => _inventory
+      .where((entry) => entry.item.id == shopItemId && entry.quantity > 0)
+      .fold<int>(0, (sum, entry) => sum + entry.quantity);
+
+  /// Total remaining quantity owned across all items of [effectType].
+  int ownedQuantityOfType(String? effectType) {
+    if (effectType == null) return 0;
+    return _inventory
+        .where(
+          (entry) => entry.item.effectType == effectType && entry.quantity > 0,
+        )
+        .fold<int>(0, (sum, entry) => sum + entry.quantity);
+  }
+
+  /// First usable inventory entry for a given [shopItemId] or [effectType].
+  InventoryItemEntity? usableInventoryForItem(ShopItemEntity item) {
+    for (final entry in _inventory) {
+      if (entry.item.id == item.id && entry.quantity > 0) return entry;
+    }
+    for (final entry in _inventory) {
+      if (entry.item.effectType == item.effectType && entry.quantity > 0) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /// Cheapest available catalog item matching [effectType], if loaded.
+  ShopItemEntity? shopItemForType(String effectType) {
+    ShopItemEntity? best;
+    for (final item in _shopItems) {
+      if (item.effectType == effectType &&
+          item.isAvailable &&
+          !item.isOutOfStock &&
+          (best == null || item.priceGems < best.priceGems)) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Total count of usable items + active boosts currently in inventory.
+  int get totalInventoryBadgeCount {
+    final activeIds = activeBoosts.map((e) => e.id).toSet();
+    var total = 0;
+    for (final entry in _inventory) {
+      if (entry.quantity > 0) {
+        total += entry.item.isAvatar ? 1 : entry.quantity;
+      } else if (activeIds.contains(entry.id)) {
+        total += 1;
+      }
+    }
+    return total;
+  }
 
   bool get isLoadingInventory => _isLoadingInventory;
   String? get inventoryError => _inventoryError;
@@ -259,6 +316,15 @@ class GamificationProvider extends ChangeNotifier {
   }
 
   // ============== Shop Methods ==============
+  Future<void> ensureShopItemsLoaded() async {
+    if (_shopItems.isNotEmpty || _isLoadingShop) return;
+    try {
+      await loadShopItems();
+    } catch (_) {
+      // Passive callers (e.g. in-game power-up tray) fall back gracefully.
+    }
+  }
+
   Future<void> loadShopItems() async {
     final epoch = _epoch;
     _isLoadingShop = true;
@@ -432,8 +498,11 @@ class GamificationProvider extends ChangeNotifier {
     if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
   }
 
-  Future<void> loadInventory({Duration? maxAge}) async {
-    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return;
+  /// False when this call applied no inventory: it failed, or a newer request
+  /// or account replaced it.
+  Future<bool> loadInventory({Duration? maxAge}) async {
+    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return true;
+    var applied = false;
     final epoch = _epoch;
     final request = ++_inventoryRequest;
     _isLoadingInventory = true;
@@ -445,6 +514,7 @@ class GamificationProvider extends ChangeNotifier {
         _inventory = inventory;
         _hasLoadedInventory = true;
         _inventoryFreshness.mark();
+        applied = true;
       }
     } catch (e) {
       if (epoch == _epoch && request == _inventoryRequest) {
@@ -458,6 +528,7 @@ class GamificationProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+    return applied;
   }
 
   Future<bool> useItem(String inventoryId, {String? lessonAttemptId}) async {
@@ -478,6 +549,8 @@ class GamificationProvider extends ChangeNotifier {
     String? gameItemId,
     String? lessonAttemptId,
   }) async {
+    // The shop card and the inventory sheet can both ask for the same copy.
+    if (!_usingInventoryIds.add(inventoryId)) return null;
     final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
@@ -493,7 +566,37 @@ class GamificationProvider extends ChangeNotifier {
       // The reply may be lost after the item was spent.
       if (epoch == _epoch) unawaited(loadInventory());
       return null;
+    } finally {
+      _usingInventoryIds.remove(inventoryId);
     }
+  }
+
+  /// Uses a power-up in the running game, buying one first unless a copy is
+  /// already owned. [held] true means the learner has paid or had one, so it
+  /// must not be offered for sale again even when [effects] is null.
+  Future<({bool held, Map<String, dynamic>? effects})>
+  purchaseAndUseGamePowerUp(
+    ShopItemEntity item, {
+    String? gameSessionId,
+    String? gameItemId,
+  }) async {
+    final type = item.effectType ?? '';
+    // An earlier purchase may have gone through without this copy showing it.
+    // Buying on a stale or superseded list could sell a second copy.
+    if (!await loadInventory()) return (held: false, effects: null);
+    var owned = _ownedOf(type);
+    if (owned == null) {
+      if (!await purchaseItem(item.id)) return (held: false, effects: null);
+      owned = _ownedOf(type);
+    }
+    final effects = owned == null
+        ? null
+        : await useItemWithEffects(
+            owned.id,
+            gameSessionId: gameSessionId,
+            gameItemId: gameItemId,
+          );
+    return (held: true, effects: effects);
   }
 
   Future<String?> equipAvatar(String shopItemId) async {

@@ -6,6 +6,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart'
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_purchase_dialog.dart';
 import 'package:provider/provider.dart';
 
 ShopItemEntity _bundle({int? stock}) => ShopItemEntity.fromJson({
@@ -86,9 +87,10 @@ void main() {
     await tester.tap(find.text('shop.buy'));
     await tester.tap(find.text('shop.buy'), warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(ShopPurchaseDialog), findsOneWidget);
     expect(find.text('Time Freeze'), findsOneWidget);
-    expect(find.text('×3'), findsOneWidget);
+    // The bundle row and the "×3" quantity preset.
+    expect(find.text('×3'), findsNWidgets(2));
 
     await tester.tap(find.text('shop.purchase'));
     await tester.pumpAndSettle();

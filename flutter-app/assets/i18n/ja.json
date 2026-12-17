@@ -1598,7 +1598,18 @@
     "useForStreak": "学習できなかった日のストリークを守る",
     "useBundle": "中身はすぐに持ち物に追加されます",
     "bundleAdded": "{count}個のアイテムを持ち物に追加しました",
-    "boostAlreadyActive": "XPブースト発動中"
+    "boostAlreadyActive": "XPブーストが発動中です",
+    "useNow": "使う",
+    "equipShort": "装備",
+    "equipped": "装備中",
+    "currentlyOwned": "所持：{count}",
+    "unitPriceLabel": "1個",
+    "quantityLabel": "数量",
+    "maxCanBuy": "最大{count}個",
+    "maxShort": "最大",
+    "totalCostLabel": "合計",
+    "balanceAfterLabel": "購入後のジェム",
+    "addedManyToInventory": "{name}を{count}個、持ち物に追加しました。"
   },
   "leaderboard": {
     "title": "リーダーボード",
@@ -2191,7 +2202,35 @@
       "mistake_shield": "シールド発動",
       "lucky_clover": "クローバー発動",
       "pair_swap": "ペア成立"
-    }
+    },
+    "buyAndUseNow": "購入してすぐ使う",
+    "powerUpNames": {
+      "time_freeze": "時間停止",
+      "extra_time": "時間延長",
+      "skip_token": "スキップ",
+      "reveal_hint": "ヒント",
+      "translate_hint": "翻訳",
+      "mistake_shield": "シールド",
+      "extra_heart": "ハート追加",
+      "lucky_clover": "幸運のクローバー",
+      "score_multiplier": "スコア2倍",
+      "pair_swap": "ペア合わせ"
+    },
+    "powerUpDescs": {
+      "time_freeze": "カウントダウンを10秒間止めます。",
+      "extra_time": "残り時間に20秒追加します。",
+      "skip_token": "XPを保ったままこの問題をスキップします。",
+      "reveal_hint": "1文字を表示するか、誤った選択肢を2つ消します。",
+      "translate_hint": "現在の単語のベトナム語の意味を表示します。",
+      "mistake_shield": "次の誤答やハート減少を防ぎます。",
+      "extra_heart": "このハングマンでハートが1つ増えます。",
+      "lucky_clover": "30%の確率で次の誤答でもXPを保ちます。",
+      "score_multiplier": "このラウンドのスコアが2倍になります。",
+      "pair_swap": "残りのペアを1組自動で合わせます。"
+    },
+    "boughtNotUsed": "アイテムが使われたか確認できませんでした。持ち物を確認してください。",
+    "cloverSaved": "クローバーがXPを守りました",
+    "shieldUsed": "シールドがミスを防ぎました"
   },
   "learning": {
     "checkAnswer": "答えを確認する",

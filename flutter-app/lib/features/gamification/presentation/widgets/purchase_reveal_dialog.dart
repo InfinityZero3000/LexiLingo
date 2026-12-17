@@ -15,8 +15,9 @@ enum PurchaseNext { equip, openGames, openInventory }
 /// into the inventory, and the next step for that kind of item.
 Future<PurchaseNext?> showPurchaseReveal(
   BuildContext context,
-  ShopItemEntity item,
-) {
+  ShopItemEntity item, {
+  int quantity = 1,
+}) {
   final still = MediaQuery.disableAnimationsOf(context);
   item.contents.isEmpty
       ? HapticFeedback.lightImpact()
@@ -40,14 +41,15 @@ Future<PurchaseNext?> showPurchaseReveal(
         ),
       );
     },
-    pageBuilder: (_, _, _) => _PurchaseReveal(item: item),
+    pageBuilder: (_, _, _) => _PurchaseReveal(item: item, quantity: quantity),
   );
 }
 
 class _PurchaseReveal extends StatefulWidget {
-  const _PurchaseReveal({required this.item});
+  const _PurchaseReveal({required this.item, required this.quantity});
 
   final ShopItemEntity item;
+  final int quantity;
 
   @override
   State<_PurchaseReveal> createState() => _PurchaseRevealState();
@@ -149,12 +151,21 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
                             Semantics(
                               liveRegion: true,
                               child: Text(
-                                item.contents.isEmpty
-                                    ? 'shop.addedToInventory'.tr(
-                                        namedArgs: {'name': item.name},
+                                item.contents.isNotEmpty
+                                    ? 'shop.bundleAdded'.tr(
+                                        namedArgs: {
+                                          'count': '${count * widget.quantity}',
+                                        },
                                       )
-                                    : 'shop.bundleAdded'.tr(
-                                        namedArgs: {'count': '$count'},
+                                    : widget.quantity > 1
+                                    ? 'shop.addedManyToInventory'.tr(
+                                        namedArgs: {
+                                          'name': item.name,
+                                          'count': '${widget.quantity}',
+                                        },
+                                      )
+                                    : 'shop.addedToInventory'.tr(
+                                        namedArgs: {'name': item.name},
                                       ),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -171,7 +182,7 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
                           // Later rows share the fifth slot, so the end stays put.
                           _rise(
                             220 + 55 * index.clamp(0, 4),
-                            BundleContentRow(part: part),
+                            BundleContentRow(part: part, packs: widget.quantity),
                           ),
                       ],
                       const SizedBox(height: AppSpacing.lg),
@@ -232,9 +243,10 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
 
 /// One item of a bundle: its art, name and how many.
 class BundleContentRow extends StatelessWidget {
-  const BundleContentRow({super.key, required this.part});
+  const BundleContentRow({super.key, required this.part, this.packs = 1});
 
   final BundleContent part;
+  final int packs;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +272,7 @@ class BundleContentRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              '×${part.quantity}',
+              '×${part.quantity * packs}',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.primary,

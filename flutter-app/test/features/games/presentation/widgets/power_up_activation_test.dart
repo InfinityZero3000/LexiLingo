@@ -55,6 +55,7 @@ void main() {
         'hangman': {
           'positions': {
             'A': [0],
+            'X': <int>[], // a missed letter
           },
         },
       }),
