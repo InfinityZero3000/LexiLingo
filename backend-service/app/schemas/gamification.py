@@ -3,10 +3,11 @@ Gamification Schemas
 Phase 4: Schemas for Achievements, Leaderboards, Shop, and Social Features
 """
 
+import re
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from enum import Enum
 
 
@@ -136,6 +137,14 @@ class WalletTransactionResponse(BaseModel):
     
     model_config = ConfigDict(from_attributes=True)
 
+    @model_validator(mode="after")
+    def _hide_staff_username(self) -> "WalletTransactionResponse":
+        # Rows written before 2026-12-16 name the admin account.
+        if self.source in ("admin_gift", "admin_adjust") and self.description:
+            text = re.sub(r"^Gifted by admin .*$", "Quà từ LexiLingo", self.description)
+            self.description = re.sub(r"^Admin adjustment by [^:]+", "LexiLingo điều chỉnh", text)
+        return self
+
 
 class StarterRewardResponse(BaseModel):
     reward_key: str
@@ -211,6 +220,15 @@ class UserLeagueStatusResponse(BaseModel):
 # Shop Schemas
 # ============================================================================
 
+class BundleContent(BaseModel):
+    """One item a bundle grants."""
+    name: str
+    quantity: int
+    item_type: str
+    effects: Optional[Dict[str, Any]] = None
+    icon_url: Optional[str] = None
+
+
 class ShopItemResponse(BaseModel):
     """Shop item"""
     id: UUID
@@ -222,6 +240,8 @@ class ShopItemResponse(BaseModel):
     effects: Optional[Dict[str, Any]] = None
     is_available: bool = True
     stock_quantity: Optional[int] = None
+    # Set on bundles only, for the shop to show what is inside.
+    contents: Optional[List[BundleContent]] = None
     
     model_config = ConfigDict(from_attributes=True)
 
@@ -308,6 +328,8 @@ class UseItemRequest(BaseModel):
     """Request to use/activate an item"""
     inventory_id: UUID
     game_session_id: Optional[UUID] = None
+    # The lesson a Hint Pack or Heart Refill is for; the newest unfinished one if omitted.
+    lesson_attempt_id: Optional[UUID] = None
     # The word or question a hint is for (protocol-2 game sessions).
     game_item_id: Optional[str] = Field(None, max_length=100)
 

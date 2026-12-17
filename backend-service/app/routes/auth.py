@@ -57,7 +57,8 @@ from app.services.auth_service import (
 from app.schemas.auth import (
     RegisterRequest, LoginRequest, LoginResponse, RefreshTokenRequest, TokenResponse,
     ChangePasswordRequest, GoogleLoginRequest, FacebookLoginRequest, FacebookLinkRequest, ForgotPasswordRequest,
-    ResetPasswordRequest, VerifyEmailRequest, RegisterResponse, VerifyEmailResponse, LogoutRequest
+    ResetPasswordRequest, VerifyEmailRequest, RegisterResponse, VerifyEmailResponse, LogoutRequest,
+    ChangeUnverifiedEmailRequest,
 )
 from app.schemas.user import UserResponse, lexi_reply_language_of
 from app.schemas.common import MessageResponse, ErrorCodes, ErrorDetail, ErrorResponse
@@ -152,6 +153,7 @@ def _build_user_response(user: User) -> UserResponse:
         avatar_url=getattr(user, "avatar_url", None),
         is_active=bool(getattr(user, "is_active", True)),
         is_verified=bool(getattr(user, "is_verified", False)),
+        can_correct_email=bool(getattr(user, "can_correct_email", False)),
         is_onboarding_completed=bool(
             getattr(user, "is_onboarding_completed", False)
         ),
@@ -269,6 +271,74 @@ async def resend_verification_email(
         except Exception as exc:
             logger.warning("Could not schedule verification email: %s", exc)
     return {"message": "If your email is registered and unverified, a verification link has been sent."}
+
+
+@router.post("/change-unverified-email", response_model=UserResponse)
+async def change_unverified_email(
+    body: ChangeUnverifiedEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Serialize with verification: a link must not verify the address while it
+    # is being corrected. Refresh the identity-map row after taking the lock.
+    user = (await db.execute(
+        select(User).where(User.id == current_user.id).with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=403, detail="User account is inactive")
+    if not user.can_correct_email:
+        raise HTTPException(status_code=403, detail="Only unverified password accounts can correct their email")
+    await login_lockout.ensure_not_locked(user.email)
+    if not await verify_password_async(body.current_password, user.hashed_password):
+        retry_after = await login_lockout.record_failure(user.email)
+        if retry_after:
+            raise login_lockout.locked_response(retry_after)
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    await login_lockout.reset(user.email)
+    new_email = normalize_email(body.email)
+    existing = await find_user_by_email(db, new_email)
+    if existing is not None and existing.id != user.id:
+        raise refusal(409, "Email already registered", code=ErrorCodes.AUTH_EMAIL_TAKEN)
+    user.email = new_email
+    user.updated_at = datetime.now(timezone.utc)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise refusal(409, "Email already registered", code=ErrorCodes.AUTH_EMAIL_TAKEN)
+    await db.refresh(user)
+    return _build_user_response(user)
+
+
+@router.post("/resend-verification/me", response_model=MessageResponse)
+async def resend_current_user_verification_email(
+    current_user: User = Depends(get_current_user),
+):
+    """Report SMTP acceptance to the owner; public resend stays non-enumerating."""
+    if not current_user.is_active:
+        raise HTTPException(status_code=403, detail="User account is inactive")
+    if current_user.is_verified:
+        raise HTTPException(status_code=400, detail="Email is already verified")
+    if EmailService.precheck(current_user.email, credentials=True) is not None:
+        raise HTTPException(status_code=503, detail="Unable to send verification email. Please try again later.")
+    # The account budget survives changing the recipient, preventing email
+    # correction from becoming a way to send to unlimited addresses.
+    if not await _claim_verification_resend_cooldown(f"account:{current_user.id}"):
+        raise HTTPException(status_code=429, detail="Too many verification requests. Please try again later.")
+    if not await _claim_verification_resend_cooldown(current_user.email):
+        raise HTTPException(status_code=429, detail="Too many verification requests. Please try again later.")
+    try:
+        sent = await EmailService.send_verification_email(
+            current_user.email, _email_verification_token(current_user),
+            current_user.display_name, current_user.native_language,
+        )
+    except Exception:
+        logger.warning("Verification email delivery could not be completed")
+        sent = False
+    if not sent:
+        raise HTTPException(status_code=503, detail="Unable to send verification email. Please try again later.")
+    return MessageResponse(message="Verification email has been sent.")
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -859,7 +929,7 @@ async def forgot_password(
     # Create reset token (1 hour expiry), bound to the current password hash so it works once.
     from app.core.security import password_fingerprint
     reset_token = create_verification_token(
-        {"sub": str(user.id), "purpose": "password_reset", "pfp": password_fingerprint(user.hashed_password)},
+        {"sub": str(user.id), "email": user.email, "purpose": "password_reset", "pfp": password_fingerprint(user.hashed_password)},
         expires_minutes=60
     )
     
@@ -913,6 +983,10 @@ async def reset_password(
     
     if not user or not user.is_active or not user.has_local_auth:
         raise invalid
+
+    token_email = payload.get("email")
+    if not isinstance(token_email, str) or normalize_email(token_email) != normalize_email(user.email):
+        raise invalid
     
     # The token was issued for the password the account had then; once that changed (this
     # reset, or any other), the token is spent.
@@ -954,10 +1028,11 @@ async def verify_email(
     """
     Verify email using token.
     """
-    from app.core.security import decode_verification_token
+    from app.core.security import decode_verification_payload
     
     # Verify token
-    user_id = decode_verification_token(request.token, "email_verify")
+    payload = decode_verification_payload(request.token, "email_verify")
+    user_id = payload.get("sub") if payload else None
     if not user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -981,6 +1056,10 @@ async def verify_email(
         )
     if not user.is_active:
         raise HTTPException(status_code=403, detail="User account is inactive")
+
+    token_email = payload.get("email")
+    if not isinstance(token_email, str) or normalize_email(token_email) != normalize_email(user.email):
+        raise HTTPException(status_code=400, detail="Invalid or expired verification token")
     
     if user.is_verified:
         return VerifyEmailResponse(

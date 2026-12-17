@@ -40,6 +40,8 @@ import 'package:lexilingo_app/core/startup/startup_coordinator.dart';
 import 'package:lexilingo_app/core/startup/startup_task.dart';
 import 'package:lexilingo_app/core/startup/local_state_migration_service.dart';
 import 'package:lexilingo_app/core/services/sync_queue_lifecycle_runner.dart';
+import 'package:lexilingo_app/core/services/encrypted_local_cache_service.dart';
+import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
@@ -113,6 +115,7 @@ import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_play
     deferred as pod_player;
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
+import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_library_screen.dart'
     deferred as book_library;
 import 'package:lexilingo_app/features/mistakes/presentation/pages/mistake_notebook_page.dart'
@@ -121,8 +124,10 @@ import 'package:lexilingo_app/features/offline/presentation/pages/offline_sync_c
     deferred as offline_sync;
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/providers/lexi_chat_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/pages/lexi_chat_page.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
+import 'package:lexilingo_app/core/services/image_cache_limits.dart';
 
 String? _lastFlutterError;
 bool _announcedRepeat = false;
@@ -151,6 +156,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
   await initializeDateFormatting();
+
+  if (kIsWeb) applyWebImageCacheLimits(PaintingBinding.instance.imageCache);
 
   if (kIsWeb) {
     // Avoid sqflite web worker boot failures when sqflite_sw.js is not deployed.
@@ -317,8 +324,23 @@ class _LexiLingoAppState extends State<LexiLingoApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      LocalCacheService.instance.pruneMemory();
+      EncryptedLocalCacheService.instance.pruneMemory();
+      if (di.sl.isRegistered<BookRepository>()) {
+        di.sl<BookRepository>().pruneTextCache();
+      }
       _syncQueueRunner?.onAppResumed();
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    LocalCacheService.instance.clearMemory();
+    EncryptedLocalCacheService.instance.clearMemory();
+    if (di.sl.isRegistered<BookRepository>()) {
+      di.sl<BookRepository>().clearTextCache();
+    }
+    // PaintingBinding already clears its decoded image cache on this signal.
   }
 
   String? _extractResetTokenFromDeepLink() {
@@ -411,6 +433,7 @@ class _LexiLingoAppState extends State<LexiLingoApp>
         UserSessionSync.provider(() => di.sl<BookProvider>()),
         // Phase 6: Lexi Chat — Story Adventure
         UserSessionSync.provider(() => di.sl<LexiChatProvider>()),
+        UserSessionSync.provider(() => di.sl<RecommendationsProvider>()),
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, child) {

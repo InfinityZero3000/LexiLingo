@@ -1,10 +1,10 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 /// TTS Speed Selector Widget
 /// Allows users to select playback speed for Text-to-Speech
@@ -36,7 +36,7 @@ class TtsSpeedSelector extends StatelessWidget {
   ) {
     return InkWell(
       onTap: () => settings.cycleSpeed(),
-      onLongPress: () => _showSpeedDialog(context, settings),
+      onLongPress: () => _pickSpeed(context, settings),
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -44,19 +44,23 @@ class TtsSpeedSelector extends StatelessWidget {
           vertical: 6,
         ),
         decoration: BoxDecoration(
-          color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.speed, size: 16, color: Theme.of(context).primaryColor),
+            Icon(
+              Icons.speed,
+              size: 16,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             const SizedBox(width: AppSpacing.xs),
             Text(
               settings.speedLabel,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: Theme.of(context).primaryColor,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           ],
@@ -89,12 +93,14 @@ class TtsSpeedSelector extends StatelessWidget {
           children: TtsSettingsProvider.speedOptions.map((speed) {
             final isSelected = settings.playbackSpeed == speed;
             return ChoiceChip(
-              label: Text(_getSpeedLabel(speed)),
+              label: Text(_speedLabel(speed)),
               selected: isSelected,
               onSelected: (_) => settings.setPlaybackSpeed(speed),
-              selectedColor: Theme.of(context).primaryColor,
+              selectedColor: Theme.of(context).colorScheme.primary,
               labelStyle: TextStyle(
-                color: isSelected ? AppColors.onGradient : null,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : null,
                 fontWeight: isSelected ? FontWeight.bold : null,
               ),
             );
@@ -102,95 +108,6 @@ class TtsSpeedSelector extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  String _getSpeedLabel(double speed) {
-    if (speed == 0.5)
-      return 'voice.speedOption.slow'.tr(namedArgs: {'speed': '0.5x'});
-    if (speed == 0.75) return '0.75x';
-    if (speed == 1.0)
-      return 'voice.speedOption.normal'.tr(namedArgs: {'speed': '1x'});
-    if (speed == 1.25) return '1.25x';
-    if (speed == 1.5)
-      return 'voice.speedOption.fast'.tr(namedArgs: {'speed': '1.5x'});
-    if (speed == 2.0)
-      return 'voice.speedOption.fast'.tr(namedArgs: {'speed': '2x'});
-    return '${speed}x';
-  }
-
-  void _showSpeedDialog(BuildContext context, TtsSettingsProvider settings) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.speed, size: 24),
-                const SizedBox(width: AppSpacing.md),
-                Flexible(
-                  child: Text(
-                    'voice.playbackSpeed'.tr(),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'voice.playbackSpeedDescription'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            ...TtsSettingsProvider.speedOptions.map((speed) {
-              final isSelected = settings.playbackSpeed == speed;
-              return ListTile(
-                leading: Icon(
-                  _getSpeedIcon(speed),
-                  color: isSelected ? Theme.of(context).primaryColor : null,
-                ),
-                title: Text(
-                  _getSpeedLabel(speed),
-                  style: TextStyle(
-                    fontWeight: isSelected ? FontWeight.bold : null,
-                    color: isSelected ? Theme.of(context).primaryColor : null,
-                  ),
-                ),
-                trailing: isSelected
-                    ? Icon(
-                        Icons.check_circle,
-                        color: Theme.of(context).primaryColor,
-                      )
-                    : null,
-                onTap: () {
-                  settings.setPlaybackSpeed(speed);
-                  Navigator.pop(context);
-                },
-              );
-            }),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ),
-      ),
-    );
-  }
-
-  IconData _getSpeedIcon(double speed) {
-    if (speed < 1.0) return Icons.slow_motion_video;
-    if (speed > 1.0) return Icons.fast_forward;
-    return Icons.play_arrow;
   }
 }
 
@@ -211,14 +128,16 @@ class TtsSpeedButton extends StatelessWidget {
           ),
           child: InkWell(
             onTap: () => settings.cycleSpeed(),
-            onLongPress: () => _showSpeedBottomSheet(context, settings),
+            onLongPress: () => _pickSpeed(context, settings),
             borderRadius: BorderRadius.circular(size / 2),
             child: TapTargetBox(
               child: Container(
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -227,7 +146,7 @@ class TtsSpeedButton extends StatelessWidget {
                     style: TextStyle(
                       fontSize: size * 0.3,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).primaryColor,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                 ),
@@ -238,67 +157,29 @@ class TtsSpeedButton extends StatelessWidget {
       },
     );
   }
+}
 
-  void _showSpeedBottomSheet(
-    BuildContext context,
-    TtsSettingsProvider settings,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'voice.selectPlaybackSpeed'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.sectionTitle?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              alignment: WrapAlignment.center,
-              children: TtsSettingsProvider.speedOptions.map((speed) {
-                final isSelected = settings.playbackSpeed == speed;
-                return GestureDetector(
-                  onTap: () {
-                    settings.setPlaybackSpeed(speed);
-                    Navigator.pop(context);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: AppSpacing.md,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Theme.of(context).primaryColor
-                          : Colors.grey[200],
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                    ),
-                    child: Text(
-                      speed == 1.0 ? 'Normal' : '${speed}x',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? AppColors.onGradient
-                            : Colors.black87,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ),
-      ),
-    );
-  }
+String _speedLabel(double speed) => switch (speed) {
+  0.5 => 'voice.speedOption.slow'.tr(namedArgs: {'speed': '0.5x'}),
+  1.0 => 'voice.speedOption.normal'.tr(namedArgs: {'speed': '1x'}),
+  1.5 => 'voice.speedOption.fast'.tr(namedArgs: {'speed': '1.5x'}),
+  2.0 => 'voice.speedOption.fast'.tr(namedArgs: {'speed': '2x'}),
+  _ => '${speed}x',
+};
+
+Future<void> _pickSpeed(
+  BuildContext context,
+  TtsSettingsProvider settings,
+) async {
+  final speed = await showChoiceSheet<double>(
+    context,
+    title: 'voice.playbackSpeed'.tr(),
+    subtitle: 'voice.playbackSpeedDescription'.tr(),
+    selected: settings.playbackSpeed,
+    options: {
+      for (final speed in TtsSettingsProvider.speedOptions)
+        speed: _speedLabel(speed),
+    },
+  );
+  if (speed != null) settings.setPlaybackSpeed(speed);
 }

@@ -30,7 +30,7 @@ from app.schemas.gamification import (
     AchievementResponse, UserAchievementResponse,
     WalletResponse, WalletTransactionResponse,
     LeaderboardResponse, LeaderboardUserEntry, UserLeagueStatusResponse,
-    ShopItemResponse, PurchaseRequest, PurchaseResponse,
+    BundleContent, ShopItemResponse, PurchaseRequest, PurchaseResponse,
     EquipAvatarRequest, EquipAvatarResponse,
     InventoryResponse, UserInventoryItemResponse, UseItemRequest, UseItemResponse,
     FollowResponse, UserSocialProfile, FollowersListResponse,
@@ -39,6 +39,7 @@ from app.schemas.gamification import (
     StarterRewardResponse,
 )
 from app.schemas.response import ApiResponse
+from app.core.shop_catalog import BUNDLE_PACKS
 from app.services.rank_service import apply_rank_info_to_user, calculate_rank, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
 
@@ -574,11 +575,46 @@ async def get_shop_items(
     items = await ShopCRUD.get_available_items(db)
     
     response_data = [ShopItemResponse.model_validate(item) for item in items]
+    packs = {
+        item.id: BUNDLE_PACKS.get((item.effects or {}).get("pack"), {})
+        for item in items
+        if item.item_type == "bundle"
+    }
+    parts = (
+        await ShopCRUD.items_by_name(db, {name for pack in packs.values() for name in pack})
+        if packs else {}
+    )
+    listed = []
+    for entry in response_data:
+        pack = packs.get(entry.id)
+        if pack is not None:
+            # A bundle that checkout would refuse is not offered.
+            if not pack or any(name not in parts for name in pack):
+                continue
+            entry.contents = [
+                BundleContent(
+                    name=name,
+                    quantity=quantity,
+                    item_type=parts[name].item_type,
+                    effects=parts[name].effects,
+                    icon_url=parts[name].icon_url,
+                )
+                for name, quantity in pack.items()
+            ]
+            stocks = [
+                parts[name].stock_quantity // quantity
+                for name, quantity in pack.items()
+                if parts[name].stock_quantity is not None
+            ]
+            if entry.stock_quantity is not None:
+                stocks.append(entry.stock_quantity)
+            entry.stock_quantity = min(stocks, default=None)
+        listed.append(entry)
     
     return ApiResponse(
         success=True,
-        message=f"Retrieved {len(response_data)} shop items",
-        data=response_data
+        message=f"Retrieved {len(listed)} shop items",
+        data=listed
     )
 
 
@@ -727,6 +763,7 @@ async def use_inventory_item(
     success, message, effects = await effects_service.use_item(
         current_user.id, request.inventory_id, request.game_session_id,
         game_item_id=request.game_item_id,
+        lesson_attempt_id=request.lesson_attempt_id,
     )
     
     if not success:

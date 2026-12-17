@@ -21,10 +21,14 @@ from app.core.database import get_db
 from app.models.course import Course
 from app.models.proficiency import UserProficiencyProfile, UserSkillScore
 from app.models.progress import Streak, UserCourseProgress
-from app.services.cefr_level_service import level_verified
-from app.services.rank_service import rank_proficiency_level
 from app.models.user import User
 from app.routes.learner_state import require_learner_state_service
+from app.services import rec_policy
+from app.services.cefr_level_service import level_verified
+from app.services.course_discovery import discover_courses
+from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
+from app.services.rank_service import rank_proficiency_level
+from app.services.recommendation_service import discovery_profile
 
 router = APIRouter(prefix="/internal/learner-card", tags=["Internal Learner Card"])
 
@@ -64,12 +68,20 @@ async def get_learner_card(
     profile = await db.scalar(
         select(UserProficiencyProfile).where(UserProficiencyProfile.user_id == uid)
     )
-    assessed_level = (profile.assessed_level if profile else None) or user.level or "A1"
+    assessed_level = rec_policy.working_level(profile.assessed_level if profile else None, user.level)
 
     skills: dict[str, dict[str, Any]] = {}
+    overall_score = 0.0
     if profile is not None:
-        rows = await db.scalars(
-            select(UserSkillScore).where(UserSkillScore.profile_id == profile.id)
+        rows = [
+            row
+            for row in await db.scalars(
+                select(UserSkillScore).where(UserSkillScore.profile_id == profile.id)
+            )
+            if row.skill not in UNMEASURED_SKILLS
+        ]
+        overall_score = ProficiencyService.weighted_overall(
+            {row.skill: float(row.score or 0.0) for row in rows}
         )
         for row in rows:
             skills[row.skill.value] = {
@@ -84,7 +96,7 @@ async def get_learner_card(
         await db.execute(
             select(UserCourseProgress, Course)
             .join(Course, Course.id == UserCourseProgress.course_id)
-            .where(UserCourseProgress.user_id == uid)
+            .where(UserCourseProgress.user_id == uid, Course.is_published.is_(True))
             .order_by(UserCourseProgress.last_activity_at.desc())
             .limit(_MAX_ENROLLED)
         )
@@ -100,32 +112,37 @@ async def get_learner_card(
         }
         for progress, course in enrolled_rows
     ]
-    enrolled_ids = {row["course_id"] for row in enrolled}
-
-    # ponytail: level-proximity sort, not the RecGraph ranker. Calling the
-    # ranker here would mean backend -> ai-service -> backend inside a chat
-    # turn the learner is waiting on. Swap in RecommendationClient.rank if the
-    # ordering ever needs to beat "closest to your level first".
-    catalog = list(
-        await db.scalars(
+    if rec_policy.enabled(uid):
+        # Keep the chat path local: a nested AI ranking call would recurse into ai-service.
+        candidates = await discover_courses(db, uid, await discovery_profile(db, uid), _MAX_SUGGESTED)
+        suggested = [
+            {"course_id": item["item_id"], "title": item["title"], "level": item["level"],
+             "description": item["description"][:200],
+             **{key: item["payload"][key] for key in ("thumbnail_url", "total_lessons", "estimated_duration")}}
+            for item in candidates
+        ]
+    else:
+        enrolled_query = select(UserCourseProgress.course_id).where(UserCourseProgress.user_id == uid)
+        catalog = await db.scalars(
             select(Course)
-            .where(Course.is_published.is_(True))
-            .order_by(Course.created_at.desc())
-            .limit(200)
+            .where(Course.is_published.is_(True), Course.id.not_in(enrolled_query))
+            .order_by(Course.created_at.desc()).limit(200)
         )
-    )
-    learner_index = _level_index(assessed_level) or 0
+        learner_index = _level_index(assessed_level) or 0
 
-    def _distance(course: Course) -> tuple[int, int, str]:
-        index = _level_index(course.level)
-        if index is None:
-            return (len(_CEFR_ORDER), 0, course.title)
-        return (abs(index - learner_index), index, course.title)
+        def _distance(course: Course) -> tuple[int, int, str]:
+            index = _level_index(course.level)
+            if index is None:
+                return (len(_CEFR_ORDER), 0, course.title)
+            return (abs(index - learner_index), index, course.title)
 
-    suggested = sorted(
-        (course for course in catalog if str(course.id) not in enrolled_ids),
-        key=_distance,
-    )[:_MAX_SUGGESTED]
+        suggested = [
+            {"course_id": str(course.id), "title": course.title, "level": course.level,
+             "description": (course.description or "")[:200], "thumbnail_url": course.thumbnail_url,
+             "total_lessons": int(course.total_lessons or 0),
+             "estimated_duration": int(course.estimated_duration or 0)}
+            for course in sorted(catalog, key=_distance)[:_MAX_SUGGESTED]
+        ]
 
     return {
         "user_id": str(uid),
@@ -139,7 +156,7 @@ async def get_learner_card(
         # So Lexi can tell "you chose B2" from "you passed B2".
         "certified_level": rank_proficiency_level(user),
         "level_verified": level_verified(user),
-        "overall_score": round(float(profile.overall_score or 0.0), 1) if profile else 0.0,
+        "overall_score": round(overall_score, 1),
         "goal": user.goal,
         "interest": user.interest,
         "onboarding_profile": user.onboarding_profile or None,
@@ -151,16 +168,5 @@ async def get_learner_card(
         "exercises_completed": int(profile.total_exercises_completed or 0) if profile else 0,
         "skills": skills,
         "enrolled_courses": enrolled,
-        "suggested_courses": [
-            {
-                "course_id": str(course.id),
-                "title": course.title,
-                "level": course.level,
-                "description": (course.description or "")[:200],
-                "thumbnail_url": course.thumbnail_url,
-                "total_lessons": int(course.total_lessons or 0),
-                "estimated_duration": int(course.estimated_duration or 0),
-            }
-            for course in suggested
-        ],
+        "suggested_courses": suggested,
     }

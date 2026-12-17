@@ -84,24 +84,23 @@ class _FakeRepo extends YouTubeRepository {
 
   @override
   Future<YouTubeSearchResult> searchVideos({
+    bool popular = false,
     required String query,
     int maxResults = 10,
     String? channelId,
     String? pageToken,
   }) async {
-    // loadRecommendations always asks for this query; anything else is a search.
-    if (query != 'Learn English') {
-      if (searchError != null) throw searchError!;
-      return YouTubeSearchResult(
-        videos: searchHits,
-        totalResults: searchHits.length,
-      );
-    }
-    if (recommendedError != null) throw recommendedError!;
+    if (searchError != null) throw searchError!;
     return YouTubeSearchResult(
-      videos: recommended,
-      totalResults: recommended.length,
+      videos: searchHits,
+      totalResults: searchHits.length,
     );
+  }
+
+  @override
+  Future<List<YouTubeVideo>> discoveryVideos() async {
+    if (recommendedError != null) throw recommendedError!;
+    return recommended;
   }
 
   @override
@@ -221,7 +220,7 @@ void main() {
 
       expect(dotCount(tester), 4);
       expect(find.text('Watch now'), findsWidgets);
-      expect(find.text('Video 0'), findsWidgets);
+      expect(find.byType(ContentHero), findsWidgets);
       expect(find.byType(YouTubeShelfCard), findsNWidgets(2));
       expect(
         find.text('For you'),
@@ -276,9 +275,12 @@ void main() {
         tester,
         _FakeRepo(recommended: [for (var i = 0; i < 2; i++) _video(i)]),
       );
-      await tester.tap(find.text('Video 0').first);
+      final title = tester
+          .widget<ContentHero>(find.byType(ContentHero).first)
+          .title;
+      await tester.tap(find.text(title).first);
       await tester.pumpAndSettle();
-      expect(_pushedVideos, ['v0']);
+      expect(_pushedVideos, ['v${title.split(' ').last}']);
       expect(find.text('player page'), findsOneWidget);
     });
 
@@ -290,9 +292,10 @@ void main() {
       final card = find.byType(YouTubeShelfCard).first;
       await tester.ensureVisible(card);
       await tester.pumpAndSettle();
+      final id = tester.widget<YouTubeShelfCard>(card).video.videoId;
       await tester.tap(card);
       await tester.pumpAndSettle();
-      expect(_pushedVideos, ['v4']);
+      expect(_pushedVideos, [id]);
     });
   });
 

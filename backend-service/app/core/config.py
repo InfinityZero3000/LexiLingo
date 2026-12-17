@@ -4,14 +4,16 @@ Application configuration
 Using Pydantic settings for type-safe configuration
 """
 
-import re
+import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Get project root directory and load environment files explicitly.
 # Always load .env first, then override with .env.production in production mode.
@@ -25,13 +27,44 @@ if os.getenv("APP_ENV", "").lower() == "production":
 class Settings(BaseSettings):
     """Application settings."""
 
+    RECSYS_ROLLOUT_PERCENT: int = Field(default=0, ge=0, le=100)
+
     # Application
     APP_NAME: str = "LexiLingo Backend Service"
-    APP_VERSION: str = "1.17.0"
+    APP_VERSION: str = "1.18.0"
     APP_ENV: str = "development"
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
     PORT: int = 8000
+
+    # A campaign is a fixed enrollment cohort; existing participants keep their
+    # seven-day follow-up when recruitment closes. No dates means closed in prod.
+    LEARNING_EVAL_CAMPAIGN_ID: str = ""
+    LEARNING_EVAL_REMINDERS_ENABLED: bool = False
+    LEARNING_EVAL_ENROLLMENT_OPENS_AT: datetime | None = None
+    LEARNING_EVAL_ENROLLMENT_CLOSES_AT: datetime | None = None
+
+    @field_validator(
+        "LEARNING_EVAL_ENROLLMENT_OPENS_AT",
+        "LEARNING_EVAL_ENROLLMENT_CLOSES_AT",
+        "LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT",
+        mode="before",
+    )
+    @classmethod
+    def empty_optional_datetime(cls, value):
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def validate_learning_campaign(self):
+        start, end = self.LEARNING_EVAL_ENROLLMENT_OPENS_AT, self.LEARNING_EVAL_ENROLLMENT_CLOSES_AT
+        if bool(start) != bool(end):
+            raise ValueError("Both learning-eval enrollment dates are required")
+        if start is not None and end is not None:
+            if start.utcoffset() is None or end.utcoffset() is None:
+                raise ValueError("Learning-eval enrollment dates must include a timezone")
+            if end <= start or not self.LEARNING_EVAL_CAMPAIGN_ID.strip():
+                raise ValueError("Learning-eval campaign needs an ID and closes after it opens")
+        return self
 
     @field_validator("DEBUG", mode="before")
     @classmethod
@@ -64,8 +97,9 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str
     DB_ECHO: bool = False
-    DB_POOL_SIZE: int = 20
-    DB_MAX_OVERFLOW: int = 10
+    REDIS_SOCKET_TIMEOUT: float = 1.0
+    DB_POOL_SIZE: int = 15
+    DB_MAX_OVERFLOW: int = 5
 
     @property
     def async_database_url(self) -> str:
@@ -89,13 +123,13 @@ class Settings(BaseSettings):
 
     @property
     def effective_pool_size(self) -> int:
-        """Return larger pool in production (sized for 10k concurrent users)."""
-        return 100 if self.is_production else self.DB_POOL_SIZE
+        """Per-worker pool; UVICORN_WORKERS x (pool + overflow) must stay below postgres max_connections (100)."""
+        return self.DB_POOL_SIZE
 
     @property
     def effective_max_overflow(self) -> int:
         """Return larger overflow in production."""
-        return 50 if self.is_production else self.DB_MAX_OVERFLOW
+        return self.DB_MAX_OVERFLOW
 
     # Security
     SECRET_KEY: str
@@ -130,7 +164,7 @@ class Settings(BaseSettings):
     # so these stay off unless an operator needs them.
     ADMIN_CODE_LOGIN_ENABLED: bool = False
     CORS_ALLOW_ORIGIN_REGEX: str = r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?"
-    ALLOWED_HOSTS: list[str] = [
+    ALLOWED_HOSTS: Annotated[list[str], NoDecode] = [
         "api.lexilingo.me",
         "*.lexilingo.me",
         "lexilingo-backend.onrender.com",
@@ -141,6 +175,8 @@ class Settings(BaseSettings):
     def parse_allowed_hosts(cls, value):
         """Accept either JSON/list values or a comma-separated env var."""
         if isinstance(value, str):
+            if value.lstrip().startswith("["):
+                return json.loads(value)
             return [host.strip() for host in value.split(",") if host.strip()]
         return value
 
@@ -278,6 +314,7 @@ class Settings(BaseSettings):
     LEARNER_STATE_MAX_BODY_BYTES: int = 512 * 1024
     LEARNER_STATE_OUTBOX_BATCH_SIZE: int = 100
     LEARNER_STATE_OUTBOX_POLL_MS: int = 100
+    LEARNER_STATE_OUTBOX_IDLE_MAX_MS: int = 1000
     LEARNER_STATE_OUTBOX_LEASE_SECONDS: int = 30
     LEARNER_STATE_OUTBOX_MAX_ATTEMPTS: int = 10
     LEARNER_STATE_STATEMENT_TIMEOUT_MS: int = 100
@@ -285,6 +322,8 @@ class Settings(BaseSettings):
     CONTENT_AGENT_SERVICE_TOKEN: str = ""
     CONTENT_AGENT_UPLOAD_TTL_DAYS: int = 7
     CONTENT_AGENT_AI_TIMEOUT_SECONDS: float = 120.0
+    # One lesson: word entries, the lesson itself, the blind check, and rate-limit waits.
+    CONTENT_AGENT_GENERATE_TIMEOUT_SECONDS: float = 300.0
     CONTENT_AGENT_MAX_ACTIVE_JOBS_PER_ADMIN: int = 5
 
     # Ranking / Gamification Agent
@@ -349,10 +388,14 @@ class Settings(BaseSettings):
     # Trusted reverse-proxy IPs (comma-separated) allowed to set X-Forwarded-For.
     # Set to your load balancer IP(s) in production; leave empty for dev/direct deployments.
     TRUSTED_PROXIES: str = ""
+    RATE_LIMIT_PER_MINUTE: int = 600
+    RATE_LIMIT_PER_HOUR: int = 20000
+    RATE_LIMIT_ALLOWLIST: str = ""
 
     # Groq (vocabulary auto-translation; comma-separated pool like ai-service)
     GROQ_API_KEYS: str | None = None
     GROQ_API_KEY: str | None = None
+    VOCAB_AUDIO_ENABLED: bool = False
     VOCAB_AUTO_TRANSLATE_ENABLED: bool = True
     # The worker runs concurrency=1 and also sends reminders; keep a sweep to ~1-2 min.
     VOCAB_ENRICH_SWEEP_BATCH: int = 10

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../../../core/widgets/content_kit.dart';
@@ -169,141 +170,48 @@ class AudioPlayerControls extends StatelessWidget {
   //  Speed bottom sheet
   // ──────────────────────────────────────
 
-  void _showSpeedSheet(BuildContext context) {
+  Future<void> _showSpeedSheet(BuildContext context) async {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (_) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Text(
-                    'podcast.playbackSpeed'.tr(),
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                ...speeds.map((s) {
-                  final isSelected = s == playbackSpeed;
-                  return ListTile(
-                    leading: const Icon(Icons.speed_rounded),
-                    title: Text(
-                      s == 1.0 ? '1.0× · ${'podcast.speedNormal'.tr()}' : '$s×',
-                      style: TextStyle(
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.normal,
-                        color: isSelected
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                      ),
-                    ),
-                    trailing: isSelected
-                        ? Icon(
-                            Icons.check_rounded,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
-                        : null,
-                    onTap: () {
-                      onSpeedChange(s);
-                      Navigator.pop(context);
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
-        );
+    final speed = await showChoiceSheet<double>(
+      context,
+      title: 'podcast.playbackSpeed'.tr(),
+      selected: playbackSpeed,
+      options: {
+        for (final s in speeds)
+          s: s == 1.0 ? '1.0× · ${'podcast.speedNormal'.tr()}' : '$s×',
       },
     );
+    if (speed != null) onSpeedChange(speed);
   }
 
   // ──────────────────────────────────────
   //  Sleep timer bottom sheet
   // ──────────────────────────────────────
 
-  void _showSleepTimerSheet(BuildContext context) {
+  Future<void> _showSleepTimerSheet(BuildContext context) async {
     const presetMinutes = [5, 15, 30, 45, 60];
-    final isActive = sleepTimerSecondsRemaining != null;
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (_) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Text(
-                    'podcast.sleepTimer'.tr(),
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (isActive)
-                  ListTile(
-                    leading: Icon(
-                      Icons.bedtime_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    title: Text(
-                      'podcast.sleepTimerCancel'.tr(
-                        namedArgs: {
-                          'count':
-                              '${((sleepTimerSecondsRemaining ?? 0) / 60).ceil()}',
-                        },
-                      ),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                    onTap: () {
-                      onSleepTimerSet(null);
-                      Navigator.pop(context);
-                    },
-                  )
-                else
-                  ListTile(
-                    leading: const Icon(Icons.bedtime_outlined),
-                    title: Text('podcast.sleepTimerOff'.tr()),
-                    onTap: () => Navigator.pop(context),
-                  ),
-                ...presetMinutes.map((minutes) {
-                  return ListTile(
-                    leading: const Icon(Icons.bedtime_outlined),
-                    title: Text(
-                      'podcast.sleepTimerMinutes'.tr(
-                        namedArgs: {'count': '$minutes'},
-                      ),
-                    ),
-                    onTap: () {
-                      onSleepTimerSet(Duration(minutes: minutes));
-                      Navigator.pop(context);
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
-        );
+    final remaining = sleepTimerSecondsRemaining;
+    // 0 is "no timer": turns a running one off.
+    final minutes = await showChoiceSheet<int>(
+      context,
+      title: 'podcast.sleepTimer'.tr(),
+      selected: remaining == null ? 0 : null,
+      options: {
+        0: remaining == null
+            ? 'podcast.sleepTimerOff'.tr()
+            : 'podcast.sleepTimerCancel'.tr(
+                namedArgs: {'count': '${(remaining / 60).ceil()}'},
+              ),
+        for (final m in presetMinutes)
+          m: 'podcast.sleepTimerMinutes'.tr(namedArgs: {'count': '$m'}),
       },
     );
+    if (minutes == null) return;
+    if (minutes > 0) {
+      onSleepTimerSet(Duration(minutes: minutes));
+    } else if (remaining != null) {
+      onSleepTimerSet(null);
+    }
   }
 
   // ──────────────────────────────────────

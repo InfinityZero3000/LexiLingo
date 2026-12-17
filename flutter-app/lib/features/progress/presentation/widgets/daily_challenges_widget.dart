@@ -8,6 +8,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Daily Challenges Card for Home Screen
 /// Shows today's challenges with progress
@@ -24,7 +25,9 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
     super.initState();
     // Load challenges when card is shown
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<DailyChallengesProvider>().loadChallenges();
+      context.read<DailyChallengesProvider>().loadChallenges(
+        maxAge: kPassiveReloadWindow,
+      );
     });
   }
 

@@ -6,7 +6,9 @@ import json
 from datetime import datetime
 from typing import Any
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.blank_contract import question_bank_problems
 
 from app.schemas.validators import cefr_field, not_null
 
@@ -134,6 +136,15 @@ class QuestionBase(BaseModel):
 
 class QuestionCreate(QuestionBase):
     _level = cefr_field("difficulty_level")
+
+    @model_validator(mode="after")
+    def answer_fits_prompt(self) -> "QuestionCreate":
+        problems = question_bank_problems(
+            self.prompt, self.question_type, self.options, self.answer
+        )
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
 
 
 class QuestionUpdate(BaseModel):

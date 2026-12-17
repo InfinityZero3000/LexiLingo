@@ -14,8 +14,8 @@ HEALTH_TIMEOUT_SEC="${HEALTH_TIMEOUT_SEC:-300}"
 ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
 DRY_RUN="${DRY_RUN:-false}"
 
-APP_SERVICES="backend-service backend-reminder-worker backend-reminder-beat ai-service"
-CORE_CONTAINERS="lexilingo-gateway lexilingo-postgres lexilingo-mongodb lexilingo-redis lexilingo-backend-service lexilingo-reminder-worker lexilingo-reminder-beat lexilingo-ai-service"
+APP_SERVICES="backend-service backend-reminder-worker ai-service"
+CORE_CONTAINERS="lexilingo-gateway lexilingo-postgres lexilingo-mongodb lexilingo-redis lexilingo-backend-service lexilingo-reminder-worker lexilingo-ai-service"
 
 log() { printf '[auto-deploy] %s\n' "$*"; }
 
@@ -53,7 +53,7 @@ services_for_changes() {
     esac
   done
   local out=""
-  if [[ "${backend}" == 1 ]]; then out="backend-service backend-reminder-worker backend-reminder-beat"; fi
+  if [[ "${backend}" == 1 ]]; then out="backend-service backend-reminder-worker"; fi
   if [[ "${ai}" == 1 ]]; then out="${out:+${out} }ai-service"; fi
   printf '%s\n' "${out}"
 }

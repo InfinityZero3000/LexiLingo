@@ -56,19 +56,7 @@ class MultipleChoiceWidget extends StatelessWidget {
       children: [
         if (before.isNotEmpty)
           Text(before, style: style.copyWith(color: colors.textPrimary)),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          width: 80,
-          height: 28,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: colors.primary,
-                width: AppBorderWidth.regular,
-              ),
-            ),
-          ),
-        ),
+        ExerciseBlankLine(color: colors.primary),
         if (after != null && after.isNotEmpty)
           Text(after, style: style.copyWith(color: colors.textPrimary)),
       ],

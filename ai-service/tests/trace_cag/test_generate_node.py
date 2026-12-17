@@ -5,6 +5,8 @@ The generate_node is responsible for generating personalized
 tutor responses based on diagnosis results.
 """
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -412,18 +414,68 @@ class TestPersonalizationHint:
                 "diagnosis_root_causes": ["concept:grammar.tenses"],
                 "learner_concept_states": {
                     "concept:grammar.tenses": {
-                        "error_count": 3,
+                        "attempt_count": 4,
                         "mastery_probability": 0.3,
+                        "last_interacted_at": datetime.now(timezone.utc).isoformat(),
                     }
                 },
             },
             "B1",
             "standard",
         )
-        assert "persistent track record" in prompt
+        assert "in recent conversations or practice" in prompt
         assert "tenses" in prompt
         # Only one hint fires per turn — Postgres wins, Redis fallback is skipped.
         assert "article error" not in prompt
+
+    def test_a_struggling_hint_never_replaces_the_correction_or_its_fix_block(self):
+        # r5-v2 (2026-12-11): with the old wording the read arm dropped the fix block in 22 of 200 weak turns
+        # (off 84.5% vs read 79%) and lost 19 of them, because "don't call it out" read as "skip the correction".
+        from api.services.trace_cag.generate import _build_base_system_prompt
+
+        durable = _build_base_system_prompt(
+            {
+                "learner_profile": {"level": "B1"},
+                "diagnosis_root_causes": ["concept:grammar.tenses"],
+                "learner_concept_states": {
+                    "concept:grammar.tenses": {
+                        "attempt_count": 4,
+                        "mastery_probability": 0.3,
+                        "last_interacted_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                },
+            },
+            "B1",
+            "standard",
+        )
+        cached = _build_base_system_prompt(
+            {"learner_profile": {"level": "B1", "common_errors": ["tense_error"]}}, "B1", "standard"
+        )
+        for prompt in (durable, cached):
+            assert "Correct this turn's error exactly as you normally would" in prompt
+            assert "including the fix block whenever you would normally use one" in prompt
+            assert "never replaces the correction" in prompt
+            assert "never tell the learner the mistake keeps happening" in prompt.replace("\n", " ")
+
+    def test_two_chat_errors_in_the_window_fire_the_hint_and_it_expires(self):
+        from api.services.trace_cag.generate import _build_base_system_prompt
+
+        def prompt(days_ago: float) -> str:
+            last = datetime.now(timezone.utc) - timedelta(days=days_ago)
+            return _build_base_system_prompt(
+                {
+                    "learner_profile": {"level": "B1"},
+                    "diagnosis_root_causes": ["concept:grammar.tenses"],
+                    "learner_chat_errors": {
+                        "concept:grammar.tenses": {"count_14d": 2, "last_error_at": last.isoformat()}
+                    },
+                },
+                "B1",
+                "standard",
+            )
+
+        assert "in recent conversations or practice" in prompt(1)
+        assert "in recent conversations or practice" not in prompt(15)
 
     def test_durable_concept_state_ignored_when_mastery_is_fine(self):
         from api.services.trace_cag.generate import _build_base_system_prompt
@@ -442,7 +494,7 @@ class TestPersonalizationHint:
             "B1",
             "standard",
         )
-        assert "persistent track record" not in prompt
+        assert "in recent conversations or practice" not in prompt
 
     def test_falls_back_to_redis_cache_when_concept_state_missing(self):
         from api.services.trace_cag.generate import _build_base_system_prompt
@@ -459,6 +511,6 @@ class TestPersonalizationHint:
             "B1",
             "standard",
         )
-        assert "persistent track record" not in prompt
+        assert "in recent conversations or practice" not in prompt
         assert "repeatedly struggled" in prompt
         assert "article error" in prompt

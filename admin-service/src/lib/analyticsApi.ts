@@ -69,6 +69,34 @@ export type ActivationFunnel = {
 export const getActivationFunnel = (days: number = 90) =>
   apiFetch<ActivationFunnel>(`${base()}/dashboard/activation-funnel?days=${days}`);
 
+/* ─── Learning outcomes ───────────────────────────────── */
+
+export type DelayedRetention = {
+  n: number;
+  correct: number;
+  rate: number | null;
+  ci_low: number | null;
+  ci_high: number | null;
+  unknown: number;
+  learners: number;
+};
+
+export type LearningOutcomes = {
+  window: { since: string; until: string };
+  learners: number;
+  active_learners: number;
+  observations: number;
+  delayed_retention: DelayedRetention;
+  weekly: (DelayedRetention & { week_start: string })[];
+  err_k: Record<string, number>;
+  source_data_since: string | null;
+};
+
+export const getLearningOutcomes = (sinceDays: number = 90) => {
+  const since = new Date(Date.now() - sinceDays * 86_400_000).toISOString();
+  return apiFetch<LearningOutcomes>(`${base()}/learning-outcomes?since=${encodeURIComponent(since)}`);
+};
+
 /* ─── Content Performance ─────────────────────────────── */
 
 export type CoursePerformance = {

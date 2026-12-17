@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     # ============================================================
     LEARNER_STATE_MODE: str = Field(default="off", pattern=r"^(off|shadow|read|primary)$")
     LEARNER_STATE_API_URL: str = "http://backend-service:8000/api/v1/internal"
+    # Admin-approved prerequisite_of edges are pulled from backend-service; 0 turns the pull off.
+    KG_APPROVED_PREREQ_REFRESH_SECONDS: int = Field(default=300, ge=0, le=86400)
     LEARNER_STATE_INTERNAL_TOKEN: str = ""
     LEARNER_STATE_INTERNAL_AUDIENCE: str = "lexilingo-backend"
     # Prod 2026-11-30: a read takes ~20 ms, ~5 of it SQL; the rest is backend middleware and
@@ -106,8 +108,7 @@ class Settings(BaseSettings):
     LEARNER_STATE_CIRCUIT_FAILURES: int = Field(default=5, ge=1, le=100)
     LEARNER_STATE_CIRCUIT_RESET_SECONDS: float = Field(default=30.0, ge=0.1, le=600.0)
     OPS_ERROR_REPORTING_ENABLED: bool = True
-    LEARNER_OBSERVATION_DIAGNOSED_ONLY: bool = False
-    KUZU_USER_MASTERY_WRITES_ENABLED: bool = True
+    LEARNER_OBSERVATION_DIAGNOSED_ONLY: bool = True
     KG_ENABLED: bool = True
     KG_EXPANSION_ENABLED: bool = True
     KG_MASTERY_TRAVERSAL: bool = False
@@ -409,9 +410,6 @@ class Settings(BaseSettings):
     # LLaMA3-8B-VI - Vietnamese explanations (lazy load)
     LLAMA_MODEL_NAME: str = os.getenv("LLAMA_MODEL_NAME", "vilm/vinallama-7b-chat")
     
-    # HuBERT - Pronunciation analysis
-    HUBERT_MODEL_NAME: str = os.getenv("HUBERT_MODEL_NAME", "facebook/hubert-large-ls960-ft")
-    HUBERT_DEVICE: str = os.getenv("HUBERT_DEVICE", "cpu")
 
     # ============================================================
     # STT / TTS Configuration

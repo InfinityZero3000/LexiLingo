@@ -33,6 +33,12 @@ class LessonProgress {
 class UnitRoadmap {
   final String unitId;
   final int unitNumber;
+
+  // Null means this backend has no unit reward contract.
+  final int? rewardGems;
+  final bool rewardClaimed;
+  final int? bonusGems;
+  final bool bonusClaimed;
   final String title;
   final String? description;
   final int totalLessons;
@@ -46,6 +52,10 @@ class UnitRoadmap {
   const UnitRoadmap({
     required this.unitId,
     required this.unitNumber,
+    this.rewardGems,
+    this.rewardClaimed = false,
+    this.bonusGems,
+    this.bonusClaimed = false,
     required this.title,
     this.description,
     required this.totalLessons,

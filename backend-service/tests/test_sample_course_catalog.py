@@ -143,3 +143,43 @@ async def test_seed_leaves_a_course_with_an_ambiguous_exercise_as_a_draft(
         (await db_session.execute(select(Course.title, Course.is_published))).all()
     )
     assert flags[catalog[0]["title"]] is False
+
+
+@pytest.mark.asyncio
+async def test_seeded_courses_stay_drafts_until_their_lessons_are_reviewed(db_session: AsyncSession):
+    from app.services import admin_seed_service
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    await admin_seed_service.seed_courses(db_session, category_ids)
+    await db_session.commit()
+
+    assert not any(
+        (await db_session.execute(select(Course.is_published))).scalars().all()
+    )
+    lessons = (await db_session.execute(select(Lesson))).scalars().all()
+    assert {lesson.review_status for lesson in lessons} == {"needs_review"}
+    assert {lesson.content["provenance"]["origin"] for lesson in lessons} == {"seed"}
+
+
+@pytest.mark.asyncio
+async def test_seed_publish_goes_through_a_publish_record_and_is_refused_in_production(
+    db_session: AsyncSession, monkeypatch
+):
+    from app.core.config import settings
+    from app.models.course import CoursePublishRecord
+    from app.services import admin_seed_service
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    monkeypatch.setattr(type(settings), "is_production", property(lambda self: True))
+    with pytest.raises(RuntimeError):
+        await admin_seed_service.seed_courses(db_session, category_ids, publish=True)
+    await db_session.rollback()
+    monkeypatch.undo()
+
+    _, category_ids = await admin_seed_service.seed_course_categories(db_session)
+    await admin_seed_service.seed_courses(db_session, category_ids, publish=True)
+    await db_session.commit()
+
+    assert all((await db_session.execute(select(Course.is_published))).scalars().all())
+    records = (await db_session.execute(select(CoursePublishRecord))).scalars().all()
+    assert records and records[0].overrides == [{"check": "seed", "reason": "development seed"}]

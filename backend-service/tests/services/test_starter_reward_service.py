@@ -179,5 +179,5 @@ async def test_starter_reward_notification_is_written_in_the_learners_language(d
             select(Notification).where(Notification.user_id == user.id)
         )
     ).scalar_one()
-    assert note.title == "🎁 환영 선물!"
+    assert note.title == "환영 선물!"
     assert note.body == "젬 100개가 지갑에 추가됐어요."

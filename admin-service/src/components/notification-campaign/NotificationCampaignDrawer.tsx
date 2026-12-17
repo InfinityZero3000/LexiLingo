@@ -1,6 +1,7 @@
 import { useConfirm } from "../ConfirmDialog";
 import { useI18n } from "../../lib/i18n";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
+import { useJobActions } from "../../lib/useJobActions";
 import {
   AlertTriangle,
   Bell,
@@ -30,78 +31,29 @@ import {
   type NotificationCampaignJob,
 } from "../../lib/notificationCampaignApi";
 
-const POLL_MS = 2500;
-
 type Props = {
   job: NotificationCampaignJob;
   onClose: () => void;
   onJobUpdated: (job: NotificationCampaignJob) => void;
 };
 
-export function NotificationCampaignDrawer({ job: initialJob, onClose, onJobUpdated }: Props) {
-  const [job, setJob] = useState<NotificationCampaignJob>(initialJob);
+export function NotificationCampaignDrawer({ job, onClose, onJobUpdated }: Props) {
   const confirm = useConfirm();
   const { t } = useI18n();
-  const [applying, setApplying] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(true);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const updateJob = useCallback(
-    (updated: NotificationCampaignJob) => {
-      setJob(updated);
-      onJobUpdated(updated);
-    },
-    [onJobUpdated]
+  const { runAction, pending, actionError } = useJobActions(
+    job.id,
+    isNotificationCampaignJobActive(job.status),
+    getNotificationCampaignJob,
+    onJobUpdated,
   );
 
-  useEffect(() => {
-    if (!isNotificationCampaignJobActive(job.status)) return;
-    pollRef.current = setInterval(async () => {
-      try {
-        const updated = await getNotificationCampaignJob(job.id);
-        updateJob(updated);
-        if (!isNotificationCampaignJobActive(updated.status)) {
-          clearInterval(pollRef.current!);
-        }
-      } catch {
-        // ignore transient
-      }
-    }, POLL_MS);
-    return () => clearInterval(pollRef.current!);
-  }, [job.id, job.status, updateJob]);
-
-  async function handleApply() {
-    setActionError(null);
-    setApplying(true);
-    try {
-      const updated = await applyNotificationCampaignJob(job.id);
-      updateJob(updated);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Apply failed.");
-    } finally {
-      setApplying(false);
-    }
-  }
+  const handleApply = () => runAction(() => applyNotificationCampaignJob(job.id), "Apply failed.");
+  const handleRetry = () => runAction(() => retryNotificationCampaignJob(job.id), "Retry failed.");
 
   async function handleCancel() {
     const ok = await confirm({ message: t.deletion.cancelJob, confirmLabel: t.deletion.cancelJobAction, danger: true });
-    if (!ok) return;
-    setActionError(null);
-    try {
-      updateJob(await cancelNotificationCampaignJob(job.id));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Cancel failed.");
-    }
-  }
-
-  async function handleRetry() {
-    setActionError(null);
-    try {
-      updateJob(await retryNotificationCampaignJob(job.id));
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Retry failed.");
-    }
+    if (ok) await runAction(() => cancelNotificationCampaignJob(job.id), "Cancel failed.");
   }
 
   const statusTone: Record<string, string> = {
@@ -272,6 +224,7 @@ export function NotificationCampaignDrawer({ job: initialJob, onClose, onJobUpda
             <button
               type="button"
               onClick={handleCancel}
+              disabled={pending}
               className="ghost-button small danger"
               style={{ borderRadius: 9999 }}
             >
@@ -282,6 +235,7 @@ export function NotificationCampaignDrawer({ job: initialJob, onClose, onJobUpda
             <button
               type="button"
               onClick={handleRetry}
+              disabled={pending}
               className="ghost-button small notification-action-button"
               style={{ borderRadius: 9999 }}
             >
@@ -293,11 +247,11 @@ export function NotificationCampaignDrawer({ job: initialJob, onClose, onJobUpda
           <button
             type="button"
             onClick={handleApply}
-            disabled={applying}
+            disabled={pending}
             className="primary-button"
             style={{ borderRadius: 9999 }}
           >
-            {applying ? "Sending…" : "Send Campaign"}
+            {pending ? "Sending…" : "Send Campaign"}
           </button>
         )}
       </div>

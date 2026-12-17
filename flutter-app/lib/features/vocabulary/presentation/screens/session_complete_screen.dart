@@ -18,7 +18,15 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 class SessionCompleteScreen extends StatefulWidget {
   final ReviewSessionEntity session;
 
-  const SessionCompleteScreen({super.key, required this.session});
+  /// Only a quiz has an answer key. Other sessions can mix self-ratings
+  /// and speaking practice, so a percentage would be misleading.
+  final bool isQuiz;
+
+  const SessionCompleteScreen({
+    super.key,
+    required this.session,
+    this.isQuiz = false,
+  });
 
   @override
   State<SessionCompleteScreen> createState() => _SessionCompleteScreenState();
@@ -36,7 +44,7 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
 
     // Start confetti animation
     Future.delayed(const Duration(milliseconds: 500), () {
-      _confettiController.play();
+      if (mounted) _confettiController.play();
     });
 
     // Update streak after review session complete, then show milestone if reached
@@ -64,8 +72,7 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final accuracy = session.accuracy;
-    final duration = session.completedAt!.difference(session.startedAt);
+
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -110,95 +117,63 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Column(
                   children: [
-                    const SizedBox(height: 40),
-
-                    // Success icon
-                    Container(
-                      width: 120,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        color: context.status.success.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: AnimatedCheckmark(
-                          color: context.status.success,
-                          size: 70,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 32),
-
-                    // Title
-                    Text(
-                      'flashcard.sessionCompleteTitle'.tr(),
-                      style: Theme.of(context).textTheme.headlineLarge!
-                          .copyWith(fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Motivational message
-                    Text(
-                      _getMotivationalMessage(accuracy),
-                      style: TextStyle(
-                        fontSize: 18,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-
-                    const SizedBox(height: 48),
-
-                    // Stats cards — staggered reveal + XP/count-up micro-interaction
                     Expanded(
                       child: SingleChildScrollView(
-                        child: StaggeredList(
-                          itemDelay: const Duration(milliseconds: 90),
+                        child: Column(
                           children: [
-                            _StatCard(
-                              icon: Icons.assignment_turned_in,
-                              label: 'flashcard.wordsReviewed'.tr(),
-                              countTo: session.totalCards,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
                             const SizedBox(height: 16),
-                            _StatCard(
-                              icon: Icons.check_circle,
-                              label: 'flashcard.correctAnswers'.tr(),
-                              countTo: session.correctCount,
-                              subtitle: 'flashcard.accuracySubtitle'.tr(
-                                namedArgs: {
-                                  'percent': accuracy.toStringAsFixed(1),
-                                },
+
+                            // Success icon
+                            Container(
+                              width: 88,
+                              height: 88,
+                              decoration: BoxDecoration(
+                                color: context.status.success.withValues(alpha: 0.2),
+                                shape: BoxShape.circle,
                               ),
-                              color: context.status.success,
+                              child: Center(
+                                child: AnimatedCheckmark(
+                                  color: context.status.success,
+                                  size: 52,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 16),
-                            _StatCard(
-                              icon: Icons.star,
-                              label: 'flashcard.xpEarned'.tr(),
-                              countTo: session.totalXpEarned,
-                              countPrefix: '+',
-                              color: context.status.warning,
+
+                            const SizedBox(height: 20),
+
+                            // Title
+                            Text(
+                              'flashcard.sessionCompleteTitle'.tr(),
+                              style: Theme.of(context).textTheme.headlineLarge!
+                                  .copyWith(fontWeight: FontWeight.bold),
+                              textAlign: TextAlign.center,
                             ),
+
                             const SizedBox(height: 16),
-                            _StatCard(
-                              icon: Icons.timer,
-                              label: 'flashcard.timeSpent'.tr(),
-                              value: _formatDuration(duration),
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
+
+                            // Motivational message
+                            Text(
+                              widget.isQuiz
+                                  ? _getMotivationalMessage(session.accuracy)
+                                  : 'flashcard.greatJobMotivation'.tr(),
+                              style: TextStyle(
+                                fontSize: 18,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+
+                            const SizedBox(height: 24),
+
+                            ReviewSessionStats(
+                              session: session,
+                              isQuiz: widget.isQuiz,
                             ),
                           ],
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
                     // Action buttons
                     Row(
@@ -263,6 +238,65 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
     } else {
       return 'flashcard.keepPracticingMotivation'.tr();
     }
+  }
+}
+
+/// Statistics for the completed session, independent of celebration effects.
+class ReviewSessionStats extends StatelessWidget {
+  const ReviewSessionStats({
+    super.key,
+    required this.session,
+    required this.isQuiz,
+  });
+
+  final ReviewSessionEntity session;
+  final bool isQuiz;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = session.completedAt?.difference(session.startedAt);
+    return StaggeredList(
+      itemDelay: const Duration(milliseconds: 90),
+      children: [
+        _StatCard(
+          icon: Icons.assignment_turned_in,
+          label: 'flashcard.wordsReviewed'.tr(),
+          countTo: session.reviewedCards,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        const SizedBox(height: 16),
+        if (isQuiz) ...[
+          _StatCard(
+            icon: Icons.check_circle,
+            label: 'flashcard.correctAnswers'.tr(),
+            countTo: session.correctCount,
+            subtitle: 'flashcard.accuracySubtitle'.tr(
+              namedArgs: {
+                'percent': session.accuracy.toStringAsFixed(1),
+              },
+            ),
+            color: context.status.success,
+          ),
+          const SizedBox(height: 16),
+        ],
+        _StatCard(
+          icon: Icons.star,
+          label: 'flashcard.xpEarned'.tr(),
+          countTo: session.totalXpEarned,
+          countPrefix: '+',
+          color: context.status.warning,
+        ),
+        if (duration != null) ...[
+          const SizedBox(height: 16),
+          _StatCard(
+            icon: Icons.timer,
+            label: 'flashcard.timeSpent'.tr(),
+            value: _formatDuration(duration),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ],
+    );
   }
 
   String _formatDuration(Duration duration) {

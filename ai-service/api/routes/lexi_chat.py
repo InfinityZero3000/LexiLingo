@@ -160,30 +160,29 @@ async def lexi_chat(
     request_hash = svc.idempotency_request_hash(request)
     # A key only means something inside an existing session: without one a fresh
     # session id is minted, so a replay could never match.
+    claim = None
     idem_key = x_idempotency_key if request.session_id else None
     history: list[Dict[str, Any]] = []
     if request.session_id:
         session_id = request.session_id
         history = await svc.prepare_existing_lexi_session(session_id, current_user, db)
         if idem_key:
-            cached_response = await svc.replay_or_claim(
+            claim = await svc.lexi_idempotency_store.replay_or_claim(
                 user_id=request.user_id,
                 session_id=session_id,
                 idempotency_key=idem_key,
                 request_hash=request_hash,
             )
-            if cached_response:
-                return LexiChatResponse(**cached_response)
+            if isinstance(claim, dict):
+                return LexiChatResponse(**claim)
 
     try:
         return await _run_lexi_chat(
-            request, request_id, start_time, history, idem_key, request_hash, db, current_user,
+            request, request_id, start_time, history, claim, db, current_user,
         )
     finally:
-        if idem_key:
-            await svc.lexi_idempotency_store.release(
-                user_id=request.user_id, session_id=request.session_id, idempotency_key=idem_key,
-            )
+        if claim is not None:
+            await svc.lexi_idempotency_store.finish(claim)
 
 
 async def _run_lexi_chat(
@@ -191,8 +190,7 @@ async def _run_lexi_chat(
     request_id: str,
     start_time: float,
     history: list[Dict[str, Any]],
-    idem_key: str | None,
-    request_hash: str,
+    claim: svc.IdempotencyClaim | None,
     db: AsyncIOMotorDatabase,
     current_user: AuthenticatedUser,
 ) -> LexiChatResponse:
@@ -214,6 +212,7 @@ async def _run_lexi_chat(
         request=request,
         session_id=session_id,
         history=history,
+        claim=claim,
         db=db,
         quota=quota,
         start_time=start_time,
@@ -254,12 +253,9 @@ async def _run_lexi_chat(
         metadata=result.metadata,
     )
 
-    if idem_key:
+    if claim is not None:
         await svc.remember_response(
-            user_id=request.user_id,
-            session_id=session_id,
-            idempotency_key=idem_key,
-            request_hash=request_hash,
+            claim=claim,
             response=response.model_dump(),
             model_used=result.model_used,
         )
@@ -326,18 +322,19 @@ async def lexi_stream_chat(
         "X-Accel-Buffering": "no",
     }
     # Same order as /chat: ownership, then replay, then quota.
+    claim = None
     idem_key = x_idempotency_key if request.session_id else None
     request_hash = svc.idempotency_request_hash(request)
     if idem_key:
-        cached_response = await svc.replay_or_claim(
+        claim = await svc.lexi_idempotency_store.replay_or_claim(
             user_id=request.user_id,
             session_id=session_id,
             idempotency_key=idem_key,
             request_hash=request_hash,
         )
-        if cached_response:
+        if isinstance(claim, dict):
             return StreamingResponse(
-                svc.replay_lexi_stream(cached_response),
+                svc.replay_lexi_stream(claim),
                 media_type="text/event-stream",
                 headers=sse_headers,
             )
@@ -349,10 +346,8 @@ async def lexi_stream_chat(
             timeout=quota_timeout_s,
         )
     except BaseException as exc:
-        if idem_key:
-            await svc.lexi_idempotency_store.release(
-                user_id=request.user_id, session_id=session_id, idempotency_key=idem_key,
-            )
+        if claim is not None:
+            await svc.lexi_idempotency_store.finish(claim)
         if not isinstance(exc, asyncio.TimeoutError):
             raise
         logger.error(
@@ -374,8 +369,7 @@ async def lexi_stream_chat(
             request_id=request_id,
             current_user=current_user,
             db=db,
-            idempotency_key=idem_key,
-            request_hash=request_hash,
+            claim=claim,
             pre_handler_ms=pre_handler_ms(request_context.scope, start_time),
         ),
         media_type="text/event-stream",

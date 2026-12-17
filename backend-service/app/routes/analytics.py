@@ -5,7 +5,7 @@ Endpoints for dashboard charts, user metrics, content performance, and vocabular
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Date, Text, and_, case, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.models.progress import (
     UserProgress,
 )
 from app.models.user import User
+from app.services.learning_outcomes import learning_outcomes_report
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 
 router = APIRouter(prefix="/admin/analytics", tags=["Analytics"])
@@ -428,6 +429,25 @@ async def get_activation_funnel(
             "eligible yet."
         ),
     }
+
+
+@router.get("/learning-outcomes")
+async def get_learning_outcomes(
+    since: datetime | None = Query(None),
+    until: datetime | None = Query(None),
+    admin: User = Depends(require_resource("analytics")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delayed retention on objectively graded reviews, plus ERR_k; same real-user filter as the other analytics, minus test-role accounts."""
+    until = until or datetime.now(timezone.utc)
+    since = since or until - timedelta(days=90)
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    if since >= until:
+        raise HTTPException(status_code=422, detail="since must be earlier than until")
+    return await learning_outcomes_report(db, since, until)
 
 
 # ============================================================================

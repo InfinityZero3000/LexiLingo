@@ -11,6 +11,7 @@ Phase 0 Infrastructure: Required by all content features.
 import logging
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 from app.core.redis import RedisClient
@@ -56,6 +57,7 @@ class QuotaManager:
     LIMITS: dict[str, int] = {
         "newsapi": 80,          # actual: 100 req/day
         "newsdata": 160,        # actual: 200 req/day
+        "youtube_search": 80,   # separate 100 searches/day budget
         "youtube": 8000,        # actual: 10,000 units/day
         "podcastindex": 500,    # actual: unlimited (self-imposed respectful limit)
         "openlibrary": 1000,    # actual: unlimited
@@ -71,7 +73,9 @@ class QuotaManager:
     @classmethod
     def _redis_key(cls, api_name: str) -> str:
         """Generate date-keyed Redis key (auto-resets daily)."""
-        return f"quota:{api_name}:{_utc_today().isoformat()}"
+        day = (datetime.now(ZoneInfo("America/Los_Angeles")).date()
+               if api_name in ("youtube", "youtube_search") else _utc_today())
+        return f"quota:{api_name}:{day.isoformat()}"
     
     @classmethod
     async def check_status(cls, api_name: str, cost: int = 1) -> QuotaStatus:
@@ -162,7 +166,7 @@ class QuotaManager:
         
         key = cls._redis_key(api_name)
         new_count = await redis.incrby(key, cost)
-        await redis.expire(key, 86400)  # Auto-expire after 24h (cleanup)
+        await redis.expire(key, 93600 if api_name.startswith("youtube") else 86400)
         
         ratio = new_count / budget
         
@@ -215,7 +219,7 @@ class QuotaManager:
             "status": status.value,
             "warning_at": int(budget * cls.WARNING_THRESHOLD),
             "critical_at": int(budget * cls.CRITICAL_THRESHOLD),
-            "resets_in": cls.get_reset_time(),
+            "resets_in": cls.get_reset_time(api_name),
         }
     
     @classmethod
@@ -224,15 +228,16 @@ class QuotaManager:
         return [await cls.get_usage(api) for api in cls.LIMITS]
     
     @classmethod
-    def get_reset_time(cls) -> str:
-        """Return human-readable time until daily quota resets (midnight UTC)."""
-        now = datetime.now(timezone.utc)
+    def get_reset_time(cls, api_name: str = "") -> str:
+        """YouTube uses midnight Pacific Time, including DST transitions."""
+        zone = ZoneInfo("America/Los_Angeles") if api_name.startswith("youtube") else timezone.utc
+        now = datetime.now(zone)
         reset = (now + timedelta(days=1)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
-        remaining = reset - now
-        hours = remaining.seconds // 3600
-        minutes = (remaining.seconds % 3600) // 60
+        remaining = reset.astimezone(timezone.utc) - now.astimezone(timezone.utc)
+        hours, seconds = divmod(int(remaining.total_seconds()), 3600)
+        minutes = seconds // 60
         return f"{hours}h {minutes}m"
     
     @classmethod

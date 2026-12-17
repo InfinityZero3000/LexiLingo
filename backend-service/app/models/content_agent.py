@@ -134,7 +134,7 @@ class ContentProvenance(Base):
     id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
     job_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
-        ForeignKey("content_agent_jobs.id", ondelete="CASCADE"),
+        ForeignKey("content_agent_jobs.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )

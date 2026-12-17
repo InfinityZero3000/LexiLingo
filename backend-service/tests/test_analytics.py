@@ -1,7 +1,7 @@
 """Tests for Phase 1 dashboard analytics API."""
 
 import pytest
-from datetime import datetime
+from datetime import datetime, timedelta
 from httpx import AsyncClient, ASGITransport
 
 from app.main import app
@@ -152,3 +152,95 @@ class TestContentAnalytics:
             assert "total_words" in data
             assert "hardest_words" in data
             assert isinstance(data["hardest_words"], list)
+
+
+class TestLearningOutcomes:
+    URL = "/api/v1/admin/analytics/learning-outcomes"
+
+    async def _learner(self, db_session, name: str, role_slug: str | None = None) -> User:
+        role_id = None
+        if role_slug:
+            role = Role(name=role_slug, slug=role_slug, level=9, description="r",
+                        is_system=False, is_active=True)
+            db_session.add(role)
+            await db_session.flush()
+            role_id = role.id
+        user = User(email=f"{name}@example.com", username=name, hashed_password="x",
+                    is_active=True, role_id=role_id)
+        db_session.add(user)
+        await db_session.flush()
+        return user
+
+    def _event(self, user, concept, days_ago, outcome="correct", source="lesson_answer", fmt=None, payload=None):
+        import hashlib
+
+        from app.models.learner_state import LearnerObservationEvent
+
+        at = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        return LearnerObservationEvent(
+            event_id=hashlib.sha256(f"{user.id}{concept}{days_ago}{source}".encode()).hexdigest(),
+            user_id=user.id, concept_id=concept, outcome=outcome, confidence=1.0,
+            observed_at=at, source=source, question_format=fmt, payload=payload, status="applied",
+        )
+
+    async def test_reports_delayed_retention_and_excludes_test_and_seed_accounts(self, async_client, admin_headers, db_session):
+        real = await self._learner(db_session, "real")
+        bot = await self._learner(db_session, "bot", role_slug="test")
+        seeded = await self._learner(db_session, "seeded")
+        seeded.email = "seeded@lexilingo.test"
+        for user in (real, bot, seeded):
+            db_session.add_all([
+                self._event(user, "grammar:a", 20),
+                self._event(user, "grammar:a", 10, outcome="incorrect"),
+                self._event(user, "grammar:b", 20, source="chat"),
+                self._event(user, "grammar:b", 10, source="chat"),
+                self._event(user, "grammar:c", 20, source="vocab_review", fmt="self_grade"),
+                self._event(user, "grammar:c", 10, source="vocab_review", fmt="self_grade"),
+            ])
+        await db_session.commit()
+
+        data = (await async_client.get(self.URL, headers=admin_headers)).json()
+
+        assert (data["learners"], data["active_learners"], data["observations"]) == (1, 1, 6)
+        assert {k: data["delayed_retention"][k] for k in ("n", "correct", "unknown", "learners")} == {
+            "n": 1, "correct": 0, "unknown": 0, "learners": 1,
+        }
+        assert len(data["weekly"]) == 1 and data["weekly"][0]["learners"] == 1
+        assert data["err_k"] == {"1": 0.0, "2": 1.0}
+        assert data["source_data_since"] is not None
+
+    async def test_review_in_the_window_counts_against_an_observation_before_it(self, async_client, admin_headers, db_session):
+        user = await self._learner(db_session, "edge")
+        db_session.add_all([self._event(user, "grammar:a", 40), self._event(user, "grammar:a", 10)])
+        await db_session.commit()
+        since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+
+        data = (await async_client.get(self.URL, params={"since": since}, headers=admin_headers)).json()
+
+        assert data["observations"] == 1
+        assert data["delayed_retention"]["n"] == 1
+
+    async def test_legacy_rows_without_any_source_are_unknown(self, async_client, admin_headers, db_session):
+        user = await self._learner(db_session, "legacy")
+        db_session.add_all([
+            self._event(user, "grammar:a", 20, source=None),
+            self._event(user, "grammar:a", 10, source=None),
+        ])
+        await db_session.commit()
+
+        data = (await async_client.get(self.URL, headers=admin_headers)).json()
+
+        assert data["delayed_retention"]["n"] == 0
+        assert data["delayed_retention"]["unknown"] == 1
+        assert data["delayed_retention"]["rate"] is None
+        assert data["source_data_since"] is None
+
+    async def test_rejects_an_empty_or_reversed_window(self, async_client, admin_headers):
+        response = await async_client.get(
+            self.URL, params={"since": "2026-12-01T00:00:00Z", "until": "2026-12-01T00:00:00Z"},
+            headers=admin_headers,
+        )
+        assert response.status_code == 422
+
+    async def test_non_admin_is_forbidden(self, async_client, auth_headers):
+        assert (await async_client.get(self.URL, headers=auth_headers)).status_code == 403

@@ -62,6 +62,18 @@ class RecommendationClient:
             ):
                 logger.warning("recommendation_client: unexpected response shape")
                 return None
+            # RecGraph answers 200 with an empty list and metadata.error when it
+            # raises; reporting that as a ranking hid the failure from the degraded path.
+            metadata = data.get("metadata")
+            if not isinstance(metadata, dict) and "metadata" in data:
+                logger.warning("recommendation_client: unexpected metadata shape")
+                return None
+            if metadata and metadata.get("error"):
+                logger.warning(
+                    "recommendation_client: ranker reported an error: %s",
+                    metadata["error"],
+                )
+                return None
             return data
         except Exception as exc:
             logger.warning("recommendation_client: %s", exc)

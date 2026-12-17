@@ -3,6 +3,7 @@ import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/features/voice/data/datasources/speech_recognition_service.dart';
 import 'package:lexilingo_app/features/voice/domain/entities/transcription.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// Speech Recognition Provider
 /// Manages Web Speech Recognition state for Flutter Web
@@ -88,7 +89,7 @@ class SpeechRecognitionProvider extends ChangeNotifier {
           notifyListeners();
         },
         onError: (error) {
-          _errorMessage = UiText.raw(error.toString());
+          _errorMessage = UiText.raw(userErrorText(error));
           _state = SpeechState.error;
           notifyListeners();
         },

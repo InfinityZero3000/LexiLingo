@@ -30,6 +30,25 @@ class LearnerStateResult:
     reason: str | None = None
     goal: str | None = None
     interest: str | None = None
+    # concept id -> {"count_14d": int, "last_error_at": ISO str}; chat-diagnosed errors
+    chat_errors: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def _parse_chat_errors(raw: Any) -> dict[str, dict[str, Any]]:
+    """Tolerant: an older backend omits the key, a malformed entry is skipped."""
+    if not isinstance(raw, dict):
+        return {}
+    parsed: dict[str, dict[str, Any]] = {}
+    for concept_id, item in raw.items():
+        if not isinstance(item, dict):
+            continue
+        try:
+            count = int(item.get("count_14d"))
+        except (TypeError, ValueError):
+            continue
+        if count > 0 and item.get("last_error_at"):
+            parsed[str(concept_id)] = {"count_14d": count, "last_error_at": item["last_error_at"]}
+    return parsed
 
 
 class LearnerStateClient:
@@ -194,6 +213,7 @@ class LearnerStateClient:
             state_epoch = int(payload.get("state_epoch") or 0)
             goal = payload.get("goal")
             interest = payload.get("interest")
+            chat_errors = _parse_chat_errors(payload.get("chat_errors"))
         except (TypeError, ValueError, KeyError):
             self._record_failure()
             return finish(self._degraded("invalid_response"))
@@ -204,6 +224,7 @@ class LearnerStateClient:
             states=states,
             goal=goal if isinstance(goal, str) else None,
             interest=interest if isinstance(interest, str) else None,
+            chat_errors=chat_errors,
         ))
 
     async def close(self) -> None:

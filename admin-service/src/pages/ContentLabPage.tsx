@@ -31,6 +31,8 @@ import {
   updateQuestion,
   updateTestExam
 } from "../lib/adminApi";
+import { Pencil, Trash2 } from "lucide-react";
+import { RowAction } from "../components/RowAction";
 
 type BulkImportResult = { created: number; skipped: number; errors: string[] };
 
@@ -536,16 +538,12 @@ export const ContentLabPage = () => {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
-                      <button className="ghost-button small" onClick={() => handleEditGrammar(row)}>
-                        Sửa
-                      </button>
-                      <button className="ghost-button small danger" onClick={async () => {
+                      <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEditGrammar(row)} />
+                      <RowAction label={t.common.delete} icon={Trash2} danger onClick={async () => {
                         const message = fillText(t.deletion.one, { name: row.title });
                         if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
                         deleteGrammar(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
-                      }}>
-                        Xóa
-                      </button>
+                      }} />
                     </div>
                   ),
                   align: "right"
@@ -656,16 +654,12 @@ export const ContentLabPage = () => {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
-                      <button className="ghost-button small" onClick={() => handleEditQuestion(row)}>
-                        Sửa
-                      </button>
-                      <button className="ghost-button small danger" onClick={async () => {
+                      <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEditQuestion(row)} />
+                      <RowAction label={t.common.delete} icon={Trash2} danger onClick={async () => {
                         const message = fillText(t.deletion.one, { name: row.prompt });
                         if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
                         deleteQuestion(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
-                      }}>
-                        Xóa
-                      </button>
+                      }} />
                     </div>
                   ),
                   align: "right"
@@ -806,16 +800,12 @@ export const ContentLabPage = () => {
                   header: "Action",
                   render: (row) => (
                     <div className="table-actions">
-                      <button className="ghost-button small" onClick={() => handleEditTest(row)}>
-                        Sửa
-                      </button>
-                      <button className="ghost-button small danger" onClick={async () => {
+                      <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEditTest(row)} />
+                      <RowAction label={t.common.delete} icon={Trash2} danger onClick={async () => {
                         const message = fillText(t.deletion.one, { name: row.title });
                         if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
                         deleteTestExam(row.id).then(loadAll).catch((e) => setError(describeDeletionError(e, t)));
-                      }}>
-                        Xóa
-                      </button>
+                      }} />
                     </div>
                   ),
                   align: "right"

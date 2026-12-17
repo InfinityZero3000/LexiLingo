@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:lexilingo_app/core/l10n/relative_time.dart';
 import 'package:equatable/equatable.dart';
 
@@ -149,6 +150,9 @@ class NotificationEntity extends Equatable {
   /// Backend/FCM payloads can override this with `data.route`. If no explicit
   /// route is provided, the app falls back to the closest existing screen.
   String? get destinationRoute {
+    if (route == dailyWordPath || data?['type'] == 'word_of_day') {
+      return dailyWordRoute(data?['vocabulary_id']);
+    }
     final directRoute = route;
     if (directRoute != null && !_isRootRoute(directRoute)) {
       return directRoute;

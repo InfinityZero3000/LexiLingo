@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, has_google_admin_session
 from app.core.token_blacklist import InactiveUserFlag
 from app.core.firebase_auth import revoke_all_refresh_tokens
@@ -69,7 +70,21 @@ def _profile_dict(value: object) -> dict | None:
     return value if isinstance(value, dict) and value else None
 
 
-def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResponse:
+async def _heal_stored_rank(db: AsyncSession, user: User, rank_info) -> None:
+    """Leaderboards filter on the stored rank, so a read repairs it, but only when it drifted
+    (constants changed). In the steady state nothing is written and no commit is made."""
+    if (
+        user.rank == rank_info.rank.value
+        and float(user.rank_score or 0) == float(rank_info.score)
+        and float(user.rank_level_score or 0) == float(rank_info.level_score)
+        and float(user.rank_proficiency_score or 0) == float(rank_info.proficiency_score)
+    ):
+        return
+    apply_rank_info_to_user(user, rank_info)
+    await db.commit()
+
+
+def _serialize_user_response(user: User, lessons_completed: int = 0, rank_info=None) -> UserResponse:
     normalized_level = _safe_str(getattr(user, "level", None), "A1").upper()
     role_slug = _safe_str(getattr(user, "role_slug", None), "user")
     role_level = _safe_int(getattr(user, "role_level", None), 0)
@@ -88,6 +103,7 @@ def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResp
         avatar_url=getattr(user, "avatar_url", None),
         is_active=bool(getattr(user, "is_active", True)),
         is_verified=bool(getattr(user, "is_verified", False)),
+        can_correct_email=bool(getattr(user, "can_correct_email", False)),
         is_onboarding_completed=bool(
             getattr(user, "is_onboarding_completed", False),
         ),
@@ -102,11 +118,13 @@ def _serialize_user_response(user: User, lessons_completed: int = 0) -> UserResp
         total_xp=_safe_int(getattr(user, "total_xp", None), 0),
         lessons_completed=lessons_completed,
         numeric_level=_safe_int(getattr(user, "numeric_level", None), 1),
-        rank=_safe_str(getattr(user, "rank", None), "bronze"),
-        rank_score=float(getattr(user, "rank_score", 0) or 0),
-        rank_level_score=float(getattr(user, "rank_level_score", 0) or 0),
+        rank=rank_info.rank.value if rank_info else _safe_str(getattr(user, "rank", None), "bronze"),
+        rank_score=float(rank_info.score if rank_info else getattr(user, "rank_score", 0) or 0),
+        rank_level_score=float(
+            rank_info.level_score if rank_info else getattr(user, "rank_level_score", 0) or 0
+        ),
         rank_proficiency_score=float(
-            getattr(user, "rank_proficiency_score", 0) or 0,
+            rank_info.proficiency_score if rank_info else getattr(user, "rank_proficiency_score", 0) or 0,
         ),
         role_id=getattr(user, "role_id", None),
         role_slug=role_slug,
@@ -127,17 +145,13 @@ async def get_current_user_profile(
     
     Requires authentication.
     """
-    # Always recalculate rank on profile fetch to ensure UI is up-to-date
-    # with the latest gamification constants
     rank_info = calc_rank(
         numeric_level=current_user.numeric_level or 1,
         proficiency_level=rank_proficiency_level(current_user)
     )
-    apply_rank_info_to_user(current_user, rank_info)
-    await db.commit()
-    
+    await _heal_stored_rank(db, current_user, rank_info)
     return _serialize_user_response(
-        current_user, await count_completed_lessons(db, current_user.id)
+        current_user, await count_completed_lessons(db, current_user.id), rank_info=rank_info
     )
 
 
@@ -316,6 +330,7 @@ async def search_users(
 
 
 @router.get("/me/level-full", response_model=ApiResponse[LevelFullResponse])
+@coalesce_per_user("users_level_full")
 async def get_user_level_full(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -345,9 +360,7 @@ async def get_user_level_full(
         numeric_level=level_info.numeric_level,
         proficiency_level=rank_proficiency_level(current_user)
     )
-    apply_rank_info_to_user(current_user, rank_info)
-    await db.commit()
-    
+    await _heal_stored_rank(db, current_user, rank_info)
     return ApiResponse(
         success=True,
         data=LevelFullResponse(

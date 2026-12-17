@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
 
+import '../error/exceptions.dart';
 import 'database_helper.dart';
 
 class SyncQueueItem {
@@ -164,6 +165,10 @@ WHERE user_scope = ?
         await processor(item);
         await _markDone(item.id);
         _processedController.add(item);
+      } on UnauthorizedException {
+        // The owner's session is no longer available. Leave this batch
+        // untouched until they return, without penalising their retry budget.
+        return;
       } catch (_) {
         await _scheduleRetry(item);
       }

@@ -4,6 +4,8 @@ or an LLM-backed mission generator, both producing the same artifact shape."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
+from dataclasses import replace
 import functools
 import hashlib
 import json
@@ -26,22 +28,109 @@ from api.models.content_agent import (
     UnitArtifact,
     VocabularyArtifact,
 )
+from api.services.content_agent.item_rules import (
+    LINT_UI_TYPES,
+    MAX_PASSAGE_WORDS,
+    MAX_STEM_WORDS,
+    RULES_VERSION,
+    _normalized,
+    item_problems,
+    lesson_problems,
+    public_reason,
+    stem_key,
+)
 from api.services.content_agent.planner import (
     CurriculumPlan,
+    InsufficientVocabularyError,
     PlannedLesson,
 )
 from api.services.content_agent.policies import lesson_survives_verification
 from api.services.content_agent.verification import verify_exercises
+from api.services.content_agent.word_sheet import DELIBERATION, complete_vocabulary
 
 logger = logging.getLogger(__name__)
 
 
 class CourseGenerator(Protocol):
+    course_tag: str
+    warnings: list[str]
+    used_stems: set[str]
+
+    async def generate_lesson(
+        self,
+        planned_lesson: PlannedLesson,
+        request: GenerationRequest,
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact: ...
+
     async def generate_courses(
         self,
         plan: CurriculumPlan,
         request: GenerationRequest,
     ) -> list[CourseArtifact]: ...
+
+
+def planned_lessons(plan: CurriculumPlan) -> list[PlannedLesson]:
+    return [
+        lesson
+        for course in plan.courses
+        for unit in course.units
+        for lesson in unit.lessons
+    ]
+
+
+def assemble_courses(
+    plan: CurriculumPlan,
+    lessons: Iterable[LessonArtifact],
+    course_tag: str,
+) -> list[CourseArtifact]:
+    """`lessons` are in `planned_lessons` order."""
+    done = iter(lessons)
+
+    def scoped_lesson(course_index: int, unit_index: int, lesson_index: int) -> LessonArtifact:
+        # Lesson order starts over in each unit. Scope IDs at assembly so both
+        # freshly generated and resumed lessons are unique across the artifact.
+        lesson = next(done).model_copy(deep=True)
+
+        def scoped_id(exercise_id: str) -> str:
+            return _stable_id("exercise", course_index, unit_index, lesson_index, exercise_id)
+
+        for exercise in lesson.exercises:
+            exercise.id = scoped_id(exercise.id)
+        if lesson.verification is not None:
+            for key in ("exercises", "flags"):
+                if key in lesson.verification:
+                    lesson.verification[key] = {
+                        scoped_id(exercise_id): value
+                        for exercise_id, value in lesson.verification[key].items()
+                    }
+            if "dropped" in lesson.verification:
+                lesson.verification["dropped"] = [
+                    scoped_id(exercise_id) for exercise_id in lesson.verification["dropped"]
+                ]
+        return lesson
+
+    return [
+        CourseArtifact(
+            title=course.title,
+            description=course.description,
+            level=course.level,
+            tags=["generated", course_tag, course.level.value],
+            units=[
+                UnitArtifact(
+                    title=unit.title,
+                    description=f"Topic-based {course.level.value} practice.",
+                    order_index=unit.order_index,
+                    lessons=[
+                        scoped_lesson(course_index, unit_index, lesson_index)
+                        for lesson_index, _ in enumerate(unit.lessons)
+                    ],
+                )
+                for unit_index, unit in enumerate(course.units)
+            ],
+        )
+        for course_index, course in enumerate(plan.courses)
+    ]
 
 
 def _stable_id(*parts: object) -> str:
@@ -95,14 +184,6 @@ def checked_concept_id(raw: object) -> str | None:
     return None
 
 
-def _generated_definition(record: NormalizedSourceRecord) -> str:
-    if record.definition:
-        return record.definition
-    level = record.declared_cefr.value if record.declared_cefr else "CEFR"
-    topic = record.declared_topic.replace("_", " ")
-    return f"An original {level}-level word or phrase for discussing {topic}."
-
-
 def _real_definition(record: NormalizedSourceRecord) -> str | None:
     return (record.definition or "").strip() or None
 
@@ -115,9 +196,11 @@ def _cloze(example: str | None, word: str | None) -> tuple[str, str] | None:
     """The example with the word blanked, and the text that was blanked."""
     if not example or not word:
         return None
-    match = re.search(rf"\b{re.escape(word)}\b", example, re.IGNORECASE)
-    if not match:
+    found = list(re.finditer(rf"\b{re.escape(word)}\b", example, re.IGNORECASE))
+    # A second occurrence would print the answer next to the gap.
+    if len(found) != 1:
         return None
+    match = found[0]
     return f"{example[: match.start()]}{{blank}}{example[match.end():]}", match.group(0)
 
 
@@ -171,28 +254,25 @@ def _true_false(
     )
 
 
-def _generated_example(record: NormalizedSourceRecord) -> str:
-    if record.example:
-        return record.example
-    topic = record.declared_topic.replace("_", " ")
-    return f"We use {record.word} while talking about {topic}."
-
-
 def _choice_options(
     lesson: PlannedLesson,
     target_index: int,
 ) -> list[str]:
     words = [record.word or "" for record in lesson.vocabulary]
     target = words[target_index % len(words)]
+    target_norm = _normalized(target).replace(" ", "")
     start = target_index % len(words)
     options: list[str] = []
+    seen_norms: set[str] = set()
     for offset in range(len(words)):
         candidate = words[(start + offset) % len(words)]
-        if candidate and candidate not in options:
+        norm = _normalized(candidate).replace(" ", "")
+        if candidate and norm and norm not in seen_norms:
             options.append(candidate)
+            seen_norms.add(norm)
         if len(options) == 4:
             break
-    if target not in options:
+    if target and target_norm not in seen_norms and options:
         options[-1] = target
     return sorted(options)
 
@@ -221,12 +301,14 @@ def _cloze_exercise(
     if blanked is None:
         return None
     question, answer = blanked
+    # One letter admits too much ("The dog eats its f..." is food as well as feed).
+    start = answer[: 2 if len(answer) > 3 else 1]
     return ExerciseArtifact(
         id=_stable_id(*lesson_key, 6),
         type="fill_blank",
         ui_type="fill_in_the_blank",
         concept_id=_vocab_concept_id(record),
-        question=f"Complete the sentence: {question}",
+        question=f"Complete the sentence: {question} (It starts with '{start}'.)",
         correct_answer=answer,
         explanation=_real_definition(record),
     )
@@ -257,7 +339,7 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
             ui_type="speaking_repeat",
             concept_id=_vocab_concept_id(first),
             question="Listen, then repeat the target phrase clearly.",
-            correct_answer=_generated_example(first),
+            correct_answer=first.example or first.word or "",
             explanation="Focus on clear rhythm and complete word sounds.",
         ),
         ExerciseArtifact(
@@ -269,14 +351,18 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
             correct_answer=second.word or "",
             explanation="Speak slowly first, then repeat at a natural pace.",
         ),
-        ExerciseArtifact(
-            id=_stable_id(*lesson_key, 2),
-            type="fill_blank",
-            ui_type="dictation",
-            concept_id=_vocab_concept_id(third),
-            question="Listen and type the complete sentence.",
-            correct_answer=_generated_example(third),
-            hint="Replay the audio and listen for word endings.",
+        (
+            ExerciseArtifact(
+                id=_stable_id(*lesson_key, 2),
+                type="fill_blank",
+                ui_type="dictation",
+                concept_id=_vocab_concept_id(third),
+                question="Listen and type the complete sentence.",
+                correct_answer=third.example,
+                hint="Replay the audio and listen for word endings.",
+            )
+            if third.example
+            else None
         ),
         ExerciseArtifact(
             id=_stable_id(*lesson_key, 3),
@@ -309,58 +395,102 @@ def _base_exercises(lesson: PlannedLesson) -> list[ExerciseArtifact | None]:
                 type="translate",
                 ui_type="translation_choice",
                 concept_id=_vocab_concept_id(first),
-                question=f"Choose the English lesson word for: {_meaning(first)}",
+                question=f"Choose the English lesson word for: {first.translation_vi}",
                 options=_choice_options(lesson, 0),
                 correct_answer=first.word or "",
             )
-            if _meaning(first)
+            if (first.translation_vi or "").strip()
             else None
         ),
-        ExerciseArtifact(
-            id=_stable_id(*lesson_key, 9),
-            type="reorder",
-            ui_type="arrange_the_sentence",
-            concept_id=_vocab_concept_id(second),
-            question="Arrange the words to form the sentence you hear.",
-            options=_generated_example(second).rstrip(".").split(),
-            correct_answer=_generated_example(second),
+        (
+            ExerciseArtifact(
+                id=_stable_id(*lesson_key, 9),
+                type="reorder",
+                ui_type="arrange_the_sentence",
+                concept_id=_vocab_concept_id(second),
+                question="Arrange the words into a correct sentence.",
+                options=second.example.rstrip(".").split(),
+                correct_answer=second.example,
+            )
+            if second.example
+            else None
         ),
     ]
     return exercises
 
 
+def _knowledge_count(request: GenerationRequest) -> int:
+    mix = request.exercise_mix
+    return request.exercises_per_lesson - mix.speaking - mix.listening
+
+
+def _ensure_can_do_outcome(outcome: object, topic: str, level: str) -> str:
+    """Every AI-origin lesson must carry a 'You can ...' outcome to pass the publish gate."""
+    text = " ".join(str(outcome or "").split())
+    if text and not DELIBERATION.search(text):
+        lowered = text.lower()
+        if lowered.startswith("you can ") or lowered == "you can":
+            return "You can" + text[7:]
+        for prefix in ("learners can ", "students can ", "learner can ", "student can "):
+            if lowered.startswith(prefix):
+                return "You can " + text[len(prefix) :]
+        if lowered.startswith("can "):
+            return "You can " + text[4:]
+    clean_topic = topic.replace("_", " ").strip() or "general"
+    return f"You can understand and use {level} {clean_topic} vocabulary in context."
+
+
 def _configured_exercises(
     lesson: PlannedLesson,
     request: GenerationRequest,
+    knowledge: int | None = None,
 ) -> list[ExerciseArtifact]:
-    base = _base_exercises(lesson)
-    groups = {
-        "speaking": [e for e in base[:2] if e],
-        "listening": [e for e in base[2:4] if e],
-        "knowledge": [e for e in base[4:] if e],
-    }
+    words = list(lesson.vocabulary)
+    targets = [record.word for record in words if record.word]
     selected: list[ExerciseArtifact] = []
+    seen: set[tuple[str, str, str]] = set()
+    groups = {"speaking": slice(0, 2), "listening": slice(2, 4), "knowledge": slice(4, None)}
 
-    def append_from(group_name: str, count: int) -> None:
-        templates = groups[group_name]
-        for index in range(count if templates else 0):
-            exercise = templates[index % len(templates)].model_copy(deep=True)
-            exercise.id = _stable_id(
-                lesson.level.value,
-                lesson.topic,
-                lesson.order_index,
-                group_name,
-                index,
-            )
-            selected.append(exercise)
+    def append_from(group: str, count: int, offset: int = 0) -> None:
+        taken = 0
+        for strict in (True, False):
+            # Each further round starts at other words, so no item is repeated.
+            for start in range(0, len(words) * 3, 3):
+                cut = start % len(words)
+                rotated = replace(lesson, vocabulary=tuple(words[cut:] + words[:cut]))
+                templates = [e for e in _base_exercises(rotated)[groups[group]] if e]
+                turn = offset % len(templates) if templates else 0
+                for exercise in templates[turn:] + templates[:turn]:
+                    key = (exercise.ui_type, exercise.question, exercise.correct_answer)
+                    if taken == count or key in seen:
+                        continue
+                    if (
+                        strict
+                        and exercise.ui_type in LINT_UI_TYPES
+                        and item_problems(
+                            exercise.model_dump(),
+                            level=lesson.level.value,
+                            targets=targets,
+                            typed_ok=True,
+                        )[0]
+                    ):
+                        continue
+                    seen.add(key)
+                    exercise.id = _stable_id(
+                        lesson.level.value, lesson.topic, lesson.order_index, group, taken
+                    )
+                    selected.append(exercise)
+                    taken += 1
+                if taken == count:
+                    return
 
     append_from("speaking", request.exercise_mix.speaking)
     append_from("listening", request.exercise_mix.listening)
+    # Lessons start at different knowledge templates, so a course meets all of them.
     append_from(
         "knowledge",
-        request.exercises_per_lesson
-        - request.exercise_mix.speaking
-        - request.exercise_mix.listening,
+        _knowledge_count(request) if knowledge is None else knowledge,
+        offset=lesson.order_index,
     )
     return selected
 
@@ -369,12 +499,15 @@ def _deterministic_vocabulary(
     planned_lesson: PlannedLesson,
     level: object,
 ) -> list[VocabularyArtifact]:
+    undefined = [r.word or "" for r in planned_lesson.vocabulary if not _real_definition(r)]
+    if undefined:
+        raise InsufficientVocabularyError(f"no definition for: {', '.join(undefined)}")
     return [
         VocabularyArtifact(
             word=record.word or "",
-            definition=_generated_definition(record),
+            definition=_real_definition(record),
             translation_vi=record.translation_vi,
-            example=_generated_example(record),
+            example=record.example,
             pronunciation=record.pronunciation,
             part_of_speech=record.part_of_speech,
             difficulty_level=level,
@@ -410,55 +543,52 @@ def _deterministic_lesson(
             f"Practice {level.value} vocabulary "
             f"for {planned_lesson.topic.replace('_', ' ')}."
         ),
+        outcome=_ensure_can_do_outcome(None, planned_lesson.topic, level.value),
         order_index=planned_lesson.order_index,
         vocabulary=_deterministic_vocabulary(planned_lesson, level),
         exercises=_configured_exercises(planned_lesson, request),
         estimated_minutes=max(10, request.exercises_per_lesson * 2),
         xp_reward=request.exercises_per_lesson * 2,
         generation_mode="template",
+        model=None,
+        prompt_version=None,
     )
 
 
 class DeterministicCourseGenerator:
     """Local generator used by tests and deployments without model access."""
 
+    course_tag = "cefr"
+    model_name: str | None = None
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+        # Questions the course already asks; the service fills it between calls.
+        self.used_stems: set[str] = set()
+
+    async def generate_lesson(
+        self,
+        planned_lesson: PlannedLesson,
+        request: GenerationRequest,
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact:
+        completed, notes = await complete_vocabulary(planned_lesson, spares, call=None)
+        self.warnings += notes
+        return _deterministic_lesson(completed, completed.level, request)
+
     async def generate_courses(
         self,
         plan: CurriculumPlan,
         request: GenerationRequest,
     ) -> list[CourseArtifact]:
-        courses: list[CourseArtifact] = []
-        for planned_course in plan.courses:
-            units: list[UnitArtifact] = []
-            for planned_unit in planned_course.units:
-                lessons: list[LessonArtifact] = [
-                    _deterministic_lesson(planned_lesson, planned_course.level, request)
-                    for planned_lesson in planned_unit.lessons
-                ]
-                units.append(
-                    UnitArtifact(
-                        title=planned_unit.title,
-                        description=(
-                            f"Topic-based {planned_course.level.value} practice."
-                        ),
-                        order_index=planned_unit.order_index,
-                        lessons=lessons,
-                    )
-                )
-            courses.append(
-                CourseArtifact(
-                    title=planned_course.title,
-                    description=planned_course.description,
-                    level=planned_course.level,
-                    tags=[
-                        "generated",
-                        "cefr",
-                        planned_course.level.value,
-                    ],
-                    units=units,
-                )
-            )
-        return courses
+        self.warnings = []
+        self.used_stems = set()
+        spares = list(plan.spares)
+        lessons = [
+            await self.generate_lesson(lesson, request, spares)
+            for lesson in planned_lessons(plan)
+        ]
+        return assemble_courses(plan, lessons, self.course_tag)
 
 
 # Mirrors contracts/content-agent/exercise-types-v1.json — the contract file is
@@ -512,45 +642,16 @@ _GEMINI_URL_TEMPLATE = (
 )
 
 
-_PAIR_UI_TYPES = frozenset({"match_word_to_meaning", "categorization", "cognitive_fluidity"})
-
-
-def _repair_pairs(raw_exercise: dict) -> str | None:
-    """Make a pair item grader-shaped in place; return why it cannot be, or None."""
-    # Mirrors the pair rule of exercise_shape_problems (backend app/models/course.py),
-    # which refuses the whole artifact at apply. The model repeats the key inside
-    # its value ("market: a place to buy food"), so that prefix is stripped first.
-    options = [str(option).strip() for option in raw_exercise.get("options") or []]
-    if len(options) < 4 or len(options) % 2:
-        return "pair options must be every key then every value"
-    half = len(options) // 2
-    keys = options[:half]
-
-    def bare(value: str) -> str:
-        head, separator, tail = value.partition(":")
-        return tail.strip() if separator and head.strip() in keys else value.strip()
-
-    values = [bare(value) for value in options[half:]]
-    pairs = [pair.split(":", 1) for pair in str(raw_exercise.get("correct_answer") or "").split(",")]
-    if len(pairs) != half or any(len(pair) != 2 for pair in pairs):
-        return "pair answer is not one key:value per key (a comma inside a value breaks it)"
-    answer = [(key.strip(), bare(value)) for key, value in pairs]
-    if {key for key, _ in answer} != set(keys) or any(value not in values for _, value in answer):
-        return "pair answer does not match its options"
-    raw_exercise["options"] = keys + values
-    raw_exercise["correct_answer"] = ", ".join(f"{key}:{value}" for key, value in answer)
-    return None
-
-
-# The model thinking aloud inside a field ("Wait, 'visit' a cake is incorrect...").
-# Learners see the explanation, and in production every item that carried such a
-# note was itself wrong (a pair "polite:rude", "can I visit this cake?").
-_DELIBERATION = re.compile(
-    r"\blet's (?:refine|adjust|change|fix|rewrite|re-write|make it|use clear)\b"
-    r"|\bactually,|\bwait,|\bon second thought\b|\bhmm\b"
-    r"|\bthe (?:rule|schema|prompt|instructions?) (?:says|said|requires)\b",
-    re.I,
+# What only a model can write; everything with a key derivable from the word sheet is code-built.
+MODEL_UI_TYPES: tuple[str, ...] = (
+    "dialogue_completion",
+    "reading_comprehension",
+    "collocation_choice",
+    "grammar_correction",
+    "short_writing_answer",
 )
+MAX_MODEL_ITEMS = 5
+MAX_REWRITES = 2
 
 
 # A quoted span, not an apostrophe inside a word ("didn't", "essay's"); the app's
@@ -561,157 +662,106 @@ _QUOTED = re.compile(
 )
 
 
-def _words(text: str) -> list[str]:
-    # Quote marks around a word ("'I / usually...'") are not part of it; "don't" keeps its own.
-    return [w for w in (t.strip("'") for t in re.findall(r"[a-z0-9']+", text.lower())) if w]
-
-
-def _gives_away_order(raw_exercise: dict) -> bool:
-    answer = _words(str(raw_exercise.get("correct_answer") or ""))
-    question = _words(str(raw_exercise.get("question") or ""))
-    span = len(answer)
-    return span > 1 and any(question[i : i + span] == answer for i in range(len(question) - span + 1))
-
-
 def _unusable_exercise(raw_exercise: dict) -> str | None:
     fields = [raw_exercise.get(key) for key in ("question", "correct_answer", "explanation")]
     fields += [option for option in raw_exercise.get("options") or [] if isinstance(option, str)]
-    if any(_DELIBERATION.search(str(field or "")) for field in fields):
+    if any(DELIBERATION.search(str(field or "")) for field in fields):
         return "the model's own deliberation leaked into the item"
     ui_type = raw_exercise.get("ui_type")
-    if ui_type not in GENERATED_UI_TYPES:
-        # Unknown types render through a generic widget; image_based_choice has no image.
-        return f"ui_type {ui_type!r} is not one the generator may use"
-    if ui_type in _PAIR_UI_TYPES:
-        return _repair_pairs(raw_exercise)
-    if ui_type == "true_or_false" and "{blank}" in str(raw_exercise.get("question") or ""):
-        return "true_or_false with an unfilled {blank}"
-    if ui_type == "arrange_the_sentence" and _gives_away_order(raw_exercise):
-        return "arrange_the_sentence question already shows the sentence in order"
+    if ui_type not in MODEL_UI_TYPES:
+        return f"ui_type {ui_type!r} is not one the model may write"
     question = str(raw_exercise.get("question") or "")
+    if not question.strip() or not str(raw_exercise.get("correct_answer") or "").strip():
+        return "question or correct_answer is empty"
     if ui_type == "grammar_correction" and not _QUOTED.search(question):
         # The widget prints the quoted part as "Incorrect sentence"; without one it
         # printed the whole instruction there, gap and all.
         return "grammar_correction quotes no sentence to correct"
-    return _widget_misfit(ui_type, question, raw_exercise)
+    return _widget_misfit(ui_type, question)
 
 
 # What each widget shows (flutter-app/lib/features/learning/presentation/widgets/
 # exercises/); an item shaped for another widget lost its question on screen.
-_QUESTION_LIKE = re.compile(r"\?\s*$|^\s*(which|select|choose|true or false|identify)\b", re.I)
-
-
-def _widget_misfit(ui_type: str, question: str, raw_exercise: dict) -> str | None:
-    if ui_type in {"speaking_repeat", "pronunciation_practice"} and (
-        raw_exercise.get("options") or _QUESTION_LIKE.search(question)
-    ):
-        return f"{ui_type} shows only the answer to read aloud, so a question or options never appear"
-    if ui_type == "vocabulary_flashcard":
-        word = _QUOTED.search(question)
-        shown = next((g for g in word.groups() if g), "") if word else ""
-        if not shown or len(shown.split()) > 3:
-            return "vocabulary_flashcard must quote the one word whose meaning it asks"
+def _widget_misfit(ui_type: str, question: str) -> str | None:
     if ui_type == "reading_comprehension" and ("{blank}" in question or not question.rstrip().endswith("?")):
         return "reading_comprehension needs a passage that ends in a question, with no {blank}"
     if ui_type == "dialogue_completion" and not re.search(r"\bA:.*\bB:", question, re.S):
         return "dialogue_completion needs 'A: ...' and 'B: ...' lines"
+    if ui_type in {"dialogue_completion", "collocation_choice"} and "{blank}" not in question:
+        return f"{ui_type} needs one {{blank}}"
     return None
 
 
-def _mission_prompt(
-    planned_lesson: PlannedLesson,
-    level: object,
-    request: GenerationRequest,
-) -> str:
+MISSION_PROMPT_VERSION = "mission-v2"
+
+
+def _mission_prompt(planned_lesson: PlannedLesson, level: object, wanted: int) -> str:
     words = ", ".join(
         f"{record.word} ({record.translation_vi})" if record.translation_vi else record.word or ""
         for record in planned_lesson.vocabulary
         if record.word
     )
     situation = planned_lesson.topic.replace("_", " ")
-    production_list = ", ".join(sorted(PRODUCTION_UI_TYPES))
-    ui_type_list = ", ".join(sorted(GENERATED_UI_TYPES))
     grammar_list = ", ".join(sorted(grammar_concept_slugs())) or "any snake_case point"
+    stem = MAX_STEM_WORDS.get(level.value, 60)
+    passage = MAX_PASSAGE_WORDS.get(level.value, 200)
     return f"""
-    Design one Task-Based Language Teaching (TBLT) mission lesson for an English learning app.
+    Write exercises for one task-based English mission lesson.
 
-    Context:
-    - CEFR Level: {level.value}
-    - Situation/theme: {situation}
-    - Target vocabulary to weave in naturally: {words}
-    - Total exercises required: exactly {request.exercises_per_lesson}
+    CEFR level: {level.value}
+    Situation: {situation}
+    Target words: {words}
 
-    A "mission" is a real-world task the learner completes using English (e.g. ordering food,
-    booking a hotel room, writing a short apology email) — not a bare grammar drill. Follow the
-    TBLT 3-phase structure:
-    1. pre_task — 1 exercise that introduces the situation/vocabulary (recognition is fine here).
-    2. task_cycle — the majority of exercises: the learner produces language to progress through
-       the situation.
-    3. language_focus — 1-2 exercises at the end that isolate a grammar/vocabulary point that came
-       up during the task.
+    Return a JSON object with keys "title" (a short mission title, not a grammar topic),
+    "outcome" (one sentence starting "You can...") and "exercises": exactly {wanted} objects:
+      {{"ui_type": one of {", ".join(MODEL_UI_TYPES)},
+        "phase": "pre_task" | "task_cycle" | "language_focus",
+        "concept_id": "grammar:<point>" with a point from [{grammar_list}], or "vocab:<target word>",
+        "question": "...", "options": [...], "correct_answer": "...", "explanation": "..."}}
 
-    Rules:
-    1. Return a JSON object with keys "title", "outcome", "exercises".
-    2. "title" is a short mission title (not a grammar topic name), e.g. "Book a hotel room by phone".
-    3. "outcome" is one can-do sentence starting with "You can...", describing what the learner will
-       be able to do after this mission.
-    4. "exercises" is a list of exactly {request.exercises_per_lesson} objects, each matching:
-       {{
-         "ui_type": exactly one of these {len(GENERATED_UI_TYPES)} values — any other value is
-           rejected: {ui_type_list},
-         "phase": "pre_task" | "task_cycle" | "language_focus",
-         "concept_id": "...", // stable slug for the single grammar point or vocabulary word this
-           exercise tests, e.g. "grammar:past_simple", "grammar:present_perfect", "vocab:hotel".
-           Use "grammar:<point>" with a point from this list when the exercise tests a grammar
-           structure: {grammar_list}; or "vocab:<word_lowercase>" when it is purely testing recall
-           of one target word. Any other id is discarded.
-         "question": "...", // use the literal string '{{blank}}' for any gap-fill/dictation/dialogue exercise
-         "options": [...],  // only for choice/matching-type exercises
-         "correct_answer": "...",
-         "explanation": "..." // optional, brief
-       }}
-    5. At least ONE exercise must use a production ui_type from this list: {production_list}.
-       Recognition-only (pure multiple-choice) missions are not acceptable.
-    6. Exercises must stay connected to the single situation/theme above — do not generate
-       unrelated single-sentence grammar drills.
-    7. Difficulty must match {level.value} CEFR level.
-    8. Shape rules the app enforces when rendering and grading:
-       - match_word_to_meaning / categorization / cognitive_fluidity: "options" lists every key
-         first and then every value in the same order, and "correct_answer" is
-         "key1:value1, key2:value2" (comma-separated, never any other separator).
-       - arrange_the_sentence: "options" is the words of the sentence in shuffled order (one word
-         per item, each word exactly once, same capitalisation, no extra words) and
-         "correct_answer" is the full sentence made of exactly those words.
-       - true_or_false: "options" is exactly ["True", "False"], "correct_answer" is "True" or "False",
-         and the question is a complete statement (no '{{blank}}').
-       - fill_in_the_blank / dialogue_completion / dictation: the question contains '{{blank}}' and
-         "correct_answer" is the text that replaces it; never put '{{blank}}' in "correct_answer".
-       - multiple_choice / reading_comprehension / vocabulary_flashcard / collocation_choice /
-         listen_and_choose / translation_choice: "options" has 3 or 4 items.
-       - every other type with "options": "correct_answer" must repeat one option verbatim.
-       - There are no pictures: never ask the learner to look at a picture, image or photo.
-       - Each ui_type has its own screen; write for it:
-         speaking_repeat / pronunciation_practice: "correct_answer" is the sentence to say aloud,
-           no "options", and the question is not a quiz question.
-         vocabulary_flashcard: the question quotes one target word ('kitchen'); the options are
-           meanings and "correct_answer" is the right meaning.
-         reading_comprehension: a short passage followed by one question ending in "?".
-         dialogue_completion: two lines "A: ..." and "B: ...", one of them holding '{{blank}}'.
-         grammar_correction: the question quotes the wrong sentence ('She go to work.') and
-           "correct_answer" is the corrected sentence.
-    9. Write each "question" around this mission's own content. Never reuse a generic
-       instruction such as "Match the words with their meanings" — name what is being
-       matched, completed or said.
+    Shape of each type:
+    - dialogue_completion: two lines "A: ..." and "B: ..." with one {{blank}}.
+    - collocation_choice: a sentence with one {{blank}}; options are words a learner could confuse.
+    - reading_comprehension: a 2-4 sentence passage, then one question ending in "?". No {{blank}}.
+    - grammar_correction: an instruction quoting a wrong sentence ('She go to work.'); options are
+      versions of that sentence, exactly one of them correct and different from the quoted one.
+    - short_writing_answer: a task answered in one sentence; "correct_answer" is a model answer,
+      no "options", no {{blank}}. At most ONE exercise of this type.
+
+    Rules checked by a program; an item that breaks one is rejected:
+    1. Every type except short_writing_answer has 3 or 4 different options; "correct_answer" is one
+       of them, copied exactly. Never "all of the above", "none of the above" or "both A and B".
+    2. Only one option may be possible: the sentence or the other speaker's line must rule out each
+       wrong option. Options are different real words, never spelling variants or invented forms.
+    3. Never write the answer in the question.
+    4. No "a {{blank}}" or "an {{blank}}" unless every option fits that article.
+    5. Use at least one target word in every exercise.
+    6. Apart from the target words, use only words a {level.value} learner knows.
+    7. A question is at most {stem} words ({passage} for reading_comprehension).
+    8. Natural English a native speaker would say; each question is about this situation.
+    9. There are no pictures or audio. Never repeat a question.
     """
 
 
-class LLMMissionGenerator:
+def _rewrite_note(rejected: list[str], missing: int) -> str:
+    if not rejected:
+        return ""
+    lines = "\n".join(f"    - {reason}" for reason in rejected)
+    return (
+        f"\n    These items were rejected:\n{lines}\n"
+        f"    Write exactly {missing} new exercises that avoid these faults.\n"
+    )
+
+
+class LLMMissionGenerator(DeterministicCourseGenerator):
     """Mission-based generator: one LLM call per lesson, TBLT-shaped output.
 
     Falls back to the deterministic generator per-lesson on any error (missing
     API key, network failure, malformed response) so a job never fails outright
     because of a single bad LLM call.
     """
+
+    course_tag = "mission"
 
     def __init__(
         self,
@@ -724,50 +774,32 @@ class LLMMissionGenerator:
         self._url = _GEMINI_URL_TEMPLATE.format(model=model, api_key=api_key)
         self._timeout_seconds = timeout_seconds
         self._max_attempts = max_attempts
+        self.model_name = model
         self.warnings: list[str] = []
+        self.used_stems: set[str] = set()
 
-    async def generate_courses(
+    async def generate_lesson(
         self,
-        plan: CurriculumPlan,
+        planned_lesson: PlannedLesson,
         request: GenerationRequest,
-    ) -> list[CourseArtifact]:
-        self.warnings = []
+        spares: list[NormalizedSourceRecord],
+    ) -> LessonArtifact:
         if not self._api_key:
-            self.warnings.append("template fallback for every lesson: no API key")
-            return await DeterministicCourseGenerator().generate_courses(plan, request)
+            note = "template fallback for every lesson: no API key"
+            if note not in self.warnings:
+                self.warnings.append(note)
+            return await super().generate_lesson(planned_lesson, request, spares)
 
-        courses: list[CourseArtifact] = []
         async with httpx.AsyncClient() as client:
-            for planned_course in plan.courses:
-                units: list[UnitArtifact] = []
-                for planned_unit in planned_course.units:
-                    lessons: list[LessonArtifact] = []
-                    for planned_lesson in planned_unit.lessons:
-                        lessons.append(
-                            await self._generate_lesson(
-                                client, planned_lesson, planned_course.level, request
-                            )
-                        )
-                    units.append(
-                        UnitArtifact(
-                            title=planned_unit.title,
-                            description=(
-                                f"Topic-based {planned_course.level.value} practice."
-                            ),
-                            order_index=planned_unit.order_index,
-                            lessons=lessons,
-                        )
-                    )
-                courses.append(
-                    CourseArtifact(
-                        title=planned_course.title,
-                        description=planned_course.description,
-                        level=planned_course.level,
-                        tags=["generated", "mission", planned_course.level.value],
-                        units=units,
-                    )
-                )
-        return courses
+
+            async def call(prompt: str) -> dict:
+                return await self._call_json(client, prompt, temperature=0.3)
+
+            completed, notes = await complete_vocabulary(
+                planned_lesson, spares, call=call, model=self.model_name
+            )
+            self.warnings += notes
+            return await self._generate_lesson(client, completed, completed.level, request)
 
     async def _generate_lesson(
         self,
@@ -776,15 +808,39 @@ class LLMMissionGenerator:
         level: object,
         request: GenerationRequest,
     ) -> LessonArtifact:
+        wanted = min((_knowledge_count(request) + 1) // 2, MAX_MODEL_ITEMS)
+        if wanted <= 0:
+            return _deterministic_lesson(planned_lesson, level, request)
         try:
-            raw = await self._call_model(client, planned_lesson, level, request)
-            lesson = self._to_lesson_artifact(raw, planned_lesson, level, request)
+            title, outcome, written, flags = await self._write_items(
+                client, planned_lesson, level, wanted
+            )
+            exercises = _configured_exercises(
+                planned_lesson, request, _knowledge_count(request) - len(written)
+            ) + written
+            lesson = LessonArtifact(
+                title=title,
+                description=f"Mission: {planned_lesson.topic.replace('_', ' ')} ({level.value}).",
+                outcome=_ensure_can_do_outcome(outcome, planned_lesson.topic, level.value),
+                order_index=planned_lesson.order_index,
+                vocabulary=_deterministic_vocabulary(planned_lesson, level),
+                exercises=exercises,
+                estimated_minutes=max(10, request.exercises_per_lesson * 2),
+                xp_reward=request.exercises_per_lesson * 2,
+                generation_mode="llm",
+                model=self.model_name,
+                prompt_version=MISSION_PROMPT_VERSION,
+            )
 
             async def call(prompt: str) -> dict:
                 return await self._call_json(client, prompt, temperature=0)
 
             kept, stats = await verify_exercises(
-                lesson.exercises, level=level.value, lesson_title=lesson.title, call=call
+                lesson.exercises,
+                level=level.value,
+                lesson_title=lesson.title,
+                topic=planned_lesson.topic.replace("_", " "),
+                call=call,
             )
             if stats["dropped"]:
                 self.warnings.append(
@@ -795,12 +851,23 @@ class LLMMissionGenerator:
                     raise ValueError(
                         f"only {len(kept)} of {len(lesson.exercises)} exercises survived verification"
                     )
+            for exercise in kept:
+                notes = flags.get(exercise.id, []) + stats["flags"].get(exercise.id, [])
+                if notes:
+                    stats["flags"][exercise.id] = notes
+            stats["rules"] = RULES_VERSION
+            targets = [record.word for record in planned_lesson.vocabulary if record.word]
+            self.warnings += [
+                f'lesson "{lesson.title}": {problem}' for problem in lesson_problems(kept, targets)
+            ]
+            self.used_stems |= {stem_key(e.model_dump()) for e in kept if e.ui_type in MODEL_UI_TYPES}
             return lesson.model_copy(update={"exercises": kept, "verification": stats})
         except (
             httpx.HTTPError,
             ValueError,
             ValidationError,
             KeyError,
+            TypeError,
             # e.g. "No Groq key available (all rate limited)" — one throttled
             # lesson must not take the whole job down with it. VerificationUnavailable
             # is one too: an unchecked lesson is not shipped as model-written.
@@ -817,16 +884,98 @@ class LLMMissionGenerator:
             )
             return _deterministic_lesson(planned_lesson, level, request)
 
-    async def _call_model(
+    async def _write_items(
         self,
         client: httpx.AsyncClient,
         planned_lesson: PlannedLesson,
         level: object,
-        request: GenerationRequest,
-    ) -> dict:
-        return await self._call_json(
-            client, _mission_prompt(planned_lesson, level, request)
+        wanted: int,
+    ) -> tuple[str, str | None, list[ExerciseArtifact], dict[str, list[str]]]:
+        """Model items that pass the rules, rewritten with the reasons when they do not."""
+        targets = [record.word for record in planned_lesson.vocabulary if record.word]
+        lesson_key = (
+            level.value,
+            planned_lesson.topic,
+            planned_lesson.order_index,
+            ",".join(record.record_id for record in planned_lesson.vocabulary),
         )
+        prompt = _mission_prompt(planned_lesson, level, wanted)
+        title, outcome = planned_lesson.title, None
+        written: list[ExerciseArtifact] = []
+        flags: dict[str, list[str]] = {}
+        stems = set(self.used_stems)
+        rejected: list[str] = []
+        dropped: list[str] = []
+        for attempt in range(MAX_REWRITES + 1):
+            try:
+                raw = await self._call_model(client, prompt + _rewrite_note(rejected, wanted - len(written)))
+                items = list(raw["exercises"])
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError):
+                # A failed rewrite keeps what already passed.
+                if written:
+                    break
+                raise
+            if attempt == 0:
+                title, outcome = raw.get("title") or title, raw.get("outcome")
+            rejected = []
+            for item in items:
+                if len(written) == wanted:
+                    break
+                if not isinstance(item, dict):
+                    continue
+                problem = _unusable_exercise(item)
+                warnings: list[str] = []
+                if not problem:
+                    blocking, warnings = item_problems(item, level=level.value, targets=targets)
+                    if stem_key(item) in stems:
+                        blocking.append("repeats a question the course already asks")
+                    if item["ui_type"] == "short_writing_answer" and any(
+                        e.ui_type == "short_writing_answer" for e in written
+                    ):
+                        blocking.append("only one short_writing_answer per lesson")
+                    problem = "; ".join(blocking)
+                if not problem:
+                    try:
+                        exercise = ExerciseArtifact(
+                            id=_stable_id(*lesson_key, "model", len(written)),
+                            type=UI_TYPE_TO_TYPE[item["ui_type"]],
+                            ui_type=item["ui_type"],
+                            phase=item.get("phase") or "task_cycle",
+                            concept_id=checked_concept_id(item.get("concept_id")),
+                            question=item["question"],
+                            options=item.get("options") or None,
+                            correct_answer=item["correct_answer"],
+                            explanation=item.get("explanation"),
+                        )
+                    except ValidationError:
+                        problem = "a field has the wrong type or value"
+                if problem:
+                    rejected.append(f"{str(item.get('question'))[:80]!r}: {problem}")
+                    dropped.append(public_reason(problem))
+                    continue
+                written.append(exercise)
+                stems.add(stem_key(item))
+                if warnings:
+                    flags[exercise.id] = warnings
+            if len(written) == wanted:
+                break
+        if dropped:
+            self.warnings.append(
+                f'rejected {len(dropped)} model items in lesson "{title}": '
+                + "; ".join(dict.fromkeys(dropped))
+            )
+        if not written:
+            reasons = "; ".join(dict.fromkeys(dropped)) or "none returned"
+            raise ValueError(f"no model-written item passed ({reasons})")
+        if len(written) < wanted:
+            self.warnings.append(
+                f'lesson "{title}": only {len(written)} of {wanted} model-written items passed; '
+                "code-built items fill the rest"
+            )
+        return title, outcome, written, flags
+
+    async def _call_model(self, client: httpx.AsyncClient, prompt: str) -> dict:
+        return await self._call_json(client, prompt)
 
     async def _call_json(
         self,
@@ -874,66 +1023,6 @@ class LLMMissionGenerator:
     async def _backoff(attempt: int) -> None:
         await asyncio.sleep(min(15 * (attempt + 1), 30))
 
-    def _to_lesson_artifact(
-        self,
-        raw: dict,
-        planned_lesson: PlannedLesson,
-        level: object,
-        request: GenerationRequest,
-    ) -> LessonArtifact:
-        lesson_key = (
-            level.value,
-            planned_lesson.topic,
-            planned_lesson.order_index,
-            ",".join(record.record_id for record in planned_lesson.vocabulary),
-        )
-        exercises: list[ExerciseArtifact] = []
-        dropped: list[str] = []
-        for index, raw_exercise in enumerate(raw["exercises"]):
-            # One unusable item used to send the whole lesson to the template
-            # fallback (a single "listening_and_choose" did), or reach apply and
-            # be refused there. Drop that item; the lesson goes on if enough is left.
-            problem = _unusable_exercise(raw_exercise)
-            if problem:
-                dropped.append(f"#{index + 1} {problem}")
-                continue
-            exercises.append(
-                ExerciseArtifact(
-                    id=_stable_id(*lesson_key, index),
-                    type=UI_TYPE_TO_TYPE[raw_exercise["ui_type"]],
-                    ui_type=raw_exercise["ui_type"],
-                    phase=raw_exercise.get("phase", "task_cycle"),
-                    concept_id=checked_concept_id(raw_exercise.get("concept_id")),
-                    question=raw_exercise["question"],
-                    options=raw_exercise.get("options"),
-                    correct_answer=raw_exercise["correct_answer"],
-                    explanation=raw_exercise.get("explanation"),
-                )
-            )
-        title = raw.get("title") or planned_lesson.title
-        if dropped:
-            self.warnings.append(
-                f'dropped {len(dropped)} unusable exercises in lesson "{title}": '
-                + "; ".join(dropped)
-            )
-        if not lesson_survives_verification(exercises):
-            raise ValueError(
-                f"only {len(exercises)} usable exercises ({'; '.join(dropped) or 'none dropped'})"
-            )
-        return LessonArtifact(
-            title=title,
-            description=(
-                f"Mission: {planned_lesson.topic.replace('_', ' ')} ({level.value})."
-            ),
-            outcome=raw.get("outcome"),
-            order_index=planned_lesson.order_index,
-            vocabulary=_deterministic_vocabulary(planned_lesson, level),
-            exercises=exercises,
-            estimated_minutes=max(10, request.exercises_per_lesson * 2),
-            xp_reward=request.exercises_per_lesson * 2,
-            generation_mode="llm",
-        )
-
 
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -964,6 +1053,7 @@ class GroqMissionGenerator(LLMMissionGenerator):
         self._model = (
             model or os.getenv("CONTENT_AGENT_GROQ_MODEL") or "qwen/qwen3.8-27b"
         )
+        self.model_name = self._model
 
     async def _call_json(
         self,

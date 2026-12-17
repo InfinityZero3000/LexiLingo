@@ -5,32 +5,44 @@ Reusable dependencies for authentication, authorization, and RBAC
 """
 
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 import anyio
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
 from app.core.refusal import refusal
 from app.core.permissions import ACTION_BY_METHOD
 from app.core.security import decode_token, is_locally_issued_token, password_still_matches
 from app.core.token_blacklist import TokenBlacklist
 from app.core.firebase_auth import verify_firebase_token, get_or_create_user_from_claims
-from app.models.rbac import Permission, RolePermission
+from app.models.rbac import Permission, Role, RolePermission
 from app.models.user import User
 
 # HTTP Bearer token scheme
 security = HTTPBearer()
 optional_security = HTTPBearer(auto_error=False)
 
+# Authentication needs the role row (slug, level) but never its permission list: guards query
+# permissions themselves. Loading them cost two extra SELECTs on every authenticated request.
+_AUTH_USER_LOAD = joinedload(User.role).noload(Role.permissions)
+
+
+def _request_token_payload(request: Request | None, token: str) -> dict[str, Any] | None:
+    cached = getattr(request.state, "_verified_bearer", None) if request is not None else None
+    if cached is not None and cached[0] == token and cached[1] is not None:
+        return cached[1]
+    return decode_token(token)
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,
 ) -> User:
     """
     Get current authenticated user from JWT token (REQUIRED).
@@ -48,16 +60,17 @@ async def get_current_user(
         )
     
     # 1) Try local JWT (backward compatibility)
-    payload = decode_token(token)
+    payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
             # Convert string to UUID for query
             user_id = uuid.UUID(sub) if isinstance(sub, str) else sub
             result = await db.execute(
-                select(User).where(User.id == user_id).options(selectinload(User.role))
+                select(User).where(User.id == user_id).options(_AUTH_USER_LOAD)
             )
             user = result.scalar_one_or_none()
             if user and user.is_active and password_still_matches(payload, user.hashed_password):
+                await release_read_transaction(db)
                 user.signed_in_with = payload.get("amr")
                 user.authenticated_at = payload.get("auth_time")
                 return user
@@ -84,7 +97,7 @@ async def get_current_user(
                 result = await db.execute(
                     select(User)
                     .where(User.id == user.id)
-                    .options(selectinload(User.role))
+                    .options(_AUTH_USER_LOAD)
                 )
                 loaded = result.scalar_one_or_none() or user
                 # A raw Firebase token: no session this backend issued.
@@ -122,7 +135,8 @@ async def get_current_verified_user(
 
 async def get_current_user_optional(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,
 ) -> Optional[User]:
     """
     Get current authenticated user if token is provided (OPTIONAL).
@@ -142,16 +156,17 @@ async def get_current_user_optional(
         return None
     
     # 1) Try local JWT
-    payload = decode_token(token)
+    payload = _request_token_payload(request, token)
     if payload and payload.get("type") == "access" and (sub := payload.get("sub")):
         try:
             # Convert string to UUID for query
             user_id = uuid.UUID(sub) if isinstance(sub, str) else sub
             result = await db.execute(
-                select(User).where(User.id == user_id).options(selectinload(User.role))
+                select(User).where(User.id == user_id).options(_AUTH_USER_LOAD)
             )
             user = result.scalar_one_or_none()
             if user and user.is_active and password_still_matches(payload, user.hashed_password):
+                await release_read_transaction(db)
                 return user
         except (ValueError, TypeError):
             pass  # Invalid UUID format, try Firebase next
@@ -170,9 +185,11 @@ async def get_current_user_optional(
                 result = await db.execute(
                     select(User)
                     .where(User.id == user.id)
-                    .options(selectinload(User.role))
+                    .options(_AUTH_USER_LOAD)
                 )
-                return result.scalar_one_or_none() or user
+                loaded = result.scalar_one_or_none() or user
+                await release_read_transaction(db)
+                return loaded
         except ValueError:
             pass  # Invalid token, return None
     
@@ -244,16 +261,19 @@ async def _has_permission(db: AsyncSession, user: User, slugs: tuple[str, ...]) 
     return found.first() is not None
 
 
-def require_permission(slug: str):
-    """Admin guard for one fixed permission. Super admins always pass."""
-    resource = slug.split(":", 1)[0]
+def require_permission(slug: str, *alternatives: str):
+    """Allow an admin with any listed permission (or its resource manage grant)."""
+    slugs = (slug, *alternatives)
+    accepted = tuple(dict.fromkeys(
+        grant for action in slugs for grant in (action, f"{action.split(':', 1)[0]}:manage")
+    ))
 
     async def dependency(
         current_user: User = Depends(get_current_admin),
         db: AsyncSession = Depends(get_db),
     ) -> User:
-        if not await _has_permission(db, current_user, (slug, f"{resource}:manage")):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Permission required: {slug}")
+        if not await _has_permission(db, current_user, accepted):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Permission required: " + " or ".join(slugs))
         return current_user
 
     return dependency

@@ -341,7 +341,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         height: 1.3,
                       ),
-                      maxLines: 2,
+                      // A gift carries the sender's note, and nothing else shows it.
+                      maxLines: notification.data?['gift_type'] == null ? 2 : 12,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -380,7 +381,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   // In the UI language now, not the one the server stored it in.
   String _titleOf(NotificationEntity notification) =>
       notification.isStarterReward
-      ? '🎁 ${'gamification.starterReward.title'.tr()}'
+      ? 'gamification.starterReward.title'.tr()
       : notification.title;
 
   String _bodyOf(NotificationEntity notification) =>

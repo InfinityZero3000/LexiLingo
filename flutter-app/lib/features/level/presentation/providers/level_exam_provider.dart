@@ -28,7 +28,7 @@ class LevelExamProvider with ChangeNotifier {
   bool _loading = false;
   bool get loading => _loading;
 
-  /// Why the exam cannot be sat now: not_ready, cooldown, no_questions,
+  /// Why the exam cannot be sat now: cooldown, no_questions,
   /// max_level, expired — or `error` when the request itself failed.
   String? _blockedReason;
   String? get blockedReason => _blockedReason;

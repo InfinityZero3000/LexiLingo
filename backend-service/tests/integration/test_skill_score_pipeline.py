@@ -1,9 +1,7 @@
-"""Integration tests: activities outside lessons/games move the CEFR skill scores.
+"""Integration tests: only server-graded objective answers move the CEFR skill scores.
 
-Before this pipeline existed, only lesson and game completion wrote
-UserSkillScore, so a learner who reviewed hundreds of flashcards or spoke to
-Lexi for an hour still showed zero in every skill but the two those flows
-happened to infer.
+Self-graded flashcards, chat turns, on-device pronunciation and speaking or
+writing results are activity (SkillDailyStat), never evidence.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -14,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.learner_state import LearnerConceptState, LearnerObservationEvent
 from app.models.proficiency import SkillType as ModelSkillType
-from app.models.proficiency import UserProficiencyProfile, UserSkillScore
+from app.models.proficiency import SkillDailyStat, UserProficiencyProfile, UserSkillScore
 from app.models.vocabulary import UserVocabulary, VocabularyItem, VocabularyStatus
 from app.routes.proficiency import record_exercise_results_for_user
 from app.routes.vocabulary import _record_review_proficiency
@@ -61,18 +59,19 @@ async def _seed_user_vocab(db_session: AsyncSession, user_id) -> UserVocabulary:
 
 
 @pytest.mark.asyncio
-async def test_flashcard_review_moves_the_vocabulary_skill_score(
+async def test_flashcard_review_is_activity_not_skill_evidence(
     db_session: AsyncSession, test_user
 ):
     user_vocab = await _seed_user_vocab(db_session, test_user.id)
 
     await _record_review_proficiency(db_session, test_user, user_vocab, quality=5)
 
-    score = await _skill_score(db_session, test_user.id, ModelSkillType.VOCABULARY)
-    assert score is not None
-    assert score.score > 0
-    assert score.exercises_completed == 1
-    assert score.correct_exercises == 1
+    assert await _skill_score(db_session, test_user.id, ModelSkillType.VOCABULARY) is None
+    stat = await db_session.scalar(
+        select(SkillDailyStat).where(SkillDailyStat.user_id == test_user.id)
+    )
+    assert stat is not None
+    assert stat.attempts == 1
 
 
 @pytest.mark.asyncio
@@ -115,7 +114,41 @@ async def test_flashcard_review_does_not_schedule_the_concept_twice(
 async def test_exercise_with_concept_id_feeds_both_engines(
     db_session: AsyncSession, test_user
 ):
-    """One call updates the CEFR score and the BKT/FSRS schedule together."""
+    """One call updates the CEFR score and the concept schedule together."""
+    await record_exercise_results_for_user(
+        db_session,
+        test_user,
+        [
+            ExerciseResult(
+                exercise_type="lesson",
+                skill=SkillType.VOCABULARY,
+                difficulty_level=ProficiencyLevel.B1,
+                is_correct=True,
+                score=88.0,
+                concept_id="vocab:departure_lounge",
+            )
+        ],
+    )
+
+    score = await _skill_score(db_session, test_user.id, ModelSkillType.VOCABULARY)
+    assert score is not None
+    assert score.score > 0
+
+    state = await db_session.scalar(
+        select(LearnerConceptState).where(
+            LearnerConceptState.user_id == test_user.id,
+            LearnerConceptState.concept_id == "vocab:departure_lounge",
+        )
+    )
+    assert state is not None
+    assert state.attempt_count == 1
+    assert state.correct_count == 1
+
+
+@pytest.mark.asyncio
+async def test_unverified_exercise_with_concept_id_schedules_nothing(
+    db_session: AsyncSession, test_user
+):
     await record_exercise_results_for_user(
         db_session,
         test_user,
@@ -131,19 +164,14 @@ async def test_exercise_with_concept_id_feeds_both_engines(
         ],
     )
 
-    score = await _skill_score(db_session, test_user.id, ModelSkillType.SPEAKING)
-    assert score is not None
-    assert score.score > 0
-
+    assert await _skill_score(db_session, test_user.id, ModelSkillType.SPEAKING) is None
     state = await db_session.scalar(
         select(LearnerConceptState).where(
             LearnerConceptState.user_id == test_user.id,
             LearnerConceptState.concept_id == "vocab:departure_lounge",
         )
     )
-    assert state is not None
-    assert state.attempt_count == 1
-    assert state.correct_count == 1
+    assert state is None
 
 
 @pytest.mark.asyncio

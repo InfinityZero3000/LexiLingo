@@ -10,7 +10,7 @@ from app.core.logging_config import set_request_id
 try:  # pragma: no cover - exercised only when dependency is installed
     from celery import Celery
     from celery.schedules import crontab
-    from celery.signals import task_failure, task_postrun, task_prerun
+    from celery.signals import task_failure, task_postrun, task_prerun, worker_ready
 except ImportError:  # pragma: no cover - local test env may not install Celery yet
     Celery = None  # type: ignore[assignment]
     crontab = None  # type: ignore[assignment]
@@ -46,6 +46,13 @@ if Celery is not None:
     celery_app.conf.enable_utc = True
     celery_app.conf.task_acks_late = True
     celery_app.conf.worker_prefetch_multiplier = 1
+
+    @worker_ready.connect
+    def _warm_video_pool(**_kwargs) -> None:
+        # Bootstrap new deployments without waiting for the next 12h beat.
+        # A DB lock and per-channel freshness check deduplicate worker starts.
+        if settings.YOUTUBE_API_KEY:
+            celery_app.send_task("app.tasks.content_prefetch_schedule.prefetch_youtube")
 
     @task_prerun.connect
     def _tag_task_with_request_id(task_id: str | None = None, **_kwargs) -> None:
@@ -163,6 +170,11 @@ if Celery is not None:
             "schedule": crontab(minute=0, hour=0),
         },
         # Safety net for words saved while Groq was down or the broker was unreachable.
+        "vocabulary-audio": {
+            "task": "app.tasks.vocabulary_enrichment.fetch_missing_audio",
+            "schedule": crontab(minute="*/5"),
+            "options": {"expires": 240},
+        },
         "enrich-incomplete-vocabulary": {
             "task": "app.tasks.vocabulary_enrichment.enrich_incomplete_vocabulary",
             "schedule": crontab(minute="*/30"),

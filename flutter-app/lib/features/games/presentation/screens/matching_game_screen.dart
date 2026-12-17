@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:lexilingo_app/features/games/presentation/providers/games_provid
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 
 /// Matching Game screen.
 ///
@@ -32,6 +34,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   late ConfettiController _confettiController;
   Timer? _timer;
   int _timeLeft = 45;
+  int _maxTime = 45;
   int _freezeLeft = 0;
   bool _gameLoaded = false;
   String? _selectedWord; // Word column selection (pair id)
@@ -44,6 +47,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   bool _roundSolved = false;
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
+  // A rescue whose reply was lost: the server may hold it, so the clover stays
+  // on this pair until the retry confirms it.
+  String? _pendingRescueId;
   final List<String> _rescuedIds = [];
   // A rescued pair submits the learner's real pick so the server grades it
   // wrong; the clover only buys its XP.
@@ -52,6 +58,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   /// wordId → the definition the server confirmed for it.
   final Map<String, String> _matchedTexts = {};
   bool _checking = false;
+  String? _swappedWordId;
   int _scoreMultiplier = 1;
 
   @override
@@ -75,15 +82,19 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   }
 
   void _initGame() {
+    _fx.reset();
     final game = context.read<GamesProvider>().matching;
     if (game == null) return;
     setState(() {
       _gameLoaded = true;
       _timeLeft = game.timerSeconds;
+      _maxTime = _timeLeft;
       _freezeLeft = 0;
       _matchedIds = {};
+      _matchedTexts.clear();
       _rescuedIds.clear();
       _rescuedPicks.clear();
+      _pendingRescueId = null;
       _matchState = {};
       _selectedWord = null;
       _selectedMatch = null;
@@ -98,9 +109,12 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         t.cancel();
         return;
       }
-      if (_powerUpPending) return;
+      // Nothing counts down behind a sheet, a dialog or another page.
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      if (_powerUpPending || _checking) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
+        if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
         return;
       }
       setState(() => _timeLeft--);
@@ -115,6 +129,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     if (_isFinishing ||
         _powerUpPending ||
         _roundSolved ||
+        _checking ||
         _matchedIds.contains(pairId)) {
       return;
     }
@@ -139,27 +154,46 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       matchText,
     );
     if (!mounted) return;
-    setState(() => _checking = false);
+    if (_isFinishing) return;
     if (result == null) {
+      setState(() => _checking = false);
       AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
 
     final correct = result.correct;
-    final rescued = !correct && _luckyCloverActive && _luckyCloverRescue;
+    final cloverFree = _pendingRescueId == null || _pendingRescueId == wordId;
+    final rescued =
+        !correct && _luckyCloverActive && _luckyCloverRescue && cloverFree;
+    String? confirmedText = correct ? matchText : null;
     if (rescued) {
-      _rescuedIds.add(wordId);
+      // Preserve the real pick for grading. Only a confirmed definition
+      // may be removed from the other column.
+      _pendingRescueId = wordId;
+      final resolved = await provider.resolveItem(game.sessionId, wordId);
+      if (!mounted || _isFinishing) return;
+      confirmedText = resolved?.reveal['match_text'] as String?;
+      if (confirmedText == null || confirmedText.trim().isEmpty) {
+        setState(() => _checking = false);
+        AppNotifier.error('errors.submitFailed'.tr());
+        return;
+      }
+      if (!_rescuedIds.contains(wordId)) _rescuedIds.add(wordId);
       _rescuedPicks[wordId] = matchText;
+      _pendingRescueId = null;
     }
-    if (!correct && _luckyCloverActive) {
+    _checking = false;
+    if (!correct && _luckyCloverActive && _pendingRescueId == null) {
+      _fx.expire(ShopItemEntity.effectLuckyClover);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }
 
-    if (correct || rescued) {
+    final definition = confirmedText;
+    if (definition != null && definition.trim().isNotEmpty) {
       if (correct) _correctCount++;
       setState(() {
-        _matchedTexts[wordId] = matchText;
+        _matchedTexts[wordId] = definition;
         _matchedIds.add(wordId);
         _matchState[wordId] = _PairState.correct;
         _selectedWord = null;
@@ -167,7 +201,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       });
       _finishIfAllMatched(game);
     } else {
-      // Wrong — shake effect
+      // Leave both columns available for a retry.
       setState(() {
         _selectedMatch = matchText;
         _matchState[wordId] = _PairState.wrong;
@@ -195,10 +229,10 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     Future.delayed(const Duration(milliseconds: 800), _finishGame);
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_isFinishing || _roundSolved) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_isFinishing || _roundSolved) return false;
     final game = context.read<GamesProvider>().matching;
-    if (game == null) return;
+    if (game == null) return false;
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
@@ -206,21 +240,34 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         break;
       case ShopItemEntity.effectExtraTime:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 20;
-        setState(() => _timeLeft += seconds);
+        setState(() {
+          _timeLeft += seconds;
+          _maxTime = max(_maxTime, _timeLeft);
+        });
         break;
       case ShopItemEntity.effectPairSwap:
         // The server picked the pair, and has already counted it right.
         final pair = effects['pair'] as Map?;
         final wordId = pair?['word_id'] as String?;
-        if (wordId == null || _matchedIds.contains(wordId)) return;
+        if (wordId == null ||
+            _matchedIds.contains(wordId) ||
+            !game.pairs.any((p) => p.wordId == wordId)) {
+          return false;
+        }
         _correctCount++;
         setState(() {
+          _swappedWordId = wordId;
           _matchedTexts[wordId] = '${pair!['match_text']}';
           _matchedIds.add(wordId);
           _matchState[wordId] = _PairState.correct;
           if (_selectedWord == wordId) {
             _selectedWord = null;
             _selectedMatch = null;
+          }
+        });
+        Future.delayed(const Duration(milliseconds: 1400), () {
+          if (mounted && _swappedWordId == wordId) {
+            setState(() => _swappedWordId = null);
           }
         });
         _finishIfAllMatched(game);
@@ -235,11 +282,14 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   Future<void> _abandonGame() async {
-    if (_isFinishing || _powerUpPending || _roundSolved) return;
+    if (_isFinishing || _powerUpPending || _checking || _roundSolved) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -261,6 +311,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
         !mounted ||
         _isFinishing ||
         _powerUpPending ||
+        _checking ||
         _roundSolved) {
       return;
     }
@@ -272,7 +323,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       await provider.completeGame(
         gameType: GameType.matching,
         sessionId: game.sessionId,
-        score: _correctCount,
+        score: _correctCount * _scoreMultiplier,
         totalQuestions: game.pairs.length,
         correctAnswers: _correctCount,
         rescuedIds: _rescuedIds,
@@ -336,8 +387,12 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -391,10 +446,14 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
               actions: [
                 Padding(
                   padding: const EdgeInsets.only(right: AppSpacing.md),
-                  child: _TimerChip(
-                    timeLeft: _timeLeft,
-                    total: game.timerSeconds,
-                    frozen: _freezeLeft > 0,
+                  child: Center(
+                    child: GameTimerPill(
+                      key: _fx.clock,
+                      timeLeft: _timeLeft,
+                      total: _maxTime,
+                      frozen: _freezeLeft > 0,
+                      freezeLeft: _freezeLeft,
+                    ),
                   ),
                 ),
               ],
@@ -405,11 +464,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                 children: [
                   Column(
                     children: [
-                      LinearProgressIndicator(
+                      GameProgressBar(
                         value: _matchedIds.length / game.pairs.length,
-                        backgroundColor: AppColors.grey200,
                         color: AppColors.greenSuccess,
-                        minHeight: 4,
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -417,6 +474,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                           vertical: AppSpacing.sm,
                         ),
                         child: GamePowerUpTray(
+                          feedback: _fx,
                           availableTypes: gamePowerUpsFor(GameType.matching),
                           gameSessionId: game.sessionId,
                           enabled:
@@ -438,10 +496,16 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                           onUse: _onPowerUpUsed,
                         ),
                       ),
+                      if (_swappedWordId != null)
+                        ActivePowerUpBadge(
+                          itemType: ShopItemEntity.effectPairSwap,
+                          label: 'games.fx.pair_swap'.tr(),
+                        ),
                       if (_scoreMultiplier > 1)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.multiplier,
                             itemType: ShopItemEntity.effectScoreMultiplier,
                             label: 'games.fx.xpMultiplier'.tr(
                               namedArgs: {'multiplier': '$_scoreMultiplier'},
@@ -452,6 +516,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                         Padding(
                           padding: EdgeInsets.only(bottom: AppSpacing.sm),
                           child: ActivePowerUpBadge(
+                            key: _fx.protection,
                             itemType: ShopItemEntity.effectLuckyClover,
                             label: 'games.luckyCloverActive'.tr(),
                           ),
@@ -465,6 +530,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
                               'total': '${game.pairs.length}',
                             },
                           ),
+                          key: _fx.progress,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Theme.of(
@@ -594,7 +660,7 @@ class _ColumnList extends StatelessWidget {
               final item = items[i];
               final selected = selectedItem == item;
               final state = pairStates[item];
-              Color bg = Theme.of(context).colorScheme.surface;
+              Color bg = Theme.of(context).colorScheme.surfaceContainerLow;
               Color border = Theme.of(context).colorScheme.outlineVariant;
               if (selected) {
                 bg = AppColors.primary.withValues(alpha: 0.1);
@@ -608,27 +674,29 @@ class _ColumnList extends StatelessWidget {
                 bg = Theme.of(context).colorScheme.error.withValues(alpha: 0.1);
                 border = AppColors.errorBright;
               }
-              return GestureDetector(
-                onTap: () => onTap(item),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.md,
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Material(
+                  color: bg,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    side: BorderSide(color: border, width: selected ? 2 : 1),
                   ),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(color: border, width: 1.5),
-                  ),
-                  child: Text(
-                    item,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+                  child: InkWell(
+                    onTap: () => onTap(item),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Text(
+                        item,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
                     ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               );
@@ -636,57 +704,6 @@ class _ColumnList extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _TimerChip extends StatelessWidget {
-  final int timeLeft;
-  final int total;
-  final bool frozen;
-  const _TimerChip({
-    required this.timeLeft,
-    required this.total,
-    this.frozen = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = total > 0 ? timeLeft / total : 0.0;
-    // Frozen time reads as ice, not as the urgency colour of the seconds left.
-    final color = frozen
-        ? AppColors.skyBlue
-        : ratio > 0.5
-        ? AppColors.greenSuccess
-        : ratio > 0.25
-        ? AppColors.orange
-        : AppColors.errorBright;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: color),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (frozen) ...[
-            Icon(Icons.ac_unit_rounded, size: 14, color: color),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          Text(
-            '${timeLeft}s',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

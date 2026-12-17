@@ -49,6 +49,7 @@ class CourseNetworkImage extends StatelessWidget {
       imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
       memCacheWidth: kIsWeb ? null : memCacheWidth,
       fit: BoxFit.cover,
+      useOldImageOnUrlChange: true,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       placeholderFadeInDuration: Duration.zero,

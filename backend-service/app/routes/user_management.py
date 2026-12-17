@@ -2,6 +2,7 @@
 User Management Routes (Admin Panel - Phase 2)
 Provides user CRUD operations, role management, and activity tracking.
 """
+import logging
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional, List
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, func, or_, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.learner_view_cache import bump_learner_views
 from app.core.database import get_db
 from app.schemas.response import ApiResponse
 from app.core.dependencies import get_current_super_admin, require_permission
@@ -414,6 +416,10 @@ async def update_user(
     if changes:
         _audit(db, admin, "update", user, changes, request)
     await db.commit()
+    try:
+        await bump_learner_views(user_id)
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     await db.refresh(user)
     if data.is_active is not None:
         await InactiveUserFlag.sync(user.id, user.is_active)
@@ -972,7 +978,7 @@ async def send_gift_to_user(
             user_id=user_id,
             amount=data.amount,
             source="admin_gift",
-            description=f"Gifted by admin {admin.username}",
+            description=f"Quà từ LexiLingo: {data.reason}",
             commit=True
         )
         gift_desc = f"{data.amount} Gems"
@@ -1008,6 +1014,10 @@ async def send_gift_to_user(
         )
         db.add(progress)
         await db.commit()
+        try:
+            await bump_learner_views(user_id)
+        except Exception:
+            logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
         gift_desc = f"Khóa học: {course.title}"
 
     elif data.gift_type in (GiftType.avatar, GiftType.shop_item):
@@ -1091,8 +1101,8 @@ async def send_gift_to_user(
     from app.models.notification import Notification
     notification = Notification(
         user_id=user_id,
-        title="Quà tặng từ Admin",
-        body=f"Bạn đã nhận được quà tặng từ Admin: {gift_desc}!",
+        title="Quà tặng từ LexiLingo",
+        body=f"Bạn nhận được {gift_desc}. Lời nhắn: {data.reason}",
         type="system",
         data={"gift_type": data.gift_type, "gift_desc": gift_desc}
     )

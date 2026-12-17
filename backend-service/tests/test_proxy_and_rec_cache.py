@@ -1,5 +1,6 @@
 """Server-side caches for the cover/text proxies and the per-user recommendations."""
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -99,6 +100,60 @@ async def test_text_proxy_validates_then_caches(store):
     assert denied.status_code == 400
 
 
+async def test_text_proxy_deadline_cancels_slow_fetch_without_caching(store, monkeypatch):
+    url = "https://www.gutenberg.org/cache/epub/1/pg1.txt"
+    cancelled = asyncio.Event()
+
+    async def slow_fetch(*_args):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(books, "_TEXT_PROXY_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(books, "_get_with_mirror", slow_fetch)
+    response = await asyncio.wait_for(
+        _get("/api/v1/books/proxy/text", url=url), timeout=2.0
+    )
+
+    assert response.status_code == 504
+    assert cancelled.is_set()
+    assert store.data == {}
+
+
+async def test_text_proxy_mirror_remains_usable_after_primary_timeout(store, monkeypatch):
+    import httpx
+
+    url = "https://www.gutenberg.org/cache/epub/1/pg1.txt"
+    mirror = "https://gutenberg.pglaf.org/cache/epub/1/pg1.txt"
+    fetch = AsyncMock(side_effect=[
+        httpx.ReadTimeout("slow primary"),
+        _upstream("text/plain; charset=utf-8", b"Recovered book"),
+    ])
+    monkeypatch.setattr(books, "safe_get", fetch)
+    response = await _get("/api/v1/books/proxy/text", url=url)
+
+    assert response.status_code == 200
+    assert response.content == b"Recovered book"
+    assert fetch.await_args_list[1].args[1] == mirror
+    assert proxy_cache.proxy_cache_key("txt", url) in store.data
+
+
+async def test_text_proxy_timeout_on_both_sources_returns_retryable_gateway_error(store, monkeypatch):
+    import httpx
+
+    fetch = AsyncMock(side_effect=httpx.ReadTimeout("source timeout"))
+    monkeypatch.setattr(books, "safe_get", fetch)
+    response = await _get(
+        "/api/v1/books/proxy/text",
+        url="https://www.gutenberg.org/cache/epub/1/pg1.txt",
+    )
+
+    assert response.status_code == 504
+    assert fetch.await_count == 2
+    assert store.data == {}
+
+
 async def test_corrupt_cache_entry_is_a_miss(store):
     store.data[proxy_cache.proxy_cache_key("img", GOOD_URL)] = {"m": "image/jpeg", "b": "!!notb64"}
     fetch = AsyncMock(return_value=_upstream(body=b"fresh"))
@@ -128,20 +183,17 @@ def rec_app(store, monkeypatch):
     user.id = uuid.uuid4()
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: MagicMock()
-    monkeypatch.setattr(recommendations, "get_cached", store.get)
-    monkeypatch.setattr(recommendations, "set_cached", store.set)
+    from app.services import rec_ranking
+
+    monkeypatch.setattr(rec_ranking, "get_cached", store.get)
+    monkeypatch.setattr(rec_ranking, "set_cached", store.set)
+    monkeypatch.setattr(recommendations, "release_read_transaction", AsyncMock())
     epochs = {"state": 1, "interaction": 1}
-    monkeypatch.setattr(
-        recommendations, "get_state_epoch", AsyncMock(side_effect=lambda *_: epochs["state"])
-    )
-    monkeypatch.setattr(
-        recommendations,
-        "get_interaction_epoch",
-        AsyncMock(side_effect=lambda *_: epochs["interaction"]),
-    )
     build = {
-        "profile": AsyncMock(return_value={}),
-        "candidates": AsyncMock(return_value=[]),
+        "profile": AsyncMock(side_effect=lambda *_, **kwargs: {"level": "B1", **epochs}),
+        "candidates": AsyncMock(return_value=[{
+            "item_id": "c1", "item_type": "course", "title": "T", "level": "B1", "payload": {}
+        }]),
         "mastery": AsyncMock(side_effect=lambda db, uid, profile, cands: profile),
     }
     monkeypatch.setattr(recommendations, "build_profile", build["profile"])
@@ -164,7 +216,7 @@ async def _rec(app, **params):
         return await c.get("/api/v1/recommendations", params=params)
 
 
-async def test_recommendations_second_call_skips_build_and_ranker(rec_app):
+async def test_recommendations_second_call_revalidates_catalog_and_skips_ranker(rec_app):
     app, _, build = rec_app
     with patch.object(
         RecommendationClient, "rank", autospec=True, return_value=_ranked()
@@ -175,7 +227,8 @@ async def test_recommendations_second_call_skips_build_and_ranker(rec_app):
     assert second.json()["data"]["cache_hit"] is True
     assert second.json()["data"]["items"] == first.json()["data"]["items"]
     assert rank.await_count == 1
-    assert build["profile"].await_count == 1
+    assert build["profile"].await_count == 2
+    assert build["candidates"].await_count == 2
 
 
 @pytest.mark.parametrize("which", ["state", "interaction"])

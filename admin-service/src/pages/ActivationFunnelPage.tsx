@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { Skeleton } from "../components/Skeleton";
+import { LearningOutcomesPanel } from "../components/LearningOutcomesPanel";
 import { getActivationFunnel, type RetentionCell } from "../lib/analyticsApi";
 import { useI18n } from "../lib/i18n";
 
@@ -200,6 +201,8 @@ export const ActivationFunnelPage = () => {
           </div>
         </>
       )}
+
+      <LearningOutcomesPanel days={days} />
     </div>
   );
 };

@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/course/domain/usecases/enroll_in_course_u
 import 'package:lexilingo_app/features/course/domain/usecases/get_categories_usecase.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_courses_by_category_usecase.dart';
 import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Course Provider
 /// Manages course state and business logic for UI
@@ -56,6 +57,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   static const Duration _listFreshFor = Duration(seconds: 60);
   DateTime? _coursesLoadedAt;
   int _coursesRequestId = 0;
+  Future<void>? _coursesLoad;
+  (int, String?, String?, bool)? _coursesLoadQuery;
 
   // Memoised derived data; rebuilt only when inputs change.
   int _dataVersion = 0;
@@ -183,20 +186,51 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     String? level,
     bool append = false,
     bool force = false,
-  }) async {
-    if (append && _isLoadingCourses) return;
-
+  }) {
+    final query = (page, language, level, append);
+    // Home refresh and discovery can request the same list in one frame.
+    // Share the pending read, including explicit refreshes, instead of spending
+    // another request from the user's rate-limit budget.
+    if (_coursesLoad != null && _coursesLoadQuery == query) {
+      return _coursesLoad!;
+    }
+    if (append && _isLoadingCourses) return Future.value();
     final sameQuery = language == _selectedLanguage && level == _selectedLevel;
     final loadedAt = _coursesLoadedAt;
     if (!append &&
+        page == 1 &&
+        _currentPage == 1 &&
         !force &&
         sameQuery &&
         _courses.isNotEmpty &&
         loadedAt != null &&
         DateTime.now().difference(loadedAt) < _listFreshFor) {
-      return;
+      return Future.value();
     }
 
+    final run = _loadCourses(
+      page: page,
+      language: language,
+      level: level,
+      append: append,
+    );
+    _coursesLoad = run;
+    _coursesLoadQuery = query;
+    return run.whenComplete(() {
+      if (identical(_coursesLoad, run)) {
+        _coursesLoad = null;
+        _coursesLoadQuery = null;
+      }
+    });
+  }
+
+  Future<void> _loadCourses({
+    required int page,
+    String? language,
+    String? level,
+    required bool append,
+  }) async {
+    final sameQuery = language == _selectedLanguage && level == _selectedLevel;
     final requestId = ++_coursesRequestId;
     _isLoadingCourses = true;
     _coursesError = null;
@@ -495,7 +529,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       );
     } catch (e) {
       if (!isStale(epoch) && _wantedDetailId == courseId) {
-        _detailError = e.toString();
+        _detailError = userErrorText(e);
       }
     } finally {
       // A background refresh never set the flag, so it must not clear the
@@ -577,8 +611,15 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   }
 
   /// Load all categories
-  Future<void> loadCategories({bool activeOnly = true}) async {
+  final Freshness _categoriesFreshness = Freshness();
+
+  /// Categories change when an admin edits them, so passive callers may reuse a recent read.
+  Future<void> loadCategories({
+    bool activeOnly = true,
+    Duration? maxAge,
+  }) async {
     if (_isLoadingCategories) return;
+    if (_categories.isNotEmpty && _categoriesFreshness.isFresh(maxAge)) return;
 
     _isLoadingCategories = true;
     _categoriesError = null;
@@ -596,6 +637,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
       },
       (categories) {
         _categories = categories;
+        _categoriesFreshness.mark();
         _categoriesError = null;
         _isLoadingCategories = false;
         notifyListeners();
@@ -710,6 +752,7 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
   /// Reset state
   void reset() {
     bumpResetEpoch();
+    _categoriesFreshness.invalidate();
     _enrolledLoad = null;
     _detailLoads.clear();
     _categoryLoad = null;
@@ -725,6 +768,8 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     _categoryPage = 1;
     _categoryTotalPages = 1;
     _coursesLoadedAt = null;
+    _coursesLoad = null;
+    _coursesLoadQuery = null;
     _coursesRequestId++;
     _dataVersion++;
     _courseDetail = null;

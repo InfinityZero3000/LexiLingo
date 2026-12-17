@@ -40,7 +40,7 @@ _YOUTUBE_API_ERROR_CODES = {
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 YOUTUBE_CHANNEL_THUMBNAIL_COST = 1
-YOUTUBE_SEARCH_COST = 100
+YOUTUBE_SEARCH_COST = 1
 YOUTUBE_NO_DATA_API_COST = 0
 
 
@@ -142,12 +142,11 @@ async def _fetch_channel_thumbnails(channel_ids: list[str]) -> dict[str, str]:
     params = {
         "part": "snippet",
         "id": ",".join(channel_ids),
-        "key": settings.YOUTUBE_API_KEY,
     }
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(f"{YOUTUBE_API_BASE}/channels", params=params)
+            response = await client.get(f"{YOUTUBE_API_BASE}/channels", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
             response.raise_for_status()
             data = response.json()
 
@@ -229,7 +228,7 @@ async def get_curated_channels(
 
 
 # ============================================================================
-# Video Search (100 units per search.list call)
+# Video Search (1 call from the dedicated search budget)
 # ============================================================================
 
 def _proxy_url(url: str, request: Request) -> str:
@@ -242,6 +241,21 @@ def _proxy_url(url: str, request: Request) -> str:
     return url
 
 
+@router.get("/discovery")
+async def discovery_feed(request: Request, db: AsyncSession = Depends(get_db)):
+    """Read the worker snapshot. Even a cold miss never fetches from YouTube."""
+    from app.services.youtube_pool import discovery
+
+    pool = await discovery(db)
+    return {
+        "channels": [{**ch, "thumbnail": _proxy_url(ch["thumbnail"], request)}
+                     for ch in pool["channels"]],
+        "videos": [{**video, **_unescape_text(video),
+                    "thumbnail_url": _proxy_url(video["thumbnail_url"], request)}
+                   for video in pool["videos"]],
+    }
+
+
 @router.get("/search")
 async def search_videos(
     request: Request,
@@ -249,12 +263,13 @@ async def search_videos(
     max_results: int = Query(10, ge=1, le=25),
     channel_id: Optional[str] = Query(None, description="Filter by channel ID"),
     page_token: Optional[str] = Query(None, description="Pagination token"),
+    popular: bool = Query(False, description="Order by view count instead of relevance"),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Search YouTube videos (proxied through backend to hide API key).
 
-    Quota cost: 100 units per search.list call.
+    Quota cost: 1 call from the dedicated search budget.
     Cache: Redis 6h, DB 12h, SQLite 24h on client.
     """
     if not settings.YOUTUBE_API_KEY:
@@ -268,6 +283,8 @@ async def search_videos(
         cache_parts.append(f"ch:{channel_id}")
     if page_token:
         cache_parts.append(f"page:{page_token}")
+    if popular:
+        cache_parts.append("order:viewCount")
     cache_key = f"youtube:search:{':'.join(cache_parts)}"
 
     cache_service = APICacheService(db)
@@ -275,9 +292,10 @@ async def search_videos(
     try:
         result = await cache_service.get_or_fetch(
             cache_key=cache_key,
-            api_name="youtube",
+            api_name="youtube_search",
             fetch_fn=lambda: _youtube_search(
                 q=q,
+                popular=popular,
                 max_results=max_results,
                 channel_id=channel_id,
                 page_token=page_token,
@@ -387,7 +405,7 @@ async def get_captions(
 
 
 # ============================================================================
-# Channel Videos (100 units per search.list)
+# Channel Videos (1 unit per playlistItems.list)
 # ============================================================================
 
 async def _fetch_channel_videos_from_playlist(
@@ -407,22 +425,15 @@ async def _fetch_channel_videos_from_playlist(
         "part": "snippet",
         "playlistId": playlist_id,
         "maxResults": max_results,
-        "key": settings.YOUTUBE_API_KEY,
     }
     if page_token:
         params["pageToken"] = page_token
 
     async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(f"{YOUTUBE_API_BASE}/playlistItems", params=params)
+        response = await client.get(f"{YOUTUBE_API_BASE}/playlistItems", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
         if response.status_code != 200:
-            logger.info(f"playlistItems failed for {channel_id}, falling back to search: {response.text[:200]}")
-            return await _youtube_search(
-                q="",
-                max_results=max_results,
-                channel_id=channel_id,
-                page_token=page_token,
-                require_captions=False,
-            )
+            # A channel browse must not silently spend the separate search budget.
+            _raise_youtube_api_error(response)
         data = response.json()
 
     videos = []
@@ -461,7 +472,7 @@ async def get_channel_videos(
     """
     Get latest videos from a specific YouTube channel.
 
-    Quota cost: 100 units.
+    Quota cost: 1 unit.
     Cache: Redis 12h, DB 24h.
     """
     if not settings.YOUTUBE_API_KEY:
@@ -487,7 +498,7 @@ async def get_channel_videos(
                 page_token=page_token,
             ),
             priority=Priority.MEDIUM,
-            cost=YOUTUBE_SEARCH_COST,
+            cost=1,
             redis_ttl=43200,    # 12 hours
             db_ttl=86400,       # 24 hours
         )
@@ -604,9 +615,14 @@ async def _fetch_word_data(word: str, lang: str = "vi", context: str = "") -> di
     definition = ""
     examples: list[str] = []
 
+    media = {}
     if not isinstance(dict_resp, Exception) and getattr(dict_resp, "status_code", None) == 200:
         try:
             entries = dict_resp.json()
+            if settings.VOCAB_AUDIO_ENABLED:
+                from app.services.vocabulary_audio import parse_entry
+
+                media = parse_entry(word, entries)
             if entries and isinstance(entries, list):
                 entry = entries[0]
                 phonetic = entry.get("phonetic", "")
@@ -647,6 +663,7 @@ async def _fetch_word_data(word: str, lang: str = "vi", context: str = "") -> di
         "part_of_speech": part_of_speech,
         "definition": definition,
         "examples": examples,
+        "media": media,
     }
 
 
@@ -660,17 +677,19 @@ async def _youtube_search(
     channel_id: Optional[str] = None,
     page_token: Optional[str] = None,
     require_captions: bool = True,
+    popular: bool = False,
 ) -> dict:
     """Call YouTube Data API v3 search.list endpoint."""
     params: dict = {
         "part": "snippet",
         "type": "video",
         "maxResults": max_results,
-        "key": settings.YOUTUBE_API_KEY,
         "relevanceLanguage": "en",
     }
     # Apply caption filter only for keyword searches — not for channel browsing,
     # which would exclude videos with only auto-generated captions.
+    if popular:
+        params["order"] = "viewCount"
     if require_captions:
         params["videoCaption"] = "closedCaption"
     if q:
@@ -681,7 +700,7 @@ async def _youtube_search(
         params["pageToken"] = page_token
 
     async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(f"{YOUTUBE_API_BASE}/search", params=params)
+        response = await client.get(f"{YOUTUBE_API_BASE}/search", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
         if response.status_code != 200:
             _raise_youtube_api_error(response)
         data = response.json()

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.services.learner_state_outbox import wake_learner_state_outbox_worker
 from app.schemas.learner_state import (
     LearnerConceptStateResponse,
     LearnerObservationBatchRequest,
@@ -18,6 +19,7 @@ from app.schemas.learner_state import (
     LearnerStateBatchGetResponse,
 )
 from app.services.learner_state import (
+    CHAT_SOURCE,
     ObservationInput,
     get_states_for_concepts,
     ingest_observations,
@@ -38,10 +40,11 @@ async def _record_turn_skill_evidence(
     observations: list[ObservationInput],
     inserted: set[str],
 ) -> None:
-    """Credit a conversation turn to its CEFR skill score.
+    """Count a conversation turn as daily activity.
 
-    ai-service marks one observation per turn with a `skill` payload; a turn
-    is speaking or writing practice, and before this it moved neither score.
+    ai-service marks one observation per turn with a `skill` payload. The score
+    is the model's own, so the turn is activity only: `conversation_turn` is not
+    objective evidence and moves no skill score.
 
     Only observations this call actually inserted are counted, so the spool's
     at-least-once delivery cannot score the same turn twice — the event_id
@@ -104,6 +107,36 @@ async def _record_turn_skill_evidence(
                 "Failed to record turn skill evidence for user=%s", item.user_id
             )
 
+    await _credit_chat_streak(db, {item.user_id for item in scored})
+
+
+async def _credit_chat_streak(db: AsyncSession, user_ids: set) -> None:
+    """A conversation earns the day's streak once enough of its turns were scored."""
+    from app.services.streak_service import (
+        CHAT_TURNS_FOR_STREAK,
+        chat_turns_today,
+        update_user_streak,
+    )
+
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from app.models.progress import Streak
+
+    today = datetime.now(UTC).date()
+    for user_id in user_ids:
+        try:
+            last = await db.scalar(select(Streak.last_activity_date).where(Streak.user_id == user_id))
+            if isinstance(last, date) and last == today:
+                continue
+            if await chat_turns_today(db, user_id) >= CHAT_TURNS_FOR_STREAK:
+                await update_user_streak(db, user_id)
+                await db.commit()
+        except Exception:
+            await db.rollback()
+            logger.exception("Failed to credit chat streak for user=%s", user_id)
+
 
 async def require_learner_state_service(
     x_lexilingo_service_token: str = Header(default=""),
@@ -148,6 +181,7 @@ async def batch_get_learner_state(
         ],
         goal=result.goal,
         interest=result.interest,
+        chat_errors=result.chat_errors,
     )
 
 
@@ -168,11 +202,14 @@ async def ingest_learner_observation_batch(
             confidence=item.confidence,
             observed_at=item.observed_at,
             payload=item.payload,
+            source=CHAT_SOURCE,
         )
         for item in request.observations
     ]
     inserted = await ingest_observations(db, observations)
     await db.commit()  # durability boundary: never ACK an uncommitted outbox row
+    if inserted:
+        wake_learner_state_outbox_worker()
     requested = {item.event_id for item in observations}
     logger.info(
         "learner observations ingested caller=%s accepted=%d duplicates=%d",

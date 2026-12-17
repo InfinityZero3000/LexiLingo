@@ -36,6 +36,17 @@ class TopicSession {
       'speaking_style': rolePersona.speakingStyle,
       'background': rolePersona.background,
     },
+    'vocabulary_preview': vocabularyPreview
+        .map(
+          (item) => {
+            'term': item.term,
+            'definition': item.definition,
+            'example_in_story': item.exampleInStory,
+            'part_of_speech': item.partOfSpeech,
+            'phonetic': item.phonetic,
+          },
+        )
+        .toList(),
     'opening_message': openingMessage,
     'created_at': createdAt.toIso8601String(),
   };
@@ -52,6 +63,17 @@ class TopicSession {
         speakingStyle: personaJson['speaking_style'] as String? ?? '',
         background: personaJson['background'] as String? ?? '',
       ),
+      vocabularyPreview: (json['vocabulary_preview'] as List<dynamic>? ?? [])
+          .map(
+            (item) => VocabularyItem(
+              term: item['term'] as String? ?? '',
+              definition: item['definition'] as String? ?? '',
+              exampleInStory: item['example_in_story'] as String? ?? '',
+              partOfSpeech: item['part_of_speech'] as String? ?? '',
+              phonetic: item['phonetic'] as String?,
+            ),
+          )
+          .toList(),
       openingMessage: json['opening_message'] as String? ?? '',
       createdAt:
           DateTime.tryParse(json['created_at']?.toString() ?? '') ??

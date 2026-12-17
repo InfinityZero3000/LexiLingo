@@ -299,6 +299,36 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Failure, void>> resendCurrentUserVerificationEmail() async {
+    try {
+      await backendDataSource.resendCurrentUserVerificationEmail();
+      return const Right(null);
+    } on ApiErrorException catch (e) {
+      return Left(_mapApiErrorToFailure(e));
+    } catch (_) {
+      return const Left(ServerFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, UserEntity>> changeUnverifiedEmail({
+    required String email,
+    required String currentPassword,
+  }) async {
+    try {
+      final user = await backendDataSource.changeUnverifiedEmail(
+        email: email,
+        currentPassword: currentPassword,
+      );
+      return Right(user);
+    } on ApiErrorException catch (e) {
+      return Left(_mapApiErrorToFailure(e));
+    } catch (_) {
+      return const Left(ServerFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, void>> resetPassword({
     required String token,
     required String newPassword,

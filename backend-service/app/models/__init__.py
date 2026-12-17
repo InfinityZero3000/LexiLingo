@@ -9,13 +9,22 @@ Extended with Phase 1-4 models + RBAC
 from app.models.user import User, UserDevice, RefreshToken
 
 # Course models (Phase 2)
-from app.models.course import Course, Unit, Lesson, MediaResource
+from app.models.course import (
+    Course,
+    CoursePublishRecord,
+    Lesson,
+    LessonGenerationDraft,
+    MediaResource,
+    Unit,
+)
 from app.models.course_category import CourseCategory
 from app.models.banner import Banner
 
 # Vocabulary models (Phase 3)
 from app.models.vocabulary import (
     VocabularyItem,
+    VocabularyDailyWord,
+    VocabularyFeedback,
     UserVocabulary,
     VocabularyReview,
     VocabularyDeck,
@@ -81,6 +90,9 @@ from app.models.rbac import (
     RolePermission,
     AuditLog,
 )
+
+# KG prerequisite review
+from app.models.kg_prerequisite import KgPrerequisiteEdge
 
 # Notification model
 from app.models.notification import Notification
@@ -157,8 +169,13 @@ __all__ = [
     "Unit",
     "Lesson",
     "MediaResource",
+    "CoursePublishRecord",
+    "LessonGenerationDraft",
+    "KgPrerequisiteEdge",
     # Vocabulary (Phase 3)
     "VocabularyItem",
+    "VocabularyDailyWord",
+    "VocabularyFeedback",
     "UserVocabulary",
     "VocabularyReview",
     "VocabularyDeck",

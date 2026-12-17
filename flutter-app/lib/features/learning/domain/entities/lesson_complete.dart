@@ -7,6 +7,7 @@ class LessonComplete {
   final int? passThreshold;
   final double finalScore;
   final int totalXpEarned;
+  final int unitGemsAwarded;
   final int timeSpentSeconds;
   final double accuracy;
   final int starsEarned;
@@ -23,6 +24,7 @@ class LessonComplete {
     this.passThreshold,
     required this.finalScore,
     required this.totalXpEarned,
+    this.unitGemsAwarded = 0,
     required this.timeSpentSeconds,
     required this.accuracy,
     required this.starsEarned,

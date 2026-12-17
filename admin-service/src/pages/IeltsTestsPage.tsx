@@ -25,6 +25,7 @@ import {
   type IeltsTestType,
   type IeltsValidation,
 } from "../lib/adminApi";
+import { RowAction } from "../components/RowAction";
 
 const TEST_TYPES: IeltsTestType[] = ["academic", "general_training"];
 const SKILL_SCOPES: IeltsSkillScope[] = ["full", "listening", "reading", "writing", "speaking"];
@@ -589,24 +590,23 @@ export const IeltsTestsPage = () => {
                   </td>
                   <td className="table-meta">{formatAdminDate(test.created_at, locale)}</td>
                   <td>
-                    <button
-                      className="ghost-button small"
-                      style={{ borderRadius: 999 }}
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void removeTest(test);
-                      }}
-                      aria-label={`Delete ${test.title}`}
-                      disabled={test.attempt_count > 0}
-                      title={
-                        test.attempt_count > 0
-                          ? fillText(t.deletion.inUse, { used: `${test.attempt_count} attempt(s)` })
-                          : undefined
-                      }
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="table-actions">
+                      <RowAction
+                        label={`Delete ${test.title}`}
+                        icon={Trash2}
+                        danger
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void removeTest(test);
+                        }}
+                        disabled={test.attempt_count > 0}
+                        title={
+                          test.attempt_count > 0
+                            ? fillText(t.deletion.inUse, { used: `${test.attempt_count} attempt(s)` })
+                            : `Delete ${test.title}`
+                        }
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

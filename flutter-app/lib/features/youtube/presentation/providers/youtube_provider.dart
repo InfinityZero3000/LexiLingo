@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'package:lexilingo_app/core/services/analytics_service.dart';
+import '../../domain/services/video_discovery.dart';
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
 import 'dart:convert';
@@ -13,8 +16,16 @@ import 'package:lexilingo_app/core/state/reset_epoch.dart';
 class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   final YouTubeRepository _repository;
 
-  YouTubeProvider({YouTubeRepository? repository})
-    : _repository = repository ?? YouTubeRepository();
+  final Random _random;
+  final Map<String, double> _completion = {};
+  int _feedRequest = 0;
+  Future<List<YouTubeVideo>>? _pendingVideos;
+  String? recommendationError;
+  final _skipped = <String>{};
+
+  YouTubeProvider({YouTubeRepository? repository, Random? random})
+    : _random = random ?? Random(),
+      _repository = repository ?? YouTubeRepository();
 
   // ── State ──
   List<YouTubeChannel> _channels = [];
@@ -117,36 +128,23 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
         await UserScopeService.scopedKey(_prefsHistoryKey),
       );
       if (isStale(epoch)) return;
+      _watchHistory.clear();
+      _completion.clear();
       if (rawHist != null) {
-        final listHist = jsonDecode(rawHist) as List<dynamic>;
-        _watchHistory.clear();
-        for (final item in listHist) {
-          _watchHistory.add(
-            YouTubeVideo.fromJson(item as Map<String, dynamic>),
-          );
+        for (final item in jsonDecode(rawHist) as List<dynamic>) {
+          final video = YouTubeVideo.fromJson(item as Map<String, dynamic>);
+          _watchHistory.add(video);
+          final fraction = item['watched_fraction'];
+          if (fraction is num) {
+            _completion[video.videoId] = fraction.toDouble().clamp(0, 1);
+          }
         }
       }
       notifyListeners();
     } catch (_) {}
   }
 
-  /// Load persisted watch history from SharedPreferences.
-  Future<void> loadWatchHistory() async {
-    final epoch = resetEpoch;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(
-        await UserScopeService.scopedKey(_prefsHistoryKey),
-      );
-      if (isStale(epoch) || raw == null) return;
-      final list = jsonDecode(raw) as List<dynamic>;
-      _watchHistory.clear();
-      for (final item in list) {
-        _watchHistory.add(YouTubeVideo.fromJson(item as Map<String, dynamic>));
-      }
-      notifyListeners();
-    } catch (_) {}
-  }
+  Future<void> loadWatchHistory() => loadSavedVideos();
 
   // ── Actions ──
 
@@ -392,14 +390,22 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
 
   // ── Watch History Actions ──
 
-  Future<void> addToHistory(YouTubeVideo video) async {
+  Future<void> addToHistory(YouTubeVideo video, {double? fraction}) async {
     final epoch = resetEpoch;
     await _ensureLoaded();
     if (isStale(epoch)) return;
     _watchHistory.removeWhere((v) => v.videoId == video.videoId);
     _watchHistory.insert(0, video);
+    _recommendedVideos.removeWhere((v) => v.videoId == video.videoId);
+    _skipped.remove(video.videoId);
+    if (fraction != null) {
+      _completion[video.videoId] = max(
+        _completion[video.videoId] ?? 0.0,
+        fraction.clamp(0, 1),
+      );
+    }
     if (_watchHistory.length > 20) {
-      _watchHistory.removeLast();
+      _completion.remove(_watchHistory.removeLast().videoId);
     }
     notifyListeners();
     await _persistWatchHistory();
@@ -410,56 +416,84 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     await _ensureLoaded();
     if (isStale(epoch)) return;
     _watchHistory.clear();
+    _completion.clear();
+    _skipped.clear();
     notifyListeners();
     await _persistWatchHistory();
   }
 
   Future<void> _persistWatchHistory() async {
     try {
+      final epoch = resetEpoch;
       final prefs = await SharedPreferences.getInstance();
-      final list = _watchHistory.map((v) => v.toJson()).toList();
-      await prefs.setString(
-        await UserScopeService.scopedKey(_prefsHistoryKey),
-        jsonEncode(list),
-      );
+      final key = await UserScopeService.scopedKey(_prefsHistoryKey);
+      if (isStale(epoch)) return;
+      final list = [
+        for (final v in _watchHistory)
+          {
+            ...v.toJson(),
+            if (_completion.containsKey(v.videoId))
+              'watched_fraction': _completion[v.videoId],
+          },
+      ];
+      await prefs.setString(key, jsonEncode(list));
     } catch (_) {}
   }
 
   // ── Recommendations Actions ──
 
-  Future<void> loadRecommendations() async {
+  // Short visits affect only the current session and never become history.
+  void skipVideo(String id) {
+    _skipped.add(id);
+    if (_skipped.length > 20) _skipped.remove(_skipped.first);
+  }
+
+  Future<void> loadRecommendations({
+    String level = '',
+    Iterable<String> studyTerms = const [],
+  }) async {
+    final request = ++_feedRequest;
     final epoch = resetEpoch;
+    bool current() => !isStale(epoch) && request == _feedRequest;
     _isLoadingRecommendations = true;
-    _error = null;
+    recommendationError = null;
     notifyListeners();
-
     try {
-      String query = 'Learn English';
-      String? channelId;
-
-      if (_watchHistory.isNotEmpty) {
-        final recent = _watchHistory.first;
-        if (recent.channelId.isNotEmpty) {
-          channelId = recent.channelId;
-          final words = recent.title.split(' ');
-          if (words.isNotEmpty) {
-            query = words.take(2).join(' ');
-          }
-        }
+      await _ensureLoaded();
+      if (!current()) return;
+      final pending = _pendingVideos ??= _repository.discoveryVideos();
+      final List<YouTubeVideo> videos;
+      try {
+        videos = await pending;
+      } finally {
+        if (identical(_pendingVideos, pending)) _pendingVideos = null;
       }
-
-      final result = await _repository.searchVideos(
-        query: query.isNotEmpty ? query : 'Learn English',
-        channelId: channelId,
-        maxResults: 10,
+      if (!current()) return;
+      final discovery = VideoDiscovery(
+        random: _random,
+        level: level,
+        studyTerms: studyTerms,
+        history: _watchHistory,
+        saved: savedVideos,
+        completion: _completion,
       );
-      if (isStale(epoch)) return;
-      _recommendedVideos = result.videos;
+      _recommendedVideos = discovery.rank(
+        videos: videos.where((v) => !_skipped.contains(v.videoId)).toList(),
+        previous: _recommendedVideos,
+      );
+      if (_recommendedVideos.isNotEmpty) {
+        trackProductEvent('youtube_feed_loaded', source: 'youtube_explore');
+      }
     } catch (e) {
-      if (isStale(epoch)) return;
-      _error = e.toString();
+      if (!current()) return;
+      recommendationError = e.toString();
+      final excluded = {
+        ..._skipped,
+        for (final video in _watchHistory) video.videoId,
+      };
+      _recommendedVideos.removeWhere((v) => excluded.contains(v.videoId));
     } finally {
-      if (!isStale(epoch)) {
+      if (current()) {
         _isLoadingRecommendations = false;
         notifyListeners();
       }
@@ -494,6 +528,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   void reset() {
     bumpResetEpoch();
     _loaded = null;
+    _pendingVideos = null;
     _channels = [];
     _captions = [];
     _captionsStatus = CaptionsStatus.loading;
@@ -502,6 +537,9 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     _isSearching = false;
     _savedVideos.clear();
     _watchHistory.clear();
+    _completion.clear();
+    _skipped.clear();
+    recommendationError = null;
     _recommendedVideos = [];
     _isLoadingRecommendations = false;
     clearAll();

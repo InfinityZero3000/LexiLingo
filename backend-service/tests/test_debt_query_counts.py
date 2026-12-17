@@ -50,9 +50,23 @@ async def test_engagement_query_count_is_constant_for_52_weeks(
 
 
 @pytest.mark.asyncio
-async def test_user_stats_uses_one_aggregate_query(db_session, test_user):
+@pytest.mark.parametrize(
+    ("days_ago", "expected_streak"),
+    [(0, 4), (1, 4), (2, 0), (None, 0)],
+    ids=["today", "yesterday", "expired", "missing-date"],
+)
+async def test_user_stats_uses_one_aggregate_query(
+    db_session, test_user, days_ago, expected_streak
+):
+    today = datetime.now(timezone.utc).date()
+    last_activity = None if days_ago is None else today - timedelta(days=days_ago)
     db_session.add(
-        Streak(user_id=test_user.id, current_streak=4, longest_streak=9)
+        Streak(
+            user_id=test_user.id,
+            current_streak=4,
+            longest_streak=9,
+            last_activity_date=last_activity,
+        )
     )
     await db_session.commit()
 
@@ -60,7 +74,7 @@ async def test_user_stats_uses_one_aggregate_query(db_session, test_user):
         result = await get_user_stats(db_session, test_user)
 
     assert result.total_xp == test_user.total_xp
-    assert result.current_streak == 4
+    assert result.current_streak == expected_streak
     assert result.longest_streak == 9
     assert queries.count == 1
 

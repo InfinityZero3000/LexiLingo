@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
 import 'package:lexilingo_app/features/learning/data/models/lesson_attempt_model.dart';
@@ -117,8 +118,15 @@ class LearningRemoteDataSourceImpl implements LearningRemoteDataSource {
       '/learning/attempts/$attemptId/hint',
       body: {'question_id': questionId},
     );
-    final data = response['data'];
-    return data is Map<String, dynamic> ? data : const {};
+    // ApiClient.post already unwraps `response['data']` when it is a Map,
+    // while test mocks may return the full envelope. Support both.
+    final nested = response['data'];
+    final payload = nested is Map<String, dynamic> ? nested : response;
+    if (!payload.containsKey('kind') &&
+        !payload.containsKey('hints_remaining')) {
+      throw ServerException('Invalid hint response');
+    }
+    return payload;
   }
 
   @override

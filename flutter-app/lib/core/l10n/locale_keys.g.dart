@@ -553,6 +553,8 @@ abstract class LocaleKeys {
   static const profile_proficiencyUnlockHint = 'profile.proficiencyUnlockHint';
   static const profile_proficiencyUnlockThreshold =
       'profile.proficiencyUnlockThreshold';
+  static const profile_productiveSkillsNotMeasured =
+      'profile.productiveSkillsNotMeasured';
   static const profile_startLessons = 'profile.startLessons';
   static const profile = 'profile';
   static const progress_title = 'progress.title';
@@ -993,6 +995,7 @@ abstract class LocaleKeys {
   static const topicChat_endSessionButton = 'topicChat.endSessionButton';
   static const topicChat_contextReadyBadgeLabel =
       'topicChat.contextReadyBadgeLabel';
+  static const topicChat_keyVocabularyEmpty = 'topicChat.keyVocabularyEmpty';
   static const topicChat_keyVocabularyTitle = 'topicChat.keyVocabularyTitle';
   static const topicChat_swipeToCloseHint = 'topicChat.swipeToCloseHint';
   static const topicChat = 'topicChat';

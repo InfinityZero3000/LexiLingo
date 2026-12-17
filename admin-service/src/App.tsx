@@ -12,7 +12,7 @@ import {
   PenTool, BarChart3, Languages, Trophy, ShoppingBag,
   Megaphone, ScrollText, Activity, Settings,
   Shield, Database, Bot, ArrowRight, ArrowLeft, MessageSquare, Swords, Bell,
-  ClipboardCheck, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter
+  ClipboardCheck, GitBranch, Gauge, KeyRound, Radar, Tags, Handshake, Gem, Filter
 } from "lucide-react";
 
 // Lazy-loaded components
@@ -40,6 +40,7 @@ const OpsCenterPage = lazy(() => import("./pages/OpsCenterPage").then(m => ({ de
 const MonitoringPage = lazy(() => import("./pages/MonitoringPage").then(m => ({ default: m.MonitoringPage })));
 const ContentLabPage = lazy(() => import("./pages/ContentLabPage").then(m => ({ default: m.ContentLabPage })));
 const ContentQaQueuePage = lazy(() => import("./pages/ContentQaQueuePage").then(m => ({ default: m.ContentQaQueuePage })));
+const KgPrerequisitesPage = lazy(() => import("./pages/KgPrerequisitesPage").then(m => ({ default: m.KgPrerequisitesPage })));
 const DatabasePage = lazy(() => import("./pages/DatabasePage").then(m => ({ default: m.DatabasePage })));
 const AiModelsPage = lazy(() => import("./pages/AiModelsPage").then(m => ({ default: m.AiModelsPage })));
 const ActivationFunnelPage = lazy(() => import("./pages/ActivationFunnelPage").then(m => ({ default: m.ActivationFunnelPage })));
@@ -78,6 +79,7 @@ const AppRoutes = () => {
     { to: "/admin/vocabulary", permission: "content:read", label: t.nav.vocabulary, icon: <Languages size={18} />, group: content },
     { to: "/admin/content-lab", permission: "content:read", label: t.nav.grammarTest, icon: <PenTool size={18} />, group: content },
     { to: "/admin/content-qa", permission: "content_agent:read", label: t.nav.contentQaQueue, icon: <ClipboardCheck size={18} />, group: content },
+    { to: "/admin/kg/prerequisites", permission: "knowledge_graph:read", label: t.nav.kgPrerequisites, icon: <GitBranch size={18} />, group: content },
     { to: "/admin/content-analytics", permission: "analytics:read", label: t.nav.contentAnalytics, icon: <BarChart3 size={18} />, group: content },
     { to: "/admin/activation", permission: "analytics:read", label: t.nav.activationFunnel, icon: <Filter size={18} />, group: growth },
     { to: "/admin/shop", permission: "shop:read", label: t.nav.shop, icon: <ShoppingBag size={18} />, group: growth },
@@ -128,6 +130,7 @@ const AppRoutes = () => {
               <Route path="/admin/topics" element={<TopicsPage />} />
               <Route path="/admin/content-lab" element={<ContentLabPage />} />
               <Route path="/admin/content-qa" element={<ContentQaQueuePage />} />
+              <Route path="/admin/kg/prerequisites" element={<KgPrerequisitesPage />} />
               <Route path="/admin/content-analytics" element={<ContentAnalyticsPage />} />
               <Route path="/admin/activation" element={<ActivationFunnelPage />} />
               <Route path="/admin/ai-quality" element={<AiQualityDashboardPage />} />

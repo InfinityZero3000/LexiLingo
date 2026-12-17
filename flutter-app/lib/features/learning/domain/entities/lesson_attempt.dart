@@ -5,6 +5,7 @@ class LessonAttempt {
   final int totalQuestions;
   final int livesRemaining;
   final int hintsAvailable;
+  final List<String> answeredQuestionIds;
 
   const LessonAttempt({
     required this.attemptId,
@@ -13,5 +14,6 @@ class LessonAttempt {
     required this.totalQuestions,
     required this.livesRemaining,
     required this.hintsAvailable,
+    this.answeredQuestionIds = const [],
   });
 }

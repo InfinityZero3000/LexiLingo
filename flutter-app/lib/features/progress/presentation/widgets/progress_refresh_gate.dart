@@ -25,17 +25,23 @@ class ProgressRefreshGate extends StatefulWidget {
 
 class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     with WidgetsBindingObserver {
-  static const _firstRetry = Duration(seconds: 3);
+  // A failed pass may contain dozens of reads. Repeating the whole pass at
+  // 3/6/12/24 seconds can exhaust the global per-IP budget by itself.
+  static const _firstRetry = Duration(minutes: 1);
   static const _maxRetry = Duration(minutes: 5);
   static const _noticeFor = Duration(seconds: 4);
 
   Timer? _retryTimer;
   int _failures = 0;
   Object? _seen;
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     widget.coordinator.addListener(_changed);
     widget.coordinator.attach(_reload);
@@ -47,10 +53,13 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     // Any run that starts (resume, mutation, tap) replaces the pending retry.
     if (coordinator.isRefreshing) {
       _retryTimer?.cancel();
+      _retryTimer = null;
       return;
     }
     final error = coordinator.lastError;
-    if (error == null) {
+    if (error == null || !coordinator.hasSession) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
       _failures = 0;
       _seen = null;
       return;
@@ -58,18 +67,24 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     if (identical(error, _seen)) return;
     _seen = error;
     _failures++;
-    // Keeps retrying, backing off to 5 minutes, so a long outage heals unattended.
-    final backoff = _firstRetry * (1 << (_failures - 1).clamp(0, 7));
-    _retryTimer?.cancel();
-    _retryTimer = Timer(backoff > _maxRetry ? _maxRetry : backoff, () {
-      if (mounted) unawaited(coordinator.refresh());
-    });
+    _scheduleRetry();
     // One failed reload is usually a blip; say so from the second in a row.
     if (_failures == 2) {
       WidgetsBinding.instance
         ..addPostFrameCallback((_) => _announce())
         ..ensureVisualUpdate();
     }
+  }
+
+  void _scheduleRetry() {
+    if (!_foreground || !mounted || _retryTimer?.isActive == true) return;
+    final coordinator = widget.coordinator;
+    if (!coordinator.hasSession || coordinator.lastError == null) return;
+    final backoff = _firstRetry * (1 << (_failures - 1).clamp(0, 7));
+    _retryTimer = Timer(backoff > _maxRetry ? _maxRetry : backoff, () {
+      _retryTimer = null;
+      if (mounted && _foreground) unawaited(coordinator.retryPending());
+    });
   }
 
   void _announce() {
@@ -102,8 +117,16 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(widget.coordinator.refresh());
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      return;
+    }
+    if (widget.coordinator.lastError != null) {
+      _scheduleRetry();
+    } else {
+      unawaited(widget.coordinator.refreshIfStale());
     }
   }
 

@@ -6,6 +6,15 @@ import 'package:flutter/material.dart';
 /// Skill types for proficiency assessment
 enum SkillType { vocabulary, grammar, reading, listening, speaking, writing }
 
+/// Nothing on the server grades speaking or writing objectively, so those two
+/// are never scored, ranked or shown as a strength or weakness.
+const objectivelyMeasuredSkills = {
+  SkillType.vocabulary,
+  SkillType.grammar,
+  SkillType.reading,
+  SkillType.listening,
+};
+
 extension SkillTypeExtension on SkillType {
   String get displayName {
     switch (this) {
@@ -273,7 +282,7 @@ class ProficiencyProfile extends Equatable {
   /// A skill nobody has measured is not weak, it is unknown; see
   /// [unmeasuredSkills].
   List<SkillScore> get weakestSkills {
-    final measured = skills.values.where((s) => s.isMeasured).toList()
+    final measured = _scored.toList()
       ..sort((a, b) {
         final byScore = a.score.compareTo(b.score);
         // Same score: trust the better-measured one as the truer reading.
@@ -285,13 +294,18 @@ class ProficiencyProfile extends Equatable {
   /// Skills with no evidence yet — the honest answer to "what should I do
   /// next?" when nothing has been measured, and what a recommendation should
   /// offer instead of inventing a weakness.
-  List<SkillScore> get unmeasuredSkills =>
-      skills.values.where((s) => !s.isMeasured).toList();
+  List<SkillScore> get unmeasuredSkills => skills.values
+      .where((s) => objectivelyMeasuredSkills.contains(s.skill) && !s.isMeasured)
+      .toList();
+
+  Iterable<SkillScore> get _scored => skills.values.where(
+    (s) => objectivelyMeasuredSkills.contains(s.skill) && s.isMeasured,
+  );
 
   /// Strongest skills, highest first — measured ones only, for the same
   /// reason as [weakestSkills].
   List<SkillScore> get strongestSkills {
-    final measured = skills.values.where((s) => s.isMeasured).toList()
+    final measured = _scored.toList()
       ..sort((a, b) => b.score.compareTo(a.score));
     return measured.take(2).toList();
   }

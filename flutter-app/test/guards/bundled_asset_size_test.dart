@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// A bundled image is a download on the web and decoded memory everywhere.
 /// 1024px badges shown at 64dp once made the profile fetch 18MB.
-const _limits = {'assets/badges/': 120 * 1024};
+const _limits = {'assets/badges/': 120 * 1024, 'assets/shop/': 60 * 1024};
 const _defaultLimit = 400 * 1024;
 
 /// Over the limit, with why that is acceptable today. No screen loads these,

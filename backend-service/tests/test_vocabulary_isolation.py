@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -202,6 +202,18 @@ async def test_vocabulary_auto_seeding_and_isolation(
     assert cnt_a_after == 200
     assert cnt_b_after == 0
 
+    # A starter batch shares added_at. Adjacent pages must cover it exactly once.
+    first = await vocabulary_crud.get_user_vocabulary_list(db_session, user_a.id, limit=100)
+    second = await vocabulary_crud.get_user_vocabulary_list(
+        db_session, user_a.id, limit=100, offset=100
+    )
+    assert len({row.id for row in first + second}) == 200
+    assert [row.id for row in first + second] == [
+        row.id for row in sorted(
+            first + second, key=lambda row: (row.added_at, row.id), reverse=True
+        )
+    ]
+
     # 3. Seed basic 200 words for User B
     await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
     cnt_b_after_seed = await db_session.scalar(
@@ -287,3 +299,111 @@ async def test_deck_and_item_isolation(db_session: AsyncSession, temp_users):
         )
     )
     assert deck_fetched_for_b is None
+
+
+@pytest.mark.asyncio
+async def test_starter_set_is_chosen_once_and_follows_catalogue_changes(
+    db_session: AsyncSession,
+    temp_users,
+    basic_vocabulary_catalog,
+    monkeypatch,
+):
+    """Choosing the starter set loads the whole vocabulary table; per new account it was 25% of the work
+    in the 300-user load run. It is now memoised, but an edit to the catalogue must still be picked up."""
+    from app.crud import vocabulary as crud_module
+
+    calls = []
+    real = crud_module.select_balanced_starter_vocabulary
+
+    def counting(candidates):
+        calls.append(1)
+        return real(candidates)
+
+    monkeypatch.setattr(crud_module, "select_balanced_starter_vocabulary", counting)
+    user_a, user_b = temp_users
+
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
+    assert len(calls) == 1
+
+    await db_session.execute(
+        update(VocabularyItem)
+        .where(VocabularyItem.id == basic_vocabulary_catalog[0].id)
+        .values(usage_frequency=VocabularyItem.usage_frequency + 7)
+    )
+    user_a.has_seeded_basic_words = False
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_empty_starter_set_is_remembered_not_rescanned(
+    db_session: AsyncSession,
+    temp_users,
+    monkeypatch,
+):
+    """Prod has no `basic_200` rows: forgetting that empty answer rescanned every word on each request."""
+    from app.crud import vocabulary as crud_module
+
+    scans = []
+    real_choose = crud_module.VocabularyCRUD._choose_starter_ids
+
+    async def counting(self, db):
+        scans.append(1)
+        return await real_choose(self, db)
+
+    monkeypatch.setattr(crud_module.VocabularyCRUD, "_choose_starter_ids", counting)
+    monkeypatch.setattr(crud_module, "_STARTER_RECHECK_SECONDS", 30.0)
+    user_a, user_b = temp_users
+
+    for _ in range(3):
+        await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+        await vocabulary_crud.ensure_basic_words_for_user(db_session, user_b.id)
+    assert len(scans) == 1
+    assert user_a.has_seeded_basic_words is False
+
+    monkeypatch.setattr(crud_module, "_STARTER_RECHECK_SECONDS", 0.0)
+    db_session.add(
+        VocabularyItem(word="late", definition="a word added after the first check", part_of_speech="noun",
+                       difficulty_level="A1", usage_frequency=1, tags=["daily"])
+    )
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 2
+
+
+@pytest.mark.asyncio
+async def test_basic_200_tag_added_without_touching_updated_at_is_still_noticed(
+    db_session: AsyncSession,
+    temp_users,
+    monkeypatch,
+):
+    """A script that tags words with raw SQL does not bump updated_at; the cached empty set must still expire."""
+    from app.crud import vocabulary as crud_module
+
+    scans = []
+    real_choose = crud_module.VocabularyCRUD._choose_starter_ids
+
+    async def counting(self, db):
+        scans.append(1)
+        return await real_choose(self, db)
+
+    monkeypatch.setattr(crud_module.VocabularyCRUD, "_choose_starter_ids", counting)
+    item = VocabularyItem(word="solo", definition="a word that will be tagged later", part_of_speech="noun",
+                          difficulty_level="A1", usage_frequency=1, tags=["daily"])
+    db_session.add(item)
+    await db_session.commit()
+    user_a, _ = temp_users
+
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 1
+
+    await db_session.execute(
+        update(VocabularyItem)
+        .where(VocabularyItem.id == item.id)
+        .values(tags=["daily", "basic_200"], updated_at=VocabularyItem.updated_at)
+    )
+    await db_session.commit()
+    await vocabulary_crud.ensure_basic_words_for_user(db_session, user_a.id)
+    assert len(scans) == 2

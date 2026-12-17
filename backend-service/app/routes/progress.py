@@ -6,13 +6,15 @@ Following agent-skills/language-learning-patterns:
 - progress-learning-streaks: Robust streak system with protections (3-5x engagement)
 - gamification-achievement-badges: Meaningful achievements (25-40% engagement boost)
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_, func, literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user
 from app.core.cache import (
     build_cache_key,
@@ -31,11 +33,33 @@ from app.schemas.response import ApiResponse
 from app.models.user import User
 from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
-from app.services.streak_service import has_activity_today, update_user_streak
+from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
+from app.services.streak_state import effective_streak_days, utc_today
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = logging.getLogger(__name__)
+
+
+async def _activity_and_streak(
+    db: AsyncSession, user_id: UUID, start: date, end: date
+) -> tuple[list[DailyActivity], Streak | None]:
+    anchor = select(literal(1)).subquery()
+    rows = (await db.execute(
+        select(DailyActivity, Streak)
+        .select_from(anchor)
+        .outerjoin(Streak, Streak.user_id == user_id)
+        .outerjoin(
+            DailyActivity,
+            and_(
+                DailyActivity.user_id == user_id,
+                DailyActivity.activity_date >= start,
+                DailyActivity.activity_date <= end,
+            ),
+        )
+        .order_by(DailyActivity.activity_date)
+    )).all()
+    return [activity for activity, _ in rows if activity is not None], rows[0][1]
 
 
 @router.get("/me", response_model=ApiResponse[ProgressStatsResponse])
@@ -53,8 +77,12 @@ async def get_my_progress(
     - Course progress: Progress for all enrolled courses
     """
     uid = str(current_user.id)
+    today = utc_today()
     cache_key = build_cache_key("progress_me", user_id=uid)
-    cached = await get_cached(cache_key)
+    # Keep the payload compatible with previous workers and rollback. The
+    # date marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:utc_date")
+    cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
         response.headers["X-Cache-Version"] = compute_cache_version(cached)
         response.headers["X-Cache-Source"] = "redis"
@@ -128,7 +156,9 @@ async def get_my_progress(
         'course_progress': course_progress_list
     }
 
+    await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
+    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
     response.headers["X-Cache-Version"] = compute_cache_version(response_data)
     response.headers["X-Cache-Source"] = "origin"
 
@@ -192,10 +222,11 @@ async def get_course_progress(
 # ============================================================================
 
 @router.get("/weekly", response_model=ApiResponse[dict])
+@coalesce_per_user("progress_weekly")
 async def get_weekly_progress(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[dict]:
     """
     Get user's weekly progress for the last 7 days
     
@@ -209,29 +240,19 @@ async def get_weekly_progress(
     """
     today = datetime.now(timezone.utc).date()
     week_start = today - timedelta(days=6)  # Last 7 days including today
-    
-    # Query daily activities for the week
-    result = await db.execute(
-        select(DailyActivity)
-        .where(
-            and_(
-                DailyActivity.user_id == current_user.id,
-                DailyActivity.activity_date >= week_start,
-                DailyActivity.activity_date <= today
-            )
-        )
-        .order_by(DailyActivity.activity_date)
+    cache_key = build_cache_key("progress_weekly", user_id=str(current_user.id))
+    cached = await get_cached(cache_key)
+    if isinstance(cached, dict) and cached.get("week_end") == today.isoformat():
+        return ApiResponse(success=True, message="Weekly progress retrieved successfully", data=cached)
+
+    activities, streak = await _activity_and_streak(
+        db, current_user.id, week_start, today
     )
-    activities = result.scalars().all()
 
     # Aggregate weekly totals directly from DB records (missing days = 0)
     total_lessons = sum(a.lessons_completed for a in activities)
     total_study_time = sum(a.study_time_minutes for a in activities)
     goals_met_count = sum(1 for a in activities if a.daily_goal_met)
-
-    # Fetch streak for current_streak / longest_streak
-    streak_result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
-    streak = streak_result.scalar_one_or_none()
 
     # Create a map for quick lookup
     activity_map = {a.activity_date: a for a in activities}
@@ -283,10 +304,12 @@ async def get_weekly_progress(
         'total_lessons': total_lessons,
         'total_study_time': total_study_time,
         'week_goal_progress': round(goals_met_count / 7, 2),
-        'current_streak': streak.current_streak if streak else 0,
+        'current_streak': effective_streak_days(streak.current_streak if streak else 0, streak.last_activity_date if streak else None),
         'longest_streak': streak.longest_streak if streak else 0,
     }
     
+    await release_read_transaction(db)
+    await set_cached(cache_key, response_data, ttl=30)
     return ApiResponse(
         success=True,
         message="Weekly progress retrieved successfully",
@@ -299,10 +322,11 @@ async def get_weekly_progress(
 # ============================================================================
 
 @router.get("/streak", response_model=ApiResponse[dict])
+@coalesce_per_user("progress_streak")
 async def get_my_streak(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[dict]:
     """
     Get current user's streak information
     
@@ -316,50 +340,32 @@ async def get_my_streak(
     - streak_at_risk: Whether streak will be lost if no activity today
     """
     uid = str(current_user.id)
+    today = utc_today()
     cache_key = build_cache_key("progress_streak", user_id=uid)
-    cached = await get_cached(cache_key)
+    # Keep the payload compatible with previous workers and rollback. The
+    # date marker alone is never sufficient after a normal cache invalidation.
+    cached_day = await get_cached(f"{cache_key}:utc_date")
+    cached = await get_cached(cache_key) if cached_day == today.isoformat() else None
     if cached is not None:
         if all(k in cached for k in ['previous_streak', 'restores_used_this_month', 'restores_remaining', 'can_restore', 'is_daily_reward_available']):
             return ApiResponse(success=True, message="Streak retrieved successfully", data=cached)
 
-    result = await db.execute(
-        select(Streak).where(Streak.user_id == current_user.id)
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    activities, streak = await _activity_and_streak(
+        db, current_user.id, monday, sunday
     )
-    streak = result.scalar_one_or_none()
-    
-    today = datetime.now(timezone.utc).date()
-    
+
     if not streak:
-        # Create new streak record for user — handle race condition
-        try:
-            streak = Streak(
-                user_id=current_user.id,
-                current_streak=0,
-                longest_streak=0,
-                total_days_active=0,
-                freeze_count=0,
-                previous_streak=0,
-                restores_used_this_month=0
-            )
-            db.add(streak)
-            await db.commit()
-            await db.refresh(streak)
-        except Exception:
-            await db.rollback()
-            # Another concurrent request created it — re-fetch
-            result = await db.execute(
-                select(Streak).where(Streak.user_id == current_user.id)
-            )
-            streak = result.scalar_one_or_none()
-            if not streak:
-                raise
-    else:
-        # Check monthly reset for restores
-        if streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-            streak.restores_used_this_month = 0
-            await db.commit()
-            await db.refresh(streak)
-    
+        await ensure_streak_row(db, current_user.id)
+        await db.commit()
+        result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
+        streak = result.scalar_one()
+    elif streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
+        streak.restores_used_this_month = 0
+        await db.commit()
+        await db.refresh(streak)
+
     # Determine if active today and if streak is at risk
     is_active_today = streak.last_activity_date == today if streak.last_activity_date else False
     
@@ -371,21 +377,9 @@ async def get_my_streak(
 
     # Build weekly_activity: 7 booleans Mon–Sun for the current ISO week
     # today.weekday(): 0=Mon, 6=Sun
-    monday = today - timedelta(days=today.weekday())
-    sunday = monday + timedelta(days=6)
     weekly_activity = [False] * 7
 
-    # Query DailyActivity records for this week
-    daily_result = await db.execute(
-        select(DailyActivity.activity_date).where(
-            and_(
-                DailyActivity.user_id == current_user.id,
-                DailyActivity.activity_date >= monday,
-                DailyActivity.activity_date <= sunday,
-            )
-        )
-    )
-    active_dates = {row[0] for row in daily_result.fetchall()}
+    active_dates = {activity.activity_date for activity in activities}
 
     # Also count today as active if is_active_today (based on streak record)
     if is_active_today:
@@ -396,7 +390,7 @@ async def get_my_streak(
         weekly_activity[i] = day in active_dates
 
     response_data = {
-        'current_streak': streak.current_streak,
+        'current_streak': effective_streak_days(streak.current_streak, streak.last_activity_date, today=today),
         'longest_streak': streak.longest_streak,
         'total_days_active': streak.total_days_active,
         'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
@@ -411,7 +405,9 @@ async def get_my_streak(
         'is_daily_reward_available': is_active_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
     }
 
+    await release_read_transaction(db)
     await set_cached(cache_key, response_data, ttl=30)
+    await set_cached(f"{cache_key}:utc_date", today.isoformat(), ttl=30)
 
     return ApiResponse(
         success=True,
@@ -449,13 +445,15 @@ async def update_streak(
             success=True,
             message="Streak unchanged: no activity today",
             data={
-                "current_streak": existing.current_streak if existing else 0,
+                "current_streak": effective_streak_days(existing.current_streak if existing else 0, existing.last_activity_date if existing else None),
                 "longest_streak": existing.longest_streak if existing else 0,
                 "total_days_active": existing.total_days_active if existing else 0,
                 "freeze_count": existing.freeze_count if existing else 0,
                 "streak_increased": False,
                 "streak_saved": False,
                 "achievements_unlocked": [],
+                "last_activity_date": existing.last_activity_date.isoformat() if existing and existing.last_activity_date else None,
+                "is_active_today": bool(existing and existing.last_activity_date == datetime.now(timezone.utc).date()),
             },
         )
 
@@ -477,6 +475,8 @@ async def update_streak(
         'streak_increased': streak_increased,
         'streak_saved': streak_saved,
         'achievements_unlocked': unlocked_achievements,
+        'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
+        'is_active_today': streak.last_activity_date == datetime.now(timezone.utc).date(),
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
         'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
         'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
@@ -540,6 +540,11 @@ async def use_streak_freeze(
     
     await db.commit()
     await db.refresh(streak)
+
+    uid = str(current_user.id)
+    await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
+    await delete_cached(build_cache_key("progress_me", user_id=uid))
     
     return ApiResponse(
         success=True,
@@ -605,6 +610,7 @@ async def restore_streak(
     # Invalidate cache
     uid = str(current_user.id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
     await delete_cached(build_cache_key("progress_me", user_id=uid))
     
     response_data = {
@@ -687,6 +693,7 @@ async def claim_daily_reward(
     # Invalidate cache
     uid = str(current_user.id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid))
     await delete_cached(build_cache_key("progress_me", user_id=uid))
 
     response_data = {

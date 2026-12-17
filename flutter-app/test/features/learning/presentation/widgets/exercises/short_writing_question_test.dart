@@ -46,7 +46,7 @@ void main() {
       );
 
       final text = _questionText(tester);
-      expect(text, contains('eat for ____.'));
+      expect(text, contains('eat for $kGapText.'));
       expect(text, isNot(contains('{blank}')));
     },
   );

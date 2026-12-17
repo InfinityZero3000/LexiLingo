@@ -8,6 +8,7 @@ class UserEntity {
   final String? avatarUrl;
   final String provider; // 'local', 'google', 'facebook'
   final bool isVerified;
+  final bool canCorrectEmail;
   final bool isOnboardingCompleted;
   final String roleSlug; // 'user', 'admin', 'super_admin' or a custom role
 
@@ -45,6 +46,7 @@ class UserEntity {
     this.avatarUrl,
     this.provider = 'local',
     this.isVerified = false,
+    this.canCorrectEmail = false,
     this.isOnboardingCompleted = false,
     this.roleSlug = 'user',
     this.roleLevel = 0,
@@ -71,6 +73,7 @@ class UserEntity {
     String? avatarUrl,
     String? provider,
     bool? isVerified,
+    bool? canCorrectEmail,
     bool? isOnboardingCompleted,
     String? roleSlug,
     int? roleLevel,
@@ -96,6 +99,7 @@ class UserEntity {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       provider: provider ?? this.provider,
       isVerified: isVerified ?? this.isVerified,
+      canCorrectEmail: canCorrectEmail ?? this.canCorrectEmail,
       isOnboardingCompleted:
           isOnboardingCompleted ?? this.isOnboardingCompleted,
       roleSlug: roleSlug ?? this.roleSlug,

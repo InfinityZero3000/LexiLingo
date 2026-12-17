@@ -37,7 +37,7 @@ const buildCsp = (env: Record<string, string>) => {
     "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com",
     "style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: https://*.googleusercontent.com https://accounts.google.com https://cdn.jsdelivr.net",
+    `img-src 'self' data: https://*.googleusercontent.com https://accounts.google.com https://cdn.jsdelivr.net ${originOf(backendUrl) || ""}`,
     "frame-src https://accounts.google.com",
     `connect-src ${connectSources.join(" ")}`,
     "form-action 'self'",

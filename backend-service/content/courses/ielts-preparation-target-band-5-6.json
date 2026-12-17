@@ -1575,9 +1575,9 @@
             "explanation": "The word 'whereas' is a cohesive device used to introduce a contrasting fact, which is essential for Band 6+ Task 1 analysis. 'Although' would require a different sentence structure (e.g., 'Although the number of car users increased...').",
             "id": "ex_001_linking_contrast",
             "options": [],
-            "question": "Complete the sentence to show a contrast between two trends in Task 1. Use {blank} to connect the clauses.\n\n\"The number of car users increased significantly, _____ the number of cyclists declined slightly.\"",
+            "question": "Complete the sentence to show a contrast between two trends in Task 1. Use a linking word to connect the clauses.\n\n\"The number of car users increased significantly, {blank} the number of cyclists declined slightly.\"",
             "type": "fill_blank",
-            "ui_type": "grammar_correction"
+            "ui_type": "fill_in_the_blank"
           },
           {
             "correct_answer": "Although online education offers flexibility, it often lacks the social interaction found in traditional classrooms.",
@@ -1752,8 +1752,8 @@
               "Yes, I do."
             ],
             "question": "Select the response that best demonstrates the 'Answer + Reason' structure suitable for a Band 6+ candidate when asked: 'Do you prefer working in a team or alone?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "D'you 'ave 'any 'obbies?",
@@ -1762,12 +1762,12 @@
             "options": [
               "Do you have any hobbies?",
               "D'you 'ave 'any 'obbies?",
-              "Do you have any hobbies?",
-              "D'you have any hobbies?"
+              "D'you have any hobbies?",
+              "Do you 'ave any hobbies?"
             ],
             "question": "Which option correctly represents the linking and weak forms in the phrase 'Do you have any hobbies?' when spoken naturally?",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "suburban house",
@@ -1798,8 +1798,8 @@
               "I don't like it."
             ],
             "question": "Which response is appropriate for the Part 1 question: 'What do you like reading?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -1840,8 +1840,8 @@
               "Reading is good for the brain."
             ],
             "question": "Choose the best extended answer to the Part 1 question: 'Do you like reading?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "instance",
@@ -1863,8 +1863,8 @@
               "It is better than real shopping."
             ],
             "question": "Which response best demonstrates 'Extending Answers' for the Part 3 question: 'Why do many people prefer online shopping?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "1. Cooking. 2. Relaxing/Creative. 3. Made pasta last Sunday.",
@@ -1876,18 +1876,18 @@
             "ui_type": "short_writing_answer"
           },
           {
-            "correct_answer": "that IS to SAY",
+            "correct_answer": "'is' and 'say'",
             "explanation": "In the phrase 'That is to say', the primary stress falls on 'say' and secondary stress on 'is'. This rhythm helps signal to the examiner that you are about to clarify or give an example, improving fluency and coherence.",
             "id": "ex_5e6f7g8h-9i0j-1k2l-3m4n-5o6p7q8r9s0t_5",
             "options": [
-              "that IS to SAY",
-              "THAT is TO say",
-              "that is TO say",
-              "THAT IS to SAY"
+              "'is' and 'say'",
+              "'that' and 'to'",
+              "'that' and 'is'",
+              "'to' only"
             ],
-            "question": "Identify the correct stress pattern for the linking phrase 'That is to say' when extending an answer.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "question": "Which words are stressed in the linking phrase 'That is to say' when extending an answer?",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -1928,8 +1928,8 @@
               "Her kindness is why I respect her."
             ],
             "question": "Listen to this model answer for the cue card 'Describe a person you admire.' Repeat the sentence aloud. Which version demonstrates the best grammatical range for Band 7? 'I admire her because she is kind.' vs 'I deeply admire her not only for her kindness but also for her resilience in difficult times.'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "l'tl",
@@ -1964,18 +1964,18 @@
             "ui_type": "speaking_repeat"
           },
           {
-            "correct_answer": "1. per-SON-al-i-ty, 2. in-TEL-li-gent, 3. am-BI-tious",
-            "explanation": "Correct word stress is vital for intelligibility. 'Personality' stresses the second syllable, 'intelligent' the second, and 'ambitious' the second. Misplacing stress can make words harder to understand.",
+            "correct_answer": "All three are stressed on the 2nd syllable",
+            "explanation": "Per-SON-al-i-ty, in-TEL-li-gent and am-BI-tious each take the stress on the second syllable. Misplacing stress can make words harder to understand.",
             "id": "ex_005_matching_person",
             "options": [
-              "1. per-SON-al-i-ty, 2. in-TEL-li-gent, 3. am-BI-tious",
-              "1. PER-son-al-i-ty, 2. IN-tel-li-gent, 3. AM-bi-tious",
-              "1. per-son-AL-i-ty, 2. in-tel-LI-gent, 3. am-bi-TIOUS",
-              "1. per-SON-al-i-ty, 2. IN-tel-li-gent, 3. AM-bi-tious"
+              "All three are stressed on the 2nd syllable",
+              "All three are stressed on the 1st syllable",
+              "All three are stressed on the 3rd syllable",
+              "Personality on the 2nd, the other two on the 1st"
             ],
-            "question": "Match the word to its stressed syllable. This is crucial for clear pronunciation when describing a person's character. 1. Personality 2. Intelligent 3. Ambitious",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "question": "Which syllable is stressed in these words? 1. Personality 2. Intelligent 3. Ambitious",
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -2016,8 +2016,8 @@
               "I saw some paintings a few days ago."
             ],
             "question": "Describe an interesting event you attended recently. You should say what the event was, when and where it took place, and explain why you found it interesting. Model: 'I’d like to talk about a local art exhibition I visited last weekend in the city center.'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "so",
@@ -2029,8 +2029,8 @@
               "however"
             ],
             "question": "Fill in the blank with the correct linking phrase to connect the event description to your feelings. 'The atmosphere was electric, {blank}, I felt completely immersed in the experience.'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "museum_s_visit (linking the 'm' sound)",
@@ -2043,8 +2043,8 @@
               "museeum_visit (silent 'm')"
             ],
             "question": "Identify the correct pronunciation pattern for the phrase 'museum visit'. Note the linking sound between the two words.",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "1. Kyoto, Japan / Bullet train\n2. Visited ancient temples\n3. Cultural immersion, peaceful vibe",
@@ -2066,8 +2066,8 @@
               "So, I went hiking and it was okay."
             ],
             "question": "Choose the best concluding sentence for a Part 2 answer about a challenging hiking trip.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -2135,8 +2135,8 @@
               "I like reading books on my tablet."
             ],
             "question": "In Part 3, the examiner asks: 'How has technology changed reading habits?'. Which response best demonstrates Band 6-7 lexical resource?",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "cos",

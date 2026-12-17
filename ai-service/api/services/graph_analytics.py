@@ -212,6 +212,8 @@ class GraphAnalyticsService:
         # Cache results
         self._centrality_cache = {k: v.combined_score for k, v in importance.items()}
         self._analytics_computed = True
+        # Requests only read the score and community caches; the graph is tens of MB.
+        self._nx_graph = None
         
         return importance
     

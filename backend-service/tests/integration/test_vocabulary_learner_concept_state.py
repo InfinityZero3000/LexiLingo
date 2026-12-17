@@ -63,6 +63,27 @@ async def test_submit_review_writes_through_learner_concept_state(
 
 
 @pytest.mark.asyncio
+async def test_a_self_graded_review_schedules_but_cannot_raise_mastery(
+    db_session: AsyncSession, test_user
+):
+    user_vocab = await _seed_user_vocab(db_session, test_user.id)
+
+    for _ in range(6):
+        updated = await vocabulary_crud.submit_review(db_session, user_vocab.id, quality=5)
+
+    concept_state = await db_session.scalar(
+        select(LearnerConceptState).where(
+            LearnerConceptState.user_id == test_user.id,
+            LearnerConceptState.concept_id == "vocab:hotel_room",
+        )
+    )
+    assert concept_state.mastery_probability == pytest.approx(0.5)
+    assert concept_state.attempt_count == 6
+    assert concept_state.next_review_at > datetime.now(UTC)
+    assert updated.status != VocabularyStatus.MASTERED
+
+
+@pytest.mark.asyncio
 async def test_submit_review_reuses_same_concept_across_reviews(
     db_session: AsyncSession, test_user
 ):

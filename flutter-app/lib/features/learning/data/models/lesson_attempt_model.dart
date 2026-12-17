@@ -10,6 +10,7 @@ class LessonAttemptModel extends LessonAttempt {
     required super.totalQuestions,
     required super.livesRemaining,
     required super.hintsAvailable,
+    super.answeredQuestionIds,
   });
 
   factory LessonAttemptModel.fromJson(Map<String, dynamic> json) {
@@ -20,6 +21,10 @@ class LessonAttemptModel extends LessonAttempt {
       totalQuestions: json['total_questions'] as int? ?? 10,
       livesRemaining: json['lives_remaining'] as int? ?? 3,
       hintsAvailable: json['hints_available'] as int? ?? 3,
+      answeredQuestionIds: [
+        for (final id in (json['answered_question_ids'] as List? ?? const []))
+          id.toString(),
+      ],
     );
   }
 
@@ -31,6 +36,7 @@ class LessonAttemptModel extends LessonAttempt {
       'total_questions': totalQuestions,
       'lives_remaining': livesRemaining,
       'hints_available': hintsAvailable,
+      'answered_question_ids': answeredQuestionIds,
     };
   }
 }

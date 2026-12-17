@@ -101,6 +101,10 @@ class User(Base):
         return isinstance(self.provider, list) and "local" in self.provider
 
     @property
+    def can_correct_email(self) -> bool:
+        return bool(self.is_active and not self.is_verified and set(self.provider or []) == {"local"})
+
+    @property
     def has_google_auth(self) -> bool:
         return isinstance(self.provider, list) and "google" in self.provider
 

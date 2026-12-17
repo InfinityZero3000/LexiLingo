@@ -33,7 +33,11 @@ TABLES = {
     "courses": "select * from courses where is_published = true order by title, id",
     "units": """select u.* from units u join courses c on c.id = u.course_id
                 where c.is_published = true order by u.order_index, u.id""",
-    "lessons": """select l.* from lessons l join units u on u.id = l.unit_id
+    # Review state belongs to the database that reviewed it; never exported.
+    "lessons": """select l.id, l.course_id, l.unit_id, l.title, l.description, l.order_index, l.outcome,
+                  l.prerequisites, l.pass_threshold, l.content, l.content_version, l.estimated_minutes,
+                  l.xp_reward, l.total_exercises, l.lesson_type, l.skill, l.created_at, l.updated_at
+                  from lessons l join units u on u.id = l.unit_id
                   join courses c on c.id = u.course_id
                   where c.is_published = true order by l.order_index, l.id""",
 }

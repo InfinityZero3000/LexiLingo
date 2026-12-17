@@ -1,0 +1,11 @@
+{
+  "campaign_id": "lexilingo-prod-2026-12",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "enrollment_start": "2026-12-14T17:00:00+00:00",
+  "enrollment_end": "2026-12-21T17:00:00+00:00",
+  "observation_end": "2026-12-31T18:00:00+00:00",
+  "target_consented": 30,
+  "target_completed": 20,
+  "minimum_completed_for_pilot": 8,
+  "interpretation": "Targets are recruitment goals, not a powered confirmatory sample-size calculation or a stopping rule. Recruitment closes at the fixed time regardless of results."
+}

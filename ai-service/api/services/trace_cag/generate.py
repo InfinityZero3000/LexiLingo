@@ -12,9 +12,11 @@ import os
 import re
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Dict, List
 
 from api.core.groq_key_pool import resolve_groq_model
+from api.core.groq_endpoint import groq_chat_url
 from api.services.trace_cag.state import TraceCAGState
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
 from api.services.document_intelligence import get_doc_intel_service
@@ -127,15 +129,15 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
             f"on a completely different topic.\n"
         )
 
-    # Durable (Postgres learner_concept_states, no TTL) signal takes priority
-    # over the Redis rolling cache: does the concept THIS turn's diagnosis
-    # just touched also have a persistent track record of low mastery across
-    # ALL past sessions? Populated by _load_learner_concept_overlay — empty
-    # whenever LEARNER_STATE_MODE is "off", so this safely no-ops until the
-    # feature is enabled.
+    # Durable signal (chat errors of the last 14 days, or low graded mastery) takes priority over
+    # the Redis rolling cache. Populated by _load_learner_concept_overlay — empty whenever
+    # LEARNER_STATE_MODE is "off", so this safely no-ops until the feature is enabled.
     # One rule with the cache gate, which reuses a correction only while this answer is unchanged.
     struggling_concept = _struggling_concept(
-        state.get("learner_concept_states") or {}, state.get("diagnosis_root_causes") or []
+        state.get("learner_concept_states") or {},
+        state.get("learner_chat_errors") or {},
+        state.get("diagnosis_root_causes") or [],
+        datetime.now(timezone.utc),
     )
 
     if struggling_concept:
@@ -144,10 +146,13 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
         )
         if readable:
             hint += (
-                f"This learner has a persistent track record of struggling with "
-                f"'{readable}' across past sessions, and just made a related error "
-                "again. If a natural opportunity comes up, reinforce it gently with "
-                "a short example — don't call it out as a repeated failure.\n"
+                f"This learner has struggled with '{readable}' "
+                "repeatedly in recent conversations or practice, and just made a related error "
+                "again. Correct this turn's error exactly as you normally would, including the "
+                "fix block whenever you would normally use one; this note never replaces the "
+                "correction. If a natural opportunity comes up, also reinforce it gently with a "
+                "short example in plain text, and never tell the learner the mistake keeps "
+                "happening.\n"
             )
     else:
         # Fallback: Redis rolling cache (last ~20 diagnosed errors, 7-day
@@ -161,9 +166,11 @@ def _personalization_hint(state: Dict[str, Any]) -> str:
             if readable:
                 hint += (
                     f"This learner has repeatedly struggled with '{readable}' across "
-                    "recent turns. If a natural opportunity comes up in this reply, "
-                    "gently reinforce it with a short example — don't call it out as "
-                    "a repeated failure or force it into an unrelated message.\n"
+                    "recent turns. Correct this turn's error exactly as you normally would, including "
+                    "the fix block whenever you would normally use one; this note never replaces the "
+                    "correction. If a natural opportunity comes up in this reply, also gently "
+                    "reinforce it with a short example in plain text — never tell the learner the "
+                    "mistake keeps happening, and don't force it into an unrelated message.\n"
                 )
     return hint
 
@@ -285,21 +292,30 @@ def _build_base_system_prompt(state: Dict[str, Any], level: str, difficulty: str
 
 
 _RICH_FORMATTING_HINT = (
-    "\nFormatting: reply in plain conversational sentences. Use a markdown table "
-    "(`| Col | Col |`) only when the learner asks to compare forms/tenses/words or for "
-    "a list of several facts — never to grade or summarise their own sentence.\n"
-    "For numeric data (scores, progress, counts) you may add ONE fenced "
-    '```chart block right after your sentence, containing only compact JSON: '
-    '{"type":"bar|line|pie","title":"...","labels":["A","B"],'
-    '"series":[{"name":"...","values":[1,2]}]}. Omit it unless there\'s real '
-    "data to plot — never invent numbers.\n"
-    "Emphasise key words with **bold**. When it genuinely helps, you may add ONE of "
-    "these fenced blocks (never for small talk, never more than one per reply):\n"
-    "```callout — first line tip|warning|note|example, then a short markdown text.\n"
+    "\nFormatting & Visual Explanations:\n"
+    "- For casual small talk, reply in plain conversational sentences with no cards.\n"
+    "- Emphasise key English words, verb forms, or terms with **bold** (the app "
+    "renders **bold** terms as interactive tappable pills learners can tap to "
+    "hear, save, or inspect).\n"
+    "- Whenever you explain a grammar rule, compare words/tenses, teach a word, "
+    "or the learner asks you to explain or visualize something, pair a brief "
+    "friendly sentence with ONE visual block (instead of plain bullet text):\n"
+    "```grammar — lines `title:`, `use:`, `formula:` (and optional `formula2:` "
+    "using `[Subject] + [Verb]` chips), `right:`, `wrong:`, `tip:` to visualize "
+    "a grammar rule or sentence pattern.\n"
+    "```compare — lines `title:`, `left: Term | meaning | example`, "
+    "`right: Term | meaning | example`, `tip:` to compare two words, forms, or tenses.\n"
     "```vocab — lines `word:`, `pos:`, `ipa:`, `meaning:`, `vi:`, `example:` "
-    "(only word is required) to introduce one new word.\n"
-    "```fix — lines `wrong:`, `right:`, `why:` to show one correction.\n"
-    "```steps — one `Title | detail` per line for a process or a tense timeline.\n"
+    "(only word is required) to spotlight one key word or phrase.\n"
+    "```fix — lines `wrong:`, `right:`, `why:` to spotlight one important correction.\n"
+    "```steps — one `Title | detail` per line for a process or tense timeline.\n"
+    "```callout — first line tip|warning|note|example, then a short markdown text.\n"
+    "- Use a markdown table (`| Col | Col |`) when comparing 3+ forms/tenses/words "
+    "across multiple columns — never to grade the learner's own sentence.\n"
+    "- For real numeric data (scores, progress, counts) you may add ONE fenced "
+    '```chart block containing compact JSON: '
+    '{"type":"bar|line|pie","title":"...","labels":["A","B"],'
+    '"series":[{"name":"...","values":[1,2]}]}. Never invent numbers.\n'
     "Close every fence with ``` on its own line.\n"
 )
 
@@ -508,7 +524,7 @@ async def stream_llm_tokens(
             try:
                 async with asyncio.timeout(30.0), _get_httpx_client("groq").stream(
                     "POST",
-                    "https://api.groq.com/openai/v1/chat/completions",
+                    groq_chat_url(),
                     headers={
                         "Authorization": f"Bearer {groq_key}",
                         "Content-Type": "application/json",
@@ -867,7 +883,7 @@ async def generate_node(state: TraceCAGState) -> Dict[str, Any]:
                     _started = time.monotonic()
                     resp = await _throttled_post_json(
                         provider="groq",
-                        url="https://api.groq.com/openai/v1/chat/completions",
+                        url=groq_chat_url(),
                         headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                         payload={
                             "model": groq_model,

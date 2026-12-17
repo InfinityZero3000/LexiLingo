@@ -310,6 +310,8 @@ async def seed(records: list[dict], dry_run: bool = False) -> None:
                 audio_url=None,
                 part_of_speech=r["pos"],
                 difficulty_level=cefr,
+                cefr_source="frequency",
+                content_status="unverified",
                 usage_frequency=max(0, total_records - r["rank"] + 1),
                 tags=tags_payload,
             )

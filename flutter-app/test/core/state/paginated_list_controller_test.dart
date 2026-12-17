@@ -26,6 +26,28 @@ PaginatedListController<int> controllerOver(
 }
 
 void main() {
+  test('background refresh keeps pages and survives a later failure', () async {
+    var version = 1;
+    final c = PaginatedListController<int>(
+      pageSize: 1,
+      fetcher: FunctionPageFetcher((r, filters) async {
+        if (version == 3 && r.index == 1) throw StateError('offline');
+        return PageResult(items: [version * 10 + r.index], total: 3);
+      }),
+    );
+    await c.refresh();
+    await c.loadMore();
+    version = 2;
+    expect(await c.refreshLoaded(), isTrue);
+    expect(c.items, [20, 21]);
+    version = 3;
+    expect(await c.refreshLoaded(), isFalse);
+    expect(c.items, [20, 21]);
+    expect(c.status, ListStatus.ready);
+    await c.loadMore();
+    expect(c.items, [20, 21, 32]);
+  });
+
   test('refresh loads the first page', () async {
     final c = controllerOver(7);
     await c.refresh();

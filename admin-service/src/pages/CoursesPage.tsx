@@ -1,23 +1,23 @@
+import { useCourses } from "../lib/useCurriculum";
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
 import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Search, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
+import { CoursePublishDialog } from "../components/CoursePublishDialog";
 import { ContentAgentModal } from "../components/content-agent/ContentAgentModal";
 import {
   ContentAgentDrawer,
   isContentAgentJobActive,
 } from "../components/content-agent/ContentAgentDrawer";
 import {
-  listCoursesAdmin,
   courseImageUploader,
   createCourse,
   updateCourse,
@@ -35,6 +35,8 @@ import {
   listContentAgentJobs,
   type ContentAgentJob,
 } from "../lib/contentAgentApi";
+import { RowAction } from "../components/RowAction";
+import { BookOpen, EyeOff, ListTree, Pencil, Search, Send, Sparkles, Trash2 } from "lucide-react";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -70,11 +72,8 @@ export const CoursesPage = () => {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
   const { can } = usePermissions();
-  const [courses, setCourses] = useState<CourseItem[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showContentAgent, setShowContentAgent] = useState(false);
   const [showContentAgentDrawer, setShowContentAgentDrawer] = useState(false);
@@ -93,6 +92,7 @@ export const CoursesPage = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState<{ id: string; title: string } | null>(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -110,33 +110,19 @@ export const CoursesPage = () => {
     setEditingId(null);
   };
 
-  const loadCourses = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listCoursesAdmin({
-        page,
-        page_size: 20,
-        search: submittedSearch || undefined,
-        level: filterLevel || undefined,
-        is_published: filterPublished === "" ? undefined : filterPublished === "true",
-        category_id: filterCategory || undefined,
-        ...(dateFrom ? { date_from: dateFrom } : {}),
-        ...(dateTo ? { date_to: dateTo } : {}),
-      });
-      const data = res.data;
-      if (data) {
-        setCourses(data.courses || []);
-        setTotal(data.total || 0);
-      }
-    } catch (err: any) {
-      setError(err?.message || t.courses.loadFailed);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { void loadCourses(); }, [page, submittedSearch, filterLevel, filterPublished, filterCategory, dateFrom, dateTo]);
+  const { data, loading, error: loadError, reload: loadCourses } = useCourses({
+    page,
+    page_size: 20,
+    search: submittedSearch || undefined,
+    level: filterLevel || undefined,
+    is_published: filterPublished === "" ? undefined : filterPublished === "true",
+    category_id: filterCategory || undefined,
+    ...(dateFrom ? { date_from: dateFrom } : {}),
+    ...(dateTo ? { date_to: dateTo } : {}),
+  });
+  const courses = data?.courses ?? [];
+  const total = data?.total ?? 0;
+  const error = actionError ?? (loadError && (loadError.message || t.courses.loadFailed));
 
   useEffect(() => {
     let disposed = false;
@@ -186,7 +172,7 @@ export const CoursesPage = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setActionError(null);
     try {
       const payload = {
         ...form,
@@ -206,7 +192,7 @@ export const CoursesPage = () => {
       setShowForm(false);
       await loadCourses();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -217,22 +203,24 @@ export const CoursesPage = () => {
   const handleUnpublish = async (row: CourseItem) => {
     const message = fillText(t.deletion.unpublishOne, { name: row.title });
     if (!(await confirm({ message, confirmLabel: t.deletion.unpublish }))) return;
+    setActionError(null);
     try {
       await updateCourse(row.id, { is_published: false });
       await loadCourses();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     }
   };
 
   const handleDelete = async (row: CourseItem) => {
     const message = `${fillText(t.deletion.one, { name: row.title })} ${t.deletion.withUnits}`;
     if (!(await confirm({ message, confirmLabel: t.common.delete, danger: true }))) return;
+    setActionError(null);
     try {
       await deleteCourse(row.id);
       await loadCourses();
     } catch (err) {
-      setError(describeDeletionError(err, t));
+      setActionError(describeDeletionError(err, t));
     }
   };
 
@@ -261,13 +249,15 @@ export const CoursesPage = () => {
         description={`${total} ${t.courses.description}`}
         action={
           <>
-            <button
-              className="ghost-button small"
-              style={{ borderRadius: 999 }}
-              onClick={() => setShowImport(true)}
-            >
-              {t.courses.importData}
-            </button>
+            {can("courses:create") && (
+              <button
+                className="ghost-button small"
+                style={{ borderRadius: 999 }}
+                onClick={() => setShowImport(true)}
+              >
+                {t.courses.importData}
+              </button>
+            )}
             <button
               className="ghost-button small"
               style={{ borderRadius: 999 }}
@@ -476,21 +466,21 @@ export const CoursesPage = () => {
                   header: t.common.actions,
                   render: (row) => (
                     <div className="table-actions">
-                      <button className="ghost-button small" onClick={() => navigate(`/admin/courses/${row.id}/units`)}>
-                        {t.courses.units}
-                      </button>
-                      <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                      {row.is_published && (
-                        <button className="ghost-button small" onClick={() => handleUnpublish(row)}>{t.deletion.unpublish}</button>
+                      <RowAction label={t.courses.units} icon={ListTree} onClick={() => navigate(`/admin/courses/${row.id}/units`)} />
+                      <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                      {row.is_published ? (
+                        <RowAction label={t.deletion.unpublish} icon={EyeOff} onClick={() => handleUnpublish(row)} />
+                      ) : (
+                        <RowAction label={t.contentEvidence.reviewPublish} icon={Send} onClick={() => setPublishing({ id: row.id, title: row.title })} />
                       )}
-                      <button
-                        className="ghost-button small danger"
+                      <RowAction
+                        label={t.common.delete}
+                        icon={Trash2}
+                        danger
                         disabled={row.is_published}
-                        title={row.is_published ? t.deletion.published : undefined}
+                        title={row.is_published ? t.deletion.published : t.common.delete}
                         onClick={() => handleDelete(row)}
-                      >
-                        {t.common.delete}
-                      </button>
+                      />
                     </div>
                   ),
                   align: "right",
@@ -647,16 +637,7 @@ export const CoursesPage = () => {
                 })}
             </div>
             <div className="form-checkbox-card">
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={form.is_published}
-                  disabled={!editingId}
-                  onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
-                />
-                <span>{t.courses.publishNow}</span>
-              </label>
-              <p className="form-hint">{t.courses.publishRequirement}</p>
+              <p className="form-hint">{t.contentEvidence.publishViaPanel}</p>
             </div>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>
@@ -666,6 +647,15 @@ export const CoursesPage = () => {
             </div>
           </form>
         </Dialog>
+      )}
+
+      {publishing && (
+        <CoursePublishDialog
+          courseId={publishing.id}
+          title={publishing.title}
+          onClose={() => setPublishing(null)}
+          onPublished={() => { void loadCourses(); }}
+        />
       )}
 
       {showImport && (

@@ -63,7 +63,6 @@ def mock_kg_service():
             "level": 2,
         },
     ])
-    kg.get_user_mastery = MagicMock(return_value=0.7)
     return kg
 
 
@@ -243,8 +242,6 @@ def mock_kg_service_global(monkeypatch):
     mock_kg.expand = AsyncMock(return_value=MockKGHits())
     mock_kg.expand_best_first = AsyncMock(return_value=MockKGHits())
     mock_kg.get_concept_count = MagicMock(return_value=0)
-    mock_kg.record_interaction = AsyncMock()
-    mock_kg.get_user_mastery = AsyncMock(return_value={})
 
     for path in [
         "api.services.kg_service_v3.get_kg_service",

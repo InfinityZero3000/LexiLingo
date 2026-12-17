@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/widgets/list_sheet.dart';
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -15,6 +17,7 @@ import 'package:lexilingo_app/core/services/known_words_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/youtube_entities.dart';
+import '../../domain/services/playback_progress.dart';
 import '../providers/youtube_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -46,6 +49,10 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
   int _activeCaptionIndex = -1;
   double _playbackSpeed = 1.0;
   bool _streakUpdated = false;
+  final _view = PlaybackProgress();
+  late final YouTubeProvider _videos;
+  late final int _viewerEpoch;
+
   bool _polling = false;
 
   /// Watch time, credited in idempotent chunks by the shared tracker.
@@ -68,6 +75,8 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
   @override
   void initState() {
     super.initState();
+    _videos = context.read<YouTubeProvider>();
+    _viewerEpoch = _videos.resetEpoch;
 
     _fadeController = AnimationController(
       vsync: this,
@@ -77,7 +86,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     _tabController = TabController(length: 2, vsync: this);
 
     _ytController = YoutubePlayerController(
-      key: widget.video.videoId,
+      // A video-id key makes the package fetch a thumbnail directly from
+      // ytimg.com, which rejects CanvasKit's cross-origin image requests.
+      // Without it, the package shows its plain loading background instead.
       params: const YoutubePlayerParams(
         showControls: true,
         showFullscreenButton: true,
@@ -114,9 +125,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = context.read<YouTubeProvider>();
-      provider.loadCaptions(widget.video.videoId);
-      provider.addToHistory(widget.video);
+      if (mounted && !_videos.isStale(_viewerEpoch)) {
+        _videos.loadCaptions(widget.video.videoId);
+      }
     });
   }
 
@@ -125,8 +136,8 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     _fadeController.dispose();
     _tabController.dispose();
     _lifecycle.dispose();
-    _ytController.close();
     _positionTimer?.cancel();
+    _ytController.close().ignore();
     _watchTime.stop();
     _captionScrollController.dispose();
     super.dispose();
@@ -145,17 +156,25 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
       _sincePoll.reset();
       if (!mounted || posMs == _currentPositionMs) return;
 
-      _watchTime.add(
-        Duration(
-          milliseconds: (posMs - _currentPositionMs).clamp(
-            0,
-            wallMs.clamp(0, _kWatchTickCapMs),
-          ),
-        ),
+      if (_videos.isStale(_viewerEpoch)) return;
+      final elapsed = (posMs - _currentPositionMs).clamp(
+        0,
+        wallMs.clamp(0, _kWatchTickCapMs),
       );
+      _watchTime.add(Duration(milliseconds: elapsed));
+      // Suppress this video immediately, before navigation can return to
+      // Explore. A meaningful watch replaces this session-only skip.
+      if (elapsed > 0 && _view.watchedMs == 0) {
+        _videos.skipVideo(widget.video.videoId);
+      }
+      if (_view.advance(
+        elapsed,
+        _ytController.metadata.duration.inMilliseconds,
+      )) {
+        unawaited(_videos.addToHistory(widget.video, fraction: _view.fraction));
+      }
 
-      // Update streak once per session after 30 seconds of watching
-      if (!_streakUpdated && posMs >= 30000) {
+      if (!_streakUpdated && _view.watchedMs >= 30000) {
         _streakUpdated = true;
         context.read<StreakProvider>().updateStreak();
       }
@@ -226,96 +245,39 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     );
   }
 
-  void _showSpeedSheet() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        padding: const EdgeInsets.fromLTRB(20, AppSpacing.md, 20, 28),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.surfaceDark : AppColors.textInverted,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.textInverted.withValues(alpha: 0.24)
-                      : AppColors.grey300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'voice.playbackSpeed'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _kSpeeds.map((speed) {
-                final isSelected = speed == _playbackSpeed;
-                return GestureDetector(
-                  onTap: () {
-                    _ytController.setPlaybackRate(speed);
-                    setState(() => _playbackSpeed = speed);
-                    Navigator.pop(context);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : (isDark
-                                ? AppColors.textInverted.withValues(alpha: 0.08)
-                                : AppColors.grey100),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color: isSelected
-                            ? Theme.of(context).colorScheme.primary
-                            : (isDark
-                                  ? AppColors.textInverted.withValues(
-                                      alpha: 0.1,
-                                    )
-                                  : AppColors.grey200),
-                      ),
-                    ),
-                    child: Text(
-                      speed == 1.0 ? 'voice.speedNormal'.tr() : '${speed}x',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: isSelected
-                            ? AppColors.textInverted
-                            : (isDark
-                                  ? AppColors.textOnDarkSecondary
-                                  : Theme.of(context).colorScheme.onSurface),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _setPlaybackSpeed(double speed) async {
+    try {
+      await _ytController.setPlaybackRate(speed);
+      if (mounted) setState(() => _playbackSpeed = speed);
+    } catch (error) {
+      debugPrint('YouTube playback speed failed: $error');
+      if (mounted) AppNotifier.error('errors.genericRetry'.tr());
+    }
+  }
+
+  Future<void> _seekToCaption(CaptionSegment segment) async {
+    try {
+      await _ytController.seekTo(
+        seconds: segment.startMs / 1000,
+        allowSeekAhead: true,
+      );
+    } catch (error) {
+      debugPrint('YouTube caption seek failed: $error');
+      if (mounted) AppNotifier.error('errors.genericRetry'.tr());
+    }
+  }
+
+  Future<void> _showSpeedSheet() async {
+    final speed = await showChoiceSheet<double>(
+      context,
+      title: 'voice.playbackSpeed'.tr(),
+      selected: _playbackSpeed,
+      options: {
+        for (final speed in _kSpeeds)
+          speed: speed == 1.0 ? 'voice.speedNormal'.tr() : '${speed}x',
+      },
     );
+    if (speed != null && mounted) await _setPlaybackSpeed(speed);
   }
 
   @override
@@ -514,33 +476,42 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: hasActive
-                    ? Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: activeText.split(' ').map((word) {
-                          return GestureDetector(
-                            onTap: () =>
-                                _onWordTap(word, contextSentence: activeText),
-                            child: Text(
-                              '$word ',
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? AppColors.textInverted
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                    decoration: TextDecoration.underline,
-                                    decorationColor: Theme.of(context)
-                                        .colorScheme
-                                        .primary
-                                        .withValues(alpha: 0.4),
-                                    decorationStyle: TextDecorationStyle.dashed,
-                                  ),
-                            ),
-                          );
-                        }).toList(),
+                    ? QuickSaveLongPress(
+                        key: ValueKey(_activeCaptionIndex),
+                        sourceType: 'youtube',
+                        sourceReference: widget.video.videoId,
+                        contextSentence: activeText,
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: captions[_activeCaptionIndex].words.map((
+                            word,
+                          ) {
+                            return GestureDetector(
+                              onTap: () =>
+                                  _onWordTap(word, contextSentence: activeText),
+                              child: Text(
+                                '$word ',
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? AppColors.textInverted
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withValues(alpha: 0.4),
+                                      decorationStyle:
+                                          TextDecorationStyle.dashed,
+                                    ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
                       )
                     : Text(
                         (switch (provider.captionsStatus) {
@@ -989,10 +960,7 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: () => _ytController.seekTo(
-              seconds: segment.startMs / 1000,
-              allowSeekAhead: true,
-            ),
+            onTap: () => _seekToCaption(segment),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               decoration: BoxDecoration(
@@ -1025,29 +993,34 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
               opacity: isActive ? 1 : 0.55,
               duration: const Duration(milliseconds: 350),
               curve: Curves.easeOutCubic,
-              child: Wrap(
-                spacing: 3,
-                runSpacing: 3,
-                children: segment.text.split(' ').map((word) {
-                  return GestureDetector(
-                    onTap: () =>
-                        _onWordTap(word, contextSentence: segment.text),
-                    child: Text(
-                      '$word ',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppColors.textInverted
-                            : Theme.of(context).colorScheme.onSurface,
-                        decoration: TextDecoration.underline,
-                        decorationColor: Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.25),
-                        decorationStyle: TextDecorationStyle.dotted,
+              child: QuickSaveLongPress(
+                sourceType: 'youtube',
+                sourceReference: widget.video.videoId,
+                contextSentence: segment.text,
+                child: Wrap(
+                  spacing: 3,
+                  runSpacing: 3,
+                  children: segment.words.map((word) {
+                    return GestureDetector(
+                      onTap: () =>
+                          _onWordTap(word, contextSentence: segment.text),
+                      child: Text(
+                        '$word ',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? AppColors.textInverted
+                              : Theme.of(context).colorScheme.onSurface,
+                          decoration: TextDecoration.underline,
+                          decorationColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.25),
+                          decorationStyle: TextDecorationStyle.dotted,
+                        ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),

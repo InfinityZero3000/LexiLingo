@@ -5,6 +5,7 @@ Endpoints for course management, enrollment, and browsing.
 Supports pagination, filtering, and user-specific data.
 """
 
+import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
@@ -12,13 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.ai_service_client import invalidate_learner_card
-from app.core.database import get_db
+from app.core.database import get_db, release_read_transaction
+from app.core.learner_view_cache import bump_learner_views, cached_learner_view
+from app.core.single_flight import coalesce_per_user
 from app.core.dependencies import get_current_user, get_current_user_optional
 from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
 from app.models.progress import UserCourseProgress
 from app.crud.course import CourseCRUD, UnitCRUD, LessonCRUD
-from app.services.lesson_unlock import playable_in_order, sequence_locked_ids
+from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
 from app.schemas.course import (
     CourseResponse,
     CourseListItem,
@@ -39,6 +42,7 @@ router = APIRouter(tags=["courses"])
 # =====================
 
 @router.get("", response_model=PaginatedResponse[CourseListItem])
+@coalesce_per_user("courses_list")
 async def get_courses(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -92,6 +96,7 @@ async def get_courses(
             }
             for course in courses
         ]
+        await release_read_transaction(db)
         await set_cached(cache_key, {"items": course_dicts, "total": total}, ttl=60)
     
     # Overlay enrollment status (per-user, not cached)
@@ -137,7 +142,7 @@ async def get_enrolled_courses(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> PaginatedResponse[CourseListItem]:
     """
     Get all courses the current user is enrolled in.
     
@@ -146,69 +151,75 @@ async def get_enrolled_courses(
     
     Returns courses with progress information.
     """
-    from sqlalchemy import select, func
-    from app.models.course import Course
+    async def build() -> dict:
+        from sqlalchemy import select, func
+        from app.models.course import Course
     
-    # Query for enrolled courses with progress
-    skip = (page - 1) * page_size
+        # Query for enrolled courses with progress
+        skip = (page - 1) * page_size
     
-    # Get total count
-    count_query = select(func.count(UserCourseProgress.id)).where(
-        UserCourseProgress.user_id == current_user.id
-    )
-    total_result = await db.execute(count_query)
-    total = total_result.scalar() or 0
-    
-    # Get enrolled courses
-    query = (
-        select(Course, UserCourseProgress)
-        .join(UserCourseProgress, Course.id == UserCourseProgress.course_id)
-        .where(
-            UserCourseProgress.user_id == current_user.id,
-            Course.is_published == True
+        # Get total count
+        count_query = select(func.count(UserCourseProgress.id)).where(
+            UserCourseProgress.user_id == current_user.id
         )
-        .order_by(UserCourseProgress.last_activity_at.desc())
-        .offset(skip)
-        .limit(page_size)
-    )
+        total_result = await db.execute(count_query)
+        total = total_result.scalar() or 0
     
-    result = await db.execute(query)
-    rows = result.all()
+        # Get enrolled courses
+        query = (
+            select(Course, UserCourseProgress)
+            .join(UserCourseProgress, Course.id == UserCourseProgress.course_id)
+            .where(
+                UserCourseProgress.user_id == current_user.id,
+                Course.is_published == True
+            )
+            .order_by(UserCourseProgress.last_activity_at.desc())
+            .offset(skip)
+            .limit(page_size)
+        )
     
-    # Convert to response models
-    course_items = []
-    for course, progress in rows:
-        item_dict = {
-            "id": course.id,
-            "title": course.title,
-            "description": course.description,
-            "language": course.language,
-            "level": course.level,
-            "category_id": course.category_id,
-            "tags": course.tags or [],
-            "thumbnail_url": course.thumbnail_url,
-            "total_lessons": course.total_lessons,
-            "total_xp": course.total_xp,
-            "estimated_duration": course.estimated_duration,
-            "is_enrolled": True,
-            "user_progress": progress.progress_percentage,
-        }
+        result = await db.execute(query)
+        rows = result.all()
+    
+        # Convert to response models
+        course_items = []
+        for course, progress in rows:
+            item_dict = {
+                "id": course.id,
+                "title": course.title,
+                "description": course.description,
+                "language": course.language,
+                "level": course.level,
+                "category_id": course.category_id,
+                "tags": course.tags or [],
+                "thumbnail_url": course.thumbnail_url,
+                "total_lessons": course.total_lessons,
+                "total_xp": course.total_xp,
+                "estimated_duration": course.estimated_duration,
+                "is_enrolled": True,
+                "user_progress": progress.progress_percentage,
+            }
         
-        item = CourseListItem(**item_dict)
-        course_items.append(item)
+            item = CourseListItem(**item_dict)
+            course_items.append(item)
     
-    # Calculate pagination
-    total_pages = (total + page_size - 1) // page_size
+        # Calculate pagination
+        total_pages = (total + page_size - 1) // page_size
     
-    return PaginatedResponse(
-        data=course_items,
-        pagination=PaginationMeta(
-            page=page,
-            page_size=page_size,
-            total=total,
-            total_pages=total_pages
-        )
+        return PaginatedResponse[CourseListItem](
+            data=course_items,
+            pagination=PaginationMeta(
+                page=page,
+                page_size=page_size,
+                total=total,
+                total_pages=total_pages
+            )
+        ).model_dump(mode="json", exclude={"meta"})
+
+    body = await cached_learner_view(
+        current_user.id, "courses_enrolled", {"page": page, "page_size": page_size}, 5, build
     )
+    return PaginatedResponse[CourseListItem](**body)
 
 
 @router.get("/{course_id}", response_model=ApiResponse[CourseDetailResponse])
@@ -247,24 +258,12 @@ async def get_course(
         )
     
     # Build units with lessons
-    # Pre-fetch all completed lesson IDs in 1 query (avoid N+1)
-    completed_lesson_ids: set = set()
-    if current_user:
-        all_lesson_ids = []
-        for unit in course.units:
-            for lesson in unit.lessons:
-                all_lesson_ids.append(lesson.id)
-                if lesson.prerequisites:
-                    all_lesson_ids.extend(lesson.prerequisites)
-        completed_lesson_ids = await LessonCRUD.get_completed_lesson_ids(
-            db, current_user.id, list(set(all_lesson_ids))
-        )
-
-    sequence_locked = (
-        sequence_locked_ids(playable_in_order(course.units), completed_lesson_ids)
-        if current_user
-        else set()
+    ordered = playable_in_order(course.units)
+    completed_lesson_ids = (
+        await LessonCRUD.get_completed_lesson_ids(db, current_user.id, completion_ids(ordered))
+        if current_user else set()
     )
+    sequence_locked = sequence_locked_ids(ordered, completed_lesson_ids) if current_user else set()
 
     units_with_lessons = []
     for unit in sorted(course.units, key=lambda u: u.order_index):
@@ -276,15 +275,9 @@ async def get_course(
                 continue
             lesson_data = LessonInUnit.model_validate(lesson)
             
-            prerequisites_unmet = bool(lesson.prerequisites) and not (
-                current_user
-                and all(pid in completed_lesson_ids for pid in lesson.prerequisites)
-            )
             lesson_data.is_locked = (
-                lesson.id in sequence_locked
-                if current_user
-                else False
-            ) or prerequisites_unmet
+                lesson.id in sequence_locked if current_user else bool(lesson.prerequisites)
+            )
 
             # Check if lesson is completed
             if current_user:
@@ -328,7 +321,7 @@ async def enroll_in_course(
     course_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
-):
+) -> ApiResponse[EnrollmentResponse]:
     """
     Enroll the current user in a course.
     
@@ -352,6 +345,10 @@ async def enroll_in_course(
     # Check if already enrolled
     is_enrolled = await CourseCRUD.is_user_enrolled(db, current_user.id, course_id)
     if is_enrolled:
+        try:
+            await bump_learner_views(current_user.id)
+        except Exception:
+            logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
         return ApiResponse(
             data=EnrollmentResponse(
                 course_id=course_id,
@@ -372,6 +369,10 @@ async def enroll_in_course(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        try:
+            await bump_learner_views(current_user.id)
+        except Exception:
+            logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
         return ApiResponse(
             data=EnrollmentResponse(
                 course_id=course_id,
@@ -380,6 +381,10 @@ async def enroll_in_course(
                 message="Already enrolled in course"
             )
         )
+    try:
+        await bump_learner_views(current_user.id)
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
     await db.refresh(progress)
 
     # Closes the loop on Lexi's course cards: tap one, enrol, then ask Lexi

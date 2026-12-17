@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellOff, CheckCircle2, RotateCcw } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
@@ -18,6 +19,9 @@ import {
   getIntegrationHealth,
   getProductEventOverview,
   getQuotaUsage,
+  getVideoPool,
+  saveVideoPool,
+  PoolChannel,
   getReminderOverview,
   getSchemaDrift,
   resetQuota,
@@ -57,7 +61,7 @@ const formatMb = (bytes?: number) => (bytes == null ? "—" : `${(bytes / 104857
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 const Section = ({ title, description, action, children }: {
-  title: string; description?: string; action?: React.ReactNode; children: React.ReactNode;
+  title: string; description?: string; action?: React.ReactNode; children: ReactNode;
 }) => (
   <section className="panel stack" aria-label={title}>
     <div className="cluster cluster--between">
@@ -73,6 +77,12 @@ const Section = ({ title, description, action, children }: {
 
 const ERROR_STATE_TONE: Record<ErrorState, Tone> = { open: "danger", resolved: "success", muted: "neutral" };
 const ERROR_SERVICES = ["backend", "ai-service", "worker"];
+
+const ActionIcon = ({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) => (
+  <button type="button" className="icon-button" title={label} aria-label={label} onClick={onClick} disabled={disabled}>
+    {children}
+  </button>
+);
 
 const CopyId = ({ value }: { value: string }) => {
   const { t } = useI18n();
@@ -133,14 +143,16 @@ const ErrorsSection = () => {
   };
 
   const columns: Column<ErrorGroup>[] = [
-    { header: t.ops.errService, render: (g) => <strong>{g.service}</strong> },
-    { header: t.ops.errRequest, render: (g) => <span className="mono text-small">{g.method} {g.route}</span> },
+    { header: t.ops.errService, nowrap: true, render: (g) => <strong>{g.service}</strong> },
+    { header: t.ops.errRequest, nowrap: true, render: (g) => <span className="mono text-small">{g.method} {g.route}</span> },
     {
       header: t.ops.errStatus,
+      nowrap: true,
       render: (g) => (g.status_code == null ? "—" : <StatusPill tone={g.status_code >= 500 ? "danger" : "warning"} label={String(g.status_code)} />),
     },
     {
       header: t.ops.errType,
+      nowrap: true,
       render: (g) => (
         <div className="stack" style={{ gap: 2 }}>
           <span className="mono text-small">{g.error_type ?? "—"}</span>
@@ -150,13 +162,15 @@ const ErrorsSection = () => {
     },
     {
       header: t.ops.errCount,
+      nowrap: true,
       align: "right",
       sortValue: (g) => g.count_window,
       render: (g) => `${g.count_window.toLocaleString()} / ${g.total_count.toLocaleString()}`,
     },
-    { header: t.ops.errLastSeen, sortValue: (g) => g.last_seen, render: (g) => <span title={new Date(g.last_seen).toLocaleString()}>{ago(g.last_seen)}</span> },
+    { header: t.ops.errLastSeen, nowrap: true, sortValue: (g) => g.last_seen, render: (g) => <span title={new Date(g.last_seen).toLocaleString()}>{ago(g.last_seen)}</span> },
     {
       header: t.ops.errState,
+      nowrap: true,
       render: (g) => (
         <div className="cluster">
           <StatusPill tone={ERROR_STATE_TONE[g.state]} label={t.ops.errorsStates[g.state]} />
@@ -166,26 +180,28 @@ const ErrorsSection = () => {
     },
     {
       header: t.ops.errMessage,
+      fill: true,
       render: (g) =>
         g.sample_message ? (
-          <span className="text-small" title={g.sample_message} style={{ display: "inline-block", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>
+          <span className="text-small" title={g.sample_message}>
             {g.sample_message}
           </span>
         ) : "—",
     },
-    { header: t.ops.errRequestId, render: (g) => (g.sample_request_id ? <CopyId value={g.sample_request_id} /> : "—") },
+    { header: t.ops.errRequestId, nowrap: true, render: (g) => (g.sample_request_id ? <CopyId value={g.sample_request_id} /> : "—") },
     ...(canAct
       ? [{
           header: t.common.actions,
+          nowrap: true,
           render: (g: ErrorGroup) => (
-            <div className="cluster">
+            <div className="table-actions">
               {g.state === "open" ? (
                 <>
-                  <button className="ghost-button small" onClick={() => act(g, "resolved", t.ops.errActions.resolve)} disabled={change.isPending}>{t.ops.errActions.resolve}</button>
-                  <button className="ghost-button small" onClick={() => act(g, "muted", t.ops.errActions.mute)} disabled={change.isPending}>{t.ops.errActions.mute}</button>
+                  <ActionIcon label={t.ops.errActions.resolve} onClick={() => act(g, "resolved", t.ops.errActions.resolve)} disabled={change.isPending}><CheckCircle2 size={16} /></ActionIcon>
+                  <ActionIcon label={t.ops.errActions.mute} onClick={() => act(g, "muted", t.ops.errActions.mute)} disabled={change.isPending}><BellOff size={16} /></ActionIcon>
                 </>
               ) : (
-                <button className="ghost-button small" onClick={() => act(g, "open", t.ops.errActions.reopen)} disabled={change.isPending}>{t.ops.errActions.reopen}</button>
+                <ActionIcon label={t.ops.errActions.reopen} onClick={() => act(g, "open", t.ops.errActions.reopen)} disabled={change.isPending}><RotateCcw size={16} /></ActionIcon>
               )}
             </div>
           ),
@@ -247,6 +263,23 @@ export const OpsCenterPage = () => {
 
   // Probes make real outbound calls, so they run only on request.
   const integrations = useQuery({ queryKey: ["ops-integrations"], queryFn: getIntegrationHealth, enabled: false });
+  const pool = useQuery({ queryKey: ["ops-video-pool"], queryFn: getVideoPool, refetchInterval: 60_000 });
+  const [draft, setDraft] = useState<string | null>(null);
+  const ids = draft?.split(/\s+/).filter(Boolean) ?? [];
+  const valid = ids.length > 0 && ids.length <= 50 && new Set(ids).size === ids.length &&
+    ids.every((id) => /^UC[\w-]{22}$/.test(id));
+  const saveSources = useMutation({
+    mutationFn: (values: string[]) => saveVideoPool(values),
+    onSuccess: () => {
+      setDraft(null);
+      return queryClient.invalidateQueries({ queryKey: ["ops-video-pool"] });
+    },
+  });
+  const channelColumns: Column<PoolChannel>[] = [
+    { header: t.ops.poolSource, render: (c) => <a href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.name}</a> },
+    { header: t.ops.poolCount, render: (c) => c.count },
+    { header: t.ops.poolSync, render: (c) => c.synced_at ? new Date(c.synced_at).toLocaleString() : "—" },
+  ];
   const quotas = useQuery({ queryKey: ["ops-quotas"], queryFn: getQuotaUsage });
   const reminders = useQuery({ queryKey: ["ops-reminders", days], queryFn: () => getReminderOverview(days) });
   const events = useQuery({ queryKey: ["ops-events", days], queryFn: () => getProductEventOverview(days) });
@@ -301,6 +334,7 @@ export const OpsCenterPage = () => {
         </div>
       ),
     },
+    { header: t.ops.resetAfter, render: (q) => q.resets_in },
     { header: t.ops.state, render: (q) => <StatusPill tone={QUOTA_TONE[q.status] ?? "neutral"} label={t.ops.quotaStates[q.status] ?? q.status} /> },
     ...(role === "super_admin"
       ? [{
@@ -369,7 +403,32 @@ export const OpsCenterPage = () => {
         {quotas.isLoading ? <TableSkeleton rows={4} cols={4} /> : (
           <DataTable columns={quotaColumns} rows={quotas.data?.apis ?? []} rowKey={(q) => q.api} />
         )}
-        {quotas.data && <p className="text-small text-muted">{t.ops.resetsIn.replace("{time}", quotas.data.reset_in)}</p>}
+      </Section>
+
+      <Section title={t.ops.pool} description={t.ops.poolHint}>
+        {pool.error && <div role="alert" className="form-error">{messageOf(pool.error, t.ops.loadFailed)}</div>}
+        {pool.isLoading && <TableSkeleton rows={3} cols={3} />}
+        {pool.data && <>
+          <p>{t.ops.poolCount} <strong>{pool.data.videos}</strong> · {t.ops.poolCaption} <strong>{pool.data.captioned}</strong></p>
+          <p>{t.ops.poolEvents} <strong>{pool.data.events.youtube_feed_loaded ?? 0} / {pool.data.events.youtube_feed_opened ?? 0} / {pool.data.events.youtube_feed_watched ?? 0}</strong></p>
+          <DataTable columns={channelColumns} rows={pool.data.channels} rowKey={(row) => row.id} />
+          {role === "super_admin" && (draft === null
+            ? <button className="ghost-button" onClick={() => {
+                saveSources.reset();
+                setDraft(pool.data.channels.map(c => c.id).join("\n"));
+              }}>{t.common.edit} · {t.ops.poolSource}</button>
+            : <div className="stack">
+                <label htmlFor="channel-ids">{t.ops.poolIds}</label>
+                <textarea id="channel-ids" rows={7} className="mono" disabled={saveSources.isPending} value={draft} onChange={e => setDraft(e.target.value)} />
+                {!valid && <div role="alert" className="form-error">{t.ops.poolInvalid}</div>}
+                <div>
+                  <button className="primary-button" disabled={!valid || saveSources.isPending} onClick={() => saveSources.mutate(ids)}>{t.common.save}</button>
+                  <button className="ghost-button" disabled={saveSources.isPending} onClick={() => setDraft(null)}>{t.common.cancel}</button>
+                </div>
+              </div>)}
+          {saveSources.error && <div role="alert" className="form-error">{messageOf(saveSources.error, t.ops.loadFailed)}</div>}
+          {saveSources.data && <p role="status">{saveSources.data.queued ? t.ops.poolQueued : t.ops.poolDeferred}</p>}
+        </>}
       </Section>
 
       <Section

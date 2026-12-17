@@ -1,0 +1,11 @@
+[Unit]
+Description=Collect cumulative production campaign snapshots hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=30
+Unit=lexilingo-research-campaign.service
+
+[Install]
+WantedBy=timers.target

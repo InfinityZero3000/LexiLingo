@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/learning_eval/presentation/widgets/learning_eval_home_card.dart';
@@ -31,6 +32,7 @@ import 'package:lexilingo_app/features/games/presentation/widgets/level_up_dialo
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/word_of_day_card.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/network/bootstrap_prime.dart';
 
 class HomePageNew extends StatefulWidget {
   const HomePageNew({super.key});
@@ -53,18 +55,24 @@ class _HomePageNewState extends State<HomePageNew> {
       // touching context after an async gap.
       _levelProvider = context.read<LevelProvider>();
       final banners = context.read<PromoBannerProvider>();
-      homeProvider.loadHomeData().then((_) {
+      final primed = primeBootstrap();
+      primed.then((_) async {
         if (!mounted) return;
-        _levelProvider?.fetchLevelFull(maxAge: kPassiveReloadWindow);
-        // Banners do not affect first paint; they wait for the home data.
-        banners.load();
+        await homeProvider.loadHomeData().then((_) {
+          if (!mounted) return;
+          _levelProvider?.fetchLevelFull(maxAge: kPassiveReloadWindow);
+          // Banners do not affect first paint; they wait for the home data.
+          banners.load();
+        });
       });
       _levelProvider?.addListener(_onLevelProviderChange);
 
       _streakProvider = context.read<StreakProvider>();
       _streakProvider?.addListener(_onStreakProviderChange);
       // Loaded here, after the auth token is ready, rather than in main.dart.
-      _streakProvider?.loadStreak(maxAge: kPassiveReloadWindow);
+      primed.then((_) {
+        if (mounted) _streakProvider?.loadStreak(maxAge: kPassiveReloadWindow);
+      });
     });
   }
 
@@ -164,6 +172,7 @@ class _HomePageNewState extends State<HomePageNew> {
                   if (sl.isRegistered<ProgressRefreshCoordinator>())
                     sl<ProgressRefreshCoordinator>().refresh(),
                   homeProvider.refreshData(),
+                  RecommendationSection.refresh(RecSurface.home),
                   streakProvider.loadStreak(),
                 ]);
                 final error =
@@ -203,6 +212,7 @@ class _HomePageNewState extends State<HomePageNew> {
                           ),
                         ),
                         const WordOfDayCard(),
+                        const RecommendationSection(RecSurface.home),
                         const PromoBannerSection(),
                         const DiscoverSection(),
                       ],

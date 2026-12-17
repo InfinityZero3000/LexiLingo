@@ -23,16 +23,21 @@ class RoadmapHeaderWidget extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final primaryAccent = AppColorRoles.primary(isDark);
 
+    final headerColors = isDark
+        ? const [Color(0xFF1B3A5C), Color(0xFF14263C)]
+        : const [AppColors.primary, AppColors.primaryDark];
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            theme.primaryColor,
-            theme.primaryColor.withValues(alpha: 0.8),
-          ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          colors: headerColors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(AppRadius.xl),
+        ),
+        boxShadow: AppShadows.card(theme),
       ),
       child: SafeArea(
         bottom: false,
@@ -40,69 +45,82 @@ class RoadmapHeaderWidget extends StatelessWidget {
           children: [
             // App bar
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.sm,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sm,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.sm,
               ),
               child: Row(
                 children: [
-                  AppBackButton(
-                    icon: Icons.arrow_back,
-                    color: AppColors.surfaceLight,
-                    onPressed: onBack,
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceLight.withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: AppBackButton(
+                      icon: Icons.arrow_back,
+                      color: AppColors.surfaceLight,
+                      onPressed: onBack,
+                    ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       roadmap.courseTitle,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
                         color: AppColors.surfaceLight,
+                        letterSpacing: -0.2,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildLevelBadge(context, roadmap.level),
                 ],
               ),
             ),
 
-            // Progress stats
+            // Progress stats bento row
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
-                AppSpacing.sm,
+                AppSpacing.xs,
                 AppSpacing.lg,
-                AppSpacing.xl,
+                AppSpacing.md,
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _buildStatItem(
                     context,
-                    icon: Icons.local_fire_department,
+                    icon: Icons.local_fire_department_rounded,
                     value: '${roadmap.currentStreak}',
                     label: 'common.streak'.tr(),
                     iconColor: AppColors.orange,
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildStatItem(
                     context,
-                    icon: Icons.star,
+                    icon: Icons.star_rounded,
                     value: '${roadmap.totalXpEarned}',
                     label: 'XP',
                     iconColor: context.status.warning,
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildStatItem(
                     context,
-                    icon: Icons.check_circle,
+                    icon: Icons.check_circle_rounded,
                     value:
                         '${roadmap.completedLessons}/${roadmap.totalLessons}',
                     label: 'course.lessons'.tr(),
                     iconColor: context.status.success,
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildStatItem(
                     context,
-                    icon: Icons.pie_chart,
+                    icon: Icons.pie_chart_rounded,
                     value:
                         '${roadmap.completionPercentage.toStringAsFixed(0)}%',
                     label: 'profile.progress'.tr(),
@@ -113,59 +131,67 @@ class RoadmapHeaderWidget extends StatelessWidget {
             ),
 
             // Overall progress bar
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'learning.courseProgress'.tr(),
-                          style: Theme.of(context).textTheme.bodySmall!
-                              .copyWith(color: Colors.white70),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        '${roadmap.completionPercentage.toStringAsFixed(1)}%',
-                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                          color: AppColors.surfaceLight,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight.withValues(alpha: 0.12),
+                  borderRadius: AppRadius.lgAll,
+                  border: Border.all(
+                    color: AppColors.surfaceLight.withValues(alpha: 0.18),
                   ),
-                  SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    child: LinearProgressIndicator(
-                      value: roadmap.completionPercentage / 100,
-                      minHeight: 8,
-                      // A solid white track made 0% look complete.
-                      backgroundColor: Colors.white.withValues(alpha: 0.3),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.white,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'learning.courseProgress'.tr(),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: AppColors.surfaceLight.withValues(
+                                alpha: 0.85,
+                              ),
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          '${roadmap.completionPercentage.toStringAsFixed(1)}%',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: AppColors.surfaceLight,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    ClipRRect(
+                      borderRadius: AppRadius.pillAll,
+                      child: LinearProgressIndicator(
+                        value: (roadmap.completionPercentage / 100).clamp(
+                          0.0,
+                          1.0,
+                        ),
+                        minHeight: 8,
+                        // A solid white track made 0% look complete.
+                        backgroundColor: Colors.white.withValues(alpha: 0.28),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Colors.white,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Curved bottom
-            Container(
-              height: 24,
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(AppRadius.xl),
-                  topRight: Radius.circular(AppRadius.xl),
+                  ],
                 ),
               ),
             ),
@@ -219,34 +245,48 @@ class RoadmapHeaderWidget extends StatelessWidget {
     required String label,
     required Color iconColor,
   }) {
+    final theme = Theme.of(context);
     return Expanded(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          children: [
-            Container(
-              padding: EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceLight.withValues(alpha: 0.13),
+          borderRadius: AppRadius.lgAll,
+          border: Border.all(
+            color: AppColors.surfaceLight.withValues(alpha: 0.18),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
               ),
-              child: Icon(icon, color: iconColor, size: 24),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.surfaceLight,
+              const SizedBox(height: 6),
+              Text(
+                value,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.surfaceLight,
+                ),
               ),
-            ),
-            Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall!.copyWith(color: AppColors.surfaceLight),
-            ),
-          ],
+              Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: AppColors.surfaceLight.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

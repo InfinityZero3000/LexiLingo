@@ -18,6 +18,7 @@ import os
 import time
 from typing import Any, Dict, Optional
 
+from api.core.groq_endpoint import groq_chat_url
 from api.services.trace_cag.provider_state import (
     _PROVIDER_QUEUE_LOCKS,
     _PROVIDER_NEXT_REQUEST_AT,
@@ -241,7 +242,7 @@ async def groq_chat(
                 return None
             response = await _throttled_post_json(
                 provider="groq",
-                url="https://api.groq.com/openai/v1/chat/completions",
+                url=groq_chat_url(),
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 payload={
                     "model": model,

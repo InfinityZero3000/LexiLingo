@@ -1,5 +1,16 @@
 import 'package:equatable/equatable.dart';
 
+/// One item a bundle grants, and how many.
+class BundleContent extends Equatable {
+  const BundleContent({required this.item, required this.quantity});
+
+  final ShopItemEntity item;
+  final int quantity;
+
+  @override
+  List<Object?> get props => [item, quantity];
+}
+
 /// Shop Item Entity
 class ShopItemEntity extends Equatable {
   final String id;
@@ -15,6 +26,9 @@ class ShopItemEntity extends Equatable {
   final int? stockLimit;
   final int? stockRemaining;
 
+  /// What a bundle puts in the inventory; empty for everything else.
+  final List<BundleContent> contents;
+
   const ShopItemEntity({
     required this.id,
     required this.name,
@@ -28,6 +42,7 @@ class ShopItemEntity extends Equatable {
     this.isAvailable = true,
     this.stockLimit,
     this.stockRemaining,
+    this.contents = const [],
   });
 
   /// Category types
@@ -43,6 +58,7 @@ class ShopItemEntity extends Equatable {
   static const String effectHintRefill = 'hint_pack';
   static const String effectHeartRefill = 'heart_refill';
   static const String effectAvatar = 'avatar';
+  static const String effectBundle = 'bundle';
 
   /// In-game power-up effect types — instant, single-use consumables
   /// applied directly inside a mini-game session (see GameIcon mappings).
@@ -79,6 +95,7 @@ class ShopItemEntity extends Equatable {
     effectHintRefill,
     effectHeartRefill,
     effectAvatar,
+    effectBundle,
     ...gamePowerUpEffectTypes,
   };
 
@@ -94,7 +111,8 @@ class ShopItemEntity extends Equatable {
     return value is String && value.isNotEmpty ? value : iconUrl;
   }
 
-  bool get isLimitedStock => stockLimit != null && stockLimit! > 0;
+  // Zero is sold out, not unlimited: null alone means unlimited.
+  bool get isLimitedStock => stockLimit != null;
   bool get isOutOfStock => isLimitedStock && (stockRemaining ?? 0) <= 0;
 
   factory ShopItemEntity.fromJson(Map<String, dynamic> json) {
@@ -128,6 +146,13 @@ class ShopItemEntity extends Equatable {
           stockQuantity,
       stockRemaining: stockQuantity,
       effects: effects,
+      contents: [
+        for (final part in json['contents'] as List? ?? const [])
+          BundleContent(
+            item: ShopItemEntity.fromJson(Map<String, dynamic>.from(part)),
+            quantity: part['quantity'] as int? ?? 1,
+          ),
+      ],
     );
   }
 
@@ -166,5 +191,13 @@ class ShopItemEntity extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, name, category, priceGems, effects];
+  List<Object?> get props => [
+    id,
+    name,
+    category,
+    priceGems,
+    effects,
+    stockRemaining,
+    contents,
+  ];
 }

@@ -10,7 +10,6 @@ import 'package:lexilingo_app/features/voice/presentation/providers/voice_provid
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
@@ -139,8 +138,8 @@ class _SpeakButtonState extends State<SpeakButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final buttonColor = widget.color ?? theme.primaryColor;
-    final iconColor = widget.iconColor ?? AppColors.onGradient;
+    final buttonColor = widget.color ?? theme.colorScheme.primary;
+    final iconColor = widget.iconColor ?? theme.colorScheme.onPrimary;
 
     if (widget.mini) {
       return _buildMiniButton(buttonColor, iconColor);
@@ -359,7 +358,7 @@ class _SpeakIconButtonState extends State<SpeakIconButton> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.color ?? Theme.of(context).primaryColor;
+    final color = widget.color ?? Theme.of(context).colorScheme.primary;
 
     return IconButton(
       onPressed: _speak,

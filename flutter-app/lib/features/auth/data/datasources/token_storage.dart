@@ -9,23 +9,12 @@ import '../../../../core/services/encrypted_local_cache_service.dart';
 import '../../../../core/services/user_scope_service.dart';
 import '../../../../core/storage/fresh_preferences.dart';
 import '../../../../core/utils/app_logger.dart';
+import '../../../../core/network/token_subject.dart';
 import '../models/auth_models.dart';
 
-const _tag = 'TokenStorage';
+export '../../../../core/network/token_subject.dart' show tokenSubject;
 
-/// The account an access token belongs to, or null if it cannot be read.
-String? tokenSubject(String accessToken) {
-  try {
-    final payload = jsonDecode(
-      utf8.decode(
-        base64Url.decode(base64Url.normalize(accessToken.split('.')[1])),
-      ),
-    );
-    return (payload as Map)['sub']?.toString();
-  } catch (_) {
-    return null;
-  }
-}
+const _tag = 'TokenStorage';
 
 /// Secure storage for authentication tokens
 /// Uses flutter_secure_storage for encrypted storage on mobile,

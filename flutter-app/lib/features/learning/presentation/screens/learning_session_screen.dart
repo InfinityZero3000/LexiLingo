@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -78,13 +79,19 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
         await gamification.prepareHeartRefill();
       } catch (_) {}
       if (!mounted) return;
+      final attemptId = learning.currentAttempt?.attemptId;
       final choice = await showOutOfHeartsSheet(
         context,
         refillPrice: gamification.heartRefillItem?.priceGems,
+        ownedRefills: gamification.ownedHeartRefills,
         gems: gamification.gems,
         onRefill: () async {
-          final ok = await gamification.refillLessonHearts();
-          if (ok) learning.heartsRefilled();
+          final ok = await gamification.refillLessonHearts(
+            lessonAttemptId: attemptId,
+          );
+          if (ok && learning.currentAttempt?.attemptId == attemptId) {
+            learning.heartsRefilled();
+          }
           return ok;
         },
       );
@@ -127,15 +134,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       await gamification.prepareHeartRefill(); // shop, wallet and inventory
     } catch (_) {}
     if (!mounted) return;
+    final attemptId = learning.currentAttempt?.attemptId;
     final added = await showOutOfHintsSheet(
       context,
       ownedPacks: gamification.ownedHintPacks,
       packPrice: gamification.hintPackItem?.priceGems,
       gems: gamification.gems,
       onRefill: () async {
-        final left = await gamification.refillLessonHints();
+        final left = await gamification.refillLessonHints(
+          lessonAttemptId: attemptId,
+        );
         if (left == null) return false;
-        learning.hintsRefilled(left);
+        if (learning.currentAttempt?.attemptId == attemptId) {
+          learning.hintsRefilled(left);
+        }
         return true;
       },
     );
@@ -335,7 +347,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       struck: provider.currentHint?.strikesOptions == true
                           ? provider.currentHint!.eliminated.toSet()
                           : const {},
-                      child: _buildExerciseContent(context, provider),
+                      child: QuickSaveLongPress(
+                        key: ValueKey(provider.currentExercise?.id),
+                        sourceType: 'course_lesson',
+                        sourceReference: provider.currentExercise?.id,
+                        contextSentence: provider.currentExercise?.question,
+                        child: _buildExerciseContent(context, provider),
+                      ),
                     ),
                   ),
 
@@ -1151,6 +1169,22 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       ),
                     ),
 
+                  if ((provider.lessonResult?.unitGemsAwarded ?? 0) > 0) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'unitRewards.earned'.tr(
+                          namedArgs: {
+                            'count':
+                                '${provider.lessonResult!.unitGemsAwarded}',
+                          },
+                        ),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   const PushPermissionCard(),
                   const SizedBox(height: 24),

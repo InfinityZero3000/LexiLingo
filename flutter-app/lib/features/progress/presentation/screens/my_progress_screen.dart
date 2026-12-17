@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/progress/presentation/widgets/content_act
 import 'package:lexilingo_app/features/progress/presentation/widgets/xp_line_chart.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// My Progress Screen
 /// Displays user's overall progress statistics
@@ -52,7 +53,7 @@ class _MyProgressScreenState extends State<MyProgressScreen>
     return Future.wait([
       context.read<ProgressProvider>().fetchMyProgress(),
       context.read<HomeProvider>().loadWeeklyProgress(),
-      proficiency.loadProfile(),
+      proficiency.loadProfile(maxAge: kPassiveReloadWindow),
       proficiency.loadHistory(force: true),
     ]);
   }

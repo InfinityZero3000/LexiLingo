@@ -1,8 +1,9 @@
+import 'book_text_structure.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-enum BookBlockKind { heading, paragraph, verse }
+enum BookBlockKind { heading, paragraph, verse, list }
 
 /// One paragraph, heading or stanza of the book, with whitespace collapsed
 /// the way a printed page shows it.
@@ -134,7 +135,9 @@ abstract final class BookPaginator {
       final lead = raw.length - raw.trimLeft().length;
       final lines = trimmed.split('\n');
       final collapsed = trimmed.replaceAll(_whitespace, ' ');
-      final kind = _isVerse(lines)
+      final kind = hasBookListStructure(lines)
+          ? BookBlockKind.list
+          : _isVerse(lines)
           ? BookBlockKind.verse
           : _isHeading(lines, collapsed)
           ? BookBlockKind.heading
@@ -142,7 +145,7 @@ abstract final class BookPaginator {
       blocks.add(
         BookBlock(
           kind: kind,
-          text: kind == BookBlockKind.verse
+          text: kind == BookBlockKind.verse || kind == BookBlockKind.list
               ? lines.map((l) => l.trim()).join('\n')
               : collapsed,
           start: start + lead,
@@ -370,7 +373,7 @@ abstract final class BookPaginator {
 
   static TextAlign alignFor(BookBlockKind kind) => switch (kind) {
     BookBlockKind.heading => TextAlign.center,
-    BookBlockKind.verse => TextAlign.left,
+    BookBlockKind.verse || BookBlockKind.list => TextAlign.left,
     BookBlockKind.paragraph => TextAlign.justify,
   };
 

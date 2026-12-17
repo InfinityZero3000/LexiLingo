@@ -40,6 +40,20 @@ String _hardWrap(String text, [int width = 70]) {
 }
 
 void main() {
+  test('long contents lines survive the actual reader parser', () {
+    const text =
+        'CHAPTER I. Down the Rabbit-Hole and a rather lengthy description\n'
+        'CHAPTER II. The Pool of Tears and another long chapter description\n'
+        'CHAPTER III. A Caucus-Race';
+    final blocks = BookPaginator.parse(text);
+    expect(blocks, hasLength(1));
+    expect(blocks.single.kind, BookBlockKind.list);
+    expect(blocks.single.text, text);
+    expect(blocks.single.start, 0);
+    expect(blocks.single.sourceLength, text.length);
+    expect(BookPaginator.chapters(blocks), isEmpty);
+  });
+
   group('parse', () {
     test('joins hard-wrapped lines and splits on blank lines', () {
       final text =

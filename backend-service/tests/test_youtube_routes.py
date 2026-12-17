@@ -232,6 +232,22 @@ class TestSearchVideos:
         assert response.status_code == 503
 
     @pytest.mark.asyncio
+    async def test_popular_search_has_separate_cache(self, no_db_client):
+        with patch("app.routes.youtube.settings") as settings, \
+             patch("app.routes.youtube.APICacheService") as cache, \
+             patch("app.routes.youtube._youtube_search", new_callable=AsyncMock) as search:
+            settings.YOUTUBE_API_KEY = "test"
+            fetch = AsyncMock(return_value=MagicMock(data={"videos":[]}, source="redis", is_stale=False))
+            cache.return_value.get_or_fetch = fetch
+            for suffix in ("", "&popular=true"):
+                response = await no_db_client.get("/api/v1/youtube/search?q=english"+suffix)
+                assert response.status_code == 200
+            normal, popular = [call.kwargs for call in fetch.await_args_list]
+            assert normal["cache_key"] != popular["cache_key"]
+            await popular["fetch_fn"]()
+            assert search.await_args.kwargs["popular"] is True
+
+    @pytest.mark.asyncio
     async def test_returns_cached_response(self, no_db_client: AsyncClient):
         """Should return data from cache service."""
         mock_result = MagicMock()
@@ -314,7 +330,8 @@ class TestSearchVideos:
         call_args = mock_cache_instance.get_or_fetch.call_args
         cache_key = call_args.kwargs.get("cache_key") or call_args.args[0]
         assert "UCHaHD477h-FeBbVh9Sh7syA" in cache_key
-        assert call_args.kwargs["cost"] == 100
+        assert call_args.kwargs["cost"] == 1
+        assert call_args.kwargs["api_name"] == "youtube_search"
 
 
 # ============================================================================
@@ -465,7 +482,7 @@ class TestGetChannelVideos:
         assert data["channel_id"] == "UCHaHD477h-FeBbVh9Sh7syA"
         assert "data" in data
         assert "source" in data
-        assert mock_cache_instance.get_or_fetch.call_args.kwargs["cost"] == 100
+        assert mock_cache_instance.get_or_fetch.call_args.kwargs["cost"] == 1
 
     @pytest.mark.asyncio
     async def test_max_results_validation(self, no_db_client: AsyncClient):
@@ -543,6 +560,11 @@ class TestYoutubeSearchInternal:
             MockClient.return_value.__aenter__.return_value = mock_http
 
             result = await _youtube_search(q="grammar", max_results=10)
+            assert "order" not in mock_http.get.await_args.kwargs["params"]
+            await _youtube_search(q="grammar", popular=True)
+            params = mock_http.get.await_args.kwargs["params"]
+            assert params["order"] == "viewCount"
+            assert params["videoCaption"] == "closedCaption"
 
         assert len(result["videos"]) == 1
         video = result["videos"][0]

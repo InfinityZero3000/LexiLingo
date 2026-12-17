@@ -199,3 +199,11 @@ def test_file_lexicon_keeps_lowest_level_and_variants(tmp_path):
         '{"word": "a.m.", "variants": ["a.m."], "cefr": "A1"}\n'
     )
     assert load_lexicon_file(path) == {"color": "A1", "colour": "A1"}
+
+
+def test_no_backend_route_serves_the_word_list():
+    from app.main import app
+    from app.services import cefr_level_fit
+
+    assert not [r.path for r in app.routes if "lexicon" in getattr(r, "path", "")]
+    assert not hasattr(cefr_level_fit, "reference_lexicon")

@@ -13,6 +13,7 @@ import 'package:lexilingo_app/features/home/presentation/widgets/home_page/today
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/today_plan_navigation.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// The one thing to do now: the rotating course card on top, then the words
 /// due for review and the next Today's Plan task as two tappable rows.
@@ -32,7 +33,11 @@ class _NextUpHeroState extends State<NextUpHero> {
     super.initState();
     _loadVocabularyStats();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<DailyChallengesProvider>().loadChallenges();
+      if (mounted) {
+        context.read<DailyChallengesProvider>().loadChallenges(
+          maxAge: kPassiveReloadWindow,
+        );
+      }
     });
   }
 

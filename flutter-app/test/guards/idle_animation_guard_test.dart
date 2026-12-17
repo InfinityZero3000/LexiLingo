@@ -16,8 +16,6 @@ const _allowed = <String, String>{
       'short-lived dialog',
   'lib/features/gamification/presentation/screens/league_ceremony_screen.dart':
       'short-lived ceremony',
-  'lib/features/gamification/presentation/widgets/boost_purchase_animation.dart':
-      'short-lived overlay',
   'lib/features/gamification/presentation/widgets/rank_up_dialog.dart':
       'short-lived dialog',
   'lib/features/home/presentation/widgets/home_ui_components.dart':

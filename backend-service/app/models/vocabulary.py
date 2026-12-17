@@ -3,22 +3,38 @@ Vocabulary and Spaced Repetition System (SRS) Models
 Phase 3: Intelligent Vocabulary Learning with SM-2 Algorithm
 """
 
-import uuid
-from datetime import datetime, timedelta, timezone
-from sqlalchemy import String, Integer, ForeignKey, Float, Text, Index, Enum as SQLEnum, Boolean, UniqueConstraint, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import Optional
 import enum
+import re
+import unicodedata
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.core.database import Base
-from app.core.db_types import GUID, GUIDArray, TZDateTime, PortableJSON
+from app.core.db_types import GUID, PortableJSON, TZDateTime
 
 
 class VocabularyStatus(str, enum.Enum):
     """Status of vocabulary in user's collection"""
     LEARNING = "learning"      # Just added, < 3 reviews
     REVIEWING = "reviewing"    # 3+ reviews, not mastered
-    MASTERED = "mastered"      # Ease factor >= 2.5, interval >= 21 days
+    MASTERED = "mastered"      # mastery >= 0.85 and stability >= 21 days (crud/vocabulary.py)
     ARCHIVED = "archived"      # User archived
 
 
@@ -45,6 +61,25 @@ class DifficultyLevel(str, enum.Enum):
     C2 = "C2"
 
 
+def normalized_vocabulary_word(word: str) -> str:
+    """Identity used to suppress the same word across spelling case and POS."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", word).strip().lower())
+
+
+# These single function words add little to discovery. Phrases such as
+# "do research" remain eligible, and explicitly saved words remain reviewable.
+BASIC_DISCOVERY_WORDS = frozenset(
+    "a an the i me my mine myself we us our ours ourselves you your yours yourself "
+    "yourselves he him his himself she her hers herself it its itself they them "
+    "their theirs themselves this that these those who whom whose what which "
+    "where when why how am is are was were be been being do does did done "
+    "have has had having can could may might must shall should will would "
+    "and or but if so nor yet as at by for from in into of on onto to up "
+    "with without not no yes there here than then too very some any all each "
+    "every both either neither other another much many more most such".split()
+)
+
+
 class VocabularyItem(Base):
     """
     Master vocabulary database - contains all available vocabulary words.
@@ -61,6 +96,10 @@ class VocabularyItem(Base):
     
     # Core vocabulary data
     word: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    normalized_word: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    cefr_source: Mapped[str] = mapped_column(String(30), nullable=False, default="unverified", server_default="unverified")
+    content_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unverified", server_default="unverified")
+    is_basic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     
     # Multilingual support
@@ -110,10 +149,40 @@ class VocabularyItem(Base):
     
     # Indexes for performance
     __table_args__ = (
+        Index("ix_vocab_discovery", "content_status", "is_basic", "difficulty_level", text("usage_frequency DESC"), "normalized_word", "id"),
+        Index("ix_vocab_normalized_word", "normalized_word", "id"),
         Index("ix_vocabulary_items_lower_word", text("lower(word)")),
         Index("ix_vocabulary_items_course_difficulty", "course_id", "difficulty_level"),
         UniqueConstraint("word", "part_of_speech", name="uq_vocab_word_pos"),
     )
+
+    @validates("word")
+    def normalize_word(self, key: str, value: str) -> str:
+        self.normalized_word = normalized_vocabulary_word(value)
+        self.is_basic = self.normalized_word in BASIC_DISCOVERY_WORDS
+        return value
+
+
+class VocabularyFeedback(Base):
+    """Explicit learner feedback, separate from review/scheduling evidence."""
+
+    __tablename__ = "vocabulary_feedback"
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    vocabulary_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("vocabulary_items.id", ondelete="CASCADE"), primary_key=True)
+    action: Mapped[str] = mapped_column(String(10), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (CheckConstraint("action IN ('known', 'skip')", name="ck_vocabulary_feedback_action"),)
+
+
+class VocabularyDailyWord(Base):
+    """One durable daily discovery assignment per learner and UTC date."""
+
+    __tablename__ = "vocabulary_daily_words"
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    utc_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    vocabulary_id: Mapped[uuid.UUID] = mapped_column(GUID(), ForeignKey("vocabulary_items.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    push_claimed_at: Mapped[Optional[datetime]] = mapped_column(TZDateTime, nullable=True)
 
 
 class UserVocabulary(Base):

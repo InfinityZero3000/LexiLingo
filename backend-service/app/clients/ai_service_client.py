@@ -50,6 +50,96 @@ async def invalidate_learner_card(user_id: Any) -> None:
         logger.warning("Learner-card invalidation failed for %s: %s", user_id, exc)
 
 
+async def cefr_level_profiles(groups: list[dict[str, int]]) -> dict[str, Any] | None:
+    """Per-level word counts for each group (and their total) from ai-service, or None
+    when it cannot answer within 5 s. Only aggregates come back, never a word list."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+            response = await client.post(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/cefr-profile",
+                headers={"X-Admin-Api-Key": os.getenv("AI_ADMIN_API_KEY", "").strip()},
+                json={"groups": groups},
+            )
+        response.raise_for_status()
+        body = response.json()
+        return body if isinstance(body, dict) and "total" in body and "profiles" in body else None
+    except Exception:
+        logger.warning("CEFR level profile request failed", exc_info=True)
+        return None
+
+
+async def _kg_get(path: str, params: dict[str, Any] | None = None) -> Any | None:
+    """GET an ai-service KG internal route; None when it cannot answer (no key, unreachable, bad status)."""
+    api_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
+    if not api_key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+            response = await client.get(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/kg/{path}",
+                headers={"X-Admin-Api-Key": api_key},
+                params=params,
+            )
+        response.raise_for_status()
+        return response.json()
+    except Exception:
+        logger.warning("KG %s request failed", path, exc_info=True)
+        return None
+
+
+async def kg_concepts(
+    ids: list[str] | None = None, q: str | None = None, limit: int = 20
+) -> list[dict[str, str]] | None:
+    """[{id, title, level}] by exact ids or by text search; None when ai-service cannot answer."""
+    params: dict[str, Any] = {"limit": limit}
+    if ids:
+        params["ids"] = ",".join(ids)
+    if q:
+        params["q"] = q
+    body = await _kg_get("concepts", params)
+    return body if isinstance(body, list) else None
+
+
+async def kg_file_prerequisites() -> list[dict[str, str]] | None:
+    """The prerequisite_of edges shipped in the KG files, [{prerequisite_id, dependent_id}]."""
+    body = await _kg_get("file-prerequisites")
+    return body if isinstance(body, list) else None
+
+
+async def kg_card_concepts() -> list[str] | None:
+    """The closed set of concepts that key a concept card."""
+    body = await _kg_get("card-concepts")
+    return body if isinstance(body, list) else None
+
+
+async def content_lint(level: str, exercises: list[dict]) -> list[dict[str, list[str]]] | None:
+    """ai-service's item-writing rules, one {blocking, warnings} per exercise, or None when
+    it cannot answer (no key, unknown level, unreachable)."""
+    api_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
+    if not api_key or not exercises:
+        return None
+    fields = ("ui_type", "question", "options", "correct_answer", "targets")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+            response = await client.post(
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/content-lint",
+                headers={"X-Admin-Api-Key": api_key},
+                json={
+                    "level": level,
+                    "exercises": [
+                        {k: e.get(k) for k in fields if k != "targets" or "targets" in e}
+                        for e in exercises
+                    ],
+                },
+            )
+        response.raise_for_status()
+        results = response.json()["results"]
+        return results if len(results) == len(exercises) else None
+    except Exception:
+        logger.warning("Content lint request failed", exc_info=True)
+        return None
+
+
 async def diagnose_error(text: str, level: str | None = None) -> str | None:
     """Return the primary diagnosed error type, or None on any failure."""
     try:
@@ -210,7 +300,7 @@ class AIServiceClient:
         target_text: str,
         authorization: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Send audio to the AI service for HuBERT pronunciation assessment."""
+        """Send audio to the AI service for pronunciation assessment."""
         url = f"{self._base_url}/stt/assess-pronunciation"
         headers = {}
         if authorization:

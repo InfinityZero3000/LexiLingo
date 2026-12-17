@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.games import XPTransaction
 from app.models.progress import DailyActivity, Streak
 from app.models.user import User
-from app.core.cache import invalidate_cache, build_cache_key, delete_cached
+from app.core.cache import invalidate_cache, build_cache_key, delete_cached_many
+from app.services.streak_state import effective_streak_days
 from app.services.level_service import (
     check_numeric_level_up,
     get_numeric_level_progress,
@@ -113,12 +114,10 @@ def calculate_streak_multiplier(streak_days: int) -> float:
 async def get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
     result = await db.execute(select(Streak).where(Streak.user_id == user_id))
     streak = result.scalar_one_or_none()
-    if not streak or not streak.last_activity_date:
-        return 0
-    utc_today = datetime.now(timezone.utc).date()
-    if (utc_today - streak.last_activity_date).days <= 1:
-        return streak.current_streak
-    return 0
+    return effective_streak_days(
+        streak.current_streak if streak else 0,
+        streak.last_activity_date if streak else None,
+    )
 
 
 # A client reports how long it spent, and nothing verifies it. One award is
@@ -163,14 +162,31 @@ async def lock_reward_user(db: AsyncSession, user: User) -> User:
 
 async def invalidate_reward_caches(user_id: uuid.UUID | str | None = None) -> None:
     """Best-effort postcommit invalidation; None covers an admin batch."""
-    for namespace in ("progress_me", "progress_xp", "progress_streak", "vocab_stats", "wallet"):
-        try:
-            if user_id is None:
+    from app.core.learner_view_cache import bump_learner_views
+
+    try:
+        await bump_learner_views(user_id)
+    except Exception:
+        logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
+    namespaces = ("progress_me", "progress_xp", "progress_streak", "progress_weekly", "vocab_stats", "wallet", "challenges_daily")
+    if user_id is None:
+        for namespace in namespaces:
+            try:
                 await invalidate_cache(namespace)
-            else:
-                await delete_cached(build_cache_key(namespace, user_id=str(user_id)))
+            except Exception:
+                logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
+    else:
+        today = datetime.now(timezone.utc).date().isoformat()
+        keys = [
+            build_cache_key(namespace, user_id=str(user_id), day=today)
+            if namespace == "challenges_daily"
+            else build_cache_key(namespace, user_id=str(user_id))
+            for namespace in namespaces
+        ]
+        try:
+            await delete_cached_many(keys)
         except Exception:
-            logging.getLogger(__name__).warning("Reward cache invalidation failed: %s", namespace, exc_info=True)
+            logging.getLogger(__name__).warning("Reward cache invalidation failed", exc_info=True)
     try:
         await invalidate_cache("leaderboard")
     except Exception:

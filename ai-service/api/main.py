@@ -32,7 +32,9 @@ from api.core.redis_client import RedisClient, get_redis
 from api.core.groq_key_pool import build_groq_key_pool, GroqKeyPool
 from api.core.config import get_settings
 from api.services.lexi_session_store import LEXI_RETENTION_SECONDS
+from api.core.metrics import enable_metrics
 from api.core.request_clock import RequestClockMiddleware
+from api.services.production_telemetry import ProductionMeasurementMiddleware
 from api.services.ops_error_reporter import OpsErrorMiddleware, unhandled_exception_handler
 
 # Setup logging
@@ -306,6 +308,26 @@ async def lifespan(app: FastAPI):
                 exc_info=True,
             )
 
+    _kg_prereq_task = None
+    if settings.KG_APPROVED_PREREQ_REFRESH_SECONDS > 0:
+        # Degraded, not fatal: without the overlay the KG keeps the prerequisite edges it ships with.
+        try:
+            from api.core.background import spawn
+            from api.services.kg_approved_prerequisites import run_approved_prerequisites_loop
+
+            _kg_prereq_task = spawn(
+                run_approved_prerequisites_loop(settings.KG_APPROVED_PREREQ_REFRESH_SECONDS),
+                name="kg_approved_prerequisites",
+            )
+            logger.info(" KG approved-prerequisite refresh started")
+        except Exception as e:
+            logger.error(
+                "KG approved-prerequisite refresh failed to start; the KG keeps only the "
+                "prerequisite edges it ships with: %s",
+                e,
+                exc_info=True,
+            )
+
     if settings.OPS_ERROR_REPORTING_ENABLED:
         # Error telemetry is the most skippable thing here: a missing token or
         # an import failure costs the admin error page a source, not the process.
@@ -345,7 +367,7 @@ async def lifespan(app: FastAPI):
         try:
             from api.services.gateway_setup import setup_gateway
             await setup_gateway(
-                max_memory_mb=int(os.getenv("MAX_MEMORY_MB", "8000")),
+                max_memory_mb=int(os.getenv("MAX_MEMORY_MB", "1536")),
                 enable_auto_unload=True,
                 use_gemini_fallback=bool(GEMINI_API_KEY),
                 use_ollama=get_settings().OLLAMA_ENABLED,
@@ -422,6 +444,8 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Failed to stop ops error reporter cleanly: {e}")
     if _http_client:
         await _http_client.aclose()
+    if _kg_prereq_task is not None:
+        _kg_prereq_task.cancel()
     try:
         from api.services.learner_observation_spool import (
             stop_learner_observation_forwarder,
@@ -430,6 +454,11 @@ async def lifespan(app: FastAPI):
         await stop_learner_observation_forwarder()
     except Exception as e:
         logger.warning(f"Failed to stop learner observation forwarder cleanly: {e}")
+    from api.services.production_telemetry import flush as flush_production_measurements
+    from api.services.trace_cag.turn_metrics import flush_turn_metrics
+
+    await flush_production_measurements()
+    await flush_turn_metrics()
     await mongodb_manager.disconnect()
     await RedisClient.close()
     try:
@@ -491,7 +520,10 @@ app.add_middleware(
 )
 
 
+# Added first so RequestClockMiddleware (added last) stays the outermost layer.
+enable_metrics(app)
 app.add_middleware(OpsErrorMiddleware)
+app.add_middleware(ProductionMeasurementMiddleware)
 app.add_middleware(RequestClockMiddleware)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
@@ -514,7 +546,10 @@ from api.routes import (  # noqa: E402
     ai,
     chat,
     content_agent,
+    content_lint,
     error_diagnosis,
+    cefr_level_profile,
+    kg_internal,
     learner_card_cache,
     ielts_grading,
     integration_trace_cag,
@@ -547,6 +582,9 @@ app.include_router(integration_trace_cag.router)
 app.include_router(notification_agent_router.router, tags=["Notification Agent"])
 app.include_router(ranking_agent_router.router, tags=["Internal Ranking Agent"])
 app.include_router(error_diagnosis.router, tags=["Internal Error Diagnosis"])
+app.include_router(cefr_level_profile.router, tags=["Internal CEFR Profile"])
+app.include_router(kg_internal.router, tags=["Internal KG"])
+app.include_router(content_lint.router, tags=["Internal Content Lint"])
 app.include_router(learner_card_cache.router, tags=["Internal Learner Card Cache"])
 app.include_router(ielts_grading.router, tags=["Internal IELTS Grading"])
 app.include_router(recommendations_router.router, tags=["Internal Recommendations"])

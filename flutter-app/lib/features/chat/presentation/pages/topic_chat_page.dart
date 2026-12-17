@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -35,6 +36,7 @@ import '../widgets/markdown_message_content.dart';
 import '../widgets/session_summary_dialog.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Topic-Based Chat Page - Enhanced Version (Phase 3)
 class TopicChatPage extends StatefulWidget {
@@ -81,7 +83,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
     // StreakProvider), so the AppBar level badge needs its own fetch.
     final proficiency = context.read<ProficiencyProvider>();
     unawaited(
-      proficiency.loadProfile().then((_) {
+      proficiency.loadProfile(maxAge: kPassiveReloadWindow).then((_) {
         if (!mounted) return;
         final streak = context.read<StreakProvider>().currentStreak;
         if (streak > 0 || proficiency.levelCode.isNotEmpty) {
@@ -309,12 +311,17 @@ class _TopicChatPageState extends State<TopicChatPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight =
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom;
+    final isKeyboardOpen = mediaQuery.viewInsets.bottom > 0;
+    final isCompactViewport = isKeyboardOpen || availableHeight < 580;
 
     return Scaffold(
       backgroundColor: isDark
           ? AppColors.backgroundDark
           : AppColors.backgroundLight,
-      appBar: _buildAppBar(isDark),
+      appBar: _buildAppBar(isDark, isCompact: isCompactViewport),
       body: Consumer<StoryProvider>(
         builder: (context, provider, child) {
           _followStream(provider);
@@ -324,12 +331,22 @@ class _TopicChatPageState extends State<TopicChatPage> {
               constraints: const BoxConstraints(maxWidth: 980),
               child: Column(
                 children: [
-                  // 1. Story context header
+                  // 1. Story context header (hidden on compact/keyboard viewports to preserve chat space)
                   if (provider.currentSession != null)
-                    _StoryContextHeader(session: provider.currentSession!),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: isCompactViewport
+                          ? const SizedBox.shrink()
+                          : _StoryContextHeader(
+                              session: provider.currentSession!,
+                            ),
+                    ),
 
                   // 1.5 SRS due-review reminder
-                  if (!_srsReminderDismissed && (_dueVocabularyCount ?? 0) > 0)
+                  if (!isCompactViewport &&
+                      !_srsReminderDismissed &&
+                      (_dueVocabularyCount ?? 0) > 0)
                     _buildSrsReminderBanner(isDark),
 
                   // 2. Messages list
@@ -348,7 +365,14 @@ class _TopicChatPageState extends State<TopicChatPage> {
                           )
                         : ListView.builder(
                             controller: _scrollController,
-                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompactViewport
+                                  ? AppSpacing.md
+                                  : AppSpacing.lg,
+                              vertical: isCompactViewport
+                                  ? AppSpacing.sm
+                                  : AppSpacing.lg,
+                            ),
                             itemCount: provider.messages.length,
                             itemBuilder: (context, index) {
                               final message = provider.messages[index];
@@ -400,6 +424,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
                             .where((m) => m.isUser)
                             .map((m) => m.content),
                       ),
+                      isCompact: isCompactViewport,
                     ),
 
                   // 4. Task banner (collapses to zero height when hidden)
@@ -415,6 +440,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
                     isEnabled: provider.hasActiveSession,
                     isSending: provider.isSendingMessage,
                     isDark: isDark,
+                    isCompact: isCompactViewport,
                   ),
                 ],
               ),
@@ -425,9 +451,9 @@ class _TopicChatPageState extends State<TopicChatPage> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(bool isDark) {
+  PreferredSizeWidget _buildAppBar(bool isDark, {bool isCompact = false}) {
     return AppBar(
-      toolbarHeight: 86,
+      toolbarHeight: isCompact ? 56 : 86,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       foregroundColor: AppColorRoles.textPrimary(isDark),
       elevation: 0,
@@ -441,7 +467,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
       title: Row(
         children: [
           Container(
-            padding: EdgeInsets.all(10),
+            padding: EdgeInsets.all(isCompact ? 8 : 10),
             decoration: BoxDecoration(
               color: AppColorRoles.primary(isDark),
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -449,10 +475,10 @@ class _TopicChatPageState extends State<TopicChatPage> {
             child: Icon(
               TopicIconResolver.forCategory(widget.story.category),
               color: Theme.of(context).colorScheme.surface,
-              size: 20,
+              size: isCompact ? 18 : 20,
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          SizedBox(width: isCompact ? AppSpacing.sm : AppSpacing.md),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -570,11 +596,17 @@ class _TopicChatPageState extends State<TopicChatPage> {
     );
   }
 
-  Widget _buildSuggestedPrompts(bool isDark, List<String> prompts) {
+  Widget _buildSuggestedPrompts(
+    bool isDark,
+    List<String> prompts, {
+    bool isCompact = false,
+  }) {
     if (prompts.isEmpty) return const SizedBox.shrink();
     return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      height: isCompact ? 42 : 50,
+      padding: EdgeInsets.symmetric(
+        vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
+      ),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -705,14 +737,15 @@ class _TopicChatPageState extends State<TopicChatPage> {
     required bool isEnabled,
     required bool isSending,
     required bool isDark,
+    bool isCompact = false,
   }) {
     final canSend = isEnabled && !isSending;
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
-        8,
+        isCompact ? 6 : 8,
         16,
-        MediaQuery.of(context).padding.bottom + 16,
+        isCompact ? AppSpacing.sm : MediaQuery.of(context).padding.bottom + 16,
       ),
       decoration: BoxDecoration(
         color: isDark
@@ -751,8 +784,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
                   hintStyle: TextStyle(color: AppColorRoles.textMuted(isDark)),
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: AppSpacing.md,
+                    horizontal: isCompact ? 16 : 20,
+                    vertical: isCompact ? AppSpacing.sm : AppSpacing.md,
                   ),
                 ),
                 textInputAction: TextInputAction.send,
@@ -840,8 +873,15 @@ class _TopicChatPageState extends State<TopicChatPage> {
   }
 
   void _showVocabularyPreview() {
-    final session = context.read<StoryProvider>().currentSession;
+    final provider = context.read<StoryProvider>();
+    final session = provider.currentSession;
     if (session == null) return;
+    final story = provider.currentStoryDetails;
+    final vocabulary = session.vocabularyPreview.isNotEmpty
+        ? session.vocabularyPreview
+        : story?.storyId == session.story.storyId
+        ? story!.vocabularyList
+        : const <VocabularyItem>[];
 
     showModalBottomSheet(
       context: context,
@@ -855,7 +895,7 @@ class _TopicChatPageState extends State<TopicChatPage> {
         minChildSize: 0.3,
         expand: false,
         builder: (context, scrollController) => VocabularyPreviewSheet(
-          vocabulary: session.vocabularyPreview,
+          vocabulary: vocabulary,
           scrollController: scrollController,
           sourceReference: widget.story.storyId,
         ),
@@ -899,7 +939,8 @@ class _TopicChatPageState extends State<TopicChatPage> {
     final provider = context.read<StoryProvider>();
     final mistakesSaved = provider.mistakesSavedThisSession;
     final wordsSaved = provider.wordsSavedThisSession;
-    final streak = context.read<StreakProvider>().currentStreak;
+    final streakProvider = context.read<StreakProvider>();
+    final epoch = provider.resetEpoch;
 
     Navigator.pop(dialogContext); // Close the confirm dialog
 
@@ -907,8 +948,25 @@ class _TopicChatPageState extends State<TopicChatPage> {
     provider.clearActiveSession();
 
     final progressProvider = context.read<ProgressProvider>();
-    await progressProvider.fetchMyProgress();
-    if (!mounted) return;
+    Future<void> refreshStreak() async {
+      try {
+        await streakProvider.updateStreak();
+      } catch (_) {}
+      if (!mounted || provider.isStale(epoch)) return;
+      try {
+        await streakProvider.loadStreak();
+      } catch (_) {}
+      if (!mounted || provider.isStale(epoch)) return;
+    }
+
+    try {
+      await Future.wait([
+        refreshStreak(),
+        progressProvider.fetchMyProgress(),
+      ]).timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (!mounted || provider.isStale(epoch)) return;
+    final streak = streakProvider.currentStreak;
 
     trackProductEvent(
       'session_summary_shown',
@@ -928,18 +986,19 @@ class _TopicChatPageState extends State<TopicChatPage> {
       currentStreak: streak,
       totalXp: progressProvider.summary?.totalXp,
     );
-    if (!mounted) return;
+    if (!mounted || provider.isStale(epoch)) return;
 
     final achievementProvider = context.read<AchievementProvider>();
     final newlyUnlocked = await achievementProvider.checkAchievements();
-    if (newlyUnlocked.isNotEmpty && mounted) {
+    if (!mounted || provider.isStale(epoch)) return;
+    if (newlyUnlocked.isNotEmpty) {
       await AchievementUnlockOverlay.show(
         context,
         achievements: newlyUnlocked,
         onDismiss: achievementProvider.clearRecentlyUnlocked,
       );
     }
-    if (!mounted) return;
+    if (!mounted || provider.isStale(epoch)) return;
 
     Navigator.pop(context); // Go back to story selection
   }
@@ -1202,6 +1261,7 @@ class _TopicMessageBubble extends StatelessWidget {
                         ? Text(message.displayContent, style: bubbleTextStyle)
                         : MarkdownMessageContent(
                             content: message.displayContent,
+                            selectable: false,
                             isDark: isDark,
                             saveSourceType: 'topic_chat',
                             saveSourceReference: message.sessionId,
@@ -1214,75 +1274,79 @@ class _TopicMessageBubble extends StatelessWidget {
           if (!isUser && message.hints != null && message.hints!.hasAnyHints)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm, left: 36),
-              child: EducationalHintsCard(
-                hints: message.hints!,
-                onSaveMistake: (correction) async {
-                  trackProductEvent(
-                    'mistake_save_tapped',
-                    source: 'topic_chat',
-                    properties: {
-                      'message_id': message.id,
-                      'error_type': correction.errorType,
-                    },
-                  );
-                  final saved = await const ChatMistakeRecorder()
-                      .recordGrammarCorrection(
-                        sourceType: 'topic_chat',
-                        sourceId: message.sessionId,
-                        original: correction.original,
-                        corrected: correction.corrected,
-                        explanation: correction.explanation,
-                        errorType: correction.errorType,
-                      );
-                  if (!saved || !context.mounted) return;
-                  context.read<StoryProvider>().recordMistakeSaved();
-                  AppNotifier.success('topicChat.savedToMistakes'.tr());
-                },
-                onSaveWord: (hint) {
-                  trackProductEvent(
-                    'vocabulary_save_tapped',
-                    source: 'topic_chat',
-                    properties: {'message_id': message.id, 'surface': 'hint'},
-                  );
-                  showQuickSaveWordSheet(
-                    context,
-                    word: hint.term,
-                    sourceType: 'topic_chat',
-                    sourceReference: message.sessionId,
-                    contextSentence: hint.example,
-                    definition: hint.definition,
-                    partOfSpeech: hint.partOfSpeech,
-                  );
-                },
-                onPracticeGrammar: (correction) {
-                  trackProductEvent(
-                    'grammar_practice_tapped',
-                    source: 'topic_chat',
-                    properties: {'error_type': correction.errorType},
-                  );
-                  openPracticeLabItem(
-                    context,
-                    buildPracticeLabItems().firstWhere(
-                      (item) => item.skill == SkillType.grammar,
-                    ),
-                  );
-                },
-                onPracticePronunciation: (hint) {
-                  trackProductEvent(
-                    'vocabulary_pronunciation_practice_tapped',
-                    source: 'topic_chat',
-                    properties: {'message_id': message.id},
-                  );
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => VoicePracticeScreen(
-                        initialPhrase: hint.example?.trim().isNotEmpty == true
-                            ? hint.example!
-                            : hint.term,
+              child: QuickSaveLongPress(
+                sourceType: 'topic_chat',
+                sourceReference: message.id,
+                child: EducationalHintsCard(
+                  hints: message.hints!,
+                  onSaveMistake: (correction) async {
+                    trackProductEvent(
+                      'mistake_save_tapped',
+                      source: 'topic_chat',
+                      properties: {
+                        'message_id': message.id,
+                        'error_type': correction.errorType,
+                      },
+                    );
+                    final saved = await const ChatMistakeRecorder()
+                        .recordGrammarCorrection(
+                          sourceType: 'topic_chat',
+                          sourceId: message.sessionId,
+                          original: correction.original,
+                          corrected: correction.corrected,
+                          explanation: correction.explanation,
+                          errorType: correction.errorType,
+                        );
+                    if (!saved || !context.mounted) return;
+                    context.read<StoryProvider>().recordMistakeSaved();
+                    AppNotifier.success('topicChat.savedToMistakes'.tr());
+                  },
+                  onSaveWord: (hint) {
+                    trackProductEvent(
+                      'vocabulary_save_tapped',
+                      source: 'topic_chat',
+                      properties: {'message_id': message.id, 'surface': 'hint'},
+                    );
+                    showQuickSaveWordSheet(
+                      context,
+                      word: hint.term,
+                      sourceType: 'topic_chat',
+                      sourceReference: message.sessionId,
+                      contextSentence: hint.example,
+                      definition: hint.definition,
+                      partOfSpeech: hint.partOfSpeech,
+                    );
+                  },
+                  onPracticeGrammar: (correction) {
+                    trackProductEvent(
+                      'grammar_practice_tapped',
+                      source: 'topic_chat',
+                      properties: {'error_type': correction.errorType},
+                    );
+                    openPracticeLabItem(
+                      context,
+                      buildPracticeLabItems().firstWhere(
+                        (item) => item.skill == SkillType.grammar,
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                  onPracticePronunciation: (hint) {
+                    trackProductEvent(
+                      'vocabulary_pronunciation_practice_tapped',
+                      source: 'topic_chat',
+                      properties: {'message_id': message.id},
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => VoicePracticeScreen(
+                          initialPhrase: hint.example?.trim().isNotEmpty == true
+                              ? hint.example!
+                              : hint.term,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           if (!isUser && nextSuggestion != null)
@@ -1294,9 +1358,17 @@ class _TopicMessageBubble extends StatelessWidget {
                   size: 16,
                   color: AppColorRoles.primary(isDark),
                 ),
-                label: Text(
-                  nextSuggestion!,
-                  style: Theme.of(context).textTheme.bodySmall,
+                label: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width - 112,
+                  ),
+                  child: Text(
+                    nextSuggestion!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    softWrap: true,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 onPressed: () => onSuggestionTap?.call(nextSuggestion!),
                 backgroundColor: isDark
@@ -1373,9 +1445,23 @@ class VocabularyPreviewSheet extends StatelessWidget {
             child: ListView.separated(
               controller: scrollController,
               padding: const EdgeInsets.all(AppSpacing.lg),
-              itemCount: vocabulary.length,
+              itemCount: vocabulary.isEmpty ? 1 : vocabulary.length,
               separatorBuilder: (context, index) => const Divider(),
               itemBuilder: (context, index) {
+                if (vocabulary.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xl,
+                    ),
+                    child: Text(
+                      'topicChat.keyVocabularyEmpty'.tr(),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }
                 final item = vocabulary[index];
                 return ListTile(
                   contentPadding: EdgeInsets.zero,

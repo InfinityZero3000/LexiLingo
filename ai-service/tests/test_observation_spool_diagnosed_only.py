@@ -88,6 +88,7 @@ def _run(
     turn=TURN,
     fake=None,
     manager=None,
+    text=None,
 ):
     fake = fake or _fake()[0]
     manager = manager or MagicMock()
@@ -109,6 +110,7 @@ def _run(
                 trace_result=trace_result,
                 skill=skill,
                 difficulty_level=difficulty,
+                learner_text=text,
             )
         )
     sent = [c.args[0] for c in fake.persist_many.call_args_list]
@@ -396,14 +398,53 @@ def test_degraded_delivery_writes_the_marker_with_the_new_list():
     assert kwargs == {"upsert": True}
 
 
-def test_flag_defaults_off_and_does_not_enter_the_cache_policy_token():
+def test_flag_does_not_enter_the_cache_policy_token():
     from api.services.trace_cag.dependencies import policy_version_token
 
-    assert Settings.model_fields["LEARNER_OBSERVATION_DIAGNOSED_ONLY"].default is False
     with patch.object(settings, "LEARNER_OBSERVATION_DIAGNOSED_ONLY", False):
         off = policy_version_token()
     with patch.object(settings, "LEARNER_OBSERVATION_DIAGNOSED_ONLY", True):
         assert policy_version_token() == off
+
+
+def test_flag_defaults_on():
+    assert Settings.model_fields["LEARNER_OBSERVATION_DIAGNOSED_ONLY"].default is True
+
+
+@pytest.mark.asyncio
+async def test_default_settings_record_no_concept_for_an_error_free_turn_with_seeds():
+    fake, _ = _fake()
+    manager = MagicMock()
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(settings, "LEARNER_STATE_MODE", "read"))
+        stack.enter_context(
+            patch.object(
+                settings,
+                "LEARNER_OBSERVATION_DIAGNOSED_ONLY",
+                Settings.model_fields["LEARNER_OBSERVATION_DIAGNOSED_ONLY"].default,
+            )
+        )
+        stack.enter_context(patch.object(spool_module, "datetime", _Frozen))
+        stack.enter_context(
+            patch.object(
+                spool_module, "get_learner_observation_spool", autospec=True, return_value=fake
+            )
+        )
+        stack.enter_context(patch("api.core.database.mongodb_manager", manager))
+        await persist_trace_observations(
+            user_id=USER,
+            session_id=SESSION,
+            turn_id=TURN,
+            skill="writing",
+            trace_result={
+                "linked_concepts": ["concept:vocab.word.nerve"],
+                "kg_seed_concepts": ["concept:vocab.word.nerve"],
+                "diagnosis_errors": [],
+                "diagnosis_graded": True,
+            },
+        )
+    sent = [o.concept_id for call in fake.persist_many.await_args_list for o in call.args[0]]
+    assert sent == ["skill:writing"]
 
 
 @pytest.mark.parametrize("shape", SHAPES)
@@ -498,3 +539,20 @@ def test_formatted_graph_response_records_its_weak_concepts():
         _anchor("writing", "incorrect", 0.8, 1, 75.0, "B1"),
         _root("concept:grammar.subject_verb_agreement", 1),
     ]
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_short_turn_is_not_scored_as_a_skill(flag):
+    """"Hi Lexi!" has no error to find: scored, it was a perfect writing answer every time."""
+    _, sent, _ = _run(_state(T17[:5], [], 0), flag=flag, text="Hi Lexi!")
+    assert not any((o.payload or {}).get("skill") for o in (sent or []))
+
+
+def test_a_short_turn_still_records_its_errors():
+    _, sent, _ = _run(_state(T17, ["concept:g01"], 1), text="I goed home")
+    assert _rows(sent) == [_root("concept:g01", 1)]
+
+
+def test_a_full_sentence_is_scored():
+    _, sent, _ = _run(_state(T17[:5], [], 0), text="I went to the market with my mother")
+    assert _rows(sent) == [_anchor("writing", "correct", 0.6, 0, 100.0, "B1")]

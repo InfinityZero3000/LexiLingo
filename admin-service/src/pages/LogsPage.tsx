@@ -89,6 +89,7 @@ export const LogsPage = () => {
   const columns: Column<AuditLogEntry>[] = [
     {
       header: t.logs.timestamp,
+      nowrap: true,
       render: (l) => (
         <span className="mono text-small">
           {new Date(l.created_at).toLocaleString(dateLocale, {
@@ -97,7 +98,7 @@ export const LogsPage = () => {
         </span>
       ),
     },
-    { header: t.logs.action, render: (l) => <StatusPill tone={toneOf(l.action)} label={label(l.action)} /> },
+    { header: t.logs.action, nowrap: true, render: (l) => <StatusPill tone={toneOf(l.action)} label={label(l.action)} /> },
     {
       header: t.logs.actorCol,
       render: (l) =>
@@ -130,7 +131,7 @@ export const LogsPage = () => {
         ),
     },
     { header: t.logs.detail, render: (l) => l.details || "—" },
-    { header: t.logs.ipCol, render: (l) => (l.ip_address ? <span className="mono text-small">{l.ip_address}</span> : "—") },
+    { header: t.logs.ipCol, nowrap: true, render: (l) => (l.ip_address ? <span className="mono text-small">{l.ip_address}</span> : "—") },
   ];
 
   const error = logsQuery.error ? (logsQuery.error as Error).message || t.logs.loadFailed : null;

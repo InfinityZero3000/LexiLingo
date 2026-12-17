@@ -135,23 +135,25 @@ class StreakProvider extends ChangeNotifier {
       },
       (updateResult) {
         _lastUpdateResult = updateResult;
-        // Update local streak with new values.
-        // Mark today's slot in weeklyActivity as active (preserve existing days).
-        final todayIndex = DateTime.now().weekday - 1; // 0=Mon … 6=Sun
+        final today = DateTime.now();
+        final dayCounts =
+            updateResult.currentStreak > 0 && updateResult.isActiveToday;
+        final todayIndex = today.weekday - 1;
         final updatedWeekly = List<bool>.from(
           _streak?.weeklyActivity ?? List.filled(7, false),
         );
-        if (todayIndex >= 0 && todayIndex < updatedWeekly.length) {
+        if (dayCounts && todayIndex >= 0 && todayIndex < updatedWeekly.length) {
           updatedWeekly[todayIndex] = true;
         }
         _streak = StreakEntity(
           currentStreak: updateResult.currentStreak,
           longestStreak: updateResult.longestStreak,
           totalDaysActive: updateResult.totalDaysActive,
-          lastActivityDate: _streak?.lastActivityDate,
+          lastActivityDate:
+              updateResult.lastActivityDate ?? _streak?.lastActivityDate,
           freezeCount: updateResult.freezeCount,
-          isActiveToday: true,
-          streakAtRisk: false,
+          isActiveToday: dayCounts,
+          streakAtRisk: updateResult.currentStreak > 0 && !dayCounts,
           weeklyActivity: updatedWeekly,
           previousStreak: updateResult.previousStreak,
           restoresUsedThisMonth: updateResult.restoresUsedThisMonth,

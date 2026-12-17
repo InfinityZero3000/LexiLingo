@@ -10,7 +10,7 @@ import 'package:lexilingo_app/features/level/presentation/widgets/proficiency_ra
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 /// Proficiency card with radar chart for profile page
-/// Shows 5 proficiency dimensions evaluated by AI from conversations
+/// Shows the four skills the server grades objectively
 class ProficiencyCard extends StatelessWidget {
   const ProficiencyCard({super.key});
 
@@ -19,9 +19,7 @@ class ProficiencyCard extends StatelessWidget {
 
   static const _radarSkills = [
     SkillType.listening,
-    SkillType.speaking,
     SkillType.reading,
-    SkillType.writing,
     SkillType.vocabulary,
     SkillType.grammar,
   ];
@@ -162,6 +160,14 @@ class ProficiencyCard extends StatelessWidget {
                 ),
               ),
 
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'profile.productiveSkillsNotMeasured'.tr(),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: AppSpacing.lg),
 
               // Unlock message

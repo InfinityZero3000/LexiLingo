@@ -35,6 +35,15 @@ from api.services.trace_cag.kg_utils import cefr_level_boost
 
 logger = logging.getLogger(__name__)
 
+
+def _kuzu_buffer_pool_bytes() -> int:
+    """Cap KuzuDB buffer pool (defaults to 128 MB) instead of 80% of host RAM."""
+    try:
+        mb = int(os.getenv("KUZU_BUFFER_POOL_MB", "128"))
+    except ValueError:
+        mb = 128
+    return max(32, mb) * 1024 * 1024
+
 _RUNTIME_KG_SOURCE_FILES = (
     "01_grammar_gaps.json",
     "02_functional_language.json",
@@ -108,6 +117,10 @@ def get_kg_service() -> "KnowledgeGraphServiceV3":
 class KnowledgeGraphServiceV3:
     """KuzuDB-backed KG service for V3 pipeline (singleton via get_kg_service())."""
 
+    # Replaced, never mutated, so sharing the class-level empty default is safe.
+    _approved_prerequisites: Dict[str, List[str]] = {}
+    _approved_version: str = ""
+
     def __init__(self) -> None:
         db_path = getattr(settings, "KUZU_DB_PATH", None) or os.path.join(
             os.path.dirname(__file__), "..", "..", "data", "kuzu"
@@ -137,10 +150,15 @@ class KnowledgeGraphServiceV3:
         # TF-IDF structures (Phase 3, pure Python)
         self._tfidf_concept_ids: List[str] = []
         self._tfidf_idf: Dict[str, float] = {}
-        self._tfidf_vectors: List[Dict[str, float]] = []
         self._tfidf_postings: Dict[str, List[Tuple[int, float]]] = {}
         # topic id → concept ids its edges declare as content
         self._topic_members: Dict[str, List[str]] = {}
+        # concept id → concepts whose prerequisite_of edge points at it
+        self._prerequisites: Dict[str, List[str]] = {}
+        # Admin-approved prerequisite_of edges, merged in memory only. They are never written to
+        # Kuzu: the content version hashes the synced KG files and keys every concept card.
+        self._approved_prerequisites: Dict[str, List[str]] = {}
+        self._approved_version: str = ""
         # ──────────────────────────────────────────────────────────────────
 
         # Create parent directory if doesn't exist
@@ -152,7 +170,7 @@ class KnowledgeGraphServiceV3:
         needs_seed = not os.path.exists(self._db_path)
         
         try:
-            self._db = kuzu.Database(self._db_path)
+            self._db = kuzu.Database(self._db_path, buffer_pool_size=_kuzu_buffer_pool_bytes())
             self._conn = kuzu.Connection(self._db)
             self._ensure_schema()
             
@@ -221,7 +239,7 @@ class KnowledgeGraphServiceV3:
         cache_path = self._db_path + "_synced_files.json"
         if os.path.exists(cache_path):
             os.rename(cache_path, f"{quarantine}_synced_files.json")
-        self._db = kuzu.Database(self._db_path)
+        self._db = kuzu.Database(self._db_path, buffer_pool_size=_kuzu_buffer_pool_bytes())
         self._conn = kuzu.Connection(self._db)
         self._ensure_schema()
         self._seed_default_graph()
@@ -494,6 +512,7 @@ class KnowledgeGraphServiceV3:
             len(cache), len(keyword_index),
         )
         self._build_topic_members()
+        self._build_prerequisites()
         self._build_tfidf_index()
 
     def _build_topic_members(self) -> None:
@@ -521,6 +540,51 @@ class KnowledgeGraphServiceV3:
         self._topic_members = members
         logger.info("[KG] Topic index built: %d topics", len(members))
 
+    def _build_prerequisites(self) -> None:
+        prerequisites: Dict[str, List[str]] = {}
+        try:
+            result = self._conn.execute(
+                "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
+                "WHERE e.relation = 'prerequisite_of' RETURN b.id, a.id"
+            )
+            while result.has_next():  # type: ignore[union-attr]
+                target, source = result.get_next()  # type: ignore[union-attr]
+                prerequisites.setdefault(target, []).append(source)
+        except Exception as exc:
+            logger.warning("[KG] _build_prerequisites failed: %s", exc)
+            return
+        self._prerequisites = prerequisites
+        logger.info("[KG] Prerequisite index built: %d concepts", len(prerequisites))
+
+    def get_prerequisites(self, concept_ids: List[str]) -> Dict[str, List[str]]:
+        """Sources of each concept's prerequisite_of edges, from memory; concepts with none are left out."""
+        if self._concepts_cache is None:
+            self._build_concept_cache()
+        approved = self._approved_prerequisites
+        merged: Dict[str, List[str]] = {}
+        for cid in concept_ids:
+            sources = list(dict.fromkeys([*self._prerequisites.get(cid, ()), *approved.get(cid, ())]))
+            if sources:
+                merged[cid] = sources
+        return merged
+
+    def get_file_prerequisites(self) -> Dict[str, List[str]]:
+        """Dependent id -> prerequisites exactly as the shipped graph declares them (no admin overlay)."""
+        if self._concepts_cache is None:
+            self._build_concept_cache()
+        return {cid: list(sources) for cid, sources in self._prerequisites.items()}
+
+    def set_approved_prerequisites(self, edges: List[Tuple[str, str]], version: str) -> None:
+        """Swap the admin-approved overlay as one assignment; edges are (prerequisite, dependent)."""
+        overlay: Dict[str, List[str]] = {}
+        for prerequisite, dependent in edges:
+            overlay.setdefault(dependent, []).append(prerequisite)
+        self._approved_prerequisites = overlay
+        self._approved_version = version
+
+    def get_approved_prerequisites_version(self) -> str:
+        return self._approved_version
+
     def get_topic_members(self) -> Dict[str, List[str]]:
         """topic id → concept ids the topic's edges point at."""
         if self._concepts_cache is None:
@@ -536,9 +600,9 @@ class KnowledgeGraphServiceV3:
         self._title_phrase = {}
         self._tfidf_concept_ids = []
         self._tfidf_idf = {}
-        self._tfidf_vectors = []
         self._tfidf_postings = {}
         self._topic_members = {}
+        self._prerequisites = {}
 
     def get_seed_concepts_fast(
         self,
@@ -632,7 +696,6 @@ class KnowledgeGraphServiceV3:
 
         self._tfidf_concept_ids = concept_ids
         self._tfidf_idf = idf
-        self._tfidf_vectors = vectors
         self._tfidf_postings = postings
         logger.info("[KG] TF-IDF index built: %d concepts, %d unique terms", N, len(idf))
 
@@ -643,7 +706,7 @@ class KnowledgeGraphServiceV3:
         exact keyword matching misses (e.g. 'struggling' → 'error_*' concepts).
         """
 
-        if not self._tfidf_vectors or not self._tfidf_idf:
+        if not self._tfidf_postings or not self._tfidf_idf:
             return []
 
         tokens = [tok for tok in re.findall(r"[a-z0-9_']+", text.lower()) if len(tok) >= 3]
@@ -883,163 +946,6 @@ class KnowledgeGraphServiceV3:
         # ─────────────────────────────────────────────────────────────────
 
         return hits
-
-
-
-    async def record_interaction(
-        self,
-        user_id: str,
-        session_id: str,
-        linked_concepts: List[str],
-        error_types: List[str],
-    ) -> None:
-        if not user_id or not linked_concepts:
-            return None
-        if not settings.KUZU_USER_MASTERY_WRITES_ENABLED:
-            return None
-
-        # Ensure user node exists
-        try:
-            await self._execute("MERGE (u:User {id: $id})", {"id": user_id})
-        except Exception:
-            return None
-
-        mutated = False
-        for concept_id in linked_concepts:
-            # Simple mastery update: decrease on errors, increase otherwise
-            delta = -0.05 if error_types else 0.03
-            try:
-                await self._execute(
-                    "MATCH (u:User), (c:Concept) "
-                    "WHERE u.id = $uid AND c.id = $cid "
-                    "MERGE (u)-[m:Mastery]->(c) "
-                    "ON CREATE SET m.score = $score "
-                    "ON MATCH SET m.score = min(1.0, max(0.0, m.score + $delta))",
-                    {"uid": user_id, "cid": concept_id, "score": 0.5, "delta": delta},
-                )
-                mutated = True
-            except Exception as _exc:
-                logger.debug("[kg_service_v3] ignored: %s", _exc)
-                continue
-
-        if mutated:
-            from api.services.trace_cag.cache_utils import invalidate_dependency
-
-            await invalidate_dependency(
-                f"learner:{user_id}:profile", f"mastery:{time.time_ns()}"
-            )
-        return None
-
-    async def get_user_mastery(self, user_id: str) -> Dict[str, float]:
-        """
-        Get mastery scores for all concepts a user has interacted with.
-        
-        Returns:
-            Dict mapping concept_id -> mastery_score (0.0 to 1.0)
-        """
-        mastery: Dict[str, float] = {}
-        
-        if not user_id:
-            return mastery
-        
-        try:
-            result = await self._execute(
-                "MATCH (u:User)-[m:Mastery]->(c:Concept) "
-                "WHERE u.id = $uid RETURN c.id, m.score",
-                {"uid": user_id},
-            )
-            while result.has_next():  # type: ignore[union-attr]
-                row: list = result.get_next()  # type: ignore[union-attr]
-                mastery[row[0]] = row[1]
-        except Exception as _exc:
-            logger.debug("[kg_service_v3] ignored: %s", _exc)
-            pass
-
-        return mastery
-
-    async def get_recommended_concepts(
-        self, 
-        user_id: str, 
-        current_level: str = "B1",
-        limit: int = 5
-    ) -> List[Dict[str, Any]]:
-        """
-        Get recommended concepts for a user based on:
-        1. Low mastery concepts at current level
-        2. Prerequisites of weak concepts
-        3. Concepts they haven't seen yet
-        
-        Returns:
-            List of recommended concept dicts with id, title, reason
-        """
-        recommendations: List[Dict[str, Any]] = []
-
-        try:
-            # Get user's current mastery
-            user_mastery = await self.get_user_mastery(user_id)
-            
-            # Find weak concepts (mastery < 0.6) at current level
-            all_concepts = self.get_concepts()
-            
-            for concept_id, meta in all_concepts.items():
-                if len(recommendations) >= limit:
-                    break
-                    
-                # Check if this is a concept at appropriate level
-                # (Keywords don't have level stored yet, so check all)
-                mastery_score = user_mastery.get(concept_id, 0.5)
-                
-                if mastery_score < 0.6:
-                    recommendations.append({
-                        "id": concept_id,
-                        "title": meta.get("title", ""),
-                        "mastery": mastery_score,
-                        "reason": "Low mastery - needs practice",
-                    })
-            
-            # If not enough recommendations, add unseen concepts
-            if len(recommendations) < limit:
-                for concept_id, meta in all_concepts.items():
-                    if len(recommendations) >= limit:
-                        break
-                    if concept_id not in user_mastery:
-                        recommendations.append({
-                            "id": concept_id,
-                            "title": meta.get("title", ""),
-                            "mastery": 0.5,
-                            "reason": "New concept to explore",
-                        })
-                        
-        except Exception as _exc:
-            logger.debug("[kg_service_v3] ignored: %s", _exc)
-            pass
-        
-        return recommendations[:limit]
-
-    async def get_prerequisites(self, concept_id: str) -> List[str]:
-        """
-        Get prerequisites for a concept (concepts that should be mastered first).
-        
-        Returns:
-            List of prerequisite concept IDs
-        """
-        prerequisites: List[str] = []
-        
-        try:
-            result = await self._execute(
-                "MATCH (a:Concept)-[e:Edge]->(b:Concept) "
-                "WHERE b.id = $cid AND e.relation = 'prerequisite_of' "
-                "RETURN a.id",
-                {"cid": concept_id},
-            )
-            while result.has_next():  # type: ignore[union-attr]
-                row: list = result.get_next()  # type: ignore[union-attr]
-                prerequisites.append(row[0])
-        except Exception as _exc:
-            logger.debug("[kg_service_v3] ignored: %s", _exc)
-            pass
-
-        return prerequisites
 
     async def get_next_concepts(self, concept_id: str) -> List[str]:
         """

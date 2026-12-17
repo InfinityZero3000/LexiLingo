@@ -5,12 +5,14 @@ Endpoints for device registration and FCM token management
 """
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User, UserDevice
 from app.schemas.devices import (
@@ -22,6 +24,16 @@ from app.schemas.response import ApiResponse
 from app.services.starter_reward_service import StarterRewardService
 
 router = APIRouter(prefix="/devices", tags=["Devices"])
+logger = logging.getLogger(__name__)
+
+
+async def _deliver_pending_push(user_id, token: str, lang: str | None) -> None:
+    """Runs after the response: waiting on FCM must not hold the request or its DB connection."""
+    try:
+        async with AsyncSessionLocal() as session:
+            await StarterRewardService.deliver_pending_push(session, user_id, tokens=[token], lang=lang)
+    except Exception:
+        logger.warning("Starter reward push delivery failed", exc_info=True)
 
 
 def _session_dialect_name(db: AsyncSession) -> str | None:
@@ -39,6 +51,7 @@ def _session_dialect_name(db: AsyncSession) -> str | None:
 @router.post("", response_model=ApiResponse[DeviceResponse], status_code=status.HTTP_201_CREATED)
 async def register_device(
     request: DeviceRegisterRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -102,14 +115,15 @@ async def register_device(
             db.add(device)
 
     await db.commit()
-    await db.refresh(device)
+    if _session_dialect_name(db) != "postgresql":
+        await db.refresh(device)  # the upsert already returned the full row on PostgreSQL
 
     if request.fcm_token:
-        await StarterRewardService.deliver_pending_push(
-            db,
+        background_tasks.add_task(
+            _deliver_pending_push,
             current_user.id,
-            tokens=[request.fcm_token],
-            lang=request.locale or current_user.native_language,
+            request.fcm_token,
+            request.locale or current_user.native_language,
         )
 
     return ApiResponse(

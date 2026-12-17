@@ -45,6 +45,7 @@ async def auth_client():
     from app.core.dependencies import get_current_user
 
     mock_result = MagicMock()
+    mock_result.one.return_value = (0, None)
     mock_result.scalar.return_value = None
     mock_result.scalar_one_or_none.return_value = None
     mock_result.scalars.return_value.all.return_value = []
@@ -93,6 +94,7 @@ async def no_auth_client():
     from app.core.database import get_db
 
     mock_result = MagicMock()
+    mock_result.one.return_value = (0, None)
     mock_result.scalar.return_value = None
     mock_result.scalar_one_or_none.return_value = None
     mock_result.scalars.return_value.all.return_value = []
@@ -482,111 +484,83 @@ class TestQuickSaveToCollection:
         assert response.status_code == 422
 
     @pytest.mark.asyncio
-    async def test_review_now_queues_first_save_without_duplicates(self, monkeypatch):
-        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    async def test_review_now_queues_first_save_without_duplicates(
+        self, async_client, db_session, auth_headers, test_user
+    ):
+        test_user.has_seeded_basic_words = True
+        await db_session.commit()
+        client = async_client
+        client.headers.update(auth_headers)
 
-        from app.core.database import Base, get_db
-        from app.core.dependencies import get_current_user
-        from app.main import app
-        from app.models.vocabulary import UserVocabulary, VocabularyItem
-        from app.routes import vocabulary
+        url = f"{BASE}/collection/quick-save"
+        payload = {
+            "word": "consistent",
+            "source_type": "word_scramble",
+            "source_reference": "consistent-word",
+            "definition": "Acting in the same way over time",
+            "translation": "nhất quán",
+            "difficulty_level": "B2",
+            "review_now": True,
+        }
+        first = await client.post(url, json=payload)
+        assert first.status_code == 201, first.text
+        first_saved = first.json()
+        assert first_saved["already_in_collection"] is False
+        assert first_saved["review_scheduled"] is True
+        assert first_saved["in_review_queue"] is True
+        assert first_saved["user_vocabulary"]["is_due"] is True
+        assert first_saved["vocabulary"]["difficulty_level"] == "B2"
+        queued_id = first_saved["user_vocabulary"]["id"]
 
-        monkeypatch.setattr(vocabulary, "delete_cached", AsyncMock())
+        due = await client.get(f"{BASE}/due")
+        assert due.status_code == 200, due.text
+        assert [word["id"] for word in due.json()["items"]] == [queued_id]
 
-        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-        try:
-            async with engine.begin() as connection:
-                await connection.run_sync(
-                    lambda conn: Base.metadata.create_all(
-                        conn,
-                        tables=[VocabularyItem.__table__, UserVocabulary.__table__],
-                    )
-                )
-            session_factory = async_sessionmaker(engine, expire_on_commit=False)
-            user = MagicMock(id=uuid.uuid4(), has_seeded_basic_words=True)
+        again = await client.post(url, json=payload)
+        assert again.status_code == 201, again.text
+        assert again.json()["already_in_collection"] is True
+        assert again.json()["review_scheduled"] is False
+        assert again.json()["in_review_queue"] is True
+        assert again.json()["user_vocabulary"]["id"] == queued_id
 
-            async def fresh_session():
-                async with session_factory() as session:
-                    yield session
+        regular_payload = {
+            "word": "garden",
+            "source_type": "news",
+            "definition": "An area for growing plants",
+            "translation": "khu vườn",
+        }
+        regular = await client.post(url, json=regular_payload)
+        assert regular.status_code == 201, regular.text
+        assert regular.json()["review_scheduled"] is False
+        assert regular.json()["in_review_queue"] is False
+        assert regular.json()["user_vocabulary"]["is_due"] is False
 
-            async def current_user():
-                return user
+        due = await client.get(f"{BASE}/due")
+        assert due.status_code == 200, due.text
+        assert due.json()["total_due"] == 1
+        assert [word["id"] for word in due.json()["items"]] == [queued_id]
 
-            monkeypatch.setitem(app.dependency_overrides, get_db, fresh_session)
-            monkeypatch.setitem(app.dependency_overrides, get_current_user, current_user)
-
-            url = f"{BASE}/collection/quick-save"
-            payload = {
-                "word": "consistent",
+        # The game can also miss a word already saved for a later review.
+        existing = await client.post(
+            url,
+            json={
+                **regular_payload,
                 "source_type": "word_scramble",
-                "source_reference": "consistent-word",
-                "definition": "Acting in the same way over time",
-                "translation": "nhất quán",
-                "difficulty_level": "B2",
+                "source_reference": "garden-word",
                 "review_now": True,
-            }
-            transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://test") as client:
-                first = await client.post(url, json=payload)
-                assert first.status_code == 201, first.text
-                first_saved = first.json()
-                assert first_saved["already_in_collection"] is False
-                assert first_saved["review_scheduled"] is True
-                assert first_saved["in_review_queue"] is True
-                assert first_saved["user_vocabulary"]["is_due"] is True
-                assert first_saved["vocabulary"]["difficulty_level"] == "B2"
-                queued_id = first_saved["user_vocabulary"]["id"]
+            },
+        )
+        assert existing.status_code == 201, existing.text
+        assert existing.json()["already_in_collection"] is True
+        assert existing.json()["in_review_queue"] is True, existing.text
+        existing_id = regular.json()["user_vocabulary"]["id"]
+        assert existing.json()["user_vocabulary"]["id"] == existing_id
 
-                due = await client.get(f"{BASE}/due")
-                assert due.status_code == 200, due.text
-                assert [word["id"] for word in due.json()["items"]] == [queued_id]
+        due = await client.get(f"{BASE}/due")
+        assert due.status_code == 200, due.text
+        assert due.json()["total_due"] == 2
+        assert {word["id"] for word in due.json()["items"]} == {queued_id, existing_id}
 
-                again = await client.post(url, json=payload)
-                assert again.status_code == 201, again.text
-                assert again.json()["already_in_collection"] is True
-                assert again.json()["review_scheduled"] is False
-                assert again.json()["in_review_queue"] is True
-                assert again.json()["user_vocabulary"]["id"] == queued_id
-
-                regular_payload = {
-                    "word": "garden",
-                    "source_type": "news",
-                    "definition": "An area for growing plants",
-                    "translation": "khu vườn",
-                }
-                regular = await client.post(url, json=regular_payload)
-                assert regular.status_code == 201, regular.text
-                assert regular.json()["review_scheduled"] is False
-                assert regular.json()["in_review_queue"] is False
-                assert regular.json()["user_vocabulary"]["is_due"] is False
-
-                due = await client.get(f"{BASE}/due")
-                assert due.status_code == 200, due.text
-                assert due.json()["total_due"] == 1
-                assert [word["id"] for word in due.json()["items"]] == [queued_id]
-
-                # The game can also miss a word already saved for a later review.
-                existing = await client.post(
-                    url,
-                    json={
-                        **regular_payload,
-                        "source_type": "word_scramble",
-                        "source_reference": "garden-word",
-                        "review_now": True,
-                    },
-                )
-                assert existing.status_code == 201, existing.text
-                assert existing.json()["already_in_collection"] is True
-                assert existing.json()["in_review_queue"] is True
-                existing_id = regular.json()["user_vocabulary"]["id"]
-                assert existing.json()["user_vocabulary"]["id"] == existing_id
-
-                due = await client.get(f"{BASE}/due")
-                assert due.status_code == 200, due.text
-                assert due.json()["total_due"] == 2
-                assert {word["id"] for word in due.json()["items"]} == {queued_id, existing_id}
-        finally:
-            await engine.dispose()
 
 # ============================================================================
 # GET /api/v1/vocabulary/due  — Due for review (auth)
@@ -655,7 +629,8 @@ class TestGetDueVocabulary:
     async def test_returns_200_with_no_due_items(self, auth_client):
         client, _, _, _ = auth_client
         with patch("app.crud.vocabulary.vocabulary_crud.get_due_vocabulary", new=AsyncMock(return_value=[])), \
-             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)):
+             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)), \
+             patch("app.crud.vocabulary.vocabulary_crud.count_reviewed_on", new=AsyncMock(return_value=0)):
             response = await client.get(f"{BASE}/due")
         assert response.status_code == 200
 
@@ -663,7 +638,8 @@ class TestGetDueVocabulary:
     async def test_response_has_required_fields(self, auth_client):
         client, _, _, _ = auth_client
         with patch("app.crud.vocabulary.vocabulary_crud.get_due_vocabulary", new=AsyncMock(return_value=[])), \
-             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)):
+             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)), \
+             patch("app.crud.vocabulary.vocabulary_crud.count_reviewed_on", new=AsyncMock(return_value=0)):
             response = await client.get(f"{BASE}/due")
         data = response.json()
         assert "items" in data
@@ -675,7 +651,8 @@ class TestGetDueVocabulary:
     async def test_limit_param_accepted(self, auth_client):
         client, _, _, _ = auth_client
         with patch("app.crud.vocabulary.vocabulary_crud.get_due_vocabulary", new=AsyncMock(return_value=[])), \
-             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)):
+             patch("app.crud.vocabulary.vocabulary_crud.count_due_vocabulary", new=AsyncMock(return_value=0)), \
+             patch("app.crud.vocabulary.vocabulary_crud.count_reviewed_on", new=AsyncMock(return_value=0)):
             response = await client.get(f"{BASE}/due?limit=10")
         assert response.status_code == 200
 
@@ -923,6 +900,23 @@ class TestGetUserDecks:
         assert response.status_code == 200
 
 
+@pytest.mark.parametrize(("tags", "expected"), [
+    (None, None),
+    ("Travel", ["travel"]),
+    ([" Travel ", "travel", "business"], ["travel", "business"]),
+    ({"source": "anki_5000", "topic": ["daily_life", {"tags": ["Travel"]}]}, ["anki_5000", "daily", "travel"]),
+    ({"unsupported": "private"}, []),
+    ([None, 42, True, {}, " "], []),
+])
+def test_response_normalizes_legacy_tags_in_nested_vocabulary(tags, expected):
+    from app.schemas.vocabulary import UserVocabularyWithItem
+
+    saved = _make_mock_user_vocab()
+    saved.vocabulary = _make_mock_vocab_item()
+    saved.vocabulary.tags = tags
+    assert UserVocabularyWithItem.model_validate(saved).vocabulary.tags == expected
+
+
 class TestGetWordOfDay:
     """GET /vocabulary/word-of-day — public, no auth.
 
@@ -938,7 +932,7 @@ class TestGetWordOfDay:
         from app.core.database import get_db
 
         count_result = MagicMock()
-        count_result.scalar_one.return_value = 1
+        count_result.one.return_value = (1, 123)
         item_result = MagicMock()
         item_result.scalar_one_or_none.return_value = _make_mock_vocab_item()
 
@@ -961,12 +955,35 @@ class TestGetWordOfDay:
         assert response.json()["word"] == "hello"
 
     @pytest.mark.asyncio
+    async def test_cached_revision_supplies_size_for_daily_lookup(self):
+        from app.routes import vocabulary
+
+        snapshot = MagicMock()
+        snapshot.one.return_value = (5, 123)
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = _make_mock_vocab_item()
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[snapshot, result])
+        cache = {}
+
+        async def put(key, value, ttl):
+            cache[key] = value
+
+        with patch.object(vocabulary, "get_cached", AsyncMock(side_effect=cache.get)), \
+             patch.object(vocabulary, "set_cached", put):
+            assert await vocabulary._revision(db) == "5-123"
+            first = await vocabulary.get_word_of_day(db)
+            assert first.word == "hello"
+            assert await vocabulary.get_word_of_day(db) == first
+            assert db.execute.await_count == 2
+
+    @pytest.mark.asyncio
     async def test_404_when_no_vocabulary_exists(self):
         from app.main import app
         from app.core.database import get_db
 
         count_result = MagicMock()
-        count_result.scalar_one.return_value = 0
+        count_result.one.return_value = (0, None)
         mock_session = MagicMock()
         mock_session.execute = AsyncMock(return_value=count_result)
 
@@ -979,3 +996,11 @@ class TestGetWordOfDay:
             response = await client.get(f"{BASE}/word-of-day")
         app.dependency_overrides.clear()
         assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_quick_save_lookup_timeout_returns_empty_data():
+    from app.routes.vocabulary import _lookup_word
+
+    with patch("app.routes.youtube._fetch_word_data", new=AsyncMock(side_effect=TimeoutError)):
+        assert await _lookup_word("apple") == {}

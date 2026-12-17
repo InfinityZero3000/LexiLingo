@@ -29,6 +29,7 @@ from app.services.content_agent_sources import (
 from app.services.content_agent_validation import (
     drop_unplayable_exercises,
     gate_error_lines,
+    EVIDENCE_WARNING_CODES,
     validate_artifact,
 )
 
@@ -74,6 +75,7 @@ async def _with_transient_retry(
     operation: Callable[[], Awaitable[T]],
     *,
     attempts: int = 3,
+    base_delay: float = 0.25,
 ) -> T:
     for attempt in range(attempts):
         try:
@@ -81,7 +83,7 @@ async def _with_transient_retry(
         except Exception as exc:
             if attempt == attempts - 1 or not _is_transient_ai_error(exc):
                 raise
-            await asyncio.sleep(0.25 * (2**attempt))
+            await asyncio.sleep(base_delay * (2**attempt))
     raise RuntimeError("unreachable")
 
 
@@ -144,6 +146,24 @@ async def _attach_pinned_snapshots(
     )
 
 
+async def _generate_course(
+    client: ContentAgentClient,
+    job_id: uuid.UUID,
+    config: dict,
+    on_progress: Callable[[int, int], Awaitable[None]],
+) -> dict:
+    """ai-service writes one lesson per call; returns the artifact after the last."""
+    while True:
+        # Slower back-off than the other calls: a throttled model needs seconds,
+        # and a retry repeats only this lesson.
+        payload = await _with_transient_retry(
+            lambda: client.generate(job_id, config), attempts=5, base_delay=5
+        )
+        if payload.get("status") != "partial":
+            return payload
+        await on_progress(payload["done"], payload["total"])
+
+
 async def _run_content_agent(job_id: uuid.UUID) -> dict:
     async with AsyncSessionLocal() as db:
         job = await ContentAgentJobService.get(db, job_id, lock=True)
@@ -172,10 +192,11 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             sources: list[str] = job.config.get("sources", [])
+            real_sources = [s for s in sources if s != "admin_upload"]
             pinned_snapshots: list[dict] = list(
                 job.config.get("pinned_snapshots", [])
             )
-            if not pinned_snapshots:
+            if real_sources and not pinned_snapshots:
                 catalog = await _with_transient_retry(
                     lambda: get_source_catalog(client)
                 )
@@ -271,17 +292,33 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                 )
                 await db.commit()
 
+            async def report(done: int, total: int) -> None:
+                nonlocal job
+                # Raises JobCancelled, so a cancel stops between lessons.
+                job = await _locked_active_job(db, job_id)
+                await ContentAgentJobService.transition(
+                    db,
+                    job,
+                    "generating",
+                    percent=70 + 19 * done // total,
+                    counters={
+                        "input_records": len(records),
+                        "lessons_done": done,
+                        "lessons_total": total,
+                    },
+                )
+                await db.commit()
+
+            config = dict(job.config)
             try:
-                artifact_payload = await _with_transient_retry(
-                    lambda: client.generate(job.id, dict(job.config))
-                )
+                artifact_payload = await _generate_course(client, job_id, config, report)
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code != 404 or not records:
+                if exc.response.status_code != 404 or not (records or pinned_snapshots):
                     raise
-                await _ingest_batches(client, job.id, records)
-                artifact_payload = await _with_transient_retry(
-                    lambda: client.generate(job.id, dict(job.config))
-                )
+                await _attach_pinned_snapshots(client, job.id, pinned_snapshots)
+                if records:
+                    await _ingest_batches(client, job_id, records)
+                artifact_payload = await _generate_course(client, job_id, config, report)
 
             # -------------------------------------------------------------------
             # Stage: validating
@@ -295,13 +332,17 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
             dropped = drop_unplayable_exercises(artifact_json)
             # The gates apply runs, run now: a preview that apply would refuse used to
             # show no blocking error, and Apply answered with a bare gate code.
-            gate_errors = gate_error_lines(
-                validate_artifact(
-                    artifact_json,
-                    pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
-                    admin_upload=admin_upload_context,
-                )
+            validation = validate_artifact(
+                artifact_json,
+                pinned_snapshots=list(job.config.get("pinned_snapshots") or []),
+                admin_upload=admin_upload_context,
             )
+            gate_errors = gate_error_lines(validation)
+            evidence_warnings = [
+                f"{w.code} at {w.path}: {w.message}"
+                for w in validation.warnings
+                if w.code in EVIDENCE_WARNING_CODES
+            ]
             job = await _locked_active_job(db, job_id)
             await ContentAgentJobService.set_preview(
                 db,
@@ -311,7 +352,7 @@ async def _run_content_agent(job_id: uuid.UUID) -> dict:
                     item.model_dump(mode="json")
                     for item in artifact.source_manifest
                 ],
-                warnings=[*artifact.quality.warnings, *dropped],
+                warnings=[*artifact.quality.warnings, *dropped, *evidence_warnings],
                 blocking_errors=[*artifact.quality.blocking_errors, *gate_errors],
             )
             await db.commit()

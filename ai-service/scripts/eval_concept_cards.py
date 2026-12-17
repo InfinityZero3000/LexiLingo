@@ -179,7 +179,8 @@ def first_order_on_first(seed: int, sid: str) -> bool:
     return random.Random(f"{seed}:{sid}").random() < 0.5
 
 
-async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, seed: int = SEED) -> dict[str, Any]:
+async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, seed: int = SEED,
+                     *, prompt_builder: Callable = judge_prompt) -> dict[str, Any]:
     """Two verdicts with the order swapped; a disagreement is a tie."""
     on_first = first_order_on_first(seed, sample["id"])
     verdicts: list[str] = []
@@ -187,7 +188,7 @@ async def judge_pair(sample: dict[str, Any], off: str, on: str, chat: ChatFn, se
     for flipped in (False, True):
         put_on_first = on_first != flipped
         a, b = (on, off) if put_on_first else (off, on)
-        data = parse_json(await chat([{"role": "user", "content": judge_prompt(sample, a, b)}], "judge")) or {}
+        data = parse_json(await chat([{"role": "user", "content": prompt_builder(sample, a, b)}], "judge")) or {}
         w = str(data.get("winner") or "tie").strip().upper()
         reasons.append(str(data.get("reason") or "")[:300])
         if w == "A":
@@ -407,6 +408,8 @@ async def main(
     chat: ChatFn | None = None,
     pipeline: Any = None,
     fetch_card: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None,
+    snapshot_kg_version: str | None = None,
+    manage_mongodb: bool = True,
 ) -> int:
     args = _args(argv)
     ckpt, samples_path, report_path = Path(args.checkpoint), Path(args.samples_file), Path(args.report)
@@ -432,7 +435,11 @@ async def main(
     client = GroqClient(budget)
     call = chat or make_chat(client)
     tmp = None
-    from api.core.database import mongodb_manager
+    if not manage_mongodb and fetch_card is None:
+        raise ValueError("Snapshot mode requires a card fetcher")
+    mongodb_manager = None
+    if manage_mongodb:
+        from api.core.database import mongodb_manager
 
     try:
         if args.kuzu_copy:
@@ -440,9 +447,17 @@ async def main(
             print(f"kuzu copy: {copy_path}")
         from api.services.kg_service_v3 import get_kg_service
 
-        kg_version = get_kg_service().get_kg_content_version()
+        if snapshot_kg_version is not None:
+            # Recheck the copied snapshot itself, not an arbitrary version supplied by the caller.
+            from api.core.config import settings
+            fingerprint = Path(str(settings.KUZU_DB_PATH) + "_synced_files.json").read_bytes()
+            actual_version = "kg_content_v" + hashlib.sha256(fingerprint).hexdigest()[:16]
+            if actual_version != snapshot_kg_version:
+                raise ValueError("Configured KG snapshot fingerprint changed after preflight")
+        kg_version = snapshot_kg_version or get_kg_service().get_kg_content_version()
         print(f"kg_version={kg_version} policy={CARD_POLICY_VERSION}")
-        await mongodb_manager.connect()
+        if mongodb_manager is not None:
+            await mongodb_manager.connect()
         if pipeline is None:
             from api.services.trace_cag.graph import get_trace_cag
 
@@ -469,7 +484,8 @@ async def main(
             stopped = str(exc)
             print(f"stopped cleanly: {stopped}")
     finally:
-        await mongodb_manager.disconnect()
+        if mongodb_manager is not None:
+            await mongodb_manager.disconnect()
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
     from api.core.config import settings

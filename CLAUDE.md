@@ -27,7 +27,7 @@ Language learning app (Duolingo-style). Stack:
 | `backend-service/scripts/generate_exercises_ai.py` | Fills lessons whose `content` is empty with AI-generated exercises (Groq) |
 | `backend-service/scripts/audit_course_content.py` | Reports/repairs published courses with unplayable lessons |
 | `backend-service/scripts/seed_learning_eval_exams.py` | Seeds 15 isomorphic Pre-test & 15 Post-test questions (`concept_id:<id>`, `eval_form:pre\|post`) and two `TestExam` papers for learning-effectiveness measurement |
-| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs-v3` Brier calibration |
+| `backend-service/scripts/eval_learning_outcomes.py` | Computes Hake's normalized learning gain $g$, 95% bootstrap CI, Cohen's $d$, error recurrence $\text{ERR}_k$, and `delta-fsrs` Brier calibration (each concept replayed under `algorithm_for`) |
 | `backend-service/scripts/generate_ielts_paper.py` | Original IELTS Academic Reading drafts from the pinned open-licence passages in `ielts_passage_manifest.json`; pure rules in `app/services/ielts_paper_builder.py` |
 | `flutter-app/lib/features/learning/presentation/screens/learning_roadmap_screen.dart` | Duolingo-style zigzag roadmap |
 | `ai-service/api/services/trace_cag/` | TRACE-CAG multi-hop reasoning pipeline |
@@ -43,7 +43,22 @@ Language learning app (Duolingo-style). Stack:
 
 ## Learner Signal Pipeline — where practice becomes data
 
-Two engines model the learner, and **every graded activity must reach both**:
+Every learner-model term (ranges, owners, readers, easy-to-confuse pairs) is defined in `docs/LEARNER_MODEL_GLOSSARY.md`.
+
+Two engines model the learner. **Only server-graded objective evidence moves skill scores,
+profile totals/accuracy, learner errors and lesson concept evidence.**
+Unverified activity (a self-graded flashcard's skill credit, chat turn scores, client-reported
+`/proficiency/record-exercises` results, on-device pronunciation, anything speaking or writing)
+counts as activity only (`SkillDailyStat.attempts`, read by daily quests and voice achievements,
+like XP; correct/score/difficulty stay 0 for it). Two deliberate exceptions still write
+`LearnerConceptState`, both outside `record_exercise_results_for_user` and left alone on purpose:
+a flashcard self-grade schedules its concept through `crud/vocabulary.py` (FSRS review timing),
+and chat diagnoses reach concept state (recorded only when wrong, so they pull a review sooner
+and never raise a score). A self-grade moves stability and the review date only, never
+mastery (`SCHEDULE_ONLY_FORMATS`, `delta-fsrs-v5`), so "mastered" cannot be reached by pressing Easy. Speaking and writing are **not measured** (`UNMEASURED_SKILLS`): nothing on the server
+grades them, so no score is written, required or shown. Migration `f7a8b9c0d1e2` deleted the old rows (daily attempts kept, graded columns zeroed). Progress is XP (effort) and the certified
+level (server-graded exam). The one filter is `is_objective_evidence` in
+`record_exercise_results_for_user`; a new graded surface must be server-graded to pass it:
 
 | Engine | Table | Written by |
 |---|---|---|
@@ -51,12 +66,22 @@ Two engines model the learner, and **every graded activity must reach both**:
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`
-is `delta-fsrs-v3`. Retrievability, interval and the spacing bonus follow FSRS
+is `delta-fsrs-v5`. Retrievability, interval and the spacing bonus follow FSRS
 properly, but mastery moves by a delta rule with no transition probability and
 no slip/guess — do not assume Bayesian properties. Guess noise is handled by
 scaling observation confidence through `FORMAT_CONFIDENCE` (a correct
 four-option answer is worth less than a typed one), so pass `question_format`
 wherever the format is known.
+
+**v4 stopped rewarding cramming.** v3 multiplied mastery by R(t) before every
+update and counted an answer seconds after the last one as full evidence: ten
+correct answers in five minutes reached 0.95 and an 11-day interval, the same ten
+on schedule over 63 days 0.71. In v4 mastery is what was learned and forgetting
+lives in R(t) only; a correct answer counts by `_spacing_weight` (15% right after
+the last, 100% once due), a wrong one always in full. **`eval:` concepts stay on
+v3** (`algorithm_for`) because the study is pre-registered on it; anything that
+replays `evolve_state` must pass `algorithm=algorithm_for(concept_id)`. Rows keep
+the version that last wrote them, so mixed versions in one table are expected.
 
 **Scoring rules that exist because each was once wrong:**
 
@@ -71,11 +96,24 @@ wherever the format is known.
 - Difficulty scales the **step size**, not the numerator — the old bonus was
   clipped at 100, so A1 and C2 answers landed identically.
 - `confidence` comes from **cumulative** `exercises_completed`, not from the
-  current request. It gates readiness for the level test (`qualifies_for_next`) via
-  `LevelThreshold.min_skill_confidence`:
+  current request. It feeds the level-check progress display (`min_skill_confidence`), not
+  the exam, which has no readiness gate:
   volume asks "did you do enough?", confidence asks "do we know enough about
   you yet?". Without it, raw counts were the only real gate and a long chat
   session could satisfy them.
+- **A perfect answer proves its own level, not 100** (`evidence_ceiling`): the
+  target is `score × floor of the next level`, and full marks on an item below
+  the learner's score move nothing. The raw 0-100 target took a B1 learner to
+  99.8 on 200 easy A1 answers, and to 97 on 50 chat turns of "Hi Lexi!".
+- **Chat turns are activity, not evidence** (`conversation_turn` is in
+  `UNVERIFIED_EXERCISE_TYPES`; `UNCOUNTED_EXERCISE_TYPES` still keeps them out of volume
+  and confidence). Turns under `MIN_SCORED_TURN_WORDS` (5, ai-service) are not scored at
+  all; their errors still reach the concepts through the observation channel.
+- Self-graded flashcards (`question_format="self_grade"`) are schedule-only: they move
+  stability and the review date, never mastery, and `vocab_review` gives no skill credit. `skill:<skill>` observations get no concept row and never come due.
+- **`POST /proficiency/record-exercises` is a client claim** (voice practice grades
+  on the device): activity only (attempt counts), no score, concept or learner error.
+  A lesson completed with no answered question is no evidence either.
 - **Two CEFR levels, one writer.** The *working* level (`users.level` ==
   `UserProficiencyProfile.assessed_level`) is what a learner studies at:
   a test sets it and the learner may pick it either way (`PUT /proficiency/level`,
@@ -91,7 +129,7 @@ wherever the format is known.
   the epoch, not the level. Practice never moves either level —
   `record_exercise_results_for_user` used to re-derive it from scratch every
   batch (`calculate_overall_level` never read `current_level`), demoting on one
-  weak batch. `next_level.qualifies` means *ready for the exam*. A placement retake
+  weak batch. `next_level.qualifies` is a progress display only; the exam does not read it. A placement retake
   only raises the working level; the certified level rises through the level exam alone
   (the paper is fixed, so retakes that certified made C2 a matter of attempts).
   Nothing writes `demotion`; old rows remain.
@@ -100,8 +138,8 @@ wherever the format is known.
   level above the certified one, as far as `question_bank` can fill (a published
   `test_exams` row narrows the pool and sets `passing_score`); the result is the
   highest level reached through an **unbroken** run of passed sections, so one
-  sitting can certify several levels. Gate: `qualifies_for_next` from the
-  *certified* level, then a 24h cooldown after a failed **or lapsed** sitting
+  sitting can certify several levels. No readiness gate (skill scores are
+  not exam evidence); the only wait is a 24h cooldown after a failed **or lapsed** sitting
   (counting lapses stops "start, read the paper, let it expire, start again").
   Graded on the server; a question it cannot grade for certain (not multiple
   choice, answer not exactly one of its options) is left out of the paper.
@@ -115,6 +153,10 @@ wherever the format is known.
 
 **Data growth is bounded on purpose:**
 
+- Tables with no retention yet (`question_attempts`, `learner_errors`, `vocabulary_reviews`,
+  `xp_transactions`, `lesson_attempts`, `game_sessions`, `audit_logs`, `activity_feeds`, `notifications`):
+  readers, proposed windows and what must move before pruning are in `docs/operations/DATA_RETENTION.md`.
+  `xp_transactions` is the dedup guard and the balance ledger — never prune it with a plain DELETE.
 - `ExerciseAttempt` is a write-only detail log. Nothing reads it back; it is
   pruned after 90 days by `app.tasks.skill_history.prune_exercise_attempts`.
 - `SkillDailyStat` is what survives — one row per (user, day, skill), merged
@@ -138,8 +180,9 @@ wherever the format is known.
 - **One entry point per engine.** Never re-implement the "ingest → look up event
   id → apply" sequence; three copies of it had already drifted before they were
   folded into `record_concept_observation`.
-- `record_exercise_results_for_user` feeds *both*: pass `ExerciseResult.concept_id`
-  and it also schedules the concept. Leave `concept_id` unset when something
+- `record_exercise_results_for_user` feeds *both* for objective evidence: pass
+  `ExerciseResult.concept_id` and it also schedules the concept. A spoken repeat
+  (`speaking_repeat`, `pronunciation_practice`) withholds its `concept_id`, like free-form writing. Leave `concept_id` unset when something
   else already recorded that answer — vocabulary review does, and passing it
   there would count one answer as two pieces of evidence.
 - **`record_exercise_results_for_user` awards no XP, and has no flag to make
@@ -155,6 +198,8 @@ wherever the format is known.
   and vocabulary — the core loop — ranked below anyone who had played one game,
   however much XP their profile showed. Never write either row by hand.
   `ranking_agent/apply.py` is the one exception: it batch-UPSERTs both.
+  `GET /xp/leaderboard` (Games) reads that same `LeaderboardEntry` week (overall, all leagues,
+  active users), not a GROUP BY over `XPTransaction`; keep it that way so both boards agree.
 - **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**
   (`xp_service`), which locks the user, writes the ledger row, the lifetime total and
   `record_daily_activity` in the caller's transaction (the caller commits).
@@ -222,14 +267,22 @@ wherever the format is known.
   mis-credited. Games map through `GAME_TYPE_SKILL`, never by splitting the
   game_type string. Label new content; `scripts/backfill_content_skill.py`
   reports and fixes unlabelled rows.
-- **Chat scores skills through the observation channel.** ai-service tags one
+- **Chat counts as activity through the observation channel.** ai-service tags one
   anchor observation per turn with `skill`/`score`/`difficulty_level`;
-  `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into an
-  `ExerciseResult`. Idempotency rides on the spool's `event_id` dedup — only
-  newly inserted events are scored, so no extra table is needed. The payload
+  `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into a
+  `conversation_turn` `ExerciseResult`, which lands in `SkillDailyStat` only (the score is
+  the model's own). Idempotency rides on the spool's `event_id` dedup — only
+  newly inserted events are counted, so no extra table is needed. The payload
   allowlist is duplicated in `app/schemas/learner_state.py` and
   `ai-service/api/services/learner_observation_spool.py`: **change both**, an
   unknown key rejects the whole batch.
+- **Chat never moves concept mastery or the FSRS schedule** (owner decision). Every observation through the internal
+  ai-service route is stored `source="chat"` whatever its payload says, and `apply_observation_event` marks it applied
+  with no `LearnerConceptState` write and no epoch bump. Chat errors survive only as events: `get_states_for_concepts`
+  returns `chat_errors` (count and last time in 14 days) and the "struggling" hint reads them (`struggling_concept`:
+  2 chat errors in 14 days, or graded practice with 3+ attempts, mastery < 0.4, seen in 14 days). Old rows moved by chat
+  stay until `scripts/cleanup_chat_only_concept_states.py --write --i-understand` runs (needs owner confirmation).
+- **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score, because chat moves no concept state.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds
@@ -242,9 +295,9 @@ wherever the format is known.
   **nothing** — finishing an episode is not evidence of comprehension. Wire
   those up when they gain dictation or a quiz.
 - Client-side graded surfaces go through `SkillEventRecorder`
-  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget.
-  `vocabConceptId` there must stay in sync with `_vocab_concept_id` in
-  `backend-service/app/crud/vocabulary.py`.
+  (`flutter-app/lib/core/services/skill_event_recorder.dart`), fire-and-forget. Its results
+  are activity only now (`/record-exercises`); the concept id it sends is ignored.
+  `vocabConceptId` still mirrors `_vocab_concept_id` in `backend-service/app/crud/vocabulary.py`.
 - **One concept-id namespace: `canonical_concept_id`** (`app/services/concept_ids.py`).
   Chat and the KG say `concept:grammar.x` / `concept:vocab.word.x`; lessons, vocab
   and games say `grammar:x` / `vocab:x`. Rows are stored in the short form, and
@@ -285,7 +338,7 @@ change that the models do not declare is invisible to it.
 
 ## Learning Effectiveness Evaluation (Pre/Post-test & delta-FSRS Calibration)
 
-To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
+To measure real learner progress across the **LexiLingo (`delta-fsrs-v5`; `eval:` study concepts stay on v3) ↔ `TRACE-CAG`** closed loop, use the deterministic evaluation module and scripts:
 
 - **Pure metrics & isomorphic bank**: `backend-service/app/services/learning_effectiveness_eval.py`
   - `ISOMORPHIC_CONCEPT_PAIRS`: 15 core grammar + vocabulary concepts (`A1`–`B2`), each paired with a distinct Pre-test (`eval_form:pre`) and Post-test (`eval_form:post`) MCQ item of matched difficulty.
@@ -342,7 +395,15 @@ To measure real learner progress across the **LexiLingo (`delta-fsrs-v3`) ↔ `T
   - Pre answers stay hidden until the Post-test is in; practice stops 24 h before the Post opens.
 - **Pre/Post items are held out**: seeded `is_active=False`, papers `is_published=False`, and
   `level_exam_service` drops anything tagged `learning_eval`. Published, the B1 paper became
-  the B1 promotion section. There is no learner route to sit them yet.
+  the B1 promotion section. Learners reach them only through the opt-in study routes in
+  `routes/learning_eval.py`: `/learning-eval/status`, `/consent`, `/withdraw`,
+  `/{pre|post}/start`, `/attempts/{id}/submit` and `/result`, `/practice/next` and
+  `/practice/answer`; the papers stay unpublished.
+- **North-star metric: delayed retention** — the share of concepts answered correctly on an
+  objectively graded review (`source=lesson_answer`, not `self_grade`) at least 7 days after the
+  previous recorded observation, with a Wilson 95% interval (`delayed_retention` in
+  `learning_effectiveness_eval.py`). `GET /admin/analytics/learning-outcomes` serves it with a weekly
+  series and ERR_k; what is excluded and why is in `docs/LEARNER_MODEL_GLOSSARY.md` section 9.
 
 ## Course Content Invariant
 
@@ -350,13 +411,20 @@ A lesson is playable only if `content.exercises` is non-empty. Consequences:
 
 - Use `Lesson.exercise_count` (or `count_exercises()`), never `total_exercises`, to decide "is this learnable?" — the column is auto-synced by a `@validates("content")` hook, so don't set it by hand.
 - Learner-facing endpoints (roadmap, course detail) hide lessons without exercises; `/learning/lessons/{id}/start|content` reject them with 409 in production.
-- Publishing a course is gated on every lesson having exercises (`CourseCRUD.publish_blockers`); the gate fires on the draft→published transition only.
+- Publishing a course goes through one gate, `content_evidence.course_readiness` (`CourseCRUD.publish_blockers` delegates to it); it fires on the draft→published transition only and every publish writes a `CoursePublishRecord`. Checks: playable, per-lesson review, AI evidence, can-do outcome, source licence, level fit, item quality. Only `level_fit`, `ai_evidence_legacy` and `item_quality` can be waived, with a stored reason of 20+ characters. Level fit is measured by ai-service (`/internal/cefr-profile`, `AI_ADMIN_API_KEY`) because the CEFR-J list is commercially licensed and stays there: only per-level counts cross the boundary, and an unreachable service gives verdict `unknown` ("level service unavailable"), never a failed publish request.
+- **AI content must carry evidence the server wrote.** `Lesson.content["provenance"]` (origin, model, prompt version, per-exercise `verified|unverifiable|dropped|edited`) is stripped from client content and rebuilt in `content_evidence`; an exercise is `verified` only if its producer says so. Each lesson has a review state (`needs_review|approved|legacy`) bound to a hash of its whole learner-visible content, so any edit withdraws approval. Why: model-written lessons used to go live on a single click. AI exercises are never saved into a published course, and importer/seed/crawl publish only through the gate (`--restore-published --reason` is the one disaster-recovery bypass, for courses missing from the DB).
 - All admin lesson edits must go through `_apply_lesson_update` in `routes/admin_courses.py` — both `PUT /lessons/{id}` and `PUT /lessons/{id}/content` share it.
-- `scripts/audit_course_content.py` reports/repairs existing data (`--fix-counters`, `--fix-matching`, `--fix-unplayable`).
+- `scripts/audit_course_content.py` reports/repairs existing data (`--fix-counters`, `--fix-matching`, `--fix-unplayable`, `--evidence`).
 
 What content must satisfy, where each rule lives, which standards and sources it rests on, and the pre-publish
 checklist: `docs/COURSE_CONTENT_STANDARDS.md`. `publish_blockers` now runs the shape check too, so it is the one
-gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`).
+gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`;
+the content agent uses `-v2`, which also checks matching and arrange items).
+**The prompt is a request, `content_agent/item_rules.py` is the law** (`item-rules-v1`). Backend asks it
+through `/internal/content-lint` (counts only, no words) for admin AI drafts, the batch script and the
+`item_quality` gate. Generator warnings live in `provenance.verification.flags`; approval refuses until
+each is acknowledged, and editing an exercise drops its flag. The same-model judge misses "two
+acceptable answers", so human review is not optional.
 
 Admin lesson writes are shape-checked by `exercise_shape_problems`
 (`app/models/course.py`) and refused with a 422 naming the exercise; the
@@ -579,6 +647,20 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   pre-registered pass = lower bound of (win rate on - win rate off) > -0.05. The judge shares a model family with the
   answerer, so read it as a regression guard, not as proof of better teaching.
 
+## TRACE-CAG learner knowledge graph (shared KG + per-learner state)
+
+Shared concepts live in Kuzu, per-learner state in backend `LearnerConceptState`; they meet only per request
+(`_load_learner_concept_overlay`, one batch-get, 60 ids, roots first). Full picture: `docs/TRACE_CAG_PIPELINE.md` §12.
+
+- **Forgetting uses the backend's curve**: `learner_overlay.forgetting_risk` = `1 - R(t)`, FSRS power law with the same
+  constants as `learner_state._retrievability`. The old `1 - exp(-t/S)` read the same stability on a different curve.
+- **`prerequisite_readiness` defaults to 1.0**: it is set only where a prerequisite has learner state; unmeasured is never
+  penalised, and a KG error leaves it unset (`prereq_reason`). Only ~24 `prerequisite_of` edges exist, so it is mostly inert.
+- **`tracecag_turn_metrics` never holds text**: `learner_states_found`, `struggling_hint`, `overlay_reordered`, `prereq_*`,
+  `reference_chars` are numbers/flags (`test_learner_kg.py` fails on free text). Read them with
+  `scripts/report_learner_overlay_metrics.py`; a simulation of overlay value is not evidence, only the off/read ablation is.
+- The Kuzu `Mastery` writer is gone (nothing read it); the table stays only for `export_kuzu_mastery.py`.
+
 ## ai-service startup — what may and may not kill it
 
 `lifespan` in `ai-service/api/main.py` warms several optional subsystems. Losing
@@ -601,6 +683,34 @@ ones must be:
 fails if a fifth flag-gated subsystem arrives unguarded, and
 `test_mongo_remains_the_one_fatal_dependency` stops the Mongo `raise` being
 softened into a warning.
+
+## ai-service memory — two budgets, one model
+
+On 2026-12-11 `/recommendations` took 3.4 s on every cache miss while the log said
+`Memory pressure (1404MB > 1400MB)` 158 times. `ModelGateway` compared **whole-process RSS** with
+`MAX_MEMORY_MB`, a budget for *its own models*. After warm-up the process sits at ~1.15–1.25 GB of live
+data (concept matrix, KG, GLiNER, torch), so the 1400 line was only 150–250 MB above the baseline; what
+crossed it was a second copy of MiniLM (RSS 1374 while loaded, a 1404 plateau). The loop then evicted
+that model 46 s after it was loaded (idle timeout 300 s) and the next request loaded it again.
+Prometheus `process_resident_memory_bytes` is the series that shows this.
+
+- **`MAX_MEMORY_MB` is the model budget**: the sum of `estimated_memory_mb` of loaded models. It
+  gates loading and eviction. `process_limit_mb` is a separate guard (85% of the cgroup limit, or
+  `PROCESS_MEMORY_LIMIT_MB`): over it, `_enforce_memory` first returns heap (`gc` + `malloc_trim`) and
+  evicts idle models only if that is not enough. Both warn once per episode, not once per minute.
+  The retrieval warm-up ends with `release_heap()` too; it returns ~150 MB (1.29 → 1.14 GB), the rest
+  of that RSS is live data, not garbage.
+- **One MiniLM per process.** `MiniLMHandler` takes the model from `get_shared_sentence_transformer`
+  (the same `_SHARED_MODELS` entry `EmbeddingServiceV3` uses), so the gateway's `minilm` is registered
+  with `estimated_memory_mb=0` and a reload is a dict lookup. Models with an estimate of 0 are never
+  evicted for memory: it would change neither budget.
+- **Candidate vectors are cached, queries are not** (`_vector_cache`, 4096 entries, ~6 MB). Encoding the
+  ~200 catalog texts was the real cost of a miss. Measured on prod after the fix (internal `rank`, 200
+  synthetic candidates): 1.47 s the first time after a restart, 0.04 s after that, RSS +33 MB instead of
+  +230 MB. After a restart every concurrent request misses on the same catalog, so misses encode one at a
+  time (`_vector_lock`): the others wait and find the vectors, instead of N encodes saturating the 2 vCPUs.
+  A text over 2000 chars is encoded but never kept (the model reads 256 tokens; one huge description
+  would otherwise pin memory in 4096 slots).
 
 ## Learner observation spool — what a failed delivery means
 
@@ -713,6 +823,8 @@ refused once `image-tags.env` exists. `scripts/tests/test_deploy_one_shot.sh` (i
 "Deploy Script Tests" CI job) fails if the script ever builds outside that flag.
 Rollback is putting the saved `image-tags.env.pre-<ts>` (in `.deploy/`) back.
 
+Capacity (host budget, 2026-12-04 load results, pool math, the 2026-12-05 quota incident, `capacity-watch` install, phase-2 triggers): `docs/operations/CAPACITY.md`. Never create a container or snapshot on the prod VPS without a fresh backup and a quiet window.
+
 These three mistakes took ai-service down on 2026-08-14 and destroyed the
 rollback image. Each is banned on its own:
 
@@ -757,7 +869,7 @@ re-downloadable.
 | Unit | Schedule | Does |
 |---|---|---|
 | `lexilingo-backup.timer` | daily 02:30 | dump both stores + sha256 manifest, prune > 14d |
-| `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest dump into a disposable container, assert user data |
+| `lexilingo-backup-verify.timer` | Sun 04:00 | restore newest postgres **and** mongo dump into disposable containers, assert user data |
 | `lexilingo-backup-alert@.service` | `OnFailure` | marker in `/var/lib/lexilingo/`, crit log, optional webhook |
 
 ```bash
@@ -774,7 +886,10 @@ Rules that exist because they were violated:
   prints the exact rollback command if anything fails. Never pass
   `--skip-safety-dump` unless you are restoring *from* a safety snapshot.
 - **A dump is not a backup until it has been restored.** The weekly verify is
-  the only thing that makes the daily dumps trustworthy.
+  the only thing that makes the daily dumps trustworthy. Until 2026-12-11 it restored
+  only postgres, so the mongo archive (chat history) was checked for gzip integrity and
+  never opened; it now runs `mongorestore` into a `mongo:7.0` container (512 MB cap) and
+  needs `lexi_sessions` and `lexi_messages` non-empty (`VERIFY_MONGO_COLLECTIONS`).
 - **Size floors are per-store and relative.** Prod postgres is ~1.9MB gzipped,
   mongo ~79KB. A single absolute floor rejected a valid mongo dump; the real
   check is "under 50% of the previous good backup".

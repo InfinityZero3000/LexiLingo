@@ -20,6 +20,9 @@ class _AlwaysConnectedNetworkInfo implements NetworkInfo {
 }
 
 class _EmptyVocabRepository implements VocabRepository {
+  _EmptyVocabRepository([this.words = const []]);
+  final List<VocabWord> words;
+
   @override
   Future<Either<Failure, void>> addWord(VocabWord word) async {
     return const Right(null);
@@ -27,11 +30,150 @@ class _EmptyVocabRepository implements VocabRepository {
 
   @override
   Future<Either<Failure, List<VocabWord>>> getWords() async {
-    return const Right([]);
+    return Right(words);
   }
 }
 
 void main() {
+  test('does not combine noun and verb cards with the same spelling', () async {
+    final repo = _EmptyVocabRepository([
+      VocabWord(word: 'play', definition: 'local noun', partOfSpeech: 'noun'),
+    ]);
+    final api = ApiClient(
+      client: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'items': [
+              for (final part in ['noun', 'verb'])
+                {
+                  'id': 'id-$part',
+                  'vocabulary': {
+                    'word': 'play',
+                    'definition': 'remote $part',
+                    'part_of_speech': part,
+                    'translation': {'vi': part == 'noun' ? 'vở kịch' : 'chơi'},
+                  },
+                },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      baseUrl: 'http://test.local',
+      networkInfo: _AlwaysConnectedNetworkInfo(),
+      enableLogging: false,
+    );
+    final provider = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+      apiClient: api,
+    );
+    addTearDown(provider.dispose);
+    await provider.loadWords();
+    expect(provider.words.map((w) => w.userVocabularyId), [
+      'id-noun',
+      'id-verb',
+    ]);
+    expect(provider.words.map((w) => w.gloss('vi')), ['vở kịch', 'chơi']);
+    expect(provider.words.first.definition, 'local noun');
+  });
+
+  test('refreshes translations only on a new catalog revision', () async {
+    var revision = '1';
+    var collections = 0;
+    final api = ApiClient(
+      client: MockClient((request) async {
+        final isRevision = request.url.path == '/vocabulary/items/revision';
+        if (!isRevision) collections++;
+        return http.Response(
+          jsonEncode(
+            isRevision
+                ? {'revision': revision}
+                : {
+                    'items': [
+                      {
+                        'vocabulary': {
+                          'word': 'apple',
+                          'definition': 'a fruit',
+                          'translation': {'vi': 'táo $revision'},
+                        },
+                      },
+                    ],
+                  },
+          ),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+      baseUrl: 'http://test.local',
+      networkInfo: _AlwaysConnectedNetworkInfo(),
+      enableLogging: false,
+    );
+    final repo = _EmptyVocabRepository();
+    final provider = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+      apiClient: api,
+    );
+    addTearDown(provider.dispose);
+    await provider.checkRevision();
+    await provider.checkRevision();
+    expect(collections, 1);
+    expect(provider.words.single.gloss('vi'), 'táo 1');
+    revision = '2';
+    await provider.checkRevision();
+    expect(collections, 2);
+    expect(provider.words.single.gloss('vi'), 'táo 2');
+    provider.reset();
+    expect(provider.revision, isNull);
+  });
+
+  test(
+    'loads older saved words and keeps page one on partial failure',
+    () async {
+      var failNext = false;
+      final api = ApiClient(
+        client: MockClient((request) async {
+          final second = request.url.queryParameters['offset'] == '100';
+          if (second && failNext) return http.Response('{}', 400);
+          return http.Response(
+            jsonEncode({
+              'items': List.generate(
+                second ? 1 : 100,
+                (i) => {
+                  'id': second ? 'old' : 'id-$i',
+                  'vocabulary': {'word': second ? 'older' : 'word$i'},
+                },
+              ),
+              'total': 101,
+              'offset': second ? 100 : 0,
+              'has_more': !second,
+            }),
+            200,
+          );
+        }),
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+      );
+      final repo = _EmptyVocabRepository();
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: api,
+      );
+      addTearDown(provider.dispose);
+      await provider.loadWords();
+      expect(provider.words, hasLength(101));
+      expect(provider.words.last.userVocabularyId, 'old');
+      failNext = true;
+      await provider.loadWords();
+      expect(provider.words, hasLength(100));
+      expect(provider.words.first.word, 'word0');
+    },
+  );
+
   test('reloads backend collection after a global quick-save event', () async {
     var saved = false;
     final apiClient = ApiClient(

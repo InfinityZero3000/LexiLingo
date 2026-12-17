@@ -19,12 +19,6 @@ except ImportError:
     TraceCAGPipeline = None  # type: ignore
     get_trace_cag = None  # type: ignore
 
-try:
-    from api.services.hubert_service import HuBERTService, get_hubert_service
-except ImportError:
-    HuBERTService = None  # type: ignore
-    get_hubert_service = None  # type: ignore
-
 __all__ = [
     "ContextManager",
     "PromptBuilder",
@@ -32,6 +26,4 @@ __all__ = [
     "get_metrics",
     "TraceCAGPipeline",
     "get_trace_cag",
-    "HuBERTService",
-    "get_hubert_service",
 ]

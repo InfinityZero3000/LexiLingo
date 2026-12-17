@@ -22,6 +22,7 @@ import unicodedata
 from typing import Dict, Any, List, Optional, Sequence
 
 from api.core.groq_key_pool import resolve_groq_model
+from api.core.groq_endpoint import groq_chat_url
 from api.core.config import settings
 from api.services.trace_cag.state import TraceCAGState, DiagnosisError
 from api.services.lexi_memory import clean_facts
@@ -124,6 +125,28 @@ def _note_input_redis_degraded(part: str, exc: Optional[BaseException]) -> None:
         _input_redis_warned_at[part] = now
         logger.warning("[input_node] Redis %s read failed, continuing without it: %s", part, exc or "budget exceeded")
 
+
+
+_NON_PEDAGOGICAL_ERROR_TYPES = frozenset({"punctuation", "capitalization", "punct"})
+
+
+def _same_text(a: Any, b: Any) -> bool:
+    """True when two phrases differ only by case, quotes, punctuation or spacing."""
+    def norm(x: Any) -> str:
+        s = unicodedata.normalize("NFKC", str(x or "")).casefold()
+        return " ".join(re.sub(r"[^\w\s]", " ", s).split())
+    return norm(a) == norm(b)
+
+
+def is_pedagogical_error(span: Any, correction: Any, error_type: Any) -> bool:
+    """True when a diagnosis item is a real language mistake worth showing a learner."""
+    if not str(span or "").strip():
+        return False
+    if _same_text(span, correction):
+        return False
+    if normalize_diagnosis_label(error_type) in _NON_PEDAGOGICAL_ERROR_TYPES:
+        return False
+    return True
 
 
 def _unit_score(value: Any, default: float) -> float:
@@ -828,7 +851,7 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     _started = time.monotonic()
                     resp = await _throttled_post_json(
                         provider="groq",
-                        url="https://api.groq.com/openai/v1/chat/completions",
+                        url=groq_chat_url(),
                         headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                         payload={
                             "model": groq_model,
@@ -890,6 +913,10 @@ async def diagnose_node(state: TraceCAGState) -> Dict[str, Any]:
                     err_type = err.get("type", "unknown")
                     if bridge != "off" and not isinstance(err_type, str):
                         err_type = "unknown"
+                    # Drop no-op corrections (differing only by punctuation/case)
+                    # and pure punctuation/capitalization nitpicks.
+                    if not is_pedagogical_error(span, err.get("correction", ""), err_type):
+                        continue
                     errors.append(DiagnosisError(
                         span=span,
                         type=err_type,
@@ -1042,6 +1069,23 @@ def _may_publish_profile(user_id: str, profile: Dict[str, Any], epoch_result: An
     return True
 
 
+_PREREQ_CONCEPTS = 10
+_PREREQ_IDS = 20
+
+
+def _prerequisites_of(concept_ids: list[str]) -> tuple[dict[str, list[str]], Optional[str]]:
+    """prerequisite_of sources for the first few concepts; a KG failure is a reason, never an exception."""
+    if not settings.KG_ENABLED or not concept_ids:
+        return {}, None
+    try:
+        from api.services.kg_service_v3 import get_kg_service
+
+        return get_kg_service().get_prerequisites(concept_ids[:_PREREQ_CONCEPTS]), None
+    except Exception as exc:
+        logger.warning("Prerequisite lookup unavailable: %s", exc)
+        return {}, "error"
+
+
 async def _load_learner_concept_overlay(
     state: TraceCAGState,
     merged: Dict[str, Any],
@@ -1050,37 +1094,52 @@ async def _load_learner_concept_overlay(
     if settings.LEARNER_STATE_MODE == "off" or not state.get("user_id"):
         return {}
     from api.clients.learner_state_client import read_learner_state
+    from api.services.learner_overlay import prerequisite_readiness
 
     # Root causes first: the cap below must never cut the concepts the reply's weakness hint reads.
-    concept_ids: list[str] = []
-    concept_ids.extend(str(item) for item in merged.get("diagnosis_root_causes", []) if item)
-    concept_ids.extend(str(item) for item in merged.get("kg_seed_concepts", []) if item)
-    concept_ids.extend(
+    roots = [str(item) for item in merged.get("diagnosis_root_causes", []) if item]
+    seeds = [str(item) for item in merged.get("kg_seed_concepts", []) if item]
+    expanded = [
         str(item.get("id"))
         for item in merged.get("kg_expanded_nodes", [])
         if isinstance(item, dict) and item.get("id")
-    )
-    concept_ids = list(dict.fromkeys(concept_ids))[:60]
+    ]
+    primary = list(dict.fromkeys(roots + seeds + expanded))
+    prereq_started = time.monotonic()
+    prerequisites, prereq_reason = _prerequisites_of(primary)
+    prereq_ms = (time.monotonic() - prereq_started) * 1000.0
+    prereq_ids = list(
+        dict.fromkeys(source for sources in prerequisites.values() for source in sources)
+    )[:_PREREQ_IDS]
+    # Prerequisites sit between the seeds and the expansion tail, so only the tail can fall off the cap.
+    concept_ids = list(dict.fromkeys(roots + seeds + prereq_ids + expanded))[:60]
     started = time.monotonic()
+    extras: Dict[str, Any] = {"prereq_reason": prereq_reason, "prereq_ms": prereq_ms}
     try:
         result = await read_learner_state(str(state["user_id"]), concept_ids)
     except Exception as exc:
         logger.warning("Learner-state overlay unavailable: %s", exc)
         return {
             "learner_concept_states": {},
+            "learner_chat_errors": {},
             "learner_state_epoch": state.get("learner_profile", {}).get(
                 "_learner_state_epoch", 0
             ),
             "learner_state_degraded": True,
             "learner_state_reason": "unexpected_error",
             "learner_state_latency_ms": (time.monotonic() - started) * 1000.0,
+            **extras,
         }
+    readiness = prerequisite_readiness(prerequisites, result.states)
     return {
         "learner_concept_states": result.states,
+        "learner_chat_errors": result.chat_errors,
         "learner_state_epoch": result.state_epoch,
         "learner_state_degraded": result.degraded,
         "learner_state_reason": result.reason,
         "learner_state_latency_ms": (time.monotonic() - started) * 1000.0,
+        "prerequisite_readiness": readiness,
+        **extras,
     }
 
 

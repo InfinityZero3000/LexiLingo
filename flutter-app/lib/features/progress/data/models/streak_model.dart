@@ -174,6 +174,8 @@ class StreakModel extends StreakEntity {
 class StreakUpdateResultModel extends StreakUpdateResult {
   const StreakUpdateResultModel({
     required super.currentStreak,
+    super.lastActivityDate,
+    super.isActiveToday,
     required super.longestStreak,
     required super.totalDaysActive,
     required super.freezeCount,
@@ -252,6 +254,8 @@ class StreakUpdateResultModel extends StreakUpdateResult {
 
     return StreakUpdateResultModel(
       currentStreak: currentStreak,
+      lastActivityDate: json['last_activity_date'] as String?,
+      isActiveToday: json['is_active_today'] == true,
       longestStreak: longestStreak,
       totalDaysActive: totalDaysActive,
       freezeCount: readInt([
@@ -278,6 +282,8 @@ class StreakUpdateResultModel extends StreakUpdateResult {
       longestStreak: longestStreak,
       totalDaysActive: totalDaysActive,
       freezeCount: freezeCount,
+      lastActivityDate: lastActivityDate,
+      isActiveToday: isActiveToday,
       streakIncreased: streakIncreased,
       streakSaved: streakSaved,
       previousStreak: previousStreak,

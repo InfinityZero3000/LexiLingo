@@ -16,11 +16,12 @@ import asyncio
 import logging
 import math
 import uuid
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time, timezone
 from typing import Awaitable, Callable, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -28,7 +29,7 @@ from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
-from app.models.vocabulary import VocabularyStatus
+from app.models.vocabulary import VocabularyItem, VocabularyStatus
 from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
 from app.services.streak_service import update_user_streak
 from app.services.xp_service import (
@@ -59,7 +60,7 @@ router = APIRouter(tags=["vocabulary"])
 
 
 def _pronunciation_feedback(score: float) -> tuple[int, str, int]:
-    """Map HuBERT score to UI stars, label, and review quality."""
+    """Map a pronunciation score to UI stars, label, and review quality."""
     if score >= 80:
         return 3, "Amazing", 5
     if score >= 60:
@@ -88,7 +89,9 @@ async def _record_review_proficiency(
     user_vocab,
     quality: int,
 ) -> None:
-    """Feed one finished flashcard review into the CEFR skill scores.
+    """Count one finished flashcard review as daily activity.
+
+    The grade is the learner's own, so `vocab_review` moves no skill score.
 
     Quality is SM-2's 0-5 scale; 3 is the "recalled it, with difficulty"
     boundary the rest of this route already treats as correct.
@@ -132,6 +135,37 @@ async def _record_review_proficiency(
 
 # ===== Word of the Day =====
 
+async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
+    """Keep the size and revision together so a cold daily lookup needs only two queries."""
+    key = "vocab_revision:v2"
+    cached = await get_cached(key)
+    if cached is not None:
+        return cached["count"], cached["revision"]
+
+    # Include every updated_at so commits out of timestamp order are visible.
+    result = await db.execute(
+        select(
+            func.count(VocabularyItem.id),
+            func.sum(func.extract("epoch", VocabularyItem.updated_at)),
+        )
+    )
+    count, stamp = result.one()
+    token = f"{count}-{stamp or 0}"
+    await set_cached(key, {"count": count, "revision": token}, ttl=3)
+    return count, token
+
+
+async def _revision(db: AsyncSession) -> str:
+    _, revision = await _catalog_snapshot(db)
+    return revision
+
+
+@router.get("/items/revision")
+async def vocabulary_revision(db: AsyncSession = Depends(get_db)):
+    """Opaque version of the public catalogue. No collection data."""
+    return JSONResponse({"revision": await _revision(db)}, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/word-of-day", response_model=VocabularyItemResponse)
 async def get_word_of_day(
     db: AsyncSession = Depends(get_db),
@@ -139,25 +173,22 @@ async def get_word_of_day(
     """Return a deterministic word of the day — no auth required.
 
     Selection: date.toordinal() % total_count, giving a stable word per calendar day.
-    Cached for 24h so repeated calls within the same day hit Redis, not the DB.
+    Cache each daily selection per catalog revision for up to 24 hours.
     """
-    cache_key = build_cache_key("word_of_day", date=str(date.today()))
+    today = date.today()
+    total, revision = await _catalog_snapshot(db)
+    cache_key = build_cache_key("word_of_day", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
     if cached:
         return VocabularyItemResponse.model_validate(cached)
 
-    from sqlalchemy import func, select as sa_select
-    from app.models.vocabulary import VocabularyItem as VocabModel
-
-    count_result = await db.execute(sa_select(func.count()).select_from(VocabModel))
-    total = count_result.scalar_one()
     if total == 0:
         raise HTTPException(status_code=404, detail="No vocabulary items found")
 
-    offset = date.today().toordinal() % total
+    offset = today.toordinal() % total
     item_result = await db.execute(
-        sa_select(VocabModel)
-        .order_by(VocabModel.created_at, VocabModel.id)
+        select(VocabularyItem)
+        .order_by(VocabularyItem.created_at, VocabularyItem.id)
         .offset(offset)
         .limit(1)
     )
@@ -171,6 +202,27 @@ async def get_word_of_day(
 
 
 # ===== Vocabulary Items (Master List) =====
+
+@router.get("/word-of-day/me", response_model=VocabularyItemResponse)
+async def get_personal_word_of_day(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> VocabularyItemResponse:
+    from app.services.rec_policy import enabled
+    from app.services.recommendation_service import discovery_profile
+    from app.services.vocabulary_discovery import personalized_word_of_day
+
+    if not enabled(current_user.id):
+        return await get_word_of_day(db)
+    profile = await discovery_profile(db, current_user.id)
+    item = await personalized_word_of_day(db, current_user.id, profile)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No eligible word of the day")
+    # get_db rolls back the assignment and impression if validation fails.
+    response = VocabularyItemResponse.model_validate(item)
+    await db.commit()
+    return response
+
 
 @router.get("/items", response_model=List[VocabularyItemResponse])
 async def get_vocabulary_items(
@@ -195,10 +247,12 @@ async def get_vocabulary_items(
     """
     if search:
         # Search by word
-        items = await vocabulary_crud.search_vocabulary(db, search, limit)
+        items = await vocabulary_crud.search_vocabulary(
+            db, search, limit, offset=offset, difficulty_level=difficulty_level
+        )
     else:
         # Check cache for non-search queries (TTL 120s)
-        cache_key = build_cache_key("vocab_items", course_id=course_id,
+        cache_key = build_cache_key("vocab_items", revision=await _revision(db), course_id=course_id,
                                     lesson_id=lesson_id,
                                     difficulty_level=difficulty_level,
                                     tag=tag,
@@ -207,7 +261,7 @@ async def get_vocabulary_items(
         if cached is not None:
             return JSONResponse(
                 content=cached,
-                headers={"Cache-Control": "public, max-age=120"},
+                headers={"Cache-Control": "no-cache"},
             )
         
         # List with filters
@@ -229,6 +283,28 @@ async def get_vocabulary_items(
         await set_cached(cache_key, serialized, ttl=120)
     
     return items
+
+
+@router.get("/items/count")
+async def count_vocabulary_items(
+    difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
+    search: Optional[str] = Query(None, min_length=1, max_length=100),
+    db: AsyncSession = Depends(get_db),
+):
+    """How many words `/items` can page through under the same filters."""
+    cache_key = None
+    if not search:
+        cache_key = build_cache_key("vocab_items_count", revision=await _revision(db), difficulty_level=difficulty_level)
+        cached = await get_cached(cache_key)
+        if cached is not None:
+            return cached
+    total = await vocabulary_crud.count_vocabulary_items(
+        db, difficulty_level=difficulty_level, search_term=search
+    )
+    body = {"total": total}
+    if cache_key:
+        await set_cached(cache_key, body, ttl=300)
+    return body
 
 
 @router.get("/items/{vocabulary_id}", response_model=VocabularyItemResponse)
@@ -281,7 +357,7 @@ async def get_user_collection(
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid status. Must be one of: learning, reviewing, mastered, archived"
+                detail="Invalid status. Must be one of: learning, reviewing, mastered, archived"
             )
     
     # Auto-seed basic words if missing
@@ -365,7 +441,7 @@ async def _lookup_word(word: str) -> dict:
     try:
         return await asyncio.wait_for(_fetch_word_data(word), timeout=12.0)
     except Exception as exc:
-        logger.warning("Quick-save lookup failed for %r (%s)", word, type(exc).__name__)
+        logging.getLogger(__name__).warning("Quick-save lookup failed (%s)", type(exc).__name__)
         return {}
 
 
@@ -438,6 +514,13 @@ async def quick_save_to_collection(
             part_of_speech=looked_up.get("part_of_speech"),
             pronunciation=looked_up.get("phonetic"),
         )
+
+    media = looked_up.get("media") or {}
+    if (media.get("audio_url") and not vocab_item.audio_url
+            and media.get("pos") == vocab_item.part_of_speech.value):
+        from app.services.vocabulary_audio import save_media
+
+        await save_media(db, vocab_item.id, vocab_item.word, vocab_item.part_of_speech.value, media)
 
     existing_user_vocab = await vocabulary_crud.get_user_vocabulary(
         db,
@@ -514,7 +597,7 @@ async def evaluate_pronunciation(
     Evaluate a user's pronunciation for a vocabulary item.
 
     The backend keeps this as a thin authenticated proxy so Flutter only talks
-    to backend-service while ai-service owns HuBERT model execution.
+    to backend-service while ai-service owns speech recognition.
     """
     vocab = await vocabulary_crud.get_vocabulary_item(db, vocabulary_id)
     if not vocab:
@@ -610,7 +693,10 @@ async def get_due_vocabulary(
     # Calculate progress
     total_due = await vocabulary_crud.count_due_vocabulary(db, current_user.id)
     daily_target = 20
-    progress = min(100.0, (len(due_vocab) / daily_target) * 100) if daily_target > 0 else 0.0
+    reviewed_today = await vocabulary_crud.count_reviewed_on(
+        db, current_user.id, datetime.now(UTC).date()
+    )
+    progress = min(100.0, reviewed_today / daily_target * 100)
     
     return DueVocabularyResponse(
         items=items_with_vocab,

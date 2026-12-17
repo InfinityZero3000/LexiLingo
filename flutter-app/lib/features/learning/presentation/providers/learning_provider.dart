@@ -52,6 +52,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   bool _isLoadingRoadmap = false;
   String? _roadmapError;
   String? _roadmapCourseId;
+  int _roadmapRequest = 0;
 
   CourseRoadmap? get courseRoadmap => _courseRoadmap;
   bool get isLoadingRoadmap => _isLoadingRoadmap;
@@ -61,6 +62,7 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   /// coming back from a lesson updates it in place instead of flashing a loader.
   Future<void> loadRoadmap(String courseId, {bool refresh = false}) async {
     _roadmapCourseId = courseId;
+    final request = ++_roadmapRequest;
     final epoch = resetEpoch;
     _isLoadingRoadmap = !refresh || _courseRoadmap == null;
     _roadmapError = null;
@@ -69,11 +71,11 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     final result = await _getCourseRoadmapUseCase(
       GetCourseRoadmapParams(courseId: courseId),
     );
-    if (isStale(epoch)) return;
+    if (isStale(epoch) || request != _roadmapRequest) return;
 
     result.fold(
       (failure) {
-        _roadmapError = failure.message;
+        _roadmapError = userErrorText(failure);
         _isLoadingRoadmap = false;
       },
       (roadmap) {
@@ -258,7 +260,17 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         });
       }
 
-      _currentExerciseIndex = 0;
+      // A resumed attempt has graded some questions already, and the server
+      // answers each question once: asking one again returns the old verdict
+      // whatever is picked now. Carry on after the last graded one.
+      final answered = (attempt?.answeredQuestionIds ?? const <String>[]).toSet();
+      final lesson = _currentLesson;
+      var resumeAt = 0;
+      if (lesson != null && answered.isNotEmpty) {
+        resumeAt = lesson.exercises.indexWhere((e) => !answered.contains(e.id));
+        if (resumeAt < 0) resumeAt = lesson.exercises.length;
+      }
+      _currentExerciseIndex = resumeAt;
       _userAnswers = {};
       _draftAnswers = {};
       _answerResults = {};
@@ -269,6 +281,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _exerciseStartTime = DateTime.now();
       _isLoading = false;
       notifyListeners();
+      if (lesson != null && resumeAt >= lesson.exercises.length) {
+        unawaited(_completeLesson());
+      }
     } catch (e) {
       if (isStale(epoch)) return;
       _error = userErrorText(e);

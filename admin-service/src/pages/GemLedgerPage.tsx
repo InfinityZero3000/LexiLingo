@@ -37,6 +37,7 @@ export const GemLedgerPage = () => {
   const columns: Column<GemGrant>[] = [
     {
       header: t.gemLedger.when,
+      nowrap: true,
       sortValue: (g) => g.created_at ?? "",
       render: (g) => (g.created_at ? new Date(g.created_at).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB") : "—"),
     },

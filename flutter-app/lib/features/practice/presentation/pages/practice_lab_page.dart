@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 class PracticeLabPage extends StatefulWidget {
   const PracticeLabPage({super.key});
@@ -39,7 +40,9 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ProficiencyProvider>().loadProfile();
+      context.read<ProficiencyProvider>().loadProfile(
+        maxAge: kPassiveReloadWindow,
+      );
     });
     _loadPremiumStatus();
     _loadDueVocabulary();

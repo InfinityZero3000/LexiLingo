@@ -46,8 +46,6 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accentColor = AppColorRoles.primary(isDark);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -96,45 +94,10 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                       SpeakIconButton(
                         text: widget.exercise.question,
                         size: 24,
-                        color: Theme.of(context).primaryColor,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ],
                   ),
-
-                  // Show hint if available
-                  if (widget.exercise.hint != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.lightbulb_outline,
-                            size: 20,
-                            color: accentColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: QuickSaveSelectionArea(
-                              sourceType: 'course_lesson',
-                              sourceReference: widget.exercise.id,
-                              contextSentence: widget.exercise.hint!,
-                              child: Text(
-                                widget.exercise.hint!,
-                                style: Theme.of(context).textTheme.bodyMedium!
-                                    .copyWith(color: accentColor, height: 1.4),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -176,7 +139,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 borderSide: BorderSide(
-                  color: Theme.of(context).primaryColor,
+                  color: Theme.of(context).colorScheme.primary,
                   width: AppBorderWidth.regular,
                 ),
               ),
@@ -288,7 +251,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                         'learning.correctAnswer'.tr(),
                         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey[700],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 4),

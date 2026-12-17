@@ -282,6 +282,7 @@ class TestGetProficiencyProfile:
 # ===========================================================================
 
 class TestRecordExercises:
+    """The route records client-reported activity; it never moves a skill score."""
 
     def _exercise_payload(self) -> list:
         return [
@@ -297,82 +298,34 @@ class TestRecordExercises:
 
     async def test_record_exercises_returns_200(self, auth_client):
         """Submitting a valid exercise result list returns 200."""
-        mock_lc = _make_mock_level_check()
-        mock_rank = MagicMock()
-        mock_rank.rank.value = "bronze"
-
-        with (
-            patch(
-                "app.routes.proficiency.ProficiencyService.get_level_requirements_check",
-                return_value=mock_lc,
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_skill_score",
-                return_value=(50.0, 0.8),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_overall_level",
-                return_value=(MagicMock(value="A1"), 0.1),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=10,
-            ),
-            patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
-        ):
-            response = await auth_client.post(
-                f"{BASE}/record-exercises",
-                json=self._exercise_payload(),
-            )
+        response = await auth_client.post(
+            f"{BASE}/record-exercises", json=self._exercise_payload()
+        )
         assert response.status_code == 200
 
-    async def test_record_exercises_response_has_exercises_recorded(self, auth_client):
-        """Response contains 'exercises_recorded' field matching submission size."""
+    async def test_record_exercises_counts_activity_and_records_no_evidence(self, auth_client):
         with (
             patch(
+                "app.routes.proficiency.record_exercise_results_for_user", autospec=True
+            ) as evidence,
+            patch(
                 "app.routes.proficiency.ProficiencyService.calculate_skill_score",
-                return_value=(50.0, 0.8),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_overall_level",
-                return_value=(MagicMock(value="A1"), 0.1),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=10,
-            ),
-            patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
+                autospec=True,
+            ) as score,
         ):
             response = await auth_client.post(
-                f"{BASE}/record-exercises",
-                json=self._exercise_payload(),
+                f"{BASE}/record-exercises", json=self._exercise_payload()
             )
         assert response.status_code == 200
-        assert response.json()["exercises_recorded"] == 1
+        assert response.json() == {"exercises_recorded": 0, "activity_recorded": 1}
+        evidence.assert_not_called()
+        score.assert_not_called()
 
-    async def test_record_exercises_returns_xp_earned(self, auth_client):
-        """Response includes 'xp_earned' field."""
-        with (
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_skill_score",
-                return_value=(50.0, 0.8),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_overall_level",
-                return_value=(MagicMock(value="A1"), 0.1),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=15,
-            ),
-            patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
-        ):
-            response = await auth_client.post(
-                f"{BASE}/record-exercises",
-                json=self._exercise_payload(),
-            )
-        assert response.status_code == 200
-        assert "xp_earned" in response.json()
+    async def test_server_graded_quiz_results_are_not_counted_again(self, auth_client):
+        payload = self._exercise_payload()
+        payload[0]["exercise_type"] = "news_quiz"
+        response = await auth_client.post(f"{BASE}/record-exercises", json=payload)
+        assert response.json() == {"exercises_recorded": 0, "activity_recorded": 0}
 
     async def test_record_exercises_empty_list_returns_200(self, auth_client):
         """Empty exercise list is accepted and returns 200."""
@@ -392,75 +345,6 @@ class TestRecordExercises:
                 json=[],
             )
         assert response.status_code == 200
-
-    async def test_incorrect_exercise_records_diagnosed_error_type(self, auth_client):
-        payload = self._exercise_payload()
-        payload[0].update(
-            is_correct=False,
-            score=25.0,
-            submitted_answer="Yesterday I go",
-            correct_answer="Yesterday I went",
-        )
-        diagnose_mock = AsyncMock(return_value="past_tense")
-        record_mock = AsyncMock()
-
-        with (
-            patch("app.routes.proficiency.diagnose_error", new=diagnose_mock),
-            patch("app.routes.proficiency.record_learner_error", new=record_mock),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_skill_score",
-                return_value=(20.0, 0.2),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_overall_level",
-                return_value=(MagicMock(value="A1"), 0.0),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=0,
-            ),
-            patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
-        ):
-            response = await auth_client.post(
-                f"{BASE}/record-exercises",
-                json=payload,
-            )
-
-        assert response.status_code == 200
-        diagnose_mock.assert_awaited_once_with("Yesterday I go", level="A1")
-        assert record_mock.await_args.kwargs["error_type"] == "past_tense"
-
-    async def test_incorrect_exercise_without_answer_skips_diagnosis(self, auth_client):
-        payload = self._exercise_payload()
-        payload[0].update(is_correct=False, score=0.0)
-        diagnose_mock = AsyncMock()
-        record_mock = AsyncMock()
-
-        with (
-            patch("app.routes.proficiency.diagnose_error", new=diagnose_mock),
-            patch("app.routes.proficiency.record_learner_error", new=record_mock),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_skill_score",
-                return_value=(0.0, 0.0),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService.calculate_overall_level",
-                return_value=(MagicMock(value="A1"), 0.0),
-            ),
-            patch(
-                "app.routes.proficiency.ProficiencyService._calculate_xp_from_exercises",
-                return_value=0,
-            ),
-            patch("app.routes.proficiency.ProficiencyService.get_level_index", return_value=0),
-        ):
-            response = await auth_client.post(
-                f"{BASE}/record-exercises",
-                json=payload,
-            )
-
-        assert response.status_code == 200
-        diagnose_mock.assert_not_awaited()
-        assert record_mock.await_args.kwargs["error_type"] is None
 
     async def test_record_exercises_without_auth_returns_401_or_403(self, no_auth_client):
         """Unauthenticated request is rejected."""

@@ -114,6 +114,10 @@ async def _empty_all_tables(engine) -> None:
 
 async def _prepare_clean_schema(engine) -> None:
     global _schema_built
+    from app.crud import vocabulary as _vocabulary_crud
+
+    _vocabulary_crud._STARTER_IDS.clear()
+    _vocabulary_crud._STARTER_RECHECK_SECONDS = 0.0
     if not _schema_built:
         await _reset_public_schema(engine)
         _schema_built = True

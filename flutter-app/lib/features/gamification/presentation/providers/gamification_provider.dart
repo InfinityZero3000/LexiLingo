@@ -11,6 +11,8 @@ import 'package:lexilingo_app/features/gamification/domain/entities/wallet.dart'
 import 'package:lexilingo_app/features/gamification/domain/entities/leaderboard_entry.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/starter_reward.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Manages Shop, Wallet, Leaderboard, and Inventory state.
 class GamificationProvider extends ChangeNotifier {
@@ -68,6 +70,7 @@ class GamificationProvider extends ChangeNotifier {
   bool _hasLoadedInventory = false;
   int _inventoryRequest = 0;
   String? _inventoryError;
+  final Set<String> _usingInventoryIds = {};
 
   List<InventoryItemEntity> get inventory => _inventory;
 
@@ -81,6 +84,62 @@ class GamificationProvider extends ChangeNotifier {
   List<InventoryItemEntity> powerUpsOf(String itemType) => _inventory
       .where((i) => i.item.effectType == itemType && i.quantity > 0)
       .toList();
+
+  /// Total remaining quantity owned for a specific shop item ID.
+  int ownedQuantityOfItem(String shopItemId) => _inventory
+      .where((entry) => entry.item.id == shopItemId && entry.quantity > 0)
+      .fold<int>(0, (sum, entry) => sum + entry.quantity);
+
+  /// Total remaining quantity owned across all items of [effectType].
+  int ownedQuantityOfType(String? effectType) {
+    if (effectType == null) return 0;
+    return _inventory
+        .where(
+          (entry) => entry.item.effectType == effectType && entry.quantity > 0,
+        )
+        .fold<int>(0, (sum, entry) => sum + entry.quantity);
+  }
+
+  /// First usable inventory entry for a given [shopItemId] or [effectType].
+  InventoryItemEntity? usableInventoryForItem(ShopItemEntity item) {
+    for (final entry in _inventory) {
+      if (entry.item.id == item.id && entry.quantity > 0) return entry;
+    }
+    for (final entry in _inventory) {
+      if (entry.item.effectType == item.effectType && entry.quantity > 0) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /// Cheapest available catalog item matching [effectType], if loaded.
+  ShopItemEntity? shopItemForType(String effectType) {
+    ShopItemEntity? best;
+    for (final item in _shopItems) {
+      if (item.effectType == effectType &&
+          item.isAvailable &&
+          !item.isOutOfStock &&
+          (best == null || item.priceGems < best.priceGems)) {
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  /// Total count of usable items + active boosts currently in inventory.
+  int get totalInventoryBadgeCount {
+    final activeIds = activeBoosts.map((e) => e.id).toSet();
+    var total = 0;
+    for (final entry in _inventory) {
+      if (entry.quantity > 0) {
+        total += entry.item.isAvatar ? 1 : entry.quantity;
+      } else if (activeIds.contains(entry.id)) {
+        total += 1;
+      }
+    }
+    return total;
+  }
 
   bool get isLoadingInventory => _isLoadingInventory;
   String? get inventoryError => _inventoryError;
@@ -136,6 +195,8 @@ class GamificationProvider extends ChangeNotifier {
   void reset() {
     _epoch++;
     _walletRequest++;
+    _walletFreshness.invalidate();
+    _inventoryFreshness.invalidate();
     _purchaseNeedsVerifiedEmail = false;
     _wallet = null;
     _transactions = [];
@@ -166,16 +227,25 @@ class GamificationProvider extends ChangeNotifier {
   // ============== Wallet Methods ==============
   int _walletRequest = 0;
 
-  Future<void> loadWallet() async {
+  final Freshness _walletFreshness = Freshness();
+  final Freshness _inventoryFreshness = Freshness();
+
+  /// [maxAge] lets passive callers skip a reload of a balance read that recently;
+  /// purchases and rewards reload without it.
+  Future<void> loadWallet({Duration? maxAge}) async {
+    if (_wallet != null && _walletFreshness.isFresh(maxAge)) return;
     final request = ++_walletRequest;
     _isLoadingWallet = true;
     _walletError = null;
     notifyListeners();
     try {
       final wallet = await _repository.getWallet();
-      if (request == _walletRequest) _wallet = wallet;
+      if (request == _walletRequest) {
+        _wallet = wallet;
+        _walletFreshness.mark();
+      }
     } catch (e) {
-      if (request == _walletRequest) _walletError = e.toString();
+      if (request == _walletRequest) _walletError = userErrorText(e);
       debugPrint('Error loading wallet: $e');
     } finally {
       if (request == _walletRequest) {
@@ -246,6 +316,15 @@ class GamificationProvider extends ChangeNotifier {
   }
 
   // ============== Shop Methods ==============
+  Future<void> ensureShopItemsLoaded() async {
+    if (_shopItems.isNotEmpty || _isLoadingShop) return;
+    try {
+      await loadShopItems();
+    } catch (_) {
+      // Passive callers (e.g. in-game power-up tray) fall back gracefully.
+    }
+  }
+
   Future<void> loadShopItems() async {
     final epoch = _epoch;
     _isLoadingShop = true;
@@ -257,7 +336,7 @@ class GamificationProvider extends ChangeNotifier {
         _shopItems = items.where((item) => item.isSupportedByApp).toList();
       }
     } catch (e) {
-      if (epoch == _epoch) _shopError = e.toString();
+      if (epoch == _epoch) _shopError = userErrorText(e);
       debugPrint('Error loading shop items: $e');
     } finally {
       if (epoch == _epoch) {
@@ -281,19 +360,31 @@ class GamificationProvider extends ChangeNotifier {
     _purchaseNeedsVerifiedEmail = false;
     try {
       final ok = await _repository.purchaseItem(itemId, quantity: quantity);
-      if (ok) await Future.wait([loadWallet(), loadInventory()]);
+      if (ok) await _reloadAfterPurchase(itemId);
       return ok;
     } catch (e) {
       _purchaseNeedsVerifiedEmail =
           e is ApiErrorException && e.details?['reason'] == 'email_unverified';
       debugPrint('Error purchasing item: $e');
+      // A lost response may still have charged: show what the server holds.
+      unawaited(_reloadAfterPurchase(itemId));
       return false;
     }
   }
 
+  Future<void> _reloadAfterPurchase(String itemId) => Future.wait([
+    loadWallet(),
+    loadInventory(),
+    if (_shopItems.any((i) => i.id == itemId && i.isLimitedStock))
+      loadShopItems(),
+  ]);
+
   ShopItemEntity? get heartRefillItem {
     for (final item in _shopItems) {
-      if (item.effectType == ShopItemEntity.effectHeartRefill) return item;
+      if (item.effectType == ShopItemEntity.effectHeartRefill &&
+          !item.isOutOfStock) {
+        return item;
+      }
     }
     return null;
   }
@@ -310,18 +401,32 @@ class GamificationProvider extends ChangeNotifier {
   /// Uses a Heart Refill on the learner's unfinished attempt, buying one
   /// first unless one is already owned (a failed earlier apply must not be
   /// charged twice).
-  Future<bool> refillLessonHearts() async {
-    final refill = heartRefillItem;
-    if (refill == null) return false;
+  Future<bool> refillLessonHearts({String? lessonAttemptId}) async {
     InventoryItemEntity? owned = _ownedHeartRefill();
     if (owned == null) {
-      if (gems < refill.priceGems) return false;
+      // An earlier purchase may have gone through without this copy showing it.
+      await loadInventory();
+      if (_inventoryError != null) return false;
+      owned = _ownedHeartRefill();
+    }
+    if (owned == null) {
+      final refill = heartRefillItem;
+      if (refill == null || gems < refill.priceGems) return false;
       if (!await purchaseItem(refill.id)) return false;
       owned = _ownedHeartRefill();
       if (owned == null) return false;
     }
-    return useItem(owned.id);
+    return useItem(owned.id, lessonAttemptId: lessonAttemptId);
   }
+
+  /// Heart Refills already in the inventory: usable with no gems at all.
+  int get ownedHeartRefills => _inventory
+      .where(
+        (entry) =>
+            entry.item.effectType == ShopItemEntity.effectHeartRefill &&
+            entry.quantity > 0,
+      )
+      .fold(0, (sum, entry) => sum + entry.quantity);
 
   InventoryItemEntity? _ownedHeartRefill() {
     for (final entry in _inventory) {
@@ -338,6 +443,7 @@ class GamificationProvider extends ChangeNotifier {
     ShopItemEntity? cheapest;
     for (final item in _shopItems) {
       if (item.effectType == ShopItemEntity.effectHintRefill &&
+          !item.isOutOfStock &&
           (cheapest == null || item.priceGems < cheapest.priceGems)) {
         cheapest = item;
       }
@@ -356,8 +462,13 @@ class GamificationProvider extends ChangeNotifier {
 
   /// Adds a Hint Pack to the learner's unfinished lesson, buying one first
   /// unless one is owned. Returns the hints now left, or null on failure.
-  Future<int?> refillLessonHints() async {
+  Future<int?> refillLessonHints({String? lessonAttemptId}) async {
     InventoryItemEntity? owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    if (owned == null) {
+      await loadInventory();
+      if (_inventoryError != null) return null;
+      owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    }
     if (owned == null) {
       final pack = hintPackItem;
       if (pack == null || gems < pack.priceGems) return null;
@@ -365,7 +476,10 @@ class GamificationProvider extends ChangeNotifier {
       owned = _ownedOf(ShopItemEntity.effectHintRefill);
       if (owned == null) return null;
     }
-    final effects = await useItemWithEffects(owned.id);
+    final effects = await useItemWithEffects(
+      owned.id,
+      lessonAttemptId: lessonAttemptId,
+    );
     final left = effects?['hints_remaining'];
     return left is num ? left.toInt() : null;
   }
@@ -384,7 +498,11 @@ class GamificationProvider extends ChangeNotifier {
     if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
   }
 
-  Future<void> loadInventory() async {
+  /// False when this call applied no inventory: it failed, or a newer request
+  /// or account replaced it.
+  Future<bool> loadInventory({Duration? maxAge}) async {
+    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return true;
+    var applied = false;
     final epoch = _epoch;
     final request = ++_inventoryRequest;
     _isLoadingInventory = true;
@@ -395,10 +513,12 @@ class GamificationProvider extends ChangeNotifier {
       if (epoch == _epoch && request == _inventoryRequest) {
         _inventory = inventory;
         _hasLoadedInventory = true;
+        _inventoryFreshness.mark();
+        applied = true;
       }
     } catch (e) {
       if (epoch == _epoch && request == _inventoryRequest) {
-        _inventoryError = e.toString();
+        _inventoryError = userErrorText(e);
         _hasLoadedInventory = false;
       }
       debugPrint('Error loading inventory: $e');
@@ -408,10 +528,14 @@ class GamificationProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+    return applied;
   }
 
-  Future<bool> useItem(String inventoryId) async {
-    final effects = await useItemWithEffects(inventoryId);
+  Future<bool> useItem(String inventoryId, {String? lessonAttemptId}) async {
+    final effects = await useItemWithEffects(
+      inventoryId,
+      lessonAttemptId: lessonAttemptId,
+    );
     return effects != null;
   }
 
@@ -423,20 +547,56 @@ class GamificationProvider extends ChangeNotifier {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    String? lessonAttemptId,
   }) async {
+    // The shop card and the inventory sheet can both ask for the same copy.
+    if (!_usingInventoryIds.add(inventoryId)) return null;
     final epoch = _epoch;
     try {
       final effects = await _repository.useItem(
         inventoryId,
         gameSessionId: gameSessionId,
         gameItemId: gameItemId,
+        lessonAttemptId: lessonAttemptId,
       );
       if (effects != null && epoch == _epoch) await loadInventory();
       return epoch == _epoch ? effects : null;
     } catch (e) {
       debugPrint('Error using item: $e');
+      // The reply may be lost after the item was spent.
+      if (epoch == _epoch) unawaited(loadInventory());
       return null;
+    } finally {
+      _usingInventoryIds.remove(inventoryId);
     }
+  }
+
+  /// Uses a power-up in the running game, buying one first unless a copy is
+  /// already owned. [held] true means the learner has paid or had one, so it
+  /// must not be offered for sale again even when [effects] is null.
+  Future<({bool held, Map<String, dynamic>? effects})>
+  purchaseAndUseGamePowerUp(
+    ShopItemEntity item, {
+    String? gameSessionId,
+    String? gameItemId,
+  }) async {
+    final type = item.effectType ?? '';
+    // An earlier purchase may have gone through without this copy showing it.
+    // Buying on a stale or superseded list could sell a second copy.
+    if (!await loadInventory()) return (held: false, effects: null);
+    var owned = _ownedOf(type);
+    if (owned == null) {
+      if (!await purchaseItem(item.id)) return (held: false, effects: null);
+      owned = _ownedOf(type);
+    }
+    final effects = owned == null
+        ? null
+        : await useItemWithEffects(
+            owned.id,
+            gameSessionId: gameSessionId,
+            gameItemId: gameItemId,
+          );
+    return (held: true, effects: effects);
   }
 
   Future<String?> equipAvatar(String shopItemId) async {
@@ -469,7 +629,7 @@ class GamificationProvider extends ChangeNotifier {
       final data = await _repository.getLeaderboard(targetLeague);
       if (epoch == _epoch) _leaderboards[targetKey] = data;
     } catch (e) {
-      if (epoch == _epoch) _leaderboardError = e.toString();
+      if (epoch == _epoch) _leaderboardError = userErrorText(e);
       debugPrint('Error loading leaderboard: $e');
     } finally {
       if (epoch == _epoch) {
@@ -504,7 +664,7 @@ class GamificationProvider extends ChangeNotifier {
       _leagueStatus = status;
       await _detectLeagueChange(status.league, epoch);
     } catch (e) {
-      if (epoch == _epoch) _leagueStatusError = e.toString();
+      if (epoch == _epoch) _leagueStatusError = userErrorText(e);
       debugPrint('Error loading league status: $e');
     } finally {
       if (epoch == _epoch) {

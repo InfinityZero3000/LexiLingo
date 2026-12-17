@@ -103,4 +103,28 @@ void main() {
     expect(find.text('vocabulary.saveWord'), findsOneWidget);
     expect(find.text('resilient'), findsWidgets);
   });
+
+  testWidgets('Empty topic vocabulary preview shows its empty state', (
+    tester,
+  ) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VocabularyPreviewSheet(
+            vocabulary: const [],
+            scrollController: scrollController,
+            sourceReference: 'story-1',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('topicChat.keyVocabularyTitle'), findsOneWidget);
+    expect(find.text('topicChat.keyVocabularyEmpty'), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.byTooltip('vocabulary.saveToVocabulary'), findsNothing);
+  });
 }

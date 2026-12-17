@@ -64,6 +64,21 @@ void main() {
     expect(f, isNot(contains(LexiFollowup.keepGoing)));
   });
 
+  test('plain-text rule with highlights offers visualize; grammar card offers quizMe', () {
+    final plainRule = lexiFollowups(
+      _lexi('Simple rule:\n• I **like**\n• She **likes**'),
+      nativeLanguage: 'vi',
+    );
+    expect(plainRule.first, LexiFollowup.visualize);
+
+    final alreadyVisual = lexiFollowups(
+      _lexi('Pattern:\n```grammar\ntitle: Present Simple\nformula: [She] + [likes]\n```'),
+      nativeLanguage: 'vi',
+    );
+    expect(alreadyVisual, isNot(contains(LexiFollowup.visualize)));
+    expect(alreadyVisual.first, LexiFollowup.quizMe);
+  });
+
   test('prompts sent to Lexi are English; every locale has a label', () {
     for (final f in LexiFollowup.values) {
       expect(f.prompt, matches(RegExp(r'^[\x20-\x7E]+$')), reason: f.name);

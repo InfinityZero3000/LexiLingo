@@ -363,7 +363,7 @@ async def seed_crawled_courses(
             estimated_duration=lessons_per_course * 12,
             total_lessons=lessons_per_course,
             content_version=1,
-            is_published=True,
+            is_published=False,
             thumbnail_url=None,
         )
         db.add(course)
@@ -461,6 +461,15 @@ async def seed_crawled_courses(
 
         course.total_xp = course_xp
         course_added += 1
+
+        # Crawled lessons carry reading tasks, not exercises: the publish gate keeps the
+        # course a draft until they are authored and reviewed.
+        await db.flush()
+        from app.services.content_evidence import publish_if_ready
+
+        blockers = await publish_if_ready(db, course.id)
+        if blockers:
+            print(f"Course {course_title!r} left unpublished: {'; '.join(blockers[:2])}")
 
     # refresh denormalized counts
     all_categories = (await db.execute(select(CourseCategory))).scalars().all()

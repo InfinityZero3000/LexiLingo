@@ -116,6 +116,7 @@ class _WelcomePageState extends State<WelcomePage>
                           child: Center(
                             child: Image.asset(
                               'assets/out-app/lexilingo-text.png',
+                              excludeFromSemantics: true,
                               height: 64,
                               fit: BoxFit.contain,
                             ),
@@ -168,14 +169,18 @@ class _WelcomePageState extends State<WelcomePage>
                                 ),
                               ),
                               const SizedBox(height: 20),
-                              Text(
-                                'onboarding.welcome'.tr(),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? AppColors.onGradient
-                                      : AppColors.surfaceDarkInput,
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  'onboarding.welcome'.tr(),
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.headlineMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? AppColors.onGradient
+                                            : AppColors.surfaceDarkInput,
+                                      ),
                                 ),
                               ),
                               const SizedBox(height: 10),
@@ -364,6 +369,7 @@ class _WelcomePageState extends State<WelcomePage>
       clipBehavior: Clip.antiAlias,
       child: Image.network(
         url,
+        excludeFromSemantics: true,
         fit: BoxFit.cover,
         errorBuilder: (context, _, __) => const ColoredBox(
           color: Color(0x2230E8E8),

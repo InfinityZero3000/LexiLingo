@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -55,7 +56,19 @@ async def _get_or_create_preferences(
         push_enabled=True,
         next_check_at=compute_next_check_at("09:00", settings.REMINDER_DEFAULT_TIMEZONE),
     )
-    db.add(preference)
+    try:
+        async with db.begin_nested():
+            db.add(preference)
+            await db.flush()
+    except IntegrityError:
+        existing = (
+            await db.execute(
+                select(UserReminderPreference).where(UserReminderPreference.user_id == user.id)
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            raise
+        return existing
     await db.commit()
     await db.refresh(preference)
     return preference

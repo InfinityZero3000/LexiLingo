@@ -3,9 +3,11 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_selection_area.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/features/lexi_chat/domain/lexi_followups.dart';
 import 'package:lexilingo_app/features/chat/presentation/widgets/markdown_message_content.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_course_suggestions.dart';
+import 'package:lexilingo_app/features/lexi_chat/presentation/widgets/lexi_highlight_sheet.dart';
 import 'package:lexilingo_app/features/voice/domain/entities/pronunciation_score.dart';
 import 'package:lexilingo_app/features/voice/presentation/widgets/pronunciation_score_card.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -21,6 +23,9 @@ class LexiDialogueBubble extends StatelessWidget {
   final VoidCallback? onShowCorrections;
   final VoidCallback? onPronunciationScoreTap;
   final ValueChanged<LexiSuggestedPractice>? onSuggestedPracticeTap;
+  final ValueChanged<String>? onAskLexi;
+  final ValueChanged<String>? onHighlightTap;
+  final VoidCallback? onVisualizeTap;
   final String? lexiAvatarUrl;
 
   /// Listening-practice mode: a voice reply stays covered until tapped.
@@ -35,6 +40,9 @@ class LexiDialogueBubble extends StatelessWidget {
     this.onShowCorrections,
     this.onPronunciationScoreTap,
     this.onSuggestedPracticeTap,
+    this.onAskLexi,
+    this.onHighlightTap,
+    this.onVisualizeTap,
     this.lexiAvatarUrl,
     this.captionHidden = false,
     this.onRevealCaption,
@@ -51,6 +59,7 @@ class LexiDialogueBubble extends StatelessWidget {
   Widget _buildLexiBubble(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final showVisualize = _shouldShowVisualizeAction();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -142,7 +151,8 @@ class LexiDialogueBubble extends StatelessWidget {
               // Action buttons row
               if (message.hasAudio ||
                   onShowCorrections != null ||
-                  message.suggestedPractice != null)
+                  message.suggestedPractice != null ||
+                  showVisualize)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Wrap(
@@ -155,6 +165,16 @@ class LexiDialogueBubble extends StatelessWidget {
                           icon: Icons.volume_up_rounded,
                           label: 'lexiChat.listenButton'.tr(),
                           onTap: onPlayAudio,
+                        ),
+                      if (showVisualize)
+                        _buildActionChip(
+                          context,
+                          icon: Icons.auto_awesome_mosaic_rounded,
+                          label: 'lexiChat.visualizeButton'.tr(),
+                          onTap: () => _handleVisualizeTap(),
+                          color: isDark
+                              ? AppColors.primaryDarkMode
+                              : AppColors.cefrC,
                         ),
                       if (onShowCorrections != null)
                         _buildActionChip(
@@ -222,18 +242,44 @@ class LexiDialogueBubble extends StatelessWidget {
     );
   }
 
+  bool _shouldShowVisualizeAction() {
+    if (captionHidden) return false;
+    if (onVisualizeTap == null && onAskLexi == null) return false;
+    if (message.id == 'greeting' || message.syncStatus == 'streaming') {
+      return false;
+    }
+    return canVisualizeExplanation(message);
+  }
+
+  void _handleVisualizeTap() {
+    if (onVisualizeTap != null) {
+      onVisualizeTap!();
+      return;
+    }
+    final plain = message.content
+        .replaceAll(RegExp(r'```[\s\S]*?```'), ' ')
+        .replaceAll('**', '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final excerpt = plain.length > 220
+        ? '${plain.substring(0, 220)}...'
+        : plain;
+    onAskLexi?.call(
+      'Break down and visualize this explanation using a clear grammar formula '
+      'or comparison card with examples: "$excerpt"',
+    );
+  }
+
   Widget _buildLexiMessageContent(BuildContext context, bool isDark) {
     final baseTextStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      height: 1.5,
+      height: 1.55,
       color: isDark
           ? AppColors.onGradient
           : Theme.of(context).colorScheme.onSurface,
       letterSpacing: -0.1,
     );
 
-    final highlightColor = isDark
-        ? context.status.warning.withValues(alpha: 0.25)
-        : context.status.warning.withValues(alpha: 0.2);
+    final palette = ChatHighlightPalette.forBrightness(isDark);
 
     return QuickSaveSelectionArea(
       sourceType: 'lexi_chat',
@@ -244,7 +290,19 @@ class LexiDialogueBubble extends StatelessWidget {
         isDark: isDark,
         selectable: false,
         baseTextStyle: baseTextStyle,
-        highlightColor: highlightColor,
+        highlightColor: palette.strongFill,
+        onHighlightTap: (term) {
+          if (onHighlightTap != null) {
+            onHighlightTap!(term);
+            return;
+          }
+          LexiHighlightSheet.show(
+            context,
+            term: term,
+            message: message,
+            onAskLexi: onAskLexi,
+          );
+        },
         saveSourceType: 'lexi_chat',
         saveSourceReference: message.id,
       ),

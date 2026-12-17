@@ -6,7 +6,8 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from api.models.content_agent import NormalizedSourceRecord, SourceSnapshotDescriptor
@@ -17,6 +18,14 @@ logger = logging.getLogger(__name__)
 
 class RecordLimitExceeded(ValueError):
     """Raised when a job would exceed its configured record cap."""
+
+
+class JobBusy(RuntimeError):
+    """Another request is generating this job."""
+
+
+# Longer than the backend waits for one lesson; frees the job if a worker dies mid-way.
+LOCK_SECONDS = 600
 
 
 class ContentAgentStore:
@@ -40,6 +49,8 @@ class ContentAgentStore:
             tuple[float, list[SourceSnapshotDescriptor]],
         ] = {}
         self._lock = asyncio.Lock()
+        self._local_state: dict[str, tuple[float, str]] = {}
+        self._busy: set[str] = set()
 
     def set_redis_client(self, redis_client: Any | None) -> None:
         self.redis = redis_client
@@ -351,6 +362,78 @@ class ContentAgentStore:
                 return []
             return list(snapshots)
 
+    @staticmethod
+    def _state_key(job_id: str) -> str:
+        return f"content-agent:job:{job_id}:generation"
+
+    @staticmethod
+    def _lock_key(job_id: str) -> str:
+        return f"content-agent:job:{job_id}:lock"
+
+    def _redis_failed(self, action: str, exc: Exception) -> None:
+        if not self.allow_local_fallback:
+            raise RuntimeError(f"Content-agent Redis {action} failed") from exc
+        logger.warning("Content-agent Redis %s failed; using local store: %s", action, exc)
+
+    @asynccontextmanager
+    async def lock(self, job_id: str) -> AsyncIterator[None]:
+        """One generation step per job at a time, across replicas when Redis is there."""
+        if job_id in self._busy:
+            raise JobBusy(f"Job {job_id} is already generating")
+        self._busy.add(job_id)
+        held = False
+        try:
+            if self.redis is not None:
+                try:
+                    held = bool(
+                        await self.redis.set(
+                            self._lock_key(job_id), "1", ex=LOCK_SECONDS, nx=True
+                        )
+                    )
+                except Exception as exc:
+                    self._redis_failed("lock", exc)
+                else:
+                    if not held:
+                        raise JobBusy(f"Job {job_id} is already generating")
+            yield
+        finally:
+            self._busy.discard(job_id)
+            if held:
+                try:
+                    await self.redis.delete(self._lock_key(job_id))
+                except Exception as exc:
+                    logger.warning("Content-agent Redis unlock failed: %s", exc)
+
+    async def get_state(self, job_id: str) -> dict[str, Any] | None:
+        if self.redis is not None:
+            try:
+                raw = await self.redis.get(self._state_key(job_id))
+                if raw:
+                    return json.loads(raw)
+            except Exception as exc:
+                self._redis_failed("state read", exc)
+        entry = self._local_state.get(job_id)
+        if entry is None or self._clock() >= entry[0]:
+            self._local_state.pop(job_id, None)
+            return None
+        return json.loads(entry[1])
+
+    async def set_state(self, job_id: str, state: dict[str, Any]) -> None:
+        """Save progress and keep the job's inputs alive while it is still running."""
+        raw = json.dumps(state, ensure_ascii=False)
+        expires_at = self._clock() + self.ttl_seconds
+        if self.redis is not None:
+            try:
+                await self.redis.set(self._state_key(job_id), raw, ex=self.ttl_seconds)
+                await self.redis.expire(self._key(job_id), self.ttl_seconds)
+                await self.redis.expire(self._snapshot_key(job_id), self.ttl_seconds)
+            except Exception as exc:
+                self._redis_failed("state write", exc)
+        self._local_state[job_id] = (expires_at, raw)
+        for cache in (self._local, self._local_snapshots):
+            if job_id in cache:
+                cache[job_id] = (expires_at, cache[job_id][1])
+
     async def delete(self, job_id: str) -> None:
         async with self._lock:
             if self.redis is None and not self.allow_local_fallback:
@@ -359,6 +442,7 @@ class ContentAgentStore:
                 try:
                     await self.redis.delete(self._key(job_id))
                     await self.redis.delete(self._snapshot_key(job_id))
+                    await self.redis.delete(self._state_key(job_id))
                 except Exception as exc:
                     if not self.allow_local_fallback:
                         raise RuntimeError(
@@ -369,4 +453,5 @@ class ContentAgentStore:
                         exc,
                     )
             self._local.pop(job_id, None)
+            self._local_state.pop(job_id, None)
             self._local_snapshots.pop(job_id, None)

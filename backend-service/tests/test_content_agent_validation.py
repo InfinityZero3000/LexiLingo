@@ -473,9 +473,15 @@ def test_llm_lesson_without_verification_warns() -> None:
     assert "LESSON_UNVERIFIED" in {w.code for w in report.warnings}
 
 
-def test_verified_llm_lesson_and_untagged_lesson_do_not_warn() -> None:
+def test_untagged_lesson_and_unchecked_verification_warn() -> None:
     art = _base_artifact()
-    assert not [w for w in validate_artifact(art).warnings if w.code.startswith("LESSON_")]
+    assert [w.code for w in validate_artifact(art).warnings if w.code.startswith("LESSON_")] == ["LESSON_NO_MODE"]
+    _lesson(art).update(generation_mode="llm", verification={"method": "m", "checked": 0, "status": "none"})
+    assert "LESSON_UNVERIFIED" in {w.code for w in validate_artifact(art).warnings}
+
+
+def test_verified_llm_lesson_does_not_warn() -> None:
+    art = _base_artifact()
     _lesson(art).update(
         generation_mode="llm",
         verification={"method": "blind-answer-v1", "checked": 3, "agreed": 3, "dropped": []},
@@ -686,3 +692,15 @@ def test_a_drop_never_takes_a_lesson_s_last_production_task() -> None:
 
     assert drop_unplayable_exercises(art) == []
     assert validate_artifact(art, pinned_snapshots=_pins(art)).is_blocking
+
+
+def test_dropping_an_unplayable_exercise_marks_it_dropped_in_the_verification_map() -> None:
+    no_options = {"id": "x1", "type": "multiple_choice", "ui_type": "reading_comprehension",
+                  "question": "Did you wait?", "options": [], "correct_answer": "No"}
+    art = _lesson_with([_mc(1), no_options, _mc(2), _mc(3)])
+    lesson = art["courses"][0]["units"][0]["lessons"][0]
+    lesson["verification"] = {"method": "m", "status": "verified", "checked": 4, "exercises": {"e1": "verified"}}
+
+    drop_unplayable_exercises(art)
+
+    assert lesson["verification"]["exercises"]["x1"] == "dropped"

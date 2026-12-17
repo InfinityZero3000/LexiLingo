@@ -150,9 +150,9 @@ class TestGetProfile:
         data = (await auth_client.get(f"{BASE}/profile")).json()
         assert data["overall_score"] > 0, "Seeded user must have a positive overall score"
 
-    async def test_all_six_skills_present(self, auth_client):
+    async def test_only_the_four_measured_skills_are_present(self, auth_client):
         data = (await auth_client.get(f"{BASE}/profile")).json()
-        expected_skills = {"vocabulary", "grammar", "reading", "listening", "speaking", "writing"}
+        expected_skills = {"vocabulary", "grammar", "reading", "listening"}
         assert set(data["skills"].keys()) == expected_skills
 
     async def test_skill_scores_in_range(self, auth_client):
@@ -226,54 +226,25 @@ class TestRecordExercises:
         assert resp.status_code == 200
 
     async def test_record_response_structure(self, auth_client, sample_exercises):
-        resp = await auth_client.post(f"{BASE}/record-exercises", json=sample_exercises)
-        data = resp.json()
-        assert "exercises_recorded" in data
-        assert "skill_updates" in data
-        assert "level_changed" in data
-        assert "current_level" in data
-        assert "xp_earned" in data
-        assert "total_xp" in data
-        assert "message" in data
-
-    async def test_exercises_count_matches(self, auth_client, sample_exercises):
         data = (await auth_client.post(f"{BASE}/record-exercises", json=sample_exercises)).json()
-        assert data["exercises_recorded"] == len(sample_exercises)
+        assert data == {"exercises_recorded": 0, "activity_recorded": len(sample_exercises)}
 
     async def test_route_grants_no_xp(self, auth_client, sample_exercises):
         """The client grades these, so XP must come from /xp/award instead."""
         data = (await auth_client.post(f"{BASE}/record-exercises", json=sample_exercises)).json()
-        assert data["xp_earned"] == 0
+        assert "xp_earned" not in data
 
     async def test_oversized_batch_rejected(self, auth_client, sample_exercises):
         oversized = (sample_exercises * 20)[:51]
         response = await auth_client.post(f"{BASE}/record-exercises", json=oversized)
         assert response.status_code == 422
 
-    async def test_skill_updates_contain_changed_skills(self, auth_client, sample_exercises):
-        data = (await auth_client.post(f"{BASE}/record-exercises", json=sample_exercises)).json()
-        assert "vocabulary" in data["skill_updates"]
-        assert "grammar" in data["skill_updates"]
-        assert "reading" in data["skill_updates"]
-
-    async def test_skill_score_change_direction(self, auth_client):
-        """High-scoring correct exercises should increase the skill score."""
-        exercises = [
-            {
-                "exercise_type": "vocab_match",
-                "skill": "vocabulary",
-                "difficulty_level": "B1",
-                "is_correct": True,
-                "score": 95.0,
-                "time_spent_seconds": 15,
-            }
-            for _ in range(5)
-        ]
-        data = (await auth_client.post(f"{BASE}/record-exercises", json=exercises)).json()
-        vocab_update = data["skill_updates"].get("vocabulary", {})
-        assert vocab_update.get("change", 0) >= 0, (
-            "5 correct vocab exercises at 95% should not decrease score"
-        )
+    async def test_client_reported_results_move_no_skill_score(self, auth_client, sample_exercises):
+        before = (await auth_client.get(f"{BASE}/profile")).json()
+        await auth_client.post(f"{BASE}/record-exercises", json=sample_exercises)
+        after = (await auth_client.get(f"{BASE}/profile")).json()
+        assert after["skills"] == before["skills"]
+        assert after["statistics"] == before["statistics"]
 
     async def test_empty_exercises_returns_error(self, auth_client):
         resp = await auth_client.post(f"{BASE}/record-exercises", json=[])
@@ -514,13 +485,9 @@ class TestCrossEndpointConsistency:
         history = (await auth_client.get(f"{BASE}/history")).json()
         assert profile["assessed_level"] == history["current_level"]
 
-    async def test_record_exercises_updates_profile(self, auth_client):
-        """After recording exercises, profile should reflect updated stats."""
-        # Get profile before
+    async def test_record_exercises_leaves_profile_statistics_alone(self, auth_client):
+        """Client-reported results are activity only, so the profile does not move."""
         before = (await auth_client.get(f"{BASE}/profile")).json()
-        before_exercises = before["statistics"]["exercises_completed"]
-
-        # Record 2 exercises
         exercises = [
             {
                 "exercise_type": "vocab_fill_blank",
@@ -530,21 +497,7 @@ class TestCrossEndpointConsistency:
                 "score": 80.0,
                 "time_spent_seconds": 10,
             },
-            {
-                "exercise_type": "grammar_choice",
-                "skill": "grammar",
-                "difficulty_level": "A1",
-                "is_correct": True,
-                "score": 70.0,
-                "time_spent_seconds": 15,
-            },
         ]
         await auth_client.post(f"{BASE}/record-exercises", json=exercises)
-
-        # Get profile after
         after = (await auth_client.get(f"{BASE}/profile")).json()
-        after_exercises = after["statistics"]["exercises_completed"]
-
-        assert after_exercises == before_exercises + 2, (
-            f"Expected {before_exercises + 2} exercises, got {after_exercises}"
-        )
+        assert after["statistics"] == before["statistics"]

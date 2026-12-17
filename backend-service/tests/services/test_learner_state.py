@@ -10,9 +10,14 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.services.learner_state import (
+    ALGORITHM_VERSION,
+    SCHEDULE_ONLY_FORMATS,
+    STUDY_ALGORITHM_VERSION,
+    algorithm_for,
     INITIAL_STABILITY_LAPSE,
     INITIAL_STABILITY_RECALL,
     TARGET_RETENTION,
+    FORMAT_CONFIDENCE,
     LearnerStateSnapshot,
     ObservationInput,
     TooManyConceptsError,
@@ -79,13 +84,86 @@ def test_correct_and_incorrect_evidence_update_counts_and_direction() -> None:
     assert correct.state_version == incorrect.state_version == 2
 
 
-def test_elapsed_time_decays_mastery_and_result_is_deterministic() -> None:
+def test_v3_still_decays_mastery_for_the_preregistered_study() -> None:
+    recent = evolve_state(prior(last_interacted_at=NOW), "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+    stale_prior = prior(last_interacted_at=NOW - timedelta(days=30))
+    stale = evolve_state(stale_prior, "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+
+    assert stale.mastery_probability < recent.mastery_probability
+    assert stale == evolve_state(stale_prior, "correct", 0.0, NOW, algorithm=STUDY_ALGORITHM_VERSION)
+    assert stale.algorithm_version == "delta-fsrs-v3"
+
+
+@pytest.mark.parametrize("outcome", ["correct", "incorrect"])
+def test_schedule_only_moves_the_review_date_but_never_mastery(outcome: str) -> None:
+    start = prior(mastery_probability=0.4, attempt_count=2, last_interacted_at=NOW - timedelta(days=3))
+    graded = evolve_state(start, outcome, 0.9, NOW)
+    self_graded = evolve_state(start, outcome, 0.9, NOW, schedule_only=True)
+
+    assert self_graded.mastery_probability == start.mastery_probability
+    assert self_graded.stability_days == graded.stability_days
+    assert self_graded.difficulty == graded.difficulty
+    assert self_graded.next_review_at == graded.next_review_at
+    assert self_graded.attempt_count == start.attempt_count + 1
+
+
+def test_a_first_self_graded_answer_schedules_without_inventing_mastery() -> None:
+    first = evolve_state(LearnerStateSnapshot(), "correct", 1.0, NOW, schedule_only=True)
+
+    assert first.mastery_probability == LearnerStateSnapshot().mastery_probability
+    assert first.next_review_at > NOW
+    assert first.algorithm_version == "delta-fsrs-v5"
+
+
+def test_only_the_learners_own_grade_is_schedule_only() -> None:
+    assert SCHEDULE_ONLY_FORMATS == {"self_grade"}
+
+
+def test_forgetting_lives_in_retrievability_not_in_mastery() -> None:
+    """v3 took 10% off mastery before every on-time review, so spaced practice plateaued at 0.71."""
     recent = evolve_state(prior(last_interacted_at=NOW), "correct", 0.0, NOW)
     stale_prior = prior(last_interacted_at=NOW - timedelta(days=30))
     stale = evolve_state(stale_prior, "correct", 0.0, NOW)
 
-    assert stale.mastery_probability < recent.mastery_probability
+    assert stale.mastery_probability == recent.mastery_probability
     assert stale == evolve_state(stale_prior, "correct", 0.0, NOW)
+    assert stale.algorithm_version == ALGORITHM_VERSION
+
+
+def _ten_correct(gaps) -> LearnerStateSnapshot:
+    state, at = LearnerStateSnapshot(), NOW
+    for gap in gaps:
+        at += gap(state)
+        state = evolve_state(state, "correct", 0.52, at)
+    return state
+
+
+def test_spaced_practice_beats_cramming() -> None:
+    """The same ten correct MCQ answers: v3 gave cramming 0.95 and spacing 0.71."""
+    crammed = _ten_correct([lambda s: timedelta(seconds=30)] * 10)
+    spaced = _ten_correct(
+        [lambda s: timedelta(days=_interval_days(s.stability_days)) if s.attempt_count else timedelta(0)] * 10
+    )
+
+    assert spaced.mastery_probability > crammed.mastery_probability
+    assert spaced.stability_days > crammed.stability_days
+    assert crammed.mastery_probability < 0.8
+    assert _interval_days(crammed.stability_days) < 6.0
+
+
+def test_a_lapse_counts_in_full_however_soon_it_comes() -> None:
+    crammed = _ten_correct([lambda s: timedelta(seconds=30)] * 10)
+    right_after = evolve_state(crammed, "incorrect", 0.8, crammed.last_interacted_at + timedelta(seconds=30))
+    much_later = evolve_state(crammed, "incorrect", 0.8, crammed.last_interacted_at + timedelta(days=20))
+
+    assert right_after.mastery_probability == much_later.mastery_probability < crammed.mastery_probability
+
+
+def test_study_concepts_keep_the_preregistered_algorithm() -> None:
+    assert algorithm_for("eval:grammar:past_simple") == STUDY_ALGORITHM_VERSION
+    assert algorithm_for("grammar:past_simple") == ALGORITHM_VERSION
+    with pytest.raises(ValueError, match="unknown algorithm"):
+        evolve_state(prior(), "correct", 0.5, NOW, algorithm="bkt-fsrs-v1")
 
 
 def test_late_observation_policy_never_regresses_learner_clock() -> None:
@@ -262,6 +340,7 @@ async def test_batch_read_deduplicates_and_preserves_requested_order() -> None:
     profile_row = SimpleNamespace(state_epoch=7, goal="career", interest="technology")
     execute_result = MagicMock()
     execute_result.first.return_value = profile_row
+    execute_result.all.return_value = []
     session = MagicMock()
     session.execute = AsyncMock(return_value=execute_result)
     session.scalars = AsyncMock(return_value=scalar_rows)
@@ -276,7 +355,7 @@ async def test_batch_read_deduplicates_and_preserves_requested_order() -> None:
     assert result.states == (first, second)
     assert result.goal == "career"
     assert result.interest == "technology"
-    session.execute.assert_awaited_once()
+    assert session.execute.await_count == 2  # profile join + chat error counts
     session.scalars.assert_awaited_once()
 
 
@@ -425,6 +504,7 @@ async def test_apply_atomically_updates_state_epoch_and_event() -> None:
     event = SimpleNamespace(
         user_id=user_id,
         concept_id="concept:grammar.past_simple",
+        source="lesson",
         outcome="correct",
         confidence=0.9,
         observed_at=NOW - timedelta(hours=1),
@@ -432,6 +512,7 @@ async def test_apply_atomically_updates_state_epoch_and_event() -> None:
         applied_at=None,
         claimed_at=NOW - timedelta(seconds=1),
         last_error_code="transient",
+        question_format=None,
     )
     state = SimpleNamespace(
         mastery_probability=0.5,
@@ -575,3 +656,131 @@ async def test_ingestion_stores_kg_ids_in_the_short_form() -> None:
     params = captured[0].compile(dialect=postgresql.dialect()).params
     assert "grammar:past_simple" in params.values()
     assert "concept:grammar.past_simple" not in params.values()
+
+
+@pytest.mark.asyncio
+async def test_a_skill_anchor_is_applied_without_a_concept_row() -> None:
+    """`skill:writing` carries a chat turn's skill score; scheduling it put a skill in the review queue."""
+    event = SimpleNamespace(
+        user_id=uuid4(),
+        concept_id="skill:writing",
+        source="chat",
+        outcome="correct",
+        confidence=0.6,
+        observed_at=NOW,
+        status="pending",
+        applied_at=None,
+        claimed_at=NOW,
+        last_error_code="transient",
+    )
+    session = MagicMock()
+    session.scalar = AsyncMock(return_value=event)
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    assert await apply_observation_event(session, uuid4(), now=NOW) is True
+
+    session.execute.assert_not_awaited()
+    assert event.status == "applied"
+    assert event.applied_at == NOW
+    assert event.claimed_at is None
+    assert event.last_error_code is None
+
+
+@pytest.mark.asyncio
+async def test_due_concepts_leave_out_study_and_skill_rows() -> None:
+    scalar_rows = MagicMock()
+    scalar_rows.all.return_value = []
+    session = MagicMock()
+    session.scalars = AsyncMock(return_value=scalar_rows)
+
+    await get_due_concepts_for_user(session, uuid4(), now=NOW)
+
+    sql = str(
+        session.scalars.await_args.args[0].compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "concept_id NOT LIKE 'eval:'" in sql
+    assert "concept_id NOT LIKE 'skill:'" in sql
+
+
+def test_a_self_graded_easy_is_weaker_evidence_than_a_typed_answer() -> None:
+    from app.services.learner_state import FORMAT_CONFIDENCE
+
+    assert FORMAT_CONFIDENCE["self_grade"] < FORMAT_CONFIDENCE["fill_blank"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question_format", "mastery_moves"), [("self_grade", False), ("fill_blank", True), (None, True)])
+async def test_apply_keeps_mastery_for_a_self_graded_event(question_format: str | None, mastery_moves: bool) -> None:
+    event = SimpleNamespace(
+        user_id=uuid4(), concept_id="vocab:apple", source="review", outcome="correct", confidence=0.6,
+        observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
+        question_format=question_format,
+    )
+    state = SimpleNamespace(
+        mastery_probability=0.5, stability_days=3.0, difficulty=0.5, attempt_count=1,
+        correct_count=1, error_count=0, last_interacted_at=NOW - timedelta(days=3),
+        next_review_at=None, state_version=2, algorithm_version=ALGORITHM_VERSION, updated_at=None,
+    )
+    session = MagicMock()
+    session.scalar = AsyncMock(side_effect=[event, state, SimpleNamespace(state_epoch=0, updated_at=None)])
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    await apply_observation_event(session, uuid4(), now=NOW)
+
+    assert (state.mastery_probability != 0.5) is mastery_moves
+    assert state.attempt_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("concept_id", "expected"),
+    [("eval:grammar:past_simple", "delta-fsrs-v3"), ("grammar:past_simple", ALGORITHM_VERSION)],
+)
+async def test_apply_picks_the_algorithm_by_concept(concept_id: str, expected: str) -> None:
+    event = SimpleNamespace(
+        user_id=uuid4(), concept_id=concept_id, source="lesson", outcome="correct", confidence=0.9,
+        observed_at=NOW, status="pending", applied_at=None, claimed_at=None, last_error_code=None,
+        question_format=None,
+    )
+    state = SimpleNamespace(
+        mastery_probability=0.5, stability_days=3.0, difficulty=0.5, attempt_count=1,
+        correct_count=1, error_count=0, last_interacted_at=NOW - timedelta(days=3),
+        next_review_at=None, state_version=2, algorithm_version="delta-fsrs-v3", updated_at=None,
+    )
+    profile = SimpleNamespace(state_epoch=0, updated_at=None)
+    session = MagicMock()
+    session.scalar = AsyncMock(side_effect=[event, state, profile])
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    await apply_observation_event(session, uuid4(), now=NOW)
+
+    assert state.algorithm_version == expected
+
+
+def test_translation_format_is_a_known_full_confidence_format() -> None:
+    assert FORMAT_CONFIDENCE["translation"] == 1.0
+
+
+
+@pytest.mark.asyncio
+async def test_apply_marks_a_chat_event_applied_without_touching_state_or_epoch() -> None:
+    event = SimpleNamespace(
+        user_id=uuid4(), concept_id="grammar:past_simple", source="chat", outcome="incorrect",
+        confidence=0.8, observed_at=NOW, status="retry", applied_at=None,
+        claimed_at=NOW, last_error_code="x",
+    )
+    session = MagicMock()
+    session.scalar = AsyncMock(return_value=event)
+    session.execute = AsyncMock()
+    session.flush = AsyncMock()
+
+    assert await apply_observation_event(session, uuid4(), now=NOW) is True
+
+    assert event.status == "applied" and event.applied_at == NOW
+    session.execute.assert_not_awaited()
+    assert session.scalar.await_count == 1

@@ -3,7 +3,9 @@ Middleware for Rate Limiting, Error Handling, and Request Logging
 Phase 1 & 5: System Reliability & Security
 """
 
+import re
 import time
+import math
 import logging
 from typing import Callable, Dict, List, Optional
 from collections import defaultdict
@@ -11,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.schemas.common import ErrorResponse, ErrorDetail, RequestMeta, ErrorCodes
 from app.core.logging_config import set_request_id
@@ -29,6 +33,8 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
             "/api/v1/auth/register": 100,
             "/api/v1/auth/forgot-password": 50,
             "/api/v1/auth/resend-verification": 50,
+            "/api/v1/auth/resend-verification/me": 50,
+            "/api/v1/auth/change-unverified-email": 50,
             "/api/v1/auth/admin/login": 100,
             "/api/v1/auth/admin/request-otp": 50,
             "/api/v1/auth/admin/verify-otp": 100,
@@ -42,6 +48,8 @@ def _build_strict_limits(is_dev: bool) -> Dict[str, int]:
         "/api/v1/auth/register": 5,         # 5 req/min — signup abuse
         "/api/v1/auth/forgot-password": 3,  # 3 req/min — email bombing
         "/api/v1/auth/resend-verification": 3,  # 3 req/min — email bombing
+        "/api/v1/auth/resend-verification/me": 3,
+        "/api/v1/auth/change-unverified-email": 3,
         "/api/v1/auth/admin/login": 5,
         "/api/v1/auth/admin/request-otp": 3,
         "/api/v1/auth/admin/verify-otp": 5,
@@ -75,6 +83,8 @@ _SENSITIVE_ROUTES_EXACT = {
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/resend-verification"),
+    ("POST", "/api/v1/auth/resend-verification/me"),
+    ("POST", "/api/v1/auth/change-unverified-email"),
     ("POST", "/api/v1/auth/admin/login"),
     ("POST", "/api/v1/auth/admin/request-otp"),
     ("POST", "/api/v1/auth/admin/verify-otp"),
@@ -104,6 +114,20 @@ def _is_sensitive_route(method: str, path: str) -> bool:
 class _RedisUnavailable(Exception):
     """Raised internally to distinguish a real Redis failure from a normal
     rate-limit rejection — never silently treated as 'allowed'."""
+
+
+_COUNT_SCRIPT = """
+local function hit(key, window)
+  local n = redis.call('INCR', key)
+  if n == 1 or redis.call('TTL', key) == -1 then redis.call('EXPIRE', key, window) end
+  return n
+end
+local m = hit(KEYS[1], 60)
+local h = hit(KEYS[2], 3600)
+local s = 0
+if KEYS[3] and m <= tonumber(ARGV[1]) and h <= tonumber(ARGV[2]) then s = hit(KEYS[3], 60) end
+return {m, h, s}
+"""
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -140,6 +164,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     # ── helpers ──────────────────────────────────────────────
 
     @staticmethod
+    def _allowlist() -> set[str]:
+        from app.core.config import settings
+        return {ip.strip() for ip in settings.RATE_LIMIT_ALLOWLIST.split(",") if ip.strip()}
+
+    @staticmethod
     def _client_ip(request: Request) -> str:
         # Only trust X-Forwarded-For when the direct peer is a configured trusted proxy.
         # Accepting the header unconditionally lets any client spoof their IP and
@@ -153,32 +182,47 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 return forwarded.split(",")[0].strip()
         return peer_ip or "unknown"
 
+    @staticmethod
+    def _limit_key(request: Request, client_ip: str) -> str:
+        """Verified learner id when the bearer token is ours, else the client IP.
+
+        Many learners share one IP (school, office, carrier NAT), so a per-IP budget
+        throttled all of them at once. The signature is verified here, never trusted
+        from the unverified claims, so a forged token falls back to the IP budget.
+        """
+        header = request.headers.get("authorization", "")
+        if header[:7].lower() != "bearer ":
+            return client_ip
+        from app.core.security import decode_token
+        token = header[7:].strip()
+        payload = decode_token(token)
+        if payload is not None:
+            request.state._verified_bearer = (token, payload)
+        sub = payload.get("sub") if payload else None
+        if not payload or payload.get("type") != "access" or payload.get("purpose") or not isinstance(sub, str) or not sub:
+            return client_ip
+        return f"u:{sub}"
+
     # ── Redis-backed counting ────────────────────────────────
 
-    async def _redis_check_and_increment(
-        self, redis_client, key: str, limit: int, window_seconds: int
-    ) -> tuple[bool, int]:
-        """
-        Atomically increment a sliding-window counter in Redis.
-        Returns (allowed: bool, current_count: int).
-        """
-        pipe = redis_client.pipeline(transaction=True)
+    async def _redis_count(
+        self,
+        redis_client,
+        min_key: str,
+        hr_key: str,
+        strict_key: str | None,
+    ) -> tuple[int, int, int]:
+        """One Redis call: bump the minute and hour counters, and the strict one only while both pass."""
+        keys = [min_key, hr_key] + ([strict_key] if strict_key else [])
         try:
-            pipe.incr(key)
-            pipe.ttl(key)
-            results = await pipe.execute()
-            current = int(results[0])
-            ttl = int(results[1])
-
-            # First request in window — set expiry
-            if ttl == -1:
-                await redis_client.expire(key, window_seconds)
-
-            return current <= limit, current
+            result = await redis_client.eval(
+                _COUNT_SCRIPT, len(keys), *keys, self.requests_per_minute, self.requests_per_hour
+            )
+            return int(result[0]), int(result[1]), int(result[2])
         except Exception as exc:
             raise _RedisUnavailable(str(exc)) from exc
 
-    async def _check_redis(self, client_ip: str, path: str):
+    async def _check_redis(self, client_ip: str, path: str, checked_at: float | None = None):
         """
         Check global + strict limits via Redis.
         Returns (allowed, minute_remaining, hour_remaining) or None if Redis
@@ -190,33 +234,25 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return None
 
         try:
-            now_minute = int(time.time() // 60)
-            now_hour = int(time.time() // 3600)
+            counter_time = time.time() if checked_at is None else checked_at
+            now_minute = int(counter_time // 60)
+            now_hour = int(counter_time // 3600)
 
             min_key = f"rl:min:{client_ip}:{now_minute}"
             hr_key = f"rl:hr:{client_ip}:{now_hour}"
-
-            min_ok, min_count = await self._redis_check_and_increment(
-                redis_client, min_key, self.requests_per_minute, 60
-            )
-            hr_ok, hr_count = await self._redis_check_and_increment(
-                redis_client, hr_key, self.requests_per_hour, 3600
-            )
-
-            if not min_ok:
-                return False, 0, max(0, self.requests_per_hour - hr_count)
-            if not hr_ok:
-                return False, max(0, self.requests_per_minute - min_count), 0
-
-            # Strict per-path limit (login, register, etc.)
             strict_limit = _STRICT_RATE_LIMITS.get(path)
-            if strict_limit is not None:
-                strict_key = f"rl:strict:{client_ip}:{path}:{now_minute}"
-                strict_ok, _ = await self._redis_check_and_increment(
-                    redis_client, strict_key, strict_limit, 60
-                )
-                if not strict_ok:
-                    return False, 0, max(0, self.requests_per_hour - hr_count)
+            strict_key = f"rl:strict:{client_ip}:{path}:{now_minute}" if strict_limit is not None else None
+
+            min_count, hr_count, strict_count = await self._redis_count(
+                redis_client, min_key, hr_key, strict_key
+            )
+
+            if min_count > self.requests_per_minute:
+                return False, 0, max(0, self.requests_per_hour - hr_count)
+            if hr_count > self.requests_per_hour:
+                return False, max(0, self.requests_per_minute - min_count), 0
+            if strict_limit is not None and strict_count > strict_limit:
+                return False, 0, max(0, self.requests_per_hour - hr_count)
 
             return (
                 True,
@@ -224,10 +260,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 max(0, self.requests_per_hour - hr_count),
             )
         except Exception as exc:
-            logger.warning(f"Redis rate-limit check failed, falling back to memory: {exc}")
+            logger.warning("Redis rate-limit check failed, falling back to memory: %s", exc)
             return None
 
     # ── In-memory fallback ───────────────────────────────────
+
+    def _sweep_memory(self, now: datetime, one_hr_ago: datetime) -> None:
+        """Drop buckets of idle keys so per-user keys cannot grow without bound."""
+        last = getattr(self, "_mem_swept", None)
+        if last is not None and (now - last).total_seconds() < 60:
+            return
+        self._mem_swept = now
+        for store, cutoff in ((self._mem_minute, now - timedelta(minutes=1)), (self._mem_hour, one_hr_ago)):
+            for key in [k for k, v in store.items() if not v or v[-1] <= cutoff]:
+                del store[key]
 
     def _check_memory(self, client_ip: str, path: str):
         """
@@ -237,6 +283,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         now = datetime.now(timezone.utc)
         one_min_ago = now - timedelta(minutes=1)
         one_hr_ago = now - timedelta(hours=1)
+
+        self._sweep_memory(now, one_hr_ago)
 
         # Prune stale entries
         self._mem_minute[client_ip] = [
@@ -274,6 +322,38 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             max(0, self.requests_per_hour - hr_count - 1),
         )
 
+    def _retry_after_seconds(
+        self, client_ip: str, path: str, minute_remaining: int, hour_remaining: int,
+        *, distributed: bool, checked_at: float | None = None,
+    ) -> int:
+        """Wait for the binding budget, using the same windows as its counter."""
+        if distributed:
+            now = time.time()
+            counter_time = now if checked_at is None else checked_at
+            windows = []
+            if minute_remaining == 0:
+                windows.append(60)
+            if hour_remaining == 0:
+                windows.append(3600)
+            # Redis may finish after the original minute/hour has rolled over.
+            # Keep its original window: a slow check must not impose a new hour.
+            waits = ((math.floor(counter_time / w) + 1) * w - now for w in windows)
+            return max(1, math.ceil(max(waits, default=60)))
+
+        now = datetime.now(timezone.utc)
+        waits = []
+        buckets = [
+            (self._mem_minute.get(client_ip, []), self.requests_per_minute, 60),
+            (self._mem_hour.get(client_ip, []), self.requests_per_hour, 3600),
+        ]
+        strict = _STRICT_RATE_LIMITS.get(path)
+        if strict is not None:
+            buckets.append((self._mem_minute.get(f"{client_ip}:{path}", []), strict, 60))
+        for entries, limit, window in buckets:
+            if limit > 0 and len(entries) >= limit:
+                waits.append(window - (now - entries[-limit]).total_seconds())
+        return max(1, math.ceil(max(waits, default=60)))
+
     # ── dispatch ─────────────────────────────────────────────
 
     # Paths exempt from rate limiting
@@ -307,17 +387,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_ip = self._client_ip(request)
 
         path = request.url.path
+        if client_ip in self._allowlist() and not _is_sensitive_route(request.method, path):
+            return await call_next(request)
         method = request.method
+        if not _is_sensitive_route(method, path) and path not in _STRICT_RATE_LIMITS:
+            client_ip = self._limit_key(request, client_ip)
 
         # Try Redis first, fallback to memory — except for sensitive routes,
         # which fail closed instead: a per-process memory fallback across
         # multiple worker replicas effectively multiplies the intended limit.
-        result = await self._check_redis(client_ip, path)
+        checked_at = time.time()
+        result = await self._check_redis(client_ip, path, checked_at)
+        distributed = result is not None
         if result is None:
             if _is_sensitive_route(method, path):
                 logger.error(
-                    f"Distributed rate limiter unavailable for sensitive route "
-                    f"{method} {path} — failing closed."
+                    "Distributed rate limiter unavailable for sensitive route "
+                    "%s %s — failing closed.", method, path
                 )
                 return self._unavailable_response()
             result = self._check_memory(client_ip, path)
@@ -325,10 +411,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         allowed, min_remaining, hr_remaining = result
 
         if not allowed:
-            logger.warning(f"Rate limit exceeded for IP: {client_ip} on {path}")
-            return self._rate_limit_response(
-                "Too many requests. Please try again later."
+            logger.warning("Rate limit exceeded for %s on %s", client_ip, path)
+            retry_after = self._retry_after_seconds(
+                client_ip, path, min_remaining, hr_remaining,
+                distributed=distributed, checked_at=checked_at,
             )
+            response = self._rate_limit_response(
+                "Too many requests. Please try again later.",
+                retry_after_seconds=retry_after,
+            )
+            response.headers["X-RateLimit-Limit-Minute"] = str(self.requests_per_minute)
+            response.headers["X-RateLimit-Remaining-Minute"] = str(min_remaining)
+            response.headers["X-RateLimit-Limit-Hour"] = str(self.requests_per_hour)
+            response.headers["X-RateLimit-Remaining-Hour"] = str(hr_remaining)
+            return response
 
         response = await call_next(request)
         response.headers["X-RateLimit-Limit-Minute"] = str(self.requests_per_minute)
@@ -352,19 +448,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             headers={"Retry-After": "5"},
         )
 
-    def _rate_limit_response(self, message: str) -> JSONResponse:
+    def _rate_limit_response(
+        self, message: str, retry_after_seconds: int = 60,
+    ) -> JSONResponse:
         """Return standardized rate limit error response."""
         error_response = ErrorResponse(
             error=ErrorDetail(
                 code=ErrorCodes.RATE_LIMITED,
                 message=message,
-                details={"retry_after_seconds": 60}
+                details={"retry_after_seconds": retry_after_seconds}
             )
         )
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             content=error_response.model_dump(mode="json"),
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after_seconds)},
         )
 
 
@@ -380,7 +478,7 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         except Exception as exc:
-            logger.exception(f"Unhandled exception: {exc}")
+            logger.exception("Unhandled exception: %s", exc)
             
             error_response = ErrorResponse(
                 error=ErrorDetail(
@@ -395,117 +493,226 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             )
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
+class RequestLoggingMiddleware:
     """
     Request/Response logging middleware.
     Phase 5: Observability and monitoring.
     """
-    
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Log request and response details."""
-        
-        # Start timer
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         start_time = time.time()
-        
-        # Log request
-        logger.info(
-            f"Request: {request.method} {request.url.path} "
-            f"from {request.client.host if request.client else 'unknown'}"
-        )
-        
-        # Process request
+        request = Request(scope)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Request: %s %s from %s", request.method, request.url.path,
+                request.client.host if request.client else "unknown",
+            )
+
+        async def send_logged(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+                await record_request_error(request, status_code)
+                duration_ms = (time.time() - start_time) * 1000
+                # Healthy fast responses are in the gateway access log (same request id); the
+                # backend keeps the ones worth a trace: errors and slow requests.
+                level = logging.INFO if status_code >= 400 or duration_ms >= 1000 else logging.DEBUG
+                if logger.isEnabledFor(level):
+                    logger.log(
+                        level, "Response: %s %s Status: %s Duration: %.2fms",
+                        request.method, request.url.path, status_code, duration_ms,
+                    )
+                MutableHeaders(scope=message)["X-Response-Time"] = f"{duration_ms:.2f}ms"
+            await send(message)
+
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, send_logged)
         except Exception as exc:
-            # Log error
             duration_ms = (time.time() - start_time) * 1000
             logger.error(
-                f"Request failed: {request.method} {request.url.path} "
-                f"Duration: {duration_ms:.2f}ms Error: {exc}"
+                "Request failed: %s %s Duration: %.2fms Error: %s",
+                request.method, request.url.path, duration_ms, exc,
             )
             raise
-        
-        await record_request_error(request, response.status_code)
-
-        # Calculate duration
-        duration_ms = (time.time() - start_time) * 1000
-        
-        # Log response
-        logger.info(
-            f"Response: {request.method} {request.url.path} "
-            f"Status: {response.status_code} "
-            f"Duration: {duration_ms:.2f}ms"
-        )
-        
-        # Add timing header
-        response.headers["X-Response-Time"] = f"{duration_ms:.2f}ms"
-        
-        return response
 
 
-class RequestIDMiddleware(BaseHTTPMiddleware):
+_INCOMING_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+
+class RequestIDMiddleware:
     """
-    Add unique request ID to each request.
-    Phase 1: Essential for tracking and debugging.
+    Give each request an ID. A well-formed X-Request-ID from the gateway is kept so
+    one id follows a request from the client through nginx to the backend and AI.
     """
-    
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        """Add request ID to request state."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
         import uuid
-        
-        request_id = str(uuid.uuid4())
-        request.state.request_id = request_id
+
+        incoming = Headers(scope=scope).get("x-request-id", "")
+        request_id = incoming if _INCOMING_REQUEST_ID.match(incoming) else str(uuid.uuid4())
+        scope.setdefault("state", {})["request_id"] = request_id
         set_request_id(request_id)
 
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
-        
-        return response
+        async def send_with_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Request-ID"] = request_id
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
 
 
-class PrivateNetworkAccessMiddleware(BaseHTTPMiddleware):
+class PrivateNetworkAccessMiddleware:
     """
     Handle Chrome's Private Network Access (CORS-RFC1918) for all requests.
-    
+
     Chrome 94+ requires Access-Control-Allow-Private-Network: true header
     on BOTH the OPTIONS preflight AND the actual request response.
     Without this header on the actual request, Chrome blocks it with 'Failed to fetch'.
     """
 
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Check if this is a private network access request
-        has_pna_header = (
-            request.headers.get("access-control-request-private-network") == "true"
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        wants_pna = (
+            Headers(scope=scope).get("access-control-request-private-network") == "true"
+            or scope["method"] == "OPTIONS"
         )
-        
-        response = await call_next(request)
-        
-        # Add PNA header to response if request had it (for both OPTIONS and actual requests)
-        if has_pna_header or request.method == "OPTIONS":
-            response.headers["Access-Control-Allow-Private-Network"] = "true"
-        
-        return response
+        if not wants_pna:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_pna(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Access-Control-Allow-Private-Network"] = "true"
+            await send(message)
+
+        await self.app(scope, receive, send_with_pna)
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+_NO_STORE_PATHS = frozenset({
+    "/api/v1/auth/verify-email",
+    "/api/v1/auth/reset-password",
+    "/api/v1/auth/forgot-password",
+})
+
+
+class SecurityHeadersMiddleware:
     """
     Middleware to add defense-in-depth secure security headers to all responses.
     """
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        if "Content-Security-Policy" not in response.headers:
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; frame-ancestors 'none'; object-src 'none';"
-            )
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if request.url.path in {
-            "/api/v1/auth/verify-email",
-            "/api/v1/auth/reset-password",
-            "/api/v1/auth/forgot-password",
-        }:
-            response.headers["Cache-Control"] = "no-store"
-        return response
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["X-XSS-Protection"] = "1; mode=block"
+                if "Content-Security-Policy" not in headers:
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; frame-ancestors 'none'; object-src 'none';"
+                    )
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                if path in _NO_STORE_PATHS:
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class ForwardedProtoMiddleware:
+    """Respect x-forwarded-proto so the request scheme follows the reverse proxy."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            proto = Headers(scope=scope).get("x-forwarded-proto")
+            if proto:
+                scope["scheme"] = proto
+        await self.app(scope, receive, send)
+
+
+class RequestBodyLimitMiddleware:
+    """Reject requests with bodies larger than `limit_for(path)`."""
+
+    def __init__(self, app: ASGIApp, limit_for: Callable[[str], int]) -> None:
+        self.app = app
+        self.limit_for = limit_for
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = self.limit_for(scope["path"])
+        content_length = Headers(scope=scope).get("content-length")
+        try:
+            declared_length = int(content_length) if content_length else None
+        except ValueError:
+            await JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})(scope, receive, send)
+            return
+        too_large = JSONResponse(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            content={"detail": "Request body too large"},
+        )
+        if declared_length is not None and declared_length > limit:
+            await too_large(scope, receive, send)
+            return
+        if scope["method"] not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+
+        class _RequestBodyTooLarge(Exception):
+            pass
+
+        received = 0
+        started = False
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise _RequestBodyTooLarge
+            return message
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _RequestBodyTooLarge:
+            if started:
+                raise
+            await too_large(scope, receive, send)

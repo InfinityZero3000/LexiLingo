@@ -2,8 +2,9 @@
 Generate High-Quality Course Exercises via Groq
 ===============================================
 Queries the database for lessons with empty content (or, with --regenerate,
-lessons whose content is playable but weak, skipping published courses unless
---include-published), calls Groq concurrently over the
+lessons whose content is playable but weak). Lessons of published courses are
+never touched: AI output reaches learners only through a draft course and a
+named reviewer's approval. It calls Groq concurrently over the
 configured key pool to generate 5 exercises per lesson from the course topic,
 level and lesson title, maps them to visual templates (ui_type), and saves
 them through the ORM (so the content hook runs). A lesson is only overwritten
@@ -31,7 +32,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.core.database import AsyncSessionLocal
-from app.models.course import Lesson
+from app.models.course import Course, Lesson
 from app.services.exercise_generation import (  # noqa: F401  (re-exported for tests/tools)
     ExerciseGenerationFailed,
     ExerciseGenerationUnavailable,
@@ -113,10 +114,16 @@ async def process_lesson(sem: asyncio.Semaphore, client: httpx.AsyncClient, less
             async with AsyncSessionLocal() as db:
                 try:
                     lesson = await db.get(Lesson, UUID(lesson_id))
+                    course = await db.get(Course, lesson.course_id)
+                    if course is not None and course.is_published:
+                        print(f"   [SKIPPED] '{lesson_title}': its course was published meanwhile")
+                        return False
                     _previous_content[lesson_id] = lesson.content
                     save_backup()
                     new_content = generated_content(exercises, GROQ_MODEL)
                     lesson.content = new_content
+                    lesson.review_status = "needs_review"
+                    lesson.reviewed_by = lesson.reviewed_at = lesson.reviewed_content_hash = None
                     lesson.content_version = (lesson.content_version or 1) + 1
                     await db.commit()
                     print(f"   [SUCCESS] Saved {len(exercises)} exercises to '{lesson_title}'")
@@ -140,7 +147,6 @@ async def main():
     delay = 4.0
     concurrency = 2
     regenerate = "--regenerate" in sys.argv
-    include_published = "--include-published" in sys.argv
 
     for arg in sys.argv:
         if arg.startswith("--limit="):
@@ -154,7 +160,7 @@ async def main():
     print("LEXILINGO COURSE EXERCISES AI GENERATOR & SEEDER")
     print(
         f"Settings: concurrency={concurrency}, delay={delay}s, limit={limit}, "
-        f"regenerate={regenerate}, include_published={include_published}"
+        f"regenerate={regenerate}"
     )
     print("=" * 80)
 
@@ -173,7 +179,7 @@ async def main():
             lessons_to_process = []
             skipped_published = 0
             for row in result.fetchall():
-                if row[6] and not include_published:
+                if row[6]:
                     skipped_published += 1
                     continue
                 content = row[5]
@@ -192,16 +198,14 @@ async def main():
                 FROM lessons l
                 JOIN courses c ON l.course_id = c.id
                 JOIN units u ON l.unit_id = u.id
-                WHERE l.content IS NULL OR CAST(l.content AS text) = 'null' OR CAST(l.content AS text) = '{}'
+                WHERE (l.content IS NULL OR CAST(l.content AS text) = 'null' OR CAST(l.content AS text) = '{}')
+                  AND c.is_published = false
                 ORDER BY c.created_at, u.order_index, l.order_index
             '''))
             lessons_to_process = result.fetchall()
 
     if regenerate and skipped_published:
-        print(
-            f"Skipped {skipped_published} lessons of published courses "
-            "(pass --include-published to rewrite them)."
-        )
+        print(f"Skipped {skipped_published} lessons of published courses (unpublish a course first to rewrite it).")
     print(f"Found {len(lessons_to_process)} lessons requiring exercise data.")
     if not lessons_to_process:
         print("All lessons already have exercise content. Nothing to do!")

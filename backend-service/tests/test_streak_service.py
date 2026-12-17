@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.models.progress import DailyActivity
+from app.models.progress import DailyActivity, Streak
 from app.services import streak_service
 from app.services.streak_service import update_user_streak
 
@@ -17,31 +17,83 @@ def _result(value=None):
 
 
 @pytest.mark.asyncio
-async def test_update_user_streak_uses_utc_service_date(monkeypatch):
+async def test_update_user_streak_uses_utc_service_date(monkeypatch, db_session, test_user):
     fixed_today = date(2026, 6, 26)
     monkeypatch.setattr(streak_service, "_utc_today", lambda: fixed_today)
-    monkeypatch.setattr(
-        streak_service,
-        "check_achievements_for_user",
-        AsyncMock(return_value=[]),
-    )
+    monkeypatch.setattr(streak_service, "check_achievements_for_user", AsyncMock(return_value=[]))
     monkeypatch.setattr(streak_service, "delete_cached", AsyncMock())
 
-    db = MagicMock()
-    db.execute = AsyncMock(side_effect=[_result(None), _result(None)])
-    db.add = MagicMock()
-    db.flush = AsyncMock()
-
-    streak, increased, saved, achievements = await update_user_streak(
-        db,
-        uuid4(),
-    )
+    streak, increased, saved, achievements = await update_user_streak(db_session, test_user.id)
 
     assert streak.last_activity_date == fixed_today
     assert streak.current_streak == 1
+    assert streak.longest_streak == 1
+    assert streak.total_days_active == 1
     assert increased is True
     assert saved is False
     assert achievements == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_first_requests_create_one_streak_row(db_engine):
+    """The app opens Home and the bootstrap fan-out together: every first request of a new learner
+    used to INSERT its own row and the loser died on ix_streaks_user_id (a 500 on /progress/streak)."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.models.user import User
+    from app.services.streak_service import ensure_streak_row
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as s:
+        user = User(email=f"race-{uuid4().hex[:8]}@example.com", username=f"race{uuid4().hex[:8]}", hashed_password="x")
+        s.add(user)
+        await s.commit()
+        user_id = user.id
+
+    async def first_request() -> None:
+        async with factory() as s:
+            await ensure_streak_row(s, user_id)
+            await s.commit()
+
+    await asyncio.gather(*(first_request() for _ in range(8)))
+
+    async with factory() as s:
+        rows = (await s.execute(select(Streak).where(Streak.user_id == user_id))).scalars().all()
+    assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_first_activity_counts_one_day(monkeypatch, db_engine):
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.models.user import User
+
+    fixed_today = date(2026, 6, 26)
+    monkeypatch.setattr(streak_service, "_utc_today", lambda: fixed_today)
+    monkeypatch.setattr(streak_service, "check_achievements_for_user", AsyncMock(return_value=[]))
+    monkeypatch.setattr(streak_service, "delete_cached", AsyncMock())
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as s:
+        user = User(email=f"race-{uuid4().hex[:8]}@example.com", username=f"race{uuid4().hex[:8]}", hashed_password="x")
+        s.add(user)
+        await s.commit()
+        user_id = user.id
+
+    async def activity() -> None:
+        async with factory() as s:
+            await update_user_streak(s, user_id)
+            await s.commit()
+
+    await asyncio.gather(*(activity() for _ in range(4)))
+
+    async with factory() as s:
+        streak = (await s.execute(select(Streak).where(Streak.user_id == user_id))).scalar_one()
+    assert (streak.current_streak, streak.total_days_active, streak.last_activity_date) == (1, 1, fixed_today)
 
 
 @pytest.mark.asyncio

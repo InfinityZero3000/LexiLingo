@@ -102,7 +102,10 @@ class LessonStartResponse(BaseModel):
     total_questions: int
     lives_remaining: int = 3
     hints_available: int = 3
-    
+    # On resume: the questions this attempt already graded. A client that starts
+    # again at question 1 would be told the old verdict for whatever it picked.
+    answered_question_ids: List[str] = Field(default_factory=list)
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -116,8 +119,11 @@ class AnswerSubmitRequest(BaseModel):
     confidence_score: Optional[float] = Field(None, ge=0.0, le=1.0)
 
 
+QUESTION_ID_MAX_LENGTH = 255  # QuestionAttempt.question_id storage limit
+
+
 class LessonHintRequest(BaseModel):
-    question_id: str = Field(..., min_length=1, max_length=100)
+    question_id: str = Field(..., min_length=1, max_length=QUESTION_ID_MAX_LENGTH)
 
 
 class LessonHintResponse(BaseModel):
@@ -154,6 +160,7 @@ class LessonCompleteResponse(BaseModel):
     final_score: float
     pass_threshold: int = Field(..., ge=0, le=100)
     total_xp_earned: int
+    unit_gems_awarded: int = 0
     time_spent_seconds: int
     accuracy: float = Field(..., ge=0.0, le=100.0)
     stars_earned: int = Field(..., ge=0, le=3)
@@ -202,6 +209,10 @@ class UnitProgressRoadmap(BaseModel):
     """Unit progress for roadmap display"""
     unit_id: UUID
     unit_number: int
+    reward_gems: int
+    reward_claimed: bool
+    bonus_gems: int
+    bonus_claimed: bool
     title: str
     description: Optional[str] = None
     

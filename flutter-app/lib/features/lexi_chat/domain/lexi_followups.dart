@@ -1,9 +1,14 @@
+import 'package:lexilingo_app/features/chat/domain/chat_blocks.dart';
 import 'package:lexilingo_app/features/lexi_chat/domain/entities/lexi_message.dart';
 
 /// [i18nKey] is what the learner reads (their app language); [prompt] is what
 /// Lexi receives — always English, since Lexi only works in English.
 enum LexiFollowup {
   explainMistake('lexiChat.followupExplainMistake', 'Explain my mistake'),
+  visualize(
+    'lexiChat.followupVisualize',
+    'Visualize that with a clear grammar formula or comparison card and examples',
+  ),
   useInSentence(
     'lexiChat.followupUseInSentence',
     'Use that word in a sentence',
@@ -29,6 +34,18 @@ bool endsWithQuestion(String text) {
   return tail.contains('?') || tail.contains('？');
 }
 
+/// A separate visualization adds no value when a card is already present.
+bool canVisualizeExplanation(LexiMessage message) {
+  final text = message.content.trim();
+  if (text.isEmpty || hasVisualChatBlock(text)) return false;
+  return text.contains('**') ||
+      text.contains('\n•') ||
+      text.contains('\n- ') ||
+      text.contains('\n* ') ||
+      message.hasCorrections ||
+      message.linkedConcepts.isNotEmpty;
+}
+
 /// Chips that fit what Lexi just said, strongest signal first, at most [max].
 /// Answers to Lexi's question come from the server, not from here.
 List<LexiFollowup> lexiFollowups(
@@ -41,14 +58,16 @@ List<LexiFollowup> lexiFollowups(
   final picks = <LexiFollowup>[
     if (message.hasCorrections) LexiFollowup.explainMistake,
     if (text.contains('```vocab')) LexiFollowup.useInSentence,
-    if (text.contains('```vocab') || text.contains('```fix'))
+    if (text.contains('```vocab') ||
+        text.contains('```fix') ||
+        text.contains('```grammar') ||
+        text.contains('```compare'))
       LexiFollowup.quizMe,
-    if (text.contains('```steps') || text.contains('|---'))
-      LexiFollowup.giveExample,
+    if (canVisualizeExplanation(message)) LexiFollowup.visualize,
     LexiFollowup.giveExample,
     LexiFollowup.simpler,
     if (nativeLanguage != 'en') LexiFollowup.translate,
     if (!isQuestion) LexiFollowup.keepGoing,
   ];
-  return picks.toSet().take(max).toList();
+  return picks.take(max).toList();
 }

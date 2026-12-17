@@ -19,6 +19,8 @@ import {
 import { useI18n } from "../lib/i18n";
 import { downloadCSV } from "../lib/csvExport";
 import { formatAdminDate } from "../lib/dateFilter";
+import { Pencil, Trash2 } from "lucide-react";
+import { RowAction } from "../components/RowAction";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const PAGE_SIZE = 50;
@@ -395,8 +397,8 @@ export const VocabularyPage = () => {
                 header: t.common.actions,
                 render: (row) => (
                   <div className="table-actions">
-                    <button className="ghost-button small" onClick={() => handleEdit(row)}>{t.common.edit}</button>
-                    <button className="ghost-button small danger" onClick={() => handleDelete(row)}>{t.common.delete}</button>
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",

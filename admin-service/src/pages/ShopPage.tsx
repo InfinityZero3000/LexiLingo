@@ -21,6 +21,8 @@ import {
 import { ImageUrlField } from "../components/ImageUrlField";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { useI18n } from "../lib/i18n";
+import { RowAction } from "../components/RowAction";
+import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 
 // Used until GET /gamification/item-types answers. The backend refuses any
 // type outside its ITEM_TYPE_REGISTRY, so this list is a convenience only.
@@ -473,20 +475,9 @@ export const ShopPage = () => {
                 header: t.common.actions,
                 render: (row) => (
                   <div className="table-actions">
-                    <button
-                      className="ghost-button small"
-                      style={{ borderRadius: 9999 }}
-                      onClick={() => handleToggle(row)}
-                      title={row.is_available ? t.shop.hide : t.shop.show}
-                    >
-                      {row.is_available ? t.shop.hide : t.shop.show}
-                    </button>
-                    <button className="ghost-button small" style={{ borderRadius: 9999 }} onClick={() => handleEdit(row)}>
-                      {t.common.edit}
-                    </button>
-                    <button className="ghost-button small danger" style={{ borderRadius: 9999 }} onClick={() => handleDelete(row)}>
-                      {t.common.delete}
-                    </button>
+                    <RowAction label={row.is_available ? t.shop.hide : t.shop.show} icon={row.is_available ? EyeOff : Eye} onClick={() => handleToggle(row)} />
+                    <RowAction label={t.common.edit} icon={Pencil} onClick={() => handleEdit(row)} />
+                    <RowAction label={t.common.delete} icon={Trash2} danger onClick={() => handleDelete(row)} />
                   </div>
                 ),
                 align: "right",

@@ -124,3 +124,28 @@ async def test_cancelled_first_waiter_does_not_duplicate_initialization(monkeypa
     instance = await second
     assert instance is orchestrator_module._orchestrator
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_warmup_returns_freed_heap_to_the_os_once_the_stack_is_built(monkeypatch):
+    from types import SimpleNamespace
+
+    from api.services import jit_graph_service
+    from api.services.trace_cag import retrieve
+
+    order: list[str] = []
+
+    async def build_retrieval():
+        order.append("retrieval")
+
+    monkeypatch.setattr(retrieve, "_get_retrieval_v3", build_retrieval)
+    monkeypatch.setattr(
+        jit_graph_service,
+        "get_jit_graph_service",
+        lambda: SimpleNamespace(_load_config=lambda: SimpleNamespace(enabled=False)),
+    )
+    monkeypatch.setattr(model_gateway, "release_heap", lambda: order.append("trim"))
+
+    await orchestrator_module.AIOrchestrator._warm_retrieval_stack()
+
+    assert order == ["retrieval", "trim"]

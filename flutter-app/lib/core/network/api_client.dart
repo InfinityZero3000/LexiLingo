@@ -1,15 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import '../services/progress_refresh_coordinator.dart';
+
 import 'package:http/http.dart' as http;
+
 import '../error/exceptions.dart';
+import '../services/progress_refresh_coordinator.dart';
+import '../services/user_scope_service.dart';
 import 'api_config.dart';
+import 'bootstrap_seed.dart';
 import 'interceptors/api_interceptor.dart';
 import 'interceptors/logging_interceptor.dart';
 import 'models.dart';
 import 'network_info.dart';
 import 'response_models.dart';
+import 'token_subject.dart';
 
 /// HTTP client with basic interceptors, connectivity check, and error mapping.
 class ApiClient {
@@ -20,6 +25,13 @@ class ApiClient {
   final NetworkInfo _networkInfo;
   final Future<Map<String, String>> Function()? _authHeaderProvider;
   final Future<bool> Function()? _onUnauthorized;
+  final DateTime Function() _now;
+  final Map<String, Future<ApiResponse>> _pendingReads = {};
+  final Map<String, ({DateTime until, String body})> _readCooldowns = {};
+  late final BootstrapSeedStore _seeds = BootstrapSeedStore(now: _now);
+  ({int? epoch, int? revision, DateTime at})? _lastPrime;
+  static const _primeEvery = Duration(seconds: 20);
+  int _writes = 0;
 
   ApiClient({
     this.progressCoordinator,
@@ -30,6 +42,7 @@ class ApiClient {
     bool enableLogging = false,
     Future<Map<String, String>> Function()? authHeaderProvider,
     Future<bool> Function()? onUnauthorized,
+    DateTime Function()? now,
   }) : _client = client ?? http.Client(),
        _baseUrl = (baseUrl ?? ApiConfig.baseUrl).replaceAll(RegExp(r'/+$'), ''),
        _interceptors = [
@@ -38,7 +51,8 @@ class ApiClient {
        ],
        _networkInfo = networkInfo ?? NetworkInfoImpl(),
        _authHeaderProvider = authHeaderProvider,
-       _onUnauthorized = onUnauthorized;
+       _onUnauthorized = onUnauthorized,
+       _now = now ?? DateTime.now;
 
   Future<Map<String, String>> _buildHeaders(
     Map<String, String>? headers,
@@ -67,6 +81,64 @@ class ApiClient {
     if (path.startsWith('http')) return Uri.parse(path);
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$_baseUrl$normalizedPath');
+  }
+
+  String _seedKey(Uri uri) {
+    final basePath = Uri.parse(_baseUrl).path;
+    final path = uri.path.startsWith(basePath)
+        ? uri.path.substring(basePath.length)
+        : uri.path;
+    return BootstrapSeedStore.keyFor(path, uri.queryParameters);
+  }
+
+  /// One request for the reads Home and Profile make separately; later GETs of those paths are
+  /// served from it once. Fails open: an older server (404) or any error just means no seeds.
+  Future<void> primeBootstrap() async {
+    final coordinator = progressCoordinator;
+    final last = _lastPrime;
+    if (last != null &&
+        last.epoch == coordinator?.sessionEpoch &&
+        last.revision == coordinator?.revision &&
+        _now().difference(last.at) < _primeEvery) {
+      return;
+    }
+    _lastPrime = (
+      epoch: coordinator?.sessionEpoch,
+      revision: coordinator?.revision,
+      at: _now(),
+    );
+    final writesAtStart = _writes;
+    try {
+      final response = await _sendRaw(
+        'GET',
+        _resolve('/users/me/bootstrap'),
+        timeout: const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200 || _writes != writesAtStart) {
+        _lastPrime = null;
+        return;
+      }
+      final sections =
+          (jsonDecode(response.body) as Map)['data']['sections'] as Map;
+      for (final section in sections.values) {
+        if (section is! Map ||
+            section['status'] != 200 ||
+            section['body'] == null) {
+          continue;
+        }
+        final target = Uri.parse(
+          _resolve(section['path'] as String).toString(),
+        );
+        _seeds.put(
+          _seedKey(target),
+          jsonEncode(section['body']),
+          epoch: coordinator?.sessionEpoch,
+          revision: coordinator?.revision,
+        );
+      }
+    } catch (_) {
+      _lastPrime = null;
+    }
   }
 
   /// GET request returning unwrapped data
@@ -100,6 +172,22 @@ class ApiClient {
     final uri = _resolve(path);
     return _send('POST', uri, headers: headers, body: body, timeout: timeout);
   }
+
+  /// Bind persisted writes to their owner, including token-refresh retries.
+  Future<Map<String, dynamic>> postForUser(
+    String path, {
+    required String userId,
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    _resolve(path),
+    headers: headers,
+    body: body,
+    expectedUserId: userId,
+    timeout: timeout,
+  );
 
   /// PUT request returning unwrapped data
   Future<Map<String, dynamic>> put(
@@ -316,6 +404,7 @@ class ApiClient {
     Map<String, String>? headers,
     Object? body,
     Duration? timeout,
+    String? expectedUserId,
   }) async {
     final requestEpoch = progressCoordinator?.sessionEpoch;
     try {
@@ -324,6 +413,7 @@ class ApiClient {
         uri,
         headers: headers,
         expectedSessionEpoch: requestEpoch,
+        expectedUserId: expectedUserId,
         body: body,
         timeout: timeout,
       );
@@ -334,6 +424,7 @@ class ApiClient {
         uri,
         headers: headers,
         expectedSessionEpoch: requestEpoch,
+        expectedUserId: expectedUserId,
         body: body,
         timeout: timeout,
       );
@@ -364,34 +455,145 @@ class ApiClient {
     Duration? timeout,
     int progressRetries = 0,
     int? expectedSessionEpoch,
+    String? expectedUserId,
+  }) async {
+    if (method != 'GET') {
+      // Any write may change what a seeded read would say (a profile edit is not a progress mutation).
+      _writes++;
+      _seeds.clear();
+    }
+    if (method == 'GET' && body == null) {
+      final seeded = _seeds.take(
+        _seedKey(uri),
+        epoch: expectedSessionEpoch ?? progressCoordinator?.sessionEpoch,
+        revision: progressCoordinator?.revision,
+      );
+      if (seeded != null) {
+        return ApiResponse(statusCode: 200, uri: uri, body: seeded);
+      }
+    }
+    // Custom request hooks may mutate identity/headers after this boundary.
+    // Preserve their per-request behavior instead of sharing an unsafe key.
+    if (method != 'GET' ||
+        body != null ||
+        _interceptors.any((hook) => hook is! LoggingInterceptor)) {
+      return _sendRawUnshared(
+        method,
+        uri,
+        headers: headers,
+        body: body,
+        timeout: timeout,
+        progressRetries: progressRetries,
+        expectedSessionEpoch: expectedSessionEpoch,
+        expectedUserId: expectedUserId,
+      );
+    }
+    final epoch = expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
+    _requireSessionEpoch(epoch);
+    final resolved = await _buildHeaders(headers);
+    _requireSessionEpoch(epoch);
+    final names = resolved.keys.toList()..sort();
+    // Only concurrent identical reads share a response. Identity, language and
+    // progress revision remain boundaries; completed reads are never cached.
+    final key = jsonEncode([
+      uri.toString(),
+      epoch,
+      progressCoordinator?.revision,
+      timeout?.inMicroseconds,
+      progressRetries,
+      [
+        for (final name in names) [name, resolved[name]],
+      ],
+    ]);
+    final pending = _pendingReads[key];
+    if (pending != null) return pending;
+    final run = _sendRawUnshared(
+      method,
+      uri,
+      headers: headers,
+      timeout: timeout,
+      progressRetries: progressRetries,
+      expectedSessionEpoch: epoch,
+      resolvedHeaders: resolved,
+    );
+    _pendingReads[key] = run;
+    return run.whenComplete(() {
+      if (identical(_pendingReads[key], run)) _pendingReads.remove(key);
+    });
+  }
+
+  Future<ApiResponse> _sendRawUnshared(
+    String method,
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+    int progressRetries = 0,
+    int? expectedSessionEpoch,
+    String? expectedUserId,
+    Map<String, String>? resolvedHeaders,
   }) async {
     final requestEpoch =
         expectedSessionEpoch ?? progressCoordinator?.sessionEpoch;
     final readRevision = progressCoordinator?.revision;
+    _requireSessionEpoch(requestEpoch);
+    // The backend's global per-IP limit covers all reads. Honor its cooldown
+    // locally so repeated retry taps and tab changes do not prolong a burst.
+    // Writes (including login) keep their own server-side protection.
+    final origin = uri.origin;
+    final cooldown = _readCooldowns[origin];
+    if (method == 'GET' && cooldown != null) {
+      if (_now().isBefore(cooldown.until)) {
+        return ApiResponse(statusCode: 429, uri: uri, body: cooldown.body);
+      }
+      _readCooldowns.remove(origin);
+    }
     if (!await _networkInfo.isConnected) {
       throw ServerException('No network connection');
     }
 
     _requireSessionEpoch(requestEpoch);
-    final resolvedHeaders = await _buildHeaders(headers);
+    final requestHeaders = resolvedHeaders ?? await _buildHeaders(headers);
     _requireSessionEpoch(requestEpoch);
 
     final req = ApiRequest(
       method: method,
       uri: uri,
-      headers: resolvedHeaders,
+      headers: requestHeaders,
       body: body,
     );
 
     await _notifyRequest(req);
 
-    var maxRetries = _maxRetries;
+    // Buying and using an item are not idempotent: a resend after a lost
+    // response would charge or consume twice.
+    var maxRetries =
+        method == 'POST' &&
+            (uri.path.endsWith('/gamification/shop/purchase') ||
+                uri.path.endsWith('/gamification/inventory/use'))
+        ? 0
+        : _maxRetries;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
         // Linear back-off: 1 s on first retry, 2 s on second.
         await Future.delayed(Duration(seconds: attempt));
       }
 
+      if (expectedUserId != null) {
+        // Stored credentials can rotate before the session coordinator hears
+        // about a switch. Inspect the actual outgoing JWT after interceptors.
+        final active = await UserScopeService.getActiveUserId();
+        final auth = req.headers.entries
+            .where((entry) => entry.key.toLowerCase() == 'authorization')
+            .singleOrNull
+            ?.value;
+        if (active != expectedUserId ||
+            auth == null ||
+            !auth.startsWith('Bearer ') ||
+            tokenSubject(auth.substring(7)) != expectedUserId) {
+          throw const UnauthorizedException('Queued request owner changed');
+        }
+      }
       try {
         _requireSessionEpoch(requestEpoch);
         final response = await _dispatch(
@@ -400,12 +602,34 @@ class ApiClient {
           req.headers,
           body,
         ).timeout(timeout ?? ApiConfig.receiveTimeout);
+        _requireSessionEpoch(requestEpoch);
 
         final apiResponse = ApiResponse(
           statusCode: response.statusCode,
           uri: uri,
           body: response.body,
         );
+        if (method == 'GET' && response.statusCode == 429) {
+          // Our API sends Retry-After as delta-seconds. If an upstream omits
+          // it, retain the backend's documented 60-second default.
+          int? retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
+          if (retryAfter == null) {
+            try {
+              final payload = jsonDecode(response.body);
+              final seconds =
+                  payload['error']?['details']?['retry_after_seconds'];
+              if (seconds is num) retryAfter = seconds.toInt();
+            } catch (_) {
+              // Non-JSON upstream errors retain the conservative default.
+            }
+          }
+          final seconds = (retryAfter ?? 60).clamp(1, 3600);
+          final until = _now().add(Duration(seconds: seconds));
+          final previous = _readCooldowns[origin];
+          if (previous == null || until.isAfter(previous.until)) {
+            _readCooldowns[origin] = (until: until, body: response.body);
+          }
+        }
 
         if (method == 'GET' && _gatewayStatuses.contains(response.statusCode)) {
           maxRetries = _maxGatewayRetries;

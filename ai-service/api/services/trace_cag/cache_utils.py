@@ -22,6 +22,7 @@ import re
 import time
 from collections import Counter
 from dataclasses import asdict, replace
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Mapping, Optional, Sequence
 
 from api.services.trace_cag.state import (
@@ -843,15 +844,56 @@ def prompt_profile_version(profile: Mapping[str, Any]) -> str:
     return stable_version_token({**projection, "top_error": top_error}, prefix="profile")
 
 
-def struggling_concept(concept_states: Mapping[str, Any], root_causes: Sequence[Any]) -> str:
-    """The root cause a reply reinforces as a persistent weakness: two errors and mastery under 0.55."""
+STRUGGLING_WINDOW_DAYS = 14
+STRUGGLING_CHAT_ERRORS = 2
+STRUGGLING_MIN_ATTEMPTS = 3
+STRUGGLING_MASTERY_BELOW = 0.4
+
+
+def _within_window(value: Any, now: datetime) -> bool:
+    from api.services.learner_overlay import _as_datetime
+
+    moment = _as_datetime(value)
+    if moment is None:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return timedelta(0) <= now - moment <= timedelta(days=STRUGGLING_WINDOW_DAYS)
+
+
+def struggling_concept(
+    concept_states: Mapping[str, Any],
+    chat_errors: Mapping[str, Any],
+    root_causes: Sequence[Any],
+    now: datetime,
+) -> str:
+    """The root cause a reply reinforces as a recent weakness, "" if none.
+
+    A: chat diagnosed it in two earlier turns inside 14 days (the current turn is stored after
+    the reply, so it is not counted). B: graded practice, 3+ attempts, mastery under 0.4, seen in 14 days.
+    Chat never moves mastery, so only B reads a LearnerConceptState.
+    """
     for concept_id in root_causes:
-        info = concept_states.get(str(concept_id))
+        key = str(concept_id)
+        chat = chat_errors.get(key)
+        if isinstance(chat, dict):
+            try:
+                count = int(chat.get("count_14d") or 0)
+            except (TypeError, ValueError):
+                count = 0
+            if count >= STRUGGLING_CHAT_ERRORS and _within_window(chat.get("last_error_at"), now):
+                return key
+        info = concept_states.get(key)
         if not isinstance(info, dict):
             continue
         mastery = info.get("mastery_probability")
-        if int(info.get("error_count") or 0) >= 2 and (float(mastery) if mastery is not None else 1.0) < 0.55:
-            return str(concept_id)
+        try:
+            attempts = int(info.get("attempt_count") or 0)
+            low = mastery is not None and float(mastery) < STRUGGLING_MASTERY_BELOW
+        except (TypeError, ValueError):
+            continue
+        if attempts >= STRUGGLING_MIN_ATTEMPTS and low and _within_window(info.get("last_interacted_at"), now):
+            return key
     return ""
 
 
@@ -870,12 +912,15 @@ async def _concept_hint_unchanged(
             from api.clients.learner_state_client import read_learner_state
 
             result = await read_learner_state(str(state["user_id"]), list(roots))
-            reads[roots] = None if result.degraded else result.states
+            reads[roots] = None if result.degraded else (result.states, result.chat_errors)
         except Exception as exc:
             logger.warning("[cache_gate_node] concept state unavailable, not reusing a correction: %s", type(exc).__name__)
             reads[roots] = None
-    states = reads[roots]
-    return states is not None and struggling_concept(states, list(roots)) == recorded
+    read = reads[roots]
+    if read is None:
+        return False
+    states, chat_errors = read
+    return struggling_concept(states, chat_errors, list(roots), datetime.now(timezone.utc)) == recorded
 
 
 def _profile_epoch(profile: Mapping[str, Any]) -> int:
@@ -1207,7 +1252,10 @@ async def _write_cache_entry(
         diagnosis_root_causes=list(state.get("diagnosis_root_causes") or []),
         kg_seed_concepts=list(state.get("kg_seed_concepts") or []),
         struggling_concept=struggling_concept(
-            state.get("learner_concept_states") or {}, state.get("diagnosis_root_causes") or []
+            state.get("learner_concept_states") or {},
+            state.get("learner_chat_errors") or {},
+            state.get("diagnosis_root_causes") or [],
+            datetime.now(timezone.utc),
         ),
         grammar_score=state.get("grammar_score", 0.0),
         fluency_score=state.get("fluency_score", 0.0),

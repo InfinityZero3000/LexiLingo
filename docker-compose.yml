@@ -139,8 +139,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 1G
+          cpus: "2.0"
+          memory: 1536M
         reservations:
           cpus: "0.25"
           memory: 256M
@@ -148,9 +148,13 @@ services:
       - .env.production
       - .env.production.secrets
     environment:
+      # Uvicorn workers share one listening socket, so the kernel spreads connections across them.
+      # Pool per worker is 15+5 (app/core/config.py): workers x 20 must stay under postgres max_connections.
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      RECSYS_ROLLOUT_PERCENT: ${RECSYS_ROLLOUT_PERCENT:-0}
       AI_SERVICE_URL: http://ai-service:8001/api/v1
       CONTENT_AGENT_ENABLED: ${CONTENT_AGENT_ENABLED:-false}
       CONTENT_AGENT_SERVICE_TOKEN: ${CONTENT_AGENT_SERVICE_TOKEN:-}
@@ -203,9 +207,11 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    # Measured ~139 MiB resident (concurrency=1).
+    # Worker and beat in one container, about 180 MB (310 MB as two). The threads pool keeps beat the only
+    # extra process; no task has a time limit, which that pool would not enforce.
+    # Only ever one replica: a second one would send every scheduled task twice.
     mem_limit: 512m
-    command: celery -A app.core.celery_app:celery_app worker --loglevel=INFO --concurrency=1
+    command: celery -A app.core.celery_app:celery_app worker --beat --schedule=/tmp/celerybeat-schedule --pool=threads --concurrency=1 --loglevel=INFO
     env_file:
       - .env.production
       - .env.production.secrets
@@ -215,6 +221,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       DEBUG: ${DEBUG:-False}
+      RECSYS_ROLLOUT_PERCENT: ${RECSYS_ROLLOUT_PERCENT:-0}
       AI_SERVICE_URL: http://ai-service:8001/api/v1
       CONTENT_AGENT_ENABLED: ${CONTENT_AGENT_ENABLED:-false}
       CONTENT_AGENT_SERVICE_TOKEN: ${CONTENT_AGENT_SERVICE_TOKEN:-}
@@ -239,46 +246,11 @@ services:
     networks:
       - lexilingo-prod
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 || exit 1"]
+      # Ping finds a hung worker; the heartbeat finds a dead beat. The heartbeat queues behind running
+      # tasks, so its window is wide enough not to restart a worker in the middle of a long one.
+      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 && python -c 'from app.core.celery_status import healthcheck_beat; healthcheck_beat(900)' || exit 1"]
       interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-
-  backend-reminder-beat:
-    build:
-      context: ./backend-service
-      dockerfile: Dockerfile.prod
-    container_name: lexilingo-reminder-beat
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    # Measured ~113 MiB resident.
-    mem_limit: 384m
-    command: celery -A app.core.celery_app:celery_app beat --loglevel=INFO
-    env_file:
-      - .env.production
-      - .env.production.secrets
-    environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      REMINDERS_ENABLED: ${REMINDERS_ENABLED:-false}
-      REMINDER_DRY_RUN: ${REMINDER_DRY_RUN:-true}
-    depends_on:
-      redis:
-        condition: service_healthy
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    networks:
-      - lexilingo-prod
-    healthcheck:
-      test: ["CMD-SHELL", "python -c 'from app.core.celery_status import healthcheck_beat; healthcheck_beat()'"]
-      interval: 60s
-      timeout: 10s
+      timeout: 20s
       retries: 3
       start_period: 120s
 
@@ -320,6 +292,8 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       GROQ_SLOT_TELEMETRY: ${GROQ_SLOT_TELEMETRY:-false}
       TRACECAG_GROQ_RPM: ${TRACECAG_GROQ_RPM:-28}
+      MAX_MEMORY_MB: ${MAX_MEMORY_MB:-1536}
+      KUZU_BUFFER_POOL_MB: ${KUZU_BUFFER_POOL_MB:-128}
       REDIS_MAX_CONNECTIONS: ${REDIS_MAX_CONNECTIONS:-50}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS in .env}
       DEBUG: ${DEBUG:-false}
@@ -380,7 +354,8 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=15d"
+      # Recruitment + each learner's 10-day follow-up exceeds the old 15-day retention.
+      - "--storage.tsdb.retention.time=30d"
       - "--web.enable-lifecycle"
     networks:
       - lexilingo-prod

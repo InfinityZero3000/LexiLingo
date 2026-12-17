@@ -1,0 +1,13 @@
+# Gateway logs are bind-mounted from the checkout; nginx in its container keeps the file open,
+# so truncate in place instead of moving the file (no reopen signal needed).
+/opt/lexilingo/gateway/nginx/logs/*.log {
+    daily
+    maxsize 50M
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    dateext
+}

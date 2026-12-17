@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import uuid
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
-from sqlalchemy import select
+from sqlalchemy import String, case, func, literal, select
+from sqlalchemy.sql.selectable import ScalarSelect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,22 +21,50 @@ def playable_in_order(units: Iterable[Unit]) -> list[Lesson]:
     for unit in sorted(units, key=lambda u: u.order_index):
         ordered.extend(
             sorted(
-                (l for l in unit.lessons if l.exercise_count > 0),
-                key=lambda l: l.order_index,
+                (row for row in unit.lessons if row.exercise_count > 0),
+                key=lambda row: row.order_index,
             )
         )
     return ordered
 
 
+def playable_condition(db: AsyncSession):
+    """Match count_exercises without transferring lesson content to the caller."""
+    if db.get_bind().dialect.name == "postgresql":
+        exercises = Lesson.content.op("->")(literal("exercises", type_=String()))
+        return case(
+            (func.jsonb_typeof(exercises) == "array", func.jsonb_array_length(exercises) > 0),
+            else_=False,
+        )
+    return func.json_array_length(Lesson.content, "$.exercises") > 0
+
+
+async def playable_lesson_ids(
+    db: AsyncSession, course_id: uuid.UUID | str | ScalarSelect[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Project playable lesson IDs in course learning order."""
+    statement = (
+        select(Lesson.id)
+        .join(Unit, Unit.id == Lesson.unit_id)
+        .where(Unit.course_id == course_id)
+        .order_by(Unit.order_index, Unit.id, Lesson.order_index, Lesson.id)
+    )
+    return list((await db.execute(statement.where(playable_condition(db)))).scalars().all())
+
+
+def completion_ids(lessons: Iterable[Lesson]) -> list[uuid.UUID]:
+    """Include explicit prerequisites, even when they belong to another unit/course."""
+    return list({key for lesson in lessons for key in (lesson.id, *(lesson.prerequisites or []))})
+
+
 def sequence_locked_ids(
     ordered: Sequence[Lesson], passed_ids: set[uuid.UUID]
 ) -> set[uuid.UUID]:
-    """A lesson is locked when its predecessor is not passed; a passed lesson never is."""
+    """Require explicit prerequisites as well as the previous playable lesson."""
     locked: set[uuid.UUID] = set()
     for index, lesson in enumerate(ordered):
-        if index == 0 or lesson.id in passed_ids:
-            continue
-        if ordered[index - 1].id not in passed_ids:
+        missing = set(getattr(lesson, "prerequisites", None) or ()) - passed_ids
+        if missing or (index and lesson.id not in passed_ids and ordered[index - 1].id not in passed_ids):
             locked.add(lesson.id)
     return locked
 
@@ -46,34 +75,36 @@ async def is_lesson_locked(
     """Whether the learner may not open this lesson yet."""
     unit = await db.get(Unit, lesson.unit_id)
     if unit is None:
-        return False
+        required = lesson.prerequisites or []
+        passed = await LessonCRUD.get_completed_lesson_ids(db, user_id, required)
+        return not set(required).issubset(passed)
     rows = await db.execute(
         select(Unit)
         .options(selectinload(Unit.lessons))
         .where(Unit.course_id == unit.course_id)
     )
     ordered = playable_in_order(rows.scalars().all())
-    ids = [l.id for l in ordered]
-    if lesson.id not in ids:
-        return False
-    passed = await LessonCRUD.get_completed_lesson_ids(db, user_id, ids)
+    if lesson.id not in {row.id for row in ordered}:
+        ordered = [lesson]
+    passed = await LessonCRUD.get_completed_lesson_ids(db, user_id, completion_ids(ordered))
     return lesson.id in sequence_locked_ids(ordered, passed)
 
 
 async def next_playable_lesson_id(
-    db: AsyncSession, lesson: Lesson
+    db: AsyncSession, lesson: Lesson, user_id: uuid.UUID | None = None
 ) -> uuid.UUID | None:
     """The playable lesson after this one, across units."""
-    unit = await db.get(Unit, lesson.unit_id)
-    if unit is None:
-        return None
-    rows = await db.execute(
-        select(Unit)
-        .options(selectinload(Unit.lessons))
-        .where(Unit.course_id == unit.course_id)
-    )
-    ids = [l.id for l in playable_in_order(rows.scalars().all())]
+    course_id = select(Unit.course_id).where(Unit.id == lesson.unit_id).scalar_subquery()
+    ids = await playable_lesson_ids(db, course_id)
     if lesson.id not in ids:
         return None
     position = ids.index(lesson.id) + 1
-    return ids[position] if position < len(ids) else None
+    if position >= len(ids):
+        return None
+    if user_id is not None:
+        required = await db.scalar(select(Lesson.prerequisites).where(Lesson.id == ids[position]))
+        if required:
+            passed = await LessonCRUD.get_completed_lesson_ids(db, user_id, required)
+            if not set(required).issubset(passed):
+                return None
+    return ids[position]

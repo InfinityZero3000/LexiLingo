@@ -393,3 +393,4 @@ class TestLeaderboard:
             assert "username" in entry
             assert "total_xp" in entry
             assert "weekly_xp" in entry
+            assert entry["display_name"]

@@ -21,6 +21,7 @@ def _payload(count=8):
                 "part_of_speech": "noun",
                 "declared_cefr": "A1",
                 "declared_topic": "daily_life",
+                "definition": f"Meaning number {index}",
             }
             for index in range(count)
         ],
@@ -307,6 +308,7 @@ def test_snapshots_endpoint_requires_approved_manifest(monkeypatch, tmp_path):
 
 def test_snapshot_attachment_loads_exact_records_for_generation(monkeypatch, tmp_path):
     manifest = _stage_cefr_j_snapshot(tmp_path)
+    reference = _stage_oewn_snapshot(tmp_path)
     client = _client(monkeypatch, storage_root=tmp_path)
     headers = {"X-Content-Agent-Token": TOKEN}
     base = "/api/v1/internal/content-agent/jobs/snapshot-job"
@@ -319,14 +321,19 @@ def test_snapshot_attachment_loads_exact_records_for_generation(monkeypatch, tmp
                     "source_id": "cefr_j",
                     "source_version": manifest.source_version,
                     "snapshot_id": manifest.snapshot_id,
-                }
+                },
+                {
+                    "source_id": "oewn",
+                    "source_version": reference.source_version,
+                    "snapshot_id": reference.snapshot_id,
+                },
             ]
         },
         headers=headers,
     )
     assert attached.status_code == 202, attached.text
     assert attached.json() == {
-        "attached_snapshots": 1,
+        "attached_snapshots": 2,
         "stored_records": 8,
     }
 
@@ -334,7 +341,7 @@ def test_snapshot_attachment_loads_exact_records_for_generation(monkeypatch, tmp
         f"{base}/generate",
         json={
             "levels": ["A1"],
-            "sources": ["cefr_j"],
+            "sources": ["cefr_j", "oewn"],
             "units_per_course": 1,
             "lessons_per_unit": 1,
             "words_per_lesson": 8,
@@ -343,6 +350,6 @@ def test_snapshot_attachment_loads_exact_records_for_generation(monkeypatch, tmp
     )
     assert generated.status_code == 200
     source_manifest = generated.json()["source_manifest"]
-    assert len(source_manifest) == 1
+    assert [item["source_name"] for item in source_manifest] == ["cefr_j", "oewn"]
     assert source_manifest[0]["snapshot_id"] == manifest.snapshot_id
     assert source_manifest[0]["raw_checksum"] == manifest.raw_sha256

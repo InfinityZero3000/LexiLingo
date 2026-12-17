@@ -6,7 +6,6 @@ messages/metadata, lexi_health, and pipeline helper extraction.
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
-from bson import ObjectId
 
 from api.routes import lexi_chat as lexi_route
 from api.services import lexi_chat_service as svc
@@ -53,8 +52,8 @@ def mock_store(monkeypatch):
 @pytest.fixture()
 def mock_idempotency(monkeypatch):
     idem = MagicMock()
-    idem.get = AsyncMock(return_value=None)
-    idem.set = AsyncMock()
+    idem.replay_or_claim = AsyncMock(return_value=None)
+    idem.finish = AsyncMock()
     monkeypatch.setattr(svc, "lexi_idempotency_store", idem)
     return idem
 
@@ -176,7 +175,7 @@ async def test_lexi_chat_returns_cached_idempotency_response(mock_store, mock_id
     cached = lexi_route.LexiChatResponse(
         session_id="s1", message_id="m1", lexi_response="Cached!"
     ).model_dump()
-    mock_idempotency.get.return_value = cached
+    mock_idempotency.replay_or_claim.return_value = cached
 
     run_pipeline = AsyncMock()
     monkeypatch.setattr(svc, "run_lexi_pipeline", run_pipeline)
@@ -368,7 +367,7 @@ async def test_lexi_chat_rejects_session_owned_by_another_user(
 
     assert exc_info.value.status_code == 403
     run_pipeline.assert_not_called()
-    mock_idempotency.get.assert_not_called()
+    mock_idempotency.replay_or_claim.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -409,7 +408,7 @@ async def test_lexi_chat_rejects_unknown_supplied_session_id(
 
     assert exc_info.value.status_code == 404
     run_pipeline.assert_not_called()
-    mock_idempotency.get.assert_not_called()
+    mock_idempotency.replay_or_claim.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -657,7 +656,7 @@ async def test_lexi_health_returns_ok():
 def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
     """Must use the concept diagnose_node traced THIS mistake to, via
     KnowledgeGraphServiceV3.get_concepts() for the display title — not
-    get_recommended_concepts()'s generic low-mastery scan."""
+    a generic low-mastery scan."""
     fake_kg = MagicMock()
     fake_kg.get_concepts.return_value = {
         "concept:past_simple": {"title": "Past Simple Tense"},
@@ -670,7 +669,11 @@ def test_suggested_practice_built_from_the_error_concept_not_a_generic_scan():
     assert result is not None
     assert result.concept_id == "concept:past_simple"
     assert result.concept_title == "Past Simple Tense"
-    assert "Past Simple Tense" in result.prompt
+    assert result.prompt == (
+        'Quiz me with one short question on "Past Simple Tense". '
+        "Don't give the answer until I reply."
+    )
+    assert result.prompt.isascii()
 
 
 def test_suggested_practice_is_none_without_a_correction():

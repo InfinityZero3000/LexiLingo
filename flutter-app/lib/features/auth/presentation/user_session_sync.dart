@@ -30,6 +30,7 @@ import 'package:lexilingo_app/features/notifications/presentation/providers/noti
 import 'package:lexilingo_app/features/podcast/data/services/listening_history_recorder.dart';
 import 'package:lexilingo_app/features/podcast/presentation/providers/podcast_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
+import 'package:lexilingo_app/features/recommendations/presentation/providers/recommendations_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
@@ -41,6 +42,7 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_p
 import 'package:lexilingo_app/features/voice/presentation/providers/speech_recognition_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
 import 'package:lexilingo_app/features/youtube/presentation/providers/youtube_provider.dart';
+import 'package:lexilingo_app/core/network/bootstrap_prime.dart';
 
 enum SessionChange { none, signedIn, signedOut, accountSwitched }
 
@@ -186,6 +188,7 @@ abstract final class UserSessionSync {
     _reset<PodcastProvider>(context, (p) => p.reset());
     _reset<BookProvider>(context, (p) => p.reset());
     _reset<LexiChatProvider>(context, (p) => p.reset());
+    _reset<RecommendationsProvider>(context, (p) => p.reset());
   }
 
   /// Singletons outside the widget tree that hold learner data in memory.
@@ -237,6 +240,9 @@ abstract final class UserSessionSync {
   /// Refresh only providers already built by a page or session bootstrap.
   /// Lazy pages read from the server on their first load instead.
   static Future<void> refreshProgress(BuildContext context) async {
+    // One request replaces ~9 of the reads below.
+    await primeBootstrap();
+    if (!context.mounted) return;
     final failures = <Object>[];
     final tasks = <Future<void>>[];
     void load<T>(Future<void> Function(T) reload, String? Function(T) error) {
@@ -305,6 +311,10 @@ abstract final class UserSessionSync {
           p.leagueStatusError,
     );
     load<AchievementProvider>((p) => p.loadMyAchievements(), (p) => p.error);
+    if (!_unbuilt.contains(RecommendationsProvider)) {
+      final recommendations = _maybe<RecommendationsProvider>(context);
+      if (recommendations != null) unawaited(recommendations.load());
+    }
     await Future.wait(tasks);
     if (failures.isNotEmpty) throw StateError('Progress refresh incomplete');
   }

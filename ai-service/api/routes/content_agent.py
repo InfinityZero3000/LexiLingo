@@ -21,12 +21,15 @@ from api.core.config import get_settings
 from api.core.redis_client import RedisClient
 from api.models.content_agent import (
     ContentAgentArtifact,
+    GenerationProgress,
     GenerationRequest,
     RecordBatchResponse,
     SnapshotAttachmentRequest,
     SnapshotAttachmentResponse,
     SourceSnapshotDescriptor,
     SourceRecordBatch,
+    SuggestWordsRequest,
+    SuggestWordsResponse,
 )
 from api.core.groq_key_pool import get_configured_key_count
 from api.services.content_agent.generator import (
@@ -169,14 +172,15 @@ async def ingest_records(
 
 @router.post(
     "/jobs/{job_id}/generate",
-    response_model=ContentAgentArtifact,
+    response_model=ContentAgentArtifact | GenerationProgress,
 )
 async def generate_artifact(
     job_id: JobId,
     request: GenerationRequest,
     _token: str = Depends(verify_content_agent_token),
     service: ContentAgentService = Depends(get_content_agent_service),
-) -> ContentAgentArtifact:
+) -> ContentAgentArtifact | GenerationProgress:
+    """One lesson per call: `status: partial` until the last returns the artifact."""
     try:
         return await service.generate(
             job_id, request, storage_factory=_etl_storage
@@ -187,6 +191,26 @@ async def generate_artifact(
             detail=str(exc),
         ) from exc
     except InsufficientVocabularyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/suggest-words", response_model=SuggestWordsResponse)
+async def suggest_words(
+    request: SuggestWordsRequest,
+    _token: str = Depends(verify_content_agent_token),
+    service: ContentAgentService = Depends(get_content_agent_service),
+) -> SuggestWordsResponse:
+    try:
+        return await service.suggest_words(request, storage=_etl_storage())
+    except (InsufficientVocabularyError, StorageIntegrityError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),

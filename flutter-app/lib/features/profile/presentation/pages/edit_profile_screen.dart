@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import '../widgets/correct_email_dialog.dart';
 import 'package:lexilingo_app/core/utils/dispose_after_route.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -154,7 +155,25 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     }
   }
 
-  Future<void> _sendVerificationEmail(UserEntity user) async {
+  Future<void> _correctEmail(UserEntity user) async {
+    final auth = context.read<AuthProvider>();
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CorrectEmailDialog(initialEmail: user.email),
+    );
+    if (!mounted || saved != true) return;
+    final updated = auth.currentUser;
+    if (updated == null || updated.id != user.id) return;
+    _verificationCooldownTimer?.cancel();
+    setState(() => _verificationCooldownSeconds = 0);
+    await _sendVerificationEmail(updated, emailUpdated: true);
+  }
+
+  Future<void> _sendVerificationEmail(
+    UserEntity user, {
+    bool emailUpdated = false,
+  }) async {
     if (user.isVerified || _isSendingVerification || _isCheckingVerification) {
       return;
     }
@@ -169,6 +188,14 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     _showVerificationSnackBar(
       success
           ? 'auth.emailVerificationResendSuccess'.tr()
+          : emailUpdated
+          ? 'profile.emailSavedVerificationFailed'.tr(
+              namedArgs: {
+                'error':
+                    authProvider.errorMessage ??
+                    'auth.emailVerificationResendError'.tr(),
+              },
+            )
           : (authProvider.errorMessage ??
                 'auth.emailVerificationResendError'.tr()),
       isSuccess: success,
@@ -1149,6 +1176,18 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                         color: AppColorRoles.textSecondary(isDark),
                       ),
                     ),
+                    if (user.canCorrectEmail)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed:
+                              _isSendingVerification || _isCheckingVerification
+                              ? null
+                              : () => _correctEmail(user),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: Text('profile.correctEmail'.tr()),
+                        ),
+                      ),
                     const SizedBox(height: AppSpacing.md),
                     Wrap(
                       spacing: 8,

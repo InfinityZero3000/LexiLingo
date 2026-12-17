@@ -20,6 +20,7 @@ import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/core/services/local_cache_service.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
@@ -43,6 +44,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 // ── Fakes ─────────────────────────────────────────────────────────────────────
+
+class _GameCache extends Fake implements LocalCacheService {
+  final invalidated = <String>[];
+
+  @override
+  Future<void> invalidate(String key) async => invalidated.add(key);
+}
 
 class _FakeGamesRepository extends GamesRepository {
   int completionCalls = 0;
@@ -72,6 +80,7 @@ class _ScrambleRepository extends _FakeGamesRepository {
   _ScrambleRepository() : super(outcomes: [_award]);
 
   final requests = <(String, int)>[];
+  final units = <String?>[];
   final submittedAnswers = <Map<String, String>>[];
   final submittedRescues = <String>[];
 
@@ -79,7 +88,9 @@ class _ScrambleRepository extends _FakeGamesRepository {
   Future<WordScrambleGame> getWordScramble({
     String level = 'A2',
     int count = 10,
+    String? unitId,
   }) async {
+    units.add(unitId);
     requests.add((level, count));
     return WordScrambleGame(
       sessionId: 'scramble-test',
@@ -180,7 +191,7 @@ class _ScramblePowerUps implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-    String? gameItemId,
+    String? gameItemId, String? lessonAttemptId,
   }) {
     consumed = (inventoryId, gameSessionId);
     return skipToken.future;
@@ -259,6 +270,12 @@ class _GameTestAssetLoader extends AssetLoader {
   @override
   Future<Map<String, dynamic>?> load(String path, Locale locale) async {
     return const {
+      'unitRewards': {
+        'bonusEarned': 'Bonus · +{count} gems',
+        'back': 'Back to roadmap',
+        'game': 'Optional unit bonus',
+        'rules': 'Solve 3 of 5 words.',
+      },
       'gameResult': {
         'xpNotAwarded': 'XP was not awarded. Your game result is preserved.',
         'retryXp': 'Retry XP award',
@@ -378,6 +395,96 @@ void main() {
     await EasyLocalization.ensureInitialized();
   });
 
+  const unitId = '4e7ec27b-2d14-488b-b6fc-3cde338a1429';
+  test(
+    'only unit sessions send unit_id and server awards survive nested XP',
+    () async {
+      final queries = <Map<String, String>>[];
+      final httpClient = MockClient((request) async {
+        if (request.method == 'GET') {
+          queries.add(request.url.queryParameters);
+          return http.Response('{}', 200);
+        }
+        expect(request.url.path, '/games/sessions/s1/complete');
+        return http.Response(
+          '{"bonus_gems_awarded":5,"xp_result":{"xp_awarded":0}}',
+          200,
+        );
+      });
+      addTearDown(httpClient.close);
+      final cache = _GameCache();
+      final repo = GamesRepository(
+        cache: cache,
+        apiClient: ApiClient(
+          client: httpClient,
+          baseUrl: 'https://test.local',
+          networkInfo: _ConnectedNetworkInfo(),
+        ),
+      );
+      await repo.getWordScramble(level: 'B1', count: 5, unitId: unitId);
+      await repo.getWordScramble();
+      expect(queries, [
+        {'protocol': '2', 'level': 'B1', 'count': '5', 'unit_id': unitId},
+        {'protocol': '2', 'level': 'A2', 'count': '10'},
+      ]);
+      final award = await repo.completeGameSession(
+        sessionId: 's1',
+        answers: _answers,
+      );
+      expect(cache.invalidated, contains('xp:profile:v1'));
+      expect(award.bonusGemsAwarded, 5);
+      expect(award.xpAwarded, 0);
+      expect(XPAwardResult.fromJson({}).bonusGemsAwarded, 0);
+    },
+  );
+
+  testWidgets('bonus results retain unit and level on replay', (tester) async {
+    final repository = _ScrambleRepository();
+    final award = _award.copyWith(bonusGemsAwarded: 5, xpAwarded: 0);
+    sl.registerFactory<GamePronunciationService>(
+      () => _ScramblePronunciation([]),
+    );
+    addTearDown(() => sl.unregister<GamePronunciationService>());
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+            create: (_) => GamesProvider(repository: repository),
+          ),
+          ChangeNotifierProvider(
+            create: (_) =>
+                StreakProvider(repository: _FakeProgressRepository()),
+          ),
+          ChangeNotifierProvider(
+            create: (_) =>
+                GamificationProvider(repository: _ScramblePowerUps()),
+          ),
+        ],
+        child: _localizedApp(
+          home: GameResultScreen(
+            unitId: unitId,
+            result: _makeResult(xpResult: award),
+            xpResult: award,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _drainTimers(tester);
+    expect(find.text('Bonus · +5 gems'), findsOneWidget);
+    expect(find.text('Back to roadmap'), findsOneWidget);
+    await tester.ensureVisible(find.text('Play Again'));
+    await tester.tap(find.text('Play Again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('Solve 3 of 5 words.'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(repository.units, [unitId]);
+    expect(repository.requests, [('A1', 5)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('word scramble keeps skip visible and reviews the round', (
     tester,
   ) async {
@@ -420,6 +527,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
+    expect(repository.units, [null]);
     expect(repository.requests, [('B2', 5)]);
     expect(find.text('Word 1 of 5'), findsOneWidget);
     expect(powerUps.loads, 1);

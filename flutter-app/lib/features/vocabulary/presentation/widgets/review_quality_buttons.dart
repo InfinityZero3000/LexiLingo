@@ -20,8 +20,8 @@ class ReviewQualityButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: AppSpacing.lg,
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: Theme.of(context).brightness == Brightness.dark
@@ -45,9 +45,9 @@ class ReviewQualityButtons extends StatelessWidget {
             'flashcard.howWellDidYouKnow'.tr(),
             style: Theme.of(
               context,
-            ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+            ).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.sm),
 
           // Main quality buttons (simplified - 3 options)
           Row(
@@ -84,13 +84,17 @@ class ReviewQualityButtons extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.xs),
 
           // Advanced options (collapsible)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 36),
+                ),
                 onPressed: isLoading
                     ? null
                     : () => onQualitySelected(ReviewQuality.blackout),
@@ -104,6 +108,10 @@ class ReviewQualityButtons extends StatelessWidget {
                 ),
               ),
               TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 36),
+                ),
                 onPressed: isLoading
                     ? null
                     : () => onQualitySelected(ReviewQuality.perfect),
@@ -150,7 +158,7 @@ class _QualityButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Container(
           padding: const EdgeInsets.symmetric(
-            vertical: AppSpacing.lg,
+            vertical: AppSpacing.sm,
             horizontal: AppSpacing.md,
           ),
           decoration: BoxDecoration(
@@ -168,7 +176,7 @@ class _QualityButton extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 subLabel,
                 style: Theme.of(context).textTheme.bodySmall!.copyWith(

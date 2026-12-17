@@ -10,7 +10,5 @@ services:
     image: ghcr.io/infinityzero3000/lexilingo/backend:${BACKEND_TAG:?BACKEND_TAG missing from image-tags.env}
   backend-reminder-worker:
     image: ghcr.io/infinityzero3000/lexilingo/backend:${BACKEND_TAG:?BACKEND_TAG missing from image-tags.env}
-  backend-reminder-beat:
-    image: ghcr.io/infinityzero3000/lexilingo/backend:${BACKEND_TAG:?BACKEND_TAG missing from image-tags.env}
   ai-service:
     image: ghcr.io/infinityzero3000/lexilingo/ai-service:${AI_TAG:?AI_TAG missing from image-tags.env}

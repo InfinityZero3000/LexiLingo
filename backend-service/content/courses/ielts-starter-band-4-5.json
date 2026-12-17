@@ -1414,8 +1414,8 @@
               "My father is engineer."
             ],
             "question": "Which of the following is a natural, fluent response to the Part 1 question: 'Do you work or are you a student?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "usually",
@@ -1437,8 +1437,8 @@
               "My parents are doctors."
             ],
             "question": "Select the best answer to the Part 1 question: 'Who do you live with?'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "My sister; watch movies; she is funny",
@@ -1497,8 +1497,8 @@
               "I like food very much."
             ],
             "question": "I enjoy cooking because it helps me relax after a busy day.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "for_example",
@@ -1520,8 +1520,8 @@
               "I like shopping in stores."
             ],
             "question": "I don't like shopping online because I prefer to see the products before I buy them.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "City, because more jobs",
@@ -1543,8 +1543,8 @@
               "I like sleeping."
             ],
             "question": "I usually read books in the evening, for instance, before I go to sleep.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           }
         ],
         "version": 1
@@ -1606,8 +1606,8 @@
               "C. cooked slowly"
             ],
             "question": "Part 2: Food. You are describing a traditional dish. Which phrase should you focus on for correct stress and linking in the sentence: 'It is prepared with fresh ingredients and cooked slowly over low heat.'?",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "False",
@@ -1660,8 +1660,8 @@
               "go to the gym"
             ],
             "question": "Listen to the model answer and repeat it. The speaker corrects themselves. Which part of the sentence is the self-correction? Model: 'I usually go to the gym, actually I prefer swimming.'",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "Well",
@@ -1690,8 +1690,8 @@
               "False"
             ],
             "question": "True or False: In the sentence 'I live in London, um, I mean I live in Manchester', the speaker is using 'um' to correct the city name.",
-            "type": "translate",
-            "ui_type": "speaking_repeat"
+            "type": "true_false",
+            "ui_type": "true_or_false"
           },
           {
             "correct_answer": "Well, I missed a train, actually I was late for work",
@@ -1764,8 +1764,8 @@
               "Go to school."
             ],
             "question": "Part 3: Discuss education. Which phrase contains a common linking sound that you should practice drilling for smooth speech?",
-            "type": "translate",
-            "ui_type": "pronunciation_practice"
+            "type": "multiple_choice",
+            "ui_type": "multiple_choice"
           },
           {
             "correct_answer": "My teacher, Mrs. Smith",

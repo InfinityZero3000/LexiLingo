@@ -21,6 +21,19 @@ void _showWeeklyActivityDetail(
   );
 }
 
+const _weekdayShortKeys = [
+  'home.weekdayMonShort',
+  'home.weekdayTueShort',
+  'home.weekdayWedShort',
+  'home.weekdayThuShort',
+  'home.weekdayFriShort',
+  'home.weekdaySatShort',
+  'home.weekdaySunShort',
+];
+
+/// Translation key for a [DateTime.weekday] (1 = Monday); never cut a localized name to its first letter.
+String weekdayShortKey(int weekday) => _weekdayShortKeys[(weekday - 1) % 7];
+
 class WeeklyActivitySection extends StatelessWidget {
   const WeeklyActivitySection({super.key});
 
@@ -214,9 +227,7 @@ class WeeklyActivitySection extends StatelessWidget {
                             String dayLabel;
                             final parsedDate = DateTime.tryParse(activity.date);
                             if (parsedDate != null) {
-                              dayLabel = DateFormat(
-                                'E',
-                              ).format(parsedDate).substring(0, 1);
+                              dayLabel = weekdayShortKey(parsedDate.weekday).tr();
                             } else {
                               final raw = activity.date.trim();
                               dayLabel = raw.isEmpty

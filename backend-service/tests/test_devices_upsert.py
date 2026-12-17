@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
+from fastapi import BackgroundTasks
 from sqlalchemy.dialects import postgresql
 
 from app.routes.devices import register_device
@@ -50,7 +51,7 @@ async def test_upsert_moves_device_to_the_registering_user():
     user = SimpleNamespace(id=uuid4())
     request = DeviceRegisterRequest(device_id="dev-1", device_type="android")
 
-    await register_device(request, db=db, current_user=user)
+    await register_device(request, BackgroundTasks(), db=db, current_user=user)
 
     sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
     update_clause = sql.split("DO UPDATE SET", 1)[1]
@@ -63,7 +64,7 @@ async def test_reregister_without_token_keeps_the_stored_token():
     user = SimpleNamespace(id=uuid4())
     request = DeviceRegisterRequest(device_id="dev-1", device_type="android")
 
-    await register_device(request, db=db, current_user=user)
+    await register_device(request, BackgroundTasks(), db=db, current_user=user)
 
     sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
     update_clause = sql.split("DO UPDATE SET", 1)[1]

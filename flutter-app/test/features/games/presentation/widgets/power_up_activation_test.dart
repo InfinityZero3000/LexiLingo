@@ -1,0 +1,153 @@
+import 'dart:ui' show PictureRecorder;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/game_icon.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/power_up_art.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/power_up_protocol.dart';
+
+void main() {
+  test('each accent has readable text in both themes', () {
+    for (final type in gamePowerUpIcons.keys) {
+      for (final dark in [true, false]) {
+        final bg = powerUpAccentColor(type, isDark: dark);
+        final values = [
+          bg.computeLuminance(),
+          powerUpInk(bg).computeLuminance(),
+        ]..sort();
+        expect(
+          (values.last + .05) / (values.first + .05),
+          greaterThanOrEqualTo(4.5),
+          reason: type,
+        );
+      }
+    }
+  });
+
+  test('malformed hints, mismatched effects and invalid time are rejected', () {
+    expect(validPowerUpData('extra_time', {'seconds': -1}), isFalse);
+    expect(
+      validPowerUpData('extra_time', {'item_type': 'extra_heart'}),
+      isFalse,
+    );
+    expect(
+      validPowerUpData('pair_swap', {
+        'pair': {'word_id': 'a'},
+      }),
+      isFalse,
+    );
+    expect(validPowerUpData('reveal_hint', {'eliminate': []}), isFalse);
+    expect(
+      validPowerUpData('reveal_hint', {
+        'reveal': {'position': 0, 'letter': 'B'},
+      }),
+      isTrue,
+    );
+    expect(
+      validPowerUpData('reveal_hint', {
+        'eliminate': ['a', 'b'],
+      }),
+      isTrue,
+    );
+    expect(
+      validPowerUpData('reveal_hint', {
+        'hangman': {
+          'positions': {
+            'A': [0],
+            'X': <int>[], // a missed letter
+          },
+        },
+      }),
+      isTrue,
+    );
+    expect(validPowerUpData('lucky_clover', {'rescue': false}), isTrue);
+  });
+
+  test('all ten painters balance their canvas at keyframes', () {
+    expect(gamePowerUpIcons.length, 10);
+    for (final type in gamePowerUpIcons.keys) {
+      for (final lite in [true, false]) {
+        final recorder = PictureRecorder();
+        final canvas = Canvas(recorder);
+        final depth = canvas.getSaveCount();
+        for (final progress in [0.0, .07, .32, .39, .55, .8, .99, 1.0]) {
+          drawPowerUpFlight(
+            canvas,
+            type,
+            Colors.blue,
+            Colors.white,
+            Offset.zero,
+            const Offset(100, 100),
+            progress,
+            lite: lite,
+          );
+          expect(canvas.getSaveCount(), depth, reason: type);
+        }
+        recorder.endRecording().dispose();
+      }
+    }
+  });
+
+  testWidgets('rapid replacements cancel pending frames and old dismissals', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: fx.wrap(
+          Scaffold(
+            body: Center(child: SizedBox(key: fx.clock, width: 20, height: 20)),
+          ),
+        ),
+      ),
+    );
+    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('games.fx.extraTime'), findsNothing);
+    expect(find.text('games.fx.timeFreeze'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    fx.activate('extra_heart', {'lives': 1}, Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(find.text('games.fx.timeFreeze'), findsNothing);
+    expect(find.text('games.fx.extraHeart'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('games.fx.extraHeart'), findsNothing);
+  });
+
+  testWidgets('static mode, large text, reset and removal during flight', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            disableAnimations: true,
+            textScaler: TextScaler.linear(2),
+          ),
+          child: fx.wrap(const Scaffold()),
+        ),
+      ),
+    );
+    fx.activate('translate_hint', {'translation': 'example ' * 45}, null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('example'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    fx.reset();
+    await tester.pump();
+    expect(find.textContaining('example'), findsNothing);
+    await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
+    fx.activate('skip_token', {}, null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull);
+  });
+}

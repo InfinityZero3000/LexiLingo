@@ -761,70 +761,52 @@ class TestResetPassword:
 
 class TestVerifyEmail:
 
-    async def test_verify_email_invalid_token_returns_400(self, client):
+    async def test_verify_email_invalid_token_returns_400(self, async_client):
         """An invalid/expired verification token returns 400."""
-        with patch("app.core.security.decode_verification_token", return_value=None):
-            response = await client.post(
-                f"{BASE}/verify-email",
-                json={"token": "bad-verification-token"},
-            )
+        response = await async_client.post(
+            f"{BASE}/verify-email", json={"token": "bad-verification-token"}
+        )
         assert response.status_code == 400
         assert "Invalid or expired verification token" in response.json()["error"]["message"]
 
-    async def test_verify_email_valid_token_unverified_user_returns_200(self):
-        """Valid token for an unverified user returns verified=True."""
-        from app.main import app
-        from app.core.database import get_db
+    async def test_verify_email_valid_token_unverified_user_returns_200(
+        self, async_client, db_session, test_user, monkeypatch
+    ):
+        """A real signed link verifies the matching PostgreSQL account."""
+        from app.routes import auth
+        from app.services.email_service import EmailService
 
-        user = _make_mock_user(is_verified=False)
-        session = _make_mock_session(scalar_one_or_none_value=user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        user_id = str(user.id)
-        with patch("app.core.security.decode_verification_token", return_value=user_id):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/verify-email",
-                    json={"token": "valid-verify-token"},
-                )
-        app.dependency_overrides.clear()
-
+        test_user.is_verified = False
+        await db_session.commit()
+        monkeypatch.setattr(EmailService, "send_welcome_email", AsyncMock(return_value=True))
+        token = auth._email_verification_token(test_user)
+        response = await async_client.post(
+            f"{BASE}/verify-email", json={"token": token, "issue_session": False}
+        )
         assert response.status_code == 200
-        data = response.json()
-        assert data["verified"] is True
+        assert response.json()["verified"] is True
+        await db_session.refresh(test_user)
+        assert test_user.is_verified is True
+        EmailService.send_welcome_email.assert_awaited_once()
 
-    async def test_verify_email_already_verified_user_returns_200(self):
-        """Already-verified user returns verified=True with appropriate message."""
-        from app.main import app
-        from app.core.database import get_db
+    async def test_verify_email_already_verified_user_returns_200(
+        self, async_client, test_user, monkeypatch
+    ):
+        """An already-verified account gets no new session or welcome mail."""
+        from app.routes import auth
+        from app.services.email_service import EmailService
 
-        user = _make_mock_user(is_verified=True)
-        session = _make_mock_session(scalar_one_or_none_value=user)
-
-        async def mock_get_db():
-            yield session
-
-        app.dependency_overrides[get_db] = mock_get_db
-        transport = ASGITransport(app=app)
-
-        user_id = str(user.id)
-        with patch("app.core.security.decode_verification_token", return_value=user_id):
-            async with AsyncClient(transport=transport, base_url="http://test") as c:
-                response = await c.post(
-                    f"{BASE}/verify-email",
-                    json={"token": "valid-verify-token"},
-                )
-        app.dependency_overrides.clear()
-
+        monkeypatch.setattr(EmailService, "send_welcome_email", AsyncMock(return_value=True))
+        token = auth._email_verification_token(test_user)
+        response = await async_client.post(
+            f"{BASE}/verify-email", json={"token": token}
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["verified"] is True
         assert "already verified" in data["message"].lower()
+        assert data["access_token"] is None
+        EmailService.send_welcome_email.assert_not_awaited()
 
 
 class TestEmailVerificationEndToEnd:

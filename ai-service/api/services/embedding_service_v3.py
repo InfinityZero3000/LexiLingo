@@ -10,7 +10,9 @@ import importlib.metadata
 import logging
 import os
 import re
-from typing import Any, List
+import threading
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
@@ -18,6 +20,28 @@ from api.core.config import settings
 from api.services.gemini_compat import import_generativeai
 
 logger = logging.getLogger(__name__)
+
+# Share loaded SentenceTransformer instances across callers (e.g. RetrievalServiceV3
+# and DocumentIntelligenceService) so the same weights are not loaded multiple times.
+_SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
+_SHARED_MODELS_LOCK = threading.Lock()
+_GEMINI_MODEL = "models/text-embedding-004"
+_DISK_CACHE_DIR = Path(__file__).resolve().parents[2] / "data" / "cache"
+
+
+def get_shared_sentence_transformer(model_name: str, device: str) -> Any:
+    """The one SentenceTransformer per (model, device) in this process."""
+    from sentence_transformers import (
+        SentenceTransformer,
+    )  # lazy import: not available on all platforms
+
+    with _SHARED_MODELS_LOCK:
+        model = _SHARED_MODELS.get((model_name, device))
+        if model is None:
+            logger.info(f"Loading embedding model: {model_name} on {device}")
+            model = SentenceTransformer(model_name, device=device)
+            _SHARED_MODELS[(model_name, device)] = model
+        return model
 
 
 class EmbeddingServiceV3:
@@ -73,14 +97,9 @@ class EmbeddingServiceV3:
                 )
                 return None
             try:
-                from sentence_transformers import (
-                    SentenceTransformer,
-                )  # lazy import: not available on all platforms
-
-                logger.info(
-                    f"Loading embedding model: {self._model_name} on {self._device}"
+                self._model = get_shared_sentence_transformer(
+                    self._model_name, self._device
                 )
-                self._model = SentenceTransformer(self._model_name, device=self._device)
             except Exception as exc:  # pragma: no cover - environment-dependent
                 self._fallback_mode = True
                 self._fallback_reason = str(exc)
@@ -90,9 +109,15 @@ class EmbeddingServiceV3:
                 )
         return self._model
 
-    def embed_texts(self, texts: List[str]) -> np.ndarray:
+    def embed_texts(self, texts: List[str], *, allow_cloud: bool = True) -> np.ndarray:
+        return self.encode_batch(texts, allow_cloud=allow_cloud)[1]
+
+    def encode_batch(
+        self, texts: List[str], *, allow_cloud: bool = True, cache: bool = False
+    ) -> tuple[str, np.ndarray]:
+        """Return the actual encoder with the batch, never shared last-call state."""
         if not texts:
-            return np.empty((0, self._fallback_dim), dtype=np.float32)
+            return "hash-v1", np.empty((0, self._fallback_dim), dtype=np.float32)
 
         # Attempt Gemini Cloud Embeddings first if configured
         prefer_cloud = os.getenv("TRACECAG_PREFER_CLOUD_LLM", "true").lower() in {
@@ -101,7 +126,7 @@ class EmbeddingServiceV3:
             "yes",
         }
         gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        if prefer_cloud and gemini_key:
+        if allow_cloud and prefer_cloud and gemini_key:
             try:
                 genai = import_generativeai()
                 genai.configure(api_key=gemini_key)
@@ -111,7 +136,7 @@ class EmbeddingServiceV3:
                 rows: list[list[float]] = []
                 for text in texts:
                     response = genai.embed_content(
-                        model="models/text-embedding-004",
+                        model=_GEMINI_MODEL,
                         content=text,
                     )
                     emb = (
@@ -129,7 +154,7 @@ class EmbeddingServiceV3:
                 norms = np.linalg.norm(arr, axis=1, keepdims=True)
                 norms[norms == 0] = 1.0
                 logger.info(f"Generated {len(texts)} embeddings via Gemini API")
-                return arr / norms
+                return f"gemini:{_GEMINI_MODEL}", arr / norms
             except Exception as e:
                 logger.warning(
                     f"Failed to generate embeddings via Gemini API: {e}. Falling back to local model."
@@ -137,12 +162,41 @@ class EmbeddingServiceV3:
 
         model = self._load_model()
         if model is None:
-            return self._embed_texts_fallback(texts)
-        embeddings = model.encode(texts, normalize_embeddings=True)
-        return np.asarray(embeddings)
+            return "hash-v1", self._embed_texts_fallback(texts)
+        return f"sentence-transformers:{self._model_name}", self._encode_local(model, texts, cache=cache)
 
-    def embed_text(self, text: str) -> np.ndarray:
-        return self.embed_texts([text])[0]
+    def _encode_local(self, model: Any, texts: List[str], *, cache: bool = False) -> np.ndarray:
+        """A catalogue batch is read back from disk, so a restart does not re-encode the whole graph.
+
+        Only one file is kept, so `cache` is for the concept catalogue alone.
+        """
+        if not cache:
+            return np.asarray(model.encode(texts, normalize_embeddings=True))
+        # ponytail: keyed by model name and texts; new weights under the same name need the file deleted.
+        key = hashlib.sha256("\0".join([self._model_name, *texts]).encode("utf-8")).hexdigest()
+        path = _DISK_CACHE_DIR / f"embeddings-{key}.npy"
+        try:
+            vectors = np.load(path)
+            if len(vectors) == len(texts):
+                return vectors
+        except (OSError, ValueError):
+            pass
+        vectors = np.asarray(model.encode(texts, normalize_embeddings=True), dtype=np.float32)
+        try:
+            _DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            partial = path.with_suffix(".partial")
+            with partial.open("wb") as handle:
+                np.save(handle, vectors)
+            partial.replace(path)
+            for old in _DISK_CACHE_DIR.glob("embeddings-*.npy"):
+                if old != path:
+                    old.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Could not cache embeddings: %s", exc)
+        return vectors
+
+    def embed_text(self, text: str, *, allow_cloud: bool = True) -> np.ndarray:
+        return self.embed_texts([text], allow_cloud=allow_cloud)[0]
 
     def _embed_texts_fallback(self, texts: List[str]) -> np.ndarray:
         """Generate lightweight deterministic embeddings without external ML deps."""

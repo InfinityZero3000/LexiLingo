@@ -10,11 +10,12 @@ Architecture: Clean Architecture
 - Middleware: Rate limiting, error handling, request logging
 """
 
+import asyncio
 import logging
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -22,6 +23,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
+from app.core.cache import sweep_fallback_caches
 from app.core.database import init_db, close_db
 from app.core.redis import RedisClient
 from app.core.logging_config import RedactSecretsLogFilter, RequestIDLogFilter
@@ -31,6 +33,8 @@ from app.core.middleware import (
     RequestIDMiddleware,
     PrivateNetworkAccessMiddleware,
     SecurityHeadersMiddleware,
+    ForwardedProtoMiddleware,
+    RequestBodyLimitMiddleware,
 )
 from app.core.exceptions import (
     http_exception_handler,
@@ -52,6 +56,9 @@ from app.routes import (
 from app.routes.learning import router as learning_router
 from app.routes.admin_courses import router as admin_courses_router
 from app.routes.admin_course_quality import router as admin_course_quality_router
+from app.routes.admin_content_evidence import router as admin_content_evidence_router
+from app.routes.admin_kg_prerequisites import router as admin_kg_prerequisites_router
+from app.routes.internal_kg import router as internal_kg_router
 from app.routes.admin_ielts import MAX_AUDIO_REQUEST_BYTES, router as admin_ielts_router
 from app.routes.ielts import router as ielts_router
 from app.routes.admin_gamification import router as admin_gamification_router
@@ -183,11 +190,15 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Could not pre-warm OpenAPI schema: {e}")
 
     AIServiceClient.start()
+    cache_sweeper = asyncio.create_task(sweep_fallback_caches())
     try:
         yield
     finally:
         # Shutdown
         logger.info("Shutting down...")
+        cache_sweeper.cancel()
+        with suppress(asyncio.CancelledError):
+            await cache_sweeper
         if settings.LEARNER_STATE_ENABLED:
             from app.services.learner_state_outbox import stop_learner_state_outbox_worker
 
@@ -274,8 +285,8 @@ app.add_middleware(RequestIDMiddleware)
 
 # 4. Rate Limiting - Prevent abuse (Phase 1: Security)
 # Higher limits in development to avoid blocking local testing
-_rate_rpm = 300 if settings.is_development else 120
-_rate_rph = 5000 if settings.is_development else 1000
+_rate_rpm = 300 if settings.is_development else settings.RATE_LIMIT_PER_MINUTE
+_rate_rph = 5000 if settings.is_development else settings.RATE_LIMIT_PER_HOUR
 app.add_middleware(
     RateLimitMiddleware,
     requests_per_minute=_rate_rpm,
@@ -306,6 +317,11 @@ if settings.enable_app_cors:
             "X-Idempotency-Key",
             "X-AI-Service-Secret",
         ],
+        expose_headers=[
+            "X-Request-Id", "Retry-After",
+            "X-RateLimit-Limit-Minute", "X-RateLimit-Remaining-Minute",
+            "X-RateLimit-Limit-Hour", "X-RateLimit-Remaining-Hour",
+        ],
         allow_private_network=True,
     )
     logger.info("App-level CORS middleware enabled")
@@ -324,13 +340,7 @@ app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 
-@app.middleware("http")
-async def forward_proto_middleware(request: Request, call_next):
-    """Respect x-forwarded-proto header to set request scheme for reverse proxies."""
-    x_forwarded_proto = request.headers.get("x-forwarded-proto")
-    if x_forwarded_proto:
-        request.scope["scheme"] = x_forwarded_proto
-    return await call_next(request)
+app.add_middleware(ForwardedProtoMiddleware)
 
 
 # ===== Request Body Size Limit (Phase 4) =====
@@ -343,46 +353,7 @@ def request_body_limit(path: str) -> int:
     return settings.MAX_REQUEST_BODY_BYTES
 
 
-@app.middleware("http")
-async def limit_request_body(request: Request, call_next):
-    """Reject requests with bodies larger than request_body_limit(path)."""
-    limit = request_body_limit(request.url.path)
-    content_length = request.headers.get("content-length")
-    try:
-        declared_length = int(content_length) if content_length else None
-    except ValueError:
-        return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
-    if declared_length is not None and declared_length > limit:
-        return JSONResponse(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            content={"detail": "Request body too large"},
-        )
-    if request.method not in {"POST", "PUT", "PATCH"}:
-        return await call_next(request)
-
-    class _RequestBodyTooLarge(Exception):
-        pass
-
-    original_receive = request._receive
-    received = 0
-
-    async def limited_receive():
-        nonlocal received
-        message = await original_receive()
-        if message.get("type") == "http.request":
-            received += len(message.get("body", b""))
-            if received > limit:
-                raise _RequestBodyTooLarge
-        return message
-
-    request._receive = limited_receive
-    try:
-        return await call_next(request)
-    except _RequestBodyTooLarge:
-        return JSONResponse(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            content={"detail": "Request body too large"},
-        )
+app.add_middleware(RequestBodyLimitMiddleware, limit_for=request_body_limit)
 
 # Partner-only OpenAPI document protected by the same key as integration routes.
 # Schema is pre-warmed at startup; this handler only filters + re-wraps the cache.
@@ -418,6 +389,8 @@ async def integrations_openapi() -> JSONResponse:
 app.include_router(well_known_router)
 app.include_router(health_router, tags=["Health"])
 app.include_router(auth_router, prefix=f"{settings.API_V1_PREFIX}/auth", tags=["Authentication"])
+from app.routes.bootstrap import router as bootstrap_router
+app.include_router(bootstrap_router, prefix=f"{settings.API_V1_PREFIX}/users", tags=["Users"])
 app.include_router(users_router, prefix=f"{settings.API_V1_PREFIX}/users", tags=["Users"])
 app.include_router(courses_router, prefix=f"{settings.API_V1_PREFIX}/courses", tags=["Courses"])
 app.include_router(
@@ -436,6 +409,9 @@ app.include_router(gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags
 app.include_router(challenges_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Challenges"])
 app.include_router(admin_courses_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])
 app.include_router(admin_course_quality_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(admin_content_evidence_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(admin_kg_prerequisites_router, prefix=f"{settings.API_V1_PREFIX}")
+app.include_router(internal_kg_router, prefix=f"{settings.API_V1_PREFIX}")
 app.include_router(admin_ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin IELTS"])
 app.include_router(ielts_router, prefix=f"{settings.API_V1_PREFIX}", tags=["IELTS"])
 app.include_router(admin_gamification_router, prefix=f"{settings.API_V1_PREFIX}", tags=["Admin"])

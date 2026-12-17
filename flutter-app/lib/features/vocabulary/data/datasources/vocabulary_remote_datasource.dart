@@ -16,12 +16,16 @@ abstract class VocabularyRemoteDataSource {
   Future<List<VocabularyItemModel>> getVocabularyItems({
     String? courseId,
     String? lessonId,
+    String? revision,
     String? difficultyLevel,
     String? tag,
     String? search,
     int limit = 50,
     int offset = 0,
   });
+
+  /// How many words [getVocabularyItems] can page through with these filters.
+  Future<int> countVocabularyItems({String? difficultyLevel, String? search});
 
   /// Get vocabulary item by ID
   Future<VocabularyItemModel> getVocabularyItem(String vocabularyId);
@@ -83,6 +87,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   Future<List<VocabularyItemModel>> getVocabularyItems({
     String? courseId,
     String? lessonId,
+    String? revision,
     String? difficultyLevel,
     String? tag,
     String? search,
@@ -97,6 +102,7 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
           'offset': offset.toString(),
           if (courseId != null) 'course_id': courseId,
           if (lessonId != null) 'lesson_id': lessonId,
+          if (revision != null) 'revision': revision,
           if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
           if (tag != null) 'tag': tag,
           if (search != null) 'search': search,
@@ -115,6 +121,32 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
       rethrow;
     } catch (e) {
       throw ServerException('Failed to fetch vocabulary items: $e');
+    }
+  }
+
+  @override
+  Future<int> countVocabularyItems({
+    String? difficultyLevel,
+    String? search,
+  }) async {
+    try {
+      final uri = Uri(
+        path: '/vocabulary/items/count',
+        queryParameters: {
+          if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
+          if (search != null) 'search': search,
+        },
+      );
+      final response = await apiClient.get(uri.toString());
+      final total = response['total'];
+      if (total is! num) {
+        throw ServerException('Invalid vocabulary count response');
+      }
+      return total.toInt();
+    } on ServerException {
+      rethrow;
+    } catch (e) {
+      throw ServerException('Failed to count vocabulary items: $e');
     }
   }
 
@@ -163,9 +195,12 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   @override
   Future<UserVocabularyModel> addToCollection(String vocabularyId) async {
     try {
-      final response = await apiClient.post(
-        '/vocabulary/collection?vocabulary_id=$vocabularyId',
-      );
+      final owner = apiClient.progressCoordinator?.sessionUserId;
+      final path =
+          '/vocabulary/collection?vocabulary_id=${Uri.encodeQueryComponent(vocabularyId)}';
+      final response = owner == null
+          ? await apiClient.post(path)
+          : await apiClient.postForUser(path, userId: owner);
 
       return UserVocabularyModel.fromJson(response);
     } on ServerException {
@@ -284,7 +319,11 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   @override
   Future<VocabularyItemModel> getWordOfDay() async {
     try {
-      final response = await apiClient.get('/vocabulary/word-of-day');
+      const path = '/vocabulary/word-of-day';
+      // /me applies the rollout itself. An empty selection must not be
+      // replaced with a public word this learner may already have dismissed.
+      final signedIn = apiClient.progressCoordinator?.hasSession == true;
+      final response = await apiClient.get(signedIn ? '$path/me' : path);
       final data = response['data'] ?? response;
       return VocabularyItemModel.fromJson(data as Map<String, dynamic>);
     } on ServerException {

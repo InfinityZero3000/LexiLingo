@@ -18,9 +18,10 @@ def _service(item_type="lucky_clover", effects=None):
         item_type=item_type, effects={"chance": 0.3} if effects is None else effects
     )
     shop_item.name = item_type.replace("_", " ").title()
-    results = [MagicMock(), MagicMock()]
-    results[0].scalar_one_or_none.return_value = inventory
-    results[1].scalar_one_or_none.return_value = shop_item
+    # The user-row lock, then the inventory row, then the shop item.
+    results = [MagicMock(), MagicMock(), MagicMock()]
+    results[1].scalar_one_or_none.return_value = inventory
+    results[2].scalar_one_or_none.return_value = shop_item
     db = MagicMock()
     db.execute = AsyncMock(side_effect=results)
     db.commit = AsyncMock()

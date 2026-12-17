@@ -1,0 +1,89 @@
+# Server-side metrics for load tests and profiling. Not part of the default stack: the
+# production VPS has little spare RAM, so start it on staging or when asked:
+#   docker compose -f docker-compose.yml -f docker-compose.images.yml \
+#     -f docker-compose.observability.yml --env-file .env.production \
+#     --env-file .env.production.secrets up -d --no-build
+# pg_stat_statements needs one postgres restart, then scripts/enable-pg-stat-statements.sh.
+services:
+  postgres:
+    command: >
+      postgres -c shared_buffers=128MB -c work_mem=4MB -c max_connections=100
+      -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+      -c log_min_duration_statement=200
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lexilingo}?sslmode=disable
+      PG_EXPORTER_AUTO_DISCOVER_DATABASES: "false"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    depends_on:
+      - postgres
+    networks:
+      - lexilingo-prod
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    depends_on:
+      - redis
+    networks:
+      - lexilingo-prod
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    networks:
+      - lexilingo-prod
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    command:
+      - "--docker_only=true"
+      - "--housekeeping_interval=15s"
+      - "--disable_metrics=disk,tcp,udp,percpu,sched,process,hugetlb,referenced_memory,resctrl"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    deploy:
+      resources:
+        limits:
+          memory: 160M
+    networks:
+      - lexilingo-prod
+
+  prometheus:
+    command:
+      - "--config.file=/etc/prometheus/prometheus.observability.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./monitoring/prometheus.observability.yml:/etc/prometheus/prometheus.observability.yml:ro
+    depends_on:
+      - postgres-exporter
+      - redis-exporter
+      - node-exporter
+      - cadvisor
+
+  grafana:
+    volumes:
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

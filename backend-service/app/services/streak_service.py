@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.gamification import LeaderboardEntry
 from app.models.progress import Streak, DailyActivity
+from app.models.learner_state import LearnerObservationEvent
 from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
 
@@ -14,6 +15,21 @@ logger = logging.getLogger(__name__)
 
 def _utc_today() -> date:
     return datetime.now(timezone.utc).date()
+
+
+async def ensure_streak_row(db: AsyncSession, user_id: UUID) -> None:
+    """Create the learner's Streak row if it is missing, safe against concurrent first requests.
+
+    The app opens Home and the bootstrap fan-out in parallel, so several first
+    requests of a new learner can all see "no row". A plain INSERT lost the race on
+    `ix_streaks_user_id`; ON CONFLICT DO NOTHING makes the loser a no-op.
+    """
+    if db.bind is not None and db.bind.dialect.name == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        from sqlalchemy.dialects.postgresql import insert
+    await db.execute(insert(Streak).values(user_id=user_id).on_conflict_do_nothing(index_elements=["user_id"]))
+
 
 async def get_or_create_daily_activity(
     db: AsyncSession, user_id: UUID, today: date | None = None
@@ -62,10 +78,11 @@ async def get_or_create_daily_activity(
     return created
 
 
-async def record_weekly_leaderboard_xp(
-    db: AsyncSession, user_id: UUID, xp: int, *, league: str | None = None
+async def record_weekly_leaderboard_activity(
+    db: AsyncSession, user_id: UUID, xp: int, *, lessons: int = 0,
+    league: str | None = None,
 ) -> None:
-    """Add XP to this user's entry for the current week. Never commits.
+    """Add XP and completed lessons to this week's entry. Never commits.
 
     Monday-based week, matching `LeaderboardCRUD.get_current_week_range` — the
     two must agree or a learner gets two rows for one week.
@@ -73,7 +90,7 @@ async def record_weekly_leaderboard_xp(
     Callers must not commit on our behalf: lesson completion and challenge
     claims hold a row lock and finish their own transaction.
     """
-    if xp <= 0:
+    if xp <= 0 and lessons <= 0:
         return
 
     now = datetime.now(timezone.utc)
@@ -92,6 +109,7 @@ async def record_weekly_leaderboard_xp(
     )
     if staged is not None:
         staged.xp_earned = (staged.xp_earned or 0) + xp
+        staged.lessons_completed = (staged.lessons_completed or 0) + lessons
         if league:
             staged.league = league
         return
@@ -109,6 +127,7 @@ async def record_weekly_leaderboard_xp(
     entry = result.scalar_one_or_none()
     if entry is not None:
         entry.xp_earned = (entry.xp_earned or 0) + xp
+        entry.lessons_completed = (entry.lessons_completed or 0) + lessons
         if league:
             entry.league = league
         return
@@ -120,6 +139,7 @@ async def record_weekly_leaderboard_xp(
             week_end=week_start + timedelta(days=7),
             league=league or "bronze",
             xp_earned=xp,
+            lessons_completed=lessons,
         )
     )
 
@@ -155,12 +175,39 @@ async def record_daily_activity(
     if daily.xp_earned >= (daily.daily_goal_xp or 0):
         daily.daily_goal_met = True
     db.add(daily)
-    await record_weekly_leaderboard_xp(db, user_id, xp_earned, league=league)
+    await record_weekly_leaderboard_activity(
+        db, user_id, xp_earned, lessons=lessons_completed, league=league
+    )
     return daily
 
 
+CHAT_TURNS_FOR_STREAK = 3
+
+
+async def chat_turns_today(db: AsyncSession, user_id: UUID) -> int:
+    """Conversation turns delivered today (UTC): observations that carry a skill payload.
+
+    `event_id` is unique, so a redelivered turn is never counted twice. The scan is
+    bounded by what one learner says in a day.
+    """
+    start = datetime.combine(_utc_today(), datetime.min.time(), tzinfo=timezone.utc)
+    payloads = (
+        await db.execute(
+            select(LearnerObservationEvent.payload).where(
+                LearnerObservationEvent.user_id == user_id,
+                LearnerObservationEvent.created_at >= start,
+            )
+        )
+    ).scalars()
+    return sum(1 for payload in payloads if isinstance(payload, dict) and payload.get("skill"))
+
+
 async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
-    """Whether today holds XP, a passed lesson or a vocabulary review: what makes a day count."""
+    """Whether today holds XP, a passed lesson, a vocabulary review or a real chat: what makes a day count.
+
+    Chat pays no XP (more talk would mean more XP), so it counts through the turns
+    the server scored itself, never through a client claim.
+    """
     daily = (
         await db.execute(
             select(DailyActivity).where(
@@ -169,11 +216,13 @@ async def has_activity_today(db: AsyncSession, user_id: UUID) -> bool:
             )
         )
     ).scalar_one_or_none()
-    return daily is not None and bool(
+    if daily is not None and bool(
         (daily.xp_earned or 0) > 0
         or (daily.lessons_completed or 0) > 0
         or (daily.vocabulary_reviewed or 0) > 0
-    )
+    ):
+        return True
+    return await chat_turns_today(db, user_id) >= CHAT_TURNS_FOR_STREAK
 
 
 async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, bool, bool, list]:
@@ -201,66 +250,56 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
     streak_saved = False
     
     if not streak:
-        # Create new streak
-        streak = Streak(
-            user_id=user_id,
-            current_streak=1,
-            longest_streak=1,
-            last_activity_date=today,
-            total_days_active=1,
-            freeze_count=0,
-            previous_streak=0,
-            restores_used_this_month=0
-        )
-        db.add(streak)
+        await ensure_streak_row(db, user_id)
+        result = await db.execute(select(Streak).where(Streak.user_id == user_id).with_for_update())
+        streak = result.scalar_one()
+
+    last_date = streak.last_activity_date
+    
+    if last_date == today:
+        # Already active today, no change
+        pass
+    elif last_date == today - timedelta(days=1):
+        # Consecutive day - increment streak
+        streak.current_streak += 1
+        streak.total_days_active += 1
+        streak.last_activity_date = today
         streak_increased = True
-    else:
-        last_date = streak.last_activity_date
         
-        if last_date == today:
-            # Already active today, no change
-            pass
-        elif last_date == today - timedelta(days=1):
-            # Consecutive day - increment streak
+        if streak.current_streak > streak.longest_streak:
+            streak.longest_streak = streak.current_streak
+    elif last_date and last_date < today - timedelta(days=1):
+        # Gap in activity
+        days_missed = (today - last_date).days - 1
+        
+        if getattr(streak, 'freeze_count', 0) > 0 and days_missed == 1:
+            # Use freeze to save streak
+            streak.freeze_count -= 1
             streak.current_streak += 1
             streak.total_days_active += 1
             streak.last_activity_date = today
+            streak_saved = True
             streak_increased = True
             
             if streak.current_streak > streak.longest_streak:
                 streak.longest_streak = streak.current_streak
-        elif last_date and last_date < today - timedelta(days=1):
-            # Gap in activity
-            days_missed = (today - last_date).days - 1
-            
-            if getattr(streak, 'freeze_count', 0) > 0 and days_missed == 1:
-                # Use freeze to save streak
-                streak.freeze_count -= 1
-                streak.current_streak += 1
-                streak.total_days_active += 1
-                streak.last_activity_date = today
-                streak_saved = True
-                streak_increased = True
-                
-                if streak.current_streak > streak.longest_streak:
-                    streak.longest_streak = streak.current_streak
-            else:
-                # Reset streak: save current streak to previous_streak before resetting
-                streak.previous_streak = streak.current_streak
-                streak.current_streak = 1
-                streak.total_days_active += 1
-                streak.last_activity_date = today
-                streak_increased = True
         else:
-            # First activity ever
+            # Reset streak: save current streak to previous_streak before resetting
+            streak.previous_streak = streak.current_streak
             streak.current_streak = 1
-            streak.total_days_active = 1
+            streak.total_days_active += 1
             streak.last_activity_date = today
             streak_increased = True
+    else:
+        # First activity ever
+        streak.current_streak = 1
+        streak.total_days_active = 1
+        streak.last_activity_date = today
+        streak_increased = True
+        
+        if streak.current_streak > streak.longest_streak:
+            streak.longest_streak = streak.current_streak
             
-            if streak.current_streak > streak.longest_streak:
-                streak.longest_streak = streak.current_streak
-                
     # Ensure a DailyActivity record exists for today so weekly_activity is accurate
     daily_activity = await get_or_create_daily_activity(db, user_id, today)
 
@@ -278,6 +317,7 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
     # Invalidate caches
     uid_str = str(user_id)
     await delete_cached(build_cache_key("progress_streak", user_id=uid_str))
+    await delete_cached(build_cache_key("progress_weekly", user_id=uid_str))
     await delete_cached(build_cache_key("progress_me", user_id=uid_str))
 
     return streak, streak_increased, streak_saved, unlocked_achievements

@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/progress/domain/entities/weekly_progress_
 import 'package:lexilingo_app/features/progress/domain/usecases/get_weekly_progress_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
+import 'package:lexilingo_app/core/error/user_error_text.dart';
 
 /// Home Provider
 /// Manages home screen state including featured courses and user dashboard data
@@ -128,7 +129,7 @@ class HomeProvider with ChangeNotifier {
 
     result.fold(
       (failure) {
-        _weeklyError = failure.message;
+        _weeklyError = userErrorText(failure);
       },
       (data) {
         _weeklyError = null;
@@ -158,7 +159,7 @@ class HomeProvider with ChangeNotifier {
 
     result.fold(
       (failure) {
-        _coursesError = failure.message;
+        _coursesError = userErrorText(failure);
       },
       (data) {
         final (courses, _) = data;
@@ -183,7 +184,7 @@ class HomeProvider with ChangeNotifier {
 
     result.fold(
       (failure) {
-        _enrolledError = failure.message;
+        _enrolledError = userErrorText(failure);
       },
       (data) {
         final (courses, _) = data;

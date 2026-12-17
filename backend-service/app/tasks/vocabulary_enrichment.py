@@ -152,3 +152,58 @@ async def _export(root: Path) -> dict:
         return {"status": "exported", "counts": counts, "entries": written}
     finally:
         await close_db()
+
+
+@celery_app.task(name="app.tasks.vocabulary_enrichment.fetch_missing_audio")
+def fetch_missing_audio() -> dict:
+    """Bounded backfill, including new words added outside quick-save."""
+    if not settings.VOCAB_AUDIO_ENABLED:
+        return {"status": "disabled"}
+    return asyncio.run(_audio_batch())
+
+
+async def _audio_batch() -> dict:
+    from redis.asyncio import Redis
+    from sqlalchemy import or_, select
+
+    from app.models.vocabulary import VocabularyItem as Item
+    from app.services.vocabulary_audio import lookup, save_media
+
+    redis = Redis.from_url(settings.REDIS_URL, password=settings.REDIS_PASSWORD, decode_responses=True)
+    key = "vocab:audio:cursor"
+    stats = {"checked": 0, "changed": 0}
+    try:
+        # A lease also caps duplicate beat deliveries. It expires before the next run.
+        if not await redis.set("vocab:audio:lease", "1", nx=True, ex=290):
+            return {"status": "busy"}
+        cursor = await redis.get(key)
+        query = select(Item.id, Item.word, Item.part_of_speech).where(
+            or_(Item.audio_url.is_(None), Item.audio_url == "")
+        ).order_by(Item.id).limit(10)
+        if cursor:
+            query = query.where(Item.id > uuid.UUID(cursor))
+        async with AsyncSessionLocal() as db:
+            rows = (await db.execute(query)).all()
+        if not rows:
+            await redis.delete(key)
+        async with httpx.AsyncClient() as client:
+            for item_id, word, part in rows:
+                if " " in word:
+                    await redis.set(key, str(item_id))
+                    continue
+                try:
+                    data = await lookup(client, word, part.value)
+                except httpx.HTTPError:
+                    logger.warning("Dictionary unavailable, deferring audio batch")
+                    await redis.set(key, str(item_id))
+                    break
+                if data:
+                    async with AsyncSessionLocal() as db:
+                        stats["changed"] += int(await save_media(db, item_id, word, part.value, data))
+                stats["checked"] += 1
+                await redis.set(key, str(item_id))
+                await asyncio.sleep(1)
+        return stats
+    finally:
+        await redis.aclose()
+        await close_db()

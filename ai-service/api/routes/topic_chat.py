@@ -509,6 +509,7 @@ async def send_topic_message(
                     turn_id=ai_message_id,
                     trace_result=tracecag_result.trace_result,
                     skill="writing",
+                    learner_text=request.message,
                 )
             except Exception as observation_err:
                 logger.error(

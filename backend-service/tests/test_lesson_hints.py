@@ -35,16 +35,44 @@ def test_text_hints(exercise, expected):
     assert build_hint(exercise).text == expected
 
 
+def test_admin_exact_hint_takes_priority_and_blank_falls_back():
+    custom = {
+        "id": "q",
+        "ui_type": "multiple_choice",
+        "options": ["a", "b", "c", "d"],
+        "correct_answer": "c",
+        "hint": "Look at the subject-verb agreement.",
+    }
+    hint = build_hint(custom)
+    assert hint.kind == "text"
+    assert hint.text == "Look at the subject-verb agreement."
+
+    blank_fallback = {**custom, "hint": "   "}
+    assert build_hint(blank_fallback).kind == "eliminate"
+
+
 @pytest.mark.parametrize(
     "exercise",
     [
-        {"ui_type": "true_or_false", "options": ["True", "False"], "correct_answer": "True"},
+        {
+            "ui_type": "true_or_false",
+            "options": ["True", "False"],
+            "correct_answer": "True",
+            "explanation": "True because plural subjects take the base verb.",
+        },
         {"ui_type": "short_writing_answer", "correct_answer": "anything"},
         {"ui_type": "multiple_choice", "options": ["a", "b"], "correct_answer": "a"},
+        {"ui_type": "speaking_repeat", "correct_answer": "Hello world"},
+        {"ui_type": "vocabulary_flashcard", "correct_answer": ""},
     ],
 )
-def test_no_hint_where_it_would_answer_or_cannot_help(exercise):
-    assert build_hint(exercise) is None
+def test_every_exercise_type_has_a_non_spoiling_hint(exercise):
+    hint = build_hint(exercise)
+    assert hint is not None
+    assert hint.kind == "text"
+    assert hint.text
+    if exercise.get("options") == ["True", "False"]:
+        assert "True" not in hint.text
 
 
 async def _hint(client: AsyncClient, headers: dict, attempt_id, question_id: str):

@@ -106,6 +106,8 @@ class LearnerObservationEvent(Base):
     confidence: Mapped[float] = mapped_column(Float, nullable=False)
     observed_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
     payload: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)
+    question_format: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(40), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     available_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, default=utc_now)

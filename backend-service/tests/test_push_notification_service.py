@@ -109,4 +109,4 @@ async def test_more_than_500_tokens_go_out_in_batches(monkeypatch):
 
     assert ok is True
     assert [len(m.tokens) for m in sent] == [500, 500, 201]
-    assert sent[0].notification.title == "✨ Word of the day: book"
+    assert sent[0].notification.title == "Word of the day: book"

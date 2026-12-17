@@ -109,8 +109,6 @@ class LevelThreshold(BaseModel):
     min_grammar_score: float = Field(..., ge=0, le=100)
     min_reading_score: float = Field(default=0, ge=0, le=100)
     min_listening_score: float = Field(default=0, ge=0, le=100)
-    min_speaking_score: float = Field(default=0, ge=0, le=100)
-    min_writing_score: float = Field(default=0, ge=0, le=100)
     
     # Minimum overall score (weighted average of skills)
     min_overall_score: float = Field(..., ge=0, le=100)
@@ -173,7 +171,6 @@ LEVEL_THRESHOLDS = {
         min_grammar_score=75,
         min_reading_score=70,
         min_listening_score=65,
-        min_speaking_score=60,
         min_overall_score=72,
         min_exercises_completed=250,
         min_lessons_completed=30,
@@ -187,8 +184,6 @@ LEVEL_THRESHOLDS = {
         min_grammar_score=85,
         min_reading_score=80,
         min_listening_score=75,
-        min_speaking_score=75,
-        min_writing_score=70,
         min_overall_score=80,
         min_exercises_completed=500,
         min_lessons_completed=60,
@@ -202,8 +197,6 @@ LEVEL_THRESHOLDS = {
         min_grammar_score=95,
         min_reading_score=90,
         min_listening_score=90,
-        min_speaking_score=90,
-        min_writing_score=85,
         min_overall_score=90,
         min_exercises_completed=1000,
         min_lessons_completed=120,

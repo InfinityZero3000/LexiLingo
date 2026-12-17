@@ -6,6 +6,10 @@ export type Column<T> = {
   header: React.ReactNode;
   render: (row: T) => React.ReactNode;
   align?: "left" | "center" | "right";
+  /** Keeps the column on one line so it fits its content. */
+  nowrap?: boolean;
+  /** Takes the remaining width; long content is cut with an ellipsis. */
+  fill?: boolean;
   /** Sorts the rows already on screen. */
   sortValue?: (row: T) => SortValue;
   /** Server-side sort: clicking reports this key through `onSort`. */
@@ -30,6 +34,8 @@ export const sortRows = <T,>(rows: T[], get: (row: T) => SortValue, dir: "asc" |
     })
     .map((x) => x.row);
 };
+
+const noWrap = <T,>(col: Column<T>) => col.nowrap ?? (col.fill || (!!col.align && col.align !== "left"));
 
 export const DataTable = <T,>({
   columns,
@@ -70,7 +76,7 @@ export const DataTable = <T,>({
               return (
                 <th
                   key={idx}
-                  style={{ textAlign: col.align || "left" }}
+                  style={{ textAlign: col.align || "left", whiteSpace: noWrap(col) ? "nowrap" : undefined }}
                   aria-sort={isSortable(col) ? (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none") : undefined}
                 >
                   {isSortable(col) ? (
@@ -89,7 +95,14 @@ export const DataTable = <T,>({
           {shown.map((row, idx) => (
             <tr key={rowKey ? rowKey(row) : idx}>
               {columns.map((col, cIdx) => (
-                <td key={cIdx} style={{ textAlign: col.align || "left" }}>
+                <td
+                  key={cIdx}
+                  style={{
+                    textAlign: col.align || "left",
+                    whiteSpace: noWrap(col) ? "nowrap" : undefined,
+                    ...(col.fill ? { width: "100%", maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis" } : null),
+                  }}
+                >
                   {col.render(row)}
                 </td>
               ))}

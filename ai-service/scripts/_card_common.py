@@ -103,6 +103,7 @@ class GroqClient:
         reasoning: str = "none",
         temperature: float = 0.3,
         timeout: float = 90.0,
+        seed: int | None = None,
     ) -> str | None:
         from api.core.groq_key_pool import get_available_groq_key, record_groq_key_usage, resolve_groq_model
         from api.services.trace_cag.llm_client import (
@@ -124,6 +125,8 @@ class GroqClient:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if seed is not None:
+            payload["seed"] = seed
         response = await _throttled_post_json(
             provider="groq",
             url="https://api.groq.com/openai/v1/chat/completions",
@@ -137,7 +140,8 @@ class GroqClient:
             raise BudgetExhausted("Groq daily quota exhausted")
         if response.status_code != 200:
             body = str(getattr(response, "text", "") or "")[:300]
-            print(f"  groq HTTP {response.status_code}: {body}", flush=True)
+            # Provider error bodies may echo request details or credentials.
+            print(f"  groq HTTP {response.status_code}", flush=True)
             if response.status_code == 400 and "json_validate_failed" in body:
                 return None  # the model broke JSON mode: a content failure the repair loop handles, not a provider fault
             return self._failed(f"HTTP {response.status_code}")

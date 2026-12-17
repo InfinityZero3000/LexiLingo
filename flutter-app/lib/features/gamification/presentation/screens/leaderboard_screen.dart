@@ -260,28 +260,30 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final width = constraints.maxWidth;
-                      const backgroundAspectRatio = 941 / 1672;
-                      final backgroundHeight = width / backgroundAspectRatio;
+                      final layout = PodiumLayout(
+                        constraints.biggest,
+                        MediaQuery.textScalerOf(context),
+                      );
 
                       return Stack(
                         clipBehavior: Clip.hardEdge,
                         children: [
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: 0,
-                            height: backgroundHeight,
-                            child: Image.asset(
-                              'assets/ranking/honor-ranking.webp',
-                              fit: BoxFit.fitWidth,
-                              alignment: Alignment.topCenter,
-                              filterQuality: FilterQuality.medium,
-                              gaplessPlayback: true,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  const SizedBox.shrink(),
+                          if (!layout.compact && !layout.listOnly)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: -layout.artOffset,
+                              height: layout.artHeight,
+                              child: Image.asset(
+                                'assets/ranking/honor-ranking.webp',
+                                fit: BoxFit.fitWidth,
+                                alignment: Alignment.topCenter,
+                                filterQuality: FilterQuality.medium,
+                                gaplessPlayback: true,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const SizedBox.shrink(),
+                              ),
                             ),
-                          ),
                           TabBarView(
                             controller: _tabController,
                             children: _leagues.map((league) {
@@ -615,89 +617,58 @@ class _LeagueCardSkeleton extends StatelessWidget {
 class _LeaderboardSkeleton extends StatelessWidget {
   const _LeaderboardSkeleton();
 
-  static const _backgroundAspectRatio = 941 / 1672;
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final height = constraints.maxHeight;
-        final backgroundHeight = width / _backgroundAspectRatio;
-
+        final layout = PodiumLayout(
+          constraints.biggest,
+          MediaQuery.textScalerOf(context),
+        );
+        if (constraints.maxHeight < 96) return const SizedBox.shrink();
         return ShimmerContainer(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                _buildHonorSlot(
-                  canvasWidth: width,
-                  backgroundHeight: backgroundHeight,
-                  rank: 1,
-                  centerX: 0.5,
-                  centerY: 0.17,
-                ),
-                _buildHonorSlot(
-                  canvasWidth: width,
-                  backgroundHeight: backgroundHeight,
-                  rank: 2,
-                  centerX: 0.265,
-                  centerY: 0.368,
-                ),
-                _buildHonorSlot(
-                  canvasWidth: width,
-                  backgroundHeight: backgroundHeight,
-                  rank: 3,
-                  centerX: 0.735,
-                  centerY: 0.368,
-                ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 0,
-                  height: (height * 0.38).clamp(240.0, 340.0),
-                  child: const _RankingPanelSkeleton(),
-                ),
-              ],
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (!layout.listOnly)
+                for (var rank = 1; rank <= 3; rank++)
+                  _buildHonorSlot(layout, rank),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 0,
+                height: layout.listOnly
+                    ? constraints.maxHeight
+                    : constraints.maxHeight * layout.minExtent,
+                child: const _RankingPanelSkeleton(),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _buildHonorSlot({
-    required int rank,
-    required double canvasWidth,
-    required double backgroundHeight,
-    required double centerX,
-    required double centerY,
-  }) {
-    final avatarSize = (canvasWidth * (rank == 1 ? 0.255 : 0.185))
-        .clamp(rank == 1 ? 86.0 : 64.0, rank == 1 ? 150.0 : 98.0)
-        .toDouble();
-    final labelWidth = (avatarSize * (rank == 1 ? 1.58 : 1.76))
-        .clamp(112.0, rank == 1 ? 166.0 : 150.0)
-        .toDouble();
-    final left = canvasWidth * centerX - labelWidth / 2;
-    final top = backgroundHeight * centerY - avatarSize / 2;
-
+  Widget _buildHonorSlot(PodiumLayout layout, int rank) {
+    final slot = layout.slot(rank);
     return Positioned(
-      left: left,
-      top: top,
-      width: labelWidth,
+      left: slot.left,
+      top: slot.top,
+      width: slot.width,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           SkeletonBox(
-            width: avatarSize,
-            height: avatarSize,
-            borderRadius: avatarSize / 2,
+            width: slot.diameter,
+            height: slot.diameter,
+            borderRadius: slot.diameter / 2,
           ),
-          const SizedBox(height: 13),
-          SkeletonBox(width: labelWidth * 0.78, height: 28, borderRadius: 14),
+          const SizedBox(height: PodiumLayout.labelGap),
+          SkeletonBox(
+            width: slot.width * 0.78,
+            height: layout.labelHeight,
+            borderRadius: 14,
+          ),
         ],
       ),
     );

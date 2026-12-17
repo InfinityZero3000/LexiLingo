@@ -84,12 +84,8 @@ class _Podcasts extends Fake implements PodcastRepository {
 class _Videos extends Fake implements YouTubeRepository {
   final gate = Completer<YouTubeSearchResult>();
   @override
-  Future<YouTubeSearchResult> searchVideos({
-    required String query,
-    int maxResults = 10,
-    String? channelId,
-    String? pageToken,
-  }) => gate.future;
+  Future<List<YouTubeVideo>> discoveryVideos() async =>
+      (await gate.future).videos;
 }
 
 class _Enrolled extends Fake implements GetEnrolledCoursesUseCase {

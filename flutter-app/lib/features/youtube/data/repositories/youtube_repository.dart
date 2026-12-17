@@ -20,38 +20,62 @@ class YouTubeRepository {
 
   String get _baseUrl => '${ApiConfig.baseUrl}/youtube';
 
-  // ──── Curated Channels (No API cost) ────
+  // Channel chips and the feed share the same public snapshot. Keep empty
+  // snapshots short-lived while the first worker sync is still running.
+  Future<Map<String, dynamic>>? _pending;
+  Map<String, dynamic>? _snapshot;
+  DateTime? _loadedAt;
 
-  /// Get curated English learning YouTube channels.
+  Future<Map<String, dynamic>> _discovery() =>
+      _pending ??= _readDiscovery().whenComplete(() => _pending = null);
+
+  Future<Map<String, dynamic>> _readDiscovery() async {
+    final previous = _snapshot;
+    final age = _loadedAt == null
+        ? null
+        : DateTime.now().difference(_loadedAt!);
+    if (previous != null && age != null) {
+      final ttl = (previous['videos'] as List).isEmpty
+          ? const Duration(seconds: 30)
+          : const Duration(minutes: 30);
+      if (age < ttl) return previous;
+    }
+    try {
+      final response = await _get(Uri.parse('$_baseUrl/discovery'));
+      _checkResponse(response);
+      final data =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      if (data['channels'] is! List || data['videos'] is! List) {
+        throw const FormatException('Invalid discovery snapshot');
+      }
+      _loadedAt = DateTime.now();
+      return _snapshot = data;
+    } catch (_) {
+      if (previous != null && age != null && age < const Duration(hours: 24)) {
+        return previous;
+      }
+      rethrow;
+    }
+  }
+
   Future<List<YouTubeChannel>> getCuratedChannels({String? category}) async {
-    // v4: bumped to force re-fetch after thumbnail proxy was fixed server-side.
-    final cacheKey =
-        'youtube:channels:v5${category != null ? ':$category' : ''}';
-
-    final data = await _cache.getOrFetch(
-      key: cacheKey,
-      type: 'youtube',
-      fetchFn: () async {
-        final uri = Uri.parse('$_baseUrl/channels').replace(
-          queryParameters: {if (category != null) 'category': category},
-        );
-        final response = await _get(uri);
-        _checkResponse(response);
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      },
-    );
-
-    if (data == null) return [];
-
-    return (data['channels'] as List<dynamic>? ?? [])
+    final data = await _discovery();
+    return (data['channels'] as List)
         .map((c) => YouTubeChannel.fromJson(c as Map<String, dynamic>))
+        .where((c) => category == null || category == c.category)
         .toList();
   }
 
-  // ──── Video Search (100 units) ────
+  Future<List<YouTubeVideo>> discoveryVideos() async {
+    final data = await _discovery();
+    return (data['videos'] as List)
+        .map((v) => YouTubeVideo.fromJson(v as Map<String, dynamic>))
+        .toList();
+  }
 
   /// Search for YouTube videos.
   Future<YouTubeSearchResult> searchVideos({
+    bool popular = false,
     required String query,
     int maxResults = 10,
     String? channelId,
@@ -59,6 +83,7 @@ class YouTubeRepository {
   }) async {
     final params = {
       'q': query,
+      if (popular) 'popular': 'true',
       'max_results': maxResults.toString(),
       if (channelId != null) 'channel_id': channelId,
       if (pageToken != null) 'page_token': pageToken,

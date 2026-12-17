@@ -121,7 +121,7 @@ async def adjust_user_wallet(
     record_admin_action(
         db, admin, "wallet_adjust", "user", user_id, {"delta": data.delta, "reason": data.reason}, request
     )
-    description = f"Admin adjustment by {admin.username}: {data.reason}"
+    description = f"LexiLingo điều chỉnh: {data.reason}"
     if data.delta > 0:
         wallet, _ = await WalletCRUD.add_gems(
             db, user_id, data.delta, source="admin_adjust", description=description, commit=False

@@ -286,7 +286,7 @@ class SettingsProvider extends ChangeNotifier {
     if (_settings?.language != failedLanguage) return null;
     final rollbackLanguage = _confirmedLanguage ?? fallbackLanguage;
     _settings = _settings!.copyWith(language: rollbackLanguage);
-    _error = error.toString();
+    _error = userErrorText(error);
     notifyListeners();
     return rollbackLanguage;
   }

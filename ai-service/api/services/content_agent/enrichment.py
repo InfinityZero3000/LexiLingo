@@ -203,14 +203,21 @@ def enrich_plan(
     }
     words = {_word_key(record) for record in seeds.values()} - {""}
     report = EnrichmentReport(words=len(words))
-    enriched = dict(seeds)
+    # Spares are filled too, but they are not planned words: keep them out of the report.
+    spares = {r.record_id: r for r in plan.spares if r.record_id not in seeds}
+    unused = EnrichmentReport()
+    enriched = {**spares, **seeds}
 
     for snapshot in sorted(references, key=lambda item: item.source_name):
-        index = _lookup(storage, snapshot, words)
+        index = _lookup(
+            storage, snapshot, words | ({_word_key(r) for r in spares.values()} - {""})
+        )
         for record_id, seed in list(enriched.items()):
             candidates = index.get(_word_key(seed))
             if candidates:
-                enriched[record_id] = _enrich_one(seed, candidates, snapshot, report)
+                enriched[record_id] = _enrich_one(
+                    seed, candidates, snapshot, unused if record_id in spares else report
+                )
 
     report.checksums.sort()
     courses = tuple(
@@ -235,5 +242,9 @@ def enrich_plan(
         )
         for course in plan.courses
     )
-    return replace(plan, courses=courses), report
+    return replace(
+        plan,
+        courses=courses,
+        spares=tuple(enriched.get(r.record_id, r) for r in plan.spares),
+    ), report
 

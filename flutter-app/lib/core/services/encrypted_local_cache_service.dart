@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'database_helper.dart';
+import 'ram_cache.dart';
 
 /// Encrypted local cache scoped by user ID.
 ///
@@ -36,7 +37,17 @@ class EncryptedLocalCacheService {
     'chat': Duration(hours: 24),
   };
 
-  final Map<String, _MemorySecureEntry> _memory = {};
+  final _memory = RamCache<_MemorySecureEntry>(
+    maxEntries: 128,
+    maxBytes: 4 * 1024 * 1024,
+  );
+
+  void clearMemory() => _memory.clear();
+
+  int pruneMemory() => _memory.prune();
+
+  // Fallback encryption keys may be necessary to decrypt persisted rows.
+  // Their lifecycle follows key rotation, independently of cached responses.
   final Map<String, String> _memoryKeyFallback = {};
 
   Future<Map<String, dynamic>?> getOrFetchMap({
@@ -45,6 +56,7 @@ class EncryptedLocalCacheService {
     required String key,
     required Future<Map<String, dynamic>> Function() fetchFn,
   }) async {
+    final generation = _memory.generation;
     final cached = await getMap(
       userScope: userScope,
       namespace: namespace,
@@ -55,14 +67,17 @@ class EncryptedLocalCacheService {
 
     try {
       final remote = await fetchFn();
-      await putJson(
-        userScope: userScope,
-        namespace: namespace,
-        key: key,
-        value: remote,
-      );
+      if (generation == _memory.generation) {
+        await putJson(
+          userScope: userScope,
+          namespace: namespace,
+          key: key,
+          value: remote,
+        );
+      }
       return remote;
     } catch (_) {
+      if (generation != _memory.generation) return null;
       return getMap(
         userScope: userScope,
         namespace: namespace,
@@ -78,6 +93,7 @@ class EncryptedLocalCacheService {
     required String key,
     required Future<List<dynamic>> Function() fetchFn,
   }) async {
+    final generation = _memory.generation;
     final cached = await getList(
       userScope: userScope,
       namespace: namespace,
@@ -88,14 +104,17 @@ class EncryptedLocalCacheService {
 
     try {
       final remote = await fetchFn();
-      await putJson(
-        userScope: userScope,
-        namespace: namespace,
-        key: key,
-        value: remote,
-      );
+      if (generation == _memory.generation) {
+        await putJson(
+          userScope: userScope,
+          namespace: namespace,
+          key: key,
+          value: remote,
+        );
+      }
       return remote;
     } catch (_) {
+      if (generation != _memory.generation) return null;
       return getList(
         userScope: userScope,
         namespace: namespace,
@@ -113,20 +132,18 @@ class EncryptedLocalCacheService {
   }) async {
     final now = DateTime.now().toIso8601String();
     final dataJson = jsonEncode(value);
+    final memoryKey = _mkMemoryKey(userScope, namespace, key);
+    final generation = _memory.generation;
 
     if (kIsWeb) {
-      _memory[_mkMemoryKey(userScope, namespace, key)] = _MemorySecureEntry(
-        namespace: namespace,
-        cipherText: dataJson,
-        updatedAt: DateTime.now(),
-        lastAccessedAt: DateTime.now(),
-      );
+      _putMemory(memoryKey, namespace, dataJson);
       return;
     }
 
     try {
       final db = await DatabaseHelper.instance.database;
       final cipher = await _encrypt(userScope: userScope, plainText: dataJson);
+      if (generation != _memory.generation) return;
       await db.insert(tableName, {
         'cache_key': key,
         'user_scope': userScope,
@@ -138,12 +155,9 @@ class EncryptedLocalCacheService {
 
       await _enforceQuota(db, userScope);
     } catch (_) {
-      _memory[_mkMemoryKey(userScope, namespace, key)] = _MemorySecureEntry(
-        namespace: namespace,
-        cipherText: dataJson,
-        updatedAt: DateTime.now(),
-        lastAccessedAt: DateTime.now(),
-      );
+      if (generation == _memory.generation) {
+        _putMemory(memoryKey, namespace, dataJson);
+      }
     }
   }
 
@@ -188,12 +202,9 @@ class EncryptedLocalCacheService {
     required String namespace,
     required String key,
   }) async {
-    if (kIsWeb) {
-      _memory.remove(_mkMemoryKey(userScope, namespace, key));
-      return;
-    }
-
     _memory.remove(_mkMemoryKey(userScope, namespace, key));
+    if (kIsWeb) return;
+
     try {
       final db = await DatabaseHelper.instance.database;
       await db.delete(
@@ -210,19 +221,13 @@ class EncryptedLocalCacheService {
     required String userScope,
     required String namespace,
   }) async {
-    if (kIsWeb) {
-      _memory.removeWhere(
-        (k, v) =>
-            k.startsWith('$userScope::$namespace::') &&
-            v.namespace == namespace,
-      );
-      return;
-    }
-
     _memory.removeWhere(
-      (k, v) =>
-          k.startsWith('$userScope::$namespace::') && v.namespace == namespace,
+      (key, entry) =>
+          key.startsWith('$userScope::$namespace::') &&
+          entry.namespace == namespace,
     );
+    if (kIsWeb) return;
+
     try {
       final db = await DatabaseHelper.instance.database;
       await db.delete(
@@ -236,12 +241,9 @@ class EncryptedLocalCacheService {
   }
 
   Future<void> clearUserScope(String userScope) async {
-    if (kIsWeb) {
-      _memory.removeWhere((k, _) => k.startsWith('$userScope::'));
-      return;
-    }
+    _memory.removeWhere((key, _) => key.startsWith('$userScope::'));
+    if (kIsWeb) return;
 
-    _memory.removeWhere((k, _) => k.startsWith('$userScope::'));
     try {
       final db = await DatabaseHelper.instance.database;
       await db.delete(
@@ -255,12 +257,9 @@ class EncryptedLocalCacheService {
   }
 
   Future<void> clearAll() async {
-    if (kIsWeb) {
-      _memory.clear();
-      return;
-    }
+    clearMemory();
+    if (kIsWeb) return;
 
-    _memory.clear();
     try {
       final db = await DatabaseHelper.instance.database;
       await db.delete(tableName);
@@ -284,15 +283,17 @@ class EncryptedLocalCacheService {
   }) async {
     final ttl = ttlConfig[namespace] ?? const Duration(hours: 1);
 
-    if (kIsWeb) {
-      final entry = _memory[_mkMemoryKey(userScope, namespace, key)];
-      if (entry == null) return null;
-      if (enforceTtl && DateTime.now().difference(entry.updatedAt) > ttl) {
+    final memoryKey = _mkMemoryKey(userScope, namespace, key);
+    dynamic readMemory() {
+      final entry = _memory.get(memoryKey);
+      if (entry == null ||
+          (enforceTtl && DateTime.now().difference(entry.updatedAt) >= ttl)) {
         return null;
       }
-      entry.lastAccessedAt = DateTime.now();
-      return jsonDecode(entry.cipherText);
+      return jsonDecode(entry.dataJson);
     }
+
+    if (kIsWeb) return readMemory();
 
     try {
       final db = await DatabaseHelper.instance.database;
@@ -303,15 +304,7 @@ class EncryptedLocalCacheService {
         limit: 1,
       );
 
-      if (rows.isEmpty) {
-        final memEntry = _memory[_mkMemoryKey(userScope, namespace, key)];
-        if (memEntry == null) return null;
-        if (enforceTtl && DateTime.now().difference(memEntry.updatedAt) > ttl) {
-          return null;
-        }
-        memEntry.lastAccessedAt = DateTime.now();
-        return jsonDecode(memEntry.cipherText);
-      }
+      if (rows.isEmpty) return readMemory();
       final row = rows.first;
       final updatedAt = DateTime.parse(row['updated_at'] as String);
       if (enforceTtl && DateTime.now().difference(updatedAt) > ttl) {
@@ -332,14 +325,17 @@ class EncryptedLocalCacheService {
 
       return jsonDecode(plain);
     } catch (_) {
-      final memEntry = _memory[_mkMemoryKey(userScope, namespace, key)];
-      if (memEntry == null) return null;
-      if (enforceTtl && DateTime.now().difference(memEntry.updatedAt) > ttl) {
-        return null;
-      }
-      memEntry.lastAccessedAt = DateTime.now();
-      return jsonDecode(memEntry.cipherText);
+      return readMemory();
     }
+  }
+
+  void _putMemory(String key, String namespace, String dataJson) {
+    _memory.put(
+      key,
+      _MemorySecureEntry(namespace, dataJson, DateTime.now()),
+      sizeBytes: (key.length + dataJson.length) * 2,
+      retention: (ttlConfig[namespace] ?? const Duration(hours: 1)) * 2,
+    );
   }
 
   Future<void> _enforceQuota(Database db, String userScope) async {
@@ -484,15 +480,10 @@ CREATE TABLE IF NOT EXISTS $tableName (
 }
 
 class _MemorySecureEntry {
-  _MemorySecureEntry({
-    required this.namespace,
-    required this.cipherText,
-    required this.updatedAt,
-    required this.lastAccessedAt,
-  });
+  const _MemorySecureEntry(this.namespace, this.dataJson, this.updatedAt);
 
   final String namespace;
-  final String cipherText;
+
+  final String dataJson;
   final DateTime updatedAt;
-  DateTime lastAccessedAt;
 }

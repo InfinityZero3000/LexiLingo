@@ -583,6 +583,19 @@ async def stop_learner_observation_forwarder() -> None:
     _SPOOL = None
 
 
+# A turn shorter than this is not scored as writing/speaking: "Hi Lexi!" has no
+# error to find, so it scored 100 and 50 of them took a B1 learner's writing to 97.
+# ponytail: a word count, not a measure of the text's level; the knob if A1 learners are under-scored.
+MIN_SCORED_TURN_WORDS = 5
+
+
+def _scorable_skill(skill: str | None, learner_text: str | None) -> str | None:
+    """None when the turn is too short to be evidence of a skill; unknown text is not checked."""
+    if skill and learner_text is not None and len(learner_text.split()) < MIN_SCORED_TURN_WORDS:
+        return None
+    return skill
+
+
 def _diagnosed_only_observations(
     *,
     user_id: str,
@@ -651,8 +664,11 @@ async def persist_trace_observations(
     trace_result: dict[str, Any],
     skill: str | None = None,
     difficulty_level: str | None = None,
+    learner_text: str | None = None,
 ) -> dict[str, Any]:
     """Persist bounded concept evidence without retaining conversational text.
+
+    `learner_text` is only measured (see MIN_SCORED_TURN_WORDS), never stored.
 
     When `skill` is given, one observation of the turn carries the skill/score
     payload the backend turns into a CEFR skill result — a conversation is
@@ -674,6 +690,7 @@ async def persist_trace_observations(
     if trace_result.get("diagnosis_graded") is False:
         # Nothing checked the message: recording it would score an outage as error-free writing.
         return {"observation_count": 0, "observation_durability_degraded": False}
+    skill = _scorable_skill(skill, learner_text)
     if settings.LEARNER_OBSERVATION_DIAGNOSED_ONLY:
         observations = _diagnosed_only_observations(
             user_id=user_id,

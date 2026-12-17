@@ -10,9 +10,8 @@ from app.models.user import User
 from app.services.cefr_level_fit import (
     LEVELS,
     course_balance,
-    course_level_fit,
+    course_level_fit_remote,
     load_course_views,
-    load_lexicon,
 )
 
 router = APIRouter(prefix="/admin/courses", tags=["Admin"])
@@ -28,7 +27,7 @@ async def course_quality(
     if not views:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Course not found")
     view = views[0]
-    fit = course_level_fit(view, await load_lexicon(db))
+    fit = await course_level_fit_remote(view)
     profile = fit.pop("profile")
     total = profile["listed"] or 1
     return {

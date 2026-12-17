@@ -87,6 +87,8 @@ mục "Content ETL / Crawl".
 
 ---
 
+Danh sách từ CEFR-J (`ai-service/data/lexicon/cefr_vocabulary.jsonl`) có giấy phép thương mại: chỉ ai-service đọc nó, backend gửi từ + số lần và nhận lại **chỉ số đếm theo cấp**, không route nào trả cặp từ -> cấp, và không được sao chép vào backend.
+
 ## 4. Ràng buộc từng dạng bài tập
 
 Một hàm cho mọi đường ghi: `exercise_shape_problems` (`backend-service/app/models/course.py`).
@@ -116,6 +118,10 @@ khi kiểm tra.
 
 ## 5. Xác thực đáp án và đo cấp độ
 
+Content agent dùng bản `blind-answer-v2`: kiểm thêm dạng ghép cặp và `arrange_the_sentence`,
+hỏi lại câu model bỏ sót, và ghi cờ "không tự nhiên / quá cấp / lạc chủ đề" cho người duyệt.
+Đường admin AI draft và script batch của backend dùng `blind-answer-v1` dưới đây.
+
 ### 5.1 Lượt giải mù (blind answer, `blind-answer-v1`)
 
 Sau khi LLM sinh bài, một lượt gọi thứ hai giải từng câu **không thấy đáp án và lời
@@ -143,6 +149,27 @@ và `scripts/generate_exercises_ai.py` (backend `exercise_generation.verify_exer
 Giới hạn: người giải là cùng một model, nên lỗi kiến thức chung của model không bị bắt.
 Đây là lưới lọc đáp án sai/mơ hồ, không thay người duyệt.
 
+### 5.3 Luật viết câu hỏi (`item-rules-v1`, `content_agent/item_rules.py`)
+
+Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng luật riêng của app.
+
+| Chặn | Cảnh báo (người duyệt xác nhận) |
+|---|---|
+| Không đủ 3–4 phương án, phương án trùng, không có đúng 1 đáp án | Đáp án dài hơn hẳn các phương án khác |
+| "All/none of the above", "both A and B" | "always"/"never" ở phương án sai |
+| "a/an {blank}" lộ đáp án; đáp án viết sẵn trong câu hỏi | Câu hỏi phủ định (NOT, EXCEPT) |
+| Câu quá dài so với cấp; quá 2 từ trên cấp (đoạn đọc: 4) | Hơn 3 từ ngoài danh sách |
+| Bài viết có `{blank}`; câu không chứa từ nào của bài (chỉ content agent) | |
+| Còn chỗ giữ chỗ trong ngoặc nhọn khác `{blank}` | |
+| Câu điền gõ tay không có phương án và không gợi ý chữ đầu (qua `content-lint`) | |
+
+- Content agent chạy luật lên câu model viết và sinh lại câu bị chặn (tối đa 2 lần).
+- Backend gọi `/internal/content-lint` (`AI_ADMIN_API_KEY`) cho admin AI draft, script batch
+  và cổng publish. Chỉ xét dạng chọn và `short_writing_answer`; bài gõ không phương án được
+  chấp nhận. Lý do trả về chỉ có số đếm, không nêu từ.
+- Không bắt được: hai phương án cùng đúng về nghĩa, câu sai kiến thức. Lượt giải mù cùng model
+  cũng hay bỏ sót, nên người duyệt là lớp bắt buộc.
+
 ### 5.2 Đo cấp độ CEFR (`app/services/cefr_level_fit.py`, báo cáo)
 
 Tách từ nội dung của `question`, `options`, `correct_answer` (bỏ đoạn tiếng Việt, bỏ
@@ -164,25 +191,48 @@ repo — **chưa đủ để chặn publish**.
 
 ## 6. Cổng publish và các đường ghi
 
-`CourseCRUD.publish_blockers` chạy khi chuyển draft → published. Nó chặn nếu: khoá
-không có lesson, lesson không có bài, **hoặc bất kỳ bài nào vi phạm §4**. Đây là chốt
-chung bắt cả những gì đã lọt qua các đường ghi khác (script, seed, SQL tay).
+Một chốt duy nhất: `content_evidence.course_readiness` (mọi đường publish đi qua
+`publish_if_ready` hoặc `PUT /admin/courses/{id}`). Nó chạy khi chuyển draft → published
+và trả về các kiểm tra sau; mỗi lần publish ghi một `CoursePublishRecord` (báo cáo cổng,
+override, hash từng lesson).
+
+| Kiểm tra | Chặn khi | Override |
+|---|---|---|
+| `playable` | khoá không có lesson, lesson không có bài, bài sai dạng (§4) | Không |
+| `review` | lesson chưa `approved`/`legacy`, hoặc nội dung đã đổi sau khi duyệt (hash cả `content` trừ `SERVER_KEYS`) | Không |
+| `ai_evidence` | lesson AI (có `provenance` lưu) thiếu generator, model, prompt version, hoặc đáp án trắc nghiệm chưa `verified`/`edited` | Không |
+| `ai_evidence_legacy` | như trên nhưng provenance chỉ suy ra từ `generated_by`/`generation_mode` (lesson cũ) | Có, lý do >= 20 ký tự |
+| `ai_outcome` | lesson AI không có outcome "You can ..." | Không |
+| `source_licence` | nguồn content agent thiếu giấy phép/ghi công | Không |
+| `level_fit` | từ vựng không khớp cấp khai báo (§5.2); đo bởi ai-service (`/internal/cefr-profile`), nếu không gọi được thì `unknown` kèm lý do "level service unavailable" | Có, lý do >= 20 ký tự |
+| `item_quality` | bài tập của lesson AI vi phạm luật §5.3; không gọi được ai-service hoặc khoá thiếu cấp CEFR thì báo `unknown` | Có, lý do >= 20 ký tự |
+
+Duyệt lesson (`POST /admin/lessons/{id}/review`): mỗi bài có cờ
+(`provenance.verification.flags`) phải được gửi trong `acknowledged_exercise_ids`, thiếu thì
+409 `unacknowledged_flags`. Sửa một bài thì cờ của bài đó bị xoá.
+
+Provenance (`Lesson.content["provenance"]`) do server ghi, client không giả được:
+`{origin, generator, model, prompt_version, generated_at, source_job_id, verification
+{method, status, exercises{id -> verified|unverifiable|dropped|edited}}, human_edited}`.
+Một bài chỉ là `verified` khi nhà sản xuất (content agent hoặc `verify_exercises`) tự khai
+trong map từng bài; bài không được nêu là `unverifiable`. Khoá đã publish không nhận nội
+dung AI mới (409): gỡ publish trước.
 
 | Đường ghi | Kiểm dạng (§4) | Giải mù (§5.1) | Ghi nguồn gốc | Người duyệt |
 |---|---|---|---|---|
-| Content agent (`/admin/content-agent`) | Chặn trong `validate_artifact` (`EXERCISE_SHAPE_INVALID`) và khi admin sửa record (422) | Có | `ContentProvenance`, `content.generation_mode` (`llm`/`template`), `content.verification`; cảnh báo `LESSON_TEMPLATE_FALLBACK`, `LESSON_UNVERIFIED` | Khoá vào draft; admin xem trang Content QA rồi publish |
-| Admin sửa lesson (`PUT /admin/lessons/{id}`, `/content`) | 422 nêu tên bài | — (người soạn) | — | Chính admin |
-| Admin AI draft (`POST /admin/lessons/{id}/generate-exercises`) | `sanitize_exercises`, rồi PUT kiểm lại | Có; trả thống kê cho admin | `verification` trong response | Admin bấm lưu |
-| `scripts/generate_exercises_ai.py` | `sanitize_exercises` | Có, lỗi thì dừng | `generated_by`, `model`, `generated_at`, `verification`; tăng `content_version`; backup nội dung cũ ra `backups/lesson-content-<ts>.json` | `--regenerate` bỏ qua khoá đã publish trừ khi có `--include-published` |
-| `content/courses/*.json` + `import_course_content.py` | CI (`test_committed_course_content.py`) | — | git history | PR review |
-| Seed (`admin_seed_service`) | Chỉ publish khi qua `publish_blockers` | — | — | — |
+| Content agent (`/admin/content-agent`) | `validate_artifact` + 422 khi sửa record | Có, map từng bài | `content.provenance` (model, prompt_version, nguồn), `ContentProvenance` mỗi lesson, cảnh báo `LESSON_TEMPLATE_FALLBACK`/`LESSON_UNVERIFIED`/`LESSON_NO_MODE` lưu vào `job.warnings` | Lesson vào `needs_review`; admin duyệt từng lesson rồi publish ở panel Duyệt & xuất bản |
+| Admin sửa lesson (`PUT /admin/lessons/{id}`, `/content`) | 422 nêu tên bài | — | Giữ provenance cũ, đánh `human_edited`; bài AI nguyên bản (khớp hash với bản nháp server giữ) giữ origin `ai_admin_draft`, bài đã sửa là `edited` | Duyệt lại sau mỗi thay đổi |
+| Admin AI draft (`generate-exercises`) | `sanitize_exercises` | Có | `LessonGenerationDraft` (24h, dùng một lần; lưu lần hai: 409) | Admin bấm lưu rồi duyệt |
+| `scripts/generate_exercises_ai.py`, `regenerate_ielts_exercises.py` | `sanitize_exercises` | Có | provenance `ai_batch`; luôn bỏ qua khoá đã publish | Duyệt rồi publish |
+| `content/courses/*.json` + `import_course_content.py` | CI | — | origin `import`; cột review trong file bị bỏ qua, export không xuất | Qua cổng; `--restore-published --reason` chỉ cho khoá còn thiếu trong DB |
+| Seed (`admin_seed_service`) | cổng | — | origin `seed` | Dev: `publish=True` đi qua publish record với override `seed`, bị từ chối khi `APP_ENV=production` |
 | Đề IELTS | `validate_paper` | Có (kèm bằng chứng) | `provenance` đầy đủ | Cổng publish IELTS |
 
-Khi LLM lỗi, content agent rơi về **template** soạn sẵn. Template đã được sửa để đúng
-dạng (Đúng/Sai không còn luôn là True, bài ghép cặp ≥ 2 cặp, bỏ bài khi không có định
-nghĩa thật) nhưng vẫn đơn điệu — job sẽ ghi cảnh báo "template fallback" và lesson mang
-`generation_mode: "template"`. **Đừng publish khoá có nhiều lesson template mà chưa
-đọc lại.**
+Khi LLM lỗi, content agent rơi về **template** soạn sẵn (`generator: "deterministic"`, model
+rỗng). Lesson template vẫn phải được duyệt từng bài trước khi publish.
+
+`audit_course_content.py --evidence` và `GET /admin/content-evidence/summary` đếm lesson theo
+`legacy`/`needs_review`/`approved` và lesson AI thiếu bằng chứng, theo từng khoá.
 
 ---
 
@@ -192,8 +242,9 @@ nghĩa thật) nhưng vẫn đơn điệu — job sẽ ghi cảnh báo "template
 
 - [ ] `audit_course_content.py` báo **0** bài sai dạng
 - [ ] Mọi lesson có ≥ 3 dạng bài và ≥ 1 bài sản sinh
-- [ ] Lesson AI sinh: `content.verification` có, `agreed` = `checked`; không còn cảnh
-      báo `LESSON_UNVERIFIED`
+- [ ] Panel Duyệt & xuất bản: mọi kiểm tra đạt; mọi lesson `approved` (hoặc `legacy`)
+- [ ] Lesson AI sinh: provenance có model + prompt version, đáp án `verified`; không còn
+      cảnh báo `LESSON_UNVERIFIED`; override chỉ khi có lý do thật (được lưu vĩnh viễn)
 - [ ] Lesson `generation_mode: "template"` đã được người đọc lại hoặc sinh lại
 - [ ] `--level-fit` của khoá là `fits` (hoặc lệch có lý do, ghi vào mô tả khoá)
 - [ ] `--balance`: `Course.skill` khớp kỹ năng bài tập thật đo; mỗi unit có bài sản sinh

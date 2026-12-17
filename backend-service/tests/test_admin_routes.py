@@ -176,6 +176,25 @@ class TestAdminCourses:
             json={"is_published": True}
         )
 
+        assert response.status_code == 409
+        assert "not approved yet" in response.json()["error"]["message"]
+
+        review = await async_client.post(
+            f"/api/v1/admin/lessons/{empty_lesson.id}/review",
+            headers=admin_headers,
+            json={"approve": True},
+        )
+        assert review.status_code == 200
+
+        response = await async_client.put(
+            f"/api/v1/admin/courses/{course.id}",
+            headers=admin_headers,
+            json={
+                "is_published": True,
+                "overrides": {"level_fit": "Two words cannot be measured against the lexicon."},
+            },
+        )
+
         assert response.status_code == 200
         assert response.json()["data"]["is_published"] is True
 

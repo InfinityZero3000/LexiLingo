@@ -59,16 +59,19 @@ class QuickSaveVocabularyService {
     String? difficultyLevel,
     bool reviewNow = false,
   }) async {
+    // Match QuickSaveVocabularyRequest limits without splitting surrogate pairs.
+    final sentence = contextSentence?.trim() ?? '';
+    final reference = sourceReference?.trim() ?? '';
     final response = await apiClient.post(
       '/vocabulary/collection/quick-save',
       body: {
         'word': word,
         'source_type': sourceType,
         if (reviewNow) 'review_now': true,
-        if (sourceReference != null && sourceReference.isNotEmpty)
-          'source_reference': sourceReference,
-        if (contextSentence != null && contextSentence.isNotEmpty)
-          'context_sentence': contextSentence,
+        if (reference.isNotEmpty)
+          'source_reference': String.fromCharCodes(reference.runes.take(255)),
+        if (sentence.isNotEmpty)
+          'context_sentence': _contextSnippet(sentence, word),
         if (definition != null && definition.isNotEmpty)
           'definition': definition,
         if (translation != null && translation.isNotEmpty)
@@ -83,6 +86,26 @@ class QuickSaveVocabularyService {
     final result = QuickSaveVocabularyResult.fromJson(response);
     _savedWordsController.add(result);
     return result;
+  }
+
+  // The server stores at most 240 characters. Keep the selected word in view
+  // even when it occurs near the end of a long message or article.
+  static String _contextSnippet(String sentence, String word) {
+    const limit = 240;
+    if (sentence.length <= limit) return sentence;
+    final index = sentence
+        .replaceAll('’', "'")
+        .replaceAll(RegExp('[‐‑]'), '-')
+        .indexOf(RegExp(RegExp.escape(word), caseSensitive: false));
+    if (index < 0) return String.fromCharCodes(sentence.runes.take(limit));
+    final before = sentence.substring(0, index).runes.toList();
+    final after = sentence.substring(index).runes.take(limit).toList();
+    final lead = ((limit - word.length) ~/ 2).clamp(0, limit);
+    final start =
+        (before.length -
+                (after.length < limit - lead ? limit - after.length : lead))
+            .clamp(0, before.length);
+    return String.fromCharCodes([...before.skip(start), ...after].take(limit));
   }
 
   void dispose() {

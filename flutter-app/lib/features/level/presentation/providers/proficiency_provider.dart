@@ -3,6 +3,7 @@ import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import '../../domain/entities/level_history_entry.dart';
 import '../../domain/entities/proficiency_entity.dart';
 import '../../data/datasources/proficiency_data_source.dart';
+import 'package:lexilingo_app/core/utils/freshness.dart';
 
 /// Proficiency Provider
 ///
@@ -84,10 +85,14 @@ class ProficiencyProvider with ChangeNotifier {
   /// Full display name (e.g., "B2 Upper Intermediate")
   String get displayName => '$levelCode $levelName';
 
-  /// Load user's proficiency profile from API
-  Future<void> loadProfile() async {
+  final Freshness _profileFreshness = Freshness();
+
+  /// Load user's proficiency profile from API. [maxAge] lets passive callers
+  /// (a screen opening) skip a reload of a profile fetched that recently.
+  Future<void> loadProfile({Duration? maxAge}) async {
     final dataSource = _dataSource;
     if (dataSource == null) return;
+    if (_profileFreshness.isFresh(maxAge)) return;
 
     _isLoading = true;
     _errorMessage = null;
@@ -98,6 +103,7 @@ class ProficiencyProvider with ChangeNotifier {
       final loaded = await dataSource.getProfile();
       if (generation != _generation) return;
       _profile = loaded;
+      _profileFreshness.mark();
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -242,6 +248,7 @@ class ProficiencyProvider with ChangeNotifier {
   /// Reset provider state
   void reset() {
     _generation++;
+    _profileFreshness.invalidate();
     _history = const [];
     _historyLoaded = false;
     _historyLoading = false;

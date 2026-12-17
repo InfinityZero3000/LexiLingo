@@ -1,8 +1,13 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import type { SourceSnapshot } from "../../lib/contentAgentApi";
+import { I18nProvider } from "../../lib/i18n";
+import type { ContentAgentJob, SourceSnapshot } from "../../lib/contentAgentApi";
 import {
+  ContentAgentModal,
   createDefaultContentAgentForm,
+  parseWordList,
   validateContentAgentForm,
   validateContentAgentUpload,
 } from "./ContentAgentModal";
@@ -12,6 +17,8 @@ vi.mock("../../lib/contentAgentApi", async (importOriginal) => {
   return {
     ...actual,
     getSourceCatalog: vi.fn().mockResolvedValue([]),
+    suggestContentAgentWords: vi.fn(),
+    createContentAgentJob: vi.fn(),
   };
 });
 
@@ -43,10 +50,10 @@ describe("ContentAgentModal configuration", () => {
     vi.clearAllMocks();
   });
 
-  it("defaults to every CEFR level, no source, and ten-item lessons", () => {
+  it("defaults to no CEFR level, no source, and ten-item lessons", () => {
     const form = createDefaultContentAgentForm();
 
-    expect(form.levels).toEqual(["A1", "A2", "B1", "B2", "C1", "C2"]);
+    expect(form.levels).toEqual([]);
     expect(form.sources).toEqual([]);
     expect(form.vocabularyPerLesson).toBe(10);
     expect(form.exerciseCount).toBe(10);
@@ -58,7 +65,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         vocabularyPerLesson: 7,
         acknowledgedDraft: true,
       }),
@@ -66,7 +74,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         vocabularyPerLesson: 13,
         acknowledgedDraft: true,
       }),
@@ -77,7 +86,8 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
         unitsPerCourse: 11,
         acknowledgedDraft: true,
       }),
@@ -95,9 +105,37 @@ describe("ContentAgentModal configuration", () => {
     expect(
       validateContentAgentForm({
         ...createDefaultContentAgentForm(),
-        sources: ["oewn"],
+        levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
       }),
     ).toContain("draft");
+  });
+
+  it("refuses inputs the generator cannot honour", () => {
+    const ready = {
+      ...createDefaultContentAgentForm(),
+      levels: ["B1" as const],
+      sources: ["cefr_j"],
+      acknowledgedDraft: true,
+    };
+    expect(validateContentAgentForm(ready)).toBeNull();
+    expect(
+      validateContentAgentForm({ ...ready, sources: ["oewn", "cmudict"] }),
+    ).toContain("CEFR levels");
+    expect(
+      validateContentAgentForm({ ...ready, topicFocus: "phỏng vấn" }),
+    ).toContain("English");
+    expect(
+      validateContentAgentForm({ ...ready, wordList: "job\ninterview" }),
+    ).toContain("needs 120");
+    expect(
+      validateContentAgentForm({
+        ...ready,
+        levels: ["A2" as const, "B1" as const],
+        wordList: "job",
+      }),
+    ).toContain("one CEFR level");
+    expect(parseWordList(" Job, job\nLook   for\n\n")).toEqual(["job", "look for"]);
   });
 
   it("accepts UTF-8 CSV/JSON files up to five megabytes", () => {
@@ -121,7 +159,8 @@ describe("ContentAgentModal configuration", () => {
   });
 
   it("requires upload attestation when a file is provided", () => {
-    const form = { ...createDefaultContentAgentForm(), sources: ["oewn"], acknowledgedDraft: true, uploadAttestation: false };
+    const form = { ...createDefaultContentAgentForm(), levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"], acknowledgedDraft: true, uploadAttestation: false };
     const result = validateContentAgentForm(form, true);
     expect(result).toBeTruthy();
     expect(result).toContain("confirm");
@@ -130,7 +169,8 @@ describe("ContentAgentModal configuration", () => {
   it("passes validation when upload attestation is checked", () => {
     const form = {
       ...createDefaultContentAgentForm(),
-      sources: ["oewn"],
+      levels: ["A1"] as ("A1")[],
+        sources: ["cefr_j"],
       acknowledgedDraft: true,
       uploadAttestation: true,
     };
@@ -200,5 +240,76 @@ describe("ContentAgentModal source catalog logic", () => {
 
     const selectable = snapshot.status === "active" && snapshot.enabled;
     expect(selectable).toBe(false);
+  });
+});
+
+describe("ContentAgentModal automatic word list top-up", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const store = new Map<string, string>([["lexi_admin_locale", "en"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+
+  it("tops up a short word list to the exact course word count on submit", async () => {
+    const api = await import("../../lib/contentAgentApi");
+    vi.mocked(api.getSourceCatalog).mockResolvedValueOnce([
+      sourceSnapshot({ source_id: "cefr_j", source_name: "CEFR-J" }),
+    ]);
+    const pool = Array.from({ length: 180 }, (_, idx) => ({
+      word: `word${idx + 1}`,
+      part_of_speech: "noun",
+    }));
+    vi.mocked(api.suggestContentAgentWords).mockResolvedValueOnce({
+      words: pool,
+      available: 180,
+    });
+    const fakeJob = { id: "job-99" } as ContentAgentJob;
+    vi.mocked(api.createContentAgentJob).mockResolvedValueOnce(fakeJob);
+
+    const onJobCreated = vi.fn();
+    render(
+      <I18nProvider>
+        <ContentAgentModal onClose={vi.fn()} onJobCreated={onJobCreated} />
+      </I18nProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("CEFR-J")).toBeDefined(),
+    );
+
+    fireEvent.click(screen.getByText("C1"));
+
+    const textarea = document.getElementById(
+      "content-agent-word-list",
+    ) as HTMLTextAreaElement;
+    const initialSixty = Array.from({ length: 60 }, (_, idx) => `seed${idx + 1}`).join("\n");
+    fireEvent.change(textarea, { target: { value: initialSixty } });
+
+    const draftCheckboxes = screen
+      .getAllByRole("checkbox")
+      .filter((el) => !(el as HTMLInputElement).disabled);
+    // Click the draft acknowledgement checkbox
+    const draftCheckbox = draftCheckboxes.find((el) =>
+      el.parentElement?.textContent?.toLowerCase().includes("draft"),
+    )!;
+    fireEvent.click(draftCheckbox);
+
+    const submitBtn = screen.getByRole("button", { name: /generate preview/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => expect(api.createContentAgentJob).toHaveBeenCalledTimes(1));
+
+    const payload = vi.mocked(api.createContentAgentJob).mock.calls[0][0];
+    expect(payload.word_list).toHaveLength(120);
+    expect(payload.word_list?.slice(0, 60)).toEqual(
+      Array.from({ length: 60 }, (_, idx) => `seed${idx + 1}`),
+    );
+    expect(onJobCreated).toHaveBeenCalledWith(fakeJob);
   });
 });

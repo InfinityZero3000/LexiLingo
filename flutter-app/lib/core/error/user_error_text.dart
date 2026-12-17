@@ -37,6 +37,7 @@ String userErrorText(Object error) {
   if (text.contains('Service temporarily unavailable')) {
     return 'errors.serverRetry'.tr();
   }
+  if (text.contains('RATE_LIMITED')) return 'errors.rateLimited'.tr();
   final status = httpStatusOf(text) ?? 0;
   final key = switch (status) {
     401 => 'errors.sessionExpired',

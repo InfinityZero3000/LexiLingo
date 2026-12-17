@@ -160,6 +160,55 @@ void main() {
     expect(repository.completedAttemptIds, ['attempt']);
   });
 
+  test('a resumed attempt carries on after the questions it already graded', () async {
+    repository.exercisesOverride = [_mc('q1'), _mc('q2'), _mc('q3')];
+    repository.startResult = Right(
+      LessonAttempt(
+        attemptId: 'attempt',
+        lessonId: 'lesson',
+        startedAt: DateTime(2026),
+        totalQuestions: 3,
+        livesRemaining: 1,
+        hintsAvailable: 3,
+        answeredQuestionIds: const ['q1', 'q2'],
+      ),
+    );
+
+    await provider.startLesson('course', 'lesson');
+
+    // Question 1 was answered in the earlier session; asking it again would
+    // be told the old verdict whatever is picked now.
+    expect(provider.currentExerciseIndex, 2);
+    expect(provider.currentExercise?.id, 'q3');
+    expect(provider.livesRemaining, 1);
+  });
+
+  test('a resumed attempt with every question graded goes straight to completion', () async {
+    repository.startResult = Right(
+      LessonAttempt(
+        attemptId: 'attempt',
+        lessonId: 'lesson',
+        startedAt: DateTime(2026),
+        totalQuestions: 1,
+        livesRemaining: 2,
+        hintsAvailable: 3,
+        answeredQuestionIds: const ['q1'],
+      ),
+    );
+    repository.completeResults.add(const Left(NetworkFailure('offline')));
+
+    await provider.startLesson('course', 'lesson');
+    await pumpEventQueue();
+
+    expect(repository.completedAttemptIds, ['attempt']);
+  });
+
+  test('a fresh attempt still starts at question 1', () async {
+    repository.exercisesOverride = [_mc('q1'), _mc('q2')];
+    await provider.startLesson('course', 'lesson');
+    expect(provider.currentExerciseIndex, 0);
+  });
+
   test(
     'retry after an older server already saved it is not an error',
     () async {

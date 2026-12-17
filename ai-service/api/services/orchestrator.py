@@ -166,6 +166,13 @@ class AIOrchestrator:
         if jit_cfg.enabled:
             await get_jit_graph_service()._ensure_gliner_model(jit_cfg.model_name)
 
+        # Building the concept matrix and loading the models leaves ~800 MB of
+        # freed heap that glibc keeps; without this it stays in RSS until some
+        # unrelated unload happens to trim it.
+        from api.services.model_gateway import release_heap
+
+        await asyncio.to_thread(release_heap)
+
     @staticmethod
     def _log_retrieval_warmup(task: asyncio.Task) -> None:
         if task.cancelled():

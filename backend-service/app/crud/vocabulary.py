@@ -4,11 +4,12 @@ Phase 3: Spaced Repetition System with SuperMemo SM-2 Algorithm
 """
 
 import re
+import time as clock
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import and_, case, func, or_, select, text, update
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -82,6 +83,14 @@ def _valid_definition_conditions():
             _PLACEHOLDER_DEFINITION_VALUES
         ),
     )
+
+
+# ponytail: no single-flight lock (an asyncio.Lock is bound to one event loop); requests racing a catalogue
+# change each compute the set once, which is what every request did before.
+# One entry at most: catalogue fingerprint -> (starter ids, monotonic time it was last verified). An empty
+# list is remembered too: prod has no `basic_200` rows, and forgetting that rescanned every word on every call.
+_STARTER_IDS: dict[tuple, tuple[tuple[uuid.UUID, ...], float]] = {}
+_STARTER_RECHECK_SECONDS = 30.0
 
 
 class VocabularyCRUD:
@@ -186,20 +195,44 @@ class VocabularyCRUD:
         self,
         db: AsyncSession,
         search_term: str,
-        limit: int = 20
+        limit: int = 20,
+        offset: int = 0,
+        difficulty_level: Optional[str] = None,
     ) -> List[VocabularyItem]:
         """Search vocabulary by word (case-insensitive)"""
         query = select(VocabularyItem).where(
             VocabularyItem.word.ilike(f"%{search_term}%"),
             *_valid_definition_conditions(),
-        ).limit(limit).order_by(VocabularyItem.word)
-        
+        )
+        if difficulty_level:
+            query = query.where(VocabularyItem.difficulty_level == difficulty_level)
+        query = query.order_by(
+            func.lower(VocabularyItem.word), VocabularyItem.id
+        ).offset(offset).limit(limit)
+
         result = await db.execute(query)
         return [
             item
             for item in result.scalars().all()
             if not is_placeholder_definition(item.definition)
         ]
+
+    async def count_vocabulary_items(
+        self,
+        db: AsyncSession,
+        difficulty_level: Optional[str] = None,
+        search_term: Optional[str] = None,
+    ) -> int:
+        """Words the learner can browse, under the same filters as the list."""
+        query = select(func.count(VocabularyItem.id)).where(
+            *_valid_definition_conditions()
+        )
+        if difficulty_level:
+            query = query.where(VocabularyItem.difficulty_level == difficulty_level)
+        if search_term:
+            query = query.where(VocabularyItem.word.ilike(f"%{search_term}%"))
+        result = await db.execute(query)
+        return result.scalar() or 0
 
     async def find_vocabulary_by_word(
         self,
@@ -357,8 +390,13 @@ class VocabularyCRUD:
             .values(
                 resave_count=UserVocabulary.resave_count + 1,
                 last_resaved_at=now,
+                # An untyped aware literal promotes CASE to timestamptz and
+                # shifts the stored UTC time on servers with a local timezone.
                 next_review_date=case(
-                    (UserVocabulary.next_review_date > now, now),
+                    (
+                        UserVocabulary.next_review_date > now,
+                        literal(now, type_=UserVocabulary.next_review_date.type),
+                    ),
                     else_=UserVocabulary.next_review_date,
                 ),
                 status=case(
@@ -400,7 +438,10 @@ class VocabularyCRUD:
         if status:
             query = query.where(UserVocabulary.status == status)
 
-        query = query.limit(limit).offset(offset).order_by(UserVocabulary.added_at.desc())
+        # Starter words share a timestamp. Keep page boundaries deterministic.
+        query = query.limit(limit).offset(offset).order_by(
+            UserVocabulary.added_at.desc(), UserVocabulary.id.desc()
+        )
 
         result = await db.execute(query)
         return list(result.scalars().all())
@@ -577,6 +618,22 @@ class VocabularyCRUD:
         )
         return result.scalar() or 0
     
+    async def count_reviewed_on(
+        self, db: AsyncSession, user_id: uuid.UUID, day: date
+    ) -> int:
+        """Count distinct words reviewed on a UTC day, including failed recalls."""
+        day_start = datetime.combine(day, time.min, tzinfo=UTC)
+        return await db.scalar(
+            select(func.count(func.distinct(UserVocabulary.vocabulary_id)))
+            .select_from(VocabularyReview)
+            .join(UserVocabulary, UserVocabulary.id == VocabularyReview.user_vocabulary_id)
+            .where(
+                UserVocabulary.user_id == user_id,
+                VocabularyReview.reviewed_at >= day_start,
+                VocabularyReview.reviewed_at < day_start + timedelta(days=1),
+            )
+        ) or 0
+
     # ===== Review status =====
     #
     # Scheduling itself lives in app/services/learner_state.py (one engine for
@@ -647,6 +704,7 @@ class VocabularyCRUD:
             confidence=confidence,
             source="vocab_review",
             observed_at=now,
+            question_format="self_grade",
         )
 
         # Sync UserVocabulary as a read-cache so GET /vocabulary/due (which
@@ -892,6 +950,61 @@ class VocabularyCRUD:
         await db.commit()
         return True
 
+    async def _starter_vocabulary_ids(self, db: AsyncSession) -> list[uuid.UUID]:
+        """The balanced starter set every new learner gets; it does not depend on the learner.
+
+        Choosing it loads the whole vocabulary table and filters tags in Python, so doing it per
+        new account cost ~0.9 s of CPU (25% of all work in the 2026-12-11 300-user run). The result
+        is memoised against a cheap catalogue fingerprint, so an import or edit still invalidates it.
+        """
+        now = clock.monotonic()
+        held = next(iter(_STARTER_IDS.items()), None)
+        if held is not None and now - held[1][1] < _STARTER_RECHECK_SECONDS:
+            return list(held[1][0])
+        row = (
+            await db.execute(
+                select(
+                    func.count(VocabularyItem.id),
+                    func.max(VocabularyItem.updated_at),
+                    func.coalesce(func.sum(VocabularyItem.usage_frequency), 0),
+                    func.count(VocabularyItem.id).filter(cast(VocabularyItem.tags, String).like("%basic_200%")),
+                )
+            )
+        ).one()
+        key = tuple(row)
+        if held is not None and held[0] == key:
+            _STARTER_IDS[key] = (held[1][0], now)
+            return list(held[1][0])
+        ids = tuple(await self._choose_starter_ids(db))
+        if next(iter(_STARTER_IDS.items()), None) == held:
+            _STARTER_IDS.clear()
+            _STARTER_IDS[key] = (ids, clock.monotonic())
+        return list(ids)
+
+    async def _choose_starter_ids(self, db: AsyncSession) -> list[uuid.UUID]:
+        basic_items = [
+            item
+            for item in (await db.execute(select(VocabularyItem))).scalars().all()
+            if has_tag(item.tags, "basic_200")
+        ]
+        if not basic_items:
+            return []
+        try:
+            assignments = select_balanced_starter_vocabulary(
+                VocabularyCandidate(
+                    id=item.id,
+                    word=item.word,
+                    definition=item.definition,
+                    usage_frequency=item.usage_frequency,
+                    tags=item.tags,
+                    created_at=item.created_at,
+                )
+                for item in basic_items
+            )
+        except ValueError:
+            return []
+        return [assignment.candidate.id for assignment in assignments]
+
     async def ensure_basic_words_for_user(
         self,
         db: AsyncSession,
@@ -902,6 +1015,13 @@ class VocabularyCRUD:
         If any are missing, bulk add them.
         """
         from app.models.user import User
+        from app.services.rec_policy import enabled
+
+        user_id = user if isinstance(user, uuid.UUID) else user.id
+        if enabled(user_id):
+            # Discovery replaces implicit enrollment; explicit saved/review
+            # records stay intact and the legacy flag remains reversible.
+            return
         
         # 1. Resolve User object and check has_seeded_basic_words flag
         if isinstance(user, uuid.UUID):
@@ -917,39 +1037,10 @@ class VocabularyCRUD:
         user_id = user_obj.id
         from sqlalchemy import insert
         
-        # 2. Fetch all 'basic_200' vocabulary item IDs
-        basic_items_query = select(VocabularyItem)
-        basic_items_result = await db.execute(basic_items_query)
-        basic_items = [
-            item
-            for item in basic_items_result.scalars().all()
-            if has_tag(item.tags, "basic_200")
-        ]
-        
-        if not basic_items:
-            # The source catalog may be populated later during deployment.
-            # Leave the flag unset so a later request can retry seeding.
+        basic_item_ids = await self._starter_vocabulary_ids(db)
+        if not basic_item_ids:
             return
 
-        try:
-            assignments = select_balanced_starter_vocabulary(
-                VocabularyCandidate(
-                    id=item.id,
-                    word=item.word,
-                    definition=item.definition,
-                    usage_frequency=item.usage_frequency,
-                    tags=item.tags,
-                    created_at=item.created_at,
-                )
-                for item in basic_items
-            )
-        except ValueError:
-            # Migration or catalog import has not produced a complete balanced
-            # starter set yet. Do not mark the user as seeded with partial data.
-            return
-
-        basic_item_ids = [assignment.candidate.id for assignment in assignments]
-            
         # 3. Fetch vocabulary item IDs already in user's collection
         user_vocab_query = select(UserVocabulary.vocabulary_id).where(
             UserVocabulary.user_id == user_id

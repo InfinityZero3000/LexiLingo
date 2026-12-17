@@ -8,10 +8,10 @@ when conditions are met. It's designed to be called after specific user actions.
 
 from typing import List, Optional, Dict, Any
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import logging
 from fastapi import HTTPException, status
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, case, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,17 +19,38 @@ from app.models.gamification import Achievement, UserAchievement, ChallengeRewar
 from app.models.progress import UserCourseProgress, LessonCompletion, Streak, DailyActivity
 from app.models.vocabulary import UserVocabulary, VocabularyStatus
 from app.models.user import User
-from app.models.games import GameSession
+from app.models.games import GameSession, XPTransaction
 from app.models.proficiency import SkillDailyStat, SkillType
-from app.services.xp_service import award_xp_transaction
+from app.models.ielts import IeltsAttempt
+from app.models.mistake import MistakeNotebookEntry
+from app.services.cefr_level_service import CEFR_LEVELS
+from app.services.xp_service import (
+    award_xp_transaction,
+    invalidate_reward_caches,
+)
 
 logger = logging.getLogger(__name__)
 
+# (source, source_detail) of the content quizzes counted per XP ledger row.
+_QUIZ_CONDITIONS = {
+    "news_quiz": ("news", "news_quiz"),
+    "chapter_quiz": ("book", "chapter_quiz"),
+}
+_CONTENT_CONDITIONS = {"podcast_content": "podcast", "video_content": "youtube"}
+_ACTIVITY_CONDITIONS = [
+    *_QUIZ_CONDITIONS, *_CONTENT_CONDITIONS,
+    "mistake_reviewed", "ielts_attempt", "certified_level", "study_in_window",
+]
+
 # Mapping of triggers to achievement condition types
 TRIGGER_CONDITIONS = {
+    # Content, mistakes, IELTS and level tests.
+    "activity": [*_ACTIVITY_CONDITIONS, "xp_earned", "numeric_level"],
     "lesson_complete": [
         "lesson_complete", "xp_earned", "course_complete",
         "numeric_level", "speed_lesson",
+        # Catch-up for learners who met these before the badge existed.
+        *_ACTIVITY_CONDITIONS,
     ],
     "streak_update": ["reach_streak", "comeback"],
     "vocab_review": ["vocab_mastered", "vocab_reviewed"],
@@ -74,10 +95,13 @@ class AchievementCheckerService:
         Prefer check_by_trigger() for better performance.
         """
         # Get all achievements not yet unlocked by user
-        unlocked_ids = await self._get_unlocked_achievement_ids(user_id)
-
         result = await self.db.execute(
-            select(Achievement).where(~Achievement.id.in_(unlocked_ids))
+            select(Achievement).where(
+                ~select(UserAchievement.id).where(
+                    UserAchievement.user_id == user_id,
+                    UserAchievement.achievement_id == Achievement.id,
+                ).exists()
+            )
         )
         pending_achievements = list(result.scalars().all())
 
@@ -104,12 +128,13 @@ class AchievementCheckerService:
             return []
 
         # Get pending achievements of relevant types
-        unlocked_ids = await self._get_unlocked_achievement_ids(user_id)
-
         result = await self.db.execute(
             select(Achievement).where(
                 and_(
-                    ~Achievement.id.in_(unlocked_ids) if unlocked_ids else True,
+                    ~select(UserAchievement.id).where(
+                        UserAchievement.user_id == user_id,
+                        UserAchievement.achievement_id == Achievement.id,
+                    ).exists(),
                     Achievement.condition_type.in_(condition_types)
                 )
             )
@@ -119,8 +144,10 @@ class AchievementCheckerService:
         if not pending_achievements:
             return []
 
-        # Get only needed stats
-        user_stats = await self._get_user_stats(user_id, condition_types)
+        # Only measure what can still unlock: this runs on every lesson and XP award.
+        user_stats = await self._get_user_stats(
+            user_id, [a.condition_type for a in pending_achievements]
+        )
 
         return await self._unlock_eligible(user_id, pending_achievements, user_stats)
 
@@ -154,15 +181,6 @@ class AchievementCheckerService:
                 )
         return newly_unlocked
 
-    async def _get_unlocked_achievement_ids(self, user_id: UUID) -> List[UUID]:
-        """Get IDs of achievements already unlocked by user"""
-        result = await self.db.execute(
-            select(UserAchievement.achievement_id).where(
-                UserAchievement.user_id == user_id
-            )
-        )
-        return [row[0] for row in result.all()]
-
     async def _get_user_stats(
         self,
         user_id: UUID,
@@ -189,18 +207,22 @@ class AchievementCheckerService:
         need_challenges = fetch_all or "daily_challenge_complete" in condition_types
         need_games = fetch_all or "game_complete" in condition_types
 
-        # Fetch lesson completion count
-        if need_lessons:
+        if need_lessons or need_quiz:
             result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    and_(
-                        LessonCompletion.user_id == user_id,
-                        LessonCompletion.is_passed.is_(True)
-                    )
-                )
+                select(
+                    func.count(case((LessonCompletion.is_passed.is_(True), LessonCompletion.id))),
+                    func.count(case((LessonCompletion.best_score == 100, LessonCompletion.id))),
+                    func.count(LessonCompletion.id),
+                ).where(LessonCompletion.user_id == user_id)
             )
-            stats["lessons_completed"] = result.scalar() or 0
+            passed, perfect, completed = result.one()
+            if need_lessons:
+                stats["lessons_completed"] = passed or 0
+            if need_quiz:
+                stats["perfect_scores"] = perfect or 0
+                stats["quiz_completed"] = completed or 0
 
+        if need_lessons:
             # Count completed courses (progress_percentage >= 100)
             result = await self.db.execute(
                 select(func.count(UserCourseProgress.id)).where(
@@ -211,6 +233,57 @@ class AchievementCheckerService:
                 )
             )
             stats["courses_completed"] = result.scalar() or 0
+
+        def wanted(condition_type: str) -> bool:
+            return fetch_all or condition_type in condition_types
+
+        for name, (source, detail) in _QUIZ_CONDITIONS.items():
+            if wanted(name):
+                stats[name] = await self.db.scalar(
+                    select(func.count(XPTransaction.id)).where(
+                        XPTransaction.user_id == user_id,
+                        XPTransaction.source == source,
+                        XPTransaction.source_detail == detail,
+                    )
+                ) or 0
+
+        for name, source in _CONTENT_CONDITIONS.items():
+            if wanted(name):
+                ids = (
+                    await self.db.scalars(
+                        select(XPTransaction.source_id).distinct().where(
+                            XPTransaction.user_id == user_id,
+                            XPTransaction.source == source,
+                            XPTransaction.source_id.is_not(None),
+                            XPTransaction.duration_seconds > 0,
+                        )
+                    )
+                ).all()
+                # Videos report one "<videoId>:<chunk>" row per 5 minutes; an
+                # episode id is a feed guid and may itself contain colons.
+                if source == "youtube":
+                    ids = {i.rsplit(":", 1)[0] for i in ids}
+                stats[name] = len(ids)
+
+        if wanted("mistake_reviewed"):
+            stats["mistake_reviewed"] = await self.db.scalar(
+                select(func.count(MistakeNotebookEntry.id)).where(
+                    MistakeNotebookEntry.user_id == user_id,
+                    MistakeNotebookEntry.review_count > 0,
+                )
+            ) or 0
+
+        if wanted("ielts_attempt"):
+            stats["ielts_attempt"] = await self.db.scalar(
+                select(func.count(IeltsAttempt.id)).where(
+                    IeltsAttempt.user_id == user_id,
+                    IeltsAttempt.status == "graded",
+                )
+            ) or 0
+
+        if wanted("certified_level"):
+            level = await self.db.scalar(select(User.certified_level).where(User.id == user_id))
+            stats["certified_level"] = CEFR_LEVELS.index(level) + 1 if level in CEFR_LEVELS else 0
 
         # Fetch streak from Streak model
         if need_streak:
@@ -249,12 +322,15 @@ class AchievementCheckerService:
             )
             stats["vocab_reviewed"] = result.scalar() or 0
 
-        # Fetch XP (sum from all user course progress)
-        if need_xp:
-            result = await self.db.execute(
-                select(User.total_xp).where(User.id == user_id)
-            )
-            stats["total_xp"] = result.scalar() or 0
+        if need_xp or need_level:
+            columns = []
+            if need_xp:
+                columns.append(User.total_xp)
+            if need_level:
+                columns.append(User.numeric_level)
+            row = (await self.db.execute(select(*columns).where(User.id == user_id))).first()
+            for index, column in enumerate(columns):
+                stats[column.key] = (row[index] if row else None) or 0
 
         if need_games:
             result = await self.db.execute(
@@ -267,27 +343,6 @@ class AchievementCheckerService:
                 )
             )
             stats["games_completed"] = result.scalar() or 0
-
-        # Fetch perfect scores and quiz completions
-        if need_quiz:
-            # Count perfect score lessons (best_score == 100)
-            result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    and_(
-                        LessonCompletion.user_id == user_id,
-                        LessonCompletion.best_score == 100
-                    )
-                )
-            )
-            stats["perfect_scores"] = result.scalar() or 0
-
-            # Total quiz/lesson completions
-            result = await self.db.execute(
-                select(func.count(LessonCompletion.id)).where(
-                    LessonCompletion.user_id == user_id
-                )
-            )
-            stats["quiz_completed"] = result.scalar() or 0
 
         # Fetch voice practice count.
         #
@@ -306,13 +361,6 @@ class AchievementCheckerService:
                 )
             )
             stats["voice_practices"] = int(result.scalar() or 0)
-
-        # Fetch numeric level from User model
-        if need_level:
-            result = await self.db.execute(
-                select(User.numeric_level).where(User.id == user_id)
-            )
-            stats["numeric_level"] = result.scalar() or 0
 
         # Fetch time-based study stats from DailyActivity
         #
@@ -379,6 +427,19 @@ class AchievementCheckerService:
         condition_value = achievement.condition_value or 0
         condition_data = achievement.condition_data or {}
 
+        if condition_type == "study_in_window":
+            windows = [
+                DailyActivity.activity_date.between(
+                    date.fromisoformat(start), date.fromisoformat(end)
+                )
+                for start, end in condition_data.get("windows", [])
+            ]
+            return bool(windows) and await self.db.scalar(
+                select(DailyActivity.id)
+                .where(DailyActivity.user_id == user_id, or_(*windows))
+                .limit(1)
+            ) is not None
+
         # Map condition types to stat checks
         condition_evaluators = {
             "lesson_complete": lambda: user_stats.get("lessons_completed", 0) >= condition_value,
@@ -414,6 +475,11 @@ class AchievementCheckerService:
             # crashing the batch it's evaluated in. Kept hidden in the seed
             # data for the same reason.
             "comeback": lambda: False,
+            **{
+                name: (lambda name=name: user_stats.get(name, 0) >= condition_value)
+                for name in _ACTIVITY_CONDITIONS
+                if name != "study_in_window"
+            },
         }
 
         evaluator = condition_evaluators.get(condition_type)
@@ -529,3 +595,18 @@ async def check_achievements_for_user(
         }
         for a in unlocked
     ]
+
+
+async def unlock_after_activity(db: AsyncSession, user_id: UUID) -> None:
+    """Best-effort unlock after content, review and test activity.
+
+    Call after the route's own commit; this commits only what it unlocked.
+    """
+    try:
+        async with db.begin_nested():
+            unlocked = await check_achievements_for_user(db, user_id, "activity")
+        if unlocked:
+            await db.commit()
+            await invalidate_reward_caches(user_id)
+    except Exception as error:
+        logger.warning("Achievement check error: %s", error)

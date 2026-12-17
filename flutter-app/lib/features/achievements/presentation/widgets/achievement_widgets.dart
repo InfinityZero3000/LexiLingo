@@ -150,140 +150,88 @@ class AchievementBadge extends StatelessWidget {
   Widget _buildNetworkBadge(BuildContext context, String imageUrl) {
     final cacheSidePx = (size * 2).round();
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return _frameArt(
+      context,
+      CachedNetworkImage(
+        imageUrl: imageUrl,
+        cacheManager: BadgeImageCache.instance,
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: isUnlocked
-              ? [
-                  BoxShadow(
-                    color: Theme.of(context).shadowColor.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
+        fit: BoxFit.contain,
+        memCacheWidth: cacheSidePx,
+        memCacheHeight: cacheSidePx,
+        maxWidthDiskCache: cacheSidePx,
+        maxHeightDiskCache: cacheSidePx,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        placeholder: (_, __) => const Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: LottieLoadingWidget.tiny(),
+          ),
         ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Badge image from network
-            ClipOval(
-              child: CachedNetworkImage(
-                imageUrl: imageUrl,
-                cacheManager: BadgeImageCache.instance,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                memCacheWidth: cacheSidePx,
-                memCacheHeight: cacheSidePx,
-                maxWidthDiskCache: cacheSidePx,
-                maxHeightDiskCache: cacheSidePx,
-                fadeInDuration: Duration.zero,
-                fadeOutDuration: Duration.zero,
-                placeholder: (_, __) => const Center(
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: LottieLoadingWidget.tiny(),
-                  ),
-                ),
-                errorWidget: (context, url, error) {
-                  // Fallback to local asset or generated badge
-                  final lookupKey = (achievement.slug ?? achievement.id).trim();
-                  final assetPath = BadgeAssetMapper.getBadgeAsset(lookupKey);
-                  if (assetPath != null) {
-                    return Image.asset(
-                      assetPath,
-                      width: size,
-                      height: size,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          _buildNewStyleBadge(context),
-                    );
-                  }
-                  return _buildNewStyleBadge(context);
-                },
-              ),
-            ),
-            // Lock overlay if not unlocked
-            if (!isUnlocked)
-              Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Theme.of(context).shadowColor.withValues(alpha: 0.6),
-                ),
-                child: Icon(
-                  Icons.lock,
-                  size: size * 0.4,
-                  color: AppColors.surfaceLight,
-                ),
-              ),
-          ],
-        ),
+        errorWidget: (context, url, error) {
+          // Fallback to local asset or generated badge
+          final lookupKey = (achievement.slug ?? achievement.id).trim();
+          final assetPath = BadgeAssetMapper.getBadgeAsset(lookupKey);
+          if (assetPath != null) {
+            return Image.asset(
+              assetPath,
+              width: size,
+              height: size,
+              errorBuilder: (_, __, ___) => _buildNewStyleBadge(context),
+            );
+          }
+          return _buildNewStyleBadge(context);
+        },
       ),
     );
   }
 
   /// Build badge from local image asset
   Widget _buildImageAssetBadge(BuildContext context, String assetPath) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return _frameArt(
+      context,
+      Image.asset(
+        assetPath,
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: isUnlocked
-              ? [
-                  BoxShadow(
-                    color: Theme.of(context).shadowColor.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
+        fit: BoxFit.contain,
+        // Fallback to generated badge if image fails to load
+        errorBuilder: (context, error, stackTrace) =>
+            _buildNewStyleBadge(context),
+      ),
+    );
+  }
+
+  /// The art has its own silhouette and outline: never clip or frame it. A
+  /// locked badge is darkened inside that silhouette only.
+  Widget _frameArt(BuildContext context, Widget art) {
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: isUnlocked
+            ? art
+            : Stack(
+                alignment: Alignment.center,
+                children: [
+                  ColorFiltered(
+                    colorFilter: ColorFilter.mode(
+                      Theme.of(context).shadowColor.withValues(alpha: 0.6),
+                      BlendMode.srcATop,
+                    ),
+                    child: art,
                   ),
-                ]
-              : null,
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Badge image from asset
-            ClipOval(
-              child: Image.asset(
-                assetPath,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  // Fallback to generated badge if image fails to load
-                  return _buildNewStyleBadge(context);
-                },
+                  Icon(
+                    Icons.lock,
+                    size: size * 0.4,
+                    color: AppColors.surfaceLight,
+                  ),
+                ],
               ),
-            ),
-            // Lock overlay if not unlocked
-            if (!isUnlocked)
-              Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Theme.of(context).shadowColor.withValues(alpha: 0.6),
-                ),
-                child: Icon(
-                  Icons.lock,
-                  size: size * 0.4,
-                  color: AppColors.surfaceLight,
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

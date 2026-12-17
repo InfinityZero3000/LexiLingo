@@ -95,7 +95,7 @@ services:
       - "6381:6379"
     volumes:
       - redis-ai-data:/data
-    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lfu
+    command: redis-server --appendonly yes --maxmemory 160mb --maxmemory-policy allkeys-lfu
     restart: unless-stopped
     mem_limit: 256m
     memswap_limit: 256m

@@ -18,6 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.database import release_read_transaction
 from app.core.redis import get_redis
 from app.models.vocabulary import VocabularyItem
 
@@ -317,6 +318,7 @@ async def enrich_item(
     if not missing_parts(row["definition"], row["translation"], row["word"]):
         return EnrichOutcome("complete", [])
 
+    await release_read_transaction(db)
     if client is None:
         async with httpx.AsyncClient() as own:
             results = await request_translations(own, [row])
@@ -326,13 +328,19 @@ async def enrich_item(
     # Re-read under lock: admins and learners edit while Groq thinks.
     current = (
         await db.execute(
-            select(VocabularyItem.definition, VocabularyItem.translation)
+            select(VocabularyItem.word, VocabularyItem.part_of_speech,
+                   VocabularyItem.definition, VocabularyItem.translation)
             .where(VocabularyItem.id == item_id)
             .with_for_update()
         )
     ).one_or_none()
     if current is None:
         return EnrichOutcome("missing", [])
+    # A dictionary import or admin may have replaced the sense during inference.
+    if (current.word != row["word"] or current.part_of_speech.value != row["part_of_speech"]
+            or real_definition(current.definition) != row["definition"]):
+        await release_read_transaction(db)
+        return EnrichOutcome("partial", ["sense_changed"])
     stored = current.definition or ""
     translation = current.translation if isinstance(current.translation, dict) else {}
     definition, merged = merge_result(

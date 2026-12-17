@@ -301,6 +301,30 @@ class AuthBackendDataSource {
     await apiClient.post('/auth/resend-verification', body: {'email': email});
   }
 
+  Future<void> resendCurrentUserVerificationEmail() async {
+    await apiClient.post('/auth/resend-verification/me');
+  }
+
+  Future<UserModel> changeUnverifiedEmail({
+    required String email,
+    required String currentPassword,
+  }) async {
+    final envelope = await apiClient.postEnvelope<Map<String, dynamic>>(
+      '/auth/change-unverified-email',
+      body: {'email': email, 'current_password': currentPassword},
+      fromJson: (data) => data as Map<String, dynamic>,
+    );
+    final updated = UserModel.fromJson(envelope.data);
+    try {
+      if (await UserScopeService.getActiveUserId() == updated.id) {
+        await _rememberUser(envelope.data);
+      }
+    } catch (_) {
+      logWarn(_tag, 'Could not cache corrected email');
+    }
+    return updated;
+  }
+
   /// Request password reset
   /// POST /auth/forgot-password
   Future<void> requestPasswordReset(String email) async {

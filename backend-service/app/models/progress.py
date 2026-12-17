@@ -214,6 +214,16 @@ class LessonAttempt(Base):
         return f"<LessonAttempt {self.id[:8]} score={self.score}>"
 
 
+Index(
+    "uq_lesson_attempts_active",
+    LessonAttempt.user_id,
+    LessonAttempt.lesson_id,
+    unique=True,
+    postgresql_where=LessonAttempt.finished_at.is_(None),
+    sqlite_where=LessonAttempt.finished_at.is_(None),
+)
+
+
 class QuestionAttempt(Base):
     """
     Phase 3: Individual question attempt tracking.

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.achievement_checker_service import unlock_after_activity
 from app.services.content_quiz import QUIZ_ONLY_DETAILS
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
@@ -31,8 +32,11 @@ from app.services.xp_service import (
     capped_duration_seconds,
     get_daily_activity_xp,
     get_daily_xp,
+    get_streak_days,
 )
+from app.crud.gamification import LeaderboardCRUD
 from app.crud.leaderboard import competition_ranks
+from app.models.gamification import LeaderboardEntry
 
 router = APIRouter(prefix="/xp", tags=["XP System"])
 
@@ -123,18 +127,7 @@ def _calculate_streak_multiplier(streak_days: int) -> float:
 
 async def _get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
     """Get current streak days for a user."""
-    result = await db.execute(
-        select(Streak).where(Streak.user_id == user_id)
-    )
-    streak_obj = result.scalar_one_or_none()
-    if not streak_obj:
-        return 0
-    # Check if streak is still active (last activity was today or yesterday)
-    if streak_obj.last_activity_date:
-        delta = datetime.now(timezone.utc).date() - streak_obj.last_activity_date
-        if delta.days <= 1:
-            return streak_obj.current_streak
-    return 0
+    return await get_streak_days(user_id, db)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -188,6 +181,7 @@ async def award_xp(
         daily_xp_loader=_get_daily_xp,
         streak_loader=_get_streak_days,
     )
+    await unlock_after_activity(db, current_user.id)
     return XPAwardResponse(**result.to_dict())
 
 
@@ -360,78 +354,70 @@ async def get_leaderboard(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Get weekly XP leaderboard — top users by XP earned this week.
-    Also returns current user's rank.
+    Weekly XP leaderboard across all leagues, read from `LeaderboardEntry`
+    (the same rows the league board uses). Also returns the caller's rank.
     """
-    week_start = datetime.now(timezone.utc) - timedelta(days=datetime.now(timezone.utc).weekday())
-    week_start = week_start.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start, _ = LeaderboardCRUD.get_current_week_range()
 
-    # Weekly XP per user
-    weekly_subq = (
-        select(
-            XPTransaction.user_id,
-            func.sum(XPTransaction.amount).label("weekly_xp"),
-        )
-        .where(XPTransaction.created_at >= week_start)
-        .group_by(XPTransaction.user_id)
-        .subquery()
-    )
-
-    # Join with users table
+    # One row per user per week (`record_daily_activity` is the only writer), so
+    # this reads active users, not every ledger row of the week.
     result = await db.execute(
-        select(User, weekly_subq.c.weekly_xp)
-        .outerjoin(weekly_subq, User.id == weekly_subq.c.user_id)
-        .order_by((weekly_subq.c.weekly_xp).desc().nullslast())
+        select(User, LeaderboardEntry.xp_earned)
+        .join(LeaderboardEntry, LeaderboardEntry.user_id == User.id)
+        .where(
+            LeaderboardEntry.week_start == week_start,
+            LeaderboardEntry.xp_earned > 0,
+            User.is_active.is_(True),
+        )
+        .order_by(
+            LeaderboardEntry.xp_earned.desc(),
+            User.total_xp.desc().nullslast(),
+            User.username,
+        )
         .limit(limit)
     )
     rows = result.all()
 
-    weekly_scores = [int(weekly_xp or 0) for _, weekly_xp in rows]
-    ranks = competition_ranks(weekly_scores)
-    entries = []
-    for rank, (user, weekly_xp) in zip(ranks, rows):
-        entries.append(
-            {
-                "rank": rank,
-                "user_id": str(user.id),
-                "username": user.username,
-                "total_xp": user.total_xp or 0,
-                "numeric_level": user.numeric_level or 1,
-                "weekly_xp": weekly_xp or 0,
-            }
-        )
+    ranks = competition_ranks([int(xp or 0) for _, xp in rows])
+    entries = [
+        {
+            "rank": rank,
+            "user_id": str(user.id),
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "total_xp": user.total_xp or 0,
+            "numeric_level": user.numeric_level or 1,
+            "weekly_xp": int(xp or 0),
+        }
+        for rank, (user, xp) in zip(ranks, rows)
+    ]
 
-    # Current user's rank (if not in top N)
-    user_rank = None
-    current_weekly = await db.execute(
-        select(func.coalesce(func.sum(XPTransaction.amount), 0))
-        .where(
-            XPTransaction.user_id == current_user.id,
-            XPTransaction.created_at >= week_start,
+    own = await db.execute(
+        select(LeaderboardEntry.xp_earned).where(
+            LeaderboardEntry.user_id == current_user.id,
+            LeaderboardEntry.week_start == week_start,
         )
     )
-    current_weekly_xp = int(current_weekly.scalar() or 0)
+    current_weekly_xp = int(own.scalar() or 0)
 
-    rank_count = await db.execute(
+    ahead = await db.execute(
         select(func.count())
-        .select_from(
-            select(
-                XPTransaction.user_id,
-                func.sum(XPTransaction.amount).label("wk"),
-            )
-            .where(XPTransaction.created_at >= week_start)
-            .group_by(XPTransaction.user_id)
-            .having(func.sum(XPTransaction.amount) > current_weekly_xp)
-            .subquery()
+        .select_from(LeaderboardEntry)
+        .join(User, User.id == LeaderboardEntry.user_id)
+        .where(
+            LeaderboardEntry.week_start == week_start,
+            LeaderboardEntry.xp_earned > current_weekly_xp,
+            User.is_active.is_(True),
         )
     )
-    user_rank = int(rank_count.scalar() or 0) + 1
+    user_rank = int(ahead.scalar() or 0) + 1
 
     return {
         "entries": entries,
         "current_user": {
             "user_id": str(current_user.id),
             "username": current_user.username,
+            "display_name": current_user.display_name or current_user.username,
             "total_xp": current_user.total_xp or 0,
             "numeric_level": current_user.numeric_level or 1,
             "weekly_xp": current_weekly_xp,

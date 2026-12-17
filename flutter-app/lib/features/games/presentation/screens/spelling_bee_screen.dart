@@ -17,6 +17,7 @@ import 'package:lexilingo_app/features/games/presentation/providers/games_provid
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 
 /// Spelling Bee game screen.
 ///
@@ -72,6 +73,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
   }
 
   void _initWord() {
+    _fx.reset();
     final game = context.read<GamesProvider>().spellingBee;
     if (game == null) return;
     setState(() {
@@ -86,20 +88,20 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     });
   }
 
-  void _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_answered || _isFinishing) return;
+  bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
+    if (_answered || _isFinishing) return false;
     final game = context.read<GamesProvider>().spellingBee;
-    if (game == null) return;
+    if (game == null) return false;
     final word = game.words[_wordIndex];
     switch (itemType) {
       case ShopItemEntity.effectMistakeShield:
         setState(() => _shieldActive = true);
         break;
       case ShopItemEntity.effectTranslateHint:
-        setState(
-          () => _translationReveal =
-              effects['translation'] as String? ?? word.vietnameseTranslation,
-        );
+        final translation =
+            effects['translation'] as String? ?? word.vietnameseTranslation;
+        if (translation == null || translation.trim().isEmpty) return false;
+        setState(() => _translationReveal = translation);
         break;
       case ShopItemEntity.effectSkipToken:
         _submittedAnswers[word.wordId] = '';
@@ -111,7 +113,10 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;
         setState(() => _scoreMultiplier = multiplier);
         break;
+      default:
+        return false;
     }
+    return true;
   }
 
   Future<void> _playAudio() async {
@@ -182,6 +187,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     if (spelled != null) _revealedWord[word.wordId] = spelled;
     final isCorrect = result.correct;
     if (result.shieldUsed) {
+      _fx.expire(ShopItemEntity.effectMistakeShield);
       setState(() {
         _shieldActive = false;
         _shieldUsedOnWord = true;
@@ -245,7 +251,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
       await provider.completeGame(
         gameType: GameType.spellingBee,
         sessionId: game.sessionId,
-        score: _correctCount,
+        score: _correctCount * _scoreMultiplier,
         totalQuestions: game.words.length,
         correctAnswers: _correctCount,
         rescuedIds: _rescuedIds,
@@ -296,8 +302,12 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     );
   }
 
+  final _fx = PowerUpEffects();
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
+
+  Widget _buildGame(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -335,6 +345,13 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
             );
           }
           final word = game.words[_wordIndex];
+          final colors = Theme.of(context).colorScheme;
+          final skipped = _rescuedIds.contains(word.wordId);
+          final feedbackColor = skipped
+              ? AppColors.purple
+              : _isCorrect
+              ? AppColors.greenSuccess
+              : AppColors.errorBright;
           final isPlaying = _pronunciationService.isPlaying;
 
           return Scaffold(
@@ -357,18 +374,14 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
               maxWidth: ContentWidth.reading,
               child: Column(
                 children: [
-                  LinearProgressIndicator(
-                    value: _wordIndex / game.words.length,
-                    backgroundColor: AppColors.grey200,
-                    color: AppColors.primary,
-                    minHeight: 4,
-                  ),
+                  GameProgressBar(value: _wordIndex / game.words.length),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.lg,
                       vertical: AppSpacing.sm,
                     ),
                     child: GamePowerUpTray(
+                      feedback: _fx,
                       availableTypes: gamePowerUpsFor(GameType.spellingBee),
                       gameSessionId: game.sessionId,
                       gameItemId: word.wordId,
@@ -404,6 +417,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 bottom: AppSpacing.sm,
                               ),
                               child: ActivePowerUpBadge(
+                                key: _fx.multiplier,
                                 itemType: ShopItemEntity.effectScoreMultiplier,
                                 label: 'games.fx.xpMultiplier'.tr(
                                   namedArgs: {
@@ -418,6 +432,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 bottom: AppSpacing.md,
                               ),
                               child: ActivePowerUpBadge(
+                                key: _fx.protection,
                                 itemType: ShopItemEntity.effectMistakeShield,
                                 label: 'games.shieldActive'.tr(),
                               ),
@@ -451,6 +466,7 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                   Expanded(
                                     child: Text(
                                       _translationReveal!,
+                                      key: _fx.translation,
                                       style: Theme.of(
                                         context,
                                       ).textTheme.bodySmall?.copyWith(),
@@ -509,80 +525,98 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 ],
                               ),
                             ),
-                          // Big listen button
-                          Semantics(
-                            button: true,
-                            label: _playsLeft > 0
-                                ? 'spellingBee.listenButtonLabel'.tr()
-                                : 'spellingBee.noPlaysLeft'.tr(),
-                            child: GestureDetector(
-                              onTap:
-                                  _playsLeft > 0 &&
-                                      !isPlaying &&
-                                      !_powerUpPending
-                                  ? _playAudio
-                                  : null,
-                              child: AnimatedContainer(
-                                duration:
-                                    MediaQuery.of(context).disableAnimations
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 200),
-                                width: 120,
-                                height: 120,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    colors: _playsLeft > 0
-                                        ? [
-                                            AppColors.primary,
-                                            GamePalette.skyBlue,
-                                          ]
-                                        : [
-                                            AppColors.grey300,
-                                            AppColors.grey200,
-                                          ],
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(AppSpacing.lg),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(AppRadius.lg),
+                              border: Border.all(color: colors.outlineVariant),
+                            ),
+                            child: Column(
+                              children: [
+                                // Big listen button
+                                Semantics(
+                                  button: true,
+                                  label: _playsLeft > 0
+                                      ? 'spellingBee.listenButtonLabel'.tr()
+                                      : 'spellingBee.noPlaysLeft'.tr(),
+                                  child: GestureDetector(
+                                    onTap:
+                                        _playsLeft > 0 &&
+                                            !isPlaying &&
+                                            !_powerUpPending
+                                        ? _playAudio
+                                        : null,
+                                    child: AnimatedContainer(
+                                      duration:
+                                          MediaQuery.of(
+                                            context,
+                                          ).disableAnimations
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 200),
+                                      width: 120,
+                                      height: 120,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(
+                                          colors: _playsLeft > 0
+                                              ? [
+                                                  AppColors.primary,
+                                                  GamePalette.skyBlue,
+                                                ]
+                                              : [
+                                                  colors
+                                                      .surfaceContainerHighest,
+                                                  colors.surfaceContainerHigh,
+                                                ],
+                                        ),
+                                        boxShadow: _playsLeft > 0
+                                            ? [
+                                                BoxShadow(
+                                                  color: AppColors.primary
+                                                      .withValues(alpha: 0.4),
+                                                  blurRadius: 16,
+                                                  offset: const Offset(0, 6),
+                                                ),
+                                              ]
+                                            : [],
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        isPlaying
+                                            ? Icons.volume_up
+                                            : Icons.play_arrow_rounded,
+                                        color: _playsLeft > 0
+                                            ? AppColors.surfaceLight
+                                            : colors.onSurfaceVariant,
+                                        size: 52,
+                                      ),
+                                    ),
                                   ),
-                                  boxShadow: _playsLeft > 0
-                                      ? [
-                                          BoxShadow(
-                                            color: AppColors.primary.withValues(
-                                              alpha: 0.4,
-                                            ),
-                                            blurRadius: 16,
-                                            offset: const Offset(0, 6),
-                                          ),
-                                        ]
-                                      : [],
                                 ),
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  isPlaying
-                                      ? Icons.volume_up
-                                      : Icons.play_arrow_rounded,
-                                  color: AppColors.surfaceLight,
-                                  size: 52,
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  'spellingBee.playsLeftLabel'.tr(
+                                    namedArgs: {
+                                      'plays': '$_playsLeft',
+                                      'max': '${word.maxReplays}',
+                                    },
+                                  ),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'spellingBee.playsLeftLabel'.tr(
-                              namedArgs: {
-                                'plays': '$_playsLeft',
-                                'max': '${word.maxReplays}',
-                              },
-                            ),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
                           ),
                           const SizedBox(height: AppSpacing.xxl),
                           // Input field
                           TextField(
+                            key: _fx.answer,
                             controller: _inputController,
                             enabled:
                                 !_answered && !_isFinishing && !_powerUpPending,
@@ -597,13 +631,13 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                                 ).colorScheme.onSurfaceVariant,
                               ),
                               filled: true,
-                              fillColor: Theme.of(context).colorScheme.surface,
+                              fillColor: colors.surfaceContainerLow,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.md,
                                 ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.grey300,
+                                borderSide: BorderSide(
+                                  color: colors.outlineVariant,
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(
@@ -668,36 +702,41 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(AppSpacing.lg),
                               decoration: BoxDecoration(
-                                color: _isCorrect
-                                    ? AppColors.greenSuccess.withValues(
-                                        alpha: 0.1,
-                                      )
-                                    : Theme.of(context).colorScheme.error
-                                          .withValues(alpha: 0.08),
+                                color: Color.alphaBlend(
+                                  feedbackColor.withValues(alpha: 0.1),
+                                  colors.surface,
+                                ),
                                 borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
+                                  AppRadius.lg,
                                 ),
-                                border: Border.all(
-                                  color: _isCorrect
-                                      ? AppColors.greenSuccess
-                                      : AppColors.errorBright,
-                                ),
+                                border: Border.all(color: feedbackColor),
                               ),
                               child: Column(
                                 children: [
                                   Text(
-                                    _isCorrect
-                                        ? 'spellingBee.correctFeedback'.tr()
-                                        : _rescuedIds.contains(word.wordId)
+                                    skipped
                                         ? 'wordScramble.skippedTitle'.tr()
+                                        : _isCorrect
+                                        ? 'spellingBee.correctFeedback'.tr()
                                         : 'spellingBee.answerRevealLabel'.tr(),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: _isCorrect
-                                          ? AppColors.greenSuccess
-                                          : AppColors.errorBright,
+                                      color: feedbackColor,
                                     ),
                                   ),
+                                  if (skipped)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: AppSpacing.xs,
+                                      ),
+                                      child: Text(
+                                        'wordScramble.skipTokenApplied'.tr(),
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ),
                                   if (!_isCorrect) ...[
                                     const SizedBox(height: AppSpacing.xs),
                                     Text(

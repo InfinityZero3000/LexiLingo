@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 async def setup_gateway(
-    max_memory_mb: int = 8000,
+    max_memory_mb: int = 1536,
     enable_auto_unload: bool = True,
     use_gemini_fallback: bool = True,
     use_ollama: bool = True,
@@ -38,6 +38,10 @@ async def setup_gateway(
     # Configure gateway settings
     gateway.max_memory_mb = max_memory_mb
     gateway.enable_auto_unload = enable_auto_unload
+    logger.info(
+        f"ModelGateway configured: model_budget={max_memory_mb}MB "
+        f"process_guard={gateway.process_limit_mb or 'off'}MB"
+    )
     
     # Register all models
     if use_ollama:
@@ -46,7 +50,7 @@ async def setup_gateway(
         logger.info("Skipped: qwen (OLLAMA_ENABLED is off) — chat runs on Groq")
     await _register_whisper(gateway)
     await _register_piper(gateway)
-    await _register_hubert(gateway)
+    await _register_pronunciation(gateway)
     await _register_minilm(gateway)
     
     if use_gemini_fallback:
@@ -166,37 +170,37 @@ async def _register_piper(gateway: ModelGateway) -> None:
     logger.info("Registered: piper (tts)")
 
 
-async def _register_hubert(gateway: ModelGateway) -> None:
-    """Register HuBERT model for pronunciation analysis."""
-    from api.services.handlers.hubert_handler import HuBERTHandler, HuBERTConfig
-    
+async def _register_pronunciation(gateway: ModelGateway) -> None:
+    """A small Whisper model for pronunciation practice, loaded on demand and dropped when idle."""
+    from api.services.stt.engines.faster_whisper import FasterWhisperVerifier
+
     async def loader():
-        config = HuBERTConfig(
-            model_id=os.getenv("HUBERT_MODEL_ID", "facebook/hubert-large-ls960-ft"),
-            model_path=os.getenv("HUBERT_MODEL_PATH"),
-            device=os.getenv("MODEL_DEVICE", "auto"),
+        verifier = FasterWhisperVerifier(
+            os.getenv("PRONUNCIATION_MODEL", "tiny.en"),
+            device="cpu",
+            compute_type="int8",
+            beam_size=5,
         )
-        handler = HuBERTHandler(config)
-        await handler.load()
-        return handler
-    
+        await verifier.load()
+        return verifier
+
     async def unloader(instance):
         if instance:
-            await instance.unload()
-    
+            await instance.close()
+
     gateway.register(
-        name="hubert",
+        name="pronunciation",
         model_type="pronunciation",
         loader_fn=loader,
         unloader_fn=unloader,
-        description="HuBERT for pronunciation analysis",
-        estimated_memory_mb=2000,
-        priority=ModelPriority.LOW,  # Less frequently used
-        idle_timeout_seconds=180,  # 3 minutes
+        description="Faster-Whisper for pronunciation practice",
+        estimated_memory_mb=300,
+        priority=ModelPriority.LOW,
+        idle_timeout_seconds=120,
         preload=False,
     )
-    
-    logger.info("Registered: hubert (pronunciation)")
+
+    logger.info("Registered: pronunciation")
 
 
 async def _register_gemini(gateway: ModelGateway) -> None:
@@ -257,9 +261,11 @@ async def _register_minilm(gateway: ModelGateway) -> None:
         loader_fn=loader,
         unloader_fn=unloader,
         description="all-MiniLM-L6-v2 for sentence embeddings and semantic search",
-        estimated_memory_mb=25,
+        # Shares EmbeddingServiceV3's resident model, so it adds nothing to the
+        # model budget; unloading only drops the reference and a reload is a lookup.
+        estimated_memory_mb=0,
         priority=ModelPriority.NORMAL,
-        idle_timeout_seconds=600,  # 10 minutes — very lightweight
+        idle_timeout_seconds=300,  # 5 minutes
         preload=False,
     )
 
@@ -280,7 +286,7 @@ TASK_ROUTING = {
     "tts": "piper",
     "synthesize": "piper",
     
-    "pronunciation": "hubert",
+    "pronunciation": "pronunciation",
     
     # Embeddings
     "embed": "minilm",

@@ -111,15 +111,14 @@ void main() {
     final source = _Source()
       ..eligibility = {
         'available': false,
-        'reason': 'not_ready',
-        'progress': 40,
+        'reason': 'no_questions',
       };
     final exam = LevelExamProvider(dataSource: source);
 
     await exam.loadEligibility();
 
     expect(exam.ready, isFalse);
-    expect(exam.blockedReason, 'not_ready');
+    expect(exam.blockedReason, 'no_questions');
   });
 
   test(

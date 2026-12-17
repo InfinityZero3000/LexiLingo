@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -160,15 +160,34 @@ class StarterRewardService:
             PushNotificationService,
         )
 
-        title, body = starter_reward_copy(lang, grant.gems_awarded)
-        delivered = await PushNotificationService().send_starter_reward(
-            tokens=clean_tokens,
-            gems=grant.gems_awarded,
-            reward_key=grant.reward_key,
-            title=title,
-            body=body,
+        grant_id, gems, reward_key = grant.id, grant.gems_awarded, grant.reward_key
+        # Claim before sending: the send runs after the request, so two registrations can
+        # overlap, and only the one whose UPDATE matches a still-pending row may send.
+        claimed = await db.execute(
+            update(UserRewardGrant)
+            .where(UserRewardGrant.id == grant_id, UserRewardGrant.push_sent_at.is_(None))
+            .values(push_sent_at=datetime.now(timezone.utc))
         )
-        if delivered:
-            grant.push_sent_at = datetime.now(timezone.utc)
-            await db.commit()
+        await db.commit()
+        if claimed.rowcount != 1:
+            return False
+
+        title, body = starter_reward_copy(lang, gems)
+        delivered = False
+        try:
+            delivered = await PushNotificationService().send_starter_reward(
+                tokens=clean_tokens,
+                gems=gems,
+                reward_key=reward_key,
+                title=title,
+                body=body,
+            )
+        finally:
+            if not delivered:
+                await db.execute(
+                    update(UserRewardGrant)
+                    .where(UserRewardGrant.id == grant_id)
+                    .values(push_sent_at=None)
+                )
+                await db.commit()
         return delivered
