@@ -175,6 +175,10 @@ void main() {
 
     expect(source.requests.first.level, 'B1');
     expect(source.countedLevel, 'B1');
+
+    await tester.tap(find.text('vocabulary.filterAll').first);
+    await tester.pumpAndSettle();
+    expect(source.requests.last.level, isNull);
   });
 
   testWidgets('topic chips stay centred and All clears the active tag', (

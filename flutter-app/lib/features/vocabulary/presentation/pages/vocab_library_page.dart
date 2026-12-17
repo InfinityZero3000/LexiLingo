@@ -236,7 +236,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                 vertical: AppSpacing.sm,
                               ),
                               child: Container(
-                                height: 48,
+                                // Grows with the learner's text size.
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Theme.of(
                                     context,
@@ -1105,6 +1108,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                     children: [
                       Wrap(
                         spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
@@ -1143,14 +1147,19 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                         Text(
                           line,
                           style: text.bodySmall?.copyWith(
-                            color: colorScheme.outline,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                SpeakIconButton(text: word, audioUrl: vocabWord.recording),
+                SpeakIconButton(
+                  // Filtering reorders cards; playback state must not follow.
+                  key: ValueKey(vocabWord.id),
+                  text: word,
+                  audioUrl: vocabWord.recording,
+                ),
               ],
             ),
           ),
