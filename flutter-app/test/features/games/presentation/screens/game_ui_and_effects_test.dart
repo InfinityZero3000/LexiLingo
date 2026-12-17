@@ -74,6 +74,8 @@ class _TestAssetLoader extends AssetLoader {
 }
 
 class _FakeGamesRepo extends GamesRepository {
+  int lostResolveReplies = 0;
+
   @override
   Future<WordScrambleGame> getWordScramble({
     String level = 'A1',
@@ -152,6 +154,10 @@ class _FakeGamesRepo extends GamesRepository {
     required String sessionId,
     required String itemId,
   }) async {
+    if (lostResolveReplies > 0) {
+      lostResolveReplies--;
+      throw Exception('reply lost');
+    }
     if (sessionId == 'm-1') {
       final trueMatch = itemId == 'w_cat' ? 'Meows' : 'Barks';
       return GameAttempt(
@@ -405,6 +411,73 @@ void main() {
       // 'cat' and its TRUE definition ('Meows') were removed, leaving 'dog' and 'Barks' intact!
       expect(find.text('dog'), findsOneWidget);
       expect(find.text('Barks'), findsOneWidget);
+      expect(find.text('Meows'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MatchingGame keeps the clover on its pair when the rescue reply is lost',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(412, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final games = GamesProvider(
+        repository: _FakeGamesRepo()..lostResolveReplies = 1,
+      );
+      final gamification = GamificationProvider(
+        repository: _FakeGamificationRepo(
+          inventory: [
+            InventoryItemEntity(
+              id: 'inv_clover',
+              item: const ShopItemEntity(
+                id: 'item_clover',
+                name: 'Lucky Clover',
+                description: 'Rescue wrong match',
+                category: ShopItemEntity.categoryPowerUps,
+                priceGems: 20,
+                iconUrl: '',
+                effectType: ShopItemEntity.effectLuckyClover,
+              ),
+              quantity: 1,
+              purchasedAt: DateTime(2026),
+            ),
+          ],
+          effectsByInventoryId: {
+            'inv_clover': {'item_type': 'lucky_clover', 'rescue': true},
+          },
+        ),
+      );
+      addTearDown(games.dispose);
+      addTearDown(gamification.dispose);
+
+      await tester.pumpWidget(
+        _app(
+          home: const MatchingGameScreen(),
+          games: games,
+          gamification: gamification,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Activate Lucky Clover
+      await tester.tap(find.byTooltip('Lucky Clover'));
+      await tester.pumpAndSettle();
+
+      Future<void> pair(String word, String definition) async {
+        await tester.tap(find.text(word));
+        await tester.pump();
+        await tester.tap(find.text(definition));
+        await tester.pumpAndSettle();
+      }
+
+      await pair('cat', 'Barks');
+      // A miss elsewhere must not spend the clover the server may hold on 'cat'.
+      await pair('dog', 'Meows');
+      expect(find.text('Lucky Clover Active'), findsOneWidget);
+      await pair('cat', 'Barks');
+
+      expect(find.text('Lucky Clover Active'), findsNothing);
+      expect(find.text('dog'), findsOneWidget);
       expect(find.text('Meows'), findsNothing);
     },
   );

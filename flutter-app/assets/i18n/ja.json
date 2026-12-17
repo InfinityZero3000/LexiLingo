@@ -2228,7 +2228,9 @@
       "score_multiplier": "このラウンドのスコアが2倍になります。",
       "pair_swap": "残りのペアを1組自動で合わせます。"
     },
-    "boughtNotUsed": "持ち物に保存しましたが、このラウンドでは使えませんでした。"
+    "boughtNotUsed": "アイテムが使われたか確認できませんでした。持ち物を確認してください。",
+    "cloverSaved": "クローバーがXPを守りました",
+    "shieldUsed": "シールドがミスを防ぎました"
   },
   "learning": {
     "checkAnswer": "答えを確認する",

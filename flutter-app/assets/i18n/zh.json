@@ -2228,7 +2228,9 @@
       "score_multiplier": "本局得分翻倍。",
       "pair_swap": "自动完成一组配对。"
     },
-    "boughtNotUsed": "已存入背包，但本回合未能使用。"
+    "boughtNotUsed": "无法确认道具是否已使用，请查看背包。",
+    "cloverSaved": "四叶草保住了你的经验值",
+    "shieldUsed": "护盾挡下了一次失误"
   },
   "learning": {
     "checkAnswer": "检查答案",

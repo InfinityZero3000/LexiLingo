@@ -617,14 +617,25 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                               GridView.count(
                                 physics: const NeverScrollableScrollPhysics(),
                                 shrinkWrap: true,
-                                crossAxisCount: 2,
+                                // Two-line answers clip in half-width cells
+                                // once text is very large.
+                                crossAxisCount:
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        14 * 1.6
+                                    ? 1
+                                    : 2,
                                 mainAxisSpacing: 12,
                                 crossAxisSpacing: 12,
                                 childAspectRatio:
-                                    2.4 /
-                                    (MediaQuery.textScalerOf(context).scale(14) /
-                                            14)
-                                        .clamp(1.0, 1.6),
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        14 * 1.6
+                                    ? 2.4
+                                    : 2.4 /
+                                          (MediaQuery.textScalerOf(
+                                                    context,
+                                                  ).scale(14) /
+                                                  14)
+                                              .clamp(1.0, 1.6),
                                 children: List.generate(
                                   q.options.length,
                                   (i) => _optionCard(q, i),
@@ -641,7 +652,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                     child: ActivePowerUpBadge(
                                       itemType:
                                           ShopItemEntity.effectLuckyClover,
-                                      label: 'games.fx.lucky_clover'.tr(),
+                                      label: 'games.cloverSaved'.tr(),
                                     ),
                                   ),
                                 AnswerFeedbackPanel(

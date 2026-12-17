@@ -152,17 +152,34 @@ void main() {
     expect(result.effects, isNotNull);
   });
 
-  test('a paid copy that cannot be listed is not offered for sale again', () async {
-    final repo = _FakeRepository(shopItems: const [freeze])
-      ..failInventoryAfterPurchase = true;
-    final result = await GamificationProvider(
-      repository: repo,
-    ).purchaseAndUseGamePowerUp(freeze);
+  test(
+    'a paid copy that cannot be listed is not offered for sale again',
+    () async {
+      final repo = _FakeRepository(shopItems: const [freeze])
+        ..failInventoryAfterPurchase = true;
+      final result = await GamificationProvider(
+        repository: repo,
+      ).purchaseAndUseGamePowerUp(freeze);
 
-    expect(repo.lastPurchasedItemId, 'shop_tf');
-    expect(result.held, isTrue);
-    expect(result.effects, isNull);
-  });
+      expect(repo.lastPurchasedItemId, 'shop_tf');
+      expect(result.held, isTrue);
+      expect(result.effects, isNull);
+    },
+  );
+
+  test(
+    'quick-buy sells nothing when a newer refresh replaced its own',
+    () async {
+      final repo = _FakeRepository(shopItems: const [freeze]);
+      final provider = GamificationProvider(repository: repo);
+      final buy = provider.purchaseAndUseGamePowerUp(freeze);
+      final background = provider.loadInventory();
+
+      expect((await buy).held, isFalse);
+      await background;
+      expect(repo.lastPurchasedItemId, isNull);
+    },
+  );
 
   testWidgets(
     'keeps available power-up slots visible for quick-buy even when none are owned',

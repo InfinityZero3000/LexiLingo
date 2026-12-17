@@ -47,6 +47,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
   bool _roundSolved = false;
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
+  // A rescue whose reply was lost: the server may hold it, so the clover stays
+  // on this pair until the retry confirms it.
+  String? _pendingRescueId;
   final List<String> _rescuedIds = [];
   // A rescued pair submits the learner's real pick so the server grades it
   // wrong; the clover only buys its XP.
@@ -91,6 +94,7 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       _matchedTexts.clear();
       _rescuedIds.clear();
       _rescuedPicks.clear();
+      _pendingRescueId = null;
       _matchState = {};
       _selectedWord = null;
       _selectedMatch = null;
@@ -158,11 +162,14 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     }
 
     final correct = result.correct;
-    final rescued = !correct && _luckyCloverActive && _luckyCloverRescue;
+    final cloverFree = _pendingRescueId == null || _pendingRescueId == wordId;
+    final rescued =
+        !correct && _luckyCloverActive && _luckyCloverRescue && cloverFree;
     String? confirmedText = correct ? matchText : null;
     if (rescued) {
       // Preserve the real pick for grading. Only a confirmed definition
       // may be removed from the other column.
+      _pendingRescueId = wordId;
       final resolved = await provider.resolveItem(game.sessionId, wordId);
       if (!mounted || _isFinishing) return;
       confirmedText = resolved?.reveal['match_text'] as String?;
@@ -173,9 +180,10 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
       }
       if (!_rescuedIds.contains(wordId)) _rescuedIds.add(wordId);
       _rescuedPicks[wordId] = matchText;
+      _pendingRescueId = null;
     }
     _checking = false;
-    if (!correct && _luckyCloverActive) {
+    if (!correct && _luckyCloverActive && _pendingRescueId == null) {
       _fx.expire(ShopItemEntity.effectLuckyClover);
       _luckyCloverActive = false;
       _luckyCloverRescue = false;

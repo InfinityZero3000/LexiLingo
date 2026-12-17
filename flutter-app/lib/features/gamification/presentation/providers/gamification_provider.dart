@@ -498,8 +498,11 @@ class GamificationProvider extends ChangeNotifier {
     if (!_hasLoadedInventory && !_isLoadingInventory) await loadInventory();
   }
 
-  Future<void> loadInventory({Duration? maxAge}) async {
-    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return;
+  /// False when this call applied no inventory: it failed, or a newer request
+  /// or account replaced it.
+  Future<bool> loadInventory({Duration? maxAge}) async {
+    if (_hasLoadedInventory && _inventoryFreshness.isFresh(maxAge)) return true;
+    var applied = false;
     final epoch = _epoch;
     final request = ++_inventoryRequest;
     _isLoadingInventory = true;
@@ -511,6 +514,7 @@ class GamificationProvider extends ChangeNotifier {
         _inventory = inventory;
         _hasLoadedInventory = true;
         _inventoryFreshness.mark();
+        applied = true;
       }
     } catch (e) {
       if (epoch == _epoch && request == _inventoryRequest) {
@@ -524,6 +528,7 @@ class GamificationProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+    return applied;
   }
 
   Future<bool> useItem(String inventoryId, {String? lessonAttemptId}) async {
@@ -569,15 +574,16 @@ class GamificationProvider extends ChangeNotifier {
   /// Uses a power-up in the running game, buying one first unless a copy is
   /// already owned. [held] true means the learner has paid or had one, so it
   /// must not be offered for sale again even when [effects] is null.
-  Future<({bool held, Map<String, dynamic>? effects})> purchaseAndUseGamePowerUp(
+  Future<({bool held, Map<String, dynamic>? effects})>
+  purchaseAndUseGamePowerUp(
     ShopItemEntity item, {
     String? gameSessionId,
     String? gameItemId,
   }) async {
     final type = item.effectType ?? '';
     // An earlier purchase may have gone through without this copy showing it.
-    await loadInventory();
-    if (_inventoryError != null) return (held: false, effects: null);
+    // Buying on a stale or superseded list could sell a second copy.
+    if (!await loadInventory()) return (held: false, effects: null);
     var owned = _ownedOf(type);
     if (owned == null) {
       if (!await purchaseItem(item.id)) return (held: false, effects: null);

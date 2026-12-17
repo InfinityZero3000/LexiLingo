@@ -2364,7 +2364,9 @@
       "score_multiplier": "Nhân đôi điểm số của lượt chơi này.",
       "pair_swap": "Tự động ghép đúng 1 cặp từ còn lại."
     },
-    "boughtNotUsed": "Đã lưu vào kho đồ, nhưng chưa dùng được ở lượt này."
+    "boughtNotUsed": "Chưa xác nhận được vật phẩm đã dùng hay chưa. Hãy kiểm tra kho đồ.",
+    "cloverSaved": "Cỏ bốn lá đã giữ XP",
+    "shieldUsed": "Khiên đã đỡ một lỗi"
   },
   "learning": {
     "checkAnswer": "Kiểm tra đáp án",

@@ -2228,7 +2228,9 @@
       "score_multiplier": "Duplica tu puntuación en esta ronda.",
       "pair_swap": "Une automáticamente una pareja restante."
     },
-    "boughtNotUsed": "Guardado en tu inventario, pero no se usó en esta ronda."
+    "boughtNotUsed": "No se pudo confirmar si se usó el objeto. Revisa tu inventario.",
+    "cloverSaved": "El trébol salvó tu XP",
+    "shieldUsed": "El escudo bloqueó un error"
   },
   "learning": {
     "checkAnswer": "Verificar respuesta",

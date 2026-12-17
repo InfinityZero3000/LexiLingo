@@ -688,7 +688,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                     child: ActivePowerUpBadge(
                                       itemType:
                                           ShopItemEntity.effectLuckyClover,
-                                      label: 'games.fx.lucky_clover'.tr(),
+                                      label: 'games.cloverSaved'.tr(),
                                     ),
                                   ),
                                 AnswerFeedbackPanel(

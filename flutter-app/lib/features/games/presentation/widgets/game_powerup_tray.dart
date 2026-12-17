@@ -849,12 +849,12 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                         children: [
                           Text(
                             'games.buyAndUseNow'.tr(),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: canAfford
-                              ? AppColors.surfaceLight
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: canAfford
+                                  ? AppColors.surfaceLight
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           Row(
                             mainAxisSize: MainAxisSize.min,
@@ -863,12 +863,12 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                               const SizedBox(width: AppSpacing.xs),
                               Text(
                                 '${item.priceGems}',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: canAfford
-                              ? AppColors.surfaceLight
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: canAfford
+                                      ? AppColors.surfaceLight
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ],
                           ),
@@ -877,14 +877,17 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                     ),
                   ] else
                     OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ShopScreen(),
-                          ),
-                        );
-                      },
+                      // A direct pop would get past the PopScope guard.
+                      onPressed: _submitting
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const ShopScreen(),
+                                ),
+                              );
+                            },
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 48),
                         shape: RoundedRectangleBorder(

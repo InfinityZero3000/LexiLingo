@@ -2364,7 +2364,9 @@
       "score_multiplier": "Double your score for this game round.",
       "pair_swap": "Automatically match one remaining pair."
     },
-    "boughtNotUsed": "Saved to your inventory, but not used in this round."
+    "boughtNotUsed": "Couldn't confirm the item was used. Check your inventory.",
+    "cloverSaved": "Lucky Clover kept your XP",
+    "shieldUsed": "Shield blocked a mistake"
   },
   "learning": {
     "checkAnswer": "Check Answer",
