@@ -1,23 +1,24 @@
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/vocabulary/due_vocabulary_count.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/quiz_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 
-/// Daily Review Card Widget
-/// Shows due vocabulary count and starts review session
-/// Clean Code: Single responsibility - display review status
+/// One-line "words due" strip that starts a review. Hidden when nothing is due.
 class DailyReviewCard extends StatefulWidget {
-  const DailyReviewCard({super.key});
+  const DailyReviewCard({super.key, this.revision, this.loadDueCount});
+
+  /// The count is read again when this changes.
+  final Object? revision;
+  final Future<int?> Function()? loadDueCount;
 
   @override
   State<DailyReviewCard> createState() => _DailyReviewCardState();
@@ -25,7 +26,6 @@ class DailyReviewCard extends StatefulWidget {
 
 class _DailyReviewCardState extends State<DailyReviewCard> {
   int _dueCount = 0;
-  bool _isLoading = true;
 
   @override
   void initState() {
@@ -33,29 +33,24 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
     _loadDueCount();
   }
 
-  Future<void> _loadDueCount() async {
-    var dueCount = 0;
-    try {
-      final result = await vocab_di
-          .getIt<VocabularyRepository>()
-          .getVocabularyStats();
-      dueCount = result.fold(
-        (failure) => 0,
-        (stats) => stats['due_for_review'] as int? ?? 0,
-      );
-    } catch (_) {
-      dueCount = 0;
-    }
-    if (mounted) {
-      setState(() {
-        _dueCount = dueCount;
-        _isLoading = false;
-      });
-    }
+  @override
+  void didUpdateWidget(DailyReviewCard old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision) _loadDueCount();
   }
 
-  void _startFlashcards() {
-    Navigator.of(context).push(
+  Future<void> _loadDueCount() async {
+    int? count;
+    try {
+      count = await (widget.loadDueCount ?? fetchDueVocabularyCount)();
+    } catch (_) {
+      count = null;
+    }
+    if (mounted) setState(() => _dueCount = count ?? 0);
+  }
+
+  Future<void> _startFlashcards() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => vocab_di.getIt<FlashcardProvider>(),
@@ -63,10 +58,11 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
         ),
       ),
     );
+    if (mounted) await _loadDueCount();
   }
 
-  void _startQuiz() {
-    Navigator.of(context).push(
+  Future<void> _startQuiz() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider(
           create: (_) => vocab_di.getIt<QuizProvider>(),
@@ -74,6 +70,7 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
         ),
       ),
     );
+    if (mounted) await _loadDueCount();
   }
 
   void _startReview() {
@@ -124,133 +121,46 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
     );
   }
 
-  void _handleCardTap() {
-    if (_isLoading) return;
-    if (_dueCount > 0) {
-      _startReview();
-      return;
-    }
-
-    AppNotifier.info(
-      'home.allCaughtUpMessage'.tr(),
-      duration: Duration(seconds: 2),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final gradient = [
-      AppColors.deepOrange,
-      Theme.of(context).colorScheme.error,
-    ];
-    const onColor = Colors.white;
-    final hasDue = !_isLoading && _dueCount > 0;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _handleCardTap,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Ink(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: gradient,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    // Nothing to review means no strip at all.
+    if (_dueCount == 0) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onErrorContainer;
+    final label = theme.textTheme.bodyMedium!.copyWith(
+      color: color,
+      fontWeight: FontWeight.w700,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Material(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          onTap: _startReview,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: kMinTapTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Row(
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'home.dailyReview'.tr(),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium!
-                              .copyWith(
-                                color: onColor,
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
+                  Icon(Icons.schedule_rounded, color: color),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'vocabulary.dueWords'.tr(
+                        namedArgs: {'count': '$_dueCount'},
                       ),
-                      if (!_isLoading) ...[
-                        const SizedBox(width: 6),
-                        Material(
-                          color: onColor,
-                          borderRadius: BorderRadius.circular(5),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              _dueCount > 99 ? '99+' : '$_dueCount',
-                              style: Theme.of(context).textTheme.labelSmall!
-                                  .copyWith(
-                                    color: Theme.of(context).colorScheme.error,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.2,
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  if (_isLoading)
-                    const SizedBox(
-                      width: 48,
-                      child: LinearProgressIndicator(
-                        backgroundColor: Colors.white24,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                    )
-                  else
-                    Text(
-                      _dueCount > 0
-                          ? 'home.wordsLeftToReview'.tr()
-                          : 'home.allCaughtUpTapToCheck'.tr(),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                        color: onColor.withValues(alpha: 0.9),
-                        height: 1.4,
-                      ),
+                      style: label,
                     ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text('home.startReview'.tr(), style: label),
+                  Icon(Icons.chevron_right_rounded, color: color),
                 ],
               ),
-              if (hasDue) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: onColor,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Text(
-                    'home.startReview'.tr(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

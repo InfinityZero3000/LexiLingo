@@ -22513,6 +22513,32 @@
       }
     },
     {
+      "id": "lib/features/vocabulary/presentation/pages/vocab_library_page.dart::_VocabLibraryPageState::Card::9",
+      "path": "lib/features/vocabulary/presentation/pages/vocab_library_page.dart",
+      "entryPoint": "surface",
+      "symbol": "_VocabLibraryPageState",
+      "callKind": "Card",
+      "ordinal": 9,
+      "line": 196,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
       "id": "lib/features/vocabulary/presentation/pages/vocab_library_page.dart::_VocabLibraryPageState::MaterialPageRoute::0",
       "path": "lib/features/vocabulary/presentation/pages/vocab_library_page.dart",
       "entryPoint": "imperativeRoute",
@@ -23230,58 +23256,6 @@
       "callKind": "Card",
       "ordinal": 0,
       "line": 18,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/vocabulary/presentation/widgets/daily_review_card.dart::_DailyReviewCardState::BoxDecoration::0",
-      "path": "lib/features/vocabulary/presentation/widgets/daily_review_card.dart",
-      "entryPoint": "surface",
-      "symbol": "_DailyReviewCardState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 146,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/vocabulary/presentation/widgets/daily_review_card.dart::_DailyReviewCardState::BoxDecoration::1",
-      "path": "lib/features/vocabulary/presentation/widgets/daily_review_card.dart",
-      "entryPoint": "surface",
-      "symbol": "_DailyReviewCardState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 174,
       "category": "eligible",
       "group": 5,
       "status": "inventoried",

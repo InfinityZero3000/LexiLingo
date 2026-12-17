@@ -488,3 +488,38 @@ async def test_cached_words_revalidate_publication_saves_and_level(
     await db_session.commit()
     advanced = await feed(async_client, auth_headers)
     assert [x["level"] for x in advanced["items"]] == ["C2"] * 10
+
+
+@pytest.mark.asyncio
+async def test_word_suggestions_do_not_need_the_rollout(
+    async_client, db_session, test_user, auth_headers, monkeypatch
+):
+    monkeypatch.setattr(settings, "RECSYS_ROLLOUT_PERCENT", 0)
+    test_user.level = "B1"
+    words = [word(f"sample{i}") for i in range(12)]
+    for item in words:
+        item.content_status = "draft"
+    db_session.add_all([*words, word("where")])
+    await db_session.commit()
+
+    data = await feed(async_client, auth_headers)
+    assert data["strategy"] != "legacy"
+    assert len(data["items"]) == 10
+    assert "where" not in {row["title"] for row in data["items"]}
+
+    item = data["items"][0]
+    reply = await async_client.post(
+        ROOT + "/feedback",
+        headers=auth_headers,
+        json={
+            "event_id": str(uuid.uuid4()),
+            "item_id": item["item_id"],
+            "action": "known",
+            "recommendation_id": item["recommendation_id"],
+        },
+    )
+    assert reply.status_code == 200, reply.text
+
+    # The other surfaces still wait for the rollout.
+    home = await feed(async_client, auth_headers, ROOT + "?surface=home&limit=5")
+    assert home["strategy"] == "legacy"
