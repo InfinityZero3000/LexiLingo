@@ -82,6 +82,13 @@ BASIC_DISCOVERY_WORDS = frozenset(
 )
 
 
+def discovery_columns(word: str) -> dict:
+    normalized = normalized_vocabulary_word(word)
+    return {"normalized_word": normalized, "is_basic": normalized in BASIC_DISCOVERY_WORDS}
+
+
+# A multi-row insert().values([...]) has to pass discovery_columns() itself:
+# get_current_parameters() raises KeyError there on SQLAlchemy 2.1.
 def _normalized_from_insert(context) -> str:
     return normalized_vocabulary_word(context.get_current_parameters()["word"])
 

@@ -42,7 +42,7 @@ from app.models.course import (
 )
 from app.models.course_category import CourseCategory
 from app.models.user import User
-from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
+from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem, discovery_columns
 from app.schemas.content import (
     GrammarCreate,
     GrammarResponse,
@@ -1448,6 +1448,7 @@ async def bulk_import_vocabulary(
 
         pending[key] = {
             "word": word,
+            **discovery_columns(word),
             "definition": definition or word,
             "translation": {"vi": translation} if translation else {},
             "part_of_speech": part_of_speech,

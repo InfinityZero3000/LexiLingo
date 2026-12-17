@@ -106,12 +106,16 @@ class VocabularyCRUD:
     """CRUD operations for vocabulary management"""
 
     @staticmethod
-    def is_reviewable(item: VocabularyItem) -> bool:
-        definition = item.definition
+    def has_reviewable_definition(definition: str | None) -> bool:
         return (
             definition is not None
             and definition.strip().lower() not in _PLACEHOLDER_DEFINITION_VALUES
-            and not definition.startswith(USER_SAVED_PLACEHOLDER)
+        )
+
+    def is_reviewable(self, item: VocabularyItem) -> bool:
+        return (
+            self.has_reviewable_definition(item.definition)
+            and not item.definition.startswith(USER_SAVED_PLACEHOLDER)
             and not item.is_basic
         )
 
