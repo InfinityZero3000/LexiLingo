@@ -76,8 +76,18 @@ BASIC_DISCOVERY_WORDS = frozenset(
     "have has had having can could may might must shall should will would "
     "and or but if so nor yet as at by for from in into of on onto to up "
     "with without not no yes there here than then too very some any all each "
-    "every both either neither other another much many more most such".split()
+    "every both either neither other another much many more most such "
+    "about after before between down off out over under through because while "
+    "since until".split()
 )
+
+
+def _normalized_from_insert(context) -> str:
+    return normalized_vocabulary_word(context.get_current_parameters()["word"])
+
+
+def _basic_from_insert(context) -> bool:
+    return _normalized_from_insert(context) in BASIC_DISCOVERY_WORDS
 
 
 class VocabularyItem(Base):
@@ -96,10 +106,10 @@ class VocabularyItem(Base):
     
     # Core vocabulary data
     word: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    normalized_word: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    normalized_word: Mapped[str] = mapped_column(String(255), nullable=False, default=_normalized_from_insert, server_default="")
     cefr_source: Mapped[str] = mapped_column(String(30), nullable=False, default="unverified", server_default="unverified")
     content_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unverified", server_default="unverified")
-    is_basic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    is_basic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=_basic_from_insert, server_default="false")
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     
     # Multilingual support

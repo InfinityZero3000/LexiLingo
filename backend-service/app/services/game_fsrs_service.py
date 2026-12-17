@@ -186,7 +186,7 @@ async def record_game_vocab_lapse(
             .limit(1)
         )
         vocabulary = result.scalar_one_or_none()
-        if vocabulary is None:
+        if vocabulary is None or vocabulary.is_basic:
             return
 
         for attempt in range(_MAX_GET_OR_CREATE_ATTEMPTS):

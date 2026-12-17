@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_redis
 from app.crud.course import LessonCRUD
-from app.crud.vocabulary import _vocab_concept_id, vocabulary_crud
+from app.crud.vocabulary import _reviewable_conditions, _vocab_concept_id, vocabulary_crud
 from app.models.course import Course, Lesson, Unit
 from app.models.learner_state import LearnerConceptState, LearnerStateProfile
 from app.models.proficiency import SkillType, UserProficiencyProfile, UserSkillScore
@@ -411,7 +411,10 @@ async def _legacy_vocab_candidates(
         fresh = list(
             await db.scalars(
                 select(VocabularyItem)
-                .where(VocabularyItem.difficulty_level == profile.get("level", "A1"))
+                .where(
+                    VocabularyItem.difficulty_level == profile.get("level", "A1"),
+                    *_reviewable_conditions(),
+                )
                 .limit(CANDIDATES_PER_TYPE * 2)
             )
         )
