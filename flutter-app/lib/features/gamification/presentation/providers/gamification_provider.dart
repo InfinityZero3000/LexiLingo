@@ -294,19 +294,31 @@ class GamificationProvider extends ChangeNotifier {
     _purchaseNeedsVerifiedEmail = false;
     try {
       final ok = await _repository.purchaseItem(itemId, quantity: quantity);
-      if (ok) await Future.wait([loadWallet(), loadInventory()]);
+      if (ok) await _reloadAfterPurchase(itemId);
       return ok;
     } catch (e) {
       _purchaseNeedsVerifiedEmail =
           e is ApiErrorException && e.details?['reason'] == 'email_unverified';
       debugPrint('Error purchasing item: $e');
+      // A lost response may still have charged: show what the server holds.
+      unawaited(_reloadAfterPurchase(itemId));
       return false;
     }
   }
 
+  Future<void> _reloadAfterPurchase(String itemId) => Future.wait([
+    loadWallet(),
+    loadInventory(),
+    if (_shopItems.any((i) => i.id == itemId && i.isLimitedStock))
+      loadShopItems(),
+  ]);
+
   ShopItemEntity? get heartRefillItem {
     for (final item in _shopItems) {
-      if (item.effectType == ShopItemEntity.effectHeartRefill) return item;
+      if (item.effectType == ShopItemEntity.effectHeartRefill &&
+          !item.isOutOfStock) {
+        return item;
+      }
     }
     return null;
   }
@@ -323,18 +335,32 @@ class GamificationProvider extends ChangeNotifier {
   /// Uses a Heart Refill on the learner's unfinished attempt, buying one
   /// first unless one is already owned (a failed earlier apply must not be
   /// charged twice).
-  Future<bool> refillLessonHearts() async {
-    final refill = heartRefillItem;
-    if (refill == null) return false;
+  Future<bool> refillLessonHearts({String? lessonAttemptId}) async {
     InventoryItemEntity? owned = _ownedHeartRefill();
     if (owned == null) {
-      if (gems < refill.priceGems) return false;
+      // An earlier purchase may have gone through without this copy showing it.
+      await loadInventory();
+      if (_inventoryError != null) return false;
+      owned = _ownedHeartRefill();
+    }
+    if (owned == null) {
+      final refill = heartRefillItem;
+      if (refill == null || gems < refill.priceGems) return false;
       if (!await purchaseItem(refill.id)) return false;
       owned = _ownedHeartRefill();
       if (owned == null) return false;
     }
-    return useItem(owned.id);
+    return useItem(owned.id, lessonAttemptId: lessonAttemptId);
   }
+
+  /// Heart Refills already in the inventory: usable with no gems at all.
+  int get ownedHeartRefills => _inventory
+      .where(
+        (entry) =>
+            entry.item.effectType == ShopItemEntity.effectHeartRefill &&
+            entry.quantity > 0,
+      )
+      .fold(0, (sum, entry) => sum + entry.quantity);
 
   InventoryItemEntity? _ownedHeartRefill() {
     for (final entry in _inventory) {
@@ -351,6 +377,7 @@ class GamificationProvider extends ChangeNotifier {
     ShopItemEntity? cheapest;
     for (final item in _shopItems) {
       if (item.effectType == ShopItemEntity.effectHintRefill &&
+          !item.isOutOfStock &&
           (cheapest == null || item.priceGems < cheapest.priceGems)) {
         cheapest = item;
       }
@@ -369,8 +396,13 @@ class GamificationProvider extends ChangeNotifier {
 
   /// Adds a Hint Pack to the learner's unfinished lesson, buying one first
   /// unless one is owned. Returns the hints now left, or null on failure.
-  Future<int?> refillLessonHints() async {
+  Future<int?> refillLessonHints({String? lessonAttemptId}) async {
     InventoryItemEntity? owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    if (owned == null) {
+      await loadInventory();
+      if (_inventoryError != null) return null;
+      owned = _ownedOf(ShopItemEntity.effectHintRefill);
+    }
     if (owned == null) {
       final pack = hintPackItem;
       if (pack == null || gems < pack.priceGems) return null;
@@ -378,7 +410,10 @@ class GamificationProvider extends ChangeNotifier {
       owned = _ownedOf(ShopItemEntity.effectHintRefill);
       if (owned == null) return null;
     }
-    final effects = await useItemWithEffects(owned.id);
+    final effects = await useItemWithEffects(
+      owned.id,
+      lessonAttemptId: lessonAttemptId,
+    );
     final left = effects?['hints_remaining'];
     return left is num ? left.toInt() : null;
   }
@@ -425,8 +460,11 @@ class GamificationProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> useItem(String inventoryId) async {
-    final effects = await useItemWithEffects(inventoryId);
+  Future<bool> useItem(String inventoryId, {String? lessonAttemptId}) async {
+    final effects = await useItemWithEffects(
+      inventoryId,
+      lessonAttemptId: lessonAttemptId,
+    );
     return effects != null;
   }
 
@@ -438,6 +476,7 @@ class GamificationProvider extends ChangeNotifier {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    String? lessonAttemptId,
   }) async {
     final epoch = _epoch;
     try {
@@ -445,11 +484,14 @@ class GamificationProvider extends ChangeNotifier {
         inventoryId,
         gameSessionId: gameSessionId,
         gameItemId: gameItemId,
+        lessonAttemptId: lessonAttemptId,
       );
       if (effects != null && epoch == _epoch) await loadInventory();
       return epoch == _epoch ? effects : null;
     } catch (e) {
       debugPrint('Error using item: $e');
+      // The reply may be lost after the item was spent.
+      if (epoch == _epoch) unawaited(loadInventory());
       return null;
     }
   }

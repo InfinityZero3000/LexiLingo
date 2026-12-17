@@ -30,6 +30,8 @@ class ShopItemCard extends StatelessWidget {
   });
 
   bool get canAfford => userGems >= item.priceGems;
+  bool get _tappable => !item.isOutOfStock && !isOwned && !isLoading;
+  // Looks muted when unaffordable but stays tappable, to say why.
   bool get _active => canAfford && !item.isOutOfStock && !isOwned;
 
   @override
@@ -81,7 +83,13 @@ class ShopItemCard extends StatelessWidget {
               child: Stack(
                 children: [
                   // Item Icon
-                  Center(child: _buildItemIcon(context)),
+                  // Shrinks with the art area when large text grows the info below.
+                  Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _buildItemIcon(context),
+                    ),
+                  ),
 
                   // Limited stock badge
                   if (item.isLimitedStock)
@@ -170,7 +178,7 @@ class ShopItemCard extends StatelessWidget {
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -185,113 +193,121 @@ class ShopItemCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
 
                 // Price and Buy Button
-                Row(
-                  children: [
-                    // Price
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.purple.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.diamond,
-                            size: 14,
-                            color: AppColors.purple,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Flexible(
-                            child: Text(
-                              '${item.priceGems}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.purple,
-                                  ),
+                // A Wrap, so large text on a narrow card drops the button to its
+                // own line instead of squeezing its label away.
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    children: [
+                      // Price
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.purple.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.diamond,
+                              size: 14,
+                              color: AppColors.purple,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-
-                    // Keep the action compact while preserving a comfortable
-                    // touch target around the visible button.
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Semantics(
-                          button: true,
-                          enabled: _active && !isLoading,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: _active && !isLoading ? onPurchase : null,
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minWidth: kMinTapTarget,
-                                  minHeight: kMinTapTarget,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical:
-                                        (kMinTapTarget - AppSpacing.xxl) / 2,
-                                  ),
-                                  child: Ink(
-                                    decoration: BoxDecoration(
-                                      color: _active
-                                          ? AppColors.greenSuccessBright
-                                          : AppColors.grey300,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.sm,
-                                      ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                '${item.priceGems}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.purple,
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.lg,
-                                      ),
-                                      child: SizedBox(
-                                        height: AppSpacing.xxl,
-                                        child: Center(
-                                          widthFactor: 1,
-                                          child: isLoading
-                                              ? SizedBox(
-                                                  width: 16,
-                                                  height: 16,
-                                                  child:
-                                                      LottieLoadingWidget.tiny(),
-                                                )
-                                              : Text(
-                                                  isOwned
-                                                      ? 'shop.owned'.tr()
-                                                      : item.isOutOfStock
-                                                      ? 'shop.sold'.tr()
-                                                      : 'shop.buy'.tr(),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: _active
-                                                            ? AppColors
-                                                                  .surfaceLight
-                                                            : AppColors.grey600,
-                                                      ),
-                                                ),
-                                        ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Keep the action compact while preserving a comfortable
+                      // touch target around the visible button.
+                      Semantics(
+                        button: true,
+                        enabled: _tappable,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _tappable ? onPurchase : null,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: kMinTapTarget,
+                                minHeight: kMinTapTarget,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical:
+                                      (kMinTapTarget - AppSpacing.xxl) / 2,
+                                ),
+                                child: Ink(
+                                  decoration: BoxDecoration(
+                                    color: _active
+                                        ? AppColors.greenSuccessBright
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.sm,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                    ),
+                                    child: SizedBox(
+                                      height: AppSpacing.xxl,
+                                      child: Center(
+                                        widthFactor: 1,
+                                        child: isLoading
+                                            ? SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child:
+                                                    LottieLoadingWidget.tiny(),
+                                              )
+                                            : Text(
+                                                isOwned
+                                                    ? 'shop.owned'.tr()
+                                                    : item.isOutOfStock
+                                                    ? 'shop.sold'.tr()
+                                                    : 'shop.buy'.tr(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: _active
+                                                          ? AppColors
+                                                                .surfaceLight
+                                                          : Theme.of(context)
+                                                                .colorScheme
+                                                                .onSurface
+                                                                .withValues(
+                                                                  alpha: 0.38,
+                                                                ),
+                                                    ),
+                                              ),
                                       ),
                                     ),
                                   ),
@@ -301,8 +317,8 @@ class ShopItemCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),

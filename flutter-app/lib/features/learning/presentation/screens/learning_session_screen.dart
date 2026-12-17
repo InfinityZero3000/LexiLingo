@@ -79,13 +79,19 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
         await gamification.prepareHeartRefill();
       } catch (_) {}
       if (!mounted) return;
+      final attemptId = learning.currentAttempt?.attemptId;
       final choice = await showOutOfHeartsSheet(
         context,
         refillPrice: gamification.heartRefillItem?.priceGems,
+        ownedRefills: gamification.ownedHeartRefills,
         gems: gamification.gems,
         onRefill: () async {
-          final ok = await gamification.refillLessonHearts();
-          if (ok) learning.heartsRefilled();
+          final ok = await gamification.refillLessonHearts(
+            lessonAttemptId: attemptId,
+          );
+          if (ok && learning.currentAttempt?.attemptId == attemptId) {
+            learning.heartsRefilled();
+          }
           return ok;
         },
       );
@@ -128,15 +134,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       await gamification.prepareHeartRefill(); // shop, wallet and inventory
     } catch (_) {}
     if (!mounted) return;
+    final attemptId = learning.currentAttempt?.attemptId;
     final added = await showOutOfHintsSheet(
       context,
       ownedPacks: gamification.ownedHintPacks,
       packPrice: gamification.hintPackItem?.priceGems,
       gems: gamification.gems,
       onRefill: () async {
-        final left = await gamification.refillLessonHints();
+        final left = await gamification.refillLessonHints(
+          lessonAttemptId: attemptId,
+        );
         if (left == null) return false;
-        learning.hintsRefilled(left);
+        if (learning.currentAttempt?.attemptId == attemptId) {
+          learning.hintsRefilled(left);
+        }
         return true;
       },
     );

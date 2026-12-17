@@ -7,6 +7,7 @@ enum OutOfHeartsChoice { refilled, restart, leave }
 Future<OutOfHeartsChoice?> showOutOfHeartsSheet(
   BuildContext context, {
   required int? refillPrice,
+  int ownedRefills = 0,
   required int gems,
   required Future<bool> Function() onRefill,
 }) {
@@ -16,6 +17,7 @@ Future<OutOfHeartsChoice?> showOutOfHeartsSheet(
     showDragHandle: true,
     builder: (_) => OutOfHeartsSheet(
       refillPrice: refillPrice,
+      ownedRefills: ownedRefills,
       gems: gems,
       onRefill: onRefill,
     ),
@@ -26,12 +28,14 @@ class OutOfHeartsSheet extends StatefulWidget {
   const OutOfHeartsSheet({
     super.key,
     required this.refillPrice,
+    this.ownedRefills = 0,
     required this.gems,
     required this.onRefill,
   });
 
   /// Null when the shop catalog has no Heart Refill, which hides the option.
   final int? refillPrice;
+  final int ownedRefills;
   final int gems;
   final Future<bool> Function() onRefill;
 
@@ -70,7 +74,8 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final price = widget.refillPrice;
-    final canAfford = price != null && widget.gems >= price;
+    final owned = widget.ownedRefills;
+    final canAfford = owned > 0 || (price != null && widget.gems >= price);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -103,7 +108,7 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
               ),
             ),
             const SizedBox(height: 24),
-            if (price != null) ...[
+            if (price != null || owned > 0) ...[
               FilledButton.icon(
                 onPressed: canAfford && !_busy ? _refill : null,
                 icon: _busy
@@ -117,7 +122,13 @@ class _OutOfHeartsSheetState extends State<OutOfHeartsSheet> {
                       )
                     : const Icon(Icons.favorite_rounded),
                 label: Text(
-                  'lesson.refillHearts'.tr(namedArgs: {'price': '$price'}),
+                  owned > 0
+                      ? 'lesson.useHeartRefill'.tr(
+                          namedArgs: {'count': '$owned'},
+                        )
+                      : 'lesson.refillHearts'.tr(
+                          namedArgs: {'price': '$price'},
+                        ),
                 ),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),

@@ -182,7 +182,7 @@ class _GamificationRepo implements GamificationRepository {
   }
 
   @override
-  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId, String? gameItemId}) async {
+  Future<Map<String, dynamic>?> useItem(String inventoryId, {String? gameSessionId, String? gameItemId, String? lessonAttemptId}) async {
     uses++;
     if (!useOk) return null;
     inventory.clear();
@@ -255,6 +255,7 @@ void main() {
       required int? price,
       required int gems,
       Future<bool> Function()? onRefill,
+      int owned = 0,
     }) async {
       OutOfHeartsChoice? result;
       await tester.pumpWidget(
@@ -267,6 +268,7 @@ void main() {
                     context,
                     refillPrice: price,
                     gems: gems,
+                    ownedRefills: owned,
                     onRefill: onRefill ?? () async => true,
                   );
                 },
@@ -312,6 +314,19 @@ void main() {
       expect(refill.onPressed, isNull);
       expect(find.textContaining('You need 15 gems'), findsOneWidget);
       expect(find.text('Try this lesson again'), findsOneWidget);
+    });
+
+    testWidgets('an owned refill needs no gems', (tester) async {
+      await open(tester, price: 15, gems: 0, owned: 2);
+
+      expect(find.textContaining('15 gems'), findsNothing);
+      final refill = tester.widget<ButtonStyleButton>(
+        find.ancestor(
+          of: find.text('Use Heart Refill (2 left)'),
+          matching: find.bySubtype<ButtonStyleButton>(),
+        ),
+      );
+      expect(refill.onPressed, isNotNull);
     });
 
     testWidgets('hides refill when the catalog has no heart refill', (

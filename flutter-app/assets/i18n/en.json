@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "You're out of hearts",
     "outOfHeartsMessage": "Refill to keep going, or try this lesson again with full hearts. Your XP and progress are not affected.",
     "refillHearts": "Refill hearts — {price} gems",
+    "useHeartRefill": "Use Heart Refill ({count} left)",
     "refillNotEnoughGems": "You need {price} gems to refill hearts (you have {gems}).",
     "refillFailed": "Couldn't refill hearts. Check your connection and try again.",
     "tryLessonAgain": "Try this lesson again",
@@ -1729,9 +1730,11 @@
     "soldOut": "SOLD OUT",
     "stockLeft": "{count} LEFT",
     "boost": "Boost",
-    "useEverywhere": "Doubles XP from lessons, reviews, games and reading",
+    "useEverywhere": "×{multiplier} XP from lessons, reviews, games and reading",
     "useForStreak": "Protects your streak on a day you miss",
-    "useBundle": "All items go straight into your inventory"
+    "useBundle": "All items go straight into your inventory",
+    "bundleAdded": "{count} items added to your inventory",
+    "boostAlreadyActive": "An XP boost is running"
   },
   "leaderboard": {
     "title": "Leaderboard",

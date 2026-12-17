@@ -6,6 +6,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -39,7 +40,9 @@ String? shopItemUsage(ShopItemEntity item) {
     ShopItemEntity.effectHintRefill ||
     ShopItemEntity.effectHeartRefill => 'shop.useInLesson'.tr(),
     ShopItemEntity.effectAvatar => 'shop.useInProfile'.tr(),
-    ShopItemEntity.effectDoubleXP => 'shop.useEverywhere'.tr(),
+    ShopItemEntity.effectDoubleXP => 'shop.useEverywhere'.tr(
+      namedArgs: {'multiplier': '${item.effects['multiplier'] ?? 2}'},
+    ),
     ShopItemEntity.effectStreakFreeze => 'shop.useForStreak'.tr(),
     ShopItemEntity.effectBundle => 'shop.useBundle'.tr(),
     _ => null,
@@ -56,12 +59,33 @@ class ShopInventorySheet extends StatefulWidget {
 class _ShopInventorySheetState extends State<ShopInventorySheet> {
   String? _usingId;
   bool? _usedSuccessfully;
+  bool _equipped = false;
+
+  Future<void> _equip(InventoryItemEntity entry) async {
+    if (_usingId != null) return;
+    setState(() {
+      _usingId = entry.id;
+      _usedSuccessfully = null;
+      _equipped = true;
+    });
+    final auth = context.read<AuthProvider>();
+    final url = await context.read<GamificationProvider>().equipAvatar(
+      entry.item.id,
+    );
+    if (url != null) await auth.refreshCurrentUser();
+    if (!mounted) return;
+    setState(() {
+      _usingId = null;
+      _usedSuccessfully = url != null;
+    });
+  }
 
   Future<void> _use(InventoryItemEntity entry) async {
     if (_usingId != null) return;
     setState(() {
       _usingId = entry.id;
       _usedSuccessfully = null;
+      _equipped = false;
     });
     final used = await context.read<GamificationProvider>().useItem(entry.id);
     if (!mounted) return;
@@ -85,7 +109,14 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
           Semantics(
             liveRegion: true,
             child: Text(
-              used ? 'shop.inventoryUsed'.tr() : 'games.powerUpFailed'.tr(),
+              !used
+                  ? (_equipped
+                            ? 'shop.avatarEquipFailed'
+                            : 'games.powerUpFailed')
+                        .tr()
+                  : _equipped
+                  ? 'shop.avatarEquipped'.tr()
+                  : 'shop.inventoryUsed'.tr(),
               style: TextStyle(
                 color: used
                     ? context.status.success
@@ -108,7 +139,14 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
             ),
           ),
         for (final entry in items)
-          _row(context, entry, active: activeBoosts.contains(entry)),
+          _row(
+            context,
+            entry,
+            active: activeBoosts.contains(entry),
+            xpBoostRunning: activeBoosts.any(
+              (b) => b.item.effectType == ShopItemEntity.effectDoubleXP,
+            ),
+          ),
       ],
     );
   }
@@ -117,6 +155,7 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
     BuildContext context,
     InventoryItemEntity entry, {
     required bool active,
+    required bool xpBoostRunning,
   }) {
     final theme = Theme.of(context);
     final item = entry.item;
@@ -125,12 +164,15 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
       color: AppColors.purple,
       size: 44,
     );
+    // Hint Packs and Heart Refills are spent from inside the lesson they help;
+    // from here they would land on whichever lesson was left unfinished.
     final usable = const {
       ShopItemEntity.effectDoubleXP,
       ShopItemEntity.effectStreakFreeze,
-      ShopItemEntity.effectHintRefill,
-      ShopItemEntity.effectHeartRefill,
     }.contains(item.effectType);
+    // Only the highest multiplier applies, so a second boost would be wasted.
+    final blocked =
+        item.effectType == ShopItemEntity.effectDoubleXP && xpBoostRunning;
     return SheetTile(
       key: ValueKey(entry.id),
       leading: item.isAvatar
@@ -165,13 +207,21 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
             ),
         ],
       ),
-      footer: usable && !active && entry.quantity > 0
+      footer: (usable && !active && entry.quantity > 0) || item.isAvatar
           ? FilledButton.tonal(
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(kMinTapTarget),
               ),
-              onPressed: _usingId == null ? () => _use(entry) : null,
-              child: Text('shop.activateInventoryItem'.tr()),
+              onPressed: _usingId != null || blocked
+                  ? null
+                  : () => item.isAvatar ? _equip(entry) : _use(entry),
+              child: Text(
+                item.isAvatar
+                    ? 'shop.equipNow'.tr()
+                    : blocked
+                    ? 'shop.boostAlreadyActive'.tr()
+                    : 'shop.activateInventoryItem'.tr(),
+              ),
             )
           : null,
     );

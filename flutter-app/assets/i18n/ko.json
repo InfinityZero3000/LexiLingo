@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "하트를 모두 사용했어요",
     "outOfHeartsMessage": "하트를 채워 계속하거나, 하트가 가득 찬 상태로 이 레슨을 다시 시작할 수 있어요. XP와 진행 상황에는 영향이 없어요.",
     "refillHearts": "하트 채우기 — {price} 젬",
+    "useHeartRefill": "하트 채우기 사용 ({count}개 남음)",
     "refillNotEnoughGems": "하트를 채우려면 젬 {price}개가 필요해요 (보유: {gems}개).",
     "refillFailed": "하트를 채우지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
     "tryLessonAgain": "이 레슨 다시 하기",
@@ -1593,9 +1594,11 @@
     "soldOut": "품절",
     "stockLeft": "{count}개 남음",
     "boost": "부스트",
-    "useEverywhere": "레슨, 복습, 게임, 읽기의 XP 2배",
+    "useEverywhere": "레슨, 복습, 게임, 읽기에서 XP {multiplier}배",
     "useForStreak": "학습을 놓친 날 연속 기록 보호",
-    "useBundle": "구성품이 바로 보관함에 들어갑니다"
+    "useBundle": "구성품이 바로 보관함에 들어갑니다",
+    "bundleAdded": "아이템 {count}개를 보관함에 넣었습니다",
+    "boostAlreadyActive": "XP 부스트 사용 중"
   },
   "leaderboard": {
     "title": "리더보드",

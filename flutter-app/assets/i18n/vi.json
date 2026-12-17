@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "Bạn đã hết tim",
     "outOfHeartsMessage": "Hãy hồi tim để tiếp tục, hoặc học lại bài này với đủ tim. XP và tiến độ của bạn không bị ảnh hưởng.",
     "refillHearts": "Hồi tim — {price} gem",
+    "useHeartRefill": "Dùng Heart Refill (còn {count})",
     "refillNotEnoughGems": "Bạn cần {price} gem để hồi tim (hiện có {gems}).",
     "refillFailed": "Không thể hồi tim. Hãy kiểm tra kết nối và thử lại.",
     "tryLessonAgain": "Học lại bài này",
@@ -1729,9 +1730,11 @@
     "soldOut": "HẾT HÀNG",
     "stockLeft": "CÒN {count}",
     "boost": "Tăng tốc",
-    "useEverywhere": "Nhân XP từ bài học, ôn từ, trò chơi và đọc/nghe",
+    "useEverywhere": "×{multiplier} XP từ bài học, ôn từ, trò chơi và đọc/nghe",
     "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học",
-    "useBundle": "Vật phẩm trong gói vào thẳng kho đồ"
+    "useBundle": "Vật phẩm trong gói vào thẳng kho đồ",
+    "bundleAdded": "Đã thêm {count} vật phẩm vào kho đồ",
+    "boostAlreadyActive": "Đang có XP boost"
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",

@@ -565,7 +565,14 @@ class ApiClient {
 
     await _notifyRequest(req);
 
-    var maxRetries = _maxRetries;
+    // Buying and using an item are not idempotent: a resend after a lost
+    // response would charge or consume twice.
+    var maxRetries =
+        method == 'POST' &&
+            (uri.path.endsWith('/gamification/shop/purchase') ||
+                uri.path.endsWith('/gamification/inventory/use'))
+        ? 0
+        : _maxRetries;
     for (int attempt = 0; attempt <= maxRetries; attempt++) {
       if (attempt > 0) {
         // Linear back-off: 1 s on first retry, 2 s on second.

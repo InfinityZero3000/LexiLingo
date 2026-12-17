@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "爱心用完了",
     "outOfHeartsMessage": "补充爱心继续学习，或用满爱心重新学习本课。你的 XP 和进度不受影响。",
     "refillHearts": "补充爱心 — {price} 宝石",
+    "useHeartRefill": "使用爱心补给（剩余 {count}）",
     "refillNotEnoughGems": "补充爱心需要 {price} 宝石（你有 {gems}）。",
     "refillFailed": "无法补充爱心。请检查网络后重试。",
     "tryLessonAgain": "重新学习本课",
@@ -1593,9 +1594,11 @@
     "soldOut": "已售罄",
     "stockLeft": "剩余 {count}",
     "boost": "加速道具",
-    "useEverywhere": "课程、复习、游戏和阅读的经验翻倍",
+    "useEverywhere": "课程、复习、游戏和阅读经验 {multiplier} 倍",
     "useForStreak": "在漏学的那天保住连胜",
-    "useBundle": "礼包内的道具直接放入背包"
+    "useBundle": "礼包内的道具直接放入背包",
+    "bundleAdded": "已将 {count} 件道具放入背包",
+    "boostAlreadyActive": "经验加成进行中"
   },
   "leaderboard": {
     "title": "排行榜",

@@ -15,8 +15,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.da
 import 'package:lexilingo_app/features/gamification/presentation/screens/wallet_screen.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/active_boosts_bar.dart';
-import 'package:lexilingo_app/features/gamification/presentation/widgets/boost_purchase_animation.dart';
-import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/purchase_reveal_dialog.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 
@@ -33,6 +32,7 @@ class _ShopScreenState extends State<ShopScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String? _purchasingItemId;
+  bool _buying = false;
 
   final List<_CategoryTab> _categories = [
     _CategoryTab('all', 'shop.categoryAll', Icons.apps),
@@ -90,8 +90,19 @@ class _ShopScreenState extends State<ShopScreen>
     super.dispose();
   }
 
+  /// A second tap while the first purchase is still asking would stack a second
+  /// confirmation, and confirming both charges twice.
   Future<void> _handlePurchase(ShopItemEntity item) async {
-    if (_purchasingItemId != null) return;
+    if (_buying) return;
+    _buying = true;
+    try {
+      await _purchase(item);
+    } finally {
+      _buying = false;
+    }
+  }
+
+  Future<void> _purchase(ShopItemEntity item) async {
     final provider = context.read<GamificationProvider>();
 
     if (provider.wallet == null) await provider.loadWallet();
@@ -119,15 +130,7 @@ class _ShopScreenState extends State<ShopScreen>
     setState(() => _purchasingItemId = null);
 
     if (success) {
-      if (item.category == ShopItemEntity.categoryBoosts) {
-        await BoostPurchaseAnimation.show(
-          context,
-          item: item,
-          onComplete: () {},
-        );
-        if (!mounted) return;
-      }
-      _showPurchaseSuccess(item);
+      await _showPurchaseSuccess(item);
     } else if (provider.purchaseNeedsVerifiedEmail) {
       _showVerifyEmailPrompt();
     } else {
@@ -241,6 +244,11 @@ class _ShopScreenState extends State<ShopScreen>
                       color: AppColorRoles.textMuted(isDark),
                     ),
                   ),
+                  if (item.contents.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    for (final part in item.contents)
+                      BundleContentRow(part: part),
+                  ],
                   if (usage != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     Text(
@@ -249,13 +257,16 @@ class _ShopScreenState extends State<ShopScreen>
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      shopItemDescription(item),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColorRoles.textMuted(isDark),
+                    // A bundle's rows above already say what is in it.
+                    if (item.contents.isEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        shopItemDescription(item),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColorRoles.textMuted(isDark),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ],
               ),
@@ -281,95 +292,28 @@ class _ShopScreenState extends State<ShopScreen>
         false;
   }
 
-  void _showPurchaseSuccess(ShopItemEntity item) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = AppColorRoles.primary(isDark);
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: AppColors.greenSuccessBright.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.check_circle,
-                color: AppColors.greenSuccessBright,
-                size: 48,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'shop.purchaseSuccessful'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'shop.addedToInventory'.tr(namedArgs: {'name': item.name}),
-              style: TextStyle(color: AppColorRoles.textMuted(isDark)),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('shop.great'.tr()),
-          ),
-          if (item.isAvatar)
-            FilledButton(
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final avatarUrl = await this.context
-                    .read<GamificationProvider>()
-                    .equipAvatar(item.id);
-                if (!mounted) return;
-                if (avatarUrl != null) {
-                  await this.context.read<AuthProvider>().refreshCurrentUser();
-                  if (!mounted) return;
-                  navigator.pop();
-                  AppNotifier.success('shop.avatarEquipped'.tr());
-                } else {
-                  AppNotifier.error('shop.avatarEquipFailed'.tr());
-                }
-              },
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(kMinTapTarget, kMinTapTarget),
-                backgroundColor: primaryColor,
-                foregroundColor: AppColors.surfaceLight,
-              ),
-              child: Text('shop.equipNow'.tr()),
-            ),
-          if (gamesUsingPowerUp(item.effectType).isNotEmpty)
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.of(this.context).pushNamed('/games');
-              },
-              child: Text('shop.openGames'.tr()),
-            ),
-          if (item.effectType == ShopItemEntity.effectDoubleXP ||
-              item.effectType == ShopItemEntity.effectStreakFreeze)
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _showInventory();
-              },
-              child: Text('shop.inventoryTitle'.tr()),
-            ),
-        ],
-      ),
-    );
+  Future<void> _showPurchaseSuccess(ShopItemEntity item) async {
+    final next = await showPurchaseReveal(context, item);
+    if (!mounted) return;
+    switch (next) {
+      case PurchaseNext.equip:
+        final auth = context.read<AuthProvider>();
+        final url = await context.read<GamificationProvider>().equipAvatar(
+          item.id,
+        );
+        if (url == null) {
+          AppNotifier.error('shop.avatarEquipFailed'.tr());
+          return;
+        }
+        await auth.refreshCurrentUser();
+        AppNotifier.success('shop.avatarEquipped'.tr());
+      case PurchaseNext.openGames:
+        Navigator.of(context).pushNamed('/games');
+      case PurchaseNext.openInventory:
+        _showInventory();
+      case null:
+        break;
+    }
   }
 
   void _showInventory() {
@@ -553,13 +497,16 @@ class _ShopScreenState extends State<ShopScreen>
                     },
                     child: GridView.builder(
                       padding: const EdgeInsets.all(AppSpacing.lg),
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 200,
-                            childAspectRatio: 0.68,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                          ),
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 200,
+                        // Taller cards for larger text, so the art keeps room.
+                        childAspectRatio:
+                            0.68 /
+                            (MediaQuery.textScalerOf(context).scale(14) / 14)
+                                .clamp(1.0, 1.6),
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
                       itemCount: items.length,
                       itemBuilder: (context, index) {
                         final item = items[index];

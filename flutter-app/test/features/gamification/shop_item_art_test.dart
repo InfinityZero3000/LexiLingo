@@ -27,6 +27,10 @@ const _catalog = <(String, Map<String, dynamic>)>[
   ('lucky_clover', {'chance': 0.3}),
   ('score_multiplier', {'multiplier': 2}),
   ('pair_swap', {}),
+  ('bundle', {'pack': 'starter'}),
+  ('bundle', {'pack': 'streak'}),
+  ('bundle', {'pack': 'gamer'}),
+  ('bundle', {'pack': 'xp_rush'}),
 ];
 
 void main() {
@@ -34,7 +38,7 @@ void main() {
     final assets = [
       for (final (type, fx) in _catalog) shopItemAsset(type, fx)!,
     ];
-    expect(assets.toSet(), hasLength(20));
+    expect(assets.toSet(), hasLength(24));
     expect(assets.where((path) => !File(path).existsSync()), isEmpty);
     expect(shopItemAsset('avatar'), isNull);
   });

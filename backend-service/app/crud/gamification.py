@@ -546,6 +546,25 @@ class ShopCRUD:
         return list(result.scalars().all())
     
     @staticmethod
+    async def items_by_name(
+        db: AsyncSession, names: set[str], *, lock: bool = False
+    ) -> dict[str, ShopItem]:
+        """Bundle components, looked up by catalog name."""
+        query = (
+            select(ShopItem)
+            .where(ShopItem.name.in_(names), ShopItem.item_type != "bundle")
+            .order_by(ShopItem.id)
+        )
+        if lock:
+            query = query.with_for_update()
+        by_name: dict[str, ShopItem] = {}
+        # Names are not unique: prefer a row still on sale, then the oldest (the catalog's own).
+        rows = (await db.execute(query)).scalars().all()
+        for row in sorted(rows, key=lambda r: (not r.is_available, r.created_at is None, r.created_at)):
+            by_name.setdefault(row.name, row)
+        return by_name
+
+    @staticmethod
     async def get_item(db: AsyncSession, item_id: UUID) -> Optional[ShopItem]:
         """Get shop item by ID"""
         result = await db.execute(
@@ -602,30 +621,46 @@ class ShopCRUD:
         if item.item_type == "bundle":
             contents = BUNDLE_PACKS.get((item.effects or {}).get("pack"), {})
             # Locked like a direct purchase, so both cannot insert the same inventory row.
-            rows = await db.execute(
-                select(ShopItem)
-                .where(ShopItem.name.in_(list(contents)))
-                .order_by(ShopItem.id)
-                .with_for_update()
-            )
-            by_name = {row.name: row for row in rows.scalars()}
+            by_name = await ShopCRUD.items_by_name(db, set(contents), lock=True)
             if not contents or len(by_name) < len(contents):
                 return None, "Item is not available"
             grants = [(by_name[name], count) for name, count in contents.items()]
+            if any(
+                part.stock_quantity is not None and part.stock_quantity < count * quantity
+                for part, count in grants
+            ):
+                return None, "Insufficient stock"
 
         total_cost = item.price_gems * quantity
-        
-        # Spend gems
-        wallet, transaction = await WalletCRUD.spend_gems(
-            db, user_id, total_cost,
-            source="shop_purchase",
-            reference_id=str(item_id),
-            description=f"Purchased {quantity}x {item.name}",
-            commit=False,
+
+        # User row first (the lock order of item use and lesson rewards), then the
+        # inventory rows, so a concurrent use is not overwritten.
+        await db.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
         )
+        rows = await db.execute(
+            select(UserInventory)
+            .where(
+                UserInventory.user_id == user_id,
+                UserInventory.shop_item_id.in_([part.id for part, _ in grants]),
+            )
+            .order_by(UserInventory.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        held = {row.shop_item_id: row for row in rows.scalars()}
         
-        if not wallet:
-            return None, "Insufficient gems"
+        # Spend gems (an admin may give an item away; spend_gems refuses zero)
+        if total_cost:
+            wallet, _ = await WalletCRUD.spend_gems(
+                db, user_id, total_cost,
+                source="shop_purchase",
+                reference_id=str(item_id),
+                description=f"Purchased {quantity}x {item.name}",
+                commit=False,
+            )
+            if not wallet:
+                return None, "Insufficient gems"
         
         # Update stock
         if item.stock_quantity is not None:
@@ -633,15 +668,9 @@ class ShopCRUD:
         
         # Add to inventory (or update existing)
         for granted, per_unit in grants:
-            result = await db.execute(
-                select(UserInventory).where(
-                    and_(
-                        UserInventory.user_id == user_id,
-                        UserInventory.shop_item_id == granted.id
-                    )
-                )
-            )
-            inventory = result.scalar_one_or_none()
+            if granted is not item and granted.stock_quantity is not None:
+                granted.stock_quantity -= quantity * per_unit
+            inventory = held.get(granted.id)
 
             if inventory:
                 inventory.quantity += quantity * per_unit

@@ -578,6 +578,7 @@
     "outOfHeartsTitle": "Vous n'avez plus de cœurs",
     "outOfHeartsMessage": "Rechargez pour continuer, ou refaites cette leçon avec tous vos cœurs. Votre XP et votre progression ne sont pas affectés.",
     "refillHearts": "Recharger les cœurs — {price} gemmes",
+    "useHeartRefill": "Utiliser une recharge de cœurs ({count} restantes)",
     "refillNotEnoughGems": "Il vous faut {price} gemmes pour recharger les cœurs (vous en avez {gems}).",
     "refillFailed": "Impossible de recharger les cœurs. Vérifiez votre connexion et réessayez.",
     "tryLessonAgain": "Refaire cette leçon",
@@ -1593,9 +1594,11 @@
     "soldOut": "ÉPUISÉ",
     "stockLeft": "ENCORE {count}",
     "boost": "Boost",
-    "useEverywhere": "Double l'XP des leçons, révisions, jeux et lectures",
+    "useEverywhere": "×{multiplier} XP pour les leçons, révisions, jeux et lectures",
     "useForStreak": "Protège votre série un jour manqué",
-    "useBundle": "Tout le contenu va directement dans votre inventaire"
+    "useBundle": "Tout le contenu va directement dans votre inventaire",
+    "bundleAdded": "{count} objets ajoutés à votre inventaire",
+    "boostAlreadyActive": "Un bonus d'XP est déjà actif"
   },
   "leaderboard": {
     "title": "Classement",

@@ -220,6 +220,15 @@ class UserLeagueStatusResponse(BaseModel):
 # Shop Schemas
 # ============================================================================
 
+class BundleContent(BaseModel):
+    """One item a bundle grants."""
+    name: str
+    quantity: int
+    item_type: str
+    effects: Optional[Dict[str, Any]] = None
+    icon_url: Optional[str] = None
+
+
 class ShopItemResponse(BaseModel):
     """Shop item"""
     id: UUID
@@ -231,6 +240,8 @@ class ShopItemResponse(BaseModel):
     effects: Optional[Dict[str, Any]] = None
     is_available: bool = True
     stock_quantity: Optional[int] = None
+    # Set on bundles only, for the shop to show what is inside.
+    contents: Optional[List[BundleContent]] = None
     
     model_config = ConfigDict(from_attributes=True)
 
@@ -317,6 +328,8 @@ class UseItemRequest(BaseModel):
     """Request to use/activate an item"""
     inventory_id: UUID
     game_session_id: Optional[UUID] = None
+    # The lesson a Hint Pack or Heart Refill is for; the newest unfinished one if omitted.
+    lesson_attempt_id: Optional[UUID] = None
     # The word or question a hint is for (protocol-2 game sessions).
     game_item_id: Optional[str] = Field(None, max_length=100)
 
