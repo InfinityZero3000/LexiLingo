@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/daily_review_card.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/saved_word_line.dart';
 import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
@@ -27,6 +28,9 @@ import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+
+/// The three word lists of the Words tab, in tab order.
+enum _WordList { mine, suggested, all }
 
 /// Review modes offered before launching a deck/topic study session.
 enum _ReviewMode { quiz, flashcards }
@@ -68,12 +72,13 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     super.dispose();
   }
 
-  bool _showAllWords = false;
-  bool _allWordsOpened = false;
+  _WordList _list = _WordList.mine;
+  // Built on first visit so they do not load before they are asked for.
+  final _opened = <_WordList>{};
 
-  void _setShowAllWords(bool value) => setState(() {
-    _showAllWords = value;
-    _allWordsOpened |= value;
+  void _showList(_WordList value) => setState(() {
+    _list = value;
+    _opened.add(value);
   });
 
   static const Map<String, String> _tagLabelKeys = {
@@ -125,7 +130,6 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
             ),
           ),
           actions: [
-            const RecommendationSection(RecSurface.vocab, launcher: true),
             TapTarget(
               onTap: () => _showAddWordDialog(context, vocabProvider),
               child: Container(
@@ -186,30 +190,40 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
               Column(
                 children: [
                   Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                    ),
+                    child: DailyReviewCard(revision: vocabProvider.revision),
+                  ),
+                  Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
                       AppSpacing.sm,
                       AppSpacing.lg,
                       0,
                     ),
-                    child: SegmentedTabs<bool>(
+                    child: SegmentedTabs<_WordList>(
                       options: [
                         FilterOption(
-                          value: false,
+                          value: _WordList.mine,
                           label: 'vocabulary.myWords'.tr(),
                         ),
                         FilterOption(
-                          value: true,
+                          value: _WordList.suggested,
+                          label: 'vocabulary.suggestions'.tr(),
+                        ),
+                        FilterOption(
+                          value: _WordList.all,
                           label: 'vocabulary.allWords'.tr(),
                         ),
                       ],
-                      selected: _showAllWords,
-                      onChanged: _setShowAllWords,
+                      selected: _list,
+                      onChanged: _showList,
                     ),
                   ),
                   Expanded(
                     child: IndexedStack(
-                      index: _showAllWords ? 1 : 0,
+                      index: _list.index,
                       children: [
                         Column(
                           children: [
@@ -337,7 +351,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                           .tr(),
                                       actionLabel: 'vocabulary.browseAllWords'
                                           .tr(),
-                                      onAction: () => _setShowAllWords(true),
+                                      onAction: () => _showList(_WordList.all),
                                       iconColor: AppColors.greenSuccessBright,
                                     )
                                   : RefreshIndicator(
@@ -357,13 +371,16 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                             ),
                           ],
                         ),
-                        _allWordsOpened
+                        _opened.contains(_WordList.suggested)
+                            ? _buildSuggestions(context)
+                            : const SizedBox.shrink(),
+                        _opened.contains(_WordList.all)
                             ? AllWordsView(
                                 initialLevel: context
                                     .read<AuthProvider?>()
                                     ?.currentUser
                                     ?.cefrLevel,
-                                revision: _showAllWords
+                                revision: _list == _WordList.all
                                     ? vocabProvider.revision
                                     : null,
                                 dataSource: vocab_di
@@ -990,6 +1007,33 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
         AppNotifier.error('vocabulary.startStudyFailed'.tr());
       }
     }
+  }
+
+  Widget _buildSuggestions(BuildContext context) {
+    final level = context.read<AuthProvider?>()?.currentUser?.cefrLevel;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (level != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                0,
+              ),
+              child: Text(
+                'vocabulary.suggestionsForLevel'.tr(
+                  namedArgs: {'level': level},
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          const RecommendationSection(RecSurface.vocab),
+        ],
+      ),
+    );
   }
 
   Widget _buildTopicFilterBar(VocabProvider vocabProvider) {

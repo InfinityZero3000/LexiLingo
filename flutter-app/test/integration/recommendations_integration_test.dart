@@ -183,12 +183,7 @@ void main() {
   testWidgets(
     'library discovery keeps review separate, saves and persists known and skip once',
     (tester) async {
-      await mount(
-        tester,
-        const RecommendationSection(RecSurface.vocab, launcher: true),
-      );
-      await tester.tap(find.byKey(const Key('recommended-words')));
-      await tester.pumpAndSettle();
+      await mount(tester, const RecommendationSection(RecSurface.vocab));
       expect(find.text('word 0'), findsNothing);
       expect(find.text('word 10'), findsOneWidget);
       expect(requests.single.url.queryParameters, {
@@ -297,7 +292,7 @@ void main() {
     },
   );
 
-  testWidgets('disabled discovery hides the launcher and path', (tester) async {
+  testWidgets('disabled discovery hides the words and path', (tester) async {
     respond = (r) async => _response({
       'data': {'strategy': 'legacy', 'enabled': false},
     });
@@ -305,12 +300,12 @@ void main() {
       tester,
       const Column(
         children: [
-          RecommendationSection(RecSurface.vocab, launcher: true),
+          RecommendationSection(RecSurface.vocab),
           RecommendationSection(RecSurface.path),
         ],
       ),
     );
-    expect(find.byKey(const Key('recommended-words')), findsNothing);
+    expect(find.text('word 10'), findsNothing);
     expect(find.text('Your next steps'), findsNothing);
   });
 
