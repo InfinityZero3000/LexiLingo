@@ -85,6 +85,25 @@ class ReviewCardEntity {
     this.reviewQuality,
   });
 
+  /// Prefix of the id of a card whose word is not in the collection yet.
+  static const draftIdPrefix = 'new:';
+
+  /// A word offered for study: it is saved only once the learner grades it.
+  factory ReviewCardEntity.draft(VocabularyItemEntity item) {
+    final now = DateTime.now();
+    return ReviewCardEntity(
+      vocabularyItem: item,
+      userVocabulary: UserVocabularyEntity(
+        id: '$draftIdPrefix${item.id}',
+        userId: '',
+        vocabularyId: item.id,
+        status: VocabularyStatus.learning,
+        nextReviewDate: now,
+        addedAt: now,
+      ),
+    );
+  }
+
   /// Copy with updated values
   ReviewCardEntity copyWith({
     UserVocabularyEntity? userVocabulary,

@@ -1,4 +1,4 @@
-"""Discovery operates on verified content and durable learner exclusions."""
+"""Discovery operates on reviewable catalogue words and durable learner exclusions."""
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -54,7 +54,7 @@ async def test_band_pool_filters_before_limit_and_covers_all_normal_levels(db_se
     assert {item.id for item in result if item.difficulty_level == DifficultyLevel.B1} == {item.id for item in extra}
 
 
-async def test_known_skip_impressions_saved_and_untrusted_are_not_discoverable(db_session, test_user):
+async def test_known_skip_impressions_and_saved_are_not_discoverable(db_session, test_user):
     now = datetime.now(UTC)
     words = {name: _word(name) for name in (
         "known", "skipped", "impressed", "saved", "expired-skip", "expired-impression", "eligible"
@@ -88,7 +88,10 @@ async def test_known_skip_impressions_saved_and_untrusted_are_not_discoverable(d
     ))
     await db_session.commit()
     result = await fresh_vocabulary(db_session, test_user.id, PROFILE)
-    assert {item.word for item in result} == {"expired-skip", "expired-impression", "eligible"}
+    words_found = [item.word for item in result]
+    # Unreviewed words fill the pool too, after the reviewed ones.
+    assert set(words_found) == {"expired-skip", "expired-impression", "eligible", "untrusted", "frequency"}
+    assert words_found[-1] == "untrusted"
 
 
 async def test_daily_assignment_is_stable_and_does_not_create_saved_words(db_session, test_user):
@@ -196,7 +199,7 @@ async def test_revoked_daily_assignment_is_not_returned(db_session, test_user):
     selected = await personalized_word_of_day(db_session, test_user.id, PROFILE)
     await db_session.commit()
     assert selected.id == item.id
-    item.content_status = "unverified"
+    item.definition = "#N/A"
     await db_session.commit()
     assert await personalized_word_of_day(db_session, test_user.id, PROFILE) is None
 
@@ -280,3 +283,17 @@ async def test_daily_push_retry_only_on_definite_failure(
     for _ in range(3):
         await send_word_of_day_notification(db_session)
     assert send.await_count == expected_calls
+
+
+async def test_topic_pool_keeps_only_the_tagged_words_and_shuffles_by_learner(db_session, test_user):
+    tagged = [_word(f"trip{i:02d}", tags={"topic": ["Travel"]}) for i in range(12)]
+    db_session.add_all([*tagged, _word("ledger", tags=["business"])])
+    await db_session.commit()
+
+    result = await fresh_vocabulary(db_session, test_user.id, PROFILE, 12, tag="travel")
+
+    assert sorted(item.word for item in result) == [item.word for item in tagged]
+    assert [item.word for item in result] != [item.word for item in tagged]
+    again = await fresh_vocabulary(db_session, test_user.id, PROFILE, 12, tag="travel")
+    assert [item.id for item in again] == [item.id for item in result]
+    assert await fresh_vocabulary(db_session, test_user.id, PROFILE, 12, tag="food") == []

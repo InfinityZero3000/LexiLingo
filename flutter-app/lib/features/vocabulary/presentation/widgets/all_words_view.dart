@@ -24,7 +24,11 @@ class AllWordsView extends StatefulWidget {
     required this.dataSource,
     this.pageSize = 30,
     this.revision,
+    this.initialLevel,
   });
+
+  /// The learner's working level; "All" clears it.
+  final String? initialLevel;
 
   final String? revision;
 
@@ -39,11 +43,16 @@ class _AllWordsViewState extends State<AllWordsView> {
   late final PaginatedListController<VocabularyItemModel> _controller =
       PaginatedListController(
         pageSize: widget.pageSize,
+        filters: {
+          if (_levels.contains(widget.initialLevel))
+            'level': widget.initialLevel,
+        },
         fetcher: FunctionPageFetcher((request, filters) async {
           final items = await widget.dataSource.getVocabularyItems(
             difficultyLevel: filters['level'] as String?,
             search: filters['search'] as String?,
             revision: widget.revision,
+            excludeBasic: true,
             limit: request.limit,
             offset: request.offset,
           );
@@ -114,6 +123,7 @@ class _AllWordsViewState extends State<AllWordsView> {
       final total = await widget.dataSource.countVocabularyItems(
         difficultyLevel: filters['level'] as String?,
         search: filters['search'] as String?,
+        excludeBasic: true,
       );
       if (mounted && request == _countRequest) setState(() => _total = total);
     } catch (_) {
