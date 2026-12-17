@@ -105,11 +105,16 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
                 w.word,
                 w.definition,
                 ...?w.translation?.values.whereType<String>(),
+                // Localized definitions sit one level down.
+                if (w.translation?['definitions'] case final Map definitions)
+                  ...definitions.values.whereType<String>(),
               ].any((text) => text.toLowerCase().contains(query)));
     }).toList();
   }
 
   String _query = '';
+
+  String get searchQuery => _query;
 
   void setSearch(String query) {
     _query = query.trim();
@@ -544,6 +549,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         '/vocabulary/decks/$deckId/items/$userVocabularyId',
       );
       await loadDecks();
+      unawaited(loadWords());
       return true;
     } catch (e) {
       _errorMessage = UiText.key('vocabulary.removeFromDeckFailed');
@@ -559,6 +565,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     try {
       await _apiClient.delete('/vocabulary/decks/$deckId');
       await loadDecks();
+      unawaited(loadWords());
       return true;
     } catch (e) {
       _errorMessage = UiText.key('vocabulary.deleteDeckFailed');

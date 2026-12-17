@@ -177,12 +177,13 @@ class _AllWordsViewState extends State<AllWordsView> {
         ),
         FilterChipBar<String>(
           options: [
+            FilterOption<String>(value: '', label: 'vocabulary.filterAll'.tr()),
             for (final level in _levels)
               FilterOption(value: level, label: level),
           ],
-          selected: _controller.filters['level'] as String?,
+          selected: _controller.filters['level'] as String? ?? '',
           onSelected: (level) {
-            _setFilter('level', level);
+            _setFilter('level', level == '' ? null : level);
             setState(() {});
           },
         ),

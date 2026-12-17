@@ -5,11 +5,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Union
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crud.vocabulary import VocabularyCRUD, _vocab_concept_id
+from app.crud.vocabulary import VocabularyCRUD, _public_condition, _vocab_concept_id
 from app.models.content import GrammarItem
 from app.models.games import GameWord
 from app.models.learner_state import LearnerConceptState
@@ -182,7 +182,19 @@ async def record_game_vocab_lapse(
 
         result = await db.execute(
             select(VocabularyItem)
-            .where(func.lower(VocabularyItem.word) == game_word.word.lower())
+            .where(
+                func.lower(VocabularyItem.word) == game_word.word.lower(),
+                # Never enrol a learner in a word somebody else added.
+                or_(
+                    _public_condition(),
+                    exists(
+                        select(UserVocabulary.id).where(
+                            UserVocabulary.user_id == user_id,
+                            UserVocabulary.vocabulary_id == VocabularyItem.id,
+                        )
+                    ),
+                ),
+            )
             .order_by(VocabularyItem.id)
             .limit(1)
         )
