@@ -1,4 +1,50 @@
 {
+  "unitRewards": {
+    "earned": "Unit complete · +{count} gems",
+    "bonusEarned": "Bonus · +{count} gems",
+    "finish": "Complete this unit for {count} gems",
+    "replay": "Pass a lesson again to claim {count} gems",
+    "play": "Play for {count} extra gems",
+    "game": "Optional unit bonus",
+    "rules": "Solve 3 of 5 words to earn the bonus once. Skips don’t count, even with a Skip Token.",
+    "back": "Back to roadmap",
+    "noBonus": "No new bonus this round. Each unit pays once."
+  },
+  "recs": {
+    "focus": "Focus on {skills}",
+    "home": "Picked for you",
+    "course": "Courses for you",
+    "vocab": "Discover new words",
+    "path": "Your next steps",
+    "known": "Already know",
+    "offline": "Couldn’t load suggestions. Retry",
+    "empty": "No more suggestions. Refresh",
+    "failed": "Couldn’t save your choice. Try again.",
+    "type": {
+      "vocab": "Vocabulary",
+      "lesson": "Continue learning",
+      "course": "Suggested course",
+      "video": "Listening practice"
+    },
+    "band": {
+      "foundation": "Build a foundation",
+      "current": "At your level",
+      "challenge": "Step up",
+      "stretch": "Reach further",
+      "review": "Review"
+    },
+    "reason": {
+      "due": "Due for review",
+      "goal": "Fits your learning goal",
+      "skill": "Practise a weaker skill",
+      "progress": "Continue where you left off",
+      "topic": "A topic you often choose",
+      "gap": "Revisit a tricky concept",
+      "level": "Matches your level",
+      "similar": "Similar to your recent practice",
+      "default": "Explore something new"
+    }
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "Learn English Smartly"
@@ -1674,7 +1720,18 @@
     "stockLeft": "{count} LEFT",
     "boost": "Boost",
     "useEverywhere": "Doubles XP from lessons, reviews, games and reading",
-    "useForStreak": "Protects your streak on a day you miss"
+    "useForStreak": "Protects your streak on a day you miss",
+    "useNow": "Use",
+    "equipShort": "Equip",
+    "equipped": "Equipped",
+    "currentlyOwned": "Owned: {count}",
+    "unitPriceLabel": "each",
+    "quantityLabel": "Quantity",
+    "maxCanBuy": "Up to {count}",
+    "maxShort": "Max",
+    "totalCostLabel": "Total",
+    "balanceAfterLabel": "Gems after purchase",
+    "addedManyToInventory": "{count}× {name} added to your inventory."
   },
   "leaderboard": {
     "title": "Leaderboard",
@@ -2036,7 +2093,17 @@
     "wentQuiet": "Squawk! Something went quiet. Can you ask that again?",
     "smallGlitch": "Squawk! I had a small glitch. Can you ask that again?",
     "somethingWrong": "Squawk! Something went wrong.",
-    "voiceMessagePlaceholder": "Voice message..."
+    "voiceMessagePlaceholder": "Voice message...",
+    "followupVisualize": "Visualize this rule",
+    "visualizeButton": "Visualize",
+    "highlightKeyTermBadge": "Highlighted Term",
+    "highlightPhraseBadge": "Key Phrase",
+    "highlightCopyTooltip": "Copy term",
+    "highlightCopied": "Copied to clipboard",
+    "highlightContextLabel": "In Lexi’s message",
+    "highlightVisualizeAction": "Explain & visualize",
+    "highlightExamplesAction": "Examples",
+    "highlightSaveWordAction": "Save Word"
   },
   "youtube": {
     "subtitles": "Subtitles",
@@ -2256,6 +2323,31 @@
       "mistake_shield": "Shield on",
       "lucky_clover": "Lucky Clover on",
       "pair_swap": "Pair matched"
+    },
+    "buyAndUseNow": "Buy & Use Now",
+    "powerUpNames": {
+      "time_freeze": "Time Freeze",
+      "extra_time": "Extra Time",
+      "skip_token": "Skip Token",
+      "reveal_hint": "Reveal",
+      "translate_hint": "Translate",
+      "mistake_shield": "Shield",
+      "extra_heart": "Extra Heart",
+      "lucky_clover": "Lucky Clover",
+      "score_multiplier": "2x Score",
+      "pair_swap": "Pair Swap"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Pause the countdown timer for 10 seconds.",
+      "extra_time": "Add 20 bonus seconds straight to the clock.",
+      "skip_token": "Skip this question and keep its XP.",
+      "reveal_hint": "Reveal a letter or remove 2 wrong options.",
+      "translate_hint": "Show the Vietnamese meaning of the current word.",
+      "mistake_shield": "Negate your next wrong guess or life loss.",
+      "extra_heart": "Add 1 extra life for this Hangman round.",
+      "lucky_clover": "30% chance to preserve XP on your next wrong answer.",
+      "score_multiplier": "Double your score for this game round.",
+      "pair_swap": "Automatically match one remaining pair."
     }
   },
   "learning": {

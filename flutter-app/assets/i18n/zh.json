@@ -1,4 +1,15 @@
 {
+  "unitRewards": {
+    "earned": "单元完成 · +{count} 宝石",
+    "bonusEarned": "额外奖励 · +{count} 宝石",
+    "finish": "完成本单元可获得 {count} 颗宝石",
+    "replay": "重新通过一节课可领取 {count} 颗宝石",
+    "play": "玩游戏再赢 {count} 颗宝石",
+    "game": "可选奖励游戏",
+    "rules": "答对 5 个单词中的 3 个即可获得一次奖励。跳过的单词不计入，即使使用跳过令牌。",
+    "back": "返回学习路线",
+    "noBonus": "本轮没有新奖励。每个单元只能领取一次。"
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "智慧学英语"
@@ -1538,7 +1549,18 @@
     "stockLeft": "剩余 {count}",
     "boost": "加速道具",
     "useEverywhere": "课程、复习、游戏和阅读的经验翻倍",
-    "useForStreak": "在漏学的那天保住连胜"
+    "useForStreak": "在漏学的那天保住连胜",
+    "useNow": "Use",
+    "equipShort": "Equip",
+    "equipped": "Equipped",
+    "currentlyOwned": "Owned: {count}",
+    "unitPriceLabel": "each",
+    "quantityLabel": "Quantity",
+    "maxCanBuy": "Up to {count}",
+    "maxShort": "Max",
+    "totalCostLabel": "Total",
+    "balanceAfterLabel": "Gems after purchase",
+    "addedManyToInventory": "{count}× {name} added to your inventory."
   },
   "leaderboard": {
     "title": "排行榜",
@@ -1900,7 +1922,17 @@
     "wentQuiet": "嘎嘎！好像断了。能再问一次吗？",
     "smallGlitch": "嘎嘎！出了点小故障。能再问一次吗？",
     "somethingWrong": "嘎嘎！出错了。",
-    "voiceMessagePlaceholder": "语音消息..."
+    "voiceMessagePlaceholder": "语音消息...",
+    "followupVisualize": "可视化讲解",
+    "visualizeButton": "图解",
+    "highlightKeyTermBadge": "重点词汇",
+    "highlightPhraseBadge": "重点短语",
+    "highlightCopyTooltip": "复制",
+    "highlightCopied": "已复制",
+    "highlightContextLabel": "Lexi 消息中的语境",
+    "highlightVisualizeAction": "图解与详细解析",
+    "highlightExamplesAction": "查看例句",
+    "highlightSaveWordAction": "保存单词"
   },
   "youtube": {
     "subtitles": "字幕",
@@ -2120,6 +2152,31 @@
       "mistake_shield": "护盾已开启",
       "lucky_clover": "幸运草已开启",
       "pair_swap": "已配对一组"
+    },
+    "buyAndUseNow": "Buy & Use Now",
+    "powerUpNames": {
+      "time_freeze": "Time Freeze",
+      "extra_time": "Extra Time",
+      "skip_token": "Skip Token",
+      "reveal_hint": "Reveal",
+      "translate_hint": "Translate",
+      "mistake_shield": "Shield",
+      "extra_heart": "Extra Heart",
+      "lucky_clover": "Lucky Clover",
+      "score_multiplier": "2x Score",
+      "pair_swap": "Pair Swap"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Pause the countdown timer for 10 seconds.",
+      "extra_time": "Add 20 bonus seconds straight to the clock.",
+      "skip_token": "Skip this question and keep its XP.",
+      "reveal_hint": "Reveal a letter or remove 2 wrong options.",
+      "translate_hint": "Show the Vietnamese meaning of the current word.",
+      "mistake_shield": "Negate your next wrong guess or life loss.",
+      "extra_heart": "Add 1 extra life for this Hangman round.",
+      "lucky_clover": "30% chance to preserve XP on your next wrong answer.",
+      "score_multiplier": "Double your score for this game round.",
+      "pair_swap": "Automatically match one remaining pair."
     }
   },
   "learning": {

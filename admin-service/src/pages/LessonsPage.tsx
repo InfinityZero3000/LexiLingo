@@ -1,3 +1,4 @@
+import { useCourses, useLessons, useUnits } from "../lib/useCurriculum";
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -11,9 +12,6 @@ import { EmptyState } from "../components/EmptyState";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
 import {
-  listLessonsAdmin,
-  listCoursesAdmin,
-  listUnitsAdmin,
   createLesson,
   updateLesson,
   deleteLesson,
@@ -21,8 +19,6 @@ import {
   updateLessonContent,
   getLessonDetail,
   type LessonItem,
-  type CourseItem,
-  type UnitItem,
 } from "../lib/adminApi";
 import { useI18n } from "../lib/i18n";
 import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
@@ -49,22 +45,26 @@ export const LessonsPage = () => {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
   const confirm = useConfirm();
-  const [lessons, setLessons] = useState<LessonItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
   // Course & Unit filter (standalone mode)
-  const [courses, setCourses] = useState<CourseItem[]>([]);
-  const [units, setUnits] = useState<UnitItem[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [selectedUnitId, setSelectedUnitId] = useState<string>("");
   const isStandalone = !paramUnitId;
   const activeUnitId = paramUnitId || selectedUnitId || undefined;
   const activeCourseId = paramCourseId || selectedCourseId || undefined;
+
+  const courses = useCourses({ page_size: 100 }).data?.courses ?? [];
+  const units = useUnits(activeCourseId).data ?? [];
+  const { data, loading, error: loadError, reload: loadLessons } = useLessons(
+    activeUnitId ? { unit_id: activeUnitId } : { course_id: activeCourseId },
+  );
+  const lessons = data ?? [];
+  const error = actionError ?? (loadError && (loadError.message || t.lessons.loadFailed));
 
   // Bulk AI generation
   const [bulk, setBulk] = useState<{ current: number; total: number; title: string } | null>(null);
@@ -98,6 +98,7 @@ export const LessonsPage = () => {
   });
 
   const resetForm = () => {
+    setFormUnitId(activeUnitId ?? "");
     setForm({
       title: "",
       description: "",
@@ -111,62 +112,6 @@ export const LessonsPage = () => {
     });
     setEditingId(null);
   };
-
-  // Load courses for filter
-  const loadCourses = async () => {
-    try {
-      const res = await listCoursesAdmin({ page_size: 100 });
-      setCourses(res.data?.courses || []);
-    } catch {}
-  };
-
-  // Load units for selected course
-  const loadUnits = async (cId?: string) => {
-    try {
-      const res = await listUnitsAdmin(cId);
-      setUnits(res.data || []);
-    } catch {}
-  };
-
-  const loadLessons = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params: { unit_id?: string; course_id?: string } = {};
-      if (activeUnitId) params.unit_id = activeUnitId;
-      else if (activeCourseId) params.course_id = activeCourseId;
-      const res = await listLessonsAdmin(params);
-      setLessons(res.data || []);
-    } catch (err: any) {
-      setError(err?.message || t.lessons.loadFailed);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isStandalone) {
-      loadCourses();
-      loadUnits();
-    } else {
-      // Drilled in: load names so the header says which course and unit this is.
-      loadCourses();
-      loadUnits(paramCourseId);
-    }
-  }, []);
-
-  // When course filter changes, reload units
-  useEffect(() => {
-    if (isStandalone && selectedCourseId) {
-      loadUnits(selectedCourseId);
-      setSelectedUnitId("");
-    } else if (isStandalone && !selectedCourseId) {
-      loadUnits();
-      setSelectedUnitId("");
-    }
-  }, [selectedCourseId]);
-
-  useEffect(() => { void loadLessons(); }, [paramUnitId, selectedUnitId, selectedCourseId]);
 
   // Build lookup maps
   const unitMap = new Map(units.map(u => [u.id, u.title]));
@@ -200,10 +145,10 @@ export const LessonsPage = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetUnitId = activeUnitId || formUnitId;
+    const targetUnitId = paramUnitId || formUnitId;
     if (!editingId && !targetUnitId) return;
     setSaving(true);
-    setError(null);
+    setActionError(null);
     try {
       // "" is the form's "inherit from the course" choice; the API only
       // accepts a real skill name or null.
@@ -214,7 +159,6 @@ export const LessonsPage = () => {
         await createLesson({
           ...payload,
           unit_id: targetUnitId,
-          order_index: form.order_index || lessons.length,
         });
       }
       resetForm();
@@ -222,7 +166,7 @@ export const LessonsPage = () => {
       setFormUnitId("");
       await loadLessons();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -249,7 +193,7 @@ export const LessonsPage = () => {
       await deleteLesson(row.id);
       await loadLessons();
     } catch (err) {
-      setError(describeDeletionError(err, t));
+      setActionError(describeDeletionError(err, t));
     }
   };
 
@@ -350,7 +294,7 @@ export const LessonsPage = () => {
               <select
                 className="filter-select"
                 value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
+                onChange={(e) => { setSelectedCourseId(e.target.value); setSelectedUnitId(""); }}
               >
                 <option value="">{t.units.allCourses}</option>
                 {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}

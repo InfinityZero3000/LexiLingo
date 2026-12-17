@@ -23,6 +23,8 @@ from app.models.banner import Banner
 # Vocabulary models (Phase 3)
 from app.models.vocabulary import (
     VocabularyItem,
+    VocabularyDailyWord,
+    VocabularyFeedback,
     UserVocabulary,
     VocabularyReview,
     VocabularyDeck,

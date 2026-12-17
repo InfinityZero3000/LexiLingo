@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from api.services.production_telemetry import context_fields, health
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +24,14 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
     card = state.get("card_lookup") or {}
     return {
         "ts": datetime.now(UTC),
+        "schema_version": 2,
+        "event_type": "chat_turn",
+        **context_fields(),
+        "outcome": state.get("outcome") or ("error" if state.get("error") else "success"),
         "session_id": state.get("session_id"),
         "input_type": state.get("input_type"),
         "path": state.get("path"),
-        "cache_hit": bool(state.get("cache_hit")),
+        "cache_hit": state.get("cache_hit") if isinstance(state.get("cache_hit"), bool) else None,
         "cache_layer": state.get("cache_layer"),
         "cache_bypass": state.get("cache_bypass"),
         "l1_shadow_f1": state.get("l1_shadow_f1"),
@@ -35,7 +40,7 @@ def build_turn_metrics(state: dict[str, Any]) -> dict[str, Any] | None:
         "first_chunk_ms": state.get("first_chunk_ms"),
         "pre_handler_ms": state.get("pre_handler_ms"),
         "learner_state_ms": state.get("learner_state_latency_ms"),
-        "learner_state_degraded": bool(state.get("learner_state_degraded")),
+        "learner_state_degraded": state.get("learner_state_degraded") if isinstance(state.get("learner_state_degraded"), bool) else None,
         "retrieval_policy": state.get("retrieval_policy"),
         "generation_policy": state.get("generation_policy"),
         "seed_concepts": list(state.get("kg_seed_concepts") or [])[:5],
@@ -74,12 +79,15 @@ async def _write(doc: dict[str, Any]) -> None:
     try:
         from api.core.database import mongodb_manager
 
-        collection = mongodb_manager.db[COLLECTION]
-        if not _index_ready:
-            await collection.create_index("ts", expireAfterSeconds=RETENTION_SECONDS)
-            _index_ready = True
-        await collection.insert_one(doc)
+        async with asyncio.timeout(10):
+            collection = mongodb_manager.db[COLLECTION]
+            if not _index_ready:
+                await collection.create_index("ts", expireAfterSeconds=RETENTION_SECONDS)
+                _index_ready = True
+            await collection.insert_one(doc)
+        health["turn_written"] += 1
     except Exception as exc:
+        health["turn_write_failed"] += 1
         logger.warning("turn metrics not recorded: %s", type(exc).__name__)
 
 
@@ -88,9 +96,26 @@ def record_turn_metrics(state: dict[str, Any]) -> None:
     doc = build_turn_metrics(state)
     if doc is None:
         return
+    health["turn_attempted"] += 1
+    if len(_pending) >= 256:
+        health["turn_dropped"] += 1
+        logger.warning("Turn measurement dropped: pending queue full")
+        return
     try:
         task = asyncio.get_running_loop().create_task(_write(doc))
     except RuntimeError:
+        health["turn_dropped"] += 1
         return
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+
+
+async def flush_turn_metrics(timeout: float = 5.0) -> None:
+    if _pending:
+        _, pending = await asyncio.wait(tuple(_pending), timeout=timeout)
+        for task in pending:
+            task.cancel()
+        if pending:
+            health["turn_dropped"] += len(pending)
+            logger.warning("Turn measurements dropped on shutdown: %s", len(pending))
+            await asyncio.gather(*pending, return_exceptions=True)

@@ -1,4 +1,15 @@
 {
+  "unitRewards": {
+    "earned": "ユニット完了 · +{count}ジェム",
+    "bonusEarned": "ボーナス · +{count}ジェム",
+    "finish": "ユニットを完了して{count}ジェムを獲得",
+    "replay": "レッスンに再合格して{count}ジェムを獲得",
+    "play": "ゲームでさらに{count}ジェム",
+    "game": "任意のボーナスゲーム",
+    "rules": "5問中3問正解でボーナスを1回獲得できます。トークンを使ってもスキップした単語は対象外です。",
+    "back": "ロードマップに戻る",
+    "noBonus": "今回はボーナスなし。各ユニット1回限りです。"
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "スマートに英語を学ぶ"
@@ -1538,7 +1549,18 @@
     "stockLeft": "残り {count}",
     "boost": "ブースト",
     "useEverywhere": "レッスン・復習・ゲーム・読書のXPが倍増",
-    "useForStreak": "学習できなかった日のストリークを守る"
+    "useForStreak": "学習できなかった日のストリークを守る",
+    "useNow": "Use",
+    "equipShort": "Equip",
+    "equipped": "Equipped",
+    "currentlyOwned": "Owned: {count}",
+    "unitPriceLabel": "each",
+    "quantityLabel": "Quantity",
+    "maxCanBuy": "Up to {count}",
+    "maxShort": "Max",
+    "totalCostLabel": "Total",
+    "balanceAfterLabel": "Gems after purchase",
+    "addedManyToInventory": "{count}× {name} added to your inventory."
   },
   "leaderboard": {
     "title": "リーダーボード",
@@ -1900,7 +1922,17 @@
     "wentQuiet": "スクワーク！途中で途切れちゃった。もう一度聞いてくれる？",
     "smallGlitch": "スクワーク！ちょっと不具合が起きた。もう一度聞いてくれる？",
     "somethingWrong": "スクワーク！問題が発生しました。",
-    "voiceMessagePlaceholder": "ボイスメッセージ..."
+    "voiceMessagePlaceholder": "ボイスメッセージ...",
+    "followupVisualize": "図解で説明して",
+    "visualizeButton": "図解",
+    "highlightKeyTermBadge": "重要語句",
+    "highlightPhraseBadge": "重要フレーズ",
+    "highlightCopyTooltip": "コピー",
+    "highlightCopied": "コピーしました",
+    "highlightContextLabel": "Lexiのメッセージ内の文脈",
+    "highlightVisualizeAction": "わかりやすく図解・解説",
+    "highlightExamplesAction": "例文を見る",
+    "highlightSaveWordAction": "単語を保存"
   },
   "youtube": {
     "subtitles": "字幕",
@@ -2120,6 +2152,31 @@
       "mistake_shield": "シールド発動",
       "lucky_clover": "クローバー発動",
       "pair_swap": "ペア成立"
+    },
+    "buyAndUseNow": "Buy & Use Now",
+    "powerUpNames": {
+      "time_freeze": "Time Freeze",
+      "extra_time": "Extra Time",
+      "skip_token": "Skip Token",
+      "reveal_hint": "Reveal",
+      "translate_hint": "Translate",
+      "mistake_shield": "Shield",
+      "extra_heart": "Extra Heart",
+      "lucky_clover": "Lucky Clover",
+      "score_multiplier": "2x Score",
+      "pair_swap": "Pair Swap"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Pause the countdown timer for 10 seconds.",
+      "extra_time": "Add 20 bonus seconds straight to the clock.",
+      "skip_token": "Skip this question and keep its XP.",
+      "reveal_hint": "Reveal a letter or remove 2 wrong options.",
+      "translate_hint": "Show the Vietnamese meaning of the current word.",
+      "mistake_shield": "Negate your next wrong guess or life loss.",
+      "extra_heart": "Add 1 extra life for this Hangman round.",
+      "lucky_clover": "30% chance to preserve XP on your next wrong answer.",
+      "score_multiplier": "Double your score for this game round.",
+      "pair_swap": "Automatically match one remaining pair."
     }
   },
   "learning": {

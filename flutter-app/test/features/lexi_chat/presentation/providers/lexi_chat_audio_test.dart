@@ -22,6 +22,7 @@ class _Player implements AudioPlayer {
   List<int>? bytes;
   int plays = 0;
   bool failToLoad = false;
+  final started = Completer<void>();
   Completer<void>? playback;
 
   @override
@@ -43,6 +44,7 @@ class _Player implements AudioPlayer {
   @override
   Future<void> play() async {
     plays++;
+    if (!started.isCompleted) started.complete();
     if (playback != null) await playback!.future;
   }
 
@@ -105,7 +107,7 @@ void main() {
     () async {
       player.playback = Completer<void>();
       final replay = provider.replayAudio(message());
-      await pumpEventQueue();
+      await player.started.future.timeout(const Duration(seconds: 5));
 
       expect(player.plays, 1);
       expect(player.path, endsWith('.mp3'));
@@ -136,7 +138,7 @@ void main() {
   test('leaving chat stops playback and releases its temporary file', () async {
     player.playback = Completer<void>();
     final replay = provider.replayAudio(message());
-    await pumpEventQueue();
+    await player.started.future.timeout(const Duration(seconds: 5));
     expect(player.plays, 1);
     await provider.stopSpeaking();
     await replay;

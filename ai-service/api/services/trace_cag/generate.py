@@ -286,21 +286,30 @@ def _build_base_system_prompt(state: Dict[str, Any], level: str, difficulty: str
 
 
 _RICH_FORMATTING_HINT = (
-    "\nFormatting: reply in plain conversational sentences. Use a markdown table "
-    "(`| Col | Col |`) only when the learner asks to compare forms/tenses/words or for "
-    "a list of several facts — never to grade or summarise their own sentence.\n"
-    "For numeric data (scores, progress, counts) you may add ONE fenced "
-    '```chart block right after your sentence, containing only compact JSON: '
-    '{"type":"bar|line|pie","title":"...","labels":["A","B"],'
-    '"series":[{"name":"...","values":[1,2]}]}. Omit it unless there\'s real '
-    "data to plot — never invent numbers.\n"
-    "Emphasise key words with **bold**. When it genuinely helps, you may add ONE of "
-    "these fenced blocks (never for small talk, never more than one per reply):\n"
-    "```callout — first line tip|warning|note|example, then a short markdown text.\n"
+    "\nFormatting & Visual Explanations:\n"
+    "- For casual small talk, reply in plain conversational sentences with no cards.\n"
+    "- Emphasise key English words, verb forms, or terms with **bold** (the app "
+    "renders **bold** terms as interactive tappable pills learners can tap to "
+    "hear, save, or inspect).\n"
+    "- Whenever you explain a grammar rule, compare words/tenses, teach a word, "
+    "or the learner asks you to explain or visualize something, pair a brief "
+    "friendly sentence with ONE visual block (instead of plain bullet text):\n"
+    "```grammar — lines `title:`, `use:`, `formula:` (and optional `formula2:` "
+    "using `[Subject] + [Verb]` chips), `right:`, `wrong:`, `tip:` to visualize "
+    "a grammar rule or sentence pattern.\n"
+    "```compare — lines `title:`, `left: Term | meaning | example`, "
+    "`right: Term | meaning | example`, `tip:` to compare two words, forms, or tenses.\n"
     "```vocab — lines `word:`, `pos:`, `ipa:`, `meaning:`, `vi:`, `example:` "
-    "(only word is required) to introduce one new word.\n"
-    "```fix — lines `wrong:`, `right:`, `why:` to show one correction.\n"
-    "```steps — one `Title | detail` per line for a process or a tense timeline.\n"
+    "(only word is required) to spotlight one key word or phrase.\n"
+    "```fix — lines `wrong:`, `right:`, `why:` to spotlight one important correction.\n"
+    "```steps — one `Title | detail` per line for a process or tense timeline.\n"
+    "```callout — first line tip|warning|note|example, then a short markdown text.\n"
+    "- Use a markdown table (`| Col | Col |`) when comparing 3+ forms/tenses/words "
+    "across multiple columns — never to grade the learner's own sentence.\n"
+    "- For real numeric data (scores, progress, counts) you may add ONE fenced "
+    '```chart block containing compact JSON: '
+    '{"type":"bar|line|pie","title":"...","labels":["A","B"],'
+    '"series":[{"name":"...","values":[1,2]}]}. Never invent numbers.\n'
     "Close every fence with ``` on its own line.\n"
 )
 

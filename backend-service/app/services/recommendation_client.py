@@ -62,6 +62,9 @@ class RecommendationClient:
             ):
                 logger.warning("recommendation_client: unexpected response shape")
                 return None
+            metadata = data.get("metadata", {})
+            if not isinstance(metadata, dict) or metadata.get("error"):
+                return None
             return data
         except Exception as exc:
             logger.warning("recommendation_client: %s", exc)

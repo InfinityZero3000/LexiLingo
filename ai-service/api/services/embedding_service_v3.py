@@ -26,6 +26,9 @@ _SHARED_MODELS: Dict[Tuple[str, str], Any] = {}
 _SHARED_MODELS_LOCK = threading.Lock()
 
 
+_GEMINI_MODEL = "models/text-embedding-004"
+
+
 class EmbeddingServiceV3:
     def __init__(self) -> None:
         self._model = None
@@ -102,9 +105,13 @@ class EmbeddingServiceV3:
                 )
         return self._model
 
-    def embed_texts(self, texts: List[str]) -> np.ndarray:
+    def embed_texts(self, texts: List[str], *, allow_cloud: bool = True) -> np.ndarray:
+        return self.encode_batch(texts, allow_cloud=allow_cloud)[1]
+
+    def encode_batch(self, texts: List[str], *, allow_cloud: bool = True) -> tuple[str, np.ndarray]:
+        """Return the actual encoder with the batch, never shared last-call state."""
         if not texts:
-            return np.empty((0, self._fallback_dim), dtype=np.float32)
+            return "hash-v1", np.empty((0, self._fallback_dim), dtype=np.float32)
 
         # Attempt Gemini Cloud Embeddings first if configured
         prefer_cloud = os.getenv("TRACECAG_PREFER_CLOUD_LLM", "true").lower() in {
@@ -113,7 +120,7 @@ class EmbeddingServiceV3:
             "yes",
         }
         gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        if prefer_cloud and gemini_key:
+        if allow_cloud and prefer_cloud and gemini_key:
             try:
                 genai = import_generativeai()
                 genai.configure(api_key=gemini_key)
@@ -123,7 +130,7 @@ class EmbeddingServiceV3:
                 rows: list[list[float]] = []
                 for text in texts:
                     response = genai.embed_content(
-                        model="models/text-embedding-004",
+                        model=_GEMINI_MODEL,
                         content=text,
                     )
                     emb = (
@@ -141,7 +148,7 @@ class EmbeddingServiceV3:
                 norms = np.linalg.norm(arr, axis=1, keepdims=True)
                 norms[norms == 0] = 1.0
                 logger.info(f"Generated {len(texts)} embeddings via Gemini API")
-                return arr / norms
+                return f"gemini:{_GEMINI_MODEL}", arr / norms
             except Exception as e:
                 logger.warning(
                     f"Failed to generate embeddings via Gemini API: {e}. Falling back to local model."
@@ -149,12 +156,12 @@ class EmbeddingServiceV3:
 
         model = self._load_model()
         if model is None:
-            return self._embed_texts_fallback(texts)
+            return "hash-v1", self._embed_texts_fallback(texts)
         embeddings = model.encode(texts, normalize_embeddings=True)
-        return np.asarray(embeddings)
+        return f"sentence-transformers:{self._model_name}", np.asarray(embeddings)
 
-    def embed_text(self, text: str) -> np.ndarray:
-        return self.embed_texts([text])[0]
+    def embed_text(self, text: str, *, allow_cloud: bool = True) -> np.ndarray:
+        return self.embed_texts([text], allow_cloud=allow_cloud)[0]
 
     def _embed_texts_fallback(self, texts: List[str]) -> np.ndarray:
         """Generate lightweight deterministic embeddings without external ML deps."""

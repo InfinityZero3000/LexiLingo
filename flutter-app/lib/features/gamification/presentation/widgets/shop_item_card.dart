@@ -14,8 +14,12 @@ class ShopItemCard extends StatelessWidget {
   final ShopItemEntity item;
   final int userGems;
   final VoidCallback? onPurchase;
+  final VoidCallback? onUseOwned;
   final bool isLoading;
+  final bool isUsing;
   final bool isOwned;
+  final bool isEquipped;
+  final int ownedQuantity;
   final String? description;
 
   const ShopItemCard({
@@ -23,8 +27,12 @@ class ShopItemCard extends StatelessWidget {
     required this.item,
     required this.userGems,
     this.onPurchase,
+    this.onUseOwned,
     this.isLoading = false,
+    this.isUsing = false,
     this.isOwned = false,
+    this.isEquipped = false,
+    this.ownedQuantity = 0,
     this.description,
   });
 
@@ -81,6 +89,31 @@ class ShopItemCard extends StatelessWidget {
                 children: [
                   // Item Icon
                   Center(child: _buildItemIcon(context)),
+
+                  // Owned quantity badge for consumables
+                  if (!item.isAvatar && ownedQuantity > 0 && !item.isLimitedStock)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.greenSuccess.withValues(alpha: 0.92),
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                        child: Text(
+                          '×$ownedQuantity',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.surfaceLight,
+                              ),
+                        ),
+                      ),
+                    ),
 
                   // Limited stock badge
                   if (item.isLimitedStock)
@@ -183,7 +216,55 @@ class ShopItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
-                // Price and Buy Button
+                // Secondary "Use" shortcut when player already owns stock
+                if (!item.isAvatar &&
+                    ownedQuantity > 0 &&
+                    onUseOwned != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 30,
+                    child: OutlinedButton.icon(
+                      onPressed: isUsing || isLoading ? null : onUseOwned,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                        ),
+                        side: BorderSide(
+                          color: _getCategoryColor(
+                            context,
+                            item.category,
+                          ).withValues(alpha: 0.55),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                      ),
+                      icon: isUsing
+                          ? const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              Icons.play_arrow_rounded,
+                              size: 15,
+                              color: _getCategoryColor(context, item.category),
+                            ),
+                      label: Text(
+                        'shop.useNow'.tr(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: _getCategoryColor(context, item.category),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+
+                // Price and Buy / Equip Button
                 Row(
                   children: [
                     // Price
@@ -227,77 +308,110 @@ class ShopItemCard extends StatelessWidget {
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerRight,
-                        child: Semantics(
-                          button: true,
-                          enabled: _active && !isLoading,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: _active && !isLoading ? onPurchase : null,
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minWidth: kMinTapTarget,
-                                  minHeight: kMinTapTarget,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical:
-                                        (kMinTapTarget - AppSpacing.xxl) / 2,
+                        child: Builder(
+                          builder: (context) {
+                            final canEquipOwnedAvatar =
+                                item.isAvatar &&
+                                isOwned &&
+                                !isEquipped &&
+                                onUseOwned != null;
+                            final buttonEnabled =
+                                (canEquipOwnedAvatar || _active) &&
+                                !isLoading &&
+                                !isUsing;
+                            final buttonColor = canEquipOwnedAvatar
+                                ? AppColorRoles.primary(
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark,
+                                  )
+                                : _active
+                                ? AppColors.greenSuccessBright
+                                : AppColors.grey300;
+                            final label = item.isAvatar && isOwned
+                                ? (isEquipped
+                                      ? 'shop.equipped'.tr()
+                                      : 'shop.equipShort'.tr())
+                                : isOwned
+                                ? 'shop.owned'.tr()
+                                : item.isOutOfStock
+                                ? 'shop.sold'.tr()
+                                : 'shop.buy'.tr();
+
+                            return Semantics(
+                              button: true,
+                              enabled: buttonEnabled,
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: !buttonEnabled
+                                      ? null
+                                      : (canEquipOwnedAvatar
+                                            ? onUseOwned
+                                            : onPurchase),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.sm,
                                   ),
-                                  child: Ink(
-                                    decoration: BoxDecoration(
-                                      color: _active
-                                          ? AppColors.greenSuccessBright
-                                          : AppColors.grey300,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.sm,
-                                      ),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: kMinTapTarget,
+                                      minHeight: kMinTapTarget,
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.lg,
+                                        vertical:
+                                            (kMinTapTarget - AppSpacing.xxl) /
+                                            2,
                                       ),
-                                      child: SizedBox(
-                                        height: AppSpacing.xxl,
-                                        child: Center(
-                                          widthFactor: 1,
-                                          child: isLoading
-                                              ? SizedBox(
-                                                  width: 16,
-                                                  height: 16,
-                                                  child:
-                                                      LottieLoadingWidget.tiny(),
-                                                )
-                                              : Text(
-                                                  isOwned
-                                                      ? 'shop.owned'.tr()
-                                                      : item.isOutOfStock
-                                                      ? 'shop.sold'.tr()
-                                                      : 'shop.buy'.tr(),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: _active
-                                                            ? AppColors
-                                                                  .surfaceLight
-                                                            : AppColors.grey600,
-                                                      ),
-                                                ),
+                                      child: Ink(
+                                        decoration: BoxDecoration(
+                                          color: buttonColor,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.sm,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.md,
+                                          ),
+                                          child: SizedBox(
+                                            height: AppSpacing.xxl,
+                                            child: Center(
+                                              widthFactor: 1,
+                                              child: (isLoading || isUsing)
+                                                  ? SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          LottieLoadingWidget.tiny(),
+                                                    )
+                                                  : Text(
+                                                      label,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelMedium
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                            color: buttonEnabled
+                                                                ? AppColors
+                                                                      .surfaceLight
+                                                                : AppColors
+                                                                      .grey600,
+                                                          ),
+                                                    ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
                     ),

@@ -90,7 +90,7 @@ export function NotificationCampaignPage() {
 
   const handleJobUpdated = useCallback((updated: NotificationCampaignJob) => {
     setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
-    setActiveJob(updated);
+    setActiveJob((current) => current?.id === updated.id ? updated : current);
   }, []);
 
   const filteredJobs = useMemo(

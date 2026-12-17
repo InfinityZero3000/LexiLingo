@@ -145,6 +145,9 @@ async def stream_audio(websocket: WebSocket):
         )
         await websocket.close(code=4401)
         return
+    from api.services.production_telemetry import bind_actor
+
+    bind_actor(user_id)
     manager = get_stt_sessions()
     connection_acquired = manager.acquire_connection(user_id)
     if not connection_acquired:
@@ -232,6 +235,7 @@ async def stream_audio(websocket: WebSocket):
             nonlocal turn_task, turn_seq
             while True:
                 event = await session.event_queue.get()
+                measurement_started_at = time.monotonic()
                 await send_json(event)
                 if event.get("type") == "stt.final" and session.start.duplex:
                     if turn_task and not turn_task.done():
@@ -245,6 +249,15 @@ async def stream_audio(websocket: WebSocket):
                             fail_closed=True,
                         )
                     except HTTPException:
+                        from api.services.production_telemetry import record
+
+                        record("production_voice_metrics", {
+                            "event_type": "voice_turn", "outcome": "quota_rejected",
+                            "latency_ms": (time.monotonic() - measurement_started_at) * 1000,
+                            "ttft_ms": None, "first_audio_ms": None,
+                            "tts_enabled": session.start.tts_enabled,
+                            "server_scope": "stt_final_dequeued_to_pcm_send",
+                        })
                         await send_json(
                             {
                                 "type": "voice.error",
@@ -289,7 +302,7 @@ async def stream_audio(websocket: WebSocket):
                             system_extra=memory_block,
                             tts_speed=session.start.tts_speed,
                         ).run(
-                            event,
+                            {**event, "_measurement_started_at": measurement_started_at},
                             turn_seq=turn_seq,
                             tts_enabled=session.start.tts_enabled,
                         )

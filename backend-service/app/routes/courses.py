@@ -18,7 +18,7 @@ from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
 from app.models.progress import UserCourseProgress
 from app.crud.course import CourseCRUD, UnitCRUD, LessonCRUD
-from app.services.lesson_unlock import playable_in_order, sequence_locked_ids
+from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
 from app.schemas.course import (
     CourseResponse,
     CourseListItem,
@@ -248,24 +248,12 @@ async def get_course(
         )
     
     # Build units with lessons
-    # Pre-fetch all completed lesson IDs in 1 query (avoid N+1)
-    completed_lesson_ids: set = set()
-    if current_user:
-        all_lesson_ids = []
-        for unit in course.units:
-            for lesson in unit.lessons:
-                all_lesson_ids.append(lesson.id)
-                if lesson.prerequisites:
-                    all_lesson_ids.extend(lesson.prerequisites)
-        completed_lesson_ids = await LessonCRUD.get_completed_lesson_ids(
-            db, current_user.id, list(set(all_lesson_ids))
-        )
-
-    sequence_locked = (
-        sequence_locked_ids(playable_in_order(course.units), completed_lesson_ids)
-        if current_user
-        else set()
+    ordered = playable_in_order(course.units)
+    completed_lesson_ids = (
+        await LessonCRUD.get_completed_lesson_ids(db, current_user.id, completion_ids(ordered))
+        if current_user else set()
     )
+    sequence_locked = sequence_locked_ids(ordered, completed_lesson_ids) if current_user else set()
 
     units_with_lessons = []
     for unit in sorted(course.units, key=lambda u: u.order_index):
@@ -277,15 +265,9 @@ async def get_course(
                 continue
             lesson_data = LessonInUnit.model_validate(lesson)
             
-            prerequisites_unmet = bool(lesson.prerequisites) and not (
-                current_user
-                and all(pid in completed_lesson_ids for pid in lesson.prerequisites)
-            )
             lesson_data.is_locked = (
-                lesson.id in sequence_locked
-                if current_user
-                else False
-            ) or prerequisites_unmet
+                lesson.id in sequence_locked if current_user else bool(lesson.prerequisites)
+            )
 
             # Check if lesson is completed
             if current_user:

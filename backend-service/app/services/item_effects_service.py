@@ -23,6 +23,7 @@ from app.core.shop_catalog import (
 )
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
 from app.models.progress import LessonAttempt, Streak
+from app.services.lesson_hints import hints_remaining
 
 
 class ItemEffectsService:
@@ -198,10 +199,7 @@ class ItemEffectsService:
         hints_used = attempt.hints_used or 0
         return True, f"Added {hint_count} hints to your active lesson!", {
             "hints_added": hint_count,
-            "hints_remaining": max(
-                0,
-                3 + attempt.bonus_hints - hints_used,
-            ),
+            "hints_remaining": hints_remaining(attempt.bonus_hints, hints_used),
             "effect": "hints"
         }
     

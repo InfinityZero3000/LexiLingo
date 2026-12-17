@@ -1,4 +1,50 @@
 {
+  "unitRewards": {
+    "earned": "Hoàn thành chương · +{count} đá quý",
+    "bonusEarned": "Thưởng thêm · +{count} đá quý",
+    "finish": "Hoàn thành chương để nhận {count} đá quý",
+    "replay": "Học lại và vượt qua một bài để nhận {count} đá quý",
+    "play": "Chơi để nhận thêm {count} đá quý",
+    "game": "Trò chơi thưởng tùy chọn",
+    "rules": "Giải đúng 3/5 từ để nhận thưởng một lần. Từ bỏ qua không được tính, kể cả khi dùng thẻ bỏ qua.",
+    "back": "Về lộ trình",
+    "noBonus": "Lượt này chưa có thưởng mới. Mỗi chương chỉ thưởng một lần."
+  },
+  "recs": {
+    "focus": "Tập trung vào {skills}",
+    "home": "Gợi ý cho bạn",
+    "course": "Khóa học phù hợp",
+    "vocab": "Khám phá từ mới",
+    "path": "Bước học tiếp theo",
+    "known": "Đã biết",
+    "offline": "Chưa tải được gợi ý. Thử lại",
+    "empty": "Đã xem hết gợi ý. Làm mới",
+    "failed": "Chưa lưu được lựa chọn. Hãy thử lại.",
+    "type": {
+      "vocab": "Từ vựng",
+      "lesson": "Tiếp tục học",
+      "course": "Khóa học gợi ý",
+      "video": "Luyện nghe"
+    },
+    "band": {
+      "foundation": "Củng cố nền tảng",
+      "current": "Vừa sức",
+      "challenge": "Thử thách",
+      "stretch": "Nâng cao",
+      "review": "Ôn tập"
+    },
+    "reason": {
+      "due": "Đã đến lúc ôn lại",
+      "goal": "Phù hợp với mục tiêu học tập",
+      "skill": "Luyện kỹ năng cần cải thiện",
+      "progress": "Học tiếp từ chỗ bạn đã dừng",
+      "topic": "Chủ đề bạn thường chọn",
+      "gap": "Ôn lại kiến thức còn vướng",
+      "level": "Phù hợp với trình độ của bạn",
+      "similar": "Tương tự nội dung bạn vừa học",
+      "default": "Khám phá nội dung mới"
+    }
+  },
   "app": {
     "name": "LexiLingo",
     "tagline": "Học tiếng Anh thông minh"
@@ -1674,7 +1720,18 @@
     "stockLeft": "CÒN {count}",
     "boost": "Tăng tốc",
     "useEverywhere": "Nhân XP từ bài học, ôn từ, trò chơi và đọc/nghe",
-    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học"
+    "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học",
+    "useNow": "Dùng",
+    "equipShort": "Trang bị",
+    "equipped": "Đang dùng",
+    "currentlyOwned": "Đang có: {count}",
+    "unitPriceLabel": "mỗi cái",
+    "quantityLabel": "Số lượng",
+    "maxCanBuy": "Tối đa {count}",
+    "maxShort": "Tối đa",
+    "totalCostLabel": "Tổng cộng",
+    "balanceAfterLabel": "Đá quý sau khi mua",
+    "addedManyToInventory": "Đã thêm {count}× {name} vào kho đồ của bạn."
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",
@@ -2036,7 +2093,17 @@
     "wentQuiet": "Squawk! Mình bị im bặt mất rồi. Bạn hỏi lại được không?",
     "smallGlitch": "Squawk! Mình gặp chút trục trặc. Bạn hỏi lại được không?",
     "somethingWrong": "Squawk! Đã có lỗi xảy ra.",
-    "voiceMessagePlaceholder": "Tin nhắn thoại..."
+    "voiceMessagePlaceholder": "Tin nhắn thoại...",
+    "followupVisualize": "Minh hoạ trực quan",
+    "visualizeButton": "Minh hoạ",
+    "highlightKeyTermBadge": "Từ khoá nổi bật",
+    "highlightPhraseBadge": "Cụm từ trọng tâm",
+    "highlightCopyTooltip": "Sao chép",
+    "highlightCopied": "Đã sao chép",
+    "highlightContextLabel": "Ngữ cảnh trong tin nhắn của Lexi",
+    "highlightVisualizeAction": "Giải thích & minh hoạ trực quan",
+    "highlightExamplesAction": "Cho ví dụ",
+    "highlightSaveWordAction": "Lưu từ vựng"
   },
   "youtube": {
     "subtitles": "Phụ đề",
@@ -2256,6 +2323,31 @@
       "mistake_shield": "Khiên đã bật",
       "lucky_clover": "Cỏ 4 lá đã bật",
       "pair_swap": "Đã ghép một cặp"
+    },
+    "buyAndUseNow": "Mua & Dùng ngay",
+    "powerUpNames": {
+      "time_freeze": "Đóng băng",
+      "extra_time": "Thêm giờ",
+      "skip_token": "Bỏ qua",
+      "reveal_hint": "Kính lúp",
+      "translate_hint": "Dịch nhanh",
+      "mistake_shield": "Khiên chắn",
+      "extra_heart": "Thêm tim",
+      "lucky_clover": "Cỏ 4 lá",
+      "score_multiplier": "Nhân điểm",
+      "pair_swap": "Ghép nhanh"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Tạm dừng đồng hồ đếm ngược trong 10 giây.",
+      "extra_time": "Cộng thêm 20 giây trực tiếp vào đồng hồ.",
+      "skip_token": "Bỏ qua câu hiện tại và vẫn giữ nguyên XP.",
+      "reveal_hint": "Mở 1 chữ cái đúng hoặc loại bỏ 2 đáp án sai.",
+      "translate_hint": "Hiện nghĩa tiếng Việt của từ hiện tại.",
+      "mistake_shield": "Chặn 1 lần đoán sai hoặc mất mạng tiếp theo.",
+      "extra_heart": "Tăng thêm 1 mạng cho ván Đoán chữ này.",
+      "lucky_clover": "30% cơ hội giữ nguyên XP ở lần chọn sai tiếp theo.",
+      "score_multiplier": "Nhân đôi điểm số của lượt chơi này.",
+      "pair_swap": "Tự động ghép đúng 1 cặp từ còn lại."
     }
   },
   "learning": {

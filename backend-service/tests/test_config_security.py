@@ -88,3 +88,25 @@ def test_exact_vercel_alias_in_regex_is_accepted():
         CORS_ALLOW_ORIGIN_REGEX=r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?|https://lexilingo\.vercel\.app",
     )
     assert settings.is_production
+
+
+def test_example_settings_load_from_dotenv(monkeypatch):
+    from app.core.config import PROJECT_ROOT
+
+    monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT", raising=False)
+    config = Settings(_env_file=PROJECT_ROOT / ".env.example", APP_ENV="testing")
+    assert config.ALLOWED_HOSTS == ["localhost", "127.0.0.1", "api.lexilingo.me"]
+    assert config.LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT is None
+
+
+def test_json_hosts_and_token_expiry_still_validated(monkeypatch):
+    monkeypatch.setenv("ALLOWED_HOSTS", '["localhost", "*.example.org"]')
+    key = "LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT"
+    monkeypatch.setenv(key, "2026-12-14T08:00:00+07:00")
+    config = Settings(_env_file=None)
+    assert config.ALLOWED_HOSTS == ["localhost", "*.example.org"]
+    assert config.LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT.isoformat() == "2026-12-14T01:00:00+00:00"
+    monkeypatch.setenv(key, "2026-12-14T08:00:00")
+    with pytest.raises(ValueError, match="must include a timezone"):
+        Settings(_env_file=None)

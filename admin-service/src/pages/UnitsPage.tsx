@@ -1,21 +1,19 @@
+import { useCourses, useUnits } from "../lib/useCurriculum";
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Search } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
 import {
-  listUnitsAdmin,
-  listCoursesAdmin,
   createUnit,
   updateUnit,
   deleteUnit,
   type UnitItem,
-  type CourseItem,
   courseImageUploader,
 } from "../lib/adminApi";
 import { ImageUrlField } from "../components/ImageUrlField";
@@ -35,18 +33,27 @@ export const UnitsPage = () => {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
   const confirm = useConfirm();
-  const [units, setUnits] = useState<UnitItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
   // Course filter (standalone mode)
-  const [courses, setCourses] = useState<CourseItem[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const isStandalone = !paramCourseId;
   const activeCourseId = paramCourseId || selectedCourseId || undefined;
+
+  const courses = useCourses({ page_size: 100 }).data?.courses ?? [];
+  const { data, loading, error: loadError, reload: loadUnits } = useUnits(activeCourseId, submittedSearch || undefined);
+  const units = data ?? [];
+  const error = actionError ?? (loadError && (loadError.message || t.units.loadFailed));
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (search === submittedSearch) void loadUnits();
+    else setSubmittedSearch(search);
+  };
 
   // Form
   const [showForm, setShowForm] = useState(false);
@@ -62,41 +69,9 @@ export const UnitsPage = () => {
   });
 
   const resetForm = () => {
+    setFormCourseId(activeCourseId ?? "");
     setForm({ title: "", description: "", order_index: units.length, background_color: "", icon_url: "" });
     setEditingId(null);
-  };
-
-  // Load courses list for filter dropdown
-  const loadCourses = async () => {
-    try {
-      const res = await listCoursesAdmin({ page_size: 100 });
-      setCourses(res.data?.courses || []);
-    } catch {}
-  };
-
-  const loadUnits = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listUnitsAdmin(activeCourseId, search || undefined);
-      setUnits(res.data || []);
-    } catch (err: any) {
-      setError(err?.message || t.units.loadFailed);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    // Courses are needed in both modes: the filter in standalone, the header name when drilled in.
-    loadCourses();
-  }, []);
-
-  useEffect(() => { void loadUnits(); }, [paramCourseId, selectedCourseId]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    void loadUnits();
   };
 
   // Build course name lookup
@@ -116,29 +91,29 @@ export const UnitsPage = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetCourseId = activeCourseId || formCourseId;
+    const targetCourseId = paramCourseId || formCourseId;
     if (!editingId && !targetCourseId) return;
     setSaving(true);
-    setError(null);
+    setActionError(null);
     try {
       if (editingId) {
         await updateUnit(editingId, form);
       } else {
-        await createUnit({ ...form, course_id: targetCourseId, order_index: form.order_index || units.length });
+        await createUnit({ ...form, course_id: targetCourseId });
       }
       resetForm();
       setShowForm(false);
       setFormCourseId("");
       await loadUnits();
     } catch (err: any) {
-      setError(err?.message || t.common.saveFailed);
+      setActionError(err?.message || t.common.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
   const filteredUnits = units.filter((u) => matchesDateRange(u.created_at, dateFrom, dateTo));
-  const hasFilters = Boolean(search || selectedCourseId || dateFrom || dateTo);
+  const hasFilters = Boolean(search || submittedSearch || selectedCourseId || dateFrom || dateTo);
 
   const selection = useRowSelection(filteredUnits, (row) => row.id, (row) => row.title);
 
@@ -149,7 +124,7 @@ export const UnitsPage = () => {
       await deleteUnit(row.id);
       await loadUnits();
     } catch (err) {
-      setError(describeDeletionError(err, t));
+      setActionError(describeDeletionError(err, t));
     }
   };
 
@@ -222,6 +197,7 @@ export const UnitsPage = () => {
               style={{ borderRadius: 999 }}
               onClick={() => {
                 setSearch("");
+                setSubmittedSearch("");
                 setSelectedCourseId("");
                 setDateFrom("");
                 setDateTo("");

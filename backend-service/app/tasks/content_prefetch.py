@@ -59,18 +59,18 @@ NEWS_CATEGORIES = ["technology", "science", "world", "education"]
 async def prefetch_news(db: AsyncSession) -> dict:
     """
     Fetch top English learning news articles, grade by CEFR level.
-    
+
     Schedule: Run 4x/day (every 6 hours).
     API: NewsAPI.org (budget: 80 req/day → uses ~4-16 req per run).
-    
+
     Returns summary of results.
     """
     cache_service = APICacheService(db)
     results = {"fetched": 0, "cached": 0, "errors": 0}
-    
+
     for category in NEWS_CATEGORIES:
         cache_key = f"news:en:{category}:{date.today().isoformat()}"
-        
+
         try:
             result = await cache_service.get_or_fetch(
                 cache_key=cache_key,
@@ -87,7 +87,7 @@ async def prefetch_news(db: AsyncSession) -> dict:
         except Exception as e:
             logger.error(f"Prefetch news [{category}] failed: {e}")
             results["errors"] += 1
-    
+
     logger.info(f" News prefetch complete: {results}")
     return results
 
@@ -95,19 +95,19 @@ async def prefetch_news(db: AsyncSession) -> dict:
 async def prefetch_youtube(db: AsyncSession) -> dict:
     """
     Fetch latest videos from curated English learning channels.
-    
+
     Schedule: Run 2x/day (every 12 hours).
     API: YouTube Data API v3 (budget: 8,000 units/day).
     Note: search.list costs 100 units per call. 6 channels × 100 = 600 units.
-    
+
     Returns summary of results.
     """
     cache_service = APICacheService(db)
     results = {"fetched": 0, "cached": 0, "errors": 0}
-    
+
     for channel_name, channel_id in CURATED_YOUTUBE_CHANNELS.items():
         cache_key = f"youtube:channel:{channel_id}:{date.today().isoformat()}"
-        
+
         try:
             result = await cache_service.get_or_fetch(
                 cache_key=cache_key,
@@ -125,7 +125,7 @@ async def prefetch_youtube(db: AsyncSession) -> dict:
         except Exception as e:
             logger.error(f"Prefetch YouTube [{channel_name}] failed: {e}")
             results["errors"] += 1
-    
+
     logger.info(f" YouTube prefetch complete: {results}")
     return results
 
@@ -133,18 +133,18 @@ async def prefetch_youtube(db: AsyncSession) -> dict:
 async def prefetch_podcasts(db: AsyncSession) -> dict:
     """
     Fetch latest episodes from curated English learning podcasts.
-    
+
     Schedule: Run 1x/day.
     API: Direct RSS feed parsing (no API cost for curated feeds).
-    
+
     Returns summary of results.
     """
     cache_service = APICacheService(db)
     results = {"fetched": 0, "cached": 0, "errors": 0}
-    
+
     for podcast_name, feed_url in CURATED_PODCAST_FEEDS.items():
         cache_key = f"podcast:feed:{hash(feed_url)}:{date.today().isoformat()}"
-        
+
         try:
             result = await cache_service.get_or_fetch(
                 cache_key=cache_key,
@@ -161,7 +161,7 @@ async def prefetch_podcasts(db: AsyncSession) -> dict:
         except Exception as e:
             logger.error(f"Prefetch podcast [{podcast_name}] failed: {e}")
             results["errors"] += 1
-    
+
     logger.info(f"️ Podcast prefetch complete: {results}")
     return results
 
@@ -196,67 +196,104 @@ async def _fetch_rss_feed(feed_url: str) -> list[dict]:
 # ──────────────────────────────────────────────────────────
 
 async def send_word_of_day_notification(db: AsyncSession) -> dict:
-    """Send the daily Word of the Day push notification to all users at 8:00 AM UTC."""
-    from sqlalchemy import func, select as sa_select
-    from app.models.vocabulary import VocabularyItem as VocabModel
+    """Select by learner, then batch FCM by vocabulary ID and copy language."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import exists, select, update
+
+    from app.models.reminder import UserReminderPreference
     from app.models.user import User, UserDevice
+    from app.models.vocabulary import VocabularyDailyWord
+    from app.routes.vocabulary import get_word_of_day
     from app.services.push_copy import push_language
     from app.services.push_notification_service import PushNotificationService
+    from app.services.rec_policy import enabled
+    from app.services.recommendation_service import discovery_profile
+    from app.services.vocabulary_discovery import personalized_word_of_day
 
-    count_result = await db.execute(sa_select(func.count()).select_from(VocabModel))
-    total = count_result.scalar_one()
-    if total == 0:
-        logger.warning("Word-of-day task: no vocabulary items found, skipping push")
-        return {"sent": 0, "skipped": 0}
-
-    offset = date.today().toordinal() % total
-    item_result = await db.execute(
-        sa_select(VocabModel)
-        .order_by(VocabModel.created_at, VocabModel.id)
-        .offset(offset)
-        .limit(1)
-    )
-    vocab = item_result.scalar_one_or_none()
-    if vocab is None:
-        logger.warning("Word-of-day task: could not select vocabulary item")
-        return {"sent": 0, "skipped": 0}
-
-    rows = await db.execute(
-        sa_select(UserDevice.fcm_token, User.native_language)
-        .join(User, User.id == UserDevice.user_id)
-        .where(UserDevice.fcm_token.isnot(None), User.is_active.is_(True))
-    )
-    # One multicast per language: the copy is written in the learner's own.
-    tokens_by_lang: dict[str, list[str]] = {}
-    for token, native_language in rows.all():
-        if token:
-            tokens_by_lang.setdefault(push_language(native_language), []).append(token)
-
-    if not tokens_by_lang:
-        logger.info("Word-of-day task: no FCM tokens registered, skipping push")
-        return {"sent": 0, "skipped": 0}
-
-    push = PushNotificationService()
     sent = skipped = 0
-    for lang, tokens in tokens_by_lang.items():
-        ok = await push.send_word_of_day(
-            tokens=tokens,
-            word=vocab.word,
-            definition=vocab.definition,
-            lang=lang,
-            pronunciation=vocab.pronunciation,
-            translation=vocab.translation,
-        )
-        if ok:
-            sent += len(tokens)
-        else:
-            skipped += len(tokens)
-
-    result = {
-        "word": vocab.word,
-        "sent": sent,
-        "skipped": skipped,
-        "ts": date.today().isoformat(),
-    }
-    logger.info("Word-of-day notification: %s", result)
-    return result
+    day = datetime.now(UTC).date()
+    cursor = None
+    legacy = None
+    legacy_loaded = False
+    push = PushNotificationService()
+    while True:
+        query = select(User.id, User.native_language).where(
+            User.is_active.is_(True),
+            ~exists(select(UserReminderPreference.user_id).where(
+                UserReminderPreference.user_id == User.id,
+                UserReminderPreference.push_enabled.is_(False),
+            )),
+            exists(select(UserDevice.id).where(
+                UserDevice.user_id == User.id, UserDevice.fcm_token.isnot(None),
+            )),
+        ).order_by(User.id).limit(200)
+        if cursor is not None:
+            query = query.where(User.id > cursor)
+        users = (await db.execute(query)).all()
+        if not users:
+            break
+        devices = (await db.execute(select(UserDevice.user_id, UserDevice.fcm_token).where(
+            UserDevice.user_id.in_([uid for uid, _ in users]), UserDevice.fcm_token.isnot(None),
+        ))).all()
+        tokens_by_user: dict = {}
+        for uid, token in devices:
+            if token:
+                tokens_by_user.setdefault(uid, set()).add(token)
+        grouped: dict = {}
+        for uid, language in users:
+            tokens = tokens_by_user.get(uid, set())
+            if not tokens:
+                continue
+            if enabled(uid):
+                profile = await discovery_profile(db, uid)
+                item = await personalized_word_of_day(db, uid, profile, day=day)
+                if item is not None:
+                    claimed = await db.scalar(update(VocabularyDailyWord).where(
+                        VocabularyDailyWord.user_id == uid,
+                        VocabularyDailyWord.utc_date == day,
+                        VocabularyDailyWord.push_claimed_at.is_(None),
+                    ).values(push_claimed_at=datetime.now(UTC)).returning(VocabularyDailyWord.user_id))
+                    if claimed is None:
+                        skipped += len(tokens)
+                        continue
+            else:
+                if not legacy_loaded:
+                    legacy_loaded = True
+                    from fastapi import HTTPException
+                    try:
+                        legacy = await get_word_of_day(db)
+                    except HTTPException as exc:
+                        if exc.status_code != 404:
+                            raise
+                item = legacy
+            if item is None:
+                skipped += len(tokens)
+                continue
+            key = (str(item.id), push_language(language))
+            if key not in grouped:
+                grouped[key] = (item, set(), set())
+            grouped[key][1].update(tokens)
+            if enabled(uid):
+                grouped[key][2].add(uid)
+        # Persist all day assignments before performing external deliveries.
+        await db.commit()
+        for (vocabulary_id, lang), (item, tokens, claimed_users) in grouped.items():
+            ok = await push.send_word_of_day(
+                tokens=sorted(tokens), word=item.word, definition=item.definition,
+                lang=lang, pronunciation=item.pronunciation, translation=item.translation,
+                vocabulary_id=vocabulary_id,
+            )
+            if ok:
+                sent += len(tokens)
+            else:
+                skipped += len(tokens)
+                if ok is False and claimed_users:
+                    # Only definitive rejection of the whole group permits retry.
+                    await db.execute(update(VocabularyDailyWord).where(
+                        VocabularyDailyWord.user_id.in_(claimed_users),
+                        VocabularyDailyWord.utc_date == day,
+                    ).values(push_claimed_at=None))
+                    await db.commit()
+        cursor = users[-1][0]
+    return {"sent": sent, "skipped": skipped, "ts": day.isoformat()}

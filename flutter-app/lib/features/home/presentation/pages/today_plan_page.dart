@@ -114,9 +114,13 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
                             label: Text('home.todayPlan.startNext'.tr()),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: accent,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.surface,
+                              foregroundColor:
+                                  ThemeData.estimateBrightnessForColor(
+                                        accent,
+                                      ) ==
+                                      Brightness.light
+                                  ? AppColors.textDark
+                                  : AppColors.surfaceLight,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.lg,
@@ -164,7 +168,10 @@ class _TodayPlanHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colorScheme = Theme.of(context).colorScheme;
+    final onHero =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.light
+        ? AppColors.textDark
+        : AppColors.surfaceLight;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -192,12 +199,12 @@ class _TodayPlanHero extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: colorScheme.surface.withValues(alpha: 0.18),
+                  color: onHero.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
                 child: Icon(
                   Icons.route_rounded,
-                  color: colorScheme.surface,
+                  color: onHero,
                   size: 28,
                 ),
               ),
@@ -206,7 +213,7 @@ class _TodayPlanHero extends StatelessWidget {
                 child: Text(
                   'home.todayPlan.heroTitle'.tr(),
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: colorScheme.surface,
+                    color: onHero,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -217,7 +224,7 @@ class _TodayPlanHero extends StatelessWidget {
           Text(
             'home.todayPlan.heroSubtitle'.tr(),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colorScheme.surface.withValues(alpha: 0.88),
+              color: onHero.withValues(alpha: 0.88),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -227,8 +234,8 @@ class _TodayPlanHero extends StatelessWidget {
             child: LinearProgressIndicator(
               minHeight: 9,
               value: snapshot.progress,
-              backgroundColor: colorScheme.surface.withValues(alpha: 0.20),
-              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.surface),
+              backgroundColor: onHero.withValues(alpha: 0.20),
+              valueColor: AlwaysStoppedAnimation<Color>(onHero),
             ),
           ),
           const SizedBox(height: 10),
@@ -240,7 +247,7 @@ class _TodayPlanHero extends StatelessWidget {
               },
             ),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.surface.withValues(alpha: 0.86),
+              color: onHero.withValues(alpha: 0.86),
               fontWeight: FontWeight.w700,
             ),
           ),

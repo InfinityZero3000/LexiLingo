@@ -82,10 +82,10 @@ class RankingAgentRepository {
   static const _jobs = '/admin/ranking-agent/jobs';
   ApiClient get _api => ApiClient.instance;
 
-  Map<String, dynamic> _data(Map<String, dynamic> response) =>
-      response['data'] is Map
-      ? Map<String, dynamic>.from(response['data'] as Map)
-      : <String, dynamic>{};
+  Map<String, dynamic> _data(Map<String, dynamic> response) {
+    final nested = response['data'];
+    return nested is Map ? Map<String, dynamic>.from(nested) : response;
+  }
 
   Future<RankingAgentJob> createJob(Map<String, dynamic> payload) async =>
       RankingAgentJob.fromJson(_data(await _api.post(_jobs, data: payload)));

@@ -154,6 +154,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lexilingo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-lexilingo}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      RECSYS_ROLLOUT_PERCENT: ${RECSYS_ROLLOUT_PERCENT:-0}
       AI_SERVICE_URL: http://ai-service:8001/api/v1
       CONTENT_AGENT_ENABLED: ${CONTENT_AGENT_ENABLED:-false}
       CONTENT_AGENT_SERVICE_TOKEN: ${CONTENT_AGENT_SERVICE_TOKEN:-}
@@ -218,6 +219,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       DEBUG: ${DEBUG:-False}
+      RECSYS_ROLLOUT_PERCENT: ${RECSYS_ROLLOUT_PERCENT:-0}
       AI_SERVICE_URL: http://ai-service:8001/api/v1
       CONTENT_AGENT_ENABLED: ${CONTENT_AGENT_ENABLED:-false}
       CONTENT_AGENT_SERVICE_TOKEN: ${CONTENT_AGENT_SERVICE_TOKEN:-}
@@ -385,7 +387,8 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=15d"
+      # Recruitment + each learner's 10-day follow-up exceeds the old 15-day retention.
+      - "--storage.tsdb.retention.time=30d"
       - "--web.enable-lifecycle"
     networks:
       - lexilingo-prod

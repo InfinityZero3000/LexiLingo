@@ -62,10 +62,11 @@ async def get_or_create_daily_activity(
     return created
 
 
-async def record_weekly_leaderboard_xp(
-    db: AsyncSession, user_id: UUID, xp: int, *, league: str | None = None
+async def record_weekly_leaderboard_activity(
+    db: AsyncSession, user_id: UUID, xp: int, *, lessons: int = 0,
+    league: str | None = None,
 ) -> None:
-    """Add XP to this user's entry for the current week. Never commits.
+    """Add XP and completed lessons to this week's entry. Never commits.
 
     Monday-based week, matching `LeaderboardCRUD.get_current_week_range` — the
     two must agree or a learner gets two rows for one week.
@@ -73,7 +74,7 @@ async def record_weekly_leaderboard_xp(
     Callers must not commit on our behalf: lesson completion and challenge
     claims hold a row lock and finish their own transaction.
     """
-    if xp <= 0:
+    if xp <= 0 and lessons <= 0:
         return
 
     now = datetime.now(timezone.utc)
@@ -92,6 +93,7 @@ async def record_weekly_leaderboard_xp(
     )
     if staged is not None:
         staged.xp_earned = (staged.xp_earned or 0) + xp
+        staged.lessons_completed = (staged.lessons_completed or 0) + lessons
         if league:
             staged.league = league
         return
@@ -109,6 +111,7 @@ async def record_weekly_leaderboard_xp(
     entry = result.scalar_one_or_none()
     if entry is not None:
         entry.xp_earned = (entry.xp_earned or 0) + xp
+        entry.lessons_completed = (entry.lessons_completed or 0) + lessons
         if league:
             entry.league = league
         return
@@ -120,6 +123,7 @@ async def record_weekly_leaderboard_xp(
             week_end=week_start + timedelta(days=7),
             league=league or "bronze",
             xp_earned=xp,
+            lessons_completed=lessons,
         )
     )
 
@@ -155,7 +159,9 @@ async def record_daily_activity(
     if daily.xp_earned >= (daily.daily_goal_xp or 0):
         daily.daily_goal_met = True
     db.add(daily)
-    await record_weekly_leaderboard_xp(db, user_id, xp_earned, league=league)
+    await record_weekly_leaderboard_activity(
+        db, user_id, xp_earned, lessons=lessons_completed, league=league
+    )
     return daily
 
 

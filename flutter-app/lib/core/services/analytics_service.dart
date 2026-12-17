@@ -27,6 +27,10 @@ void trackContentInteraction({
   String? topic,
   String source = 'app',
   int? dwellMs,
+  String? recommendationId,
+  int? position,
+  String? strategyVersion,
+  String? surface,
 }) {
   trackProductEvent(
     'content_interaction',
@@ -37,6 +41,10 @@ void trackContentInteraction({
       'action': action,
       if (topic != null && topic.isNotEmpty) 'topic': topic,
       if (dwellMs != null) 'dwell_ms': dwellMs,
+      if (recommendationId != null) 'recommendation_id': recommendationId,
+      if (position != null) 'position': position,
+      if (strategyVersion != null) 'strategy_version': strategyVersion,
+      if (surface != null) 'surface': surface,
     },
   );
 }
@@ -46,7 +54,22 @@ class AnalyticsService {
     required ApiClient apiClient,
     this.batchSize = 10,
     this.flushInterval = const Duration(seconds: 1),
-  }) : _apiClient = apiClient;
+  }) : _apiClient = apiClient {
+    _owner = apiClient.progressCoordinator?.sessionUserId;
+    apiClient.progressCoordinator?.addListener(_syncOwner);
+  }
+
+  String? _owner;
+  bool _disposed = false;
+
+  void _syncOwner() {
+    final current = _apiClient.progressCoordinator?.sessionUserId;
+    if (_owner == current) return;
+    _queue.clear();
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _owner = current;
+  }
 
   final ApiClient _apiClient;
   final int batchSize;
@@ -60,6 +83,10 @@ class AnalyticsService {
     required String source,
     Map<String, Object?> properties = const {},
   }) {
+    if (_disposed ||
+        (_apiClient.progressCoordinator != null && _owner == null)) {
+      return;
+    }
     _queue.add({
       'event_id': const Uuid().v4(),
       'event_name': eventName,
@@ -78,7 +105,7 @@ class AnalyticsService {
   Future<void> flush() async {
     _flushTimer?.cancel();
     _flushTimer = null;
-    if (_isSending || _queue.isEmpty) return;
+    if (_disposed || _isSending || _queue.isEmpty) return;
 
     final count = _queue.length < batchSize ? _queue.length : batchSize;
     final events = _queue.sublist(0, count);
@@ -86,11 +113,20 @@ class AnalyticsService {
     _isSending = true;
 
     try {
-      await _apiClient.post(
-        '/analytics/events',
-        body: {'events': events},
-        timeout: const Duration(seconds: 5),
-      );
+      const path = '/analytics/events';
+      const timeout = Duration(seconds: 5);
+      final body = {'events': events};
+      final owner = _owner;
+      if (owner == null) {
+        await _apiClient.post(path, body: body, timeout: timeout);
+      } else {
+        await _apiClient.postForUser(
+          path,
+          userId: owner,
+          body: body,
+          timeout: timeout,
+        );
+      }
     } catch (_) {
     } finally {
       _isSending = false;
@@ -99,6 +135,9 @@ class AnalyticsService {
   }
 
   void dispose() {
+    _disposed = true;
+    _queue.clear();
+    _apiClient.progressCoordinator?.removeListener(_syncOwner);
     _flushTimer?.cancel();
   }
 }

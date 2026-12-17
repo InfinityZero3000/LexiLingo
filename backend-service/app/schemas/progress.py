@@ -157,6 +157,7 @@ class LessonCompleteResponse(BaseModel):
     final_score: float
     pass_threshold: int = Field(..., ge=0, le=100)
     total_xp_earned: int
+    unit_gems_awarded: int = 0
     time_spent_seconds: int
     accuracy: float = Field(..., ge=0.0, le=100.0)
     stars_earned: int = Field(..., ge=0, le=3)
@@ -205,6 +206,10 @@ class UnitProgressRoadmap(BaseModel):
     """Unit progress for roadmap display"""
     unit_id: UUID
     unit_number: int
+    reward_gems: int
+    reward_claimed: bool
+    bonus_gems: int
+    bonus_claimed: bool
     title: str
     description: Optional[str] = None
     

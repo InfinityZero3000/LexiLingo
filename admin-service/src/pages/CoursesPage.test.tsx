@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "../lib/i18n";
@@ -107,4 +107,20 @@ describe("CoursesPage agent launcher", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /create course/i })[0]);
     await waitFor(() => expect(document.querySelector(".form-agent-callout")).not.toBeNull());
   });
+});
+
+it("keeps B2 results when the A1 request finishes late", async () => {
+  let finish!: (value: unknown) => void;
+  const rows = (level: string) => ({ data: { courses: [{ id: level, title: level + " course", level }], total: 1 } });
+  api.listCoursesAdmin.mockImplementation(({ level }) =>
+    level === "A1" ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(rows(level)),
+  );
+  mount();
+  const filter = screen.getByRole("option", { name: "A1" }).closest("select")!;
+  fireEvent.change(filter, { target: { value: "A1" } });
+  fireEvent.change(filter, { target: { value: "B2" } });
+  await screen.findByText("B2 course");
+  await act(async () => finish(rows("A1")));
+  expect(screen.queryByText("A1 course")).toBeNull();
+  expect(screen.getByText("B2 course")).toBeTruthy();
 });

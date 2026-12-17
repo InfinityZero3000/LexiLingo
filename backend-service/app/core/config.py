@@ -4,14 +4,16 @@ Application configuration
 Using Pydantic settings for type-safe configuration
 """
 
-import re
+import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Get project root directory and load environment files explicitly.
 # Always load .env first, then override with .env.production in production mode.
@@ -32,6 +34,35 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
     PORT: int = 8000
+
+    # A campaign is a fixed enrollment cohort; existing participants keep their
+    # seven-day follow-up when recruitment closes. No dates means closed in prod.
+    LEARNING_EVAL_CAMPAIGN_ID: str = ""
+    LEARNING_EVAL_REMINDERS_ENABLED: bool = False
+    LEARNING_EVAL_ENROLLMENT_OPENS_AT: datetime | None = None
+    LEARNING_EVAL_ENROLLMENT_CLOSES_AT: datetime | None = None
+
+    @field_validator(
+        "LEARNING_EVAL_ENROLLMENT_OPENS_AT",
+        "LEARNING_EVAL_ENROLLMENT_CLOSES_AT",
+        "LEARNER_STATE_INTERNAL_TOKEN_PREVIOUS_EXPIRES_AT",
+        mode="before",
+    )
+    @classmethod
+    def empty_optional_datetime(cls, value):
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def validate_learning_campaign(self):
+        start, end = self.LEARNING_EVAL_ENROLLMENT_OPENS_AT, self.LEARNING_EVAL_ENROLLMENT_CLOSES_AT
+        if bool(start) != bool(end):
+            raise ValueError("Both learning-eval enrollment dates are required")
+        if start is not None and end is not None:
+            if start.utcoffset() is None or end.utcoffset() is None:
+                raise ValueError("Learning-eval enrollment dates must include a timezone")
+            if end <= start or not self.LEARNING_EVAL_CAMPAIGN_ID.strip():
+                raise ValueError("Learning-eval campaign needs an ID and closes after it opens")
+        return self
 
     @field_validator("DEBUG", mode="before")
     @classmethod
@@ -131,7 +162,7 @@ class Settings(BaseSettings):
     # so these stay off unless an operator needs them.
     ADMIN_CODE_LOGIN_ENABLED: bool = False
     CORS_ALLOW_ORIGIN_REGEX: str = r"https?://([a-zA-Z0-9-]+\.)*lexilingo\.me(:\d+)?"
-    ALLOWED_HOSTS: list[str] = [
+    ALLOWED_HOSTS: Annotated[list[str], NoDecode] = [
         "api.lexilingo.me",
         "*.lexilingo.me",
         "lexilingo-backend.onrender.com",
@@ -142,6 +173,8 @@ class Settings(BaseSettings):
     def parse_allowed_hosts(cls, value):
         """Accept either JSON/list values or a comma-separated env var."""
         if isinstance(value, str):
+            if value.lstrip().startswith("["):
+                return json.loads(value)
             return [host.strip() for host in value.split(",") if host.strip()]
         return value
 
@@ -393,6 +426,7 @@ class Settings(BaseSettings):
 
     # Event Worker — drains the content_interaction Redis Stream and
     # recomputes recommender insights off the request path.
+    RECSYS_ROLLOUT_PERCENT: int = Field(default=0, ge=0, le=100)
     EVENT_WORKER_DRAIN_INTERVAL_SECONDS: int = 10
     EVENT_WORKER_DRAIN_BATCH_SIZE: int = 500
     REMINDER_REVIEW_ROUTE: str = "/vocabulary/review"

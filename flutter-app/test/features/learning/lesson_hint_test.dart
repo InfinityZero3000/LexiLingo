@@ -1,7 +1,10 @@
 import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/error/exceptions.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/features/learning/data/datasources/learning_remote_datasource.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_attempt.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
@@ -154,4 +157,45 @@ void main() {
     final style = tester.widget<Text>(find.text('c')).style!;
     expect(style.decoration, TextDecoration.lineThrough);
   });
+
+  test(
+    'remote data source parses unwrapped ApiClient.post hint payload',
+    () async {
+      final api = _FakeHintApiClient({
+        'kind': 'eliminate',
+        'eliminated': ['a', 'c'],
+        'text': null,
+        'hints_remaining': 1,
+      });
+      final ds = LearningRemoteDataSourceImpl(apiClient: api);
+      final json = await ds.requestHint(attemptId: 'att-1', questionId: 'q1');
+      final hint = LessonHint.fromJson(json);
+
+      expect(hint.kind, 'eliminate');
+      expect(hint.eliminated, ['a', 'c']);
+      expect(hint.hintsRemaining, 1);
+    },
+  );
+
+  test('remote data source throws ServerException on empty hint payload', () {
+    final ds = LearningRemoteDataSourceImpl(apiClient: _FakeHintApiClient({}));
+    expect(
+      () => ds.requestHint(attemptId: 'att-1', questionId: 'q1'),
+      throwsA(isA<ServerException>()),
+    );
+  });
+}
+
+class _FakeHintApiClient extends Fake implements ApiClient {
+  _FakeHintApiClient(this.response);
+
+  final Map<String, dynamic> response;
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, String>? headers,
+    Object? body,
+    Duration? timeout,
+  }) async => response;
 }

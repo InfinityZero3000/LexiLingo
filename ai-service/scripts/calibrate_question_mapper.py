@@ -158,8 +158,8 @@ def confusion(wrong: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def rank_rows(rows: list[dict[str, Any]], embedder: Any) -> list[dict[str, Any]]:
     ids = sorted(card_concepts())
-    matrix = embedder.embed_texts([description_text(i) for i in ids])
-    vecs = embedder.embed_texts([r["text"] for r in rows])
+    matrix = embedder.embed_texts([description_text(i) for i in ids], allow_cloud=False)
+    vecs = embedder.embed_texts([r["text"] for r in rows], allow_cloud=False)
     out = []
     for r, v in zip(rows, vecs):
         pred, sim, margin = rank_vector(v, matrix, ids)
@@ -232,10 +232,11 @@ async def main(argv: list[str] | None = None, chat: ChatFn | None = None, embedd
 
         embedder = EmbeddingServiceV3()
     calib, test = split_rows(rows)
+    ranked = rank_rows(calib, embedder), rank_rows(test, embedder)
     if getattr(embedder, "_fallback_mode", False):
         print("embedder is in hash-fallback mode; thresholds from it would mean nothing")
         return 2
-    report = build_report(rank_rows(calib, embedder), rank_rows(test, embedder))
+    report = build_report(*ranked)
     path = Path(args.report)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")

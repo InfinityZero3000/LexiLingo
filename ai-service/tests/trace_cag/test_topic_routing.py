@@ -22,8 +22,8 @@ from api.models.v3_schemas import RetrievalBundleV3, VectorHit
 class _Embedder:
     """Two clusters: 'hotel' words point one way, 'grammar' words the other."""
 
-    def embed_texts(self, texts):
-        return np.stack([self._one(t) for t in texts])
+    def encode_batch(self, texts, *, allow_cloud=True):
+        return "test", np.stack([self._one(t) for t in texts])
 
     def embed_text(self, text):
         return self._one(text)
@@ -41,26 +41,17 @@ class _Embedder:
 
 @pytest.fixture()
 def service(monkeypatch):
-    svc = rs_module.RetrievalServiceV3.__new__(rs_module.RetrievalServiceV3)
-    svc.config = rs_module.RetrievalConfig()
-    svc.embedder = _Embedder()
-    svc._concept_cache = {
+    monkeypatch.setenv("V3_ENABLE_GRAPH_ANALYTICS", "false")
+    monkeypatch.setattr(rs_module, "get_graph_analytics", lambda kg: None)
+    concepts = {
         "topic:hotel_check_in": {"title": "Hotel Check In", "keywords": "hotel room", "level": "A2"},
         "phrase:hotel_key": {"title": "Could I have my room key", "keywords": "hotel room", "level": "A2"},
         "function:hotel_ask": {"title": "Asking at the hotel desk", "keywords": "hotel", "level": "A2"},
         "concept:grammar.articles": {"title": "When to use the article a", "keywords": "grammar article", "level": "B1"},
     }
-    svc._concept_embeddings = {
-        cid: _Embedder._one(f"{m['title']} {m['keywords']}")
-        for cid, m in svc._concept_cache.items()
-    }
-    svc._topic_ids = []
-    svc._topic_matrix = None
-    svc._refresh_topic_index()
-
     class _KG:
         def get_concepts(self_inner):
-            return svc._concept_cache
+            return concepts
 
         def get_topic_members(self_inner):
             return {"topic:hotel_check_in": ["phrase:hotel_key", "function:hotel_ask"]}
@@ -69,7 +60,8 @@ def service(monkeypatch):
             from api.models.v3_schemas import KGHits
             return KGHits(seed_nodes=list(seed_nodes), expanded_nodes=[], paths=[])
 
-    svc.kg = _KG()
+    svc = rs_module.RetrievalServiceV3(_KG())
+    svc.embedder = _Embedder()
     return svc
 
 

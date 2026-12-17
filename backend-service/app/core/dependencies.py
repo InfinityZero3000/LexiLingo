@@ -264,6 +264,23 @@ def require_permission(slug: str):
     return dependency
 
 
+def require_any_permission(*slugs: str):
+    """Allow an admin with any listed permission (or its resource manage grant)."""
+    accepted = tuple(dict.fromkeys(
+        grant for slug in slugs for grant in (slug, f"{slug.split(':', 1)[0]}:manage")
+    ))
+
+    async def dependency(
+        current_user: User = Depends(get_current_admin),
+        db: AsyncSession = Depends(get_db),
+    ) -> User:
+        if not await _has_permission(db, current_user, accepted):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Permission required: " + " or ".join(slugs))
+        return current_user
+
+    return dependency
+
+
 def require_resource(resource: str):
     """Like require_permission, with the action taken from the HTTP method (GET read, POST create...)."""
 

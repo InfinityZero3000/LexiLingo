@@ -33,6 +33,33 @@ Failures keep the last successful data and expose a retry banner. The weekly
 chart updates its animation when values change; its summary is labelled as
 seven-day XP rather than lifetime XP.
 
+## Unit milestones
+
+Completing every playable lesson in a unit credits 10 gems to the learner's
+wallet. A learner who finished before this feature can pass any lesson in that
+unit again to collect the reward. Reading a roadmap never changes the balance.
+The next lesson opens under the existing prerequisite rules regardless of game
+participation.
+
+Once the unit reward exists, the learner can open Word Scramble from the roadmap.
+The client requests `GET /api/v1/games/word-scramble?protocol=2&unit_id=<uuid>`.
+The server sets the course CEFR level and picks five words from the game catalog.
+Three server-graded correct answers earn five additional gems. A skip or rescued
+miss can restore XP under the usual game rules, but does not add a correct answer.
+
+The server records one grant per account and unit for each of `unit_complete`
+and `unit_scramble`. The grant, wallet credit and completion commit together.
+Lesson completion reports `unit_gems_awarded`. Game completion reports
+`bonus_gems_awarded`. Retrying the same game session returns its
+original amount with `already_awarded`. Replaying a lesson completion returns
+zero new gems. Neither retry changes the balance. After a lost response,
+read the wallet and the roadmap's `reward_claimed` and
+`bonus_claimed` flags to reconcile the UI. Clients hide this feature when the
+server omits `reward_gems`.
+
+See `backend-service/tests/test_unit_milestones.py` for the HTTP and database
+checks, including concurrent completion and transaction rollback.
+
 ## Deployment and historical reconciliation
 
 1. Back up the database, then run `alembic upgrade head` before deploying backend

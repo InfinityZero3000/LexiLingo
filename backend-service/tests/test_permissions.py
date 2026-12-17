@@ -111,7 +111,7 @@ def test_every_guarded_admin_route_names_a_permission_or_needs_a_super_admin():
         if get_current_admin not in found:
             continue
         named = [getattr(c, "__qualname__", "") for c in found]
-        if get_current_super_admin in found or any(n.startswith(("require_permission.", "require_resource.")) for n in named):
+        if get_current_super_admin in found or any(n.startswith(("require_permission.", "require_resource.", "require_any_permission.")) for n in named):
             continue
         if route.path not in plain_admin_ok:
             offenders.append(f"{sorted(route.methods)[0]} {route.path}")

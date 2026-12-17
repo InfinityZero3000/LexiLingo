@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 /// TTS Speed Selector Widget
 /// Allows users to select playback speed for Text-to-Speech
@@ -44,19 +43,23 @@ class TtsSpeedSelector extends StatelessWidget {
           vertical: 6,
         ),
         decoration: BoxDecoration(
-          color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.speed, size: 16, color: Theme.of(context).primaryColor),
+            Icon(
+              Icons.speed,
+              size: 16,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             const SizedBox(width: AppSpacing.xs),
             Text(
               settings.speedLabel,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: Theme.of(context).primaryColor,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           ],
@@ -92,9 +95,11 @@ class TtsSpeedSelector extends StatelessWidget {
               label: Text(_getSpeedLabel(speed)),
               selected: isSelected,
               onSelected: (_) => settings.setPlaybackSpeed(speed),
-              selectedColor: Theme.of(context).primaryColor,
+              selectedColor: Theme.of(context).colorScheme.primary,
               labelStyle: TextStyle(
-                color: isSelected ? AppColors.onGradient : null,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : null,
                 fontWeight: isSelected ? FontWeight.bold : null,
               ),
             );
@@ -149,30 +154,28 @@ class TtsSpeedSelector extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             Text(
               'voice.playbackSpeedDescription'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
             ...TtsSettingsProvider.speedOptions.map((speed) {
               final isSelected = settings.playbackSpeed == speed;
+              final primary = Theme.of(context).colorScheme.primary;
               return ListTile(
                 leading: Icon(
                   _getSpeedIcon(speed),
-                  color: isSelected ? Theme.of(context).primaryColor : null,
+                  color: isSelected ? primary : null,
                 ),
                 title: Text(
                   _getSpeedLabel(speed),
                   style: TextStyle(
                     fontWeight: isSelected ? FontWeight.bold : null,
-                    color: isSelected ? Theme.of(context).primaryColor : null,
+                    color: isSelected ? primary : null,
                   ),
                 ),
                 trailing: isSelected
-                    ? Icon(
-                        Icons.check_circle,
-                        color: Theme.of(context).primaryColor,
-                      )
+                    ? Icon(Icons.check_circle, color: primary)
                     : null,
                 onTap: () {
                   settings.setPlaybackSpeed(speed);
@@ -218,7 +221,9 @@ class TtsSpeedButton extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -227,7 +232,7 @@ class TtsSpeedButton extends StatelessWidget {
                     style: TextStyle(
                       fontSize: size * 0.3,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).primaryColor,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                 ),
@@ -278,8 +283,10 @@ class TtsSpeedButton extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? Theme.of(context).primaryColor
-                          : Colors.grey[200],
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                     ),
                     child: Text(
@@ -287,8 +294,8 @@ class TtsSpeedButton extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: isSelected
-                            ? AppColors.onGradient
-                            : Colors.black87,
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),

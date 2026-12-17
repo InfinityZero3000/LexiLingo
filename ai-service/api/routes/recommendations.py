@@ -55,10 +55,13 @@ class RankRequest(BaseModel):
 @router.post("/rank", dependencies=[Security(_verify_admin_key)])
 async def rank(body: RankRequest) -> dict:
     pipeline = await get_rec_graph()
-    return await pipeline.recommend(
+    result = await pipeline.recommend(
         user_id=body.user_id,
         profile=body.profile,
         candidates=[c.model_dump() for c in body.candidates],
         surface=body.surface,
         k=body.k,
     )
+    if result.get("metadata", {}).get("error"):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Recommendation ranking unavailable")
+    return result

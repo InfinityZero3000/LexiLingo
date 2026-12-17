@@ -112,10 +112,10 @@ export async function listNotificationCampaignJobs(
 }
 
 export async function getNotificationCampaignJob(
-  id: string
+  id: string, signal?: AbortSignal
 ): Promise<NotificationCampaignJob> {
   const res = await apiFetch<ApiResponse<NotificationCampaignJob>>(
-    `${ENV.backendUrl}/admin/notification-campaign/jobs/${id}`
+    `${ENV.backendUrl}/admin/notification-campaign/jobs/${id}`, { signal }
   );
   return res.data as NotificationCampaignJob;
 }

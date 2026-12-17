@@ -19,6 +19,14 @@ def _avatar_item(seed: str, price: int) -> dict[str, Any]:
 
 CONSUMABLE_SHOP_ITEMS: list[dict[str, Any]] = [
     {
+        "name": "Hint Pack (2)",
+        "description": "Add 2 hints to your active lesson",
+        "item_type": "hint_pack",
+        "price_gems": 5,
+        "effects": {"quantity": 2},
+        "is_available": True,
+    },
+    {
         "name": "Hint Pack (5)",
         "description": "Add 5 hints to your active lesson",
         "item_type": "hint_pack",

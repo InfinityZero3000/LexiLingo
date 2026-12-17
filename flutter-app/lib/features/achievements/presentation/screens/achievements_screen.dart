@@ -142,22 +142,24 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final unlocked = provider.unlockedCount;
     final total = provider.totalCount;
 
+    final isDark = theme.brightness == Brightness.dark;
+    final headerColors = isDark
+        ? const [Color(0xFF1B3A5C), Color(0xFF14263C)]
+        : const [AppColors.primary, AppColors.primaryDark];
+
     return Container(
       margin: const EdgeInsets.all(AppSpacing.lg),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            theme.primaryColor,
-            theme.primaryColor.withValues(alpha: 0.7),
-          ],
+          colors: headerColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: [
           BoxShadow(
-            color: theme.primaryColor.withValues(alpha: 0.3),
+            color: headerColors.first.withValues(alpha: 0.3),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),

@@ -1,0 +1,10 @@
+[Unit]
+Description=Final production campaign export after the last on-time Post-test
+
+[Timer]
+OnCalendar=2026-12-31 18:05:00 UTC
+Persistent=true
+Unit=lexilingo-research-final.service
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import 'package:lexilingo_app/features/games/presentation/screens/game_result_sc
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 
 /// Fill in the Blank game screen.
 ///
@@ -33,6 +35,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   Timer? _timer;
   int _questionIndex = 0;
   int _timeLeft = 15;
+  int _maxTimeForQuestion = 15;
   int _freezeLeft = 0;
   int _correctCount = 0;
   int? _selectedIndex;
@@ -82,6 +85,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     setState(() {
       _gameLoaded = true;
       _timeLeft = seconds;
+      _maxTimeForQuestion = _timeLeft;
       _freezeLeft = 0;
       _selectedIndex = null;
       _answered = false;
@@ -133,7 +137,10 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         break;
       case ShopItemEntity.effectExtraTime:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 20;
-        setState(() => _timeLeft += seconds);
+        setState(() {
+          _timeLeft += seconds;
+          _maxTimeForQuestion = max(_maxTimeForQuestion, _timeLeft);
+        });
         break;
       case ShopItemEntity.effectSkipToken:
         _timer?.cancel();
@@ -284,7 +291,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       await provider.completeGame(
         gameType: GameType.fillBlank,
         sessionId: game.sessionId,
-        score: _correctCount,
+        score: _correctCount * _scoreMultiplier,
         totalQuestions: game.questions.length,
         correctAnswers: _correctCount,
         rescuedIds: _rescuedIds,
@@ -343,6 +350,73 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     );
   }
 
+  Widget _optionCard(FillBlankQuestion q, int i) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final eliminated = _eliminatedIndices.contains(i);
+    final disabled =
+        _answered || _grading || _isFinishing || _powerUpPending || eliminated;
+    Color? accent;
+    IconData? icon;
+    if (eliminated) {
+      icon = Icons.close_rounded;
+    } else if (_answered && q.options[i] == _answerOf(q)) {
+      accent = theme.brightness == Brightness.dark
+          ? AppColors.greenSuccessBright
+          : AppColors.greenSuccess;
+      icon = Icons.check_circle_outline;
+    } else if (_selectedIndex == i) {
+      accent = _answered ? colors.error : colors.primary;
+      if (_answered) icon = Icons.cancel_outlined;
+    }
+    final foreground = eliminated
+        ? colors.onSurfaceVariant
+        : accent ?? colors.onSurface;
+    final background = eliminated
+        ? colors.surfaceContainerHighest
+        : Color.alphaBlend(
+            accent?.withValues(alpha: 0.1) ?? Colors.transparent,
+            colors.surfaceContainerLow,
+          );
+
+    return Material(
+      color: background,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: accent ?? colors.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: disabled ? null : () => _selectAnswer(i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: foreground, size: 18),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Expanded(
+                child: Text(
+                  q.options[i],
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                    decoration: eliminated ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -382,6 +456,16 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
             );
           }
           final q = game.questions[_questionIndex];
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final frozenColor = theme.brightness == Brightness.dark
+              ? const Color(0xFF22D3EE)
+              : const Color(0xFF0891B2);
+          final timerColor = _freezeLeft > 0
+              ? frozenColor
+              : _timeLeft <= 5
+              ? AppColors.errorBright
+              : null;
           // One elimination per question: the server names two wrong options.
           final canRevealWrongOptions =
               _eliminatedIndices.isEmpty && q.options.length > 2;
@@ -401,6 +485,19 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.md),
+                  child: Center(
+                    child: GameTimerPill(
+                      timeLeft: _timeLeft,
+                      total: _maxTimeForQuestion,
+                      frozen: _freezeLeft > 0,
+                      freezeLeft: _freezeLeft,
+                    ),
+                  ),
+                ),
+              ],
             ),
             body: ContentWidth(
               maxWidth: ContentWidth.reading,
@@ -409,13 +506,8 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                   Column(
                     children: [
                       // Progress bar
-                      LinearProgressIndicator(
-                        value: (_questionIndex) / game.questions.length,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        color: AppColors.primary,
-                        minHeight: 4,
+                      GameProgressBar(
+                        value: _questionIndex / game.questions.length,
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -434,9 +526,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           disabledTypes: {
                             if (!canRevealWrongOptions)
                               ShopItemEntity.effectRevealHint,
-                            if (_luckyCloverActive ||
-                                (_questionIndex == game.questions.length - 1 &&
-                                    !canRevealWrongOptions))
+                            if (_luckyCloverActive)
                               ShopItemEntity.effectLuckyClover,
                             if (_scoreMultiplier > 1)
                               ShopItemEntity.effectScoreMultiplier,
@@ -467,53 +557,10 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                             label: 'games.luckyCloverActive'.tr(),
                           ),
                         ),
-                      // Timer bar
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _freezeLeft > 0
-                                  ? Icons.ac_unit_rounded
-                                  : Icons.timer_outlined,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: LinearProgressIndicator(
-                                value:
-                                    (_timeLeft / game.timerSecondsPerQuestion)
-                                        .clamp(0.0, 1.0),
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                color: _timeLeft > 5
-                                    ? AppColors.primary
-                                    : AppColors.errorBright,
-                                minHeight: 6,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              'fillBlank.timerFormat'.tr(
-                                namedArgs: {'seconds': '$_timeLeft'},
-                              ),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: _timeLeft > 5
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant
-                                        : AppColors.errorBright,
-                                  ),
-                            ),
-                          ],
-                        ),
+                      GameProgressBar(
+                        value: _timeLeft / _maxTimeForQuestion,
+                        height: 8,
+                        color: timerColor,
                       ),
                       Expanded(
                         child: SingleChildScrollView(
@@ -525,21 +572,11 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                               // Question sentence
                               Container(
                                 width: double.infinity,
-                                padding: EdgeInsets.all(20),
+                                padding: const EdgeInsets.all(AppSpacing.lg),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.lg,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .shadow
-                                          .withValues(alpha: 0.06),
-                                      blurRadius: 8,
-                                    ),
-                                  ],
+                                  color: colors.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                                  border: Border.all(color: colors.outlineVariant),
                                 ),
                                 child: Text(
                                   q.sentence,
@@ -562,85 +599,22 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                 mainAxisSpacing: 12,
                                 crossAxisSpacing: 12,
                                 childAspectRatio: 2.4,
-                                children: List.generate(q.options.length, (i) {
-                                  final eliminated = _eliminatedIndices
-                                      .contains(i);
-                                  Color bg = Theme.of(
-                                    context,
-                                  ).colorScheme.surface;
-                                  Color border = Theme.of(
-                                    context,
-                                  ).colorScheme.outlineVariant;
-                                  Color text = Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface;
-                                  if (_answered) {
-                                    if (q.options[i] == _answerOf(q)) {
-                                      bg = AppColors.greenSuccess.withValues(
-                                        alpha: 0.1,
-                                      );
-                                      border = AppColors.greenSuccess;
-                                      text = AppColors.greenSuccess;
-                                    } else if (i == _selectedIndex) {
-                                      bg = Theme.of(context).colorScheme.error
-                                          .withValues(alpha: 0.1);
-                                      border = AppColors.errorBright;
-                                      text = AppColors.errorBright;
-                                    }
-                                  } else if (_selectedIndex == i) {
-                                    bg = AppColors.primary.withValues(
-                                      alpha: 0.1,
-                                    );
-                                    border = AppColors.primary;
-                                    text = AppColors.primary;
-                                  } else if (eliminated) {
-                                    bg = Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest;
-                                    text = Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant
-                                        .withValues(alpha: 0.4);
-                                  }
-                                  return GestureDetector(
-                                    onTap: _powerUpPending || eliminated
-                                        ? null
-                                        : () => _selectAnswer(i),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 200,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: bg,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadius.md,
-                                        ),
-                                        border: Border.all(
-                                          color: border,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        q.options[i],
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color: text,
-                                            ),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                  );
-                                }),
+                                children: List.generate(
+                                  q.options.length,
+                                  (i) => _optionCard(q, i),
+                                ),
                               ),
                               if (_verdict != null) ...[
                                 const SizedBox(height: AppSpacing.lg),
+                                if (_verdict == AnswerVerdict.wrong &&
+                                    _rescuedIds.contains(q.id))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                                    child: ActivePowerUpBadge(
+                                      itemType: ShopItemEntity.effectLuckyClover,
+                                      label: 'games.fx.skip_token'.tr(),
+                                    ),
+                                  ),
                                 AnswerFeedbackPanel(
                                   verdict: _verdict!,
                                   chosen: _selectedIndex == null

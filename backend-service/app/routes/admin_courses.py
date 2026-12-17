@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import invalidate_cache
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.dependencies import require_resource
+from app.core.dependencies import require_any_permission, require_resource
 from app.crud.course import CourseCRUD, LessonCRUD, UnitCRUD
 from app.crud.course_category import CourseCategoryCRUD
 from app.models.content import GrammarItem, QuestionItem, TestExam
@@ -80,6 +80,7 @@ async def invalidate_course_caches() -> None:
     await invalidate_cache("categories")
     await invalidate_cache("courses")
 require_content = require_resource("content")
+require_badge_upload = require_any_permission("achievements:create", "achievements:update")
 
 
 async def _assert_publishable(
@@ -1435,7 +1436,7 @@ def _public_media_url(request: Request, path: str) -> str:
 @router.post("/upload/badge", response_model=ApiResponse[dict])
 async def upload_badge_image(
     file: UploadFile = File(...),
-    admin_user: User = Depends(require_content)
+    admin_user: User = Depends(require_badge_upload)
 ):
     """Upload a badge image (PNG, JPG, WEBP, up to 2MB); returns its relative URL path."""
     url, filename = await _save_uploaded_image(file, "badges")
