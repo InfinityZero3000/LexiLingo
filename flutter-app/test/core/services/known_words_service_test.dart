@@ -51,8 +51,9 @@ class _FakeVocabularyRepository implements VocabularyRepository {
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  ) => throw UnimplementedError();
+    String vocabularyId, {
+    String? source,
+  }) => throw UnimplementedError();
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({

@@ -23,6 +23,7 @@ class SubmitReviewUseCase
     }
     final added = await repository.addToCollection(
       id.substring(ReviewCardEntity.draftIdPrefix.length),
+      source: 'topic_study',
     );
     return added.fold(Left.new, (saved) => _submit(saved.id, params));
   }

@@ -335,6 +335,7 @@ class _SuggestionState extends State<_Suggestion> {
       } else {
         final result = await sl<VocabularyRepository>().addToCollection(
           word.id,
+          source: 'recommendation',
         );
         if (store.session.sessionEpoch != epoch) return;
         if (result.isLeft()) {

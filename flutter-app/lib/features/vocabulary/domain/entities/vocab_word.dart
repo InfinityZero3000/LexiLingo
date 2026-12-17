@@ -12,6 +12,12 @@ class VocabWord {
   final String? partOfSpeech; // noun, verb, adjective…
   final List<String>? tags; // Topic tags, e.g. ["business", "travel"]
   final Map<String, dynamic>? translation; // {"vi": "...", "examples": [...]}
+  final String? level; // CEFR level
+  final DateTime? savedAt;
+  final String? source; // where it was saved from, e.g. "youtube"
+  final bool isBasic;
+  final bool inDeck;
+  final bool isDue;
 
   VocabWord({
     this.id,
@@ -25,6 +31,12 @@ class VocabWord {
     this.partOfSpeech,
     this.tags,
     this.translation,
+    this.level,
+    this.savedAt,
+    this.source,
+    this.isBasic = false,
+    this.inDeck = false,
+    this.isDue = false,
   });
 
   /// Preserve personal text and local IDs while filling in server metadata.
@@ -42,6 +54,12 @@ class VocabWord {
       partOfSpeech: partOfSpeech ?? remote.partOfSpeech,
       tags: tags ?? remote.tags,
       translation: {...?translation, ...?remote.translation},
+      level: remote.level ?? level,
+      savedAt: remote.savedAt ?? savedAt,
+      source: remote.source ?? source,
+      isBasic: remote.isBasic,
+      inDeck: remote.inDeck,
+      isDue: remote.isDue,
     );
   }
 

@@ -109,8 +109,9 @@ class _RecordingVocabularyRepository extends Fake
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  ) async {
+    String vocabularyId, {
+    String? source,
+  }) async {
     addedToCollection.add(vocabularyId);
     return Right(userVocabulary);
   }

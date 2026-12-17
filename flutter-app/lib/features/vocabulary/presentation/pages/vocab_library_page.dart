@@ -1,6 +1,5 @@
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -9,6 +8,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/saved_word_line.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
@@ -98,6 +99,8 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     'core-vocab': 'vocabulary.tagCore',
     'society': 'vocabulary.tagSociety',
     'history': 'vocabulary.tagHistory',
+    VocabProvider.dueFilter: 'vocabulary.filterDue',
+    VocabProvider.noDeckFilter: 'vocabulary.filterNoDeck',
   };
 
   // Pipeline bookkeeping tags, not topics a learner would filter by.
@@ -251,6 +254,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                     Expanded(
                                       child: TextField(
                                         controller: _searchController,
+                                        onChanged: vocabProvider.setSearch,
                                         decoration: InputDecoration(
                                           hintText:
                                               'vocabulary.searchPlaceholder'
@@ -995,6 +999,11 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
       onSelected: vocabProvider.setTagFilter,
       options: [
         FilterOption<String?>(value: null, label: 'vocabulary.filterAll'.tr()),
+        for (final filter in const [
+          VocabProvider.dueFilter,
+          VocabProvider.noDeckFilter,
+        ])
+          FilterOption<String?>(value: filter, label: _tagLabel(filter)),
         for (final tag in vocabProvider.availableTags)
           if (!_internalTags.contains(tag))
             FilterOption<String?>(value: tag, label: _tagLabel(tag)),
@@ -1012,6 +1021,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
 
   Widget _buildWordCard(BuildContext context, VocabWord vocabWord) {
     final colorScheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final word = vocabWord.word;
     final ipa = vocabWord.pronunciation ?? '';
     final locale = Localizations.localeOf(context).languageCode;
@@ -1042,87 +1052,59 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      AppIconTile(
-                        icon: PhosphorIconsFill.bookOpenText,
-                        color: colorScheme.primary,
-                        size: 48,
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            word,
+                            style: text.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (ipa.isNotEmpty)
+                            Text(
+                              ipa,
+                              style: text.bodySmall?.copyWith(
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          if (vocabWord.level case final level?)
+                            StatusPill(label: level),
+                        ],
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  word,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                if (ipa.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    ipa,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall!
-                                        .copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Builder(
-                              builder: (context) {
-                                final displayDef = def.isEmpty
-                                    ? 'vocabulary.noDefinitionYet'.tr()
-                                    : def;
-                                return Text(
-                                  displayDef,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium!
-                                      .copyWith(
-                                        color: def.isEmpty
-                                            ? Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant
-                                                  .withValues(alpha: 0.45)
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
-                                        fontStyle: def.isEmpty
-                                            ? FontStyle.italic
-                                            : FontStyle.normal,
-                                      ),
-                                );
-                              },
-                            ),
-                          ],
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        def.isEmpty ? 'vocabulary.noDefinitionYet'.tr() : def,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontStyle: def.isEmpty ? FontStyle.italic : null,
                         ),
                       ),
+                      if (savedWordLine(
+                            vocabWord,
+                            Localizations.localeOf(context).toString(),
+                          )
+                          case final line?) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          line,
+                          style: text.bodySmall?.copyWith(
+                            color: colorScheme.outline,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  size: 20,
-                ),
+                SpeakIconButton(text: word, audioUrl: vocabWord.recording),
               ],
             ),
           ),

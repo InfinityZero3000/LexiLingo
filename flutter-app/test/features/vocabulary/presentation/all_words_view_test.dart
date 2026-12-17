@@ -70,7 +70,10 @@ class _Source implements VocabularyRemoteDataSource {
   }
 
   @override
-  Future<UserVocabularyModel> addToCollection(String vocabularyId) async {
+  Future<UserVocabularyModel> addToCollection(
+    String vocabularyId, {
+    String? source,
+  }) async {
     saved.add(vocabularyId);
     throw StateError('not needed: the view only waits for success');
   }
@@ -104,6 +107,52 @@ Future<VocabProvider> _pump(
 }
 
 void main() {
+  testWidgets('a saved word card fits a narrow screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _Repo([
+      VocabWord(
+        word: 'internationalisation',
+        definition: 'making something work across many countries and cultures',
+        pronunciation: '/ˌɪntəˌnæʃənəlaɪˈzeɪʃən/',
+        level: 'C2',
+        savedAt: DateTime(2026, 1, 1),
+        source: 'course_lesson',
+        isBasic: true,
+      ),
+    ]);
+    final vocab = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+    );
+    await vocab.loadWords();
+    addTearDown(vocab.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: vocab,
+        child: MaterialApp(
+          home: const VocabLibraryPage(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+              // Untranslated keys are far longer than the real strings.
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('internationalisation'), findsOneWidget);
+    expect(find.textContaining('vocabulary.savedOn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('starts at the working level', (tester) async {
     final source = _Source(3);
     final repo = _Repo(const []);
@@ -153,10 +202,14 @@ void main() {
     expect(tester.getSize(chip).height, greaterThanOrEqualTo(44));
     expect(tester.getCenter(all).dy, closeTo(tester.getCenter(chip).dy, 1));
     expect(find.text('Seed'), findsNothing);
+    await tester.ensureVisible(find.text('Pets'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pets'));
     await tester.pumpAndSettle();
     expect(vocab.selectedTag, 'pets');
     expect(vocab.filteredWords.single.word, 'cat');
+    await tester.ensureVisible(all);
+    await tester.pumpAndSettle();
     await tester.tap(all);
     await tester.pumpAndSettle();
     expect(vocab.selectedTag, isNull);

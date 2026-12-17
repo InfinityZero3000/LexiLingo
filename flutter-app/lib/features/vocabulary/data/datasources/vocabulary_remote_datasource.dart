@@ -49,7 +49,10 @@ abstract class VocabularyRemoteDataSource {
   });
 
   /// Add vocabulary to user's collection
-  Future<UserVocabularyModel> addToCollection(String vocabularyId);
+  Future<UserVocabularyModel> addToCollection(
+    String vocabularyId, {
+    String? source,
+  });
 
   /// Get due vocabulary for review
   Future<List<UserVocabularyModel>> getDueVocabulary({int limit = 20});
@@ -235,11 +238,15 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   }
 
   @override
-  Future<UserVocabularyModel> addToCollection(String vocabularyId) async {
+  Future<UserVocabularyModel> addToCollection(
+    String vocabularyId, {
+    String? source,
+  }) async {
     try {
       final owner = apiClient.progressCoordinator?.sessionUserId;
       final path =
-          '/vocabulary/collection?vocabulary_id=${Uri.encodeQueryComponent(vocabularyId)}';
+          '/vocabulary/collection?vocabulary_id=${Uri.encodeQueryComponent(vocabularyId)}'
+          '${source == null ? '' : '&source_type=$source'}';
       final response = owner == null
           ? await apiClient.post(path)
           : await apiClient.postForUser(path, userId: owner);

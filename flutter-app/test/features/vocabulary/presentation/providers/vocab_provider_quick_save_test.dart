@@ -174,6 +174,67 @@ void main() {
     },
   );
 
+  test(
+    'saved words are newest first and can be searched and filtered',
+    () async {
+      Map<String, Object?> item(
+        String word,
+        int day, {
+        bool due = false,
+        bool deck = false,
+        bool basic = false,
+      }) => {
+        'id': word,
+        'added_at': DateTime.utc(2026, 6, day).toIso8601String(),
+        'source_type': 'youtube',
+        'is_due': due,
+        'in_deck': deck,
+        'vocabulary': {
+          'word': word,
+          'definition': 'meaning of $word',
+          'is_basic': basic,
+        },
+      };
+      final api = ApiClient(
+        client: MockClient(
+          (request) async => http.Response(
+            jsonEncode({
+              'items': [
+                item('old', 1, due: true, deck: true),
+                item('new', 9),
+                item('the', 5, due: true, basic: true),
+              ],
+              'total': 3,
+            }),
+            200,
+          ),
+        ),
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+      );
+      final repo = _EmptyVocabRepository();
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: api,
+      );
+      addTearDown(provider.dispose);
+      await provider.loadWords();
+      List<String> shown() => [for (final w in provider.filteredWords) w.word];
+
+      expect(shown(), ['new', 'the', 'old']);
+      expect(provider.words.first.source, 'youtube');
+      provider.setTagFilter(VocabProvider.dueFilter);
+      expect(shown(), ['old']);
+      provider.setTagFilter(VocabProvider.noDeckFilter);
+      expect(shown(), ['new', 'the']);
+      provider.setTagFilter(null);
+      provider.setSearch('OF OL');
+      expect(shown(), ['old']);
+    },
+  );
+
   test('reloads backend collection after a global quick-save event', () async {
     var saved = false;
     final apiClient = ApiClient(

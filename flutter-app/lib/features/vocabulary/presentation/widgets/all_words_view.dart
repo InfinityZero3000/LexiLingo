@@ -140,7 +140,7 @@ class _AllWordsViewState extends State<AllWordsView> {
     if (_saving.contains(item.id)) return;
     setState(() => _saving.add(item.id));
     try {
-      await widget.dataSource.addToCollection(item.id);
+      await widget.dataSource.addToCollection(item.id, source: 'library');
       if (!mounted) return;
       setState(() => _savedNow.add(item.id));
       AppNotifier.success(
