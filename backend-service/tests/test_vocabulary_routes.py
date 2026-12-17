@@ -51,6 +51,7 @@ async def auth_client():
     mock_result.scalars.return_value.all.return_value = []
     mock_result.all.return_value = []
     mock_session = MagicMock()
+    mock_session.scalars = AsyncMock(return_value=[])
 
     async def fake_execute(query):
         return mock_result
@@ -100,6 +101,7 @@ async def no_auth_client():
     mock_result.scalars.return_value.all.return_value = []
     mock_result.all.return_value = []
     mock_session = MagicMock()
+    mock_session.scalars = AsyncMock(return_value=[])
 
     async def fake_execute(query):
         return mock_result
@@ -166,6 +168,7 @@ def _make_mock_user_vocab():
     uv.longest_streak = 0
     uv.total_xp_earned = 0
     uv.notes = None
+    uv.source_type = None
     uv.added_at = datetime.now(UTC)
     return uv
 
@@ -938,6 +941,7 @@ class TestGetWordOfDay:
         item_result.scalar_one_or_none.return_value = _make_mock_vocab_item()
 
         mock_session = MagicMock()
+        mock_session.scalars = AsyncMock(return_value=[])
         mock_session.execute = AsyncMock(side_effect=[count_result, item_result])
 
         async def mock_get_db():
@@ -986,6 +990,7 @@ class TestGetWordOfDay:
         count_result = MagicMock()
         count_result.one.return_value = (0, None)
         mock_session = MagicMock()
+        mock_session.scalars = AsyncMock(return_value=[])
         mock_session.execute = AsyncMock(return_value=count_result)
 
         async def mock_get_db():

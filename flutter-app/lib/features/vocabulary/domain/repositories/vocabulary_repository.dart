@@ -43,8 +43,9 @@ abstract class VocabularyRepository {
 
   /// Add vocabulary to user's collection
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  );
+    String vocabularyId, {
+    String? source,
+  });
 
   /// Get due vocabulary for review
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({

@@ -121,10 +121,14 @@ class VocabularyRepositoryImpl implements VocabularyRepository {
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  ) async {
+    String vocabularyId, {
+    String? source,
+  }) async {
     try {
-      final model = await remoteDataSource.addToCollection(vocabularyId);
+      final model = await remoteDataSource.addToCollection(
+        vocabularyId,
+        source: source,
+      );
       return Right(model.toEntity());
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));

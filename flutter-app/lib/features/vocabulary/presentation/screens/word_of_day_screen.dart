@@ -313,7 +313,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
     HapticFeedback.lightImpact();
     setState(() => _saving = true);
     final repo = sl<VocabularyRepository>();
-    final result = await repo.addToCollection(word.id);
+    final result = await repo.addToCollection(word.id, source: 'word_of_day');
     if (!mounted) return;
     setState(() => _saving = false);
     result.fold((_) => AppNotifier.error('vocabulary.failedToSaveWord'.tr()), (

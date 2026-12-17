@@ -29,7 +29,7 @@ from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
-from app.models.vocabulary import VocabularyItem, VocabularyStatus
+from app.models.vocabulary import VocabularyDeckItem, VocabularyItem, VocabularyStatus
 from app.crud.vocabulary import _reviewable_conditions, USER_SAVED_PLACEHOLDER, vocabulary_crud
 from app.services.streak_service import update_user_streak
 from app.services.xp_service import (
@@ -391,6 +391,14 @@ async def get_user_collection(
         offset=offset
     )
 
+    decked = set(
+        await db.scalars(
+            select(VocabularyDeckItem.user_vocabulary_id).where(
+                VocabularyDeckItem.user_vocabulary_id.in_([uv.id for uv in user_vocab_list])
+            )
+        )
+    )
+
     # Build response using the already-loaded relationship
     items_with_vocab = []
     for uv in user_vocab_list:
@@ -400,7 +408,8 @@ async def get_user_collection(
                 **uv.__dict__,
                 "vocabulary": vocab_item,
                 "is_due": uv.is_due,
-                "accuracy": uv.accuracy
+                "accuracy": uv.accuracy,
+                "in_deck": uv.id in decked,
             })
     
     total = await vocabulary_crud.count_user_vocabulary(
@@ -421,6 +430,7 @@ async def get_user_collection(
 @router.post("/collection", response_model=UserVocabularyResponse, status_code=status.HTTP_201_CREATED)
 async def add_to_collection(
     vocabulary_id: uuid.UUID,
+    source_type: Optional[str] = Query(None, max_length=30, pattern="^[a-z_]+$"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -446,7 +456,8 @@ async def add_to_collection(
     user_vocab = await vocabulary_crud.add_to_collection(
         db,
         user_id=current_user.id,
-        vocabulary_id=vocabulary_id
+        vocabulary_id=vocabulary_id,
+        source_type=source_type,
     )
     
     return user_vocab
@@ -552,6 +563,7 @@ async def quick_save_to_collection(
         user_id=current_user.id,
         vocabulary_id=vocab_item.id,
         review_now=request.review_now,
+        source_type=request.source_type[:30] if request.source_type else None,
     )
     rescheduled = (
         await vocabulary_crud.mark_resaved(db, user_vocab)

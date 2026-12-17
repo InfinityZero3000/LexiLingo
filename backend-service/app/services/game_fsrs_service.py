@@ -97,6 +97,7 @@ async def _get_or_create_vocabulary_row(
         user_vocabulary = UserVocabulary(
             user_id=user_id,
             vocabulary_id=vocabulary_id,
+            source_type="game",
             status=VocabularyStatus.LEARNING,
             ease_factor=2.5,
             interval=1,
