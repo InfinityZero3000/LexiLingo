@@ -9,6 +9,7 @@ from app.models.games import GameWord
 from app.models.vocabulary import UserVocabulary, VocabularyItem
 from app.services.game_fsrs_service import record_game_vocab_lapse
 from app.services.reference_content import fetch_reference
+from app.services.vocabulary_catalog import upsert_vocabulary_batch
 from app.services.vocabulary_provenance import invalidate_edited_provenance
 
 
@@ -19,7 +20,11 @@ async def test_a_saved_word_is_not_offered_to_other_learners(
     saved = await async_client.post(
         "/api/v1/vocabulary/collection/quick-save",
         headers=auth_headers,
-        json={"word": "zzprivate", "definition": "text only its author chose"},
+        json={
+            "word": "zzprivate",
+            "definition": "text only its author chose",
+            "translation": "nghia rieng",
+        },
     )
     assert saved.status_code in (200, 201), saved.text
     item = await db_session.scalar(select(VocabularyItem).where(VocabularyItem.word == "zzprivate"))
@@ -60,6 +65,25 @@ async def test_a_saved_word_is_not_offered_to_other_learners(
     item.difficulty_level = "B2"
     invalidate_edited_provenance(item)
     assert item.content_status == "user"
+
+    # An admin rewriting the definition makes it a catalogue word.
+    await db_session.commit()
+    await db_session.refresh(item)
+    item.definition = "an edited definition"
+    invalidate_edited_provenance(item)
+    assert (item.content_status, item.translation) == ("unverified", None)
+    await db_session.rollback()
+    await db_session.refresh(item)
+    await db_session.refresh(test_user)
+
+    # So does a course that teaches it, with the course's own text.
+    await upsert_vocabulary_batch(
+        db_session,
+        [{"word": "zzprivate", "part_of_speech": "noun", "definition": "the course text"}],
+    )
+    await db_session.commit()
+    await db_session.refresh(item)
+    assert (item.content_status, item.definition) == ("unverified", "the course text")
 
     # Its author still reviews it.
     mine = await async_client.get("/api/v1/vocabulary/collection", headers=auth_headers)
