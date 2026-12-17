@@ -300,3 +300,16 @@ async def test_function_words_are_saved_but_never_due(client, db_session, test_u
     assert await vocabulary_crud.count_due_vocabulary(db_session, test_user.id) == 1
     rows = (await db_session.scalars(select(UserVocabulary).where(UserVocabulary.user_id == test_user.id))).all()
     assert len(rows) == 3
+
+
+@pytest.mark.asyncio
+async def test_saved_word_keeps_its_first_source_and_lists_deck_membership(client, test_user):
+    await _save(client)
+    again = await client.post(URL, json={"word": "apple", "source_type": "youtube"})
+    assert again.status_code == 201, again.text
+
+    listed = await client.get("/api/v1/vocabulary/collection")
+    item = next(i for i in listed.json()["items"] if i["vocabulary"]["word"] == "apple")
+    assert item["source_type"] == "news"
+    assert item["in_deck"] is False
+    assert item["vocabulary"]["is_basic"] is False

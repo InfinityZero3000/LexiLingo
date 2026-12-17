@@ -498,6 +498,7 @@ class VocabularyCRUD:
         vocabulary_id: uuid.UUID,
         *,
         review_now: bool = False,
+        source_type: str | None = None,
     ) -> UserVocabulary:
         """
         Add vocabulary to user's collection using UPSERT (atomic, no race condition).
@@ -514,6 +515,7 @@ class VocabularyCRUD:
                     id=uuid.uuid4(),
                     user_id=user_id,
                     vocabulary_id=vocabulary_id,
+                    source_type=source_type,
                     status=VocabularyStatus.LEARNING,
                     ease_factor=2.5,
                     interval=1,
@@ -548,6 +550,7 @@ class VocabularyCRUD:
                 user_vocab = UserVocabulary(
                     user_id=user_id,
                     vocabulary_id=vocabulary_id,
+                    source_type=source_type,
                     status=VocabularyStatus.LEARNING,
                     ease_factor=2.5,
                     interval=1,

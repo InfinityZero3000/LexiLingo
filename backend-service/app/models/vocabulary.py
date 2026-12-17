@@ -237,6 +237,9 @@ class UserVocabulary(Base):
         index=True
     )
     
+    # Where the word was saved from (chat, youtube, topic_study...); null on old rows.
+    source_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
     # ===== SuperMemo SM-2 Algorithm Fields =====
     ease_factor: Mapped[float] = mapped_column(Float, default=2.5)
     # Range: 1.3 - 3.0 (typically)
