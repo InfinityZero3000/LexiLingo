@@ -1730,7 +1730,8 @@
     "stockLeft": "{count} LEFT",
     "boost": "Boost",
     "useEverywhere": "Doubles XP from lessons, reviews, games and reading",
-    "useForStreak": "Protects your streak on a day you miss"
+    "useForStreak": "Protects your streak on a day you miss",
+    "useBundle": "All items go straight into your inventory"
   },
   "leaderboard": {
     "title": "Leaderboard",

@@ -1594,7 +1594,8 @@
     "stockLeft": "残り {count}",
     "boost": "ブースト",
     "useEverywhere": "レッスン・復習・ゲーム・読書のXPが倍増",
-    "useForStreak": "学習できなかった日のストリークを守る"
+    "useForStreak": "学習できなかった日のストリークを守る",
+    "useBundle": "中身はすぐに持ち物に追加されます"
   },
   "leaderboard": {
     "title": "リーダーボード",

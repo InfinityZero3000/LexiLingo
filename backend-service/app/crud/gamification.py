@@ -10,6 +10,7 @@ from sqlalchemy import select, func, and_, or_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
+from app.core.shop_catalog import BUNDLE_PACKS
 from app.models.gamification import (
     Achievement, UserAchievement, UserWallet, WalletTransaction,
     LeaderboardEntry, UserFollowing, ActivityFeed, ShopItem, UserInventory
@@ -596,6 +597,22 @@ class ShopCRUD:
             if owned_result.scalar_one_or_none():
                 return None, "Avatar already owned"
         
+        # What lands in the inventory, per unit bought.
+        grants = [(item, 1)]
+        if item.item_type == "bundle":
+            contents = BUNDLE_PACKS.get((item.effects or {}).get("pack"), {})
+            # Locked like a direct purchase, so both cannot insert the same inventory row.
+            rows = await db.execute(
+                select(ShopItem)
+                .where(ShopItem.name.in_(list(contents)))
+                .order_by(ShopItem.id)
+                .with_for_update()
+            )
+            by_name = {row.name: row for row in rows.scalars()}
+            if not contents or len(by_name) < len(contents):
+                return None, "Item is not available"
+            grants = [(by_name[name], count) for name, count in contents.items()]
+
         total_cost = item.price_gems * quantity
         
         # Spend gems
@@ -615,25 +632,26 @@ class ShopCRUD:
             item.stock_quantity -= quantity
         
         # Add to inventory (or update existing)
-        result = await db.execute(
-            select(UserInventory).where(
-                and_(
-                    UserInventory.user_id == user_id,
-                    UserInventory.shop_item_id == item_id
+        for granted, per_unit in grants:
+            result = await db.execute(
+                select(UserInventory).where(
+                    and_(
+                        UserInventory.user_id == user_id,
+                        UserInventory.shop_item_id == granted.id
+                    )
                 )
             )
-        )
-        inventory = result.scalar_one_or_none()
-        
-        if inventory:
-            inventory.quantity += quantity
-        else:
-            inventory = UserInventory(
-                user_id=user_id,
-                shop_item_id=item_id,
-                quantity=quantity
-            )
-            db.add(inventory)
+            inventory = result.scalar_one_or_none()
+
+            if inventory:
+                inventory.quantity += quantity * per_unit
+            else:
+                inventory = UserInventory(
+                    user_id=user_id,
+                    shop_item_id=granted.id,
+                    quantity=quantity * per_unit
+                )
+                db.add(inventory)
         
         await db.commit()
         await db.refresh(inventory)
