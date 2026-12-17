@@ -1,28 +1,29 @@
-import 'package:lexilingo_app/core/ui/app_notifier.dart';
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
-import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
-import 'package:lexilingo_app/features/games/presentation/widgets/letter_tile.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_review_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_word_audio_button.dart';
-import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
-
-import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_review_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/letter_tile.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
+import 'package:provider/provider.dart';
 
 /// Word Scramble game screen.
 ///
 /// Presents one word at a time with shuffled letter tiles. The player taps
-/// tiles to build the answer. Includes a timer and hint button.
+/// tiles to build the answer. Includes a timer, hint card, and in-game shop
+/// power-ups dock.
 class WordScrambleScreen extends StatefulWidget {
   final String? initialLevel;
   final String? unitId;
@@ -48,9 +49,6 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   static const _levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
   static const _wordCount = 5;
 
-  final _confettiController = ConfettiController(
-    duration: const Duration(seconds: 1),
-  );
   final _reviews = <ScrambleWordReview>[];
   final _rescuedIds = <String>[];
   final _audio = GameWordAudio();
@@ -75,7 +73,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   List<String> _poolLetters = [];
   List<String?> _answerSlots = [];
 
-  /// Slots the server filled with Magnifying Glass; they stay put.
+  /// Slots the server filled with Magnifying Glass; they stay put even on reset.
   final Set<int> _lockedSlots = {};
   bool _checking = false;
   bool _resolving = false;
@@ -123,7 +121,6 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   void dispose() {
     _timer?.cancel();
     _audio.dispose();
-    _confettiController.dispose();
     super.dispose();
   }
 
@@ -174,7 +171,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     _timer?.cancel();
     if (game.timerSeconds <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_usingPowerUp) return;
+      if (_usingPowerUp || _checking || _resolving) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);
@@ -189,6 +186,23 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     _poolLetters = List<String>.of(_word.shuffledLetters);
     _answerSlots = List<String?>.filled(_poolLetters.length, null);
     _lockedSlots.clear();
+    _wrongArrangement = false;
+  }
+
+  /// Clears user-placed letters back into the pool while preserving any
+  /// server-revealed [_lockedSlots] from Magnifying Glass.
+  void _resetUnlockedLetters() {
+    for (var i = 0; i < _answerSlots.length; i++) {
+      if (_lockedSlots.contains(i)) continue;
+      final letter = _answerSlots[i];
+      if (letter != null) {
+        final emptyPool = _poolLetters.indexOf('');
+        if (emptyPool >= 0) {
+          _poolLetters[emptyPool] = letter;
+        }
+        _answerSlots[i] = null;
+      }
+    }
     _wrongArrangement = false;
   }
 
@@ -207,7 +221,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   bool _onPowerUpUsed(String itemType, Map<String, dynamic> effects) {
-    if (_feedback != null || _isFinishing) return false;
+    if (_feedback != null || _isFinishing || _resolving) return false;
     switch (itemType) {
       case ShopItemEntity.effectTimeFreeze:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 10;
@@ -285,7 +299,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapPool(int index) {
-    if (_feedback != null || _isFinishing || _checking) return;
+    if (_feedback != null || _isFinishing || _checking || _resolving) return;
     final slotIndex = _answerSlots.indexOf(null);
     final letter = _poolLetters[index];
     if (slotIndex == -1 || letter.isEmpty) return;
@@ -322,10 +336,12 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       if (correct) _applyReveal(result.reveal);
     }
     if (correct) {
+      HapticFeedback.lightImpact();
       _resolveWord(AnswerVerdict.correct, answer: answer);
       return;
     }
 
+    HapticFeedback.heavyImpact();
     setState(() {
       _lastWrongAnswer = answer;
       _wrongArrangement = true;
@@ -333,9 +349,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapSlot(int index) {
-    if (_feedback != null || _isFinishing || _checking) return;
+    if (_feedback != null || _isFinishing || _checking || _resolving) return;
     final letter = _answerSlots[index];
     if (letter == null || _lockedSlots.contains(index)) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _answerSlots[index] = null;
       _poolLetters[_poolLetters.indexOf('')] = letter;
@@ -349,13 +366,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     if (verdict != AnswerVerdict.correct && !_isPractice) {
       // Timed out, skipped or given up: the server records the miss and
       // sends the word to show.
-      _resolving = true;
+      setState(() => _resolving = true);
       final result = await context.read<GamesProvider>().resolveItem(
         _game!.sessionId,
         _word.wordId,
       );
-      _resolving = false;
       if (!mounted) return;
+      setState(() => _resolving = false);
       if (result != null) _applyReveal(result.reveal);
     }
     final feedback = ScrambleWordReview(
@@ -368,7 +385,6 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       _feedback = feedback;
       _reviews.add(feedback);
     });
-    if (verdict == AnswerVerdict.correct) _confettiController.play();
   }
 
   void _nextWord() {
@@ -396,7 +412,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   ];
 
   Future<void> _abandonGame() async {
-    if (_isFinishing || _exitDialogOpen || _usingPowerUp) return;
+    if (_isFinishing || _exitDialogOpen || _usingPowerUp || _resolving) return;
     _exitDialogOpen = true;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -503,6 +519,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
 
     final feedback = _feedback;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final progressValue =
+        (_currentWordIndex + (feedback == null ? 0 : 1)) / game.words.length;
+
     return PopScope(
       canPop: _isPractice,
       onPopInvokedWithResult: (didPop, _) {
@@ -510,6 +530,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          surfaceTintColor: Colors.transparent,
           title: Text(
             'wordScramble.wordProgress'.tr(
               namedArgs: {
@@ -517,21 +538,25 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                 'total': '${game.words.length}',
               },
             ),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.lg),
-              child: Text(game.cefrLevel, style: theme.textTheme.labelLarge),
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: Center(child: GameTagPill(label: game.cefrLevel)),
             ),
             if (feedback == null && game.timerSeconds > 0)
               Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.md),
                 child: Center(
-                  child: _TimerDisplay(
+                  child: GameTimerPill(
                     key: _fx.clock,
                     timeLeft: _timeLeft,
                     total: game.timerSeconds,
                     frozen: _freezeLeft > 0,
+                    freezeLeft: _freezeLeft,
                   ),
                 ),
               ),
@@ -541,69 +566,29 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
           maxWidth: ContentWidth.reading,
           child: Column(
             children: [
-              LinearProgressIndicator(
-                value:
-                    (_currentWordIndex + (feedback == null ? 0 : 1)) /
-                    game.words.length,
-                minHeight: 4,
+              GameProgressBar(
+                value: progressValue,
+                height: 10,
+                color: AppColorRoles.primary(isDark),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
               ),
               Expanded(
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    SingleChildScrollView(
-                      key: ValueKey((_currentWordIndex, feedback != null)),
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: feedback == null
-                          ? _buildPuzzle(context, game)
-                          : Column(
-                              children: [
-                                if (!_isPractice &&
-                                    feedback.verdict == AnswerVerdict.correct)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: AppSpacing.md,
-                                    ),
-                                    child: _XpPopup(
-                                      text: '+${_word.xpValue} XP',
-                                    ),
-                                  ),
-                                Semantics(
-                                  liveRegion: true,
-                                  child: feedback.buildFeedback(
-                                    trailing: GameWordAudioButton(
-                                      audio: _audio,
-                                      word: feedback.word.word,
-                                    ),
-                                  ),
-                                ),
-                                if (_rescuedIds.contains(feedback.word.wordId))
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: AppSpacing.sm,
-                                    ),
-                                    child: Text(
-                                      'wordScramble.skipTokenApplied'.tr(),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                    ),
-                    IgnorePointer(
-                      child: ConfettiWidget(
-                        confettiController: _confettiController,
-                        blastDirectionality: BlastDirectionality.explosive,
-                        numberOfParticles: 20,
-                        gravity: 0.4,
-                        emissionFrequency: 0.05,
-                        colors: const [
-                          AppColors.primary,
-                          AppColors.accentYellow,
-                          AppColors.greenSuccess,
-                        ],
-                      ),
-                    ),
-                  ],
+                child: SingleChildScrollView(
+                  key: ValueKey((_currentWordIndex, feedback != null)),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.lg,
+                    AppSpacing.xl,
+                  ),
+                  child: feedback == null
+                      ? _buildPuzzle(context, game)
+                      : _buildFeedbackView(context, feedback),
                 ),
               ),
               if (feedback != null)
@@ -623,8 +608,40 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     );
   }
 
+  Widget _buildFeedbackView(BuildContext context, ScrambleWordReview feedback) {
+    final earnedXp = _word.xpValue * _scoreMultiplier;
+    return Column(
+      children: [
+        if (!_isPractice && feedback.verdict == AnswerVerdict.correct)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: _XpPopup(text: '+$earnedXp XP'),
+          ),
+        Semantics(
+          liveRegion: true,
+          child: feedback.buildFeedback(
+            trailing: GameWordAudioButton(
+              audio: _audio,
+              word: feedback.word.word,
+            ),
+          ),
+        ),
+        if (_rescuedIds.contains(feedback.word.wordId))
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: ActivePowerUpBadge(
+              itemType: ShopItemEntity.effectSkipToken,
+              label: 'wordScramble.skipTokenApplied'.tr(),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildSetup(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColorRoles.primary(isDark);
     final difficulty = switch (_selectedLevel) {
       'A1' => 'beginner',
       'A2' => 'elementary',
@@ -640,63 +657,99 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.xl),
             children: [
-              Icon(
-                GameType.wordScramble.icon,
-                size: 48,
-                color: AppColors.primary,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              if (widget.unitId != null) ...[
-                Text(
-                  'unitRewards.game'.tr(),
-                  style: theme.textTheme.headlineSmall,
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? theme.colorScheme.surfaceContainerLow
+                      : theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
+                  boxShadow: AppShadows.card(theme),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'unitRewards.rules'.tr(),
-                  style: theme.textTheme.bodyLarge,
-                ),
-              ] else ...[
-                Text(
-                  'wordScramble.chooseLevel'.tr(),
-                  style: theme.textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'wordScramble.roundDescription'.tr(
-                    namedArgs: {'count': '$_wordCount'},
-                  ),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final level in _levels)
-                      ChoiceChip(
-                        label: Text(level),
-                        selected: _selectedLevel == level,
-                        onSelected: _loading
-                            ? null
-                            : (_) => setState(() {
-                                _selectedLevel = level;
-                                _loadFailed = false;
-                              }),
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
+                      child: Icon(
+                        GameType.wordScramble.icon,
+                        size: 36,
+                        color: primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (widget.unitId != null) ...[
+                      Text(
+                        'unitRewards.game'.tr(),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'unitRewards.rules'.tr(),
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    ] else ...[
+                      Text(
+                        'wordScramble.chooseLevel'.tr(),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'wordScramble.roundDescription'.tr(
+                          namedArgs: {'count': '$_wordCount'},
+                        ),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          for (final level in _levels)
+                            ChoiceChip(
+                              label: Text(
+                                level,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              selected: _selectedLevel == level,
+                              onSelected: _loading
+                                  ? null
+                                  : (_) => setState(() {
+                                      _selectedLevel = level;
+                                      _loadFailed = false;
+                                    }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'course.difficulty.$difficulty'.tr(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    'course.difficulty.$difficulty'.tr(),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
+              ),
               const SizedBox(height: AppSpacing.xl),
               if (_loadFailed)
                 Padding(
@@ -706,17 +759,29 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
-              FilledButton(
-                onPressed: _loading ? null : _startGame,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(kMinTapTarget, kMinTapTarget),
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: _loading ? null : _startGame,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinTapTarget, 52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                  ),
+                  child: _loading
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          'wordScramble.startButton'.tr(),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textInverted,
+                          ),
+                        ),
                 ),
-                child: _loading
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text('wordScramble.startButton'.tr()),
               ),
             ],
           ),
@@ -728,7 +793,12 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   Widget _buildPuzzle(BuildContext context, WordScrambleGame game) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColorRoles.primary(isDark);
+    final filledCount = _answerSlots.where((s) => s != null).length;
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!_isPractice)
           GamePowerUpTray(
@@ -742,14 +812,16 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                 !_isFinishing &&
                 !_usingPowerUp &&
                 !_exitDialogOpen &&
-                !_checking,
+                !_checking &&
+                !_resolving,
             disabledTypes: {
-              // The translation comes from the server when used.
+              if (game.timerSeconds <= 0) ...{
+                ShopItemEntity.effectTimeFreeze,
+                ShopItemEntity.effectExtraTime,
+              },
               if (_translationReveal != null)
                 ShopItemEntity.effectTranslateHint,
               if (_scoreMultiplier > 1) ShopItemEntity.effectScoreMultiplier,
-              // Every letter already revealed: a reveal would be spent on
-              // nothing.
               if (!_canRevealLetter) ShopItemEntity.effectRevealHint,
             },
             onUsePendingChanged: (pending) {
@@ -759,119 +831,282 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         if (_scoreMultiplier > 1)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: ActivePowerUpBadge(
-              key: _fx.multiplier,
-              itemType: ShopItemEntity.effectScoreMultiplier,
-              label: 'games.fx.xpMultiplier'.tr(
-                namedArgs: {'multiplier': '$_scoreMultiplier'},
+            child: Center(
+              child: ActivePowerUpBadge(
+                key: _fx.multiplier,
+                itemType: ShopItemEntity.effectScoreMultiplier,
+                label: 'games.fx.xpMultiplier'.tr(
+                  namedArgs: {'multiplier': '$_scoreMultiplier'},
+                ),
               ),
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
-        _HintCard(word: _word, showHint: _showHint),
-        if (_translationReveal != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: _TranslationBanner(
-              key: _fx.translation,
-              text: _translationReveal!,
+        const SizedBox(height: AppSpacing.md),
+
+        // Main Puzzle Stage Card
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: isDark ? scheme.surfaceContainerLow : scheme.surface,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(
+              color: _wrongArrangement
+                  ? scheme.error.withValues(alpha: 0.65)
+                  : scheme.outlineVariant.withValues(alpha: isDark ? 0.5 : 0.8),
+              width: _wrongArrangement ? 1.5 : 1,
             ),
+            boxShadow: AppShadows.card(theme),
           ),
-        const SizedBox(height: AppSpacing.lg),
-        Text('wordScramble.yourAnswerLabel'.tr()),
-        Wrap(
-          key: _fx.answer,
-          alignment: WrapAlignment.center,
-          children: [
-            for (var i = 0; i < _answerSlots.length; i++)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                child: Material(
-                  color: _wrongArrangement
-                      ? scheme.errorContainer
-                      : scheme.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.smAll,
-                    side: BorderSide(
-                      color: _wrongArrangement
-                          ? scheme.error
-                          : _answerSlots[i] == null
-                          ? scheme.outlineVariant
-                          : AppColors.primary,
-                    ),
+          child: Column(
+            children: [
+              _HintCard(word: _word, showHint: _showHint),
+              if (_translationReveal != null)
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: _showHint && _word.hint.isNotEmpty ? AppSpacing.sm : 0,
+                    bottom: AppSpacing.sm,
                   ),
-                  child: InkWell(
-                    borderRadius: AppRadius.smAll,
-                    onTap: _usingPowerUp || _answerSlots[i] == null
-                        ? null
-                        : () => _tapSlot(i),
-                    child: SizedBox(
-                      width: kMinTapTarget,
-                      height: 48,
-                      child: Center(
-                        child: Text(
-                          _answerSlots[i] ?? '',
-                          style: theme.textTheme.titleMedium,
-                        ),
+                  child: _TranslationBanner(
+                    key: _fx.translation,
+                    text: _translationReveal!,
+                  ),
+                ),
+              if ((_showHint && _word.hint.isNotEmpty) ||
+                  _translationReveal != null)
+                const SizedBox(height: AppSpacing.md),
+
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(child: Text(
+                    'wordScramble.yourAnswerLabel'.tr(),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  )),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.12),
+                      borderRadius: AppRadius.pillAll,
+                    ),
+                    child: Text(
+                      '$filledCount/${_answerSlots.length}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: primary,
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+
+              // Answer Slots
+              Wrap(
+                key: _fx.answer,
+                alignment: WrapAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (var i = 0; i < _answerSlots.length; i++)
+                    _AnswerSlotTile(
+                      letter: _answerSlots[i],
+                      isLocked: _lockedSlots.contains(i),
+                      isWrong: _wrongArrangement,
+                      onTap:
+                          _usingPowerUp ||
+                              _resolving ||
+                              _answerSlots[i] == null ||
+                              _lockedSlots.contains(i)
+                          ? null
+                          : () => _tapSlot(i),
+                    ),
+                ],
+              ),
+
+              if (_checking) ...[
+                const SizedBox(height: AppSpacing.md),
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+
+              if (_wrongArrangement) ...[
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: scheme.error,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            'wordScramble.tryAgain'.tr(),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.error,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                TextButton.icon(
+                  onPressed: _usingPowerUp || _resolving
+                      ? null
+                      : () => setState(_resetUnlockedLetters),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text('wordScramble.clearLetters'.tr()),
+                ),
+              ],
+            ],
+          ),
         ),
-        if (_wrongArrangement) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              'wordScramble.tryAgain'.tr(),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.error),
+
+        const SizedBox(height: AppSpacing.lg),
+
+        // Available Letter Tiles Deck
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.lg,
+          ),
+          decoration: BoxDecoration(
+            color: isDark
+                ? scheme.surfaceContainerLowest
+                : scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(
+                alpha: isDark ? 0.4 : 0.6,
+              ),
             ),
           ),
-          TextButton(
-            onPressed: _usingPowerUp ? null : () => setState(_loadLetters),
-            child: Text('wordScramble.clearLetters'.tr()),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        Text('wordScramble.availableLettersLabel'.tr()),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          alignment: WrapAlignment.center,
-          children: [
-            for (var i = 0; i < _poolLetters.length; i++)
-              if (_poolLetters[i].isEmpty)
-                const SizedBox(width: 50, height: 56)
-              else
-                LetterTile(
-                  key: ValueKey('pool_${i}_${_poolLetters[i]}'),
-                  letter: _poolLetters[i],
-                  onTap: _usingPowerUp ? null : () => _tapPool(i),
+          child: Column(
+            children: [
+              Text(
+                'wordScramble.availableLettersLabel'.tr(),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurfaceVariant,
                 ),
-          ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (var i = 0; i < _poolLetters.length; i++)
+                    if (_poolLetters[i].isEmpty)
+                      Container(
+                        width: 48,
+                        height: 54,
+                        margin: const EdgeInsets.all(AppSpacing.xs),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest.withValues(
+                            alpha: 0.35,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      )
+                    else
+                      LetterTile(
+                        key: ValueKey('pool_${i}_${_poolLetters[i]}'),
+                        letter: _poolLetters[i],
+                        onTap: _usingPowerUp || _resolving
+                            ? null
+                            : () => _tapPool(i),
+                      ),
+                ],
+              ),
+            ],
+          ),
         ),
+
         const SizedBox(height: AppSpacing.lg),
+
+        // Bottom Controls (Hint & Skip)
         Wrap(
           alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
           children: [
             OutlinedButton.icon(
-              onPressed: _usingPowerUp || _word.hint.trim().isEmpty
+              onPressed:
+                  _usingPowerUp || _resolving || _word.hint.trim().isEmpty
                   ? null
                   : () => setState(() {
                       _showHint = !_showHint;
                       _usedHint = true;
                     }),
-              icon: const Icon(Icons.lightbulb_outline),
-              label: Text('wordScramble.hintButton'.tr()),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(124, kMinTapTarget),
+                backgroundColor: _showHint
+                    ? AppColors.accentYellow.withValues(alpha: 0.16)
+                    : null,
+                side: BorderSide(
+                  color: _showHint
+                      ? AppColors.warningDark
+                      : scheme.outlineVariant,
+                  width: 1.5,
+                ),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+              ),
+              icon: Icon(
+                _showHint
+                    ? Icons.lightbulb_rounded
+                    : Icons.lightbulb_outline_rounded,
+                size: 18,
+                color: _showHint ? AppColors.warningDark : primary,
+              ),
+              label: Text(
+                'wordScramble.hintButton'.tr(),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _showHint ? scheme.onSurface : primary,
+                ),
+              ),
             ),
             TextButton(
-              onPressed: _usingPowerUp
+              onPressed: _usingPowerUp || _resolving
                   ? null
                   : () => _resolveWord(AnswerVerdict.skipped),
-              child: Text('wordScramble.skipButton'.tr()),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(96, kMinTapTarget),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+              ),
+              child: Text(
+                'wordScramble.skipButton'.tr(),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -880,53 +1115,108 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 }
 
-class _TimerDisplay extends StatelessWidget {
-  final int timeLeft;
-  final int total;
-  final bool frozen;
-  const _TimerDisplay({
-    super.key,
-    required this.timeLeft,
-    required this.total,
-    this.frozen = false,
+class _AnswerSlotTile extends StatelessWidget {
+  final String? letter;
+  final bool isLocked;
+  final bool isWrong;
+  final VoidCallback? onTap;
+
+  const _AnswerSlotTile({
+    required this.letter,
+    required this.isLocked,
+    required this.isWrong,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final ratio = total > 0 ? timeLeft / total : 0.0;
-    // Frozen time reads as ice, not as the urgency colour of the seconds left.
-    final color = frozen
-        ? AppColors.skyBlue
-        : ratio > 0.5
-        ? AppColors.greenSuccess
-        : ratio > 0.25
-        ? AppColors.orange
-        : AppColors.errorBright;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: color),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (frozen) ...[
-            Icon(Icons.ac_unit_rounded, size: 14, color: color),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          Text(
-            '${timeLeft}s',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: color,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = AppColorRoles.primary(isDark);
+    final filled = letter != null && letter!.isNotEmpty;
+    final gold = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+
+    final Color bg;
+    final Color border;
+    final Color textColor;
+    if (isWrong) {
+      bg = scheme.errorContainer;
+      border = scheme.error;
+      textColor = scheme.onErrorContainer;
+    } else if (isLocked) {
+      bg = gold.withValues(alpha: isDark ? 0.22 : 0.14);
+      border = gold;
+      textColor = isDark ? const Color(0xFFFFE9A8) : const Color(0xFF78350F);
+    } else if (filled) {
+      bg = primary.withValues(alpha: isDark ? 0.20 : 0.10);
+      border = primary;
+      textColor = scheme.onSurface;
+    } else {
+      bg = isDark
+          ? scheme.surfaceContainerHighest.withValues(alpha: 0.45)
+          : scheme.surfaceContainerLowest;
+      border = scheme.outlineVariant;
+      textColor = scheme.onSurface;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: 48,
+          height: 54,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: border,
+              width: filled || isLocked || isWrong ? 2 : 1.5,
             ),
+            boxShadow: filled && !isWrong
+                ? [
+                    BoxShadow(
+                      color: (isLocked ? gold : primary).withValues(alpha: 0.2),
+                      blurRadius: 0,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : const [],
           ),
-        ],
+          child: Stack(
+            children: [
+              Center(
+                child: filled
+                    ? Text(
+                        letter!,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: textColor,
+                        ),
+                      )
+                    : Container(
+                        width: 16,
+                        height: 2,
+                        margin: const EdgeInsets.only(top: 18),
+                        decoration: BoxDecoration(
+                          color: scheme.outlineVariant,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                      ),
+              ),
+              if (isLocked)
+                Positioned(
+                  right: 3,
+                  top: 3,
+                  child: Icon(Icons.lock_rounded, size: 11, color: gold),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -938,26 +1228,25 @@ class _TranslationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColorRoles.primary(isDark);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.purple.withValues(alpha: 0.12),
+        color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.purple.withValues(alpha: 0.4)),
+        border: Border.all(color: accent.withValues(alpha: 0.4)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.translate_rounded,
-            size: 14,
-            color: AppColors.purple,
-          ),
+          Icon(Icons.translate_rounded, size: 16, color: accent),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               text,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
                 color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
@@ -975,30 +1264,36 @@ class _HintCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final status = context.status;
     return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
       child: showHint && word.hint.isNotEmpty
           ? Container(
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.accentYellow.withValues(alpha: 0.2),
+                color: status.warningContainer,
                 borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.accentYellow),
+                border: Border.all(
+                  color: status.warning.withValues(alpha: isDark ? 0.6 : 0.8),
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    size: 14,
-                    color: AppColors.accentYellow,
+                  Icon(
+                    Icons.lightbulb_rounded,
+                    size: 18,
+                    color: status.warning,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       word.hint,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: status.onWarningContainer,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -1016,22 +1311,50 @@ class _XpPopup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final pill = Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: AppColors.greenSuccess,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: AppRadius.pillAll,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.greenSuccess.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: AppColors.surfaceLight,
-          fontWeight: FontWeight.bold,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.bolt_rounded,
+            size: 18,
+            color: AppColors.surfaceLight,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.surfaceLight,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
       ),
+    );
+    if (disableAnimations) return pill;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.84, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      child: pill,
     );
   }
 }

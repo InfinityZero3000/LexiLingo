@@ -1,6 +1,7 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
+import 'dart:math' show max;
 import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import 'package:lexilingo_app/features/games/presentation/screens/game_result_sc
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
 
 /// Grammar Quiz game screen.
 ///
@@ -33,6 +35,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   Timer? _timer;
   int _questionIndex = 0;
   int _timeLeft = 12;
+  int _maxTimeForQuestion = 12;
   int _freezeLeft = 0;
   int _correctCount = 0;
   int? _selectedIndex;
@@ -86,6 +89,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     setState(() {
       _gameLoaded = true;
       _timeLeft = game.timerSecondsPerQuestion;
+      _maxTimeForQuestion = _timeLeft;
       _freezeLeft = 0;
       _selectedIndex = null;
       _answered = false;
@@ -141,7 +145,10 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         break;
       case ShopItemEntity.effectExtraTime:
         final seconds = (effects['seconds'] as num?)?.toInt() ?? 20;
-        setState(() => _timeLeft += seconds);
+        setState(() {
+          _timeLeft += seconds;
+          _maxTimeForQuestion = max(_maxTimeForQuestion, _timeLeft);
+        });
         break;
       case ShopItemEntity.effectSkipToken:
         _timer?.cancel();
@@ -338,7 +345,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
       await provider.completeGame(
         gameType: GameType.grammarQuiz,
         sessionId: game.sessionId,
-        score: _correctCount,
+        score: _correctCount * _scoreMultiplier,
         totalQuestions: game.questions.length,
         correctAnswers: _correctCount,
         rescuedIds: _rescuedIds,
@@ -399,6 +406,72 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
 
   final _fx = PowerUpEffects();
 
+  Widget _optionCard(GrammarQuizQuestion q, int i) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final eliminated = _eliminatedIndices.contains(i);
+    final disabled =
+        _answered || _grading || _isFinishing || _powerUpPending || eliminated;
+    Color? accent;
+    IconData? icon;
+    if (eliminated) {
+      icon = Icons.close_rounded;
+    } else if (_answered && q.options[i] == _answerOf(q)) {
+      accent = theme.brightness == Brightness.dark
+          ? AppColors.greenSuccessBright
+          : AppColors.greenSuccess;
+      icon = Icons.check_circle_outline;
+    } else if (_selectedIndex == i) {
+      accent = _answered ? colors.error : colors.primary;
+      if (_answered) icon = Icons.cancel_outlined;
+    }
+    final foreground = eliminated
+        ? colors.onSurfaceVariant
+        : accent ?? colors.onSurface;
+    final background = eliminated
+        ? colors.surfaceContainerHighest
+        : Color.alphaBlend(
+            accent?.withValues(alpha: 0.1) ?? Colors.transparent,
+            colors.surfaceContainerLow,
+          );
+
+    return Material(
+      color: background,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: accent ?? colors.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: disabled ? null : () => _selectAnswer(i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.lg,
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: foreground, size: 18),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Expanded(
+                child: Text(
+                  q.options[i],
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                    decoration: eliminated ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => _fx.wrap(_buildGame(context));
 
@@ -440,6 +513,16 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
             );
           }
           final q = game.questions[_questionIndex];
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final frozenColor = theme.brightness == Brightness.dark
+              ? const Color(0xFF22D3EE)
+              : const Color(0xFF0891B2);
+          final timerColor = _freezeLeft > 0
+              ? frozenColor
+              : _timeLeft <= 4
+              ? AppColors.errorBright
+              : null;
           // One elimination per question: the server names two wrong options.
           final canRevealWrongOptions =
               _eliminatedIndices.isEmpty && q.options.length > 2;
@@ -463,11 +546,12 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: AppSpacing.md),
                   child: Center(
-                    child: _TimerWidget(
+                    child: GameTimerPill(
                       key: _fx.clock,
                       timeLeft: _timeLeft,
-                      total: game.timerSecondsPerQuestion,
+                      total: _maxTimeForQuestion,
                       frozen: _freezeLeft > 0,
+                      freezeLeft: _freezeLeft,
                     ),
                   ),
                 ),
@@ -479,13 +563,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                 children: [
                   Column(
                     children: [
-                      LinearProgressIndicator(
+                      GameProgressBar(
                         value: _questionIndex / game.questions.length,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        color: AppColors.primary,
-                        minHeight: 4,
                       ),
                       Expanded(
                         child: SingleChildScrollView(
@@ -509,10 +588,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                 disabledTypes: {
                                   if (!canRevealWrongOptions)
                                     ShopItemEntity.effectRevealHint,
-                                  if (_luckyCloverActive ||
-                                      (_questionIndex ==
-                                              game.questions.length - 1 &&
-                                          !canRevealWrongOptions))
+                                  if (_luckyCloverActive)
                                     ShopItemEntity.effectLuckyClover,
                                   if (_scoreMultiplier > 1)
                                     ShopItemEntity.effectScoreMultiplier,
@@ -550,57 +626,31 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                   ),
                                 ),
                               const SizedBox(height: AppSpacing.md),
-                              // Topic chip
-                              Chip(
-                                label: Text(
-                                  _formatTopic(game.topic),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: AppColors.primary,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                ),
-                                backgroundColor: AppColors.primary.withValues(
-                                  alpha: 0.1,
-                                ),
-                                side: const BorderSide(
-                                  color: AppColors.primary,
-                                ),
+                              GameTagPill(
+                                label: _formatTopic(game.topic),
+                                icon: Icons.school_outlined,
                               ),
                               const SizedBox(height: AppSpacing.md),
-                              // Timer bar
-                              LinearProgressIndicator(
-                                value:
-                                    (_timeLeft / game.timerSecondsPerQuestion)
-                                        .clamp(0.0, 1.0),
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                color: _timeLeft > 4
-                                    ? AppColors.primary
-                                    : AppColors.errorBright,
-                                minHeight: 6,
+                              GameProgressBar(
+                                value: _timeLeft / _maxTimeForQuestion,
+                                height: 8,
+                                padding: EdgeInsets.zero,
+                                color: timerColor,
                               ),
                               const SizedBox(height: AppSpacing.lg),
                               // Question
                               Container(
                                 key: _fx.answer,
                                 width: double.infinity,
-                                padding: EdgeInsets.all(AppSpacing.lg),
+                                padding: const EdgeInsets.all(AppSpacing.lg),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surface,
+                                  color: colors.surfaceContainerLow,
                                   borderRadius: BorderRadius.circular(
-                                    AppRadius.md,
+                                    AppRadius.lg,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .shadow
-                                          .withValues(alpha: 0.05),
-                                      blurRadius: 6,
-                                    ),
-                                  ],
+                                  border: Border.all(
+                                    color: colors.outlineVariant,
+                                  ),
                                 ),
                                 child: Text(
                                   q.question,
@@ -616,97 +666,29 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                               ),
                               const SizedBox(height: AppSpacing.lg),
                               // Answer cards
-                              ...List.generate(q.options.length, (i) {
-                                final eliminated = _eliminatedIndices.contains(
-                                  i,
-                                );
-                                Color bg = Theme.of(
-                                  context,
-                                ).colorScheme.surface;
-                                Color border = Theme.of(
-                                  context,
-                                ).colorScheme.outlineVariant;
-                                Color text = Theme.of(
-                                  context,
-                                ).colorScheme.onSurface;
-                                IconData? icon;
-                                if (_answered) {
-                                  if (q.options[i] == _answerOf(q)) {
-                                    bg = AppColors.greenSuccess.withValues(
-                                      alpha: 0.1,
-                                    );
-                                    border = AppColors.greenSuccess;
-                                    text = AppColors.greenSuccess;
-                                    icon = Icons.check_circle_outline;
-                                  } else if (i == _selectedIndex) {
-                                    bg = Theme.of(
-                                      context,
-                                    ).colorScheme.error.withValues(alpha: 0.08);
-                                    border = AppColors.errorBright;
-                                    text = AppColors.errorBright;
-                                    icon = Icons.cancel_outlined;
-                                  }
-                                } else if (_selectedIndex == i) {
-                                  bg = AppColors.primary.withValues(alpha: 0.1);
-                                  border = AppColors.primary;
-                                  text = AppColors.primary;
-                                } else if (eliminated) {
-                                  bg = Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHighest;
-                                  text = Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant
-                                      .withValues(alpha: 0.4);
-                                }
-                                return GestureDetector(
-                                  onTap: _powerUpPending || eliminated
-                                      ? null
-                                      : () => _selectAnswer(i),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
-                                    margin: const EdgeInsets.only(
-                                      bottom: AppSpacing.sm,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.lg,
-                                      vertical: AppSpacing.lg,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: bg,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.md,
-                                      ),
-                                      border: Border.all(
-                                        color: border,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        if (icon != null) ...[
-                                          Icon(icon, color: border, size: 18),
-                                          const SizedBox(width: AppSpacing.sm),
-                                        ],
-                                        Expanded(
-                                          child: Text(
-                                            q.options[i],
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w500,
-                                                  color: text,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                              ...List.generate(
+                                q.options.length,
+                                (i) => Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
                                   ),
-                                );
-                              }),
+                                  child: _optionCard(q, i),
+                                ),
+                              ),
                               if (_verdict != null) ...[
                                 const SizedBox(height: AppSpacing.sm),
+                                if (_verdict == AnswerVerdict.wrong &&
+                                    _rescuedIds.contains(q.id))
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.sm,
+                                    ),
+                                    child: ActivePowerUpBadge(
+                                      itemType:
+                                          ShopItemEntity.effectLuckyClover,
+                                      label: 'games.fx.skip_token'.tr(),
+                                    ),
+                                  ),
                                 AnswerFeedbackPanel(
                                   verdict: _verdict!,
                                   chosen: _selectedIndex == null
@@ -751,58 +733,6 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _TimerWidget extends StatelessWidget {
-  final int timeLeft;
-  final int total;
-  final bool frozen;
-  const _TimerWidget({
-    super.key,
-    required this.timeLeft,
-    required this.total,
-    this.frozen = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = total > 0 ? timeLeft / total : 0.0;
-    // Frozen time reads as ice, not as the urgency colour of the seconds left.
-    final color = frozen
-        ? AppColors.skyBlue
-        : ratio > 0.5
-        ? AppColors.greenSuccess
-        : ratio > 0.25
-        ? AppColors.orange
-        : AppColors.errorBright;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: color),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (frozen) ...[
-            Icon(Icons.ac_unit_rounded, size: 14, color: color),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          Text(
-            '${timeLeft}s',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
       ),
     );
   }

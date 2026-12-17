@@ -18,6 +18,10 @@ class ShopItemCard extends StatelessWidget {
   final bool isLoading;
   final bool isOwned;
   final String? description;
+  final VoidCallback? onUseOwned;
+  final bool isUsing;
+  final bool isEquipped;
+  final int ownedQuantity;
 
   const ShopItemCard({
     super.key,
@@ -27,12 +31,28 @@ class ShopItemCard extends StatelessWidget {
     this.isLoading = false,
     this.isOwned = false,
     this.description,
+    this.onUseOwned,
+    this.isUsing = false,
+    this.isEquipped = false,
+    this.ownedQuantity = 0,
   });
 
   bool get canAfford => userGems >= item.priceGems;
-  bool get _tappable => !item.isOutOfStock && !isOwned && !isLoading;
+  bool get _canEquip =>
+      item.isAvatar && isOwned && !isEquipped && onUseOwned != null;
+  bool get _tappable =>
+      !isLoading && !isUsing && (_canEquip || (!item.isOutOfStock && !isOwned));
   // Looks muted when unaffordable but stays tappable, to say why.
-  bool get _active => canAfford && !item.isOutOfStock && !isOwned;
+  bool get _active =>
+      _canEquip || (canAfford && !item.isOutOfStock && !isOwned);
+
+  String get _actionLabel {
+    if (item.isAvatar && isOwned) {
+      return (isEquipped ? 'shop.equipped' : 'shop.equipShort').tr();
+    }
+    if (isOwned) return 'shop.owned'.tr();
+    return (item.isOutOfStock ? 'shop.sold' : 'shop.buy').tr();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +144,32 @@ class ShopItemCard extends StatelessWidget {
                       ),
                     ),
 
+                  if (!item.isAvatar &&
+                      ownedQuantity > 0 &&
+                      !item.isLimitedStock)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.greenSuccess,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                        child: Text(
+                          '×$ownedQuantity',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.surfaceLight,
+                              ),
+                        ),
+                      ),
+                    ),
+
                   // Effect duration badge
                   if (item.effectDuration != null)
                     Positioned(
@@ -192,6 +238,34 @@ class ShopItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
+                if (!item.isAvatar &&
+                    ownedQuantity > 0 &&
+                    onUseOwned != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: isUsing || isLoading ? null : onUseOwned,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(AppSpacing.xxl),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                      foregroundColor: _getCategoryColor(
+                        context,
+                        item.category,
+                      ),
+                    ),
+                    icon: isUsing
+                        ? const SizedBox.square(
+                            dimension: 12,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.play_arrow_rounded, size: 16),
+                    label: Text(
+                      'shop.useNow'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
+
                 // Price and Buy Button
                 // A Wrap, so large text on a narrow card drops the button to its
                 // own line instead of squeezing its label away.
@@ -244,7 +318,9 @@ class ShopItemCard extends StatelessWidget {
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
-                            onTap: _tappable ? onPurchase : null,
+                            onTap: !_tappable
+                                ? null
+                                : (_canEquip ? onUseOwned : onPurchase),
                             borderRadius: BorderRadius.circular(AppRadius.sm),
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(
@@ -276,7 +352,7 @@ class ShopItemCard extends StatelessWidget {
                                       height: AppSpacing.xxl,
                                       child: Center(
                                         widthFactor: 1,
-                                        child: isLoading
+                                        child: isLoading || isUsing
                                             ? SizedBox(
                                                 width: 16,
                                                 height: 16,
@@ -284,11 +360,7 @@ class ShopItemCard extends StatelessWidget {
                                                     LottieLoadingWidget.tiny(),
                                               )
                                             : Text(
-                                                isOwned
-                                                    ? 'shop.owned'.tr()
-                                                    : item.isOutOfStock
-                                                    ? 'shop.sold'.tr()
-                                                    : 'shop.buy'.tr(),
+                                                _actionLabel,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: Theme.of(context)

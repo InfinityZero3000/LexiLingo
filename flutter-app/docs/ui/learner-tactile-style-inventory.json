@@ -33042,6 +33042,992 @@
       "category": "eligible",
       "group": 5,
       "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/screens/fill_blank_screen.dart::_FillBlankScreenState::Card::0",
+      "path": "lib/features/games/presentation/screens/fill_blank_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_FillBlankScreenState",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 362,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/fill_blank_screen.dart::_FillBlankScreenState::Card::1",
+      "path": "lib/features/games/presentation/screens/fill_blank_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_FillBlankScreenState",
+      "callKind": "Card",
+      "ordinal": 1,
+      "line": 624,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_GrammarQuizScreenState::Card::0",
+      "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_GrammarQuizScreenState",
+      "callKind": "Card",
+      "ordinal": 0,
+      "line": 409,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_GrammarQuizScreenState::Card::1",
+      "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_GrammarQuizScreenState",
+      "callKind": "Card",
+      "ordinal": 1,
+      "line": 675,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/spelling_bee_screen.dart::_SpellingBeeScreenState::BoxDecoration::4",
+      "path": "lib/features/games/presentation/screens/spelling_bee_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_SpellingBeeScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 704,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::1",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 676,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::2",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 849,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::3",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 3,
+      "line": 894,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::4",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 951,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::5",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 5,
+      "line": 999,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::BoxDecoration::6",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_WordScrambleScreenState",
+      "callKind": "BoxDecoration",
+      "ordinal": 6,
+      "line": 1029,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_AnswerSlotTile::BoxDecoration::0",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_AnswerSlotTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 1172,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_AnswerSlotTile::BoxDecoration::1",
+      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
+      "entryPoint": "surface",
+      "symbol": "_AnswerSlotTile",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 1205,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_GamePowerUpTrayState::showModalBottomSheet::0",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "overlay",
+      "symbol": "_GamePowerUpTrayState",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 122,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_GamePowerUpTrayState::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "surface",
+      "symbol": "_GamePowerUpTrayState",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 170,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_UnownedPowerUpSlot::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnownedPowerUpSlot",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 543,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_UnownedPowerUpSlot::BoxDecoration::1",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "surface",
+      "symbol": "_UnownedPowerUpSlot",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 591,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_QuickBuyPowerUpSheetState::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "surface",
+      "symbol": "_QuickBuyPowerUpSheetState",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 732,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_powerup_tray.dart::_QuickBuyPowerUpSheetState::BoxDecoration::1",
+      "path": "lib/features/games/presentation/widgets/game_powerup_tray.dart",
+      "entryPoint": "surface",
+      "symbol": "_QuickBuyPowerUpSheetState",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 780,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameProgressBar::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameProgressBar",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 49,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameProgressBar::BoxDecoration::1",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameProgressBar",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 95,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameProgressBar::BoxDecoration::2",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameProgressBar",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 112,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameTimerPill::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameTimerPill",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 160,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameTagPill::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameTagPill",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 210,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/games/presentation/widgets/game_progress_bar.dart::GameProgressBar::DecoratedBox::0",
+      "path": "lib/features/games/presentation/widgets/game_progress_bar.dart",
+      "entryPoint": "surface",
+      "symbol": "GameProgressBar",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 94,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_item_card.dart::ShopItemCard::BoxDecoration::8",
+      "path": "lib/features/gamification/presentation/widgets/shop_item_card.dart",
+      "entryPoint": "surface",
+      "symbol": "ShopItemCard",
+      "callKind": "BoxDecoration",
+      "ordinal": 8,
+      "line": 454,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::ShopPurchaseDialog::showDialog::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "overlay",
+      "symbol": "ShopPurchaseDialog",
+      "callKind": "showDialog",
+      "ordinal": 0,
+      "line": 56,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 153,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::1",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 227,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::2",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 2,
+      "line": 268,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::3",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 3,
+      "line": 351,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::4",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 4,
+      "line": 374,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::5",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 5,
+      "line": 506,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::6",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 6,
+      "line": 706,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_ShopPurchaseDialogState::BoxDecoration::7",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_ShopPurchaseDialogState",
+      "callKind": "BoxDecoration",
+      "ordinal": 7,
+      "line": 725,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_TopBadge::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_TopBadge",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 819,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_UsageGameChip::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_UsageGameChip",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 860,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_StepperButton::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_StepperButton",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 914,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart::_PresetQtyChip::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/shop_purchase_dialog.dart",
+      "entryPoint": "surface",
+      "symbol": "_PresetQtyChip",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 978,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
     }
   ],
   "boundaries": [

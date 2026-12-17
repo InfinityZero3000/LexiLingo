@@ -27,6 +27,22 @@ Color powerUpAccentColor(String itemType, {bool isDark = false}) {
   };
 }
 
+/// Localized short title, falling back to the shop's own item name.
+String powerUpDisplayName(String itemType, {String? fallbackName}) {
+  final key = 'games.powerUpNames.$itemType';
+  final translated = key.tr();
+  if (translated != key) return translated;
+  return fallbackName ?? itemType;
+}
+
+/// Localized one-line description for the quick-buy sheet.
+String powerUpShortDescription(String itemType, {String? fallbackDescription}) {
+  final key = 'games.powerUpDescs.$itemType';
+  final translated = key.tr();
+  if (translated != key) return translated;
+  return fallbackDescription ?? '';
+}
+
 /// What the burst says for each power-up, from the effect the server applied.
 String powerUpActivationLabel(String itemType, Map<String, dynamic> effects) {
   String arg(String key, Object fallback) => '${effects[key] ?? fallback}';

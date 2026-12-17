@@ -578,7 +578,7 @@
     "outOfHeartsTitle": "Te quedaste sin corazones",
     "outOfHeartsMessage": "Recarga para seguir, o repite esta lección con todos los corazones. Tu XP y tu progreso no se ven afectados.",
     "refillHearts": "Recargar corazones — {price} gemas",
-    "useHeartRefill": "Usar recarga de corazones (quedan {count})",
+    "useHeartRefill": "Usar recarga de vidas (quedan {count})",
     "refillNotEnoughGems": "Necesitas {price} gemas para recargar corazones (tienes {gems}).",
     "refillFailed": "No se pudieron recargar los corazones. Revisa tu conexión e inténtalo de nuevo.",
     "tryLessonAgain": "Repetir esta lección",
@@ -1597,8 +1597,19 @@
     "useEverywhere": "×{multiplier} XP en lecciones, repasos, juegos y lectura",
     "useForStreak": "Protege tu racha el día que no estudies",
     "useBundle": "Todo el contenido va directo a tu inventario",
-    "bundleAdded": "{count} objetos añadidos a tu inventario",
-    "boostAlreadyActive": "Ya hay un potenciador de XP activo"
+    "bundleAdded": "Se añadieron {count} objetos a tu inventario",
+    "boostAlreadyActive": "Ya hay un potenciador de XP activo",
+    "useNow": "Usar",
+    "equipShort": "Equipar",
+    "equipped": "Equipado",
+    "currentlyOwned": "Tienes: {count}",
+    "unitPriceLabel": "c/u",
+    "quantityLabel": "Cantidad",
+    "maxCanBuy": "Hasta {count}",
+    "maxShort": "Máx.",
+    "totalCostLabel": "Total",
+    "balanceAfterLabel": "Gemas tras la compra",
+    "addedManyToInventory": "{count}× {name} añadidos a tu inventario."
   },
   "leaderboard": {
     "title": "Tabla de clasificación",
@@ -2191,6 +2202,31 @@
       "mistake_shield": "Escudo activo",
       "lucky_clover": "Trébol activo",
       "pair_swap": "Pareja emparejada"
+    },
+    "buyAndUseNow": "Comprar y usar ya",
+    "powerUpNames": {
+      "time_freeze": "Congelar tiempo",
+      "extra_time": "Tiempo extra",
+      "skip_token": "Saltar pregunta",
+      "reveal_hint": "Revelar",
+      "translate_hint": "Traducir",
+      "mistake_shield": "Escudo",
+      "extra_heart": "Vida extra",
+      "lucky_clover": "Trébol de la suerte",
+      "score_multiplier": "Puntos x2",
+      "pair_swap": "Unir pareja"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Pausa la cuenta atrás durante 10 segundos.",
+      "extra_time": "Añade 20 segundos al reloj.",
+      "skip_token": "Salta esta pregunta y conserva su XP.",
+      "reveal_hint": "Revela una letra o elimina 2 opciones incorrectas.",
+      "translate_hint": "Muestra la palabra actual en vietnamita.",
+      "mistake_shield": "Anula tu próximo fallo o pérdida de vida.",
+      "extra_heart": "Añade 1 vida en esta ronda del ahorcado.",
+      "lucky_clover": "30 % de probabilidad de conservar XP en tu próximo fallo.",
+      "score_multiplier": "Duplica tu puntuación en esta ronda.",
+      "pair_swap": "Une automáticamente una pareja restante."
     }
   },
   "learning": {

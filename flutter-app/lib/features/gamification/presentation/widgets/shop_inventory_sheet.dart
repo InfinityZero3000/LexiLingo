@@ -170,6 +170,13 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
       ShopItemEntity.effectDoubleXP,
       ShopItemEntity.effectStreakFreeze,
     }.contains(item.effectType);
+    final inGames =
+        gamesUsingPowerUp(item.effectType).isNotEmpty && entry.quantity > 0;
+    final equipped =
+        item.isAvatar &&
+        item.avatarUrl != null &&
+        item.avatarUrl ==
+            context.watch<AuthProvider?>()?.currentUser?.avatarUrl;
     // Only the highest multiplier applies, so a second boost would be wasted.
     final blocked =
         item.effectType == ShopItemEntity.effectDoubleXP && xpBoostRunning;
@@ -207,16 +214,28 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
             ),
         ],
       ),
-      footer: (usable && !active && entry.quantity > 0) || item.isAvatar
+      footer: inGames
+          ? OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(kMinTapTarget),
+              ),
+              onPressed: () => Navigator.of(context)
+                ..pop()
+                ..pushNamed('/games'),
+              child: Text('shop.openGames'.tr()),
+            )
+          : (usable && !active && entry.quantity > 0) || item.isAvatar
           ? FilledButton.tonal(
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(kMinTapTarget),
               ),
-              onPressed: _usingId != null || blocked
+              onPressed: _usingId != null || blocked || equipped
                   ? null
                   : () => item.isAvatar ? _equip(entry) : _use(entry),
               child: Text(
-                item.isAvatar
+                equipped
+                    ? 'shop.equipped'.tr()
+                    : item.isAvatar
                     ? 'shop.equipNow'.tr()
                     : blocked
                     ? 'shop.boostAlreadyActive'.tr()

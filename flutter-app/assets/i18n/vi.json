@@ -1734,7 +1734,18 @@
     "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học",
     "useBundle": "Vật phẩm trong gói vào thẳng kho đồ",
     "bundleAdded": "Đã thêm {count} vật phẩm vào kho đồ",
-    "boostAlreadyActive": "Đang có XP boost"
+    "boostAlreadyActive": "Đang có XP boost",
+    "useNow": "Dùng",
+    "equipShort": "Trang bị",
+    "equipped": "Đang dùng",
+    "currentlyOwned": "Đang có: {count}",
+    "unitPriceLabel": "mỗi cái",
+    "quantityLabel": "Số lượng",
+    "maxCanBuy": "Tối đa {count}",
+    "maxShort": "Tối đa",
+    "totalCostLabel": "Tổng cộng",
+    "balanceAfterLabel": "Đá quý sau khi mua",
+    "addedManyToInventory": "Đã thêm {count}× {name} vào kho đồ của bạn."
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",
@@ -2327,6 +2338,31 @@
       "mistake_shield": "Khiên đã bật",
       "lucky_clover": "Cỏ 4 lá đã bật",
       "pair_swap": "Đã ghép một cặp"
+    },
+    "buyAndUseNow": "Mua & Dùng ngay",
+    "powerUpNames": {
+      "time_freeze": "Đóng băng",
+      "extra_time": "Thêm giờ",
+      "skip_token": "Bỏ qua",
+      "reveal_hint": "Kính lúp",
+      "translate_hint": "Dịch nhanh",
+      "mistake_shield": "Khiên chắn",
+      "extra_heart": "Thêm tim",
+      "lucky_clover": "Cỏ 4 lá",
+      "score_multiplier": "Nhân điểm",
+      "pair_swap": "Ghép nhanh"
+    },
+    "powerUpDescs": {
+      "time_freeze": "Tạm dừng đồng hồ đếm ngược trong 10 giây.",
+      "extra_time": "Cộng thêm 20 giây trực tiếp vào đồng hồ.",
+      "skip_token": "Bỏ qua câu hiện tại và vẫn giữ nguyên XP.",
+      "reveal_hint": "Mở 1 chữ cái đúng hoặc loại bỏ 2 đáp án sai.",
+      "translate_hint": "Hiện nghĩa tiếng Việt của từ hiện tại.",
+      "mistake_shield": "Chặn 1 lần đoán sai hoặc mất mạng tiếp theo.",
+      "extra_heart": "Tăng thêm 1 mạng cho ván Đoán chữ này.",
+      "lucky_clover": "30% cơ hội giữ nguyên XP ở lần chọn sai tiếp theo.",
+      "score_multiplier": "Nhân đôi điểm số của lượt chơi này.",
+      "pair_swap": "Tự động ghép đúng 1 cặp từ còn lại."
     }
   },
   "learning": {
