@@ -37,9 +37,14 @@ def invalidate_edited_provenance(item: VocabularyItem) -> None:
     attrs = inspect(item).attrs
     if any(attrs[key].history.has_changes() for key in ("word", "part_of_speech", "definition", "difficulty_level")):
         item.cefr_source = "manual"
-        # A learner's word becomes public only once its definition is replaced.
-        if item.content_status != "user" or attrs["definition"].history.has_changes():
+        if item.content_status != "user":
             item.content_status = "unverified"
+        elif attrs["definition"].history.has_changes():
+            # A learner's word becomes public only once their text is replaced,
+            # translation included.
+            item.content_status = "unverified"
+            if not attrs["translation"].history.has_changes():
+                item.translation = None
 
 
 def provenance_values(item: VocabularyItem, labels: dict) -> dict:

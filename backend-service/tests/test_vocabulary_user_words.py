@@ -20,7 +20,11 @@ async def test_a_saved_word_is_not_offered_to_other_learners(
     saved = await async_client.post(
         "/api/v1/vocabulary/collection/quick-save",
         headers=auth_headers,
-        json={"word": "zzprivate", "definition": "text only its author chose"},
+        json={
+            "word": "zzprivate",
+            "definition": "text only its author chose",
+            "translation": "nghia rieng",
+        },
     )
     assert saved.status_code in (200, 201), saved.text
     item = await db_session.scalar(select(VocabularyItem).where(VocabularyItem.word == "zzprivate"))
@@ -67,7 +71,7 @@ async def test_a_saved_word_is_not_offered_to_other_learners(
     await db_session.refresh(item)
     item.definition = "an edited definition"
     invalidate_edited_provenance(item)
-    assert item.content_status == "unverified"
+    assert (item.content_status, item.translation) == ("unverified", None)
     await db_session.rollback()
     await db_session.refresh(item)
     await db_session.refresh(test_user)
