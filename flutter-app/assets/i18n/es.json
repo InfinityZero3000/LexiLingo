@@ -420,7 +420,7 @@
       "vocabularyTitle": "Repasar vocabulario",
       "vocabularyCheckSubtitle": "Comprueba si hay palabras pendientes de repaso.",
       "vocabularyDueSubtitle": "{count} palabras esperan repaso.",
-      "vocabularyDoneSubtitle": "Hoy ya estás al día con el vocabulario.",
+      "vocabularyDoneSubtitle": "No hay palabras pendientes de repaso.",
       "vocabularyMeta": "Tarjetas de memoria",
       "courseFallbackTitle": "Elige un curso",
       "courseFallbackSubtitle": "Elige una ruta MCER y empieza tu primera lección.",

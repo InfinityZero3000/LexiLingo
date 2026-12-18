@@ -90,7 +90,7 @@ String formatXp(int xp) {
 /// Greeting, name, XP and the bell — no card, so the hero below owns the eye.
 class PersonalizedGreetingHeader extends StatelessWidget {
   final String userName;
-  final int totalXP;
+  final int? totalXP;
   final String? avatarUrl;
   final int notificationCount;
   final VoidCallback? onNotificationTap;
@@ -262,7 +262,7 @@ class _AvatarRingState extends State<_AvatarRing>
 class _XpPill extends StatelessWidget {
   const _XpPill({required this.xp});
 
-  final int xp;
+  final int? xp;
 
   @override
   Widget build(BuildContext context) {
@@ -288,8 +288,8 @@ class _XpPill extends StatelessWidget {
           Icon(Icons.star_rounded, size: 16, color: fg),
           const SizedBox(width: 4),
           CountUpText(
-            value: xp,
-            format: (value) => '${formatXp(value)} XP',
+            value: xp ?? 0,
+            format: (value) => xp == null ? '—' : '${formatXp(value)} XP',
             style: theme.textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w800,
               color: fg,
@@ -341,9 +341,7 @@ class _NotificationBellState extends State<_NotificationBell>
     if (_shookOnEntry) return;
     _shookOnEntry = true;
     if (widget.count > 0 && !MediaQuery.disableAnimationsOf(context)) {
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (mounted) _shakeController.forward();
-      });
+      _shakeController.forward();
     }
   }
 

@@ -2,13 +2,29 @@ import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart'
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+String _haystack(DailyChallengeEntity challenge) => [
+  challenge.category,
+  challenge.title,
+  challenge.description,
+  challenge.icon,
+].join(' ').toLowerCase();
+
+/// Only these quests move when a game is played: the skill drills read
+/// SkillDailyStat and XP comes from the game itself. Vocabulary review, new
+/// words and content quests are counted from other tables.
+const _gameQuestIds = {'grammar_drill', 'listening_drill', 'earn_xp'};
+
+bool isGameDailyChallenge(DailyChallengeEntity challenge) =>
+    _gameQuestIds.contains(challenge.id);
+
+String localizedChallengeDescription(DailyChallengeEntity challenge) {
+  final key = 'home.challengeTexts.${challenge.id}.description';
+  final text = key.tr(namedArgs: {'target': '${challenge.target}'});
+  return text == key ? challenge.description.trim() : text;
+}
+
 GameType gameTypeForDailyChallenge(DailyChallengeEntity challenge) {
-  final haystack = [
-    challenge.category,
-    challenge.title,
-    challenge.description,
-    challenge.icon,
-  ].join(' ').toLowerCase();
+  final haystack = _haystack(challenge);
 
   if (haystack.contains('grammar')) return GameType.grammarQuiz;
   if (haystack.contains('listening') || haystack.contains('blank')) {
@@ -29,9 +45,8 @@ GameType gameTypeForDailyChallenge(DailyChallengeEntity challenge) {
 
 DailyChallenge toGameDailyChallenge(DailyChallengeEntity challenge) {
   final gameType = gameTypeForDailyChallenge(challenge);
-  final description = challenge.description.trim().isNotEmpty
-      ? challenge.description.trim()
-      : challenge.title.trim();
+  final localized = localizedChallengeDescription(challenge);
+  final description = localized.isNotEmpty ? localized : challenge.title.trim();
 
   return DailyChallenge(
     gameType: gameType.apiKey,

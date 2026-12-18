@@ -525,6 +525,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       );
     }
     return _StepScaffold(
+      groupFooter: true,
       title: 'onboardingSurvey.pathTitle'.tr(),
       subtitle: 'onboardingSurvey.pathSubtitle'.tr(),
       footer: _submitting
@@ -623,6 +624,7 @@ class _StepScaffold extends StatelessWidget {
     required this.subtitle,
     required this.children,
     this.footer,
+    this.groupFooter = false,
   });
 
   final String title;
@@ -630,9 +632,47 @@ class _StepScaffold extends StatelessWidget {
   final List<Widget> children;
   final Widget? footer;
 
+  /// Keeps a short step together instead of pinning its buttons to the bottom
+  /// of a tall window, hundreds of pixels from the content.
+  final bool groupFooter;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (groupFooter) {
+      return Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              ...children,
+              if (footer != null) ...[
+                const SizedBox(height: AppSpacing.xl),
+                footer!,
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -420,7 +420,7 @@
       "vocabularyTitle": "Réviser le vocabulaire",
       "vocabularyCheckSubtitle": "Vérifiez si des mots sont à réviser.",
       "vocabularyDueSubtitle": "{count} mots attendent une révision.",
-      "vocabularyDoneSubtitle": "Vous êtes à jour pour le vocabulaire aujourd'hui.",
+      "vocabularyDoneSubtitle": "Aucun mot à réviser pour le moment.",
       "vocabularyMeta": "Cartes mémoire",
       "courseFallbackTitle": "Choisir un cours",
       "courseFallbackSubtitle": "Choisissez un parcours CECRL et commencez votre première leçon.",

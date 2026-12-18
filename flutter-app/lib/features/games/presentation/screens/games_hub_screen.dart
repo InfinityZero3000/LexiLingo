@@ -290,10 +290,11 @@ class _GamesHubScreenState extends State<GamesHubScreen>
   progress.DailyChallengeEntity? _selectDailyChallenge(
     DailyChallengesProvider provider,
   ) {
-    if (provider.challenges.isEmpty) return null;
-    return provider.challenges.firstWhere(
+    final playable = provider.challenges.where(isGameDailyChallenge).toList();
+    if (playable.isEmpty) return null;
+    return playable.firstWhere(
       (challenge) => !challenge.isCompleted,
-      orElse: () => provider.challenges.first,
+      orElse: () => playable.first,
     );
   }
 

@@ -420,7 +420,7 @@
       "vocabularyTitle": "単語を復習",
       "vocabularyCheckSubtitle": "復習期限の単語があるか確認しましょう。",
       "vocabularyDueSubtitle": "{count} 語が復習を待っています。",
-      "vocabularyDoneSubtitle": "今日の単語復習は完了です。",
+      "vocabularyDoneSubtitle": "復習が必要な単語はありません。",
       "vocabularyMeta": "フラッシュカード",
       "courseFallbackTitle": "コースを選ぶ",
       "courseFallbackSubtitle": "CEFR のルートを選んで最初のレッスンを始めましょう。",

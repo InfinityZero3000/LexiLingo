@@ -314,7 +314,7 @@
       "vocabularyTitle": "Review vocabulary",
       "vocabularyCheckSubtitle": "Check if any words are due for review.",
       "vocabularyDueSubtitle": "{count} words are waiting for review.",
-      "vocabularyDoneSubtitle": "You're caught up on vocabulary today.",
+      "vocabularyDoneSubtitle": "No words are due for review.",
       "vocabularyMeta": "Flashcards",
       "courseFallbackTitle": "Choose a course",
       "courseFallbackSubtitle": "Pick a CEFR path and start your first lesson.",

@@ -412,41 +412,44 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       isCorrect: isAnswer,
       isWrongPick: _answered && !isAnswer && _selectedIndex == i,
       child: Material(
-      color: background,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: accent ?? colors.outlineVariant),
-      ),
-      child: InkWell(
-        onTap: disabled ? null : () => _selectAnswer(i),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.xs,
-          ),
-          child: Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, color: foreground, size: 18),
-                const SizedBox(width: AppSpacing.xs),
-              ],
-              Expanded(
-                child: Text(
-                  q.options[i],
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: foreground,
-                    decoration: eliminated ? TextDecoration.lineThrough : null,
+        color: background,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(color: accent ?? colors.outlineVariant),
+        ),
+        child: InkWell(
+          onTap: disabled ? null : () => _selectAnswer(i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: foreground, size: 18),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    q.options[i],
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: foreground,
+                      decoration: eliminated
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
   @override
@@ -635,32 +638,35 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                               ),
                               const SizedBox(height: 20),
                               // Options grid
-                              GridView.count(
-                                physics: const NeverScrollableScrollPhysics(),
-                                shrinkWrap: true,
-                                // Two-line answers clip in half-width cells
-                                // once text is very large.
-                                crossAxisCount:
-                                    MediaQuery.textScalerOf(context).scale(14) >
-                                        14 * 1.6
-                                    ? 1
-                                    : 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio:
-                                    MediaQuery.textScalerOf(context).scale(14) >
-                                        14 * 1.6
-                                    ? 2.4
-                                    : 2.4 /
-                                          (MediaQuery.textScalerOf(
-                                                    context,
-                                                  ).scale(14) /
-                                                  14)
-                                              .clamp(1.0, 1.6),
-                                children: List.generate(
-                                  q.options.length,
-                                  (i) => _optionCard(q, i),
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final scale =
+                                      MediaQuery.textScalerOf(
+                                        context,
+                                      ).scale(14) /
+                                      14;
+                                  final single = scale > 1.6;
+                                  return GridView(
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    shrinkWrap: true,
+                                    // A fixed height: a ratio made the cells
+                                    // grow with the window.
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: single ? 1 : 2,
+                                          mainAxisSpacing: 12,
+                                          crossAxisSpacing: 12,
+                                          mainAxisExtent:
+                                              (single ? 56.0 : 72.0) *
+                                              scale.clamp(1.0, 2.6),
+                                        ),
+                                    children: List.generate(
+                                      q.options.length,
+                                      (i) => _optionCard(q, i),
+                                    ),
+                                  );
+                                },
                               ),
                               if (_verdict != null) ...[
                                 const SizedBox(height: AppSpacing.lg),
