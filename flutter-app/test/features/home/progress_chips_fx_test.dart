@@ -15,7 +15,9 @@ class _Auth extends Fake with ChangeNotifier implements AuthProvider {
   Null get currentUser => null;
 }
 
-class _Notifications extends Fake with ChangeNotifier implements NotificationProvider {
+class _Notifications extends Fake
+    with ChangeNotifier
+    implements NotificationProvider {
   @override
   int unreadCount = 1;
 
@@ -62,7 +64,9 @@ class _Level extends ChangeNotifier implements LevelProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Challenges extends Fake with ChangeNotifier implements DailyChallengesProvider {
+class _Challenges extends Fake
+    with ChangeNotifier
+    implements DailyChallengesProvider {
   @override
   List<Never> get challenges => const [];
 }
@@ -73,7 +77,9 @@ class _Shop extends Fake with ChangeNotifier implements GamificationProvider {
 }
 
 void main() {
-  testWidgets('header keeps its gradient avatar ring, XP pill and bell frame', (tester) async {
+  testWidgets('header keeps its gradient avatar ring, XP pill and bell frame', (
+    tester,
+  ) async {
     final notifications = _Notifications();
     final level = _Level();
     addTearDown(level.dispose);
@@ -82,7 +88,9 @@ void main() {
         providers: [
           ChangeNotifierProvider<LevelProvider>.value(value: level),
           ChangeNotifierProvider<AuthProvider>.value(value: _Auth()),
-          ChangeNotifierProvider<NotificationProvider>.value(value: notifications),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifications,
+          ),
         ],
         child: const MaterialApp(home: Scaffold(body: HomeHeader())),
       ),
@@ -90,7 +98,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('50 XP'), findsOneWidget);
     expect(find.bySemanticsLabel('home.openProfile'), findsOneWidget);
-    expect(find.bySemanticsLabel('home.notificationsSemantics'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('home.notificationsSemantics'),
+      findsOneWidget,
+    );
     expect(
       find.byWidgetPredicate(
         (w) =>
@@ -105,6 +116,30 @@ void main() {
     expect(find.text('75 XP'), findsOneWidget);
   });
 
+  testWidgets('header shows a dash, not 0 XP, until the total is known', (
+    tester,
+  ) async {
+    final level = _Level()
+      ..totalXP = 0
+      ..rawLevelFull = {};
+    addTearDown(level.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<LevelProvider>.value(value: level),
+          ChangeNotifierProvider<AuthProvider>.value(value: _Auth()),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: _Notifications(),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: HomeHeader())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('0 XP'), findsNothing);
+  });
+
   testWidgets('level chip counts changes but only pops upward', (tester) async {
     final level = _Level();
     addTearDown(level.dispose);
@@ -112,7 +147,9 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<LevelProvider>.value(value: level),
-          ChangeNotifierProvider<DailyChallengesProvider>.value(value: _Challenges()),
+          ChangeNotifierProvider<DailyChallengesProvider>.value(
+            value: _Challenges(),
+          ),
           ChangeNotifierProvider<GamificationProvider>.value(value: _Shop()),
         ],
         child: const MaterialApp(home: Scaffold(body: ProgressChipsRow())),

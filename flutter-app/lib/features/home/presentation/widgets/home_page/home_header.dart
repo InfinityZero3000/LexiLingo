@@ -21,9 +21,13 @@ class HomeHeader extends StatelessWidget {
 
     return Consumer2<NotificationProvider, LevelProvider>(
       builder: (context, notificationProvider, levelProvider, child) {
+        final total = levelProvider.levelStatus.totalXP;
+        final known =
+            total != 0 || levelProvider.rawLevelFull['total_xp'] != null;
         return PersonalizedGreetingHeader(
+          key: ValueKey(user?.id),
           userName: displayName,
-          totalXP: levelProvider.levelStatus.totalXP,
+          totalXP: known ? total : null,
           avatarUrl: user?.avatarUrl,
           notificationCount: notificationProvider.unreadCount,
           onNotificationTap: () {

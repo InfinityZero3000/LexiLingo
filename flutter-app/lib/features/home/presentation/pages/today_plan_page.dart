@@ -209,11 +209,7 @@ class _TodayPlanHero extends StatelessWidget {
                   color: onHero.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
-                child: Icon(
-                  Icons.route_rounded,
-                  color: onHero,
-                  size: 28,
-                ),
+                child: Icon(Icons.route_rounded, color: onHero, size: 28),
               ),
               const SizedBox(width: 12),
               Expanded(

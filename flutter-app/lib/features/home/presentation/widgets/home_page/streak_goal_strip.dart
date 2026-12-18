@@ -1,5 +1,6 @@
 import 'package:lexilingo_app/core/fx/fx.dart';
-import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart' show homeMotion;
+import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart'
+    show homeMotion;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -118,7 +119,8 @@ class StreakGoalStrip extends StatelessWidget {
                                                     },
                                                   ),
                                                   maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                   style: theme
                                                       .textTheme
                                                       .titleMedium

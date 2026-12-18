@@ -34,21 +34,19 @@ void main() {
     expect(isGameDailyChallenge(video), isFalse);
   });
 
-  test('vocabulary and grammar quests are game challenges', () {
-    final vocab = _challenge(
-      id: 'learn_new_words',
-      title: 'Word Explorer',
-      description: 'Learn 3 new words',
-      category: 'vocabulary',
-    );
-    final grammar = _challenge(
-      id: 'grammar_quiz',
-      title: 'Grammar Guru',
-      description: 'Play a grammar quiz',
-      category: 'lesson',
-    );
-    expect(isGameDailyChallenge(vocab), isTrue);
-    expect(isGameDailyChallenge(grammar), isTrue);
+  test('only quests a game can advance are game challenges', () {
+    DailyChallengeEntity quest(String id, String category) =>
+        _challenge(id: id, title: id, description: id, category: category);
+    for (final id in ['grammar_drill', 'listening_drill', 'earn_xp']) {
+      expect(isGameDailyChallenge(quest(id, 'skill')), isTrue, reason: id);
+    }
+    for (final id in ['review_flashcards', 'review_vocab', 'new_words']) {
+      expect(
+        isGameDailyChallenge(quest(id, 'vocabulary')),
+        isFalse,
+        reason: id,
+      );
+    }
   });
 
   test('without a translation the server description is kept', () {

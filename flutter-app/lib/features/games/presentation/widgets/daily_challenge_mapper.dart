@@ -9,25 +9,13 @@ String _haystack(DailyChallengeEntity challenge) => [
   challenge.icon,
 ].join(' ').toLowerCase();
 
-const _gameWords = [
-  'grammar',
-  'listening',
-  'blank',
-  'voice',
-  'speak',
-  'pronunciation',
-  'match',
-  'hangman',
-  'vocab',
-  'word',
-];
+/// Only these quests move when a game is played: the skill drills read
+/// SkillDailyStat and XP comes from the game itself. Vocabulary review, new
+/// words and content quests are counted from other tables.
+const _gameQuestIds = {'grammar_drill', 'listening_drill', 'earn_xp'};
 
-/// A video or reading quest is not something a game can finish, so the hub
-/// must not offer it as its challenge.
-bool isGameDailyChallenge(DailyChallengeEntity challenge) {
-  final haystack = _haystack(challenge);
-  return _gameWords.any(haystack.contains);
-}
+bool isGameDailyChallenge(DailyChallengeEntity challenge) =>
+    _gameQuestIds.contains(challenge.id);
 
 String localizedChallengeDescription(DailyChallengeEntity challenge) {
   final key = 'home.challengeTexts.${challenge.id}.description';
