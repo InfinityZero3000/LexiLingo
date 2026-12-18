@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_item_icon.dart';
 import 'power_up_art.dart';
 
 /// Signature accent color for each power-up item type.
@@ -25,7 +26,14 @@ Color powerUpAccentColor(String itemType, {bool isDark = false}) {
 }
 
 /// Localized short title, falling back to the shop's own item name.
-String powerUpDisplayName(String itemType, {String? fallbackName}) {
+String powerUpDisplayName(
+  String itemType, {
+  String? fallbackName,
+  Map<String, dynamic> effects = const {},
+}) {
+  if (itemType == 'score_multiplier' && effects['multiplier'] == 3) {
+    return powerUpActivationLabel(itemType, effects);
+  }
   final key = 'games.powerUpNames.$itemType';
   final translated = key.tr();
   if (translated != key) return translated;
@@ -33,7 +41,29 @@ String powerUpDisplayName(String itemType, {String? fallbackName}) {
 }
 
 /// Localized one-line description for the quick-buy sheet.
-String powerUpShortDescription(String itemType, {String? fallbackDescription}) {
+String powerUpShortDescription(
+  String itemType, {
+  String? fallbackDescription,
+  Map<String, dynamic> effects = const {},
+}) {
+  // The catalog's default descriptions include specific numbers. Use the
+  // localized effect instead when a shop variant changes those numbers.
+  if (itemType == 'lucky_clover' && effects['chance'] is num) {
+    final chance = effects['chance'] as num;
+    if (chance.isFinite) {
+      return 'shop.luckyCloverDescription'.tr(
+        namedArgs: {'chance': '${(chance * 100).round()}'},
+      );
+    }
+  }
+  final customAmount = switch (itemType) {
+    'time_freeze' => (effects['seconds'] ?? 10) != 10,
+    'extra_time' => (effects['seconds'] ?? 20) != 20,
+    'extra_heart' => (effects['lives'] ?? 1) != 1,
+    'score_multiplier' => (effects['multiplier'] ?? 2) != 2,
+    _ => false,
+  };
+  if (customAmount) return powerUpActivationLabel(itemType, effects);
   final key = 'games.powerUpDescs.$itemType';
   final translated = key.tr();
   if (translated != key) return translated;
@@ -53,6 +83,9 @@ String powerUpActivationLabel(String itemType, Map<String, dynamic> effects) {
         namedArgs: {'seconds': arg('seconds', 20)},
       );
     case 'extra_heart':
+      if (effects['lives'] case num lives when lives > 1) {
+        return '+${lives.toInt()} ♥';
+      }
       return 'games.fx.extraHeart'.tr(namedArgs: {'lives': arg('lives', 1)});
     case 'score_multiplier':
       return 'games.fx.xpMultiplier'.tr(
@@ -113,6 +146,7 @@ class PowerUpEffects {
       _target(type),
       powerUpActivationLabel(type, data),
       from,
+      asset: shopItemAsset(type, data),
     );
   }
 
@@ -139,9 +173,11 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   int _generation = 0;
   String? _text;
   String? _type;
+  String? _asset;
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
   bool _ending = false;
+  bool _bannerBelow = true;
   bool _lite = false;
   DateTime? _last;
   bool _moving = false;
@@ -205,7 +241,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
     }
   }
 
-  void play(String type, GlobalKey key, String? label, Offset? origin) {
+  void play(
+    String type,
+    GlobalKey key,
+    String? label,
+    Offset? origin, {
+    String? asset,
+  }) {
     if (ModalRoute.isCurrentOf(context) == false) return;
     clear();
     final generation = _generation;
@@ -233,8 +275,10 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           : fallback;
       _from = origin == null ? fallback : box.globalToLocal(origin);
       if (!_from.isFinite) _from = fallback;
+      _bannerBelow = _to.dy < size.height * .5;
       _ending = ending;
       _lite = rapid || FxPolicy.isLite;
+      _asset = _lite || ending ? null : asset;
       _moving = !FxPolicy.reduced(context);
       if (!_moving && ending) return;
       final flightMs = ending ? 380 : (rapid ? 460 : 720);
@@ -242,17 +286,19 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           ? flightMs
           : (label.length > 28 ? 2200 : 1350);
       _clock?.dispose();
-      final clock = _clock = AnimationController(
-        vsync: this,
-        animationBehavior: AnimationBehavior.preserve,
-      )..addListener(() {
-        if (_generation == generation) _tick();
-      });
+      final clock = _clock =
+          AnimationController(
+            vsync: this,
+            animationBehavior: AnimationBehavior.preserve,
+          )..addListener(() {
+            if (_generation == generation) _tick();
+          });
       clock.duration = Duration(milliseconds: totalMs);
       if (_moving) {
-        _sparks = (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
-                FxPolicy.density(context))
-            .round();
+        _sparks =
+            (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
+                    FxPolicy.density(context))
+                .round();
         _bounds = Rect.fromPoints(_from, _to)
             .inflate(AppSpacing.xxl * 3 + AppSpacing.lg)
             .intersect(Offset.zero & size);
@@ -314,7 +360,17 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                     _ending,
                     _lite,
                     _sparks,
+                    _asset != null,
                   ),
+                  child: _asset == null
+                      ? null
+                      : _FlyingItem(
+                          clock: _flight!,
+                          type: type,
+                          asset: _asset!,
+                          from: _from - _bounds.topLeft,
+                          to: _to - _bounds.topLeft,
+                        ),
                 ),
               ),
             ),
@@ -323,7 +379,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           IgnorePointer(
             child: SafeArea(
               child: Align(
-                alignment: _to.dy < MediaQuery.sizeOf(context).height * .45
+                alignment: _bannerBelow
                     ? const Alignment(0, .65)
                     : const Alignment(0, -.65),
                 child: FractionallySizedBox(
@@ -374,6 +430,56 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   }
 }
 
+/// Decode the same cached icon as the tray once, outside the frame builder.
+class _FlyingItem extends StatelessWidget {
+  const _FlyingItem({
+    required this.clock,
+    required this.type,
+    required this.asset,
+    required this.from,
+    required this.to,
+  });
+  final Animation<double> clock;
+  final String type, asset;
+  final Offset from, to;
+
+  @override
+  Widget build(BuildContext context) {
+    const side = 52.0;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: AnimatedBuilder(
+        animation: clock,
+        child: Image.asset(
+          asset,
+          width: side,
+          height: side,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => SizedBox.square(
+            dimension: side,
+            child: CustomPaint(
+              painter: PowerUpGlyph(type, powerUpAccentColor(type)),
+            ),
+          ),
+        ),
+        builder: (_, child) {
+          final pose = powerUpPose(type, from, to, clock.value);
+          return Transform.translate(
+            offset: pose.center - const Offset(side / 2, side / 2),
+            child: Transform.rotate(
+              angle: pose.angle,
+              child: Transform.scale(
+                scale: pose.scale,
+                child: Opacity(opacity: pose.opacity, child: child),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _FlightPainter extends CustomPainter {
   _FlightPainter(
     this.clock,
@@ -385,12 +491,13 @@ class _FlightPainter extends CustomPainter {
     this.ending,
     this.lite,
     this.sparks,
+    this.hasSprite,
   ) : super(repaint: clock);
   final Animation<double> clock;
   final String type;
   final Color accent, ink;
   final Offset from, to;
-  final bool ending, lite;
+  final bool ending, lite, hasSprite;
   final int sparks;
   @override
   void paint(Canvas canvas, Size size) => drawPowerUpFlight(
@@ -404,6 +511,7 @@ class _FlightPainter extends CustomPainter {
     ending: ending,
     lite: lite,
     sparks: sparks,
+    hasSprite: hasSprite,
   );
   @override
   bool shouldRepaint(_FlightPainter old) =>
@@ -415,6 +523,7 @@ class _FlightPainter extends CustomPainter {
       to != old.to ||
       ending != old.ending ||
       lite != old.lite ||
+      hasSprite != old.hasSprite ||
       sparks != old.sparks;
 }
 

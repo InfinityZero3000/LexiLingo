@@ -235,7 +235,7 @@ class _ScramblePowerUps implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-    String? gameItemId, String? lessonAttemptId,
+    String? gameItemId, List<String?>? scrambleSlots, String? lessonAttemptId,
   }) {
     consumed = (inventoryId, gameSessionId);
     return skipToken.future;

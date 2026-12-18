@@ -23,6 +23,7 @@ class _FakeRepository implements GamificationRepository {
   final List<ShopItemEntity> shopItems;
   final Map<String, dynamic>? useItemEffects;
   String? lastUsedInventoryId;
+  List<String?>? lastScrambleSlots;
   String? lastPurchasedItemId;
   bool failInventoryAfterPurchase = false;
 
@@ -39,9 +40,11 @@ class _FakeRepository implements GamificationRepository {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
     lastUsedInventoryId = inventoryId;
+    lastScrambleSlots = scrambleSlots;
     return useItemEffects;
   }
 
@@ -209,6 +212,7 @@ void main() {
           GamePowerUpTray(
             feedback: PowerUpEffects(),
             availableTypes: const [ShopItemEntity.effectTimeFreeze],
+            scrambleSlots: const ['C', null, null],
             onUse: (type, _) {
               activatedType = type;
               return true;
@@ -231,9 +235,55 @@ void main() {
 
       expect(repo.lastPurchasedItemId, 'shop_tf');
       expect(repo.lastUsedInventoryId, 'purchased_shop_tf');
+      expect(repo.lastScrambleSlots, isNull);
       expect(activatedType, ShopItemEntity.effectTimeFreeze);
     },
   );
+
+  testWidgets('quick-buy forwards the board with gaps for Reveal', (
+    tester,
+  ) async {
+    const reveal = ShopItemEntity(
+      id: 'shop_reveal',
+      name: 'Reveal',
+      description: 'Reveal next letter',
+      category: ShopItemEntity.categoryPowerUps,
+      priceGems: 10,
+      iconUrl: '',
+      effectType: ShopItemEntity.effectRevealHint,
+    );
+    final repo = _FakeRepository(
+      shopItems: const [reveal],
+      useItemEffects: const {
+        'reveal': {'position': 1, 'letter': 'A'},
+      },
+    );
+    final provider = GamificationProvider(repository: repo);
+    await provider.loadInventory();
+    await provider.loadShopItems();
+    await provider.loadWallet();
+    const slots = ['W', null, 'T', null, null];
+    await tester.pumpWidget(
+      _wrap(
+        provider,
+        GamePowerUpTray(
+          feedback: PowerUpEffects(),
+          availableTypes: const [ShopItemEntity.effectRevealHint],
+          gameSessionId: 'ws-1',
+          gameItemId: 'water',
+          scrambleSlots: slots,
+          onUse: (_, _) => true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('slot_reveal_hint')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.flash_on_rounded));
+    await tester.pumpAndSettle();
+    expect(repo.lastUsedInventoryId, 'purchased_shop_reveal');
+    expect(repo.lastScrambleSlots, slots);
+  });
 
   testWidgets('shows the owned quantity badge for an available power-up', (
     tester,

@@ -164,13 +164,19 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     final correct = result.correct;
     final cloverFree = _pendingRescueId == null || _pendingRescueId == wordId;
     final rescued =
-        !correct && _luckyCloverActive && _luckyCloverRescue && cloverFree;
-    String? confirmedText = correct ? matchText : null;
+        result.raw['rescued'] as bool? ??
+        (!correct && _luckyCloverActive && _luckyCloverRescue && cloverFree);
+    // A replay can refer to a different pick than the most recent tap.
+    String? confirmedText = correct
+        ? result.reveal['match_text'] as String? ?? matchText
+        : null;
     if (rescued) {
       // Preserve the real pick for grading. Only a confirmed definition
       // may be removed from the other column.
       _pendingRescueId = wordId;
-      final resolved = await provider.resolveItem(game.sessionId, wordId);
+      final resolved = result.resolved
+          ? result
+          : await provider.resolveItem(game.sessionId, wordId);
       if (!mounted || _isFinishing) return;
       confirmedText = resolved?.reveal['match_text'] as String?;
       if (confirmedText == null || confirmedText.trim().isEmpty) {

@@ -1503,6 +1503,13 @@ class GameAttempt {
     this.raw = const {},
   });
 
+  /// Skip resolves the question and consumes the item in one transaction.
+  /// Older servers only acknowledged the token, requiring a separate resolve.
+  static GameAttempt? fromSkip(Map<String, dynamic> effects) {
+    final result = effects['skip_result'];
+    return result is Map<String, dynamic> ? GameAttempt.fromJson(result) : null;
+  }
+
   factory GameAttempt.fromJson(Map<String, dynamic> json) => GameAttempt(
     resolved: json['resolved'] == true,
     correct: json['correct'] == true,

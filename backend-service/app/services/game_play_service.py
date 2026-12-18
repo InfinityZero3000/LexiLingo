@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import random
+from collections import Counter
 from typing import Any
 
 PROTOCOL = 2
@@ -50,26 +51,57 @@ def _resolved(data: dict[str, Any], item: dict[str, Any]) -> dict | None:
     done = (data.get("outcomes") or {}).get(str(item["id"]))
     if done is None:
         return None
-    return {"resolved": True, "correct": done["correct"], "reveal": item.get("reveal") or {},
-            "replayed": True}
+    result = {"resolved": True, "correct": done["correct"], "reveal": item.get("reveal") or {},
+              "replayed": True}
+    if str(item["id"]) in data.get("clover_rescues", []):
+        result["rescued"] = True
+    return result
 
 
-def attempt(game_type: str, data: dict[str, Any], item_id: str, answer: str) -> tuple[dict, dict]:
+def attempt(
+    game_type: str, data: dict[str, Any], item_id: str, answer: str, *, attempt_id: str | None = None
+) -> tuple[dict, dict]:
     """Grade one attempt. Returns (new session_data, result for the client)."""
     data = dict(data)
     item = _item(data, item_id)
     if (done := _resolved(data, item)) is not None:
         return data, done
+    # Transport retries of a protected miss must not cost a second life
+    # or finish the word. A deliberate resubmission has a new attempt ID.
+    last = data.get("protected_attempt")
+    if attempt_id and last and last["id"] == attempt_id:
+        if (item_id, answer) != (last["item"], last["answer"]):
+            raise PlayError("Attempt changed")
+        return data, last["result"]
+
+    def protected(result: dict) -> tuple[dict, dict]:
+        if attempt_id and result.get("shield_used"):
+            data["protected_attempt"] = {
+                "id": attempt_id, "item": item_id, "answer": answer, "result": result,
+            }
+        return data, result
+
     if game_type == "hangman":
-        return data, _guess_letter(data, item, answer)
+        return protected(_guess_letter(data, item, answer))
 
     if _norm(answer) == _norm(item["answer"]):
         return data, _resolve(data, item, True, answer)
+    # A Clover belongs to the next wrong attempt. Correct answers, skips
+    # and timeouts leave it armed. A rescued pair must also leave the board.
+    if game_type in {"grammar_quiz", "fill_blank", "matching"} and "active_clover" in data:
+        if data.pop("active_clover"):
+            data["clover_rescues"] = [*data.get("clover_rescues", []), item_id]
+            return data, {**_resolve(data, item, False, answer), "rescued": True}
     if game_type in RETRY_GAMES:
-        return data, {"resolved": False, "correct": False}
+        miss = {"resolved": False, "correct": False}
+        if game_type == "matching":
+            # An earlier rescue may have succeeded even if its reply was lost.
+            # Explicitly disallow a second client-side rescue on this miss.
+            miss["rescued"] = False
+        return data, miss
     if game_type == "spelling_bee" and data.get("shields", 0) > 0:
         data["shields"] -= 1
-        return data, {"resolved": False, "correct": False, "shield_used": True}
+        return protected({"resolved": False, "correct": False, "shield_used": True})
     return data, _resolve(data, item, False, answer)
 
 
@@ -115,15 +147,18 @@ def _guess_letter(data: dict[str, Any], item: dict[str, Any], letter: str) -> di
         raise PlayError("Guess one letter")
     state = _hangman_state(data)
     hit = letter in _letters(str(item["answer"]))
+    shield_used = False
     if letter not in state["guessed"]:
         state["guessed"].append(letter)
         if not hit:
             if data.get("shields", 0) > 0:
                 data["shields"] -= 1
+                shield_used = True
             else:
                 state["misses"] += 1
     data["hangman"] = state
-    return {**_hangman_view(data, item, state), "hit": hit}
+    return {**_hangman_view(data, item, state), "hit": hit, "shield_used": shield_used,
+            "shield_active": bool(data.get("shields"))}
 
 
 def reveal_letter(data: dict[str, Any], item_id: str, rng: random.Random) -> tuple[dict, dict]:
@@ -147,6 +182,9 @@ def hangman_hint(data: dict[str, Any], item_id: str, level: int, rng: random.Ran
     data = dict(data)
     item = _item(data, item_id)
     used = list(data.get("hints_used_levels") or [])
+    # A retried level-3 hint must not reveal a second letter for one fee.
+    if level == 3 and level in used:
+        return data, _resolved(data, item) or _hangman_view(data, item, _hangman_state(data))
     if level not in used:
         used.append(level)
     data["hints_used_levels"] = used
@@ -161,6 +199,60 @@ def hint_penalty(data: dict[str, Any]) -> int:
                if 0 <= level - 2 < len(costs))
 
 
+def _scramble_reveal(
+    data: dict, item_id: str, word: str, slots: list[str | None] | None
+) -> dict:
+    """Reveal one gap, or repair a full incorrect board. Never grade the snapshot."""
+    # Keep the old integer counter readable during a rolling backend update.
+    reveals = dict(data.get("revealed_positions") or {})
+    legacy_count = (data.get("reveals") or {}).get(item_id, 0)
+    shown = set(reveals.get(item_id, [])) | set(range(legacy_count))
+    word = word.upper()
+    board: list[str | None] = [None] * len(word)
+    if slots is not None:
+        board = [tile.upper() if tile is not None else None for tile in slots]
+        placed = Counter(tile for tile in board if tile is not None)
+        if len(board) != len(word) or placed - Counter(word):
+            raise PlayError("Invalid Word Scramble tiles")
+    else:
+        # Older clients send no board and only know sequential reveals.
+        for i in shown:
+            board[i] = word[i]
+
+    candidates = [i for i, letter in enumerate(word) if board[i] != letter]
+    if not candidates:
+        raise PlayError("Every letter is already shown")
+    # A lost response can leave a paid tile missing. Restore it for free
+    # before offering a new letter, even if the board has since changed.
+    missing = next((i for i in candidates if i in shown), None)
+    position = missing if missing is not None else next(
+        (i for i in candidates if board[i] is None), candidates[0]
+    )
+    letter = word[position]
+    reveal = {"position": position, "letter": letter}
+    if board.count(letter) == word.count(letter):
+        # All copies are on the board. Move a misplaced copy, preserving even
+        # manually placed correct duplicates (e.g. the first O of ENORMOUS).
+        reveal["source_position"] = next(i for i in candidates if board[i] == letter)
+    if missing is not None:
+        return {"reveal": reveal, "replayed": True}
+    reveals[item_id] = sorted(shown | {position})
+    data["revealed_positions"] = reveals
+    return {"reveal": reveal}
+
+
+def validate_powerup_target(game: str, data: dict, item_id: str | None, item_type: str) -> None:
+    """Refuse late requests before changing the session or inventory."""
+    if game == "matching":
+        remaining = sum(str(i["id"]) not in data.get("outcomes", {}) for i in data["expected_items"])
+        if remaining == 0:
+            raise PlayError("No pairs left")
+        if remaining < 2 and item_type == "lucky_clover":
+            raise PlayError("No wrong pair left to protect")
+    elif not item_id or _resolved(data, _item(data, item_id)) is not None:
+        raise PlayError("Choose an unanswered item")
+
+
 def apply_powerup(
     game_type: str,
     data: dict[str, Any],
@@ -168,12 +260,18 @@ def apply_powerup(
     item_id: str | None,
     rng: random.Random,
     effects: dict[str, Any] | None = None,
+    *,
+    scramble_slots: list[str | None] | None = None,
 ) -> tuple[dict, dict]:
     """A power-up's effect here: (new session_data, extra effects for the client)."""
     # Timer power-ups (extra_time, time_freeze) have no server state.
     data = dict(data)
+    if scramble_slots is not None and (game_type != "word_scramble" or item_type != "reveal_hint"):
+        raise PlayError("Unexpected Word Scramble tiles")
     if item_type == "mistake_shield":
-        data["shields"] = data.get("shields", 0) + 1
+        if data.get("shields", 0) > 0:
+            raise PlayError("A shield is already active")
+        data["shields"] = 1
         return data, {}
     if item_type == "extra_heart":
         # The shop item says how many (admins may set 1-3); the app adds the same.
@@ -192,27 +290,35 @@ def apply_powerup(
     if not item_id:
         raise PlayError("Choose the item to use it on")
     item = _item(data, item_id)
+    if _resolved(data, item) is not None:
+        raise PlayError("Item already resolved")
     if item_type == "translate_hint":
+        translated = data.get("translated_items") or []
         translation = (item.get("reveal") or {}).get("vietnamese_translation") or ""
         if not translation.strip():
             # Refused, so the item is not spent on an empty box.
             raise PlayError("No translation for this word")
+        if item_id in translated:
+            return data, {"translation": translation, "replayed": True}
+        data["translated_items"] = [*translated, item_id]
         return data, {"translation": translation}
     if game_type == "hangman":
         data, view = reveal_letter(data, item_id, rng)
         return data, {"hangman": view}
     if game_type == "word_scramble":
-        reveals = dict(data.get("reveals") or {})
-        position = reveals.get(item_id, 0)
-        word = str(item["answer"])
-        if position >= len(word):
-            raise PlayError("Every letter is already shown")
-        reveals[item_id] = position + 1
-        data["reveals"] = reveals
-        return data, {"reveal": {"position": position, "letter": word[position].upper()}}
+        return data, _scramble_reveal(data, item_id, str(item["answer"]), scramble_slots)
     if game_type in {"fill_blank", "grammar_quiz"}:
-        wrong = [o for o in item.get("options") or [] if _norm(o) != _norm(item["answer"])]
-        return data, {"eliminate": rng.sample(wrong, min(2, max(0, len(wrong) - 1)))}
+        eliminated = dict(data.get("eliminated_options") or {})
+        if item_id in eliminated:
+            return data, {"eliminate": eliminated[item_id], "replayed": True}
+        wrong = list(dict.fromkeys(
+            o for o in item.get("options") or [] if _norm(o) and _norm(o) != _norm(item["answer"])
+        ))
+        if len(wrong) < 2:
+            raise PlayError("No more choices to eliminate")
+        eliminated[item_id] = rng.sample(wrong, min(2, len(wrong) - 1))
+        data["eliminated_options"] = eliminated
+        return data, {"eliminate": eliminated[item_id]}
     raise PlayError("This power-up has no effect here")
 
 

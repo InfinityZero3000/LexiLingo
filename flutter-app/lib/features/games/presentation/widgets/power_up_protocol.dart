@@ -32,14 +32,26 @@ bool validPowerUpData(String type, Map<String, dynamic> data) {
             1 =>
       switch (data) {
         {'reveal': {'position': int i, 'letter': String letter}} =>
-          i >= 0 && text(letter),
+          i >= 0 &&
+              letter.runes.length == 1 &&
+              switch (data['reveal']['source_position']) {
+                null => true,
+                final int source => source >= 0 && source != i,
+                _ => false,
+              },
         {'eliminate': final List values} =>
           values.isNotEmpty && values.every(text),
         {'hangman': final Map<String, dynamic> view} => _validHangman(view),
         _ => false,
       },
     'lucky_clover' => data['rescue'] is bool,
-    'skip_token' || 'mistake_shield' => true,
+    'skip_token' => switch (data['skip_result']) {
+      null => !data.containsKey('skip_result'),
+      {'resolved': true, 'correct': false, 'reveal': Map<String, dynamic> _} =>
+        true,
+      _ => false,
+    },
+    'mistake_shield' => true,
     _ => false,
   };
 }

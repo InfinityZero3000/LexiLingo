@@ -31,15 +31,36 @@ void main() {
       api,
     ).useItem('inv-1', gameSessionId: 'sess-1');
 
-    expect(api.path, '/gamification/inventory/use');
+    expect(api.path, startsWith('/gamification/inventory/game-use/'));
     expect(api.body, {'inventory_id': 'inv-1', 'game_session_id': 'sess-1'});
     expect(effects?['rescue'], true);
   });
+
+  test(
+    'Reveal sends the current word and preserves gaps in the board',
+    () async {
+      final api = _RecordingApi();
+      await GamificationRemoteDataSourceImpl(api).useItem(
+        'inv-1',
+        gameSessionId: 'sess-1',
+        gameItemId: 'word-1',
+        scrambleSlots: const ['E', null, 'O', null, null, null, null, null],
+      );
+
+      expect(api.body, {
+        'inventory_id': 'inv-1',
+        'game_session_id': 'sess-1',
+        'game_item_id': 'word-1',
+        'scramble_slots': ['E', null, 'O', null, null, null, null, null],
+      });
+    },
+  );
 
   test('useItem omits game_session_id when none is given', () async {
     final api = _RecordingApi();
     await GamificationRemoteDataSourceImpl(api).useItem('inv-1');
 
+    expect(api.path, '/gamification/inventory/use');
     expect(api.body, {'inventory_id': 'inv-1'});
   });
 }

@@ -5,7 +5,7 @@ Phase 4: Schemas for Achievements, Leaderboards, Shop, and Social Features
 
 import re
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Annotated, Optional, List, Dict, Any
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from enum import Enum
@@ -332,6 +332,10 @@ class UseItemRequest(BaseModel):
     lesson_attempt_id: Optional[UUID] = None
     # The word or question a hint is for (protocol-2 game sessions).
     game_item_id: Optional[str] = Field(None, max_length=100)
+    # Word Scramble only. Nulls preserve gaps after a tile is removed.
+    scramble_slots: list[Annotated[str, Field(min_length=1, max_length=1)] | None] | None = Field(
+        None, min_length=1, max_length=100
+    )
 
 
 class UseItemResponse(BaseModel):

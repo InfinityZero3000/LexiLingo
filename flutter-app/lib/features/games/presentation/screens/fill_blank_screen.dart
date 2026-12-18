@@ -150,7 +150,12 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
           _consecutiveCorrect = 0;
           _verdict = AnswerVerdict.skipped;
         });
-        unawaited(_resolveOnServer(q, game.sessionId));
+        final skipped = GameAttempt.fromSkip(effects);
+        if (skipped != null) {
+          _graded[q.id] = skipped;
+        } else {
+          unawaited(_resolveOnServer(q, game.sessionId));
+        }
         _revealFeedback();
         break;
       case ShopItemEntity.effectRevealHint:
@@ -241,7 +246,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     final correct = result.correct;
     if (!correct && _luckyCloverActive) {
       _fx.expire(ShopItemEntity.effectLuckyClover);
-      if (_luckyCloverRescue) _rescuedIds.add(q.id);
+      if (result.raw['rescued'] == true || _luckyCloverRescue) {
+        _rescuedIds.add(q.id);
+      }
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }
@@ -494,6 +501,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                   padding: const EdgeInsets.only(right: AppSpacing.md),
                   child: Center(
                     child: GameTimerPill(
+                      key: _fx.clock,
                       timeLeft: _timeLeft,
                       total: _maxTimeForQuestion,
                       frozen: _freezeLeft > 0,
@@ -565,7 +573,6 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           ),
                         ),
                       GameProgressBar(
-                        key: _fx.clock,
                         value: _timeLeft / _maxTimeForQuestion,
                         height: 8,
                         color: timerColor,

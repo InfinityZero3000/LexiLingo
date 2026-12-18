@@ -1,6 +1,7 @@
 """Request and response schemas for persisted game sessions."""
 
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +12,7 @@ class GameAnswerSubmission(BaseModel):
 
 
 class GameAttemptRequest(BaseModel):
+    attempt_id: UUID | None = None
     item_id: str = Field(..., max_length=100)
     # A word, a match, an option, or (hangman) one letter.
     answer: str = Field("", max_length=500)

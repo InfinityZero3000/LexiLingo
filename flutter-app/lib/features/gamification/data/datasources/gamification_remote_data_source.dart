@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 
 abstract class GamificationRemoteDataSource {
@@ -15,6 +16,7 @@ abstract class GamificationRemoteDataSource {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   });
   Future<Map<String, dynamic>?> equipAvatar(String inventoryId);
@@ -96,10 +98,17 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
+    // Generate once per tap. ApiClient reuses the URI on transport retry.
+    // Purchases and non-game inventory writes keep their no-retry policy.
+    var path = '/gamification/inventory/use';
+    if (gameSessionId != null && gameSessionId.isNotEmpty) {
+      path = '/gamification/inventory/game-use/${const Uuid().v4()}';
+    }
     final r = await _apiClient.post(
-      '/gamification/inventory/use',
+      path,
       body: {
         'inventory_id': inventoryId,
         if (gameSessionId != null && gameSessionId.isNotEmpty)
@@ -107,6 +116,7 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
         // The word or question a hint is for; the server holds its answer.
         if (gameItemId != null && gameItemId.isNotEmpty)
           'game_item_id': gameItemId,
+        if (scrambleSlots != null) 'scramble_slots': scrambleSlots,
         'lesson_attempt_id': ?lessonAttemptId,
       },
     );

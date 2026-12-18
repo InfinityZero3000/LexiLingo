@@ -28,6 +28,27 @@ void main() {
 
   test('malformed hints, mismatched effects and invalid time are rejected', () {
     expect(validPowerUpData('extra_time', {'seconds': -1}), isFalse);
+    expect(validPowerUpData('skip_token', {'skip_result': null}), isFalse);
+    expect(
+      validPowerUpData('skip_token', {
+        'skip_result': {
+          'resolved': false,
+          'correct': false,
+          'reveal': <String, dynamic>{},
+        },
+      }),
+      isFalse,
+    );
+    expect(
+      validPowerUpData('skip_token', {
+        'skip_result': {
+          'resolved': true,
+          'correct': false,
+          'reveal': {'word': 'cat'},
+        },
+      }),
+      isTrue,
+    );
     expect(
       validPowerUpData('extra_time', {'item_type': 'extra_heart'}),
       isFalse,
@@ -39,6 +60,14 @@ void main() {
       isFalse,
     );
     expect(validPowerUpData('reveal_hint', {'eliminate': []}), isFalse);
+    for (final source in [-1, 0, '1']) {
+      expect(
+        validPowerUpData('reveal_hint', {
+          'reveal': {'position': 0, 'letter': 'B', 'source_position': source},
+        }),
+        isFalse,
+      );
+    }
     expect(
       validPowerUpData('reveal_hint', {
         'reveal': {'position': 0, 'letter': 'B'},
@@ -63,6 +92,27 @@ void main() {
       isTrue,
     );
     expect(validPowerUpData('lucky_clover', {'rescue': false}), isTrue);
+  });
+
+  test('each power-up has a distinct, bounded flight and fades away', () {
+    const start = Offset(22, 47);
+    const end = Offset(350, 630);
+    final poses = <Object>{};
+    for (final type in gamePowerUpIcons.keys) {
+      for (final t in [0.0, .18, .46, .64, 1.0]) {
+        final pose = powerUpPose(type, start, end, t);
+        expect(
+          pose.center.isFinite && pose.angle.isFinite,
+          isTrue,
+          reason: type,
+        );
+        expect(pose.scale, inInclusiveRange(.3, 1.5), reason: type);
+        expect(pose.opacity, inInclusiveRange(0, 1), reason: type);
+        if (t == 0 || t == 1) expect(pose.opacity, 0, reason: type);
+        if (t == .46) poses.add(pose);
+      }
+    }
+    expect(poses.length, gamePowerUpIcons.length);
   });
 
   test('all ten painters balance their canvas at keyframes', () {
@@ -109,6 +159,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('games.fx.extraTime'), findsNothing);
     expect(find.text('games.fx.timeFreeze'), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/shop/shop-time-freeze.png')),
+      findsOneWidget,
+    );
     expect(tester.widget<FxPop>(find.byType(FxPop)).timeline, isNotNull);
     expect(tester.binding.transientCallbackCount, 1);
     await tester.pump(const Duration(milliseconds: 350));
@@ -124,17 +178,21 @@ void main() {
 
   testWidgets('a replacement hint keeps its full deadline', (tester) async {
     final effects = PowerUpEffects();
-    await tester.pumpWidget(MaterialApp(
-      home: MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: effects.wrap(const Scaffold()),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: effects.wrap(const Scaffold()),
+        ),
       ),
-    ));
+    );
     effects.activate('extra_time', {}, null);
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    effects.activate('translate_hint', {'translation': 'a long translation'}, null);
+    effects.activate('translate_hint', {
+      'translation': 'a long translation',
+    }, null);
     await tester.pump();
     await tester.pump();
     final hint = find.textContaining('a long translation');
@@ -207,6 +265,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('games.fx.skip_token'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
     await tester.tap(find.text('next'));
     await tester.pump();
     expect(taps, 1);

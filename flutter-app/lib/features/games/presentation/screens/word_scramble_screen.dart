@@ -78,6 +78,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
 
   /// Slots the server filled with Magnifying Glass; they stay put even on reset.
   final Set<int> _lockedSlots = {};
+  int? _lastRevealedSlot;
   bool _checking = false;
   bool _resolving = false;
 
@@ -191,6 +192,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     _poolLetters = List<String>.of(_word.shuffledLetters);
     _answerSlots = List<String?>.filled(_poolLetters.length, null);
     _lockedSlots.clear();
+    _lastRevealedSlot = null;
     _wrongArrangement = false;
   }
 
@@ -238,7 +240,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         break;
       case ShopItemEntity.effectSkipToken:
         _rescuedIds.add(_word.wordId);
-        _resolveWord(AnswerVerdict.skipped);
+        _resolveWord(
+          AnswerVerdict.skipped,
+          skipped: GameAttempt.fromSkip(effects),
+        );
         break;
       case ShopItemEntity.effectRevealHint:
         final reveal = effects['reveal'] as Map?;
@@ -246,7 +251,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         final letter = reveal?['letter'] as String?;
         return position != null &&
             letter != null &&
-            _placeLetter(position, letter);
+            _placeLetter(position, letter, reveal?['source_position'] as int?);
       case ShopItemEntity.effectTranslateHint:
         final translation =
             effects['translation'] as String? ?? _word.vietnameseTranslation;
@@ -266,36 +271,41 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     return true;
   }
 
-  /// The server reveals letters left to right, so a reveal is spent on
-  /// nothing only once every slot has been revealed.
-  bool get _canRevealLetter =>
-      _lockedSlots.length < _word.shuffledLetters.length;
+  // An incorrect full board can still be repaired by swapping two tiles.
+  bool get _canRevealLetter => _answerSlots.contains(null) || _wrongArrangement;
 
-  /// Put [letter] (revealed by the server) at [index], taking it from the
-  /// pool or from a slot it was wrongly placed in.
-  bool _placeLetter(int index, String letter) {
-    if (index < 0 || index >= _answerSlots.length) return false;
-    final displaced = _answerSlots[index];
-    final poolIndex = _poolLetters.indexOf(letter);
-    final sourceSlot = _answerSlots.indexed
-        .where(
-          (e) =>
-              e.$2 == letter && e.$1 != index && !_lockedSlots.contains(e.$1),
-        )
-        .firstOrNull;
-    if (displaced != letter && poolIndex < 0 && sourceSlot == null) {
+  bool _placeLetter(int index, String letter, int? source) {
+    if (index < 0 ||
+        index >= _answerSlots.length ||
+        _lockedSlots.contains(index)) {
       return false;
     }
-    setState(() {
-      if (displaced != letter) {
-        if (poolIndex >= 0) {
-          _poolLetters[poolIndex] = displaced ?? '';
-        } else {
-          _answerSlots[sourceSlot!.$1] = displaced;
-        }
-        _answerSlots[index] = letter;
+    final displaced = _answerSlots[index];
+    if (displaced == letter) return false;
+    final poolIndex = _poolLetters.indexOf(letter);
+    if (poolIndex < 0) {
+      // Older servers do not specify which duplicate is misplaced.
+      source ??= _answerSlots.indexed
+          .where((e) => e.$2 == letter && !_lockedSlots.contains(e.$1))
+          .firstOrNull
+          ?.$1;
+      if (source == null ||
+          source < 0 ||
+          source >= _answerSlots.length ||
+          _lockedSlots.contains(source) ||
+          _answerSlots[source] != letter) {
+        return false;
       }
+    }
+    setState(() {
+      if (poolIndex >= 0) {
+        _poolLetters[poolIndex] = displaced ?? '';
+      } else {
+        _answerSlots[source!] = displaced;
+      }
+      _answerSlots[index] = letter;
       _lockedSlots.add(index);
+      _lastRevealedSlot = index;
       _usedHint = true;
       _wrongArrangement = false;
     });
@@ -304,7 +314,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapPool(int index) {
-    if (_feedback != null || _isFinishing || _checking || _resolving) return;
+    if (_feedback != null ||
+        _isFinishing ||
+        _checking ||
+        _resolving ||
+        _usingPowerUp) {
+      return;
+    }
     final slotIndex = _answerSlots.indexOf(null);
     final letter = _poolLetters[index];
     if (slotIndex == -1 || letter.isEmpty) return;
@@ -355,7 +371,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   }
 
   void _tapSlot(int index) {
-    if (_feedback != null || _isFinishing || _checking || _resolving) return;
+    if (_feedback != null ||
+        _isFinishing ||
+        _checking ||
+        _resolving ||
+        _usingPowerUp) {
+      return;
+    }
     final letter = _answerSlots[index];
     if (letter == null || _lockedSlots.contains(index)) return;
     HapticFeedback.selectionClick();
@@ -366,17 +388,23 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     });
   }
 
-  Future<void> _resolveWord(AnswerVerdict verdict, {String? answer}) async {
+  Future<void> _resolveWord(
+    AnswerVerdict verdict, {
+    String? answer,
+    GameAttempt? skipped,
+  }) async {
     if (_feedback != null || _isFinishing || _resolving || _checking) return;
     _timer?.cancel();
     if (verdict != AnswerVerdict.correct && !_isPractice) {
       // Timed out, skipped or given up: the server records the miss and
       // sends the word to show.
       setState(() => _resolving = true);
-      final result = await context.read<GamesProvider>().resolveItem(
-        _game!.sessionId,
-        _word.wordId,
-      );
+      final result =
+          skipped ??
+          await context.read<GamesProvider>().resolveItem(
+            _game!.sessionId,
+            _word.wordId,
+          );
       if (!mounted) return;
       setState(() => _resolving = false);
       if (result != null) _applyReveal(result.reveal);
@@ -819,6 +847,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
             onUse: _onPowerUpUsed,
             gameSessionId: game.sessionId,
             gameItemId: _word.wordId,
+            scrambleSlots: List.unmodifiable(_answerSlots),
             enabled:
                 !_isFinishing &&
                 !_usingPowerUp &&
@@ -889,13 +918,15 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(child: Text(
-                    'wordScramble.yourAnswerLabel'.tr(),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
+                  Flexible(
+                    child: Text(
+                      'wordScramble.yourAnswerLabel'.tr(),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  )),
+                  ),
                   const SizedBox(width: AppSpacing.sm),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -920,16 +951,16 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
 
               // Answer Slots
               Wrap(
-                key: _fx.answer,
                 alignment: WrapAlignment.center,
                 spacing: AppSpacing.xs,
                 runSpacing: AppSpacing.sm,
                 children: [
                   for (var i = 0; i < _answerSlots.length; i++)
                     _AnswerSlotTile(
+                      key: i == _lastRevealedSlot ? _fx.answer : null,
                       letter: _answerSlots[i],
                       isLocked: _lockedSlots.contains(i),
-                      isWrong: _wrongArrangement,
+                      isWrong: _wrongArrangement && !_lockedSlots.contains(i),
                       onTap:
                           _usingPowerUp ||
                               _resolving ||
@@ -993,7 +1024,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 TextButton.icon(
-                  onPressed: _usingPowerUp || _resolving
+                  onPressed: _usingPowerUp || _resolving || _checking
                       ? null
                       : () => setState(_resetUnlockedLetters),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1138,6 +1169,7 @@ class _AnswerSlotTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _AnswerSlotTile({
+    super.key,
     required this.letter,
     required this.isLocked,
     required this.isWrong,
@@ -1182,7 +1214,9 @@ class _AnswerSlotTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: FxPolicy.reduced(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
           width: 48,
           height: 54,
           decoration: BoxDecoration(

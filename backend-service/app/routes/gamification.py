@@ -739,6 +739,17 @@ async def equip_owned_avatar(
     )
 
 
+@router.post("/inventory/game-use/{use_id}", response_model=ApiResponse[UseItemResponse])
+async def use_game_powerup(
+    use_id: UUID,
+    request: UseItemRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """One id per tap. Transport retries reuse it and never buy or consume twice."""
+    return await _consume_inventory(request, db, current_user, use_id)
+
+
 @router.post("/inventory/use", response_model=ApiResponse[UseItemResponse])
 async def use_inventory_item(
     request: UseItemRequest,
@@ -757,12 +768,20 @@ async def use_inventory_item(
     - hint_pack: Adds hints to user's account
     - heart_refill: Restores lives/hearts to maximum
     """
+    return await _consume_inventory(request, db, current_user)
+
+
+async def _consume_inventory(
+    request: UseItemRequest, db: AsyncSession, current_user: User, use_id: UUID | None = None
+):
     from app.services.item_effects_service import ItemEffectsService
     
     effects_service = ItemEffectsService(db)
     success, message, effects = await effects_service.use_item(
         current_user.id, request.inventory_id, request.game_session_id,
         game_item_id=request.game_item_id,
+        scramble_slots=request.scramble_slots,
+        game_use_id=use_id,
         lesson_attempt_id=request.lesson_attempt_id,
     )
     

@@ -50,7 +50,11 @@ String shopItemName(ShopItemEntity item) {
     case null:
       return item.name;
     default:
-      return powerUpDisplayName(type, fallbackName: item.name);
+      return powerUpDisplayName(
+        type,
+        fallbackName: item.name,
+        effects: item.effects,
+      );
   }
 }
 
@@ -65,14 +69,11 @@ String shopItemDescription(ShopItemEntity item) => switch (item.effectType) {
     item.description,
     {'hearts': '${_effectInt(item, 'hearts', 3)}'},
   ),
-  ShopItemEntity.effectDoubleXP => _trOr(
-    'shop.itemDescriptions.xpBoost',
-    item.description,
-    {
+  ShopItemEntity.effectDoubleXP =>
+    _trOr('shop.itemDescriptions.xpBoost', item.description, {
       'multiplier': '${_effectInt(item, 'multiplier', 2)}',
       'hours': '${_effectInt(item, 'duration_hours', 1)}',
-    },
-  ),
+    }),
   ShopItemEntity.effectStreakFreeze => _trOr(
     'shop.itemDescriptions.streakFreeze',
     item.description,
@@ -83,11 +84,12 @@ String shopItemDescription(ShopItemEntity item) => switch (item.effectType) {
     namedArgs: {'chance': '${_cloverChancePercent(item)}'},
   ),
   ShopItemEntity.effectPairSwap => 'shop.pairSwapDescription'.tr(),
-  ShopItemEntity.effectScoreMultiplier =>
+  ShopItemEntity.effectScoreMultiplier when item.effects['multiplier'] != 3 =>
     'shop.scoreMultiplierDescription'.tr(),
   final type? => powerUpShortDescription(
     type,
     fallbackDescription: item.description,
+    effects: item.effects,
   ),
   _ => item.description,
 };
