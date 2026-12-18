@@ -21,8 +21,8 @@ Future<bool> beatBeforeReveal({
   return true;
 }
 
-/// Gives the right option a one-off celebration: a pop, a particle burst and
-/// a soft green glow. Wrong picks shake instead. Everything else is inert.
+/// Gives the right option a one-off celebration: a pop and a soft green glow
+/// (the particle burst lives in the feedback panel). Wrong picks shake instead. Everything else is inert.
 class AnswerOptionFx extends StatelessWidget {
   const AnswerOptionFx({
     super.key,
@@ -63,17 +63,11 @@ class AnswerOptionFx extends StatelessWidget {
       child: child,
     );
     if (isCorrect) {
-      return FxBurst(
+      return FxPop(
         eventId: reveal ? eventId : null,
         animateInitial: true,
-        kind: FxKind.reward,
-        tone: FxTone.success,
-        child: FxPop(
-          eventId: reveal ? eventId : null,
-          animateInitial: true,
-          strength: .06,
-          child: base,
-        ),
+        strength: .06,
+        child: base,
       );
     }
     if (isWrongPick) {
