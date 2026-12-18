@@ -294,16 +294,18 @@ Các điểm còn mở:
    đổi dữ liệu prod, cần quyết định.
 2. **Khoá IELTS không theo format IELTS**: đổi tên thành "IELTS-style practice" hoặc
    dẫn người học sang đề `IeltsTest` thật. Listening chưa có bộ sinh.
-3. **0% lesson có `outcome`** — cần bổ sung can-do statements.
+3. **Lesson có `outcome`: 3/266 (prod 2026-12-18)** — `scripts/backfill_course_labels.py --outcomes` đề xuất, đọc báo cáo trước khi `--write`.
 4. **6 khoá có `Course.skill` lệch** kỹ năng bài tập thật (ví dụ Everyday English
    khai báo speaking nhưng không có bài nói).
-5. **Chưa có trạng thái duyệt theo lesson** (`review_status`) — cần migration. Hiện việc
-   duyệt là bước publish của admin.
+5. **Trạng thái duyệt theo lesson đã có** (`review_status`). Prod 2026-12-18: 262 `legacy`,
+   4 `needs_review`, 0 `approved`, 0 bản ghi xuất bản — chưa khoá nào đi qua cổng mới. Duyệt
+   hàng loạt: `POST /admin/courses/{id}/lessons/review-bulk` (bài có cờ vẫn duyệt từng câu).
 6. **Content agent gửi `reasoning_effort: "none"`** cho qwen, ngược với ghi chú "generation
    giữ reasoning" trong CLAUDE.md; lượt giải mù dùng chung cấu hình nên có thể kém chính
    xác hơn mức có thể.
 7. **Ngưỡng CEFR chưa đủ dữ liệu để thành cổng chặn**; lexicon trên prod chỉ lớn bằng bảng
    `vocabulary_items`, khoá ít từ trùng sẽ ra `unknown`.
 8. **CEFR-J Grammar Profile** (500 điểm ngữ pháp) chưa được dùng để kiểm cấp độ ngữ pháp.
-9. **13 khoá lớn chỉ có trên DB** không tái tạo được từ repo; chạy `--level-fit --balance`
-   trên prod để có số liệu thật.
+9. **15 khoá lớn có bản JSON trong `backend-service/content/courses/`** (không phải "chỉ có
+   trên DB"); sau khi bù nhãn trên prod, xuất lại bằng `export_course_content.py` để repo
+   khớp. Concept coverage prod 2026-12-18: 2,0% (23/1.151, chỉ khoá do content agent tạo).
