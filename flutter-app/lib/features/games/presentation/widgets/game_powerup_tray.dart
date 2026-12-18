@@ -274,7 +274,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                         key: ValueKey('owned_${entry.owned.first.id}'),
                         itemType: entry.type,
                         inventoryId: entry.owned.first.id,
-                        itemName: entry.owned.first.item.name,
+                        item: entry.owned.first.item,
                         unavailable: unavailable,
                         quantity: entry.quantity,
                         enabled: widget.enabled && !_using && !unavailable,
@@ -296,11 +296,13 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                     final displayName = powerUpDisplayName(
                       entry.type,
                       fallbackName: entry.catalog?.name,
+                      effects: entry.catalog?.effects ?? const {},
                     );
                     return _UnownedPowerUpSlot(
                       key: ValueKey('slot_${entry.type}'),
                       itemType: entry.type,
                       itemName: displayName,
+                      effects: entry.catalog?.effects ?? const {},
                       priceGems: entry.catalog?.priceGems,
                       unavailable: unavailable,
                       enabled: widget.enabled && !_using && !unavailable,
@@ -317,10 +319,22 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
   }
 }
 
+Widget _powerUpIcon(String type, Map<String, dynamic> effects, double size) {
+  final asset = shopItemAsset(type, effects);
+  // The bundled multiplier badge has a literal x2 on it.
+  return asset == null
+      ? Icon(
+          Icons.trending_up_rounded,
+          size: size,
+          color: powerUpAccentColor(type),
+        )
+      : Image.asset(asset, width: size, height: size);
+}
+
 class _PowerUpButton extends StatefulWidget {
   final String itemType;
   final String inventoryId;
-  final String itemName;
+  final ShopItemEntity item;
   final bool unavailable;
   final int quantity;
   final bool enabled;
@@ -340,7 +354,7 @@ class _PowerUpButton extends StatefulWidget {
     super.key,
     required this.itemType,
     required this.inventoryId,
-    required this.itemName,
+    required this.item,
     required this.unavailable,
     required this.quantity,
     required this.enabled,
@@ -399,19 +413,20 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     final badgeText = powerUpInk(accent);
     final shortLabel = powerUpDisplayName(
       widget.itemType,
-      fallbackName: widget.itemName,
+      fallbackName: widget.item.name,
+      effects: widget.item.effects,
     );
 
     return Opacity(
       opacity: canUse || _isUsing ? 1.0 : 0.48,
       child: Tooltip(
         message: widget.unavailable
-            ? '${widget.itemName} · ${'games.powerUpUnavailable'.tr()}'
-            : widget.itemName,
+            ? '${widget.item.name} · ${'games.powerUpUnavailable'.tr()}'
+            : widget.item.name,
         child: Semantics(
           button: true,
           enabled: canUse,
-          label: '${widget.itemName} (${widget.quantity})',
+          label: '${widget.item.name} (${widget.quantity})',
           child: GestureDetector(
             onTap: canUse ? _handleTap : null,
             child: Stack(
@@ -452,8 +467,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                               curve: _isUsing
                                   ? Curves.easeOut
                                   : Curves.easeOutBack,
-                              child: Image.asset(
-                                shopItemAsset(widget.itemType)!,
+                              child: _powerUpIcon(
+                                widget.itemType,
+                                widget.item.effects,
+                                28,
                               ),
                             ),
                             if (_isUsing)
@@ -526,6 +543,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
 class _UnownedPowerUpSlot extends StatelessWidget {
   final String itemType;
   final String itemName;
+  final Map<String, dynamic> effects;
   final int? priceGems;
   final bool unavailable;
   final bool enabled;
@@ -535,6 +553,7 @@ class _UnownedPowerUpSlot extends StatelessWidget {
     super.key,
     required this.itemType,
     required this.itemName,
+    required this.effects,
     required this.priceGems,
     required this.unavailable,
     required this.enabled,
@@ -583,11 +602,7 @@ class _UnownedPowerUpSlot extends StatelessWidget {
                     children: [
                       Opacity(
                         opacity: 0.6,
-                        child: Image.asset(
-                          shopItemAsset(itemType)!,
-                          width: 28,
-                          height: 28,
-                        ),
+                        child: _powerUpIcon(itemType, effects, 28),
                       ),
                       const SizedBox(height: 3),
                       ConstrainedBox(
@@ -728,10 +743,12 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
           final title = powerUpDisplayName(
             widget.itemType,
             fallbackName: item?.name,
+            effects: item?.effects ?? const {},
           );
           final desc = powerUpShortDescription(
             widget.itemType,
             fallbackDescription: item?.description,
+            effects: item?.effects ?? const {},
           );
           final gems = provider.gems;
           final canAfford = item != null && gems >= item.priceGems;
@@ -762,10 +779,10 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
                           ),
                         ),
                         child: Center(
-                          child: Image.asset(
-                            shopItemAsset(widget.itemType)!,
-                            width: 40,
-                            height: 40,
+                          child: _powerUpIcon(
+                            widget.itemType,
+                            item?.effects ?? const {},
+                            40,
                           ),
                         ),
                       ),

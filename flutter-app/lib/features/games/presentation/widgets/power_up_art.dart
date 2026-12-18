@@ -3,8 +3,7 @@ import 'dart:ui';
 
 import 'package:lexilingo_app/core/fx/fx.dart';
 
-/// All glyphs use a 48-unit design grid centred on the origin. The tray and
-/// flight share the same artwork. No image decoding or font lookup per frame.
+/// Vector fallback for expiration, lite mode and items without bundled artwork.
 void drawPowerUp(Canvas c, String type, Color ink, double beat) {
   final p = Paint()
     ..color = ink
@@ -120,6 +119,139 @@ void drawPowerUp(Canvas c, String type, Color ink, double beat) {
 double _unit(double x) => x.clamp(0.0, 1.0);
 double _out(double x) => 1 - (1 - x) * (1 - x) * (1 - x);
 
+// The sprite and the painted trail follow one arc on a single clock.
+Offset _point(Offset from, Offset to, double travel) {
+  final arch = math.min(42.0, (to - from).distance * .18);
+  return Offset.lerp(from, to, travel)! -
+      Offset(0, 4 * travel * (1 - travel) * arch);
+}
+
+double _travel(double t) => _out(_unit(t / .39));
+double _impact(double t) => _unit((t - .32) / .68);
+
+/// All distances are logical pixels. Scale and rotation settle independently
+/// from the impact particles so the new answer is readable right away.
+({Offset center, double scale, double angle, double opacity}) powerUpPose(
+  String type,
+  Offset from,
+  Offset to,
+  double t,
+) {
+  final travel = _travel(t);
+  final u = _impact(t);
+  final pop = math.sin(math.pi * _unit(u * 2.6));
+  final swing = math.sin(math.pi * u * 2) * (1 - u);
+  final launch = math.sin(math.pi * travel);
+  final beat = math.sin(math.pi * u * 2).abs() * (1 - u);
+  final (angle, lift, scale) = switch (type) {
+    'time_freeze' => (math.pi * travel * 2, 0.0, 1.0 + .15 * pop),
+    'extra_time' => (.48 * swing, -8 * pop, 1.0 + .18 * pop),
+    'skip_token' => (-.28 * launch, 0.0, 1.0 - .18 * swing),
+    'reveal_hint' => (-.48 * launch + .35 * swing, 0.0, 1.0 + .22 * pop),
+    'translate_hint' => (.36 * swing, -6 * pop, 1.0 - .2 * swing),
+    'mistake_shield' => (.18 * launch, 5 * swing, 1.0 + .28 * pop),
+    'extra_heart' => (-.16 * launch, -6 * beat, 1.0 + .38 * beat),
+    'lucky_clover' => (math.pi * 2 * travel + .35 * swing, -5 * pop, 1.0),
+    'score_multiplier' => (.22 * swing, -23 * _out(u), 1.0 + .25 * pop),
+    'pair_swap' => (math.pi * 2 * travel, 0.0, 1.0 + .14 * pop),
+    _ => (0.0, 0.0, 1.0),
+  };
+  final fade = type == 'reveal_hint'
+      ? _unit(1 - u * 2.6)
+      : _unit((1 - t) / .32);
+  return (
+    center: _point(from, to, travel) + Offset(0, lift),
+    scale: (.54 + .46 * travel) * scale * (1 - .32 * u * u),
+    angle: angle,
+    opacity: _unit(t / .07) * fade,
+  );
+}
+
+/// An impact leaves a distinct silhouette even when the dock is off-screen.
+void _impactMark(Canvas c, String type, Color accent, double u) {
+  final p = Paint()
+    ..color = accent.withValues(alpha: .85 * math.sin(u * math.pi))
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.6
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final radius = 27 + 15 * _out(u);
+  c.save();
+  switch (type) {
+    case 'time_freeze':
+    case 'extra_time':
+      final ice = type == 'time_freeze';
+      final count = ice ? 6 : 12;
+      c.rotate(ice ? -.42 * u : math.pi * u);
+      for (var i = 0; i < count; i++) {
+        final tip = Offset(0, -radius);
+        final tick = ice ? 13.0 : (i % 3 == 0 ? 9.0 : 4.0);
+        c.drawLine(Offset(0, -radius + tick), tip, p);
+        if (ice) {
+          for (final sign in [-1, 1]) {
+            c.drawLine(
+              tip + const Offset(0, 9),
+              tip + Offset(6.0 * sign, 3),
+              p,
+            );
+          }
+        }
+        c.rotate(2 * math.pi / count);
+      }
+    case 'mistake_shield':
+      c.drawPath(
+        Path()..addPolygon([
+          for (var i = 0; i < 6; i++)
+            Offset.fromDirection(math.pi * (i / 3 - .5), radius),
+        ], true),
+        p,
+      );
+    case 'skip_token':
+    case 'score_multiplier':
+      if (type == 'score_multiplier') c.rotate(-math.pi / 2);
+      for (var j = 0; j < 2; j++) {
+        final x = radius + j * 9;
+        c.drawPath(
+          Path()
+            ..moveTo(x - 6, -8)
+            ..lineTo(x, 0)
+            ..lineTo(x - 6, 8),
+          p,
+        );
+      }
+    case 'pair_swap':
+    case 'translate_hint':
+      c.rotate(
+        type == 'pair_swap' ? math.pi * _out(u) : .15 * math.sin(math.pi * u),
+      );
+      for (var j = 0; j < 2; j++) {
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(radius, -5), width: 13, height: 18),
+            const Radius.circular(4),
+          ),
+          p,
+        );
+        c.rotate(math.pi);
+      }
+    case 'extra_heart':
+    case 'lucky_clover':
+      final heart = type == 'extra_heart';
+      for (var i = 0; i < 4; i++) {
+        c.save();
+        final point = Offset.fromDirection(
+          math.pi * (.25 + i * .5 + (heart ? 0 : .55 * u)),
+          radius,
+        );
+        c.translate(point.dx, point.dy - (heart ? 14 * u : 0));
+        c.scale(.26 * math.sin(math.pi * u));
+        drawPowerUp(c, type, p.color, u);
+        c.restore();
+      }
+  }
+  c.restore();
+}
+
 /// t is elapsed fraction of a single flight. The endpoint is captured after
 /// layout, so particles and medallion always share the very same centre.
 void drawPowerUpFlight(
@@ -133,15 +265,12 @@ void drawPowerUpFlight(
   bool ending = false,
   bool lite = false,
   int? sparks,
+  bool hasSprite = false,
 }) {
   if (t <= 0 || t >= 1) return;
-  final travel = ending ? 1.0 : _out(_unit(t / .39));
-  final u = ending ? t : _unit((t - .32) / .68);
-  final arch = math.min(42.0, (target - origin).distance * .18);
-  Offset point(double progress) =>
-      Offset.lerp(origin, target, progress)! -
-      Offset(0, 4 * progress * (1 - progress) * arch);
-  final center = point(travel);
+  final travel = ending ? 1.0 : _travel(t);
+  final u = ending ? t : _impact(t);
+  final center = _point(origin, target, travel);
   final visibility = _unit(t / .07) * _unit((1 - t) / .29);
   final wave = _out(u);
   final pulse = math.sin(u * math.pi);
@@ -157,7 +286,7 @@ void drawPowerUpFlight(
   if (!ending && !lite && t < .52 && (target - origin).distance > 48) {
     var last = center;
     for (var i = 1; i <= 8; i++) {
-      final next = point(_out(_unit((t - .016 * i) / .39)));
+      final next = _point(origin, target, _travel(t - .016 * i));
       final weight = 1 - i / 9;
       paint
         ..color = accent.withValues(alpha: .58 * weight * visibility)
@@ -172,16 +301,12 @@ void drawPowerUpFlight(
   if (u > 0) {
     // Independent fade keeps the expanding rings legible past the rim.
     paint.style = PaintingStyle.stroke;
-    final rings = focusing ? 0 : (lite ? 1 : 2);
-    for (var j = 0; j < rings; j++) {
-      final phase = _unit((u - .16 * j) / (1 - .16 * j));
-      if (phase == 0) continue;
+    if (!ending && !lite && !focusing) _impactMark(c, type, accent, u);
+    if (!focusing) {
       paint
-        ..color = accent.withValues(
-          alpha: (.77 - .25 * j) * (1 - phase) * visibility,
-        )
-        ..strokeWidth = 3.5 - 2 * phase;
-      c.drawCircle(Offset.zero, 32 + (44 - 9 * j) * _out(phase), paint);
+        ..color = accent.withValues(alpha: .77 * (1 - u) * visibility)
+        ..strokeWidth = 3.5 - 2 * u;
+      c.drawCircle(Offset.zero, 32 + 44 * _out(u), paint);
     }
     final cap = FxPolicy.particleCap(FxKind.reward, lite: lite);
     final count = (sparks ?? cap).clamp(0, cap);
@@ -271,7 +396,7 @@ void drawPowerUpFlight(
     c.restore();
   }
   final opacity = focusing ? visibility * _unit(1 - u * 2.6) : visibility;
-  if (radius > 1 && opacity > 0) {
+  if (!hasSprite && radius > 1 && opacity > 0) {
     paint
       ..style = PaintingStyle.fill
       ..color = accent.withValues(alpha: opacity);

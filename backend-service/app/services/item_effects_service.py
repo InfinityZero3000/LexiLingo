@@ -20,10 +20,13 @@ from app.core.shop_catalog import (
     COSMETIC_ITEM_TYPES,
     GAME_POWERUP_ITEM_TYPES,
     GAME_POWERUPS_BY_GAME,
+    ITEM_TYPE_REGISTRY,
 )
 from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
+from app.models.games import GameSession
 from app.models.progress import LessonAttempt, Streak
 from app.models.user import User
+from app.services.shop_item_validation import validate_item
 from app.services.lesson_hints import hints_remaining
 from app.services.streak_service import ensure_streak_row
 
@@ -54,6 +57,7 @@ class ItemEffectsService:
         game_item_id: Optional[str] = None,
         lesson_attempt_id: Optional[UUID] = None,
         scramble_slots: list[str | None] | None = None,
+        game_use_id: UUID | None = None,
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """
         Use an item from inventory.
@@ -66,7 +70,16 @@ class ItemEffectsService:
             Tuple of (success, message, effects_applied)
         """
         self._lesson_attempt_id = lesson_attempt_id
-        # User row first, as purchases and lesson rewards do, so they cannot deadlock.
+        # Game completion locks session then user. Keep that order here as
+        # well, and always acquire the user before inventory as purchases do.
+        session = None
+        if game_session_id is not None:
+            from app.crud.games import get_game_session_for_update
+            session = await get_game_session_for_update(
+                self.db, session_id=game_session_id, user_id=user_id
+            )
+            if session is None or session.user_id != user_id:
+                return False, "Game session not found", None
         # It also serialises boost activations. NO KEY UPDATE still lets inserts reference the user.
         await self.db.execute(
             select(User.id).where(User.id == user_id).with_for_update(key_share=True)
@@ -91,7 +104,7 @@ class ItemEffectsService:
             return False, "Item not found in inventory", None
         
         replay_only = inventory.quantity <= 0
-        if replay_only and (game_session_id is None or not game_item_id):
+        if replay_only and game_use_id is None and (game_session_id is None or not game_item_id):
             return False, "No items remaining", None
         
         # Get shop item details
@@ -103,7 +116,11 @@ class ItemEffectsService:
         if not shop_item:
             return False, "Shop item not found", None
 
-        if replay_only and shop_item.item_type not in {"reveal_hint", "translate_hint"}:
+        if game_use_id is not None and (
+            game_session_id is None or shop_item.item_type not in GAME_POWERUP_ITEM_TYPES
+        ):
+            return False, "Expected an in-game power-up", None
+        if replay_only and game_use_id is None and shop_item.item_type not in {"reveal_hint", "translate_hint"}:
             return False, "No items remaining", None
 
         if shop_item.item_type in self.COSMETIC_ITEM_TYPES:
@@ -127,16 +144,17 @@ class ItemEffectsService:
             return False, "Expected a Word Scramble reveal", None
 
         # Execute the handler
-        if game_session_id is not None and shop_item.item_type in GAME_POWERUP_ITEM_TYPES:
-            success, message, effects = await self._handle_session_game_powerup(
-                user_id=user_id,
+        if session is not None and shop_item.item_type in GAME_POWERUP_ITEM_TYPES:
+            success, message, effects = self._handle_session_game_powerup(
                 shop_item=shop_item,
-                game_session_id=game_session_id,
+                session=session,
                 game_item_id=game_item_id,
                 scramble_slots=scramble_slots,
                 replay_only=replay_only,
+                game_use_id=game_use_id,
+                inventory_id=inventory_id,
             )
-            # A retry can recover a hint already paid for in this session.
+            # A retry can recover an effect already paid for in this session.
             if success and effects and effects.get("replayed") is True:
                 return success, message, effects
         else:
@@ -283,24 +301,20 @@ class ItemEffectsService:
             "item_type": shop_item.item_type,
         }
     
-    async def _handle_session_game_powerup(
+    def _handle_session_game_powerup(
         self,
-        user_id: UUID,
         shop_item: ShopItem,
-        game_session_id: UUID,
+        session: GameSession,
         game_item_id: Optional[str] = None,
         scramble_slots: list[str | None] | None = None,
         replay_only: bool = False,
+        game_use_id: UUID | None = None,
+        inventory_id: UUID | None = None,
     ) -> Tuple[bool, str, Optional[Dict]]:
         """Validate and apply a power-up in the inventory-consumption transaction."""
-        from app.crud.games import GAME_SESSION_TTL_SECONDS, get_game_session_for_update
+        from app.crud.games import GAME_SESSION_TTL_SECONDS
         from app.services import game_play_service as game_play
 
-        session = await get_game_session_for_update(
-            self.db, session_id=game_session_id, user_id=user_id
-        )
-        if session is None or session.user_id != user_id:
-            return False, "Game session not found", None
         if session.completed_at is not None or session.xp_awarded:
             return False, "Game session is already completed", None
         item_type = shop_item.item_type
@@ -313,41 +327,76 @@ class ItemEffectsService:
         if int(elapsed.total_seconds()) > GAME_SESSION_TTL_SECONDS:
             return False, "Game session has expired", None
 
-        effects = {**(shop_item.effects or {}), "item_type": item_type}
-        # Only game logic can mark a hint as a replay, never catalog metadata.
-        effects.pop("replayed", None)
         data = dict(session.session_data or {})
-        if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
-            # The answers live here, so hints are worked out here too.
-            try:
+        # A retried HTTP request must return the original effect even if it
+        # used the final copy or resolved the last question in the meantime.
+        receipts = data.get("powerup_receipts", {})
+        request = [str(inventory_id), game_item_id, scramble_slots]
+        if game_use_id is not None:
+            receipt = receipts.get(str(game_use_id))
+            if receipt is not None:
+                if request != receipt["request"]:
+                    return False, "Power-up request changed", None
+                return True, "Already applied", {**receipt["effect"], "replayed": True}
+            if data.get("protocol") != game_play.PROTOCOL:
+                return False, "Start a new game session", None
+
+        # Validate the configured amount before debit. Historic catalog
+        # entries may also carry unrelated presentation metadata.
+        params = ITEM_TYPE_REGISTRY[item_type].params
+        catalog = shop_item.effects or {}
+        effects = {k: catalog[k] for k in params if k in catalog}
+        if validate_item(item_type, effects):
+            return False, "Invalid power-up settings", None
+        for key, spec in params.items():
+            if spec.kind == "int" and key in effects:
+                effects[key] = int(effects[key])
+        effects["item_type"] = item_type
+
+        current = data.get("protocol") == game_play.PROTOCOL
+        try:
+            if current:
+                game_play.validate_powerup_target(session.game_type, data, game_item_id, item_type)
+            if item_type == "lucky_clover":
+                if "active_clover" in data:
+                    raise game_play.PlayError("A clover is already active")
+                rescue = secrets.SystemRandom().random() < float(effects.get("chance", 0.3))
+                if current:
+                    data["active_clover"] = rescue
+                else:
+                    data["lucky_clovers"] = [*data.get("lucky_clovers", []), rescue]
+                effects["rescue"] = rescue
+            elif item_type == "skip_token":
+                if current:
+                    data, effects["skip_result"] = game_play.give_up(data, game_item_id)
+                    data["skipped_items"] = [*data.get("skipped_items", []), game_item_id]
+                else:
+                    data["skip_tokens"] = data.get("skip_tokens", 0) + 1
+                    if catalog.get("skip") is True:  # Legacy response flag.
+                        effects["skip"] = True
+            elif item_type == "score_multiplier":
+                multiplier = effects.get("multiplier", 2)
+                if multiplier <= data.get("score_multiplier", 1):
+                    raise game_play.PlayError("A score multiplier is already active")
+                data["score_multiplier"] = multiplier
+                effects["multiplier"] = multiplier
+            else:
                 data, extra = game_play.apply_powerup(
                     session.game_type, data, item_type, game_item_id,
                     secrets.SystemRandom(), effects, scramble_slots=scramble_slots,
                 )
-            except game_play.PlayError as exc:
-                return False, str(exc), None
-            if extra.get("replayed") is True:
-                return True, f"{shop_item.name} restored!", {**effects, **extra}
-            if replay_only:
-                return False, "No items remaining", None
-            session.session_data = data
-            return True, f"{shop_item.name} ready!", {**effects, **extra}
+                if extra.get("replayed") is True:
+                    return True, f"{shop_item.name} restored!", {**effects, **extra}
+                effects.update(extra)
+        except game_play.PlayError as exc:
+            return False, str(exc), None
 
-        if item_type == "lucky_clover":
-            chance = float(effects.get("chance", 0.3))
-            rescue = secrets.SystemRandom().random() < chance
-            data["lucky_clovers"] = [*(data.get("lucky_clovers") or []), rescue]
-            effects["rescue"] = rescue
-        elif item_type == "skip_token":
-            data["skip_tokens"] = data.get("skip_tokens", 0) + 1
-        else:
-            multiplier = effects.get("multiplier", 2)
-            if type(multiplier) is not int or multiplier < 2:
-                return False, "Invalid score multiplier", None
-            if multiplier <= data.get("score_multiplier", 1):
-                return False, "A score multiplier is already active", None
-            data["score_multiplier"] = multiplier
-            effects["multiplier"] = multiplier
+        if replay_only:
+            return False, "No items remaining", None
+        if game_use_id is not None:
+            data["powerup_receipts"] = {
+                **receipts, str(game_use_id): {"request": request, "effect": effects},
+            }
         session.session_data = data
         return True, f"{shop_item.name} ready!", effects
 

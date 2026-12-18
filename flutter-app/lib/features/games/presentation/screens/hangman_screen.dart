@@ -156,14 +156,15 @@ class _HangmanScreenState extends State<HangmanScreen>
       AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
-    if (_shieldActive && result.raw['hit'] != true)
-      _fx.expire(ShopItemEntity.effectMistakeShield);
+    final protected = result.raw.containsKey('shield_used')
+        ? result.shieldUsed
+        : _shieldActive && result.raw['hit'] != true;
+    if (protected) _fx.expire(ShopItemEntity.effectMistakeShield);
     setState(() {
       _guessedLetters.add(letter);
-      if (result.raw['hit'] != true && _shieldActive) {
-        _shieldActive = false;
-        _shieldJustProtected = true;
-      }
+      _shieldJustProtected = protected;
+      _shieldActive =
+          result.raw['shield_active'] as bool? ?? (_shieldActive && !protected);
     });
     _applyView(result.raw, game);
   }
@@ -201,10 +202,12 @@ class _HangmanScreenState extends State<HangmanScreen>
           _resolving = true;
           _usedSkipToken = true;
         });
-        final result = await context.read<GamesProvider>().resolveItem(
-          game.sessionId,
-          game.wordId,
-        );
+        final result =
+            GameAttempt.fromSkip(effects) ??
+            await context.read<GamesProvider>().resolveItem(
+              game.sessionId,
+              game.wordId,
+            );
         if (!mounted) return false;
         _resolving = false;
         _endRound(game, won: false, word: result?.reveal['word'] as String?);
@@ -412,7 +415,7 @@ class _HangmanScreenState extends State<HangmanScreen>
                   ? _wrongGuesses
                   : _wrongGuesses >= maxLives
                   ? 6
-                  : ((_wrongGuesses / maxLives) * 6).ceil().clamp(1, 6);
+                  : ((_wrongGuesses / maxLives) * 6).ceil().clamp(1, 5);
 
               return Scaffold(
                 appBar: AppBar(

@@ -2,6 +2,7 @@
 
 import random
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -128,13 +129,21 @@ def test_a_shield_absorbs_one_miss():
     data, _ = play.apply_powerup("hangman", _data(), "mistake_shield", None, random.Random(1))
     data, r = play.attempt("hangman", data, "w", "x")
     assert r["misses"] == 0 and data["shields"] == 0
+    assert r["shield_used"] and not r["shield_active"]
+    data, _ = play.apply_powerup("hangman", data, "mistake_shield", "w", random.Random(1))
+    data, repeated = play.attempt("hangman", data, "w", "x")
+    assert not repeated["shield_used"] and repeated["shield_active"]
+    assert repeated["misses"] == 0 and data["shields"] == 1
 
 
 def test_hints_are_charged_by_the_server():
     data, r = play.hangman_hint(_data(), "w", 2, random.Random(1))
     assert r["definition"] == "a pet"
-    data, _ = play.hangman_hint(data, "w", 3, random.Random(1))
-    data, _ = play.hangman_hint(data, "w", 3, random.Random(2))
+    data, first = play.hangman_hint(data, "w", 3, random.Random(1))
+    data, replay = play.hangman_hint(data, "w", 3, random.Random(2))
+    assert first == replay and len(replay["positions"]) == 1
+    data, extra = play.apply_powerup("hangman", data, "reveal_hint", "w", random.Random(3))
+    assert len(extra["hangman"]["positions"]) == 2
     assert play.hint_penalty(data) == 7
 
 
@@ -236,3 +245,39 @@ def test_translation_cannot_be_spent_twice_or_after_resolution():
         play.apply_powerup("word_scramble", resolved, "translate_hint", "w", rng)
     with pytest.raises(play.PlayError):
         _scramble_hint(resolved, [None] * 3)
+
+
+def test_shielded_spelling_attempt_retries_do_not_count_as_a_second_miss():
+    attempt_id = str(uuid4())
+    data, first = play.attempt("spelling_bee", _data(shields=1), "w", "kat", attempt_id=attempt_id)
+    data, replay = play.attempt("spelling_bee", data, "w", "kat", attempt_id=attempt_id)
+    for response in (first, replay):
+        assert response["shield_used"] and not response["resolved"] and "reveal" not in response
+    _, second = play.attempt("spelling_bee", data, "w", "kat", attempt_id=str(uuid4()))
+    assert second["resolved"] and not second["correct"]
+
+
+def test_rescued_pair_preserves_the_match_on_replay_and_cannot_be_swapped_again():
+    data = _data(active_clover=True)
+    data["expected_items"][0]["reveal"]["match_text"] = "cat"
+    data, first = play.attempt("matching", data, "w", "wrong")
+    data, retry = play.attempt("matching", data, "w", "cat")
+    for response in (first, retry):
+        assert response["resolved"] and response["rescued"] and not response["correct"]
+        assert response["reveal"]["match_text"] == "cat"
+    assert data["clover_rescues"] == ["w"]
+    assert play.graded_answers(data) == [{"id": "w", "answer": "wrong"}]
+    with pytest.raises(play.PlayError):
+        play.apply_powerup("matching", data, "pair_swap", None, random.Random(1))
+
+
+def test_matching_miss_after_a_lost_rescue_is_explicitly_unprotected():
+    data = _data(active_clover=True)
+    data["expected_items"].append({"id": "other", "answer": "dog"})
+    data, _ = play.attempt("matching", data, "w", "dog")
+    data, miss = play.attempt("matching", data, "other", "cat")
+    assert miss == {"resolved": False, "correct": False, "rescued": False}
+    assert "other" not in data["outcomes"]
+    data, _ = play.attempt("matching", data, "other", "dog")
+    _, replay = play.attempt("matching", data, "other", "cat")
+    assert replay["correct"] and replay["replayed"]

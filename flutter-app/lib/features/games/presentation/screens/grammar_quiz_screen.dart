@@ -158,7 +158,12 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
           _verdict = AnswerVerdict.skipped;
           _masteryNote = _buildMasteryMessage(q.topic);
         });
-        unawaited(_resolveOnServer(q, game.sessionId));
+        final skipped = GameAttempt.fromSkip(effects);
+        if (skipped != null) {
+          _graded[q.id] = skipped;
+        } else {
+          unawaited(_resolveOnServer(q, game.sessionId));
+        }
         _revealFeedback();
         break;
       case ShopItemEntity.effectRevealHint:
@@ -251,7 +256,9 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     final correct = result.correct;
     if (!correct && _luckyCloverActive) {
       _fx.expire(ShopItemEntity.effectLuckyClover);
-      if (_luckyCloverRescue) _rescuedIds.add(q.id);
+      if (result.raw['rescued'] == true || _luckyCloverRescue) {
+        _rescuedIds.add(q.id);
+      }
       _luckyCloverActive = false;
       _luckyCloverRescue = false;
     }

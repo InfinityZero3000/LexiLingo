@@ -240,7 +240,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         break;
       case ShopItemEntity.effectSkipToken:
         _rescuedIds.add(_word.wordId);
-        _resolveWord(AnswerVerdict.skipped);
+        _resolveWord(
+          AnswerVerdict.skipped,
+          skipped: GameAttempt.fromSkip(effects),
+        );
         break;
       case ShopItemEntity.effectRevealHint:
         final reveal = effects['reveal'] as Map?;
@@ -385,17 +388,23 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     });
   }
 
-  Future<void> _resolveWord(AnswerVerdict verdict, {String? answer}) async {
+  Future<void> _resolveWord(
+    AnswerVerdict verdict, {
+    String? answer,
+    GameAttempt? skipped,
+  }) async {
     if (_feedback != null || _isFinishing || _resolving || _checking) return;
     _timer?.cancel();
     if (verdict != AnswerVerdict.correct && !_isPractice) {
       // Timed out, skipped or given up: the server records the miss and
       // sends the word to show.
       setState(() => _resolving = true);
-      final result = await context.read<GamesProvider>().resolveItem(
-        _game!.sessionId,
-        _word.wordId,
-      );
+      final result =
+          skipped ??
+          await context.read<GamesProvider>().resolveItem(
+            _game!.sessionId,
+            _word.wordId,
+          );
       if (!mounted) return;
       setState(() => _resolving = false);
       if (result != null) _applyReveal(result.reveal);

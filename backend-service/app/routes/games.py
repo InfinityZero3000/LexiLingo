@@ -1752,6 +1752,7 @@ async def attempt_game_item(
     """Grade one answer. The item's answer is returned only once it is resolved."""
     return await _play(db, session_id, current_user, lambda game, data: game_play.attempt(
         game, data, body.item_id, body.answer,
+        attempt_id=str(body.attempt_id) if body.attempt_id else None,
     ))
 
 
@@ -1892,6 +1893,8 @@ async def complete_game_session(
         raise HTTPException(status.HTTP_409_CONFLICT, "Start the game with protocol=2.")
     expected_items = session_data.get("expected_items") or []
     skip_tokens = session_data.get("skip_tokens", 0)
+    skipped = session_data.get("skipped_items", [])
+    saved = [*skipped, *session_data.get("clover_rescues", [])]
     # Every answer was graded as it came in; the client's list is ignored.
     submitted_answers = game_play.graded_answers(session_data)
     hint_penalty = game_play.hint_penalty(session_data)
@@ -1913,8 +1916,8 @@ async def complete_game_session(
         # A purchased skip can legitimately finish a one-word round at once.
         covers_skipped_round = (
             score.correct_count == 0
-            and skip_tokens >= score.total_count
-            and score.incorrect_ids.issubset(
+            and len(score.incorrect_ids.difference(skipped)) <= skip_tokens
+            and score.incorrect_ids.difference(skipped).issubset(
                 rescued_id.strip() for rescued_id in body.rescued_ids
             )
         )
@@ -1968,14 +1971,17 @@ async def complete_game_session(
     xp_by_id = {
         str(item["id"]).strip(): int(item["xp_value"]) for item in expected_items
     }
-    rescued_ids: list[str] = []
+    # Current games bind each rescue to the outcome as it happens. Only
+    # older sessions can have unassigned rolls or tokens to reconcile.
+    rescued_ids = [key for key in dict.fromkeys(saved) if key in score.incorrect_ids]
     for raw_id in body.rescued_ids:
         rescued_id = raw_id.strip()
-        if len(rescued_ids) >= rescue_budget:
+        if rescue_budget <= 0:
             break
         if rescued_id in rescued_ids or rescued_id not in score.incorrect_ids:
             continue
         rescued_ids.append(rescued_id)
+        rescue_budget -= 1
     rescued_xp = sum(xp_by_id[rescued_id] for rescued_id in rescued_ids)
     base_xp = score.final_base_xp + rescued_xp
 

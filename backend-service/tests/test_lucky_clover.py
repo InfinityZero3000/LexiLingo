@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from app.routes.games import complete_game_session
 from app.schemas.games import GameSessionCompleteRequest
+from app.services import game_play_service as play
 from app.services.item_effects_service import ItemEffectsService
 
 
@@ -382,3 +383,28 @@ class TestCompletionWithRescue:
         assert again.base_xp == first.base_xp == 17
         assert again.rescued_count == 1
         assert again.award_status == "already_awarded"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("roll, expected_xp", [(0.1, 12), (0.9, 7)])
+async def test_skip_and_clover_rescue_the_actual_items_not_the_clients_choice(roll, expected_xp):
+    user_id = uuid.uuid4()
+    session = _complete_session(user_id, [])
+    session.session_data["protocol"] = 2
+    for item in ["lucky_clover", "skip_token"]:
+        service, _, _ = _service(item, {})
+        lock, random = _patched(session, roll)
+        with lock, random:
+            ok, _, _ = await service.use_item(
+                user_id, uuid.uuid4(), game_session_id=session.id, game_item_id="2",
+            )
+        assert ok
+    # Skip on 2 leaves the clover for 3. Answer 1 is a more valuable miss.
+    data, _ = play.attempt("grammar_quiz", session.session_data, "3", "wrong")
+    session.session_data, _ = play.attempt("grammar_quiz", data, "1", "wrong")
+    result, _, lapse = await _complete(session, user_id, ["1", "1"])
+    assert result.base_xp == expected_xp
+    assert result.correct_count == 0 and lapse.await_count == 3
+    assert set(session.session_data["score_result"]["rescued_ids"]) == (
+        {"2", "3"} if roll < 0.3 else {"2"}
+    )

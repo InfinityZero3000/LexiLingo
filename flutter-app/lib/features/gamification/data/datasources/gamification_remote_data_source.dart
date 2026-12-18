@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 
 abstract class GamificationRemoteDataSource {
@@ -100,8 +101,13 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
     List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
+    // Generate once per tap. ApiClient reuses the URI on transport retry.
+    // Purchases and non-game inventory writes keep their no-retry policy.
+    final path = gameSessionId != null && gameSessionId.isNotEmpty
+        ? '/gamification/inventory/game-use/${const Uuid().v4()}'
+        : '/gamification/inventory/use';
     final r = await _apiClient.post(
-      '/gamification/inventory/use',
+      path,
       body: {
         'inventory_id': inventoryId,
         if (gameSessionId != null && gameSessionId.isNotEmpty)

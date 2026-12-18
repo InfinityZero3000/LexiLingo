@@ -45,7 +45,13 @@ bool validPowerUpData(String type, Map<String, dynamic> data) {
         _ => false,
       },
     'lucky_clover' => data['rescue'] is bool,
-    'skip_token' || 'mistake_shield' => true,
+    'skip_token' => switch (data['skip_result']) {
+      null => !data.containsKey('skip_result'),
+      {'resolved': true, 'correct': false, 'reveal': Map<String, dynamic> _} =>
+        true,
+      _ => false,
+    },
+    'mistake_shield' => true,
     _ => false,
   };
 }

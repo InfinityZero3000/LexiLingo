@@ -107,7 +107,12 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
         _submittedAnswers[word.wordId] = '';
         _rescuedIds.add(word.wordId);
         setState(() => _answered = true);
-        unawaited(_resolveOnServer(game.sessionId, word.wordId));
+        final skipped = GameAttempt.fromSkip(effects);
+        if (skipped != null) {
+          _revealedWord[word.wordId] = skipped.reveal['word'] as String? ?? '';
+        } else {
+          unawaited(_resolveOnServer(game.sessionId, word.wordId));
+        }
         break;
       case ShopItemEntity.effectScoreMultiplier:
         final multiplier = (effects['multiplier'] as num?)?.toInt() ?? 2;

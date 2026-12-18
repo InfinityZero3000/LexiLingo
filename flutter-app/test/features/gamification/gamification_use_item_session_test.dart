@@ -31,7 +31,7 @@ void main() {
       api,
     ).useItem('inv-1', gameSessionId: 'sess-1');
 
-    expect(api.path, '/gamification/inventory/use');
+    expect(api.path, startsWith('/gamification/inventory/game-use/'));
     expect(api.body, {'inventory_id': 'inv-1', 'game_session_id': 'sess-1'});
     expect(effects?['rescue'], true);
   });
@@ -60,6 +60,7 @@ void main() {
     final api = _RecordingApi();
     await GamificationRemoteDataSourceImpl(api).useItem('inv-1');
 
+    expect(api.path, '/gamification/inventory/use');
     expect(api.body, {'inventory_id': 'inv-1'});
   });
 }

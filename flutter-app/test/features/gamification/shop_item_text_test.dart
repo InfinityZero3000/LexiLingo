@@ -90,6 +90,17 @@ void main() {
         'Đóng băng chuỗi',
       );
       expect(shopItemName(_item('extra_time', {})), isNot('Server name'));
+      final triple = _item('score_multiplier', {'multiplier': 3});
+      expect(shopItemName(triple), contains('3'));
+      expect(shopItemDescription(triple), contains('3'));
+      expect(
+        shopItemDescription(_item('extra_time', {'seconds': 45})),
+        contains('45'),
+      );
+      expect(
+        shopItemDescription(_item('extra_heart', {'lives': 2})),
+        contains('2'),
+      );
       expect(
         shopItemDescription(_item('heart_refill', {'hearts': 3})),
         'Hồi bài học đang làm lên 3 tim',

@@ -1,3 +1,5 @@
+import 'package:uuid/uuid.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../../../../core/services/local_cache_service.dart';
 import '../../domain/entities/game_entities.dart';
@@ -114,7 +116,11 @@ class GamesRepository {
   }) async => GameAttempt.fromJson(
     await _apiClient.post(
       '/games/sessions/$sessionId/attempt',
-      body: {'item_id': itemId, 'answer': answer},
+      body: {
+        'item_id': itemId,
+        'answer': answer,
+        'attempt_id': const Uuid().v4(),
+      },
     ),
   );
 
