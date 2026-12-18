@@ -26,7 +26,7 @@ from sqlalchemy import select
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.models.course import Course, Lesson, Unit  # noqa: E402
-from app.services import content_evidence as ce  # noqa: E402
+from app.services import content_deletion, content_evidence as ce  # noqa: E402
 from app.services.ielts_paper_builder import ManifestError, PassageSource, parse_manifest  # noqa: E402
 from app.services.passage_source import (  # noqa: E402
     USER_AGENT,
@@ -70,8 +70,9 @@ def lesson_fields(source: PassageSource, built: dict, retrieved_at: str) -> dict
     }
 
 
-async def save(db, level: str, lessons: list[dict]) -> tuple[str, int]:
-    """Add the lessons to the level's draft course; a title already there is left as it is."""
+async def save(db, level: str, lessons: list[dict], replace: bool = False) -> tuple[str, int]:
+    """Add the lessons to the level's draft course; a title already there is left as it is,
+    unless `replace` and it is still this generator's own unreviewed draft."""
     title = f"Reading from open sources - {level}"
     course = (await db.execute(select(Course).where(Course.title == title))).scalars().first()
     if course is None:
@@ -85,12 +86,29 @@ async def save(db, level: str, lessons: list[dict]) -> tuple[str, int]:
         unit = Unit(course_id=course.id, title=UNIT_TITLE, order_index=0)
         db.add(unit)
         await db.flush()
-    existing = {t for (t,) in await db.execute(select(Lesson.title).where(Lesson.course_id == course.id))}
+    if replace:
+        wanted = {f["title"]: f["content"]["source"]["id"] for f in lessons}
+        # Locked, so a concurrent approval cannot slip in between the check and the delete.
+        rows = await db.execute(select(Lesson).where(Lesson.course_id == course.id).with_for_update())
+        for old in rows.scalars():
+            provenance = (old.content or {}).get("provenance", {})
+            ours = (
+                provenance.get("generator") == "reading-lessons"
+                and not provenance.get("human_edited")
+                and (old.content or {}).get("source", {}).get("id") == wanted.get(old.title)
+            )
+            if ours and old.review_status == "needs_review":
+                await content_deletion.ensure_lesson_deletable(db, old.id)
+                await db.delete(old)
+        await db.flush()
+    rows = (await db.execute(select(Lesson.title, Lesson.order_index).where(Lesson.course_id == course.id))).all()
+    existing = {title for title, _ in rows}
+    next_index = max((index for _, index in rows), default=-1) + 1
     added = 0
     for fields in lessons:
         if fields["title"] in existing:
             continue
-        db.add(Lesson(course_id=course.id, unit_id=unit.id, order_index=len(existing) + added, lesson_type="lesson", **fields))
+        db.add(Lesson(course_id=course.id, unit_id=unit.id, order_index=next_index + added, lesson_type="lesson", **fields))
         added += 1
     await db.commit()
     return title, added
@@ -110,7 +128,7 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
             log(f"{pid}: fetching")
             try:
                 paragraphs, retrieved_at = await fetch_paragraphs(client, manifest[pid])
-                built = await build_lesson(chat, manifest[pid], paragraphs, args.level)
+                built = await build_lesson(chat, manifest[pid], paragraphs, args.level, lint=ce.gate_item_lint)
             except (PassageRefused, RobotsDenied) as exc:
                 refused[pid] = str(exc)
                 log(f"{pid}: refused: {exc}")
@@ -118,12 +136,17 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
             lessons.append(lesson_fields(manifest[pid], built, retrieved_at))
     result = {"lessons": len(lessons), "refused": refused, "course": None, "added": 0}
     if args.write and lessons:
-        result["course"], result["added"] = await save(db, args.level, lessons)
+        result["course"], result["added"] = await save(db, args.level, lessons, args.replace)
     elif not args.write:
         for fields in lessons:
-            log(f"\n{fields['title']} ({len(fields['content']['exercises'])} exercises)")
-            for e in fields["content"]["exercises"]:
-                log(f"  [{e['ui_type']}] {e['question'][-110:]} -> {e['correct_answer']}")
+            exercises = fields["content"]["exercises"]
+            log(f"\n{fields['title']} ({len(exercises)} exercises)\n{fields['description']}")
+            # Every question repeats the excerpt in front of its own text; show it once.
+            lead = os.path.commonprefix([e["question"] for e in exercises[:-1]])
+            log(f"EXCERPT: {lead.strip()}")
+            for e in exercises:
+                log(f"  [{e['ui_type']}] {e['question'][len(lead):].strip() if e['question'].startswith(lead) else e['question']}"
+                    f" -> {e['correct_answer']}   ({e['explanation']})")
     return result
 
 
@@ -132,6 +155,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--level", required=True, choices=["A1", "A2", "B1", "B2"])
     parser.add_argument("--passages", help="comma-separated ids from the manifest (default: all)")
     parser.add_argument("--write", action="store_true", help="save as draft lessons; default only prints")
+    parser.add_argument("--replace", action="store_true", help="with --write, redo lessons that are still unreviewed drafts of this generator")
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--delay", type=float, default=6.0)
     return parser.parse_args(argv)

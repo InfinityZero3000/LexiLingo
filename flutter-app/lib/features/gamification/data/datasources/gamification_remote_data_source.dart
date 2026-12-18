@@ -103,9 +103,10 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
   }) async {
     // Generate once per tap. ApiClient reuses the URI on transport retry.
     // Purchases and non-game inventory writes keep their no-retry policy.
-    final path = gameSessionId != null && gameSessionId.isNotEmpty
-        ? '/gamification/inventory/game-use/${const Uuid().v4()}'
-        : '/gamification/inventory/use';
+    var path = '/gamification/inventory/use';
+    if (gameSessionId != null && gameSessionId.isNotEmpty) {
+      path = '/gamification/inventory/game-use/${const Uuid().v4()}';
+    }
     final r = await _apiClient.post(
       path,
       body: {

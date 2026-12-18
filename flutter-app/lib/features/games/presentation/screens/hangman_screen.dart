@@ -161,9 +161,11 @@ class _HangmanScreenState extends State<HangmanScreen>
         ? result.shieldUsed
         : _shieldActive && result.raw['hit'] != true;
     if (protected) _fx.expire(ShopItemEntity.effectMistakeShield);
-    result.raw['hit'] == true
-        ? SoundService.instance.playCorrect()
-        : SoundService.instance.playWrong();
+    if (result.raw['hit'] == true) {
+      SoundService.instance.playCorrect();
+    } else {
+      SoundService.instance.playWrong();
+    }
     setState(() {
       _guessedLetters.add(letter);
       _shieldJustProtected = protected;

@@ -22,7 +22,7 @@ PARAGRAPHS = [
     "Most penguins have black backs and white fronts. This colour helps them hide from animals in the water. "
     "Many penguins live in large groups called colonies.",
 ]
-PASSAGE = rl.excerpt(PARAGRAPHS, "A2")
+PASSAGE = rl.excerpt(PARAGRAPHS, "B1")
 MCQ = {
     "type": "mcq",
     "question": "What do penguins use to swim?",
@@ -37,6 +37,13 @@ COLONY = {
     "options": ["A colony", "A school", "A herd"],
     "answer": "A colony",
     "evidence": "Many penguins live in large groups called colonies",
+}
+FOOD = {
+    "type": "mcq",
+    "question": "What do penguins eat?",
+    "options": ["Fish and small sea animals", "Grass", "Bread"],
+    "answer": "Fish and small sea animals",
+    "evidence": "They live in the southern half of the world and eat fish and small sea animals",
 }
 COLOUR = {
     "type": "mcq",
@@ -65,13 +72,29 @@ class FakeChat:
 SOURCE = grl.load_manifest()[0]
 
 
+@pytest.fixture(autouse=True)
+def item_lint(monkeypatch):
+    """Never reach the ai-service from a test: CLI runs get a lint that passes everything."""
+    async def fine(level, exercises):
+        return [{"blocking": [], "warnings": []} for _ in exercises]
+
+    monkeypatch.setattr(grl.ce, "gate_item_lint", fine)
+
+
 def test_the_excerpt_is_whole_sentences_under_the_level_limit():
-    assert rl.count_words(PASSAGE) <= rl.MAX_EXCERPT_WORDS["A2"]
+    assert rl.count_words(PASSAGE) <= rl.MAX_EXCERPT_WORDS["B1"] - rl.QUESTION_ROOM
     assert PASSAGE.endswith(".")
     with pytest.raises(PassageRefused):
-        rl.excerpt(["Too short."], "A2")
+        rl.excerpt(["Too short."], "B1")
     with pytest.raises(PassageRefused):
         rl.excerpt(PARAGRAPHS, "C2")
+
+
+def test_negated_questions_and_second_questions_on_one_fact_are_dropped():
+    negated = {**COLONY, "question": "What is NOT called a colony?"}
+    same_fact = {**MCQ, "question": "Which body part helps penguins swim?"}
+    kept = rl.clean_items([negated, MCQ, same_fact, TF], PASSAGE)
+    assert [i["question"] if i["type"] == "mcq" else i["statement"] for i in kept] == [MCQ["question"], TF["statement"]]
 
 
 def test_items_without_real_evidence_or_a_valid_shape_are_dropped():
@@ -91,9 +114,9 @@ def test_items_without_real_evidence_or_a_valid_shape_are_dropped():
 
 @pytest.mark.asyncio
 async def test_a_lesson_keeps_only_questions_a_blind_model_answers_the_same_way():
-    chat = FakeChat([MCQ, TF, COLONY, COLOUR, {**MCQ, "question": "Which body part helps swimming?"}], flip={"Black"})
+    chat = FakeChat([MCQ, TF, COLONY, COLOUR, FOOD], flip={"Black"})
 
-    built = await rl.build_lesson(chat, SOURCE, PARAGRAPHS, "A2")
+    built = await rl.build_lesson(chat, SOURCE, PARAGRAPHS, "B1")
 
     kinds = [e["ui_type"] for e in built["exercises"]]
     assert kinds.count("reading_comprehension") == 3 and kinds.count("true_or_false") == 1
@@ -109,7 +132,7 @@ async def test_a_lesson_keeps_only_questions_a_blind_model_answers_the_same_way(
 @pytest.mark.asyncio
 async def test_too_few_surviving_questions_refuse_the_lesson():
     with pytest.raises(PassageRefused, match="survived"):
-        await rl.build_lesson(FakeChat([MCQ, TF]), SOURCE, PARAGRAPHS, "A2")
+        await rl.build_lesson(FakeChat([MCQ, TF]), SOURCE, PARAGRAPHS, "B1")
 
 
 def test_the_typed_gap_blanks_one_word_of_the_passage_and_shows_its_first_letter():
@@ -127,7 +150,7 @@ def test_the_manifest_holds_only_pinned_simple_english_revisions():
 
 
 def _args(**over):
-    base = dict(level="A2", passages="swp-penguin", write=False, concurrency=1, delay=0)
+    base = dict(level="B1", passages="swp-penguin", write=False, replace=False, concurrency=1, delay=0)
     return argparse.Namespace(**{**base, **over})
 
 
@@ -153,7 +176,7 @@ async def test_write_adds_unreviewed_lessons_with_their_source_to_a_draft_course
             result = await grl.run(
                 _args(write=True), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session
             )
-    course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - A2"))).scalar_one()
+    course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - B1"))).scalar_one()
     lesson = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
     assert course.is_published is False and course.skill == "reading"
     assert result["added"] == 0  # second run found the lesson already there
@@ -167,3 +190,109 @@ async def test_write_adds_unreviewed_lessons_with_their_source_to_a_draft_course
     await db_session.commit()
     with patch.object(grl, "fetch_paragraphs", _fetch), pytest.raises(PassageRefused, match="published"):
         await grl.run(_args(write=True), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session)
+
+
+class FakeLint:
+    """Blocks a question over `max_words` words or one asking about colonies; warns on 'swim'."""
+
+    def __init__(self, max_words=10_000):
+        self.max_words = max_words
+
+    async def __call__(self, level, exercises):
+        out = []
+        for e in exercises:
+            ask = e["question"].rsplit("?", 1)[0].rsplit(".", 1)[-1] if "?" in e["question"] else ""
+            blocking = []
+            if rl.count_words(e["question"]) > self.max_words:
+                blocking.append("the question has too many words; 7 words above A2")
+            if "colon" in ask:
+                blocking.append("some other rule")
+            out.append({"blocking": blocking, "warnings": ["off topic"] if "swim" in ask else []})
+        return out
+
+
+@pytest.mark.asyncio
+async def test_the_excerpt_is_shortened_a_sentence_at_a_time_until_the_rules_pass():
+    full = await rl.fit_excerpt(PARAGRAPHS, "B1", None)
+    short = await rl.fit_excerpt(PARAGRAPHS, "B1", FakeLint(max_words=rl.count_words(full) + 10))
+    assert short == full  # fits already
+    shorter = await rl.fit_excerpt(PARAGRAPHS, "B1", FakeLint(max_words=rl.count_words(full) - 8))
+    assert full.startswith(shorter) and len(shorter) < len(full)
+    with pytest.raises(PassageRefused):
+        await rl.fit_excerpt(PARAGRAPHS, "B1", FakeLint(max_words=5))
+    assert await rl.fit_excerpt(PARAGRAPHS, "B1", _CannotAnswer()) == full
+
+
+class _CannotAnswer:
+    async def __call__(self, level, exercises):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_lint_drops_blocked_questions_and_turns_warnings_into_review_flags():
+    chat = FakeChat([MCQ, TF, COLONY, COLOUR, FOOD])
+    built = await rl.build_lesson(chat, SOURCE, PARAGRAPHS, "B1", lint=FakeLint())
+
+    questions = [e["question"] for e in built["exercises"]]
+    assert not any("colon" in q.rsplit("?", 1)[0].rsplit(".", 1)[-1] for q in questions[:-1])
+    flagged = built["verification"]["flags"]
+    assert list(flagged.values()) == [["off topic"]]
+    assert set(flagged) <= {e["id"] for e in built["exercises"]}
+
+    class BlockAll(FakeLint):
+        async def __call__(self, level, exercises):
+            return [{"blocking": ["no"], "warnings": []} for _ in exercises]
+
+    with pytest.raises(PassageRefused, match="item rules"):
+        await rl.build_lesson(FakeChat([MCQ, TF, COLONY, COLOUR]), SOURCE, PARAGRAPHS, "B1", lint=BlockAll())
+
+
+@pytest.mark.asyncio
+async def test_replace_redoes_only_this_generators_unreviewed_drafts(db_session: AsyncSession):
+    def run(**over):
+        return grl.run(_args(write=True, replace=True, **over), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session)
+
+    with patch.object(grl, "fetch_paragraphs", _fetch), patch.object(grl.ce, "gate_item_lint", FakeLint()):
+        await run()
+        course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - B1"))).scalar_one()
+        first = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
+        await run()
+        second = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
+        assert second.id != first.id  # redone
+
+        second.review_status = "approved"
+        await db_session.commit()
+        result = await run()
+        kept = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
+        assert kept.id == second.id and result["added"] == 0  # an approved lesson is never replaced
+
+
+@pytest.mark.asyncio
+async def test_unanswered_lint_refuses_the_lesson_instead_of_keeping_it_unchecked():
+    with pytest.raises(PassageRefused, match="could not be checked"):
+        await rl.build_lesson(FakeChat([MCQ, TF, COLONY, COLOUR]), SOURCE, PARAGRAPHS, "B1", lint=_CannotAnswer())
+
+
+@pytest.mark.asyncio
+async def test_replace_leaves_hand_edited_and_foreign_lessons_and_keeps_order_unique(db_session: AsyncSession):
+    def run():
+        return grl.run(_args(write=True, replace=True), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session)
+
+    with patch.object(grl, "fetch_paragraphs", _fetch), patch.object(grl.ce, "gate_item_lint", FakeLint()):
+        await run()
+        course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - B1"))).scalar_one()
+        lesson = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
+        other = Lesson(course_id=course.id, unit_id=lesson.unit_id, title="Hand written", order_index=5, lesson_type="lesson",
+                       content={"exercises": []})
+        db_session.add(other)
+        lesson.content = {**lesson.content, "provenance": {**lesson.content["provenance"], "human_edited": True}}
+        await db_session.commit()
+        original = lesson.id
+
+        result = await run()
+
+        titles = {t: i for t, i in (await db_session.execute(select(Lesson.title, Lesson.id).where(Lesson.course_id == course.id))).all()}
+        assert titles["Reading: Penguin"] == original and result["added"] == 0  # edited by hand: kept
+        assert "Hand written" in titles
+        orders = (await db_session.execute(select(Lesson.order_index).where(Lesson.course_id == course.id))).scalars().all()
+        assert len(orders) == len(set(orders))
