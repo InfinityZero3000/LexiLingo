@@ -12,18 +12,24 @@ class SoundService {
 
   bool _enabled = true;
 
-  final AudioPlayer _player = AudioPlayer();
+  // Created on first use so screens and tests that never play a sound do not
+  // touch the audio plugin.
+  late final AudioPlayer _player = AudioPlayer();
+
+  /// The asset most recently requested, for tests.
+  @visibleForTesting
+  String? lastRequested;
 
   void setEnabled(bool enabled) => _enabled = enabled;
 
   Future<void> playCorrect() => _play('assets/sounds/correct.wav');
-  Future<void> playWrong()   => _play('assets/sounds/wrong.wav');
-  Future<void> playComplete()=> _play('assets/sounds/complete.wav');
-  Future<void> playTap()     => _play('assets/sounds/tap.wav');
+  Future<void> playWrong() => _play('assets/sounds/wrong.wav');
+  Future<void> playComplete() => _play('assets/sounds/complete.wav');
+  Future<void> playTap() => _play('assets/sounds/tap.wav');
 
   Future<void> _play(String asset) async {
     if (!_enabled) return;
-    if (kIsWeb) return; // just_audio asset loading unreliable on web
+    lastRequested = asset;
     try {
       await _player.stop();
       await _player.setAsset(asset);

@@ -6516,6 +6516,32 @@
       }
     },
     {
+      "id": "lib/features/games/presentation/widgets/answer_option_fx.dart::AnswerOptionFx::BoxDecoration::0",
+      "path": "lib/features/games/presentation/widgets/answer_option_fx.dart",
+      "entryPoint": "surface",
+      "symbol": "AnswerOptionFx",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 51,
+      "category": "eligible",
+      "group": 5,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
       "id": "lib/features/games/presentation/widgets/daily_challenge_card.dart::DailyChallengeCard::BoxDecoration::0",
       "path": "lib/features/games/presentation/widgets/daily_challenge_card.dart",
       "entryPoint": "surface",

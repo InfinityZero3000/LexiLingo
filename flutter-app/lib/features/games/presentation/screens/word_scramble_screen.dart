@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -357,11 +358,13 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       if (correct) _applyReveal(result.reveal);
     }
     if (correct) {
+      SoundService.instance.playCorrect();
       FxPolicy.haptic(FxHaptic.reward);
       _resolveWord(AnswerVerdict.correct, answer: answer);
       return;
     }
 
+    SoundService.instance.playWrong();
     setState(() {
       _consecutiveCorrect = 0;
       _wrongAttempts++;

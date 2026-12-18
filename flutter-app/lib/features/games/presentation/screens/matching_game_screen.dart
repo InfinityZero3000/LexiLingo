@@ -1,4 +1,5 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:math' show max;
@@ -162,6 +163,9 @@ class _MatchingGameScreenState extends State<MatchingGameScreen> {
     }
 
     final correct = result.correct;
+    correct
+        ? SoundService.instance.playCorrect()
+        : SoundService.instance.playWrong();
     final cloverFree = _pendingRescueId == null || _pendingRescueId == wordId;
     final rescued =
         result.raw['rescued'] as bool? ??

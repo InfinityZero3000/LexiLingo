@@ -1,4 +1,5 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
@@ -191,6 +192,9 @@ class _SpellingBeeScreenState extends State<SpellingBeeScreen> {
     final spelled = result.reveal['word'] as String?;
     if (spelled != null) _revealedWord[word.wordId] = spelled;
     final isCorrect = result.correct;
+    isCorrect
+        ? SoundService.instance.playCorrect()
+        : SoundService.instance.playWrong();
     if (result.shieldUsed) {
       _fx.expire(ShopItemEntity.effectMistakeShield);
       setState(() {
