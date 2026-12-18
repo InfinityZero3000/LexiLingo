@@ -72,6 +72,15 @@ class FakeChat:
 SOURCE = grl.load_manifest()[0]
 
 
+@pytest.fixture(autouse=True)
+def item_lint(monkeypatch):
+    """Never reach the ai-service from a test: CLI runs get a lint that passes everything."""
+    async def fine(level, exercises):
+        return [{"blocking": [], "warnings": []} for _ in exercises]
+
+    monkeypatch.setattr(grl.ce, "gate_item_lint", fine)
+
+
 def test_the_excerpt_is_whole_sentences_under_the_level_limit():
     assert rl.count_words(PASSAGE) <= rl.MAX_EXCERPT_WORDS["B1"] - rl.QUESTION_ROOM
     assert PASSAGE.endswith(".")
@@ -243,7 +252,7 @@ async def test_replace_redoes_only_this_generators_unreviewed_drafts(db_session:
     def run(**over):
         return grl.run(_args(write=True, replace=True, **over), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session)
 
-    with patch.object(grl, "fetch_paragraphs", _fetch), patch.object(grl.ce, "gate_item_lint", _CannotAnswer()):
+    with patch.object(grl, "fetch_paragraphs", _fetch), patch.object(grl.ce, "gate_item_lint", FakeLint()):
         await run()
         course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - B1"))).scalar_one()
         first = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
@@ -256,3 +265,34 @@ async def test_replace_redoes_only_this_generators_unreviewed_drafts(db_session:
         result = await run()
         kept = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
         assert kept.id == second.id and result["added"] == 0  # an approved lesson is never replaced
+
+
+@pytest.mark.asyncio
+async def test_unanswered_lint_refuses_the_lesson_instead_of_keeping_it_unchecked():
+    with pytest.raises(PassageRefused, match="could not be checked"):
+        await rl.build_lesson(FakeChat([MCQ, TF, COLONY, COLOUR]), SOURCE, PARAGRAPHS, "B1", lint=_CannotAnswer())
+
+
+@pytest.mark.asyncio
+async def test_replace_leaves_hand_edited_and_foreign_lessons_and_keeps_order_unique(db_session: AsyncSession):
+    def run():
+        return grl.run(_args(write=True, replace=True), chat_factory=lambda *a: FakeChat([MCQ, TF, COLONY, COLOUR]), db=db_session)
+
+    with patch.object(grl, "fetch_paragraphs", _fetch), patch.object(grl.ce, "gate_item_lint", FakeLint()):
+        await run()
+        course = (await db_session.execute(select(Course).where(Course.title == "Reading from open sources - B1"))).scalar_one()
+        lesson = (await db_session.execute(select(Lesson).where(Lesson.course_id == course.id))).scalar_one()
+        other = Lesson(course_id=course.id, unit_id=lesson.unit_id, title="Hand written", order_index=5, lesson_type="lesson",
+                       content={"exercises": []})
+        db_session.add(other)
+        lesson.content = {**lesson.content, "provenance": {**lesson.content["provenance"], "human_edited": True}}
+        await db_session.commit()
+        original = lesson.id
+
+        result = await run()
+
+        titles = {t: i for t, i in (await db_session.execute(select(Lesson.title, Lesson.id).where(Lesson.course_id == course.id))).all()}
+        assert titles["Reading: Penguin"] == original and result["added"] == 0  # edited by hand: kept
+        assert "Hand written" in titles
+        orders = (await db_session.execute(select(Lesson.order_index).where(Lesson.course_id == course.id))).scalars().all()
+        assert len(orders) == len(set(orders))

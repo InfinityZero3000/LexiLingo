@@ -26,7 +26,7 @@ from sqlalchemy import select
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.models.course import Course, Lesson, Unit  # noqa: E402
-from app.services import content_evidence as ce  # noqa: E402
+from app.services import content_deletion, content_evidence as ce  # noqa: E402
 from app.services.ielts_paper_builder import ManifestError, PassageSource, parse_manifest  # noqa: E402
 from app.services.passage_source import (  # noqa: E402
     USER_AGENT,
@@ -87,17 +87,28 @@ async def save(db, level: str, lessons: list[dict], replace: bool = False) -> tu
         db.add(unit)
         await db.flush()
     if replace:
-        for old in (await db.execute(select(Lesson).where(Lesson.course_id == course.id))).scalars():
-            ours = (old.content or {}).get("provenance", {}).get("generator") == "reading-lessons"
-            if old.title in {f["title"] for f in lessons} and ours and old.review_status == "needs_review":
+        wanted = {f["title"]: f["content"]["source"]["id"] for f in lessons}
+        # Locked, so a concurrent approval cannot slip in between the check and the delete.
+        rows = await db.execute(select(Lesson).where(Lesson.course_id == course.id).with_for_update())
+        for old in rows.scalars():
+            provenance = (old.content or {}).get("provenance", {})
+            ours = (
+                provenance.get("generator") == "reading-lessons"
+                and not provenance.get("human_edited")
+                and (old.content or {}).get("source", {}).get("id") == wanted.get(old.title)
+            )
+            if ours and old.review_status == "needs_review":
+                await content_deletion.ensure_lesson_deletable(db, old.id)
                 await db.delete(old)
         await db.flush()
-    existing = {t for (t,) in await db.execute(select(Lesson.title).where(Lesson.course_id == course.id))}
+    rows = (await db.execute(select(Lesson.title, Lesson.order_index).where(Lesson.course_id == course.id))).all()
+    existing = {title for title, _ in rows}
+    next_index = max((index for _, index in rows), default=-1) + 1
     added = 0
     for fields in lessons:
         if fields["title"] in existing:
             continue
-        db.add(Lesson(course_id=course.id, unit_id=unit.id, order_index=len(existing) + added, lesson_type="lesson", **fields))
+        db.add(Lesson(course_id=course.id, unit_id=unit.id, order_index=next_index + added, lesson_type="lesson", **fields))
         added += 1
     await db.commit()
     return title, added

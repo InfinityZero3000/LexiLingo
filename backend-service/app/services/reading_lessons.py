@@ -235,8 +235,12 @@ async def build_lesson(
     gap = gap_exercise(passage)
     flags: dict[str, list[str]] = {}
     if lint:
-        results = await lint(level, [*exercises, *([gap] if gap else [])])
-        for exercise, result in zip([*exercises, *([gap] if gap else [])], results or [], strict=False):
+        checked = [*exercises, *([gap] if gap else [])]
+        results = await lint(level, checked)
+        if not results or len(results) != len(checked):
+            # The publish gate counts an unanswered lint as a failure, so nothing is kept unchecked.
+            raise PassageRefused(f"{source.id}: the item rules could not be checked")
+        for exercise, result in zip(checked, results, strict=True):
             if result.get("blocking"):
                 exercise["_drop"] = True
             elif result.get("warnings"):
