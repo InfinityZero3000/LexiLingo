@@ -420,7 +420,7 @@
       "vocabularyTitle": "复习词汇",
       "vocabularyCheckSubtitle": "看看有没有需要复习的单词。",
       "vocabularyDueSubtitle": "有 {count} 个单词等待复习。",
-      "vocabularyDoneSubtitle": "今天的词汇复习已完成。",
+      "vocabularyDoneSubtitle": "目前没有待复习的词汇。",
       "vocabularyMeta": "闪卡",
       "courseFallbackTitle": "选择课程",
       "courseFallbackSubtitle": "选择一条 CEFR 路线，开始第一课。",

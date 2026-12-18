@@ -420,7 +420,7 @@
       "vocabularyTitle": "어휘 복습",
       "vocabularyCheckSubtitle": "복습할 단어가 있는지 확인하세요.",
       "vocabularyDueSubtitle": "{count}개 단어가 복습을 기다리고 있어요.",
-      "vocabularyDoneSubtitle": "오늘 어휘 복습을 다 했어요.",
+      "vocabularyDoneSubtitle": "복습할 어휘가 없어요.",
       "vocabularyMeta": "플래시카드",
       "courseFallbackTitle": "코스 선택",
       "courseFallbackSubtitle": "CEFR 경로를 고르고 첫 레슨을 시작하세요.",

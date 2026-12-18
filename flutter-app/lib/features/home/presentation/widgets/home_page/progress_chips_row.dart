@@ -36,9 +36,8 @@ class ProgressChipsRow extends StatelessWidget {
             icon: Icons.workspace_premium_rounded,
             key: const ValueKey('level'),
             value: level.rawLevelFull.isEmpty ? null : level.displayLevel,
-            label: (value) => 'profile.level'.tr(
-              namedArgs: {'level': '$value'},
-            ),
+            label: (value) =>
+                'profile.level'.tr(namedArgs: {'level': '$value'}),
             tint: AppColorRoles.primary(isDark),
             foreground: AppColorRoles.primaryDeep(isDark),
             onTap: () => showModalBottomSheet<void>(
@@ -70,9 +69,8 @@ class ProgressChipsRow extends StatelessWidget {
               icon: Icons.bolt_rounded,
               key: const ValueKey('boosts'),
               value: boosts.length,
-              label: (value) => 'home.activeBoostsChip'.tr(
-                namedArgs: {'count': '$value'},
-              ),
+              label: (value) =>
+                  'home.activeBoostsChip'.tr(namedArgs: {'count': '$value'}),
               tint: AppColors.orange,
               foreground: isDark ? AppColors.orange : AppColors.warningDark,
               onTap: () =>
@@ -121,38 +119,42 @@ class _ProgressChip extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     return IncreasePop(
       value: value,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          onTap: onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: isDark ? 0.22 : 0.14),
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18, color: foreground),
-                    const SizedBox(width: 6),
-                    FxCount(
-                      value: value,
-                      eventId: value,
-                      semanticLabel: value == null ? null : label(value!),
-                      builder: (_, count) => Text(
-                        value == null ? '—' : label(count),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: foreground,
+      child: Semantics(
+        button: true,
+        container: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            onTap: onTap,
+            child: Ink(
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: isDark ? 0.22 : 0.14),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: foreground),
+                      const SizedBox(width: 6),
+                      FxCount(
+                        value: value,
+                        eventId: value,
+                        semanticLabel: value == null ? null : label(value!),
+                        builder: (_, count) => Text(
+                          value == null ? '—' : label(count),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: foreground,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

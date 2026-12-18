@@ -328,7 +328,20 @@ Widget _powerUpIcon(String type, Map<String, dynamic> effects, double size) {
           size: size,
           color: powerUpAccentColor(type),
         )
-      : Image.asset(asset, width: size, height: size);
+      : Builder(
+          builder: (context) => Image.asset(
+            asset,
+            width: size,
+            height: size,
+            frameBuilder: (_, child, frame, sync) => AnimatedOpacity(
+              opacity: sync || frame != null ? 1 : 0,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              child: child,
+            ),
+          ),
+        );
 }
 
 class _PowerUpButton extends StatefulWidget {

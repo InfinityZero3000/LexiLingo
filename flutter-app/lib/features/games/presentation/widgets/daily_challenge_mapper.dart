@@ -2,13 +2,41 @@ import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart'
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+String _haystack(DailyChallengeEntity challenge) => [
+  challenge.category,
+  challenge.title,
+  challenge.description,
+  challenge.icon,
+].join(' ').toLowerCase();
+
+const _gameWords = [
+  'grammar',
+  'listening',
+  'blank',
+  'voice',
+  'speak',
+  'pronunciation',
+  'match',
+  'hangman',
+  'vocab',
+  'word',
+];
+
+/// A video or reading quest is not something a game can finish, so the hub
+/// must not offer it as its challenge.
+bool isGameDailyChallenge(DailyChallengeEntity challenge) {
+  final haystack = _haystack(challenge);
+  return _gameWords.any(haystack.contains);
+}
+
+String localizedChallengeDescription(DailyChallengeEntity challenge) {
+  final key = 'home.challengeTexts.${challenge.id}.description';
+  final text = key.tr(namedArgs: {'target': '${challenge.target}'});
+  return text == key ? challenge.description.trim() : text;
+}
+
 GameType gameTypeForDailyChallenge(DailyChallengeEntity challenge) {
-  final haystack = [
-    challenge.category,
-    challenge.title,
-    challenge.description,
-    challenge.icon,
-  ].join(' ').toLowerCase();
+  final haystack = _haystack(challenge);
 
   if (haystack.contains('grammar')) return GameType.grammarQuiz;
   if (haystack.contains('listening') || haystack.contains('blank')) {
@@ -29,9 +57,8 @@ GameType gameTypeForDailyChallenge(DailyChallengeEntity challenge) {
 
 DailyChallenge toGameDailyChallenge(DailyChallengeEntity challenge) {
   final gameType = gameTypeForDailyChallenge(challenge);
-  final description = challenge.description.trim().isNotEmpty
-      ? challenge.description.trim()
-      : challenge.title.trim();
+  final localized = localizedChallengeDescription(challenge);
+  final description = localized.isNotEmpty ? localized : challenge.title.trim();
 
   return DailyChallenge(
     gameType: gameType.apiKey,
