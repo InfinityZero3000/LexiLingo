@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "Premio del capítulo",
+    "bonusTitle": "Extra",
+    "amount": "{count} gemas",
+    "claimed": "Obtenido",
+    "available": "Jugar ahora",
     "earned": "Unidad completada · +{count} gemas",
     "bonusEarned": "Premio · +{count} gemas",
     "finish": "Completa la unidad para ganar {count} gemas",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "Elige la traducción correcta",
       "dialogueCompletionTitle": "Completa el diálogo",
       "collocationPrompt": "Elige la frase que combina con \"{word}\"",
+      "contextLabel": "Contexto",
       "collocationInstruction": "Encuentra la colocación correcta para completar el significado.",
       "mainVerb": "Palabra principal",
       "hintLabel": "Pista: {hint}",

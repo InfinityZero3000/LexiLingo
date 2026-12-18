@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "章の報酬",
+    "bonusTitle": "ボーナス",
+    "amount": "ジェム{count}個",
+    "claimed": "獲得済み",
+    "available": "今すぐプレイ",
     "earned": "ユニット完了 · +{count}ジェム",
     "bonusEarned": "ボーナス · +{count}ジェム",
     "finish": "ユニットを完了して{count}ジェムを獲得",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "正しい翻訳を選ぶ",
       "dialogueCompletionTitle": "会話を完成させる",
       "collocationPrompt": "「{word}」と組み合わせる表現を選んでください",
+      "contextLabel": "文脈",
       "collocationInstruction": "意味を完成させる正しいコロケーションを選んでください。",
       "mainVerb": "中心語",
       "hintLabel": "ヒント：{hint}",

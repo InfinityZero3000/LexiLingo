@@ -1,5 +1,10 @@
 {
   "unitRewards": {
+    "chapterTitle": "Thưởng chương",
+    "bonusTitle": "Thưởng thêm",
+    "amount": "{count} đá quý",
+    "claimed": "Đã nhận",
+    "available": "Chơi ngay",
     "earned": "Hoàn thành chương · +{count} đá quý",
     "bonusEarned": "Thưởng thêm · +{count} đá quý",
     "finish": "Hoàn thành chương để nhận {count} đá quý",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "Chọn bản dịch đúng",
       "dialogueCompletionTitle": "Hoàn thành đoạn hội thoại",
       "collocationPrompt": "Chọn cụm từ đi với \"{word}\"",
+      "contextLabel": "Ngữ cảnh",
       "collocationInstruction": "Tìm từ kết hợp chính xác để hoàn thành ý nghĩa.",
       "mainVerb": "Từ chính",
       "hintLabel": "Gợi ý: {hint}",

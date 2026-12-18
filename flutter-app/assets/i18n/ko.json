@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "챕터 보상",
+    "bonusTitle": "보너스",
+    "amount": "보석 {count}개",
+    "claimed": "획득 완료",
+    "available": "지금 플레이",
     "earned": "단원 완료 · +{count} 보석",
     "bonusEarned": "보너스 · +{count} 보석",
     "finish": "단원을 완료하면 보석 {count}개를 받아요",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "올바른 번역 고르기",
       "dialogueCompletionTitle": "대화 완성하기",
       "collocationPrompt": "\"{word}\"와 어울리는 표현을 고르세요",
+      "contextLabel": "문맥",
       "collocationInstruction": "의미를 완성하는 올바른 연어를 찾으세요.",
       "mainVerb": "중심 단어",
       "hintLabel": "힌트: {hint}",

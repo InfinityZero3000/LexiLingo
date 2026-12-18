@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "Récompense du chapitre",
+    "bonusTitle": "Bonus",
+    "amount": "{count} gemmes",
+    "claimed": "Obtenu",
+    "available": "Jouer maintenant",
     "earned": "Unité terminée · +{count} gemmes",
     "bonusEarned": "Bonus · +{count} gemmes",
     "finish": "Termine cette unité pour gagner {count} gemmes",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "Choisissez la bonne traduction",
       "dialogueCompletionTitle": "Compléter le dialogue",
       "collocationPrompt": "Choisissez l'expression qui va avec \"{word}\"",
+      "contextLabel": "Contexte",
       "collocationInstruction": "Trouvez la bonne collocation pour compléter le sens.",
       "mainVerb": "Mot principal",
       "hintLabel": "Indice : {hint}",

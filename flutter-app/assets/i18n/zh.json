@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "章节奖励",
+    "bonusTitle": "额外奖励",
+    "amount": "{count} 颗宝石",
+    "claimed": "已获得",
+    "available": "立即游玩",
     "earned": "单元完成 · +{count} 宝石",
     "bonusEarned": "额外奖励 · +{count} 宝石",
     "finish": "完成本单元可获得 {count} 颗宝石",
@@ -617,6 +622,7 @@
       "translationChoiceTitle": "选择正确翻译",
       "dialogueCompletionTitle": "完成对话",
       "collocationPrompt": "选择与“{word}”搭配的短语",
+      "contextLabel": "语境",
       "collocationInstruction": "选择正确搭配以补全含义。",
       "mainVerb": "核心词",
       "hintLabel": "提示：{hint}",

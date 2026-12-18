@@ -19,6 +19,8 @@ import 'package:lexilingo_app/features/learning/domain/usecases/start_lesson_use
 import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_usecase.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
 import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/collocation_choice_widget.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_chrome.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -210,6 +212,47 @@ void main() {
   });
   setUp(() => EasyLocalization.logger.enableLevels = []);
 
+  testWidgets('quoted collocation appears once at 360px and 1.6x', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const sentence = 'They ___ homework together. $_long.';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+          child: Scaffold(
+            body: CollocationChoiceWidget(
+              exercise: _ex(
+                'sentence',
+                'collocation_choice',
+                'Chọn cụm từ đi với "$sentence"',
+                'do',
+                options: ['do', 'make'],
+              ),
+              isAnswered: false,
+              onAnswer: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('homework together', findRichText: true),
+      findsOneWidget,
+    );
+    final displayed = sentence.replaceFirst('___', kGapText);
+    final card = tester.widget<Text>(find.text(displayed));
+    final spans = (card.textSpan! as TextSpan).children!;
+    final blank = spans.singleWhere(
+      (span) => span.toPlainText() == kGapText,
+    );
+    expect(blank.style?.backgroundColor, isNotNull);
+  });
+
   final sizes = <String, Size>{
     'phone-320x568': const Size(320, 568),
     'phone-390x844': const Size(390, 844),
@@ -275,7 +318,7 @@ void main() {
             if (msg.contains('PushPermissionProvider')) return;
             final where = RegExp(r'([a-z_]+\.dart):(\d+)').firstMatch(
               full.substring(
-                full.indexOf('relevant error-causing widget') < 0
+                !full.contains('relevant error-causing widget')
                     ? 0
                     : full.indexOf('relevant error-causing widget'),
               ),

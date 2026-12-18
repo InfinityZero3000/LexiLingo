@@ -11,21 +11,24 @@ class UnitMilestone extends StatelessWidget {
   final UnitRoadmap unit;
   final String level;
 
-  static double extent(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(14) * 1.4 * 4 + 2 * AppSpacing.md;
+  static const _lineHeight = 1.3;
+
+  static double extent(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle style) =>
+        (scaler.scale(style.fontSize!) * _lineHeight).ceilToDouble();
+
+    // The roadmap reserves the same slot for every unit. Allow a wrapped
+    // title and one amount line for each of the two possible rewards.
+    final row = 2 * line(text.titleSmall!) + line(text.bodyMedium!);
+    return 2 * row + 2 * AppSpacing.md + AppSpacing.sm;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final complete =
-        unit.totalLessons > 0 && unit.completedLessons >= unit.totalLessons;
-    final showBonus = unit.rewardClaimed && (unit.bonusGems ?? 0) > 0;
-    final canPlay = showBonus && !unit.bonusClaimed;
-    final title = unit.rewardClaimed
-        ? 'unitRewards.earned'
-        : complete
-        ? 'unitRewards.replay'
-        : 'unitRewards.finish';
+    final bonus = unit.bonusGems ?? 0;
+    final canPlay = bonus > 0 && unit.rewardClaimed && !unit.bonusClaimed;
     return AppSurface(
       key: ValueKey('unit-reward-${unit.unitId}'),
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -39,36 +42,92 @@ class UnitMilestone extends StatelessWidget {
               ),
             )
           : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _rewardRow(
+            context,
+            title: 'unitRewards.chapterTitle'.tr(),
+            gems: unit.rewardGems ?? 0,
+            claimed: unit.rewardClaimed,
+          ),
+          if (bonus > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _rewardRow(
+              context,
+              title: 'unitRewards.bonusTitle'.tr(),
+              gems: bonus,
+              claimed: unit.bonusClaimed,
+              playable: canPlay,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _rewardRow(
+    BuildContext context, {
+    required String title,
+    required int gems,
+    required bool claimed,
+    bool playable = false,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = playable ? scheme.primary : scheme.onSurfaceVariant;
+    final progress = '${unit.completedLessons}/${unit.totalLessons}';
+    final amount = 'unitRewards.amount'.tr(namedArgs: {'count': '$gems'});
+    final state = claimed
+        ? 'unitRewards.claimed'.tr()
+        : playable
+        ? 'unitRewards.available'.tr()
+        : progress;
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '$title, $amount, $state',
       child: Row(
         children: [
-          Icon(Icons.diamond_rounded, color: theme.colorScheme.primary),
-          const SizedBox(width: AppSpacing.md),
+          Icon(Icons.diamond_rounded, color: accent),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title.tr(namedArgs: {'count': '${unit.rewardGems}'}),
-                  maxLines: showBonus ? 2 : 4,
+                  title,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(height: 1.25),
-                ),
-                if (showBonus)
-                  Text(
-                    (canPlay ? 'unitRewards.play' : 'unitRewards.bonusEarned')
-                        .tr(namedArgs: {'count': '${unit.bonusGems}'}),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      height: 1.25,
-                      color: theme.colorScheme.primary,
-                    ),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    height: _lineHeight,
+                    color: playable ? scheme.primary : scheme.onSurface,
+                    fontWeight: claimed ? FontWeight.normal : FontWeight.w600,
                   ),
+                ),
+                Text(
+                  amount,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    height: _lineHeight,
+                    color: accent,
+                  ),
+                ),
               ],
             ),
           ),
-          if (canPlay) const Icon(Icons.chevron_right_rounded),
+          const SizedBox(width: AppSpacing.sm),
+          if (claimed)
+            Icon(Icons.check_circle_rounded, color: context.status.success)
+          else if (playable)
+            Icon(Icons.chevron_right_rounded, color: accent)
+          else
+            Text(
+              progress,
+              style: theme.textTheme.labelLarge?.copyWith(color: accent),
+            ),
         ],
       ),
     );
