@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
-import itertools
 import json
 import os
 import random
@@ -39,8 +38,6 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib import robotparser
-from urllib.parse import urlparse
 
 import httpx
 from dotenv import load_dotenv
@@ -58,8 +55,6 @@ from app.services.ielts_paper_builder import (  # noqa: E402
     build_provenance,
     build_reading_section,
     count_words,
-    extract_gutenberg_paragraphs,
-    extract_html_paragraphs,
     heading_label,
     labelled_passage_text,
     normalize_text,
@@ -76,98 +71,32 @@ from app.services.ielts_paper_builder import (  # noqa: E402
     word_limit_text,
 )
 from app.services.ielts_scoring import answer_matches  # noqa: E402
+from app.services.passage_source import (  # noqa: E402
+    USER_AGENT,
+    GroqChat,
+    PassageRefused,
+    RobotsDenied,
+    evidence_in_passage as _evidence_in_passage,
+    fetch_paragraphs,
+    groq_keys,
+    log,
+)
 
 load_dotenv()
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = os.getenv("IELTS_GEN_MODEL", "qwen/qwen3.8-27b")
 # Generation keeps reasoning on (CLAUDE.md): response_format json_object pins the
 # output, so thinking costs nothing in parseability. "none" would disable it.
 REASONING_EFFORT = "medium"
-USER_AGENT = "LexiLingoContentBot/1.0 (open-licence passage sourcing; +https://github.com/infinityzero3000/lexilingo)"
 MANIFEST_PATH = Path(__file__).resolve().parent / "ielts_passage_manifest.json"
 MAX_ROUNDS = 3
 OVERGENERATE = 2
 
 
-class PaperRefused(RuntimeError):
-    """The paper cannot reach 40 verified questions, so nothing is written."""
-
-
-def log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
+PaperRefused = PassageRefused  # the paper cannot reach 40 verified questions, so nothing is written
 
 
 # ---------------------------------------------------------------- LLM ----
-
-class GroqChat:
-    """JSON-mode chat with a rotating key pool, a call cap and a pause per call."""
-
-    def __init__(
-        self,
-        client: httpx.AsyncClient,
-        keys: list[str],
-        model: str = GROQ_MODEL,
-        concurrency: int = 2,
-        delay: float = 6.0,
-    ) -> None:
-        self._client = client
-        self._keys = itertools.cycle(keys) if keys else None
-        self._key_count = len(keys)
-        self.model = model
-        self._sem = asyncio.Semaphore(max(1, concurrency))
-        self._delay = delay
-
-    async def complete_json(self, *, system: str, user: str, label: str) -> dict:
-        if self._keys is None:
-            raise SystemExit("Set GROQ_API_KEYS (comma-separated) or GROQ_API_KEY in backend-service/.env")
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "response_format": {"type": "json_object"},
-            "reasoning_effort": REASONING_EFFORT,
-            "temperature": 0.6,
-            "max_tokens": 8000,
-        }
-        for attempt in range(max(4, self._key_count)):
-            async with self._sem:
-                if self._delay:
-                    await asyncio.sleep(self._delay)
-                headers = {"Authorization": f"Bearer {next(self._keys)}"}
-                try:
-                    response = await self._client.post(
-                        GROQ_URL, json=payload, headers=headers, timeout=180.0
-                    )
-                except httpx.HTTPError as exc:
-                    log(f"    [{label}] network error {type(exc).__name__}; retrying")
-                    await asyncio.sleep(3)
-                    continue
-            status = response.status_code
-            if status == 200:
-                try:
-                    content = response.json()["choices"][0]["message"]["content"]
-                    parsed = json.loads(content)
-                    if isinstance(parsed, dict):
-                        return parsed
-                except (KeyError, IndexError, ValueError, TypeError):
-                    pass
-                log(f"    [{label}] unparseable reply; retrying")
-            elif status in (401, 403) or (
-                status == 400 and "json_validate_failed" not in response.text
-            ):
-                raise SystemExit(f"Aborting: Groq rejected the request ({status}): {response.text[:300]}")
-            elif status == 429:
-                wait = 2 if self._key_count > 1 else 15 * (attempt + 1)
-                log(f"    [{label}] rate limited; waiting {wait}s")
-                await asyncio.sleep(wait)
-            else:
-                log(f"    [{label}] HTTP {status}; retrying")
-                await asyncio.sleep(5 * (attempt + 1))
-        raise PaperRefused(f"{label}: no usable reply from the model after retries")
-
 
 SYSTEM_PROMPT = (
     "You write original IELTS Academic Reading questions for a language-learning app. "
@@ -248,14 +177,6 @@ def verification_prompt(passage_text: str, items: list[dict]) -> str:
 
 
 # ------------------------------------------------------- verification ----
-
-def _evidence_in_passage(evidence: str, passage: str) -> bool:
-    haystack = normalize_text(passage)
-    fragments = [f for f in re.split(r"\.\.\.|…", evidence) if len(f.split()) >= 3]
-    if not fragments:
-        return False
-    return all(normalize_text(f).strip(" .,;:\"'") in haystack for f in fragments)
-
 
 def _heading_text(value: str) -> str:
     return re.sub(r"^[ivx]+\.\s*", "", normalize_text(value))
@@ -423,39 +344,8 @@ async def build_heading_group(
 
 # ------------------------------------------------------------ passages ----
 
-class RobotsDenied(RuntimeError):
-    pass
-
-
-async def _robots_allows(client: httpx.AsyncClient, url: str) -> bool:
-    parts = urlparse(url)
-    robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
-    response = await client.get(robots_url)
-    if response.status_code == 404:
-        return True
-    if response.status_code != 200:
-        return False
-    parser = robotparser.RobotFileParser()
-    parser.parse(response.text.splitlines())
-    return parser.can_fetch(USER_AGENT, url)
-
-
 async def fetch_passage(client: httpx.AsyncClient, source: PassageSource) -> dict:
-    url = source.source_url
-    if not await _robots_allows(client, url):
-        raise RobotsDenied(f"robots.txt does not allow fetching {url}")
-    response = await client.get(url)
-    response.raise_for_status()
-    retrieved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if source.kind == "gutenberg":
-        response.encoding = "utf-8"
-        paragraphs = extract_gutenberg_paragraphs(response.text, source.start_marker or "")
-    else:
-        if source.kind == "wikipedia":
-            served = re.search(r'"wgRevisionId":(\d+)', response.text)
-            if not served or int(served.group(1)) != source.revision:
-                raise PaperRefused(f"{source.id}: Wikipedia did not serve revision {source.revision}")
-        paragraphs = extract_html_paragraphs(response.text)
+    paragraphs, retrieved_at = await fetch_paragraphs(client, source)
     return passage_from_paragraphs(source, paragraphs, retrieved_at)
 
 
@@ -594,14 +484,6 @@ async def save_draft(db: Any, paper: dict, replace: bool = False) -> tuple[str, 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> list[PassageSource]:
     return parse_manifest(json.loads(path.read_text(encoding="utf-8")))
-
-
-def groq_keys() -> list[str]:
-    return [
-        k.strip()
-        for k in (os.getenv("GROQ_API_KEYS") or os.getenv("GROQ_API_KEY") or "").split(",")
-        if k.strip()
-    ]
 
 
 async def run(args: argparse.Namespace, db: Any = None) -> dict:

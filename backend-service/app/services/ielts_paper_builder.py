@@ -96,6 +96,7 @@ class PassageSource:
     author: str | None = None
     publisher: str | None = None
     url_override: str | None = None
+    site: str = "en.wikipedia.org"
 
     @property
     def source_url(self) -> str:
@@ -110,7 +111,7 @@ class PassageSource:
         """The human-facing page, for attribution."""
         if self.kind == "wikipedia":
             slug = quote(self.title.replace(" ", "_"), safe="_(),'")
-            return f"https://en.wikipedia.org/wiki/{slug}?oldid={self.revision}"
+            return f"https://{self.site}/wiki/{slug}?oldid={self.revision}"
         if self.kind == "gutenberg":
             return f"https://www.gutenberg.org/ebooks/{self.ebook_id}"
         return self.url_override or ""
@@ -119,7 +120,8 @@ class PassageSource:
     def attribution(self) -> str:
         if self.kind == "wikipedia":
             return (
-                f"From Wikipedia article '{self.title}' (rev {self.revision}), "
+                f"From {'Simple English ' if self.site.startswith('simple.') else ''}Wikipedia "
+                f"article '{self.title}' (rev {self.revision}), "
                 f"{self.license_id.replace('CC-BY-SA-', 'CC BY-SA ')}"
             )
         if self.kind == "gutenberg":
@@ -165,12 +167,15 @@ def parse_manifest(data: Any) -> list[PassageSource]:
             author=raw.get("author"),
             publisher=raw.get("publisher"),
             url_override=raw.get("url"),
+            site=raw.get("site") or "en.wikipedia.org",
         )
         if kind == "wikipedia":
             if license_id not in _WIKIPEDIA_TITLE_LICENSES:
                 raise ManifestError(f"{pid}: Wikipedia text is CC-BY-SA, not {license_id}")
             if not isinstance(source.revision, int) or source.revision <= 0:
                 raise ManifestError(f"{pid}: a Wikipedia passage must pin an integer 'revision'")
+            if source.site not in ("en.wikipedia.org", "simple.wikipedia.org"):
+                raise ManifestError(f"{pid}: site must be en.wikipedia.org or simple.wikipedia.org")
         elif kind == "gutenberg":
             if license_id != "LicenseRef-Public-Domain":
                 raise ManifestError(f"{pid}: Gutenberg entries are LicenseRef-Public-Domain")
