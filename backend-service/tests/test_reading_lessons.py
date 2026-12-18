@@ -38,6 +38,13 @@ COLONY = {
     "answer": "A colony",
     "evidence": "Many penguins live in large groups called colonies",
 }
+FOOD = {
+    "type": "mcq",
+    "question": "What do penguins eat?",
+    "options": ["Fish and small sea animals", "Grass", "Bread"],
+    "answer": "Fish and small sea animals",
+    "evidence": "They live in the southern half of the world and eat fish and small sea animals",
+}
 COLOUR = {
     "type": "mcq",
     "question": "What colour are the backs of most penguins?",
@@ -74,6 +81,13 @@ def test_the_excerpt_is_whole_sentences_under_the_level_limit():
         rl.excerpt(PARAGRAPHS, "C2")
 
 
+def test_negated_questions_and_second_questions_on_one_fact_are_dropped():
+    negated = {**COLONY, "question": "What is NOT called a colony?"}
+    same_fact = {**MCQ, "question": "Which body part helps penguins swim?"}
+    kept = rl.clean_items([negated, MCQ, same_fact, TF], PASSAGE)
+    assert [i["question"] if i["type"] == "mcq" else i["statement"] for i in kept] == [MCQ["question"], TF["statement"]]
+
+
 def test_items_without_real_evidence_or_a_valid_shape_are_dropped():
     bad = [
         {**MCQ, "evidence": "Penguins swim using their rockets"},
@@ -91,7 +105,7 @@ def test_items_without_real_evidence_or_a_valid_shape_are_dropped():
 
 @pytest.mark.asyncio
 async def test_a_lesson_keeps_only_questions_a_blind_model_answers_the_same_way():
-    chat = FakeChat([MCQ, TF, COLONY, COLOUR, {**MCQ, "question": "Which body part helps swimming?"}], flip={"Black"})
+    chat = FakeChat([MCQ, TF, COLONY, COLOUR, FOOD], flip={"Black"})
 
     built = await rl.build_lesson(chat, SOURCE, PARAGRAPHS, "A2")
 
