@@ -145,10 +145,10 @@ Quy trình: Learning Designer định chủ đề + ngữ pháp mục tiêu → 
 
 (Đã khảo sát ở các lượt trước trong phiên làm việc này — liệt kê lại để tài liệu tự đủ nghĩa)
 
-- `Course` → `Unit` → `Lesson` (course.py): đã đủ linh hoạt, không khoá cứng theo thì/loại từ. `Course` có `tags` (JSON tự do) + `category_id`; **chưa có field `outcome`/`objective`** (can-do statement, mục 2.2).
+- `Course` → `Unit` → `Lesson` (course.py): đã đủ linh hoạt, không khoá cứng theo thì/loại từ. `Course` có `tags` (JSON tự do) + `category_id`; `Lesson` đã có `outcome` (can-do), `skill` và `review_status` (mục 2.2); `Course` chưa có `outcome`.
 - `GrammarItem`/`VocabularyItem`: pool nội dung độc lập, có `topic`/`tags` riêng, không bắt buộc FK vào Course/Lesson — phù hợp để dùng làm "ràng buộc nội dung" cho mission (mục 2.1) mà không cần đổi schema.
-- `content_agent` (ai-service) + `ContentQaQueuePage` (admin-service): đã có pipeline generate + hàng đợi duyệt người-trong-vòng-lặp — nhưng generator hiện là **template string cố định, không dùng LLM**, và hàng đợi **chưa có bước edit tại chỗ** (chỉ approve/reject/retry) — cần cho quy trình Mad Lib-nâng-cấp ở mục 2.9.
-- `generate_exercises_ai.py` (backend-service/scripts) + `mcp-server/handlers/gemini.py`: đã có generate bằng LLM riêng lẻ, chưa nối với `content_agent`/QA queue.
+- `content_agent` (ai-service) + `ContentQaQueuePage` (admin-service): đã có pipeline generate + hàng đợi duyệt người-trong-vòng-lặp — và generator mặc định là LLM Groq theo prompt mission (có lượt giải mù, `item_rules`, rơi về template khi lỗi); hàng đợi cho sửa từng câu tại chỗ, bài duyệt từng lesson có cổng xuất bản (`docs/COURSE_CONTENT_STANDARDS.md`), và có duyệt hàng loạt các bài không có cờ. Cập nhật 2026-12-18; số liệu prod ở mục 9 của tài liệu chuẩn.
+- `generate_exercises_ai.py` (backend-service/scripts) + `mcp-server/handlers/gemini.py`: đã có generate bằng LLM riêng lẻ; `generate_reading_lessons.py` sinh bài đọc từ passage mở đã ghim.
 - Gamification (`gamification.py`, `challenges.py`): đã có wallet/gems, XP, streak, leaderboard, follow/social — hạ tầng SDT relatedness (2.8) đã sẵn, chưa gắn vào mission.
 - **Chưa xác nhận** (cần khảo sát riêng, không nằm trong tài liệu này): hệ thống SRS/mistake-notebook có tồn tại thật không (từng thấy tên migration `add_mistake_notebook_entries`, `add_learner_concept_state` — cần đọc code thật để biết đã làm tới đâu), kho exercise type hiện có (MCQ/fill-blank/listening/speaking...) và tính năng phát âm/STT đã merge tới đâu.
 
