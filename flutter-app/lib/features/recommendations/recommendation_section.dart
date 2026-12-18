@@ -172,7 +172,8 @@ class _FeedViewState extends State<_FeedView> {
               ),
             if (surface == RecSurface.path && focus.isNotEmpty)
               Text('recs.focus'.tr(namedArgs: {'skills': focus})),
-            if (loading || feed == null && !failed)
+            if (surface != RecSurface.course &&
+                (loading || feed == null && !failed))
               const LinearProgressIndicator(),
             if (failed || (items.isEmpty && feed != null && !loading))
               TextButton.icon(
