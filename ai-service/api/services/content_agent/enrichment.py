@@ -43,6 +43,8 @@ _PRONUNCIATION_CONVERTERS: dict[str, Callable[[str], str | None]] = {
 class EnrichmentReport:
     words: int = 0
     matched: Counter[str] = field(default_factory=Counter)
+    # Seeds that already carry what this snapshot could add (e.g. an admin definition).
+    complete: Counter[str] = field(default_factory=Counter)
     filled: Counter[tuple[str, str]] = field(default_factory=Counter)
     checksums: list[str] = field(default_factory=list)
 
@@ -50,6 +52,11 @@ class EnrichmentReport:
         return {
             source: {
                 "matched": self.matched[source],
+                **(
+                    {"already_complete": self.complete[source]}
+                    if self.complete[source]
+                    else {}
+                ),
                 **{
                     name: count
                     for (src, name), count in sorted(self.filled.items())
@@ -63,20 +70,29 @@ class EnrichmentReport:
         out: list[str] = []
         for source in sources:
             matched = self.matched[source]
+            # A seed that already has what the snapshot offers (an admin's own
+            # definition) is not a miss, so it leaves the denominator.
+            lacking = self.words - self.complete[source]
+            if lacking <= 0:
+                continue
+            scope = "planned words" if lacking == self.words else "planned words still lacking fields"
             if matched == 0:
+                out.append(f"{source} matched none of the {lacking} {scope}")
+            elif matched / lacking < LOW_COVERAGE_RATIO:
                 out.append(
-                    f"{source} matched none of the {self.words} planned words"
-                )
-            elif matched / self.words < LOW_COVERAGE_RATIO:
-                out.append(
-                    f"{source} matched {matched} of {self.words} planned words "
-                    f"({matched / self.words:.0%})"
+                    f"{source} matched {matched} of {lacking} {scope} "
+                    f"({matched / lacking:.0%})"
                 )
         return out
 
 
 def _word_key(record: NormalizedSourceRecord) -> str:
     return (record.word or "").strip().casefold()
+
+
+def _already_has(seed: NormalizedSourceRecord, source: str) -> bool:
+    # What a snapshot adds: IPA for a pronunciation source, a definition otherwise.
+    return bool(seed.pronunciation if source in _PRONUNCIATION_CONVERTERS else seed.definition)
 
 
 def _pos_compatible(seed: NormalizedSourceRecord, candidate: NormalizedSourceRecord) -> bool:
@@ -213,11 +229,13 @@ def enrich_plan(
             storage, snapshot, words | ({_word_key(r) for r in spares.values()} - {""})
         )
         for record_id, seed in list(enriched.items()):
+            scoped = unused if record_id in spares else report
+            if _already_has(seed, snapshot.source_name):
+                scoped.complete[snapshot.source_name] += 1
+                continue
             candidates = index.get(_word_key(seed))
             if candidates:
-                enriched[record_id] = _enrich_one(
-                    seed, candidates, snapshot, unused if record_id in spares else report
-                )
+                enriched[record_id] = _enrich_one(seed, candidates, snapshot, scoped)
 
     report.checksums.sort()
     courses = tuple(

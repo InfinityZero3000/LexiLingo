@@ -175,6 +175,24 @@ def _listed_words(
     return [by_word[word] for word in request.word_list]
 
 
+def _shortage_detail(
+    records: list[NormalizedSourceRecord], level: object, threshold: float
+) -> str:
+    """Why a level came up short, so the admin knows what to upload."""
+    at_level = [r for r in records if r.word and r.declared_cefr == level]
+    low = sum(1 for r in at_level if r.classification_confidence < threshold)
+    unlabelled = sum(1 for r in records if r.word and r.declared_cefr is None)
+    parts = [f"{len(at_level)} records are labelled {level.value}"]
+    if low:
+        parts.append(f"{low} of them are under the confidence threshold {threshold:g}")
+    if unlabelled:
+        parts.append(
+            f"{unlabelled} have no CEFR label (reference sources such as OEWN and "
+            "CMUdict never choose words)"
+        )
+    return f" ({'; '.join(parts)}). Upload a CSV or JSON with a declared_cefr column for this level."
+
+
 def plan_curriculum(
     records: list[NormalizedSourceRecord],
     request: GenerationRequest,
@@ -210,6 +228,7 @@ def plan_curriculum(
             raise InsufficientVocabularyError(
                 f"{level.value} has {len(distinct_words)} usable vocabulary records; "
                 f"{request.words_per_lesson} are required"
+                + _shortage_detail(records, level, request.confidence_threshold)
             )
 
         requested_topics = [
