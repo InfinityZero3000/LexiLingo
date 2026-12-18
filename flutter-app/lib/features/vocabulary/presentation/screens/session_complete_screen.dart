@@ -2,11 +2,10 @@ import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:confetti/confetti.dart';
-import 'package:lottie/lottie.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/widgets/widgets.dart';
+
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/streak_milestone_overlay.dart';
@@ -33,29 +32,39 @@ class SessionCompleteScreen extends StatefulWidget {
 }
 
 class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
-  late ConfettiController _confettiController;
+  final _milestones = GlobalKey<FxMilestoneScopeState>();
+  String? _sessionId;
+  String? _eventId;
 
   @override
-  void initState() {
-    super.initState();
-    _confettiController = ConfettiController(
-      duration: const Duration(seconds: 3),
-    );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _startSession();
+  }
 
-    // Start confetti animation
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) _confettiController.play();
-    });
+  @override
+  void didUpdateWidget(SessionCompleteScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _startSession();
+  }
 
-    // Update streak after review session complete, then show milestone if reached
+  void _startSession() {
+    final id = 'session:${widget.session.startedAt.microsecondsSinceEpoch}';
+    if (_sessionId == id) return;
+    _sessionId = id;
+    final bucket = PageStorage.maybeOf(context);
+    _eventId = bucket?.readState(context, identifier: id) == true ? null : id;
+    if (_eventId == null) return;
+    bucket?.writeState(context, true, identifier: id);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!mounted || _sessionId != id) return;
       final streakProvider = context.read<StreakProvider>();
       await streakProvider.updateStreak();
-      if (!mounted) return;
+      if (!mounted || _sessionId != id) return;
       if (streakProvider.milestoneJustReached) {
         await StreakMilestoneOverlay.show(
           context,
+          scope: _milestones.currentState,
           streakDays: streakProvider.currentStreak,
           onDismiss: streakProvider.clearMilestone,
         );
@@ -64,83 +73,42 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
   }
 
   @override
-  void dispose() {
-    _confettiController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final session = widget.session;
-
-
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
-        child: Stack(
-          children: [
-            // Lottie confetti animation (background)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Lottie.asset(
-                  'animation/Confetti.json',
-                  fit: BoxFit.cover,
-                  repeat: false,
-                  renderCache: RenderCache.raster,
-                ),
-              ),
-            ),
-
-            // Confetti widget (additional particles)
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConfettiWidget(
-                confettiController: _confettiController,
-                blastDirectionality: BlastDirectionality.explosive,
-                emissionFrequency: 0.05,
-                numberOfParticles: 20,
-                gravity: 0.3,
-                colors: [
-                  Theme.of(context).colorScheme.primary,
-                  context.status.warning,
-                  context.status.success,
-                  Theme.of(context).colorScheme.error,
-                  AppColors.purple,
-                ],
-              ),
-            ),
-
-            // Content
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            const SizedBox(height: 16),
-
-                            // Success icon
-                            Container(
-                              width: 88,
-                              height: 88,
-                              decoration: BoxDecoration(
-                                color: context.status.success.withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: AnimatedCheckmark(
-                                  color: context.status.success,
-                                  size: 52,
-                                ),
-                              ),
+      body: FxMilestoneScope(
+        key: _milestones,
+        child: ContentWidth(
+          maxWidth: ContentWidth.reading,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: FxCelebrationStage(
+                        eventId: _eventId,
+                        animateInitial: true,
+                        hero: Container(
+                          width: AppSpacing.xxl * 3,
+                          height: AppSpacing.xxl * 3,
+                          decoration: BoxDecoration(
+                            color: context.status.success.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: IconTheme(
+                              data: const IconThemeData(size: AppSpacing.xl * 2),
+                              child: FxPop.checkmark(eventId: _eventId),
                             ),
-
-                            const SizedBox(height: 20),
-
+                          ),
+                        ),
+                        body: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: AppSpacing.lg),
                             // Title
                             Text(
                               'flashcard.sessionCompleteTitle'.tr(),
@@ -168,61 +136,62 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                             ReviewSessionStats(
                               session: session,
                               isQuiz: widget.isQuiz,
+                              eventId: _eventId,
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                  ),
+                  const SizedBox(height: 16),
 
-                    // Action buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                            },
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpacing.lg,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
+                  // Action buttons
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.lg,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.md,
                               ),
                             ),
-                            child: Text('flashcard.backToLibrary'.tr()),
                           ),
+                          child: Text('flashcard.backToLibrary'.tr()),
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              // Navigate to review again
-                            },
-                            style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpacing.lg,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            // Navigate to review again
+                          },
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.lg,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.md,
                               ),
                             ),
-                            child: Text('flashcard.reviewMore'.tr()),
                           ),
+                          child: Text('flashcard.reviewMore'.tr()),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -247,18 +216,21 @@ class ReviewSessionStats extends StatelessWidget {
     super.key,
     required this.session,
     required this.isQuiz,
+    this.eventId,
   });
 
   final ReviewSessionEntity session;
+  final String? eventId;
   final bool isQuiz;
 
   @override
   Widget build(BuildContext context) {
     final duration = session.completedAt?.difference(session.startedAt);
-    return StaggeredList(
-      itemDelay: const Duration(milliseconds: 90),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         _StatCard(
+          eventId: eventId,
           icon: Icons.assignment_turned_in,
           label: 'flashcard.wordsReviewed'.tr(),
           countTo: session.reviewedCards,
@@ -267,6 +239,7 @@ class ReviewSessionStats extends StatelessWidget {
         const SizedBox(height: 16),
         if (isQuiz) ...[
           _StatCard(
+            eventId: eventId,
             icon: Icons.check_circle,
             label: 'flashcard.correctAnswers'.tr(),
             countTo: session.correctCount,
@@ -280,6 +253,7 @@ class ReviewSessionStats extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         _StatCard(
+          eventId: eventId,
           icon: Icons.star,
           label: 'flashcard.xpEarned'.tr(),
           countTo: session.totalXpEarned,
@@ -289,6 +263,7 @@ class ReviewSessionStats extends StatelessWidget {
         if (duration != null) ...[
           const SizedBox(height: 16),
           _StatCard(
+            eventId: eventId,
             icon: Icons.timer,
             label: 'flashcard.timeSpent'.tr(),
             value: _formatDuration(duration),
@@ -315,7 +290,9 @@ class _StatCard extends StatelessWidget {
   final String? subtitle;
   final Color color;
 
+  final String? eventId;
   const _StatCard({
+    required this.eventId,
     required this.icon,
     required this.label,
     this.value,
@@ -361,11 +338,13 @@ class _StatCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 if (countTo != null)
-                  TweenAnimationBuilder<int>(
-                    tween: IntTween(begin: 0, end: countTo),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, count, __) => Text(
+                  FxCount(
+                    value: countTo,
+                    eventId: eventId,
+                    animateInitial: true,
+                    session: true,
+                    semanticLabel: '$countPrefix$countTo',
+                    builder: (_, count) => Text(
                       '$countPrefix$count',
                       style: Theme.of(context).textTheme.headlineSmall!
                           .copyWith(fontWeight: FontWeight.bold, color: color),

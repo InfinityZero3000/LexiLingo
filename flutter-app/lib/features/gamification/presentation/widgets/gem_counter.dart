@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -31,97 +32,64 @@ class GemCounter extends StatefulWidget {
   State<GemCounter> createState() => _GemCounterState();
 }
 
-class _GemCounterState extends State<GemCounter>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  int? _displayedGems;
-
-  @override
-  void initState() {
-    super.initState();
-    _displayedGems = widget.gems;
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 1.2,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-  }
+class _GemCounterState extends State<GemCounter> {
+  bool _announce = false;
 
   @override
   void didUpdateWidget(GemCounter oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.gems != widget.gems) {
-      _animateValueChange();
-    }
-  }
-
-  void _animateValueChange() {
-    _controller.forward().then((_) {
-      setState(() {
-        _displayedGems = widget.gems;
-      });
-      _controller.reverse();
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+    if (oldWidget.gems == widget.gems) return;
+    _announce = oldWidget.gems != null && widget.gems != null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final gems = widget.gems;
     final balance =
-        widget.gems?.toString() ??
+        gems?.toString() ??
         (widget.failed ? 'errors.loadFailed' : 'common.loading').tr();
     return Semantics(
+      liveRegion: _announce,
       label: '${'gamification.gems'.tr()}, $balance',
       button: widget.onTap != null,
       hint: widget.failed ? 'common.retry'.tr() : null,
       child: TapTarget(
         onTap: widget.onTap,
-        child: AnimatedBuilder(
-          animation: _scaleAnimation,
-          builder: (context, child) {
-            return Transform.scale(scale: _scaleAnimation.value, child: child);
-          },
-          child: Container(
-            padding: widget.showBackground
-                ? const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
-                  )
-                : EdgeInsets.zero,
-            decoration: widget.showBackground
-                ? BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppColors.purple.withValues(alpha: 0.15),
-                        AppColors.purpleLight.withValues(alpha: 0.1),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    border: Border.all(
-                      color: AppColors.purple.withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  )
-                : null,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildGemIcon(),
-                const SizedBox(width: AppSpacing.sm),
-                ExcludeSemantics(
-                  child: Text(
-                    _formatNumber(_displayedGems),
+        child: Container(
+          padding: widget.showBackground
+              ? const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                )
+              : EdgeInsets.zero,
+          decoration: widget.showBackground
+              ? BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      AppColors.purple.withValues(alpha: 0.15),
+                      AppColors.purpleLight.withValues(alpha: 0.1),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: Border.all(
+                    color: AppColors.purple.withValues(alpha: 0.3),
+                    width: 1,
+                  ),
+                )
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildGemIcon(),
+              const SizedBox(width: AppSpacing.sm),
+              ExcludeSemantics(
+                child: FxCount(
+                  value: gems,
+                  eventId: gems,
+                  builder: (_, value) => Text(
+                    _formatNumber(gems == null ? null : value),
                     style: TextStyle(
                       fontSize: widget.fontSize,
                       fontWeight: FontWeight.bold,
@@ -129,8 +97,8 @@ class _GemCounterState extends State<GemCounter>
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -468,10 +468,12 @@ seed_courses_directly.py → seed_analytics.py → seed_demo_data.py → seed_qu
 Expected DB state after full seed: 109 users, 1614 daily activities, 98 questions.
 
 `seed_courses_directly.py` only seeds the 2 small sample courses in
-`app/core/sample_data_catalog.py`. The 13 large courses (IELTS, Business,
-Advanced…) exist only in the database — they are **not reproducible from the
-repo**. Course content at that scale comes from the content-agent
-(`/admin/content-agent`), which lands courses as drafts with exercises attached.
+`app/core/sample_data_catalog.py`. The 15 large courses (IELTS, Business,
+Advanced…) live in `backend-service/content/courses/*.json` (`export_course_content.py` /
+`import_course_content.py`), and the database is the source of truth for edits made since.
+New content comes from the content-agent (`/admin/content-agent`, word lists), from
+`scripts/generate_reading_lessons.py` (pinned open passages) and from the open-course
+importers; all land as drafts. The whole route, in `docs/runbooks/course-content-pipeline.md`.
 
 After any course seed, verify playability before trusting the app:
 

@@ -2,7 +2,6 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:math' show max;
-import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -31,13 +30,13 @@ class FillBlankScreen extends StatefulWidget {
 }
 
 class _FillBlankScreenState extends State<FillBlankScreen> {
-  late ConfettiController _confettiController;
   Timer? _timer;
   int _questionIndex = 0;
   int _timeLeft = 15;
   int _maxTimeForQuestion = 15;
   int _freezeLeft = 0;
   int _correctCount = 0;
+  int _consecutiveCorrect = 0;
   int? _selectedIndex;
   bool _answered = false;
   bool _gameLoaded = false;
@@ -59,9 +58,6 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   @override
   void initState() {
     super.initState();
-    _confettiController = ConfettiController(
-      duration: const Duration(seconds: 2),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<GamesProvider>().loadFillBlank().then((_) {
         if (mounted) _startQuestion();
@@ -72,7 +68,6 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _confettiController.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -152,6 +147,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
         _rescuedIds.add(q.id);
         setState(() {
           _answered = true;
+          _consecutiveCorrect = 0;
           _verdict = AnswerVerdict.skipped;
         });
         unawaited(_resolveOnServer(q, game.sessionId));
@@ -192,6 +188,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     _submittedAnswers[q.id] = '';
     setState(() {
       _answered = true;
+      _consecutiveCorrect = 0;
       _verdict = AnswerVerdict.timeout;
     });
     unawaited(_resolveOnServer(q, game.sessionId));
@@ -250,6 +247,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     }
     _submittedAnswers[q.id] = q.options[index];
     if (correct) _correctCount++;
+    _consecutiveCorrect = correct ? _consecutiveCorrect + 1 : 0;
     setState(() {
       _selectedIndex = index;
       _answered = true;
@@ -319,13 +317,6 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     _timer?.cancel();
     final provider = context.read<GamesProvider>();
     final game = provider.fillBlank!;
-    // Celebrate if pass rate ≥ 60% (skill: gamification-confetti-win)
-    if (game.questions.isNotEmpty &&
-        _correctCount / game.questions.length >= 0.6) {
-      _confettiController.play();
-      await Future.delayed(const Duration(milliseconds: 1200));
-    }
-    if (!mounted) return;
     final xpResult = await provider.completeGame(
       gameType: GameType.fillBlank,
       sessionId: game.sessionId,
@@ -656,6 +647,8 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                                     ),
                                   ),
                                 AnswerFeedbackPanel(
+                                  eventId: '${game.sessionId}:$_questionIndex',
+                                  consecutiveCorrect: _consecutiveCorrect,
                                   verdict: _verdict!,
                                   chosen: _selectedIndex == null
                                       ? ''
@@ -687,22 +680,6 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
                           onPressed: _nextQuestion,
                         ),
                     ],
-                  ),
-                  // Confetti overlay — fires on win (skill: gamification-confetti-win)
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: ConfettiWidget(
-                      confettiController: _confettiController,
-                      blastDirectionality: BlastDirectionality.explosive,
-                      numberOfParticles: 20,
-                      gravity: 0.4,
-                      colors: const [
-                        AppColors.primary,
-                        AppColors.accentYellow,
-                        AppColors.greenSuccessBright,
-                        AppColors.orange,
-                      ],
-                    ),
                   ),
                 ],
               ),

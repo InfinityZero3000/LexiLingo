@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/widgets/lottie_animation_widget.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -9,35 +8,54 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 class StreakMilestoneOverlay extends StatefulWidget {
   final int streakDays;
   final VoidCallback onDismiss;
-  final Duration displayDuration;
+  final FxMilestoneLease? lease;
 
   const StreakMilestoneOverlay({
     super.key,
     required this.streakDays,
     required this.onDismiss,
-    this.displayDuration = const Duration(seconds: 4),
+    this.lease,
   });
 
   static Future<void> show(
     BuildContext context, {
     required int streakDays,
     required VoidCallback onDismiss,
-  }) {
-    HapticFeedback.heavyImpact();
-    return showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'progress.streakMilestoneMsg.label'.tr(),
-      barrierColor: Theme.of(
-        context,
-      ).colorScheme.shadow.withValues(alpha: 0.75),
+    FxMilestoneScopeState? scope,
+  }) async {
+    // The dialog route sits outside the originating screen's scope.
+    final id = 'streak:$streakDays';
+    final bucket = PageStorage.maybeOf(context);
+    if (bucket?.readState(context, identifier: id) == true) {
+      onDismiss();
+      return;
+    }
+    final parent = scope ?? FxMilestoneScope.maybeOf(context);
+    final lease = parent?.tryClaim(FxMilestonePriority.streak);
+    if (parent != null && lease == null) return;
+    bucket?.writeState(context, true, identifier: id);
+    try {
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'progress.streakMilestoneMsg.label'.tr(),
+        barrierColor: Theme.of(
+          context,
+        ).colorScheme.shadow.withValues(alpha: 0.75),
 
-      transitionDuration: const Duration(milliseconds: 350),
-      transitionBuilder: (ctx, anim, _, child) =>
-          FadeTransition(opacity: anim, child: child),
-      pageBuilder: (ctx, _, __) =>
-          StreakMilestoneOverlay(streakDays: streakDays, onDismiss: onDismiss),
-    );
+        transitionDuration: Duration.zero,
+        pageBuilder: (ctx, _, __) => FxMilestoneScope(
+          child: StreakMilestoneOverlay(
+            streakDays: streakDays,
+            onDismiss: () => Navigator.of(ctx).pop(),
+            lease: lease,
+          ),
+        ),
+      );
+    } finally {
+      lease?.release();
+      onDismiss();
+    }
   }
 
   @override
@@ -45,57 +63,30 @@ class StreakMilestoneOverlay extends StatefulWidget {
 }
 
 class _StreakMilestoneOverlayState extends State<StreakMilestoneOverlay>
-    with TickerProviderStateMixin {
-  late final AnimationController _number;
-  late final AnimationController _badge;
-  late final Animation<double> _numberScale;
-  late final Animation<double> _badgeScale;
-  late final Animation<double> _numberBounce;
+    with SingleTickerProviderStateMixin {
+  AnimationController? _hold;
 
-  @override
-  void initState() {
-    super.initState();
-    _number = AnimationController(
+  void _startHold() {
+    if (_dismissed) return;
+    _hold = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _badge = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
-
-    _numberScale = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _number, curve: Curves.elasticOut));
-    _numberBounce = Tween<double>(
-      begin: 0.8,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _number, curve: Curves.bounceOut));
-    _badgeScale = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _badge, curve: Curves.elasticOut));
-
-    Future.delayed(const Duration(milliseconds: 150), () {
-      if (mounted) _badge.forward();
-    });
-    Future.delayed(const Duration(milliseconds: 400), () {
-      if (mounted) _number.forward();
-    });
-    Future.delayed(widget.displayDuration, () {
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-        widget.onDismiss();
-      }
-    });
+      duration: const Duration(seconds: 3),
+      animationBehavior: AnimationBehavior.preserve,
+    )..forward().then((_) => _dismiss());
   }
 
   @override
   void dispose() {
-    _number.dispose();
-    _badge.dispose();
+    _hold?.dispose();
     super.dispose();
+  }
+
+  bool _dismissed = false;
+
+  void _dismiss() {
+    if (_dismissed || ModalRoute.isCurrentOf(context) == false) return;
+    _dismissed = true;
+    widget.onDismiss();
   }
 
   @override
@@ -105,127 +96,114 @@ class _StreakMilestoneOverlayState extends State<StreakMilestoneOverlay>
     final assetPath = _badgeAsset(widget.streakDays);
 
     return GestureDetector(
-      onTap: () {
-        Navigator.of(context, rootNavigator: true).pop();
-        widget.onDismiss();
-      },
+      behavior: HitTestBehavior.opaque,
+      onTap: _dismiss,
       child: Material(
-        color: Colors.transparent,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Background celebration
-            const Positioned.fill(
-              child: IgnorePointer(child: LottieAnimationWidget.starBurst()),
-            ),
-
-            // Content card
-            ScaleTransition(
-              scale: _badgeScale,
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 40),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xxl,
-                  vertical: 36,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  boxShadow: [
-                    BoxShadow(
-                      color: fireOrange.withValues(alpha: 0.3),
-                      blurRadius: 40,
-                      spreadRadius: 8,
-                    ),
-                  ],
-                  border: Border.all(
-                    color: fireOrange.withValues(alpha: 0.35),
-                    width: 1.5,
+        type: MaterialType.transparency,
+        child: Center(
+          child: SingleChildScrollView(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 40),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xxl,
+                vertical: 36,
+              ),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                boxShadow: [
+                  BoxShadow(
+                    color: fireOrange.withValues(alpha: 0.3),
+                    blurRadius: 40,
+                    spreadRadius: 8,
                   ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Fire emoji header
-                    Text(
-                      'progress.streakMilestone'.tr(),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: fireOrange,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // Badge image
-                    if (assetPath != null)
-                      Image.asset(
-                        assetPath,
-                        width: 100,
-                        height: 100,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) =>
-                            _FallbackFireIcon(color: fireOrange),
-                      )
-                    else
-                      _FallbackFireIcon(color: fireOrange),
-
-                    const SizedBox(height: 20),
-
-                    // Streak number — big and bouncy
-                    ScaleTransition(
-                      scale: _numberBounce,
-                      child: AnimatedBuilder(
-                        animation: _numberScale,
-                        builder: (_, __) => Transform.scale(
-                          scale: _numberScale.value,
-                          child: Text(
-                            '${widget.streakDays}',
-                            style: TextStyle(
-                              fontSize: 72,
-                              fontWeight: FontWeight.w900,
-                              color: fireOrange,
-                              height: 1.0,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      'progress.daysInARow'.tr(),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColorRoles.textMuted(isDark),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // Motivational copy
-                    Text(
-                      _milestoneMessage(widget.streakDays),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColorRoles.textPrimary(isDark),
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // Tap hint
-                    Text(
-                      'common.tapAnywhereToContinue'.tr(),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColorRoles.textMuted(
-                          isDark,
-                        ).withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ],
+                ],
+                border: Border.all(
+                  color: fireOrange.withValues(alpha: 0.35),
+                  width: 1.5,
                 ),
               ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Fire emoji header
+                  Text(
+                    'progress.streakMilestone'.tr(),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: fireOrange,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  FxCelebrationStage(
+                    eventId: 'streak:${widget.streakDays}',
+                    priority: FxMilestonePriority.streak,
+                    intensity: FxIntensity.grand,
+                    animateInitial: true,
+                    onComplete: () {
+                      widget.lease?.release();
+                      _startHold();
+                    },
+                    hero: assetPath == null
+                        ? _FallbackFireIcon(color: fireOrange)
+                        : Image.asset(
+                            assetPath,
+                            width: AppSpacing.xxl * 3,
+                            height: AppSpacing.xxl * 3,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) =>
+                                _FallbackFireIcon(color: fireOrange),
+                          ),
+                    body: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          '${widget.streakDays}',
+                          style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: fireOrange,
+                          ),
+                        ),
+                        Text(
+                          'progress.daysInARow'.tr(),
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColorRoles.textMuted(isDark),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // Motivational copy
+                        Text(
+                          _milestoneMessage(widget.streakDays),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColorRoles.textPrimary(isDark),
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+
+                        // Tap hint
+                        Text(
+                          'common.tapAnywhereToContinue'.tr(),
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColorRoles.textMuted(
+                              isDark,
+                            ).withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

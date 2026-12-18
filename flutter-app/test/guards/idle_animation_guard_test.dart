@@ -8,12 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _allowed = <String, String>{
   'lib/core/widgets/animated_components.dart':
       'spinner, dots, heartbeat: shown only while loading or active',
-  'lib/core/widgets/custom_animations.dart':
-      'library widgets, switched on by their callers while something runs',
   'lib/core/widgets/glassmorphic_components.dart':
       'flame and shimmer: shown only while active or loading',
-  'lib/features/games/presentation/widgets/level_up_dialog.dart':
-      'short-lived dialog',
   'lib/features/gamification/presentation/screens/league_ceremony_screen.dart':
       'short-lived ceremony',
   'lib/features/gamification/presentation/widgets/rank_up_dialog.dart':

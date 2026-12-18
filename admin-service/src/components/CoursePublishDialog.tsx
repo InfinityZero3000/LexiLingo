@@ -3,7 +3,7 @@ import { Dialog } from "./Dialog";
 import { StatusPill } from "./StatusPill";
 import { useI18n } from "../lib/i18n";
 import { fillText } from "../lib/deletion";
-import { getPublishReadiness, publishCourse } from "../lib/adminApi";
+import { getPublishReadiness, publishCourse, reviewCourseLessons, type BulkReviewResult } from "../lib/adminApi";
 import {
   OVERRIDE_REASON_MIN_CHARS,
   canPublish,
@@ -32,20 +32,40 @@ export const CoursePublishDialog = ({
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulk, setBulk] = useState<BulkReviewResult | null>(null);
+
+  const load = (isDisposed: () => boolean = () => false) =>
+    getPublishReadiness(courseId)
+      .then((res) => {
+        if (!isDisposed()) setReadiness(res.data ?? null);
+      })
+      .catch(() => {
+        if (!isDisposed()) setLoadError(true);
+      });
 
   useEffect(() => {
     let disposed = false;
-    getPublishReadiness(courseId)
-      .then((res) => {
-        if (!disposed) setReadiness(res.data ?? null);
-      })
-      .catch(() => {
-        if (!disposed) setLoadError(true);
-      });
+    load(() => disposed);
     return () => {
       disposed = true;
     };
   }, [courseId]);
+
+  const approveClean = async () => {
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const res = await reviewCourseLessons(courseId);
+      setBulk(res.data ?? null);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || c.bulkFailed);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const needed = readiness ? checksNeedingReason(readiness) : [];
   const names = c.checkNames as Record<string, string>;
@@ -93,6 +113,34 @@ export const CoursePublishDialog = ({
                 </li>
               ))}
             </ul>
+
+            {readiness.checks.some((check) => check.id === "review" && !check.passed) && (
+              <section className="stack">
+                <h3>{c.bulkTitle}</h3>
+                <p className="form-hint">{c.bulkHint}</p>
+                <div className="table-actions">
+                  <button className="ghost-button" type="button" disabled={bulkBusy} onClick={approveClean}>
+                    {bulkBusy ? c.bulkRunning : c.bulkApprove}
+                  </button>
+                </div>
+                {bulk && (
+                  <>
+                    <p className="form-hint" role="status">
+                      {fillText(c.bulkDone, { approved: bulk.approved.length, skipped: bulk.skipped.length })}
+                    </p>
+                    {bulk.skipped.length > 0 && (
+                      <ul>
+                        {bulk.skipped.map((item) => (
+                          <li key={item.lesson_id}>
+                            {item.title}: {(c.bulkReasons as Record<string, string>)[item.reason] ?? c.bulkReasons.refused}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
 
             <section>
               <h3>{c.blockers}</h3>

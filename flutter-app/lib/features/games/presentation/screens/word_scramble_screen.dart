@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -56,6 +57,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   WordScrambleGame? _game;
   Timer? _timer;
   int _currentWordIndex = 0;
+  int _consecutiveCorrect = 0;
   int _timeLeft = 0;
   int _freezeLeft = 0;
   int _scoreMultiplier = 1;
@@ -65,6 +67,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
   bool _showHint = false;
   bool _usedHint = false;
   bool _wrongArrangement = false;
+  int _wrongAttempts = 0;
   bool _isFinishing = false;
   bool _exitDialogOpen = false;
   String _lastWrongAnswer = '';
@@ -338,13 +341,14 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
       if (correct) _applyReveal(result.reveal);
     }
     if (correct) {
-      HapticFeedback.lightImpact();
+      FxPolicy.haptic(FxHaptic.reward);
       _resolveWord(AnswerVerdict.correct, answer: answer);
       return;
     }
 
-    HapticFeedback.heavyImpact();
     setState(() {
+      _consecutiveCorrect = 0;
+      _wrongAttempts++;
       _lastWrongAnswer = answer;
       _wrongArrangement = true;
     });
@@ -385,6 +389,9 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     );
     setState(() {
       _feedback = feedback;
+      _consecutiveCorrect = verdict == AnswerVerdict.correct
+          ? _consecutiveCorrect + 1
+          : 0;
       _reviews.add(feedback);
     });
   }
@@ -622,6 +629,8 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
         Semantics(
           liveRegion: true,
           child: feedback.buildFeedback(
+            consecutiveCorrect: _consecutiveCorrect,
+            eventId: '${_game!.sessionId}:$_currentWordIndex',
             trailing: GameWordAudioButton(
               audio: _audio,
               word: feedback.word.word,
@@ -957,10 +966,15 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 16,
-                          color: scheme.error,
+                        FxNudge(
+                          eventId:
+                              '${_game!.sessionId}:$_currentWordIndex:$_wrongAttempts',
+                          animateInitial: true,
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: AppSpacing.lg,
+                            color: scheme.error,
+                          ),
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Flexible(

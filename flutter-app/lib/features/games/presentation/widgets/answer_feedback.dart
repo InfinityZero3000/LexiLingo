@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
@@ -8,6 +9,8 @@ enum AnswerVerdict { correct, wrong, timeout, skipped }
 /// Explanation shown under the options after an answer. It stays on screen
 /// until the learner taps [GameNextBar]; nothing here auto-dismisses.
 class AnswerFeedbackPanel extends StatelessWidget {
+  final Object? eventId;
+  final int consecutiveCorrect;
   final AnswerVerdict verdict;
   final String? chosen;
   final String? correctAnswer;
@@ -21,6 +24,8 @@ class AnswerFeedbackPanel extends StatelessWidget {
   const AnswerFeedbackPanel({
     super.key,
     required this.verdict,
+    this.eventId,
+    this.consecutiveCorrect = 0,
     this.chosen,
     this.correctAnswer,
     this.completedText,
@@ -35,9 +40,9 @@ class AnswerFeedbackPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = switch (verdict) {
-      AnswerVerdict.correct => AppColors.greenSuccess,
-      AnswerVerdict.wrong => AppColors.errorBright,
-      AnswerVerdict.timeout => AppColors.orange,
+      AnswerVerdict.correct => context.status.success,
+      AnswerVerdict.wrong => scheme.error,
+      AnswerVerdict.timeout => context.status.warning,
       AnswerVerdict.skipped => scheme.onSurfaceVariant,
     };
     final icon = switch (verdict) {
@@ -53,6 +58,28 @@ class AnswerFeedbackPanel extends StatelessWidget {
       AnswerVerdict.skipped => 'wordScramble.skippedTitle',
     }.tr();
 
+    final glyph = Icon(icon, color: color, size: AppSpacing.xl);
+    final feedback = switch (verdict) {
+      AnswerVerdict.correct => FxBurst(
+        eventId: eventId,
+        animateInitial: true,
+        kind: FxKind.micro,
+        tone: FxTone.success,
+        child: FxPop(eventId: eventId, animateInitial: true, child: glyph),
+      ),
+      AnswerVerdict.wrong => FxNudge(
+        eventId: eventId,
+        animateInitial: true,
+        child: glyph,
+      ),
+      _ => glyph,
+    };
+
+    final comboId = eventId != null &&
+            verdict == AnswerVerdict.correct &&
+            const {3, 5, 10}.contains(consecutiveCorrect)
+        ? '$eventId:combo'
+        : null;
     final why = _clean(explanation);
     var rule = _clean(ruleTip);
     if (rule == why) rule = null;
@@ -70,7 +97,7 @@ class AnswerFeedbackPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: color, size: 22),
+              feedback,
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
@@ -81,6 +108,23 @@ class AnswerFeedbackPanel extends StatelessWidget {
                   ),
                 ),
               ),
+              if (comboId != null)
+                FxBurst(
+                  eventId: comboId,
+                  animateInitial: true,
+                  kind: FxKind.micro,
+                  child: FxPop(
+                    eventId: comboId,
+                    animateInitial: true,
+                    child: Text(
+                      '×$consecutiveCorrect',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               if (trailing != null) trailing!,
             ],
           ),
@@ -91,7 +135,7 @@ class AnswerFeedbackPanel extends StatelessWidget {
               value: chosen!.isEmpty
                   ? 'games.answerFeedback.noAnswer'.tr()
                   : chosen!,
-              color: AppColors.errorBright,
+              color: scheme.error,
             ),
           ],
           if (correctAnswer != null && correctAnswer!.isNotEmpty) ...[
@@ -99,7 +143,7 @@ class AnswerFeedbackPanel extends StatelessWidget {
             _Line(
               label: 'games.answerFeedback.correctAnswer'.tr(),
               value: correctAnswer!,
-              color: AppColors.greenSuccess,
+              color: context.status.success,
             ),
           ],
           if (completedText != null && completedText!.isNotEmpty) ...[

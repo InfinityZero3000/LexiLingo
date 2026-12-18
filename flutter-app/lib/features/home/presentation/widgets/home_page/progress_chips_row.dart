@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/widgets/increase_pop.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -32,8 +34,10 @@ class ProgressChipsRow extends StatelessWidget {
         final chips = <Widget>[
           _ProgressChip(
             icon: Icons.workspace_premium_rounded,
-            label: 'profile.level'.tr(
-              namedArgs: {'level': '${level.displayLevel}'},
+            key: const ValueKey('level'),
+            value: level.rawLevelFull.isEmpty ? null : level.displayLevel,
+            label: (value) => 'profile.level'.tr(
+              namedArgs: {'level': '$value'},
             ),
             tint: AppColorRoles.primary(isDark),
             foreground: AppColorRoles.primaryDeep(isDark),
@@ -47,9 +51,11 @@ class ProgressChipsRow extends StatelessWidget {
           if (challenges.challenges.isNotEmpty)
             _ProgressChip(
               icon: Icons.emoji_events_rounded,
-              label:
+              key: const ValueKey('challenges'),
+              value: challenges.completedCount,
+              label: (value) =>
                   '${'home.dailyChallenges'.tr()} '
-                  '${challenges.completedCount}/${challenges.totalChallenges}',
+                  '$value/${challenges.totalChallenges}',
               tint: isDark ? AppColors.purpleLight : AppColors.purple,
               foreground: isDark ? AppColors.purpleLight : AppColors.purple,
               onTap: () => showModalBottomSheet<void>(
@@ -62,8 +68,10 @@ class ProgressChipsRow extends StatelessWidget {
           if (showShopEntry && boosts.isNotEmpty)
             _ProgressChip(
               icon: Icons.bolt_rounded,
-              label: 'home.activeBoostsChip'.tr(
-                namedArgs: {'count': '${boosts.length}'},
+              key: const ValueKey('boosts'),
+              value: boosts.length,
+              label: (value) => 'home.activeBoostsChip'.tr(
+                namedArgs: {'count': '$value'},
               ),
               tint: AppColors.orange,
               foreground: isDark ? AppColors.orange : AppColors.warningDark,
@@ -91,6 +99,8 @@ class ProgressChipsRow extends StatelessWidget {
 
 class _ProgressChip extends StatelessWidget {
   const _ProgressChip({
+    super.key,
+    required this.value,
     required this.icon,
     required this.label,
     required this.tint,
@@ -99,7 +109,8 @@ class _ProgressChip extends StatelessWidget {
   });
 
   final IconData icon;
-  final String label;
+  final int? value;
+  final String Function(int) label;
   final Color tint;
   final Color foreground;
   final VoidCallback onTap;
@@ -108,33 +119,41 @@ class _ProgressChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: isDark ? 0.22 : 0.14),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18, color: foreground),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: foreground,
+    return IncreasePop(
+      value: value,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: isDark ? 0.22 : 0.14),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: foreground),
+                    const SizedBox(width: 6),
+                    FxCount(
+                      value: value,
+                      eventId: value,
+                      semanticLabel: value == null ? null : label(value!),
+                      builder: (_, count) => Text(
+                        value == null ? '—' : label(count),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: foreground,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

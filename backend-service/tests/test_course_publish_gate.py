@@ -915,3 +915,52 @@ async def test_concept_coverage_is_reported_but_never_changes_the_gate(
         return items, report["ready"]
 
     assert gate(a) == gate(b)
+
+
+@pytest.mark.asyncio
+async def test_bulk_review_approves_clean_lessons_and_skips_the_rest(
+    async_client: AsyncClient, admin_headers: dict, db_session: AsyncSession
+):
+    course, clean = await make_course(db_session)
+
+    async def add(title: str, content: dict, review_status: str | None = None) -> Lesson:
+        lesson = Lesson(
+            course_id=course.id,
+            unit_id=clean.unit_id,
+            title=title,
+            order_index=1,
+            lesson_type="lesson",
+            content=content,
+        )
+        if review_status:
+            lesson.review_status = review_status
+        db_session.add(lesson)
+        await db_session.commit()
+        return lesson
+
+    flagged = await add("Flagged", _ai_content({"e1": ["off topic"]}))
+    broken = await add("Broken", {"exercises": [{**mc("b1"), "options": ["Cat", "cat.", "dog"], "correct_answer": "dog"}]})
+    legacy = await add("Legacy", {"exercises": [mc("l1", WORDS)]}, review_status="legacy")
+
+    response = await async_client.post(
+        f"/api/v1/admin/courses/{course.id}/lessons/review-bulk", headers=admin_headers, json={}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["approved"] == [str(clean.id)]
+    assert {(item["lesson_id"], item["reason"]) for item in data["skipped"]} == {
+        (str(flagged.id), "unacknowledged_flags"),
+        (str(broken.id), "invalid_exercises"),
+    }
+    await db_session.refresh(clean)
+    await db_session.refresh(flagged)
+    await db_session.refresh(legacy)
+    assert clean.review_status == "approved" and clean.reviewed_content_hash
+    assert flagged.review_status == "needs_review"
+    assert legacy.review_status == "legacy"
+
+    missing = await async_client.post(
+        f"/api/v1/admin/courses/{uuid.uuid4()}/lessons/review-bulk", headers=admin_headers, json={}
+    )
+    assert missing.status_code == 404

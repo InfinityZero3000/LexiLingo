@@ -793,6 +793,17 @@ export const reviewLesson = async (id: string, approve: boolean, acknowledged: s
     { method: "POST", body: JSON.stringify({ approve, acknowledged_exercise_ids: acknowledged }) },
   );
 
+export type BulkReviewResult = {
+  approved: string[];
+  skipped: { lesson_id: string; title: string; reason: string; exercise_ids: string[] }[];
+};
+
+export const reviewCourseLessons = async (courseId: string) =>
+  apiFetch<AdminResponse<BulkReviewResult>>(`${ENV.backendUrl}/admin/courses/${courseId}/lessons/review-bulk`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+
 export const getPublishReadiness = async (courseId: string) =>
   apiFetch<AdminResponse<PublishReadiness>>(`${ENV.backendUrl}/admin/courses/${courseId}/publish-readiness`);
 

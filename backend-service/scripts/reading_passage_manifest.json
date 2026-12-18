@@ -1,0 +1,69 @@
+{
+  "_comment": "Pinned open-licence passage sources for scripts/generate_reading_lessons.py. Simple English Wikipedia text is CC BY-SA 4.0; each entry is fixed to an oldid revision. Nothing outside this list is ever fetched. Checked 2026-12-18: robots.txt allows /wiki/<title>?oldid= for the bot user agent.",
+  "passages": [
+    {
+      "id": "swp-honey-bee",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Honey bee",
+      "revision": 10938569,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-water-cycle",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Water cycle",
+      "revision": 11039806,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-penguin",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Penguin",
+      "revision": 11089183,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-moon",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Moon",
+      "revision": 11051259,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-volcano",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Volcano",
+      "revision": 11074962,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-rainbow",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Rainbow",
+      "revision": 11061628,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-tea",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Tea",
+      "revision": 11057736,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-library",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Library",
+      "revision": 10901378,
+      "license_id": "CC-BY-SA-4.0"
+    }
+  ]
+}

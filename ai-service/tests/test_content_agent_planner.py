@@ -135,3 +135,19 @@ def test_a_level_needs_enough_distinct_words_not_enough_rows():
 
     with pytest.raises(InsufficientVocabularyError, match="has 4 usable"):
         plan_curriculum(normalize_source_records(rows, source_name="admin_upload"), request)
+
+
+def test_a_shortage_says_what_was_labelled_and_what_was_not():
+    rows = [
+        {"record_id": f"u:{i}", "word": f"word{i}", "part_of_speech": "noun", "declared_cefr": "A1"}
+        for i in range(3)
+    ] + [{"record_id": f"r:{i}", "word": f"ref{i}", "part_of_speech": "noun"} for i in range(5)]
+    request = GenerationRequest(levels=["A1"], units_per_course=1, lessons_per_unit=1, words_per_lesson=8)
+
+    with pytest.raises(InsufficientVocabularyError) as caught:
+        plan_curriculum(normalize_source_records(rows, source_name="admin_upload"), request)
+
+    message = str(caught.value)
+    assert "3 records are labelled A1" in message
+    assert "5 have no CEFR label" in message
+    assert "declared_cefr" in message

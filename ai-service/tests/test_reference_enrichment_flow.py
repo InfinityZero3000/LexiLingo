@@ -249,6 +249,30 @@ def test_a_nouns_definition_never_lands_on_a_verb(tmp_path):
     assert any("matched 1 of 8" in w for w in artifact.quality.warnings)
 
 
+def test_seeds_that_already_have_everything_are_not_reported_as_a_miss(tmp_path):
+    job = Job(tmp_path)
+    job.attach(job.oewn, job.cmudict)
+    rows = [
+        {
+            "record_id": f"upload:{word}",
+            "word": word,
+            "part_of_speech": "noun",
+            "declared_cefr": "A1",
+            "definition": f"the admin's own definition of {word}",
+            "example": f"I like the {word}.",
+        }
+        for word in SEEDS
+    ]
+    asyncio.run(
+        job.service.ingest_records(JOB, SourceRecordBatch(source_name="admin_upload", records=rows))
+    )
+
+    artifact = job.generate(_request(sources=["admin_upload", "oewn", "cmudict"]))
+
+    assert not [w for w in artifact.quality.warnings if w.startswith("oewn ")]
+    assert artifact.quality.metrics["enrichment"]["oewn"]["already_complete"] > 0
+
+
 def test_a_reference_that_matches_nothing_is_flagged_not_silent(tmp_path):
     job = Job(tmp_path, oewn=oewn_senses("zebra", "noun", [("a striped african equine", None)]))
     job.attach(job.seed, job.oewn)

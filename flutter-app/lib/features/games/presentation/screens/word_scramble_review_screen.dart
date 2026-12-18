@@ -26,7 +26,13 @@ class ScrambleWordReview {
     required this.usedHint,
   });
 
-  AnswerFeedbackPanel buildFeedback({Widget? trailing}) => AnswerFeedbackPanel(
+  AnswerFeedbackPanel buildFeedback({
+    Object? eventId,
+    int consecutiveCorrect = 0,
+    Widget? trailing,
+  }) => AnswerFeedbackPanel(
+    eventId: eventId,
+    consecutiveCorrect: consecutiveCorrect,
     verdict: verdict,
     chosen: answer.isEmpty ? null : answer,
     correctAnswer: [

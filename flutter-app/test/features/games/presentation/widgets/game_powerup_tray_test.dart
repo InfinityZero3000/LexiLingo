@@ -377,7 +377,7 @@ void main() {
     expect(find.text('games.fx.extraTime'), findsNothing);
   });
 
-  testWidgets('reduced motion keeps a static confirmation', (tester) async {
+  testWidgets('reduced motion auto-dismisses a static confirmation without interaction', (tester) async {
     final repository = _FakeRepository(
       items: [
         _powerUpItem(
