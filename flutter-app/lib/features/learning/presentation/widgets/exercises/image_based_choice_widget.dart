@@ -40,8 +40,7 @@ class ImageBasedChoiceWidget extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             exercise.question,
-            style: TextStyle(
-              fontSize: 20,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.textPrimary,
             ),

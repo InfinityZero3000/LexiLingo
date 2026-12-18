@@ -1,5 +1,10 @@
 {
   "unitRewards": {
+    "chapterTitle": "Chapter reward",
+    "bonusTitle": "Bonus",
+    "amount": "{count} gems",
+    "claimed": "earned",
+    "available": "Play now",
     "earned": "Unit complete · +{count} gems",
     "bonusEarned": "Bonus · +{count} gems",
     "finish": "Complete this unit for {count} gems",
@@ -552,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Question review",
+      "all": "All ({count})",
+      "wrong": "Wrong ({count})",
+      "skipped": "Skipped ({count})",
+      "yourAnswer": "Your answer: {answer}",
+      "correctAnswer": "Correct answer: {answer}",
+      "skippedLabel": "Skipped",
+      "empty": "No questions match this filter.",
+      "showAnswers": "Review answers"
+    },
     "pushPrompt": "Get a nudge to keep your streak?",
     "pushPromptAllow": "Turn on reminders",
     "pushPromptLater": "Not now",
@@ -617,6 +633,7 @@
       "translationChoiceTitle": "Choose the correct translation",
       "dialogueCompletionTitle": "Complete the dialogue",
       "collocationPrompt": "Choose the phrase that goes with \"{word}\"",
+      "contextLabel": "Context",
       "collocationInstruction": "Find the correct collocation to complete the meaning.",
       "mainVerb": "Main word",
       "hintLabel": "Hint: {hint}",

@@ -254,6 +254,22 @@ void main() {
     }
   }
 
+  testWidgets('a perfect lesson offers a collapsed answer review', (
+    tester,
+  ) async {
+    await finish(tester, _Repo(_outcome(passed: true, score: 100)), 'en');
+    final review = find.text('Review answers');
+    expect(review, findsOneWidget);
+    expect(find.text('Pick bravo 1'), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
+    await tester.ensureVisible(review);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    expect(find.text('Pick bravo 1'), findsOneWidget);
+    expect(find.text('Pick bravo 2'), findsOneWidget);
+    expect(find.text('Your answer: bravo'), findsNWidgets(2));
+  });
+
   testWidgets('a unit reward is visible even on a zero XP replay', (
     tester,
   ) async {

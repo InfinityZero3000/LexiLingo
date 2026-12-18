@@ -91,11 +91,9 @@ class TranslationChoiceWidget extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '"$source"',
-                    style: TextStyle(
-                      fontSize: 17,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: colors.textPrimary,
-                      height: 1.4,
                     ),
                   ),
                 ),

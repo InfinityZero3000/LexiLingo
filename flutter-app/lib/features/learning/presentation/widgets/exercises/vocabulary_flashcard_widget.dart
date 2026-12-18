@@ -180,8 +180,10 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
                 ],
                 Text(
                   headline,
-                  style: TextStyle(
-                    fontSize: isWord ? 26 : 18,
+                  style: (isWord
+                          ? Theme.of(context).textTheme.headlineSmall
+                          : Theme.of(context).textTheme.titleMedium)
+                      ?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: colors.primary,
                   ),
@@ -208,8 +210,7 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
           if (isWord)
             Text(
               'lesson.exercise.meaningQuestion'.tr(),
-              style: TextStyle(
-                fontSize: 17,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: colors.textPrimary,
               ),

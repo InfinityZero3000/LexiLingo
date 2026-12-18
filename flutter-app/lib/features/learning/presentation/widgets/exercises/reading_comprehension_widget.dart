@@ -94,11 +94,9 @@ class ReadingComprehensionWidget extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             question,
-            style: TextStyle(
-              fontSize: 18,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.textPrimary,
-              height: 1.3,
             ),
           ),
           const SizedBox(height: 16),

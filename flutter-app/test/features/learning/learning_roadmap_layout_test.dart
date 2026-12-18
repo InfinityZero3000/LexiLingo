@@ -143,9 +143,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SizedBox(
-              width: 290,
-              child: UnitMilestone(unit: unit, level: 'B1'),
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+              child: Builder(
+                builder: (context) => SizedBox(
+                  width: 328,
+                  height: UnitMilestone.extent(context),
+                  child: UnitMilestone(unit: unit, level: 'B1'),
+                ),
+              ),
             ),
           ),
         ),
@@ -156,13 +162,20 @@ void main() {
     }
 
     expect((await render()).onTap, isNull);
-    expect(find.text('unitRewards.finish'), findsOneWidget);
+    expect(find.text('0/1'), findsNWidgets(2));
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
     data['completed_lessons'] = 1;
     expect((await render()).onTap, isNull);
-    expect(find.text('unitRewards.replay'), findsOneWidget);
+    expect(find.text('1/1'), findsNWidgets(2));
     data['reward_claimed'] = true;
     expect((await render()).onTap, isNotNull);
-    expect(find.text('unitRewards.play'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+    final title = 'unitRewards.chapterTitle'.tr();
+    final amount = 'unitRewards.amount'.tr(namedArgs: {'count': '10'});
+    final state = 'unitRewards.claimed'.tr();
+    expect(find.bySemanticsLabel('$title, $amount, $state'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('unit-reward-u1')));
     await tester.pumpAndSettle();
     final game = tester.widget<WordScrambleScreen>(
@@ -174,7 +187,9 @@ void main() {
     await tester.pumpAndSettle();
     data['bonus_claimed'] = true;
     expect((await render()).onTap, isNull);
-    expect(find.text('unitRewards.bonusEarned'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+    expect(tester.takeException(), isNull);
     expect(UnitRoadmapModel.fromJson(data).toJson()['bonus_claimed'], true);
   });
 

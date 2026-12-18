@@ -1,5 +1,10 @@
 {
   "unitRewards": {
+    "chapterTitle": "Thưởng chương",
+    "bonusTitle": "Thưởng thêm",
+    "amount": "{count} đá quý",
+    "claimed": "Đã nhận",
+    "available": "Chơi ngay",
     "earned": "Hoàn thành chương · +{count} đá quý",
     "bonusEarned": "Thưởng thêm · +{count} đá quý",
     "finish": "Hoàn thành chương để nhận {count} đá quý",
@@ -552,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Xem lại câu hỏi",
+      "all": "Tất cả ({count})",
+      "wrong": "Sai ({count})",
+      "skipped": "Đã bỏ qua ({count})",
+      "yourAnswer": "Câu trả lời của bạn: {answer}",
+      "correctAnswer": "Đáp án đúng: {answer}",
+      "skippedLabel": "Đã bỏ qua",
+      "empty": "Không có câu hỏi nào phù hợp với bộ lọc này.",
+      "showAnswers": "Xem lại câu trả lời"
+    },
     "pushPrompt": "Nhận nhắc nhở để giữ chuỗi ngày học?",
     "pushPromptAllow": "Bật nhắc nhở",
     "pushPromptLater": "Để sau",
@@ -617,6 +633,7 @@
       "translationChoiceTitle": "Chọn bản dịch đúng",
       "dialogueCompletionTitle": "Hoàn thành đoạn hội thoại",
       "collocationPrompt": "Chọn cụm từ đi với \"{word}\"",
+      "contextLabel": "Ngữ cảnh",
       "collocationInstruction": "Tìm từ kết hợp chính xác để hoàn thành ý nghĩa.",
       "mainVerb": "Từ chính",
       "hintLabel": "Gợi ý: {hint}",

@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "章节奖励",
+    "bonusTitle": "额外奖励",
+    "amount": "{count} 颗宝石",
+    "claimed": "已获得",
+    "available": "立即游玩",
     "earned": "单元完成 · +{count} 宝石",
     "bonusEarned": "额外奖励 · +{count} 宝石",
     "finish": "完成本单元可获得 {count} 颗宝石",
@@ -552,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "题目回顾",
+      "all": "全部（{count}）",
+      "wrong": "答错（{count}）",
+      "skipped": "已跳过（{count}）",
+      "yourAnswer": "你的答案：{answer}",
+      "correctAnswer": "正确答案：{answer}",
+      "skippedLabel": "已跳过",
+      "empty": "没有符合此筛选条件的题目。",
+      "showAnswers": "查看答案"
+    },
     "lockedTitle": "本课尚未解锁",
     "lockedMessage": "完成本课程的上一课即可解锁。",
     "resultNotSavedTitle": "结果未能保存",
@@ -617,6 +633,7 @@
       "translationChoiceTitle": "选择正确翻译",
       "dialogueCompletionTitle": "完成对话",
       "collocationPrompt": "选择与“{word}”搭配的短语",
+      "contextLabel": "语境",
       "collocationInstruction": "选择正确搭配以补全含义。",
       "mainVerb": "核心词",
       "hintLabel": "提示：{hint}",

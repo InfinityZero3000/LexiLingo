@@ -77,11 +77,9 @@ class _SpeakingRepeatWidgetState extends State<SpeakingRepeatWidget> {
               const SizedBox(height: 14),
               Text(
                 '"${speakingTarget(widget.exercise)}"',
-                style: TextStyle(
-                  fontSize: 18,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: colors.primary,
-                  height: 1.4,
                 ),
                 textAlign: TextAlign.center,
               ),

@@ -26,12 +26,11 @@ class MultipleChoiceWidget extends StatelessWidget {
   });
 
   // Renders question; replaces {blank} or ___ with a continuous underline
-  Widget _buildQuestion(ExercisePalette colors) {
+  Widget _buildQuestion(BuildContext context, ExercisePalette colors) {
     final q = exercise.question;
-    const style = TextStyle(
-      fontSize: 20,
+    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w700,
-      height: 1.4,
+      color: colors.textPrimary,
     );
 
     String? before, after;
@@ -48,17 +47,17 @@ class MultipleChoiceWidget extends StatelessWidget {
     }
 
     if (before == null) {
-      return Text(q, style: style.copyWith(color: colors.textPrimary));
+      return Text(q, style: style);
     }
 
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (before.isNotEmpty)
-          Text(before, style: style.copyWith(color: colors.textPrimary)),
+          Text(before, style: style),
         ExerciseBlankLine(color: colors.primary),
         if (after != null && after.isNotEmpty)
-          Text(after, style: style.copyWith(color: colors.textPrimary)),
+          Text(after, style: style),
       ],
     );
   }
@@ -79,7 +78,7 @@ class MultipleChoiceWidget extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _buildQuestion(colors)),
+              Expanded(child: _buildQuestion(context, colors)),
               const SizedBox(width: 8),
               SpeakIconButton(
                 text: exercise.question,

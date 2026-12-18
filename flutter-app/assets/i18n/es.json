@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "Premio del capítulo",
+    "bonusTitle": "Extra",
+    "amount": "{count} gemas",
+    "claimed": "Obtenido",
+    "available": "Jugar ahora",
     "earned": "Unidad completada · +{count} gemas",
     "bonusEarned": "Premio · +{count} gemas",
     "finish": "Completa la unidad para ganar {count} gemas",
@@ -552,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Repaso de preguntas",
+      "all": "Todas ({count})",
+      "wrong": "Incorrectas ({count})",
+      "skipped": "Omitidas ({count})",
+      "yourAnswer": "Tu respuesta: {answer}",
+      "correctAnswer": "Respuesta correcta: {answer}",
+      "skippedLabel": "Omitida",
+      "empty": "No hay preguntas que coincidan con este filtro.",
+      "showAnswers": "Repasar respuestas"
+    },
     "lockedTitle": "Esta lección está bloqueada",
     "lockedMessage": "Termina la lección anterior de este curso para abrirla.",
     "resultNotSavedTitle": "No se guardó tu resultado",
@@ -617,6 +633,7 @@
       "translationChoiceTitle": "Elige la traducción correcta",
       "dialogueCompletionTitle": "Completa el diálogo",
       "collocationPrompt": "Elige la frase que combina con \"{word}\"",
+      "contextLabel": "Contexto",
       "collocationInstruction": "Encuentra la colocación correcta para completar el significado.",
       "mainVerb": "Palabra principal",
       "hintLabel": "Pista: {hint}",
