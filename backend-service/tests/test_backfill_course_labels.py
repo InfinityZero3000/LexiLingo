@@ -66,6 +66,10 @@ async def propose(course: str, lesson: str, stems: list[str]) -> str:
     return "You can name common foods in English."
 
 
+async def propose_nothing(course: str, lesson: str, stems: list[str]) -> None:
+    return None
+
+
 @pytest.mark.asyncio
 async def test_dry_run_changes_nothing_and_write_fills_gaps_without_touching_review(
     db_session: AsyncSession, tmp_path
@@ -113,3 +117,15 @@ async def test_an_approved_lesson_is_left_for_re_review(db_session: AsyncSession
     await db_session.refresh(lesson)
     assert totals == {"approved_skipped": 1}
     assert "concept_id" not in lesson.content["exercises"][0] and lesson.review_status == "approved"
+
+
+@pytest.mark.asyncio
+async def test_lessons_whose_outcome_could_not_be_proposed_are_counted(db_session: AsyncSession, tmp_path):
+    lesson = await make_lesson(db_session, [mc("Pick the word", "x")])
+    title = (await db_session.get(Course, lesson.course_id)).title
+
+    totals = await backfill.run(
+        db_session, course_filter=title, write=False, propose=propose_nothing, backup_dir=tmp_path, report=None
+    )
+
+    assert totals["outcome_missing"] == 1 and totals["outcome"] == 0

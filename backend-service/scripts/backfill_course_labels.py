@@ -49,6 +49,7 @@ WORD_UI_TYPES = frozenset({"vocabulary_flashcard", "translation_choice", "colloc
 MEANING_QUESTION = re.compile(r"\b(mean|means|meaning|synonym|opposite|definition|closest)\b", re.I)
 WORD_ANSWER = re.compile(r"^[a-z]+(?:[ '-][a-z]+){0,2}$")
 OutcomeProposer = Callable[[str, str, list[str]], Awaitable[str | None]]
+PAUSE_SECONDS = 3.0
 
 
 def valid_outcome(text: object) -> str | None:
@@ -138,20 +139,26 @@ async def groq_outcome(course: str, lesson: str, stems: list[str]) -> str | None
         "under 20 words, about what the learner can do with English afterwards. Answer with the sentence only."
     )
     async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {keys[0]}"},
-            json={
-                "model": GROQ_MODEL,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0,
-                "max_tokens": 80,
-                "reasoning_effort": "none",
-            },
-        )
-    if response.status_code != 200:
-        return None
-    return response.json()["choices"][0]["message"]["content"]
+        # Free-tier pacing (docs: --concurrency 2 --delay 6 held for 93 lessons); a 429 waits and tries the next key.
+        for attempt in range(len(keys) * 2):
+            await asyncio.sleep(PAUSE_SECONDS)
+            response = await client.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {keys[attempt % len(keys)]}"},
+                json={
+                    "model": GROQ_MODEL,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0,
+                    "max_tokens": 80,
+                    "reasoning_effort": "none",
+                },
+            )
+            if response.status_code == 200:
+                return response.json()["choices"][0]["message"]["content"]
+            if response.status_code != 429:
+                return None
+            await asyncio.sleep(10)
+    return None
 
 
 async def run(
@@ -180,6 +187,7 @@ async def run(
             totals["exercises"] += len(exercises_of(lesson.content))
             totals["skill"] += bool(plan["skill"])
             totals["outcome"] += bool(plan["outcome"])
+            totals["outcome_missing"] += bool(propose and not plan["outcome"] and not (lesson.outcome or "").strip())
             totals["concepts"] += len(plan["concepts"])
             report_rows.append(
                 [course.title, lesson.title, plan["skill"] or "", plan["outcome"] or "", len(plan["concepts"])]
