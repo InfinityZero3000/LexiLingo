@@ -31,6 +31,7 @@ SENTENCE = re.compile(r"(?<=[.!?])\s+")
 BAD_OPTION = re.compile(r"\b(all|none) of the above\b|\bboth [a-z] and [a-z]\b", re.I)
 # "Where do penguins NOT live?" has a negative key the passage never states, so a
 # blind model and a learner can both be right about a different answer.
+NEGATION = re.compile(r"\b(not|never|no)\b|n't\b", re.I)
 NEGATED_QUESTION = re.compile(r"\b(not|never|except|least)\b|n't\b", re.I)
 
 SYSTEM = (
@@ -118,7 +119,8 @@ def verification_prompt(passage: str, items: list[dict]) -> str:
         f"PASSAGE:\n{passage}\n\nQUESTIONS (one JSON object per line):\n" + "\n".join(lines)
         + "\n\nAnswer every question yourself from the passage alone, choosing one of its options exactly. "
         "'evidence' must be an exact quotation copied from the passage that supports your answer.\n"
-        'Return {"results":[{"id":<id>,"answer":"<option>","evidence":"<quote>"}]}'
+        "For multiple choice, 'supported' lists EVERY option the passage supports (usually one). "
+        'Return {"results":[{"id":<id>,"answer":"<option>","supported":["<option>"],"evidence":"<quote>"}]}'
     )
 
 
@@ -153,6 +155,9 @@ def clean_items(raw: Any, passage: str) -> list[dict]:
             statement = " ".join(str(entry.get("statement") or "").split())
             if not statement or count_words(statement) > 25 or answer not in ("True", "False"):
                 continue
+            # A False statement made by deleting "not" from the passage is a negation trap, not a fact.
+            if answer == "False" and NEGATION.search(str(entry["evidence"])):
+                continue
             item = {"type": "true_false", "statement": statement, "answer": answer}
         else:
             continue
@@ -170,10 +175,14 @@ def clean_items(raw: Any, passage: str) -> list[dict]:
 
 def agrees(item: dict, verdict: dict, passage: str) -> bool:
     given = str(verdict.get("answer") or "").strip()
-    return (
-        normalize_text(given) == normalize_text(item["answer"])
-        and evidence_in_passage(str(verdict.get("evidence") or ""), passage)
-    )
+    if normalize_text(given) != normalize_text(item["answer"]):
+        return False
+    if item["type"] == "mcq":
+        # A second option the passage also supports makes the key one of two right answers.
+        supported = {normalize_text(str(o)) for o in verdict.get("supported") or [given]}
+        if supported != {normalize_text(item["answer"])}:
+            return False
+    return evidence_in_passage(str(verdict.get("evidence") or ""), passage)
 
 
 def to_exercise(item: dict, passage: str) -> dict:
@@ -196,19 +205,22 @@ def to_exercise(item: dict, passage: str) -> dict:
 
 
 def gap_exercise(passage: str) -> dict | None:
-    """One typed gap from the passage's own words (production, answer verbatim, first letter shown)."""
+    """One typed gap from the passage's own words: answer verbatim, first letter and length shown
+    so that a near word ("motion" for "movement") does not also fit. A middling word, not the longest."""
     for sentence in SENTENCE.split(passage):
         words = re.findall(r"[A-Za-z']+", sentence)
         if not 8 <= len(words) <= 25:
             continue
-        for candidate in sorted(words[2:], key=lambda w: (-len(w), w)):
-            if len(candidate) >= 5 and sentence.count(candidate) == 1 and candidate.isalpha():
-                blanked = sentence.replace(candidate, "{blank}", 1)
+        for candidate in sorted(words[2:], key=lambda w: (abs(len(w) - 6), w)):
+            if 5 <= len(candidate) <= 9 and sentence.count(candidate) == 1 and candidate.isalpha():
                 return {
                     "id": _stable_id(passage, "gap"),
                     "ui_type": "fill_in_the_blank",
                     "type": base_type_for("fill_in_the_blank"),
-                    "question": f'{blanked} (starts with "{candidate[0].lower()}")',
+                    "question": (
+                        f'{sentence.replace(candidate, "{blank}", 1)} '
+                        f'(starts with "{candidate[0].lower()}", {len(candidate)} letters)'
+                    ),
                     "options": [],
                     "correct_answer": candidate,
                     "explanation": f'The text says: "{sentence}"',

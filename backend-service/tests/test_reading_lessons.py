@@ -55,8 +55,8 @@ COLOUR = {
 
 
 class FakeChat:
-    def __init__(self, items, flip=()):
-        self.items, self.flip, self.calls = items, set(flip), []
+    def __init__(self, items, flip=(), also=None):
+        self.items, self.flip, self.also, self.calls = items, set(flip), also or {}, []
 
     async def complete_json(self, *, system, user, label):
         self.calls.append(label)
@@ -65,7 +65,8 @@ class FakeChat:
         results = []
         for item in rl.clean_items(self.items, PASSAGE):
             answer = "wrong" if item["answer"] in self.flip else item["answer"]
-            results.append({"id": item["id"], "answer": answer, "evidence": item["evidence"]})
+            supported = self.also.get(item["answer"], [item["answer"]]) if item["type"] == "mcq" else None
+            results.append({"id": item["id"], "answer": answer, "supported": supported, "evidence": item["evidence"]})
         return {"results": results}
 
 
@@ -296,3 +297,21 @@ async def test_replace_leaves_hand_edited_and_foreign_lessons_and_keeps_order_un
         assert "Hand written" in titles
         orders = (await db_session.execute(select(Lesson.order_index).where(Lesson.course_id == course.id))).scalars().all()
         assert len(orders) == len(set(orders))
+
+
+@pytest.mark.asyncio
+async def test_a_second_supported_option_or_a_negation_flip_removes_the_question():
+    only_one = FakeChat([MCQ, TF, COLONY, COLOUR, FOOD], also={"Black": ["Black", "Grey"]})
+    built = await rl.build_lesson(only_one, SOURCE, PARAGRAPHS, "B1")
+    assert "Black" not in [e["correct_answer"] for e in built["exercises"]]
+
+    flip = {**TF, "statement": "Penguins can swim.", "answer": "False", "evidence": "Penguins do not fly in the air at all"}
+    assert rl.clean_items([{**flip, "evidence": "A penguin is a seabird that cannot fly"}], PASSAGE) != []  # no 'not' in it
+    negated = {**TF, "answer": "False", "evidence": "They live in the southern half of the world and do not eat grass"}
+    assert rl.clean_items([negated], "They live in the southern half of the world and do not eat grass.") == []
+
+
+def test_the_typed_gap_shows_first_letter_and_length_and_avoids_long_technical_words():
+    gap = rl.gap_exercise("The water cycle is also called the hydrological cycle because water moves around the Earth.")
+    assert 'starts with "' in gap["question"] and f'{len(gap["correct_answer"])} letters' in gap["question"]
+    assert gap["correct_answer"] != "hydrological" and 5 <= len(gap["correct_answer"]) <= 9
