@@ -1172,6 +1172,9 @@ class _HorizontalCourseCard extends StatelessWidget {
   String get _fallbackUrl =>
       courseFallbackThumbnailUrl(course, preferredCategorySlug: categorySlug);
 
+  bool get _isCompleted =>
+      course.isEnrolled == true && (course.userProgress ?? 0) >= 100;
+
   static const double _barSlot = 5 + 5;
 
   static TextStyle? _titleStyle(BuildContext context) => Theme.of(
@@ -1295,7 +1298,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                       Positioned(
                         top: 8,
                         left: 8,
-                        right: course.isEnrolled == true ? 36 : 8,
+                        right: _isCompleted ? 36 : 8,
                         child: Align(
                           alignment: Alignment.topLeft,
                           child: Container(
@@ -1360,7 +1363,7 @@ class _HorizontalCourseCard extends StatelessWidget {
                         ),
                       ),
 
-                      if (course.isEnrolled == true)
+                      if (_isCompleted)
                         Positioned(
                           top: 8,
                           right: 8,
@@ -1614,7 +1617,7 @@ class _HorizontalCourseCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.trending_up,
+            progress >= 100 ? Icons.check_circle_rounded : Icons.trending_up,
             size: 12,
             color: _getProgressColor(
               progress,
@@ -1623,7 +1626,9 @@ class _HorizontalCourseCard extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            '${progress.toStringAsFixed(0)}%',
+            progress >= 100
+                ? 'course.completed'.tr()
+                : '${progress.toStringAsFixed(0)}%',
             style: _chipStyle(context, compact)?.copyWith(
               color: _getProgressColor(
                 progress,

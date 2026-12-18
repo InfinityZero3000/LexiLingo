@@ -301,6 +301,24 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('a completed course card turns to Completed without a reload', (
+    tester,
+  ) async {
+    final provider = await _pump(tester);
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('Completed'), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    provider.applyCourseProgress('business', 50);
+    await tester.pump();
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    provider.applyCourseProgress('business', 100);
+    await tester.pump();
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.text('100%'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('clear restores courses after a no-results query', (
     tester,
   ) async {

@@ -13,6 +13,7 @@ import 'package:lexilingo_app/core/widgets/widgets.dart';
 import '../../domain/entities/lesson_complete.dart';
 import '../../domain/entities/lesson_entity.dart';
 import '../providers/learning_provider.dart';
+import '../../../course/presentation/providers/course_provider.dart';
 import '../widgets/quiz_widget.dart';
 import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
@@ -51,6 +52,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   int _seenHeartsPrompts = 0;
   int _seenSubmitFailures = 0;
   bool _streakRecorded = false;
+  LessonComplete? _appliedResult;
 
   @override
   void initState() {
@@ -173,6 +175,16 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (provider.submitFailureCount != _seenSubmitFailures) {
       _seenSubmitFailures = provider.submitFailureCount;
       AppNotifier.error('errors.submitFailed'.tr());
+    }
+
+    final result = provider.lessonResult;
+    final courseProgress = result?.courseProgress;
+    if (courseProgress != null && !identical(result, _appliedResult)) {
+      _appliedResult = result;
+      context.read<CourseProvider>().applyCourseProgress(
+        widget.courseId,
+        courseProgress,
+      );
     }
 
     if (!provider.isCompleted) {

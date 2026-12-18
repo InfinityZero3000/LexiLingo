@@ -300,6 +300,22 @@ class CourseProvider with ChangeNotifier, ResetEpoch {
     );
   }
 
+  /// Shows the progress a lesson completion just reported without waiting for
+  /// the full progress pass, which can lag behind or be deferred by its budget.
+  void applyCourseProgress(String courseId, double percent) {
+    List<CourseEntity> patch(List<CourseEntity> list) => [
+      for (final c in list)
+        c.id == courseId
+            ? c.copyWith(isEnrolled: true, userProgress: percent)
+            : c,
+    ];
+    _courses = patch(_courses);
+    _enrolledCourses = patch(_enrolledCourses);
+    _categoryCourses = patch(_categoryCourses);
+    _dataVersion++;
+    notifyListeners();
+  }
+
   /// Refresh retained user progress without losing filters or the visible detail.
   Future<void> refreshProgress() async {
     final epoch = resetEpoch;

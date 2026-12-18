@@ -161,6 +161,7 @@ class LessonCompleteResponse(BaseModel):
     pass_threshold: int = Field(..., ge=0, le=100)
     total_xp_earned: int
     unit_gems_awarded: int = 0
+    course_progress: Optional[float] = None  # 0-100, the course after this attempt
     time_spent_seconds: int
     accuracy: float = Field(..., ge=0.0, le=100.0)
     stars_earned: int = Field(..., ge=0, le=3)

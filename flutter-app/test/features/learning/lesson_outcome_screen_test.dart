@@ -29,6 +29,16 @@ import 'package:lexilingo_app/features/gamification/presentation/providers/gamif
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/gamification/domain/repositories/gamification_repository.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
+import 'package:lexilingo_app/features/course/domain/repositories/course_repository.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/enroll_in_course_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_categories_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_course_detail_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_courses_by_category_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_courses_usecase.dart';
+import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
+import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _DiskAssets extends AssetLoader {
@@ -127,6 +137,35 @@ class _Repo implements LearningRepository {
       throw UnsupportedError('not used');
 }
 
+class _Courses extends Fake implements CourseRepository {
+  @override
+  Future<Either<Failure, (List<CourseEntity>, int)>> getCourses({
+    int page = 1,
+    int pageSize = 20,
+    String? language,
+    String? level,
+  }) async => Right((
+    [
+      CourseEntity(
+        id: 'course',
+        title: 'Course',
+        language: 'en',
+        level: 'A1',
+        tags: const [],
+        totalXp: 0,
+        estimatedDuration: 0,
+        totalLessons: 2,
+        isPublished: true,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        isEnrolled: true,
+        userProgress: 0,
+      ),
+    ],
+    1,
+  ));
+}
+
 LessonComplete _outcome({
   required bool passed,
   required double score,
@@ -157,7 +196,12 @@ void main() {
     }
   });
 
-  Future<void> finish(WidgetTester tester, _Repo repo, String lang) async {
+  Future<void> finish(
+    WidgetTester tester,
+    _Repo repo,
+    String lang, {
+    List<SingleChildWidget> extra = const [],
+  }) async {
     final provider = LearningProvider(
       startLessonUseCase: StartLessonUseCase(repository: repo),
       submitAnswerUseCase: SubmitAnswerUseCase(repository: repo),
@@ -170,6 +214,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider.value(value: provider),
+          ...extra,
           ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
           ChangeNotifierProvider(
             create: (_) => StreakProvider(repository: _Progress()),
@@ -221,6 +266,37 @@ void main() {
     expect(outcome.toJson()['unit_gems_awarded'], 10);
     await finish(tester, _Repo(outcome), 'en');
     expect(find.text('Unit complete · +10 gems'), findsOneWidget);
+  });
+
+  testWidgets('the explore card gets the progress the completion reports', (
+    tester,
+  ) async {
+    final courses = _Courses();
+    final provider = CourseProvider(
+      getCoursesUseCase: GetCoursesUseCase(courses),
+      getCourseDetailUseCase: GetCourseDetailUseCase(courses),
+      enrollInCourseUseCase: EnrollInCourseUseCase(courses),
+      getCategoriesUseCase: GetCategoriesUseCase(courses),
+      getCoursesByCategoryUseCase: GetCoursesByCategoryUseCase(courses),
+      getEnrolledCoursesUseCase: GetEnrolledCoursesUseCase(courses),
+    );
+    addTearDown(provider.dispose);
+    await provider.loadCourses();
+    expect(provider.courses.single.userProgress, 0);
+    await finish(
+      tester,
+      _Repo(
+        LessonCompleteModel.fromJson({
+          'attempt_id': 'a1',
+          'passed': true,
+          'final_score': 100,
+          'course_progress': 100,
+        }),
+      ),
+      'en',
+      extra: [ChangeNotifierProvider.value(value: provider)],
+    );
+    expect(provider.courses.single.userProgress, 100);
   });
 
   testWidgets('a failed lesson says so, with the lesson pass mark and no XP', (

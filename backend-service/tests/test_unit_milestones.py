@@ -157,8 +157,11 @@ async def test_unit_reward_requires_every_playable_lesson_and_only_pays_once(
     last_id = await _answered_lesson(async_client, auth_headers, lessons[1])
     last = await _complete(async_client, auth_headers, last_id)
     assert last["unit_gems_awarded"] == 10
+    assert 0 < first["course_progress"] < last["course_progress"] <= 100
     assert await _wallet(async_client, auth_headers) == before + 10
-    await _complete(async_client, auth_headers, last_id)
+    assert (await _complete(async_client, auth_headers, last_id))[
+        "course_progress"
+    ] == last["course_progress"]
     assert await _wallet(async_client, auth_headers) == before + 10
     # A newly played attempt of an already passed lesson is also ineligible.
     replay_id = await _answered_lesson(async_client, auth_headers, lessons[1])
