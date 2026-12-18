@@ -13,10 +13,12 @@ import 'package:lexilingo_app/core/widgets/widgets.dart';
 import '../../domain/entities/lesson_complete.dart';
 import '../../domain/entities/lesson_entity.dart';
 import '../providers/learning_provider.dart';
+import '../../../course/presentation/providers/course_provider.dart';
 import '../widgets/quiz_widget.dart';
 import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
 import '../widgets/lesson_hint.dart';
+import '../widgets/lesson_review_list.dart';
 import '../../../gamification/presentation/providers/gamification_provider.dart';
 import '../widgets/lesson_content_widget.dart';
 import '../widgets/premium_exercise_widgets.dart';
@@ -51,6 +53,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   int _seenHeartsPrompts = 0;
   int _seenSubmitFailures = 0;
   bool _streakRecorded = false;
+  LessonComplete? _appliedResult;
 
   @override
   void initState() {
@@ -173,6 +176,16 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     if (provider.submitFailureCount != _seenSubmitFailures) {
       _seenSubmitFailures = provider.submitFailureCount;
       AppNotifier.error('errors.submitFailed'.tr());
+    }
+
+    final result = provider.lessonResult;
+    final courseProgress = result?.courseProgress;
+    if (courseProgress != null && !identical(result, _appliedResult)) {
+      _appliedResult = result;
+      context.read<CourseProvider>().applyCourseProgress(
+        widget.courseId,
+        courseProgress,
+      );
     }
 
     if (!provider.isCompleted) {
@@ -301,45 +314,66 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppSpacing.md),
                         LessonHeartsRow(lives: provider.livesRemaining),
-                        if (provider.canRequestHint) ...[
-                          const SizedBox(width: AppSpacing.sm),
-                          LessonHintButton(
-                            remaining: provider.hintsRemaining,
-                            loading: provider.isRequestingHint,
-                            used: provider.currentHint != null,
-                            onPressed: _onHintTap,
+                        const SizedBox(width: AppSpacing.sm),
+                        SizedBox(
+                          width: 2 * kMinTapTarget,
+                          child: Visibility(
+                            maintainSize: true,
+                            maintainAnimation: true,
+                            maintainState: true,
+                            visible: provider.canRequestHint,
+                            child: LessonHintButton(
+                              remaining: provider.hintsRemaining,
+                              loading: provider.isRequestingHint,
+                              used: provider.currentHint != null,
+                              onPressed: _onHintTap,
+                            ),
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   ),
 
-                  const XpBoostChip(),
-
-                  _buildPhaseIndicator(
-                    context,
-                    provider.currentExercise?.phase,
+                  AnimatedSize(
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.hardEdge,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+                      ),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: Column(
+                          children: [
+                            const XpBoostChip(),
+                            _buildPhaseIndicator(
+                              context,
+                              provider.currentExercise?.phase,
+                            ),
+                            if (provider.currentExerciseIndex == 0)
+                              _buildOutcomeBanner(
+                                context,
+                                provider.currentLesson?.outcome,
+                              ),
+                            if (provider.currentHint?.text case final text?
+                                when !provider.isCurrentAnswered)
+                              LessonHintBanner(
+                                key: ValueKey(
+                                  'hint-${provider.currentExercise?.id}',
+                                ),
+                                text: text,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-
-                  // Mission goal (can-do outcome) — shown only at the start of
-                  // the lesson so the learner knows what they're working
-                  // toward, per TBLT pre-task framing.
-                  if (provider.currentExerciseIndex == 0)
-                    _buildOutcomeBanner(
-                      context,
-                      provider.currentLesson?.outcome,
-                    ),
-
-                  // A text hint sits above the task; a struck-option hint
-                  // reaches the option cards through LessonHintScope.
-                  if (provider.currentHint?.text case final text?
-                      when !provider.isCurrentAnswered)
-                    LessonHintBanner(
-                      key: ValueKey('hint-${provider.currentExercise?.id}'),
-                      text: text,
-                    ),
 
                   // Content
                   Expanded(
@@ -892,6 +926,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     LearningProvider provider,
   ) {
     final score = provider.score;
+    final reviewItems = provider.reviewItems;
     final total = provider.totalExercises;
     final percentage = total == 0 ? 0 : (score / total * 100).toInt();
     final saving = provider.isCompleting;
@@ -1186,6 +1221,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
+                  if (reviewItems.isNotEmpty) ...[
+                    LessonReviewList(items: reviewItems),
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
                   const PushPermissionCard(),
                   const SizedBox(height: 24),
 

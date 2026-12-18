@@ -1,7 +1,7 @@
 {
   "name": "lexilingo-admin",
   "private": true,
-  "version": "1.18.1",
+  "version": "1.18.2",
   "type": "module",
   "packageManager": "pnpm@11.1.0",
   "scripts": {

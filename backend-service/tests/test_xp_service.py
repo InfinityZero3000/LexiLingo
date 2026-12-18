@@ -114,6 +114,23 @@ async def test_game_xp_award_applies_item_multiplier_on_top_of_streak(db_session
     )
     assert result.multiplier == 3.0
     assert result.xp_awarded == 30
+    assert (result.streak_multiplier, result.item_multiplier) == (1.5, 2.0)
+
+
+@pytest.mark.parametrize(
+    ("stored", "streak_days", "expected"),
+    [
+        (3.0, 7, (1.5, 2.0)),
+        (2.0, 1, (1.0, 2.0)),
+        (1.5, 7, (1.5, 1.0)),
+        (1.0, 7, (1.0, 1.0)),
+        (1.25, 30, (1.25, 1.0)),
+    ],
+)
+def test_split_multiplier_recovers_streak_and_item_parts(stored, streak_days, expected):
+    from app.services.xp_service import split_multiplier
+
+    assert split_multiplier(stored, streak_days) == expected
 
 
 @pytest.mark.asyncio

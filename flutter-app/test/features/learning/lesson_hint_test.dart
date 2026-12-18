@@ -17,8 +17,12 @@ import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_use
 import 'package:lexilingo_app/features/learning/domain/usecases/start_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_usecase.dart';
 import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
+import 'package:lexilingo_app/features/learning/presentation/screens/learning_session_screen.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/exercises/exercise_chrome.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/lesson_hearts_row.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/lesson_hint.dart';
+import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
+import 'package:provider/provider.dart';
 
 class _Repo extends Fake implements LearningRepository, LessonHintRepository {
   final hintRequests = <String>[];
@@ -33,7 +37,7 @@ class _Repo extends Fake implements LearningRepository, LessonHintRepository {
           attemptId: 'attempt',
           lessonId: lessonId,
           startedAt: DateTime(2026),
-          totalQuestions: 1,
+          totalQuestions: 2,
           livesRemaining: 3,
           hintsAvailable: 3,
         ),
@@ -53,11 +57,19 @@ class _Repo extends Fake implements LearningRepository, LessonHintRepository {
         Exercise(
           id: 'q1',
           type: ExerciseType.multipleChoice,
-          uiType: 'multiple_choice',
+          uiType: 'collocation_choice',
           question: 'Pick b',
           options: const ['a', 'b', 'c'],
           correctAnswer: 'b',
           hintKind: 'eliminate',
+        ),
+        Exercise(
+          id: 'q2',
+          type: ExerciseType.multipleChoice,
+          uiType: 'collocation_choice',
+          question: 'Pick a',
+          options: const ['a', 'b'],
+          correctAnswer: 'a',
         ),
       ],
     ),
@@ -83,6 +95,42 @@ LearningProvider _provider(_Repo repo) => LearningProvider(
 );
 
 void main() {
+  testWidgets('progress and hearts stay fixed when hints disappear', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final provider = _provider(_Repo());
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: provider),
+          ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
+        ],
+        child: const MaterialApp(
+          home: LearningSessionScreen(lessonId: 'lesson', courseId: 'course'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = find.byType(LinearProgressIndicator);
+    final hearts = find.byType(LessonHeartsRow);
+    final initial = tester.getRect(bar);
+    final position = tester.getRect(hearts);
+    expect(find.byType(LessonHintButton).hitTestable(), findsOneWidget);
+    await provider.requestHint();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(bar), initial);
+    provider.nextExercise();
+    await tester.pumpAndSettle();
+    expect(provider.canRequestHint, isFalse);
+    expect(find.byType(LessonHintButton).hitTestable(), findsNothing);
+    expect(tester.getRect(bar), initial);
+    expect(tester.getRect(hearts), position);
+  });
+
   test('a hint is bought once per question and updates the count', () async {
     final repo = _Repo();
     final provider = _provider(repo);

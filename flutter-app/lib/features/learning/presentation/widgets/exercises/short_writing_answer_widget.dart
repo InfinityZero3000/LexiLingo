@@ -81,12 +81,14 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                'lesson.exercise.shortWritingTitle'.tr(),
-                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colors.primary,
-                  letterSpacing: 1.2,
+              Flexible(
+                child: Text(
+                  'lesson.exercise.shortWritingTitle'.tr(),
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
+                    letterSpacing: 1.2,
+                  ),
                 ),
               ),
             ],

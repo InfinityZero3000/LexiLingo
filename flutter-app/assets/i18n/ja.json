@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "章の報酬",
+    "bonusTitle": "ボーナス",
+    "amount": "ジェム{count}個",
+    "claimed": "獲得済み",
+    "available": "今すぐプレイ",
     "earned": "ユニット完了 · +{count}ジェム",
     "bonusEarned": "ボーナス · +{count}ジェム",
     "finish": "ユニットを完了して{count}ジェムを獲得",
@@ -384,6 +389,7 @@
     "practiceToSaveStreak": "今すぐ練習してストリークを守りましょう！",
     "keepLearningStreak": "学習を続けてストリークを積み上げましょう！",
     "streakFreezeActivated": "ストリークフリーズを使用しました！",
+    "streakFreezeUsed": "ストリークフリーズで連続記録を守りました",
     "useStreakFreeze": "ストリークフリーズを使う",
     "activityLevel": "アクティビティレベル",
     "activityLevelSubtitle": "レッスンやタスクを完了して獲得",
@@ -551,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "問題の振り返り",
+      "all": "すべて（{count}）",
+      "wrong": "不正解（{count}）",
+      "skipped": "スキップ（{count}）",
+      "yourAnswer": "あなたの回答：{answer}",
+      "correctAnswer": "正解：{answer}",
+      "skippedLabel": "スキップ済み",
+      "empty": "この条件に一致する問題はありません。",
+      "showAnswers": "回答を振り返る"
+    },
     "lockedTitle": "このレッスンはロックされています",
     "lockedMessage": "このコースの前のレッスンを終えると開きます。",
     "resultNotSavedTitle": "結果を保存できませんでした",
@@ -616,6 +633,7 @@
       "translationChoiceTitle": "正しい翻訳を選ぶ",
       "dialogueCompletionTitle": "会話を完成させる",
       "collocationPrompt": "「{word}」と組み合わせる表現を選んでください",
+      "contextLabel": "文脈",
       "collocationInstruction": "意味を完成させる正しいコロケーションを選んでください。",
       "mainVerb": "中心語",
       "hintLabel": "ヒント：{hint}",
@@ -1555,6 +1573,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "ゲームの最終スコアを増やします。",
+    "itemNames": {"hintPack": "ヒントパック ({count})", "heartRefill": "ハート回復", "xpBoost": "{multiplier}倍XP ({hours}時間)", "streakFreeze": "ストリークフリーズ", "streakFreezePack": "ストリークフリーズパック ({count})"},
+    "itemDescriptions": {"hintPack": "進行中のレッスンにヒントを{count}個追加", "heartRefill": "進行中のレッスンのハートを{hearts}個に回復", "xpBoost": "{hours}時間、XPが{multiplier}倍", "streakFreeze": "ストリークフリーズを{count}個追加"},
+    "boostChip": {"freeze": "フリーズ", "hearts": "ハート", "hints": "ヒント"},
     "skipTokenDescription": "単語や問題をスキップしてもXPを獲得できます。",
     "luckyCloverDescription": "次の不正解でも{chance}%の確率でXPを獲得できます。",
     "pairSwapDescription": "マッチングで残りのペアを1組完成させます。",
@@ -1714,6 +1735,7 @@
     "dailyXpLabel": "毎日の XP",
     "streakLabel": "ストリーク",
     "streakBonusLabel": "連続ボーナス: {multiplier}x",
+    "boostBonusLabel": "XPブースト: {multiplier}x",
     "playAgainButton": "もう一度プレイする",
     "backToGamesButton": "ゲームに戻る",
     "xpNotAwarded": "XP は付与されませんでした。ゲーム結果は保存されています。",

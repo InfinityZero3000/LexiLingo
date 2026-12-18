@@ -41,16 +41,12 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
   Widget _buildSentence(String? selected) {
     final colors = ExercisePalette.of(context);
     final q = widget.exercise.question;
+    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+      color: colors.textPrimary,
+    );
     if (!q.contains('{blank}')) {
-      return Text(
-        q,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: colors.textPrimary,
-          height: 1.4,
-        ),
-      );
+      return Text(q, style: style);
     }
     final parts = q.split('{blank}');
     final before = parts[0];
@@ -58,15 +54,7 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(
-          before,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: colors.textPrimary,
-            height: 1.4,
-          ),
-        ),
+        Text(before, style: style),
         if (selected != null)
           Container(
             margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
@@ -77,24 +65,12 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
             ),
             child: Text(
               selected,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
+              style: style?.copyWith(color: Colors.white),
             ),
           )
         else
           ExerciseBlankLine(color: colors.primary),
-        Text(
-          after,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: colors.textPrimary,
-            height: 1.4,
-          ),
-        ),
+        Text(after, style: style),
       ],
     );
   }

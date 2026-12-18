@@ -8,6 +8,7 @@ class LessonComplete {
   final double finalScore;
   final int totalXpEarned;
   final int unitGemsAwarded;
+  final double? courseProgress;
   final int timeSpentSeconds;
   final double accuracy;
   final int starsEarned;
@@ -25,6 +26,7 @@ class LessonComplete {
     required this.finalScore,
     required this.totalXpEarned,
     this.unitGemsAwarded = 0,
+    this.courseProgress,
     required this.timeSpentSeconds,
     required this.accuracy,
     required this.starsEarned,

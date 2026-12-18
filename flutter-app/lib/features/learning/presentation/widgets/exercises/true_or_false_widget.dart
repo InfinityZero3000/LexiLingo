@@ -47,11 +47,9 @@ class TrueOrFalseWidget extends StatelessWidget {
             ),
             child: Text(
               exercise.question,
-              style: TextStyle(
-                fontSize: 20,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: colors.textPrimary,
-                height: 1.4,
               ),
               textAlign: TextAlign.center,
             ),

@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "章节奖励",
+    "bonusTitle": "额外奖励",
+    "amount": "{count} 颗宝石",
+    "claimed": "已获得",
+    "available": "立即游玩",
     "earned": "单元完成 · +{count} 宝石",
     "bonusEarned": "额外奖励 · +{count} 宝石",
     "finish": "完成本单元可获得 {count} 颗宝石",
@@ -384,6 +389,7 @@
     "practiceToSaveStreak": "立即练习以保住连续记录！",
     "keepLearningStreak": "继续学习以建立连续记录！",
     "streakFreezeActivated": "已激活连续冻结！",
+    "streakFreezeUsed": "连胜冻结保住了你的连胜",
     "useStreakFreeze": "使用连续冻结",
     "activityLevel": "活动等级",
     "activityLevelSubtitle": "通过完成课程和任务获得",
@@ -551,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "题目回顾",
+      "all": "全部（{count}）",
+      "wrong": "答错（{count}）",
+      "skipped": "已跳过（{count}）",
+      "yourAnswer": "你的答案：{answer}",
+      "correctAnswer": "正确答案：{answer}",
+      "skippedLabel": "已跳过",
+      "empty": "没有符合此筛选条件的题目。",
+      "showAnswers": "查看答案"
+    },
     "lockedTitle": "本课尚未解锁",
     "lockedMessage": "完成本课程的上一课即可解锁。",
     "resultNotSavedTitle": "结果未能保存",
@@ -616,6 +633,7 @@
       "translationChoiceTitle": "选择正确翻译",
       "dialogueCompletionTitle": "完成对话",
       "collocationPrompt": "选择与“{word}”搭配的短语",
+      "contextLabel": "语境",
       "collocationInstruction": "选择正确搭配以补全含义。",
       "mainVerb": "核心词",
       "hintLabel": "提示：{hint}",
@@ -1555,6 +1573,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "提高游戏的最终得分。",
+    "itemNames": {"hintPack": "提示包（{count}）", "heartRefill": "生命补充", "xpBoost": "{multiplier}倍经验（{hours}小时）", "streakFreeze": "连胜冻结", "streakFreezePack": "连胜冻结包（{count}）"},
+    "itemDescriptions": {"hintPack": "为当前课程增加 {count} 个提示", "heartRefill": "将当前课程的生命恢复到 {hearts} 颗", "xpBoost": "{hours}小时内获得 {multiplier} 倍经验", "streakFreeze": "增加 {count} 次连胜冻结"},
+    "boostChip": {"freeze": "冻结", "hearts": "生命", "hints": "提示"},
     "skipTokenDescription": "跳过一个单词或问题并保留其经验值。",
     "luckyCloverDescription": "下一次答错时有 {chance}% 的几率保留经验值。",
     "pairSwapDescription": "在配对游戏中完成一组剩余配对。",
@@ -1714,6 +1735,7 @@
     "dailyXpLabel": "每日经验值",
     "streakLabel": "条纹",
     "streakBonusLabel": "连胜奖金：{multiplier}x",
+    "boostBonusLabel": "经验加成：{multiplier}x",
     "playAgainButton": "再玩一次",
     "backToGamesButton": "返回游戏",
     "xpNotAwarded": "XP 未发放，游戏结果已保留。",

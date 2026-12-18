@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "Premio del capítulo",
+    "bonusTitle": "Extra",
+    "amount": "{count} gemas",
+    "claimed": "Obtenido",
+    "available": "Jugar ahora",
     "earned": "Unidad completada · +{count} gemas",
     "bonusEarned": "Premio · +{count} gemas",
     "finish": "Completa la unidad para ganar {count} gemas",
@@ -384,6 +389,7 @@
     "practiceToSaveStreak": "¡Practica ahora para salvar tu racha!",
     "keepLearningStreak": "¡Sigue aprendiendo para construir tu racha!",
     "streakFreezeActivated": "¡Congelación de racha activada!",
+    "streakFreezeUsed": "Una congelación de racha salvó tu racha",
     "useStreakFreeze": "Usar congelación de racha",
     "activityLevel": "Nivel de actividad",
     "activityLevelSubtitle": "Obtenido al completar lecciones y tareas",
@@ -551,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Repaso de preguntas",
+      "all": "Todas ({count})",
+      "wrong": "Incorrectas ({count})",
+      "skipped": "Omitidas ({count})",
+      "yourAnswer": "Tu respuesta: {answer}",
+      "correctAnswer": "Respuesta correcta: {answer}",
+      "skippedLabel": "Omitida",
+      "empty": "No hay preguntas que coincidan con este filtro.",
+      "showAnswers": "Repasar respuestas"
+    },
     "lockedTitle": "Esta lección está bloqueada",
     "lockedMessage": "Termina la lección anterior de este curso para abrirla.",
     "resultNotSavedTitle": "No se guardó tu resultado",
@@ -616,6 +633,7 @@
       "translationChoiceTitle": "Elige la traducción correcta",
       "dialogueCompletionTitle": "Completa el diálogo",
       "collocationPrompt": "Elige la frase que combina con \"{word}\"",
+      "contextLabel": "Contexto",
       "collocationInstruction": "Encuentra la colocación correcta para completar el significado.",
       "mainVerb": "Palabra principal",
       "hintLabel": "Pista: {hint}",
@@ -1555,6 +1573,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Multiplica la puntuación final del juego.",
+    "itemNames": {"hintPack": "Pack de pistas ({count})", "heartRefill": "Recarga de corazones", "xpBoost": "{multiplier}x XP ({hours} h)", "streakFreeze": "Congelación de racha", "streakFreezePack": "Pack de congelaciones de racha ({count})"},
+    "itemDescriptions": {"hintPack": "Añade {count} pistas a tu lección activa", "heartRefill": "Restaura tu lección activa a {hearts} corazones", "xpBoost": "Gana {multiplier}x XP durante {hours} h", "streakFreeze": "Añade {count} a tus congelaciones de racha"},
+    "boostChip": {"freeze": "Congelación", "hearts": "Corazones", "hints": "Pistas"},
     "skipTokenDescription": "Omite una palabra o pregunta y conserva su XP.",
     "luckyCloverDescription": "{chance}% de probabilidad de conservar la XP del próximo error.",
     "pairSwapDescription": "Completa una pareja restante en Emparejar.",
@@ -1714,6 +1735,7 @@
     "dailyXpLabel": "XP diaria",
     "streakLabel": "Racha",
     "streakBonusLabel": "Bonificación por racha: {multiplier}x",
+    "boostBonusLabel": "Impulso de XP: {multiplier}x",
     "playAgainButton": "Jugar de nuevo",
     "backToGamesButton": "Volver a Juegos",
     "xpNotAwarded": "No se otorgó XP. Tu resultado se conserva.",

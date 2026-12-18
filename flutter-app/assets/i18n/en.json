@@ -1,5 +1,10 @@
 {
   "unitRewards": {
+    "chapterTitle": "Chapter reward",
+    "bonusTitle": "Bonus",
+    "amount": "{count} gems",
+    "claimed": "earned",
+    "available": "Play now",
     "earned": "Unit complete · +{count} gems",
     "bonusEarned": "Bonus · +{count} gems",
     "finish": "Complete this unit for {count} gems",
@@ -428,6 +433,7 @@
     "practiceToSaveStreak": "Practice now to save your streak!",
     "keepLearningStreak": "Keep learning to build your streak!",
     "streakFreezeActivated": "Streak freeze activated!",
+    "streakFreezeUsed": "A Streak Freeze kept your streak alive",
     "useStreakFreeze": "Use Streak Freeze",
     "activityLevel": "Activity Level",
     "activityLevelSubtitle": "Earned by completing lessons and tasks",
@@ -551,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Question review",
+      "all": "All ({count})",
+      "wrong": "Wrong ({count})",
+      "skipped": "Skipped ({count})",
+      "yourAnswer": "Your answer: {answer}",
+      "correctAnswer": "Correct answer: {answer}",
+      "skippedLabel": "Skipped",
+      "empty": "No questions match this filter.",
+      "showAnswers": "Review answers"
+    },
     "pushPrompt": "Get a nudge to keep your streak?",
     "pushPromptAllow": "Turn on reminders",
     "pushPromptLater": "Not now",
@@ -616,6 +633,7 @@
       "translationChoiceTitle": "Choose the correct translation",
       "dialogueCompletionTitle": "Complete the dialogue",
       "collocationPrompt": "Choose the phrase that goes with \"{word}\"",
+      "contextLabel": "Context",
       "collocationInstruction": "Find the correct collocation to complete the meaning.",
       "mainVerb": "Main word",
       "hintLabel": "Hint: {hint}",
@@ -1691,6 +1709,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Multiply the final game score.",
+    "itemNames": {"hintPack": "Hint Pack ({count})", "heartRefill": "Heart Refill", "xpBoost": "{multiplier}x XP ({hours}h)", "streakFreeze": "Streak Freeze", "streakFreezePack": "Streak Freeze Pack ({count})"},
+    "itemDescriptions": {"hintPack": "Add {count} hints to your active lesson", "heartRefill": "Restore your active lesson to {hearts} hearts", "xpBoost": "Earn {multiplier}x XP for {hours}h", "streakFreeze": "Add {count} to your Streak Freezes"},
+    "boostChip": {"freeze": "Freeze", "hearts": "Hearts", "hints": "Hints"},
     "skipTokenDescription": "Skip a word or question and keep its XP.",
     "luckyCloverDescription": "{chance}% chance to keep the XP for your next wrong answer.",
     "pairSwapDescription": "Complete one remaining pair in Matching.",
@@ -1852,6 +1873,7 @@
     "dailyXpLabel": "Daily XP",
     "streakLabel": "Streak",
     "streakBonusLabel": "Streak bonus: {multiplier}x",
+    "boostBonusLabel": "XP boost: {multiplier}x",
     "playAgainButton": "Play Again",
     "backToGamesButton": "Back to Games"
   },

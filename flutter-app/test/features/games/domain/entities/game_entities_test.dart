@@ -559,6 +559,35 @@ void main() {
       });
       expect(result.multiplier, 1.0);
     });
+
+    test('splits the multiplier into streak and item parts', () {
+      final result = XPAwardResult.fromJson(<String, dynamic>{
+        'xp_awarded': 30,
+        'base_xp': 10,
+        'multiplier': 3.0,
+        'streak_multiplier': 1.5,
+        'item_multiplier': 2.0,
+        'new_total_xp': 30,
+        'old_level': 1,
+        'new_level': 1,
+      });
+      expect(result.streakMultiplier, 1.5);
+      expect(result.itemMultiplier, 2.0);
+      expect(XPAwardResult.fromJson(result.toJson()).itemMultiplier, 2.0);
+    });
+
+    test('an older server that sends only the product reads it as streak', () {
+      final result = XPAwardResult.fromJson(<String, dynamic>{
+        'xp_awarded': 15,
+        'base_xp': 10,
+        'multiplier': 1.5,
+        'new_total_xp': 15,
+        'old_level': 1,
+        'new_level': 1,
+      });
+      expect(result.streakMultiplier, 1.5);
+      expect(result.itemMultiplier, 1.0);
+    });
   });
 
   // ── LeaderboardEntry ──────────────────────────────────────────────────────────

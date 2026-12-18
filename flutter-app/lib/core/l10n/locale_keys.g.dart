@@ -202,6 +202,7 @@ abstract class LocaleKeys {
   static const home_practiceToSaveStreak = 'home.practiceToSaveStreak';
   static const home_keepLearningStreak = 'home.keepLearningStreak';
   static const home_streakFreezeActivated = 'home.streakFreezeActivated';
+  static const home_streakFreezeUsed = 'home.streakFreezeUsed';
   static const home_useStreakFreeze = 'home.useStreakFreeze';
   static const home_activityLevel = 'home.activityLevel';
   static const home_activityLevelSubtitle = 'home.activityLevelSubtitle';
@@ -913,6 +914,7 @@ abstract class LocaleKeys {
   static const gameResult_dailyXpLabel = 'gameResult.dailyXpLabel';
   static const gameResult_streakLabel = 'gameResult.streakLabel';
   static const gameResult_streakBonusLabel = 'gameResult.streakBonusLabel';
+  static const gameResult_boostBonusLabel = 'gameResult.boostBonusLabel';
   static const gameResult_playAgainButton = 'gameResult.playAgainButton';
   static const gameResult_backToGamesButton = 'gameResult.backToGamesButton';
   static const gameResult = 'gameResult';
@@ -1708,4 +1710,13 @@ abstract class LocaleKeys {
   static const onboardingSurvey_pathStartAt = 'onboardingSurvey.pathStartAt';
   static const onboardingSurvey_stepCounter = 'onboardingSurvey.stepCounter';
   static const errors_appUpdatedReload = 'errors.appUpdatedReload';
+  static const lesson_review_title = 'lesson.review.title';
+  static const lesson_review_all = 'lesson.review.all';
+  static const lesson_review_wrong = 'lesson.review.wrong';
+  static const lesson_review_skipped = 'lesson.review.skipped';
+  static const lesson_review_yourAnswer = 'lesson.review.yourAnswer';
+  static const lesson_review_correctAnswer = 'lesson.review.correctAnswer';
+  static const lesson_review_skippedLabel = 'lesson.review.skippedLabel';
+  static const lesson_review_empty = 'lesson.review.empty';
+  static const lesson_review_showAnswers = 'lesson.review.showAnswers';
 }

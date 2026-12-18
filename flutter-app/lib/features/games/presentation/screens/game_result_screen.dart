@@ -164,9 +164,21 @@ class _GameResultScreenState extends State<GameResultScreen>
                   ),
                 ),
               ],
-              if (xpResult != null && xpResult.multiplier > 1.0) ...[
+              if (xpResult != null && xpResult.streakMultiplier > 1.0) ...[
                 const SizedBox(height: AppSpacing.md),
-                _buildMultiplierBadge(xpResult.multiplier),
+                _buildMultiplierBadge(
+                  xpResult.streakMultiplier,
+                  icon: Icons.local_fire_department_rounded,
+                  labelKey: 'gameResult.streakBonusLabel',
+                ),
+              ],
+              if (xpResult != null && xpResult.itemMultiplier > 1.0) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _buildMultiplierBadge(
+                  xpResult.itemMultiplier,
+                  icon: Icons.bolt_rounded,
+                  labelKey: 'gameResult.boostBonusLabel',
+                ),
               ],
               const SizedBox(height: AppSpacing.xxl),
               _buildButtons(context),
@@ -420,7 +432,11 @@ class _GameResultScreenState extends State<GameResultScreen>
     );
   }
 
-  Widget _buildMultiplierBadge(double multiplier) {
+  Widget _buildMultiplierBadge(
+    double multiplier, {
+    required IconData icon,
+    required String labelKey,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -436,15 +452,11 @@ class _GameResultScreenState extends State<GameResultScreen>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.local_fire_department_rounded,
-            color: AppColors.orange,
-            size: 16,
-          ),
+          Icon(icon, color: context.status.warning, size: 16),
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Text(
-              'gameResult.streakBonusLabel'.tr(
+              labelKey.tr(
                 namedArgs: {'multiplier': multiplier.toStringAsFixed(1)},
               ),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(

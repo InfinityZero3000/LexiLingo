@@ -24,44 +24,50 @@ class CollocationChoiceWidget extends StatelessWidget {
     this.isCorrect,
   });
 
-  String _extractMainWord() => extractQuotedWord(exercise.question);
-
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
     final options = exercise.options ?? [];
-    final mainWord = _extractMainWord();
+    final mainWord = extractQuotedWord(exercise.question).trim();
+    final parts = mainWord.split(RegExp(r'_{3,}|\{blank\}'));
+    final isPhrase = parts.length > 1 || mainWord.contains(RegExp(r'\s'));
+    final text = Theme.of(context).textTheme;
+    final instruction = 'lesson.exercise.collocationInstruction'.tr();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, AppSpacing.xl, 20, AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.xl,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            mainWord.isNotEmpty
-                ? 'lesson.exercise.collocationPrompt'.tr(
+            isPhrase
+                ? instruction
+                : mainWord.isEmpty
+                ? exercise.question
+                : 'lesson.exercise.collocationPrompt'.tr(
                     namedArgs: {'word': mainWord},
-                  )
-                : exercise.question,
-            style: TextStyle(
-              fontSize: 20,
+                  ),
+            style: text.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
               color: colors.textPrimary,
-              height: 1.3,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'lesson.exercise.collocationInstruction'.tr(),
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium!.copyWith(color: colors.textSecondary),
-          ),
-          const SizedBox(height: 20),
+          if (!isPhrase) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              instruction,
+              style: text.bodyMedium?.copyWith(color: colors.textSecondary),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
           if (mainWord.isNotEmpty) ...[
-            // Main verb / key word card
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 20),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -72,25 +78,54 @@ class CollocationChoiceWidget extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    'lesson.exercise.mainVerb'.tr(),
-                    style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                    isPhrase
+                        ? 'lesson.exercise.contextLabel'.tr()
+                        : 'lesson.exercise.mainVerb'.tr(),
+                    style: text.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: colors.primary,
                       letterSpacing: 1.2,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    mainWord,
-                    style: Theme.of(context).textTheme.headlineLarge!.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colors.primary,
+                  const SizedBox(height: AppSpacing.sm),
+                  if (isPhrase)
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          for (final (index, part) in parts.indexed) ...[
+                            if (index > 0)
+                              TextSpan(
+                                text: kGapText,
+                                style: TextStyle(
+                                  color: colors.primary,
+                                  backgroundColor: colors.primary.withValues(
+                                    alpha: 0.14,
+                                  ),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            TextSpan(text: part),
+                          ],
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                      style: text.titleMedium?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    )
+                  else
+                    Text(
+                      mainWord,
+                      textAlign: TextAlign.center,
+                      style: text.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.primary,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
           ],
           ...options.map((opt) {
             final sel = userAnswer == opt;
@@ -108,7 +143,7 @@ class CollocationChoiceWidget extends StatelessWidget {
             );
           }),
           if (isAnswered) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
             ExerciseExplanationCard(
               explanation: exercise.explanation,
               isCorrect: isCorrect ?? false,

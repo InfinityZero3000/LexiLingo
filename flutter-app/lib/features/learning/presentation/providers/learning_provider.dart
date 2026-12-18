@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/learning/domain/entities/lesson_attempt.d
 import 'package:lexilingo_app/features/learning/domain/entities/answer_response.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_complete.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_review_item.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/start_lesson_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/submit_answer_usecase.dart';
 import 'package:lexilingo_app/features/learning/domain/usecases/complete_lesson_usecase.dart';
@@ -186,6 +187,35 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
       _answerResponses[_currentExerciseIndex];
   bool get isCompleted =>
       _currentLesson != null && _currentExerciseIndex >= totalExercises;
+
+  List<LessonReviewItem> get reviewItems {
+    final exercises = _currentLesson?.exercises;
+    if (exercises == null) return const [];
+    final items = <LessonReviewItem>[];
+    for (var i = 0; i < exercises.length; i++) {
+      final result = _answerResults[i];
+      final answer = _userAnswers[i];
+      if (result == null || answer == null) continue;
+      final revealed = _revealed[i];
+      final status = result
+          ? LessonReviewStatus.correct
+          : revealed == null
+          ? LessonReviewStatus.skipped
+          : LessonReviewStatus.wrong;
+      items.add(
+        LessonReviewItem(
+          index: i,
+          question: exercises[i].question,
+          userAnswer: answer,
+          status: status,
+          correctAnswer: revealed?.correctAnswer,
+          explanation: revealed?.explanation,
+        ),
+      );
+    }
+    return List.unmodifiable(items);
+  }
+
   int get score => _answerResults.values.where((result) => result).length;
   double get progress {
     if (totalExercises == 0) return 0;

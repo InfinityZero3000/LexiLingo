@@ -35,6 +35,11 @@
     }
   },
   "unitRewards": {
+    "chapterTitle": "Récompense du chapitre",
+    "bonusTitle": "Bonus",
+    "amount": "{count} gemmes",
+    "claimed": "Obtenu",
+    "available": "Jouer maintenant",
     "earned": "Unité terminée · +{count} gemmes",
     "bonusEarned": "Bonus · +{count} gemmes",
     "finish": "Termine cette unité pour gagner {count} gemmes",
@@ -384,6 +389,7 @@
     "practiceToSaveStreak": "Pratiquez maintenant pour sauver votre série !",
     "keepLearningStreak": "Continuez à apprendre pour construire votre série !",
     "streakFreezeActivated": "Gel de série activé !",
+    "streakFreezeUsed": "Un gel de série a sauvé ta série",
     "useStreakFreeze": "Utiliser le gel de série",
     "activityLevel": "Niveau d'activité",
     "activityLevelSubtitle": "Gagné en complétant des leçons et des tâches",
@@ -551,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Revoir les questions",
+      "all": "Toutes ({count})",
+      "wrong": "Incorrectes ({count})",
+      "skipped": "Ignorées ({count})",
+      "yourAnswer": "Votre réponse : {answer}",
+      "correctAnswer": "Bonne réponse : {answer}",
+      "skippedLabel": "Ignorée",
+      "empty": "Aucune question ne correspond à ce filtre.",
+      "showAnswers": "Revoir les réponses"
+    },
     "lockedTitle": "Cette leçon est verrouillée",
     "lockedMessage": "Termine la leçon précédente de ce cours pour l'ouvrir.",
     "resultNotSavedTitle": "Ton résultat n'a pas été enregistré",
@@ -616,6 +633,7 @@
       "translationChoiceTitle": "Choisissez la bonne traduction",
       "dialogueCompletionTitle": "Compléter le dialogue",
       "collocationPrompt": "Choisissez l'expression qui va avec \"{word}\"",
+      "contextLabel": "Contexte",
       "collocationInstruction": "Trouvez la bonne collocation pour compléter le sens.",
       "mainVerb": "Mot principal",
       "hintLabel": "Indice : {hint}",
@@ -1555,6 +1573,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Multipliez le score final de la partie.",
+    "itemNames": {"hintPack": "Pack d'indices ({count})", "heartRefill": "Recharge de cœurs", "xpBoost": "{multiplier}x XP ({hours} h)", "streakFreeze": "Gel de série", "streakFreezePack": "Pack de gels de série ({count})"},
+    "itemDescriptions": {"hintPack": "Ajoute {count} indices à ta leçon en cours", "heartRefill": "Remet ta leçon en cours à {hearts} cœurs", "xpBoost": "Gagne {multiplier}x XP pendant {hours} h", "streakFreeze": "Ajoute {count} à tes gels de série"},
+    "boostChip": {"freeze": "Gel", "hearts": "Cœurs", "hints": "Indices"},
     "skipTokenDescription": "Passez un mot ou une question et conservez ses XP.",
     "luckyCloverDescription": "{chance}% de chances de conserver les XP de la prochaine erreur.",
     "pairSwapDescription": "Complétez une paire restante dans le jeu d’association.",
@@ -1714,6 +1735,7 @@
     "dailyXpLabel": "XP quotidien",
     "streakLabel": "Traînée",
     "streakBonusLabel": "Bonus de séquence : {multiplier}x",
+    "boostBonusLabel": "Boost d'XP : {multiplier}x",
     "playAgainButton": "Rejouer",
     "backToGamesButton": "Retour aux jeux",
     "xpNotAwarded": "L'XP n'a pas été attribuée. Votre résultat est conservé.",

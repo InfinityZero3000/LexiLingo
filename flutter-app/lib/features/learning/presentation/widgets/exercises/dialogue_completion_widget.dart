@@ -84,8 +84,7 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
         children: [
           Text(
             'lesson.exercise.dialogueCompletionTitle'.tr(),
-            style: TextStyle(
-              fontSize: 20,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: colors.textPrimary,
             ),
