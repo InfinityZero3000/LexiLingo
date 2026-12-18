@@ -39,6 +39,14 @@ void main() {
       isFalse,
     );
     expect(validPowerUpData('reveal_hint', {'eliminate': []}), isFalse);
+    for (final source in [-1, 0, '1']) {
+      expect(
+        validPowerUpData('reveal_hint', {
+          'reveal': {'position': 0, 'letter': 'B', 'source_position': source},
+        }),
+        isFalse,
+      );
+    }
     expect(
       validPowerUpData('reveal_hint', {
         'reveal': {'position': 0, 'letter': 'B'},

@@ -547,6 +547,7 @@ class GamificationProvider extends ChangeNotifier {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
     // The shop card and the inventory sheet can both ask for the same copy.
@@ -557,6 +558,7 @@ class GamificationProvider extends ChangeNotifier {
         inventoryId,
         gameSessionId: gameSessionId,
         gameItemId: gameItemId,
+        scrambleSlots: scrambleSlots,
         lessonAttemptId: lessonAttemptId,
       );
       if (effects != null && epoch == _epoch) await loadInventory();
@@ -579,6 +581,7 @@ class GamificationProvider extends ChangeNotifier {
     ShopItemEntity item, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
   }) async {
     final type = item.effectType ?? '';
     // An earlier purchase may have gone through without this copy showing it.
@@ -595,6 +598,7 @@ class GamificationProvider extends ChangeNotifier {
             owned.id,
             gameSessionId: gameSessionId,
             gameItemId: gameItemId,
+            scrambleSlots: scrambleSlots,
           );
     return (held: true, effects: effects);
   }

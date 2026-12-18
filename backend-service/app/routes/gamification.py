@@ -763,6 +763,7 @@ async def use_inventory_item(
     success, message, effects = await effects_service.use_item(
         current_user.id, request.inventory_id, request.game_session_id,
         game_item_id=request.game_item_id,
+        scramble_slots=request.scramble_slots,
         lesson_attempt_id=request.lesson_attempt_id,
     )
     

@@ -32,7 +32,13 @@ bool validPowerUpData(String type, Map<String, dynamic> data) {
             1 =>
       switch (data) {
         {'reveal': {'position': int i, 'letter': String letter}} =>
-          i >= 0 && text(letter),
+          i >= 0 &&
+              letter.runes.length == 1 &&
+              switch (data['reveal']['source_position']) {
+                null => true,
+                final int source => source >= 0 && source != i,
+                _ => false,
+              },
         {'eliminate': final List values} =>
           values.isNotEmpty && values.every(text),
         {'hangman': final Map<String, dynamic> view} => _validHangman(view),

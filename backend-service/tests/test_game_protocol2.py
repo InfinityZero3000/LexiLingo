@@ -171,3 +171,68 @@ def test_an_empty_translation_is_refused_not_spent():
     data["expected_items"][0]["reveal"]["vietnamese_translation"] = "con mèo"
     _, e = play.apply_powerup("spelling_bee", data, "translate_hint", "w", random.Random(1))
     assert e["translation"] == "con mèo"
+
+
+def _scramble_hint(data, slots):
+    return play.apply_powerup(
+        "word_scramble", data, "reveal_hint", "w", random.Random(1), scramble_slots=slots,
+    )
+
+
+def test_scramble_reveal_follows_edits_and_preserves_paid_tiles():
+    data, effect = _scramble_hint(_data("enormous"), ["e", "N"] + [None] * 6)
+    assert effect == {"reveal": {"position": 2, "letter": "O"}}
+    # Removing E opens an earlier slot, while the paid O stays locked.
+    data, effect = _scramble_hint(data, [None, "N", "O"] + [None] * 5)
+    assert effect == {"reveal": {"position": 0, "letter": "E"}}
+    _, effect = _scramble_hint(data, ["E", "N", "O"] + [None] * 5)
+    assert effect == {"reveal": {"position": 3, "letter": "R"}}
+    assert "outcomes" not in data
+
+
+def test_scramble_reveal_understands_legacy_session_count_and_legacy_clients():
+    data, effect = _scramble_hint(_data("enormous", reveals={"w": 1}), ["E", "N"] + [None] * 6)
+    assert effect["reveal"] == {"position": 2, "letter": "O"}
+    _, effect = _scramble_hint(data, None)
+    assert effect["reveal"] == {"position": 1, "letter": "N"}
+
+
+def test_scramble_reveal_repairs_full_board_without_stealing_a_correct_duplicate():
+    _, effect = _scramble_hint(_data("enormous"), list("ENORMUOS"))
+    assert effect["reveal"] == {"position": 5, "letter": "O", "source_position": 6}
+
+
+@pytest.mark.parametrize("slots", [[None], ["C", "C", None], ["Z", None, None], list("CAT")])
+def test_scramble_reveal_refuses_impossible_or_already_correct_boards(slots):
+    with pytest.raises(play.PlayError):
+        _scramble_hint(_data(), slots)
+
+
+@pytest.mark.parametrize("game", ["grammar_quiz", "fill_blank"])
+def test_quiz_reveal_requires_a_new_elimination_and_leaves_a_distractor(game):
+    rng = random.Random(1)
+    data = _data()
+    data["expected_items"][0]["options"] = ["cat", "cow", "cow", "dog"]
+    data, effect = play.apply_powerup(game, data, "reveal_hint", "w", rng)
+    assert effect["eliminate"] in (["cow"], ["dog"])
+    _, retry = play.apply_powerup(game, data, "reveal_hint", "w", rng)
+    assert retry == {**effect, "replayed": True}
+
+    data = _data()
+    data["expected_items"][0]["options"] = ["cat", "dog"]
+    with pytest.raises(play.PlayError):
+        play.apply_powerup(game, data, "reveal_hint", "w", rng)
+
+
+def test_translation_cannot_be_spent_twice_or_after_resolution():
+    rng = random.Random(1)
+    data = _data()
+    data["expected_items"][0]["reveal"]["vietnamese_translation"] = "con mèo"
+    translated, _ = play.apply_powerup("word_scramble", data, "translate_hint", "w", rng)
+    resolved, _ = play.give_up(data, "w")
+    _, retry = play.apply_powerup("word_scramble", translated, "translate_hint", "w", rng)
+    assert retry == {"translation": "con mèo", "replayed": True}
+    with pytest.raises(play.PlayError):
+        play.apply_powerup("word_scramble", resolved, "translate_hint", "w", rng)
+    with pytest.raises(play.PlayError):
+        _scramble_hint(resolved, [None] * 3)

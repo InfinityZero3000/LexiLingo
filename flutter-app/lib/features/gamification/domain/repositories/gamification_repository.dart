@@ -22,6 +22,7 @@ abstract class GamificationRepository {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   });
   Future<String?> equipAvatar(String inventoryId);

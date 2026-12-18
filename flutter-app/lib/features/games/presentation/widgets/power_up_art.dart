@@ -138,9 +138,10 @@ void drawPowerUpFlight(
   final travel = ending ? 1.0 : _out(_unit(t / .39));
   final u = ending ? t : _unit((t - .32) / .68);
   final arch = math.min(42.0, (target - origin).distance * .18);
-  final center =
-      Offset.lerp(origin, target, travel)! -
-      Offset(0, 4 * travel * (1 - travel) * arch);
+  Offset point(double progress) =>
+      Offset.lerp(origin, target, progress)! -
+      Offset(0, 4 * progress * (1 - progress) * arch);
+  final center = point(travel);
   final visibility = _unit(t / .07) * _unit((1 - t) / .29);
   final wave = _out(u);
   final pulse = math.sin(u * math.pi);
@@ -151,12 +152,28 @@ void drawPowerUpFlight(
       ? 24 * (1 - wave)
       : 16 + 10 * travel + 5 * math.sin(math.pi * _unit(u * 3)) - 12 * u * u;
   final paint = Paint()..strokeCap = StrokeCap.round;
+  // Sample the same arc behind the token. The tail catches up on impact,
+  // including when the target is below the tray on a narrow screen.
+  if (!ending && !lite && t < .52 && (target - origin).distance > 48) {
+    var last = center;
+    for (var i = 1; i <= 8; i++) {
+      final next = point(_out(_unit((t - .016 * i) / .39)));
+      final weight = 1 - i / 9;
+      paint
+        ..color = accent.withValues(alpha: .58 * weight * visibility)
+        ..strokeWidth = 11 * weight;
+      c.drawLine(last, next, paint);
+      last = next;
+    }
+  }
   c.save();
   c.translate(center.dx, center.dy);
+  final focusing = type == 'reveal_hint' && !ending;
   if (u > 0) {
     // Independent fade keeps the expanding rings legible past the rim.
     paint.style = PaintingStyle.stroke;
-    for (var j = 0; j < (lite ? 1 : 2); j++) {
+    final rings = focusing ? 0 : (lite ? 1 : 2);
+    for (var j = 0; j < rings; j++) {
       final phase = _unit((u - .16 * j) / (1 - .16 * j));
       if (phase == 0) continue;
       paint
@@ -184,8 +201,8 @@ void drawPowerUpFlight(
           radial.dy * .64,
         ),
         'reveal_hint' => Offset.fromDirection(
-          -math.pi + math.pi * a + (i % 4) * .16,
-          d,
+          math.pi * .25 + (i % 4) * math.pi / 2 + (i ~/ 4 - 1) * .24,
+          31 + (12 + i % 3 * 6) * _out(a),
         ),
         'mistake_shield' when !ending => Offset.fromDirection(
           angle,
@@ -233,18 +250,60 @@ void drawPowerUpFlight(
       c.restore();
     }
   }
-  if (radius > 1) {
+  // Let the letter show through as soon as the lens finds its target.
+  if (focusing && u > 0) {
+    final extent = 27 + 14 * (1 - wave);
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = accent.withValues(alpha: visibility * _unit(u * 5));
+    c.save();
+    for (var corner = 0; corner < 4; corner++) {
+      c.drawArc(
+        Rect.fromLTWH(extent - 18, extent - 18, 18, 18),
+        0,
+        math.pi / 2,
+        false,
+        paint,
+      );
+      c.rotate(math.pi / 2);
+    }
+    c.restore();
+  }
+  final opacity = focusing ? visibility * _unit(1 - u * 2.6) : visibility;
+  if (radius > 1 && opacity > 0) {
     paint
       ..style = PaintingStyle.fill
-      ..color = accent.withValues(alpha: visibility);
+      ..color = accent.withValues(alpha: opacity);
+    if (!ending && !lite) {
+      paint.shader = Gradient.linear(
+        Offset(0, -radius),
+        Offset(0, radius),
+        [
+          Color.lerp(
+            accent,
+            const Color(0xffffffff),
+            .32,
+          )!.withValues(alpha: opacity),
+          accent.withValues(alpha: opacity),
+          Color.lerp(
+            accent,
+            const Color(0xff000000),
+            .22,
+          )!.withValues(alpha: opacity),
+        ],
+        const [0, .48, 1],
+      );
+    }
     c.drawCircle(Offset.zero, radius, paint);
+    paint.shader = null;
     paint
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
-      ..color = ink.withValues(alpha: .4 * visibility);
+      ..color = ink.withValues(alpha: .4 * opacity);
     c.drawCircle(Offset.zero, radius * .9, paint);
     c.scale(radius / 30);
-    drawPowerUp(c, type, ink.withValues(alpha: visibility), beat);
+    drawPowerUp(c, type, ink.withValues(alpha: opacity), beat);
   }
   c.restore();
 }

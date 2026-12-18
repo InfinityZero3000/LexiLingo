@@ -42,6 +42,9 @@ class GamePowerUpTray extends StatefulWidget {
   /// The word or question on screen: hints are worked out on the server,
   /// which holds its answer.
   final String? gameItemId;
+
+  /// Immutable board for Word Scramble Reveal, including empty slots.
+  final List<String?>? scrambleSlots;
   final ValueChanged<bool>? onUsePendingChanged;
   final Set<String> disabledTypes;
 
@@ -53,6 +56,7 @@ class GamePowerUpTray extends StatefulWidget {
     this.enabled = true,
     this.gameSessionId,
     this.gameItemId,
+    this.scrambleSlots,
     this.onUsePendingChanged,
     this.disabledTypes = const {},
   });
@@ -73,6 +77,9 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
       }
     });
   }
+
+  List<String?>? _slotsFor(String type) =>
+      type == ShopItemEntity.effectRevealHint ? widget.scrambleSlots : null;
 
   bool _beginUse() {
     if (!widget.enabled || _using) return false;
@@ -127,6 +134,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
           itemType: itemType,
           gameSessionId: widget.gameSessionId,
           gameItemId: widget.gameItemId,
+          scrambleSlots: _slotsFor(itemType),
           onEffectsApplied: (effects) => appliedEffects = effects,
         ),
       );
@@ -240,13 +248,19 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                   padding: EdgeInsets.zero,
                 ),
               ],
-              const SizedBox(height: AppSpacing.sm),
               SizedBox(
                 // Grows with the learner's text size so the label is not cut.
-                height: 46 + MediaQuery.textScalerOf(context).scale(16),
+                height:
+                    46 +
+                    AppSpacing.sm +
+                    MediaQuery.textScalerOf(context).scale(16),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
+                  // Leave room for the badges inside the clipped viewport.
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.sm,
+                    right: AppSpacing.sm,
+                  ),
                   itemCount: entries.length,
                   separatorBuilder: (_, __) =>
                       const SizedBox(width: AppSpacing.sm),
@@ -266,6 +280,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                         enabled: widget.enabled && !_using && !unavailable,
                         gameSessionId: widget.gameSessionId,
                         gameItemId: widget.gameItemId,
+                        scrambleSlots: _slotsFor(entry.type),
                         tryBeginUse: _beginUse,
                         onUsed: (type, effects, origin) =>
                             _apply(type, effects, origin, current),
@@ -311,6 +326,7 @@ class _PowerUpButton extends StatefulWidget {
   final bool enabled;
   final String? gameSessionId;
   final String? gameItemId;
+  final List<String?>? scrambleSlots;
   final Future<void> Function(
     String itemType,
     Map<String, dynamic> effects,
@@ -330,6 +346,7 @@ class _PowerUpButton extends StatefulWidget {
     required this.enabled,
     required this.gameSessionId,
     required this.gameItemId,
+    required this.scrambleSlots,
     required this.onUsed,
     required this.onUsePendingChanged,
     required this.tryBeginUse,
@@ -360,6 +377,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
             widget.inventoryId,
             gameSessionId: widget.gameSessionId,
             gameItemId: widget.gameItemId,
+            scrambleSlots: widget.scrambleSlots,
           );
       if (effects != null) {
         await onUsed(itemType, effects, origin);
@@ -385,7 +403,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     );
 
     return Opacity(
-      opacity: canUse ? 1.0 : 0.48,
+      opacity: canUse || _isUsing ? 1.0 : 0.48,
       child: Tooltip(
         message: widget.unavailable
             ? '${widget.itemName} · ${'games.powerUpUnavailable'.tr()}'
@@ -421,20 +439,34 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _isUsing
-                          ? SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
+                      SizedBox.square(
+                        dimension: 28,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AnimatedScale(
+                              scale: _isUsing ? .74 : 1,
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 180),
+                              curve: _isUsing
+                                  ? Curves.easeOut
+                                  : Curves.easeOutBack,
+                              child: Image.asset(
+                                shopItemAsset(widget.itemType)!,
+                              ),
+                            ),
+                            if (_isUsing)
+                              CircularProgressIndicator(
                                 strokeWidth: 2,
                                 color: accent,
+                                value: MediaQuery.disableAnimationsOf(context)
+                                    ? 1
+                                    : null,
                               ),
-                            )
-                          : Image.asset(
-                              shopItemAsset(widget.itemType)!,
-                              width: 28,
-                              height: 28,
-                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 3),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 76),
@@ -628,12 +660,14 @@ class _QuickBuyPowerUpSheet extends StatefulWidget {
   final String itemType;
   final String? gameSessionId;
   final String? gameItemId;
+  final List<String?>? scrambleSlots;
   final ValueChanged<Map<String, dynamic>> onEffectsApplied;
 
   const _QuickBuyPowerUpSheet({
     required this.itemType,
     required this.gameSessionId,
     required this.gameItemId,
+    required this.scrambleSlots,
     required this.onEffectsApplied,
   });
 
@@ -664,6 +698,7 @@ class _QuickBuyPowerUpSheetState extends State<_QuickBuyPowerUpSheet> {
       item,
       gameSessionId: widget.gameSessionId,
       gameItemId: widget.gameItemId,
+      scrambleSlots: widget.scrambleSlots,
     );
     if (!mounted) return;
     setState(() => _submitting = false);

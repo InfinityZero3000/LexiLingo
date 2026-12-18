@@ -182,6 +182,7 @@ class _FakeGamificationRepo implements GamificationRepository {
 
   final List<InventoryItemEntity> inventory;
   final Map<String, Map<String, dynamic>> effectsByInventoryId;
+  List<String?>? lastScrambleSlots;
 
   @override
   Future<List<InventoryItemEntity>> getInventory() async => inventory;
@@ -191,8 +192,12 @@ class _FakeGamificationRepo implements GamificationRepository {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
-  }) async => effectsByInventoryId[inventoryId];
+  }) async {
+    lastScrambleSlots = scrambleSlots;
+    return effectsByInventoryId[inventoryId];
+  }
 
   @override
   Future<WalletEntity> getWallet() async =>
@@ -270,38 +275,37 @@ void main() {
   });
 
   testWidgets(
-    'WordScramble shows power-up tray, preserves revealed locked letters on clear, and skips per-question confetti',
+    'WordScramble reveals after a typed prefix, keeps only the hint on clear and repairs duplicates',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(412, 860));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final games = GamesProvider(repository: _FakeGamesRepo());
-      final gamification = GamificationProvider(
-        repository: _FakeGamificationRepo(
-          inventory: [
-            InventoryItemEntity(
-              id: 'inv_reveal',
-              item: const ShopItemEntity(
-                id: 'item_reveal',
-                name: 'Magnifying Glass',
-                description: 'Reveal next letter',
-                category: ShopItemEntity.categoryPowerUps,
-                priceGems: 8,
-                iconUrl: '',
-                effectType: ShopItemEntity.effectRevealHint,
-              ),
-              quantity: 1,
-              purchasedAt: DateTime(2026),
+      final repo = _FakeGamificationRepo(
+        inventory: [
+          InventoryItemEntity(
+            id: 'inv_reveal',
+            item: const ShopItemEntity(
+              id: 'item_reveal',
+              name: 'Magnifying Glass',
+              description: 'Reveal next letter',
+              category: ShopItemEntity.categoryPowerUps,
+              priceGems: 8,
+              iconUrl: '',
+              effectType: ShopItemEntity.effectRevealHint,
             ),
-          ],
-          effectsByInventoryId: {
-            'inv_reveal': {
-              'item_type': 'reveal_hint',
-              'reveal': {'position': 0, 'letter': 'W'},
-            },
+            quantity: 2,
+            purchasedAt: DateTime(2026),
+          ),
+        ],
+        effectsByInventoryId: {
+          'inv_reveal': {
+            'item_type': 'reveal_hint',
+            'reveal': {'position': 1, 'letter': 'A'},
           },
-        ),
+        },
       );
+      final gamification = GamificationProvider(repository: repo);
       addTearDown(games.dispose);
       addTearDown(gamification.dispose);
 
@@ -323,36 +327,58 @@ void main() {
       // No per-question ConfettiWidget mounted in WordScrambleScreen
       expect(find.byType(ConfettiWidget), findsNothing);
 
-      // Use Magnifying Glass to reveal & lock 'W' at index 0
+      Future<void> placeLetters(String letters) async {
+        for (final letter in letters.split('')) {
+          final tile = find.byWidgetPredicate(
+            (w) => w is LetterTile && w.letter == letter,
+          );
+          await tester.tap(
+            find.descendant(of: tile.first, matching: find.text(letter)),
+          );
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await placeLetters('W');
       await tester.tap(find.byTooltip('Magnifying Glass'));
       await tester.pumpAndSettle();
+      expect(repo.lastScrambleSlots, ['W', null, null, null, null]);
       expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(find.text('2/5'), findsOneWidget);
+      final tray = tester.widget<GamePowerUpTray>(find.byType(GamePowerUpTray));
+      expect(
+        find.descendant(
+          of: find.byKey(tray.feedback.answer),
+          matching: find.text('A'),
+        ),
+        findsOneWidget,
+      );
 
-      // Fill remaining 4 letters in wrong order: E, R, A, T -> W E R A T (wrong)
-      for (final letter in ['E', 'R', 'A', 'T']) {
-        final tile = find.byWidgetPredicate(
-          (w) => w is LetterTile && w.letter == letter,
-        );
-        await tester.tap(tile);
-        await tester.pumpAndSettle();
-      }
+      await placeLetters('ERT');
       expect(find.text('Try again'), findsOneWidget);
-
-      // Tap Clear letters: locked 'W' MUST stay locked at slot 0!
       await tester.tap(find.text('Clear letters'));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
-
-      // Now complete the remaining letters A, T, E, R -> W A T E R (correct!)
-      for (final letter in ['A', 'T', 'E', 'R']) {
-        final tile = find.byWidgetPredicate(
-          (w) => w is LetterTile && w.letter == letter,
-        );
-        await tester.tap(tile);
-        await tester.pumpAndSettle();
-      }
+      expect(find.text('1/5'), findsOneWidget);
+      // The manual W can be placed again. A must stay locked at index 1.
+      await placeLetters('WTER');
       expect(find.text('Correct!'), findsOneWidget);
       expect(find.byType(ConfettiWidget), findsNothing);
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.lock_rounded), findsNothing);
+      await placeLetters('APLPE');
+      expect(find.text('Try again'), findsOneWidget);
+      // The first P is correct. Only swapping the second P with L solves APPLE.
+      repo.effectsByInventoryId['inv_reveal'] = {
+        'item_type': 'reveal_hint',
+        'reveal': {'position': 2, 'letter': 'P', 'source_position': 3},
+      };
+      await tester.tap(find.byTooltip('Magnifying Glass'));
+      await tester.pumpAndSettle();
+      expect(repo.lastScrambleSlots, 'APLPE'.split(''));
+      expect(find.text('Correct!'), findsOneWidget);
     },
   );
 

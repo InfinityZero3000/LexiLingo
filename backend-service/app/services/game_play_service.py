@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import random
+from collections import Counter
 from typing import Any
 
 PROTOCOL = 2
@@ -161,6 +162,48 @@ def hint_penalty(data: dict[str, Any]) -> int:
                if 0 <= level - 2 < len(costs))
 
 
+def _scramble_reveal(
+    data: dict, item_id: str, word: str, slots: list[str | None] | None
+) -> dict:
+    """Reveal one gap, or repair a full incorrect board. Never grade the snapshot."""
+    # Keep the old integer counter readable during a rolling backend update.
+    reveals = dict(data.get("revealed_positions") or {})
+    legacy_count = (data.get("reveals") or {}).get(item_id, 0)
+    shown = set(reveals.get(item_id, [])) | set(range(legacy_count))
+    word = word.upper()
+    board: list[str | None] = [None] * len(word)
+    if slots is not None:
+        board = [tile.upper() if tile is not None else None for tile in slots]
+        placed = Counter(tile for tile in board if tile is not None)
+        if len(board) != len(word) or placed - Counter(word):
+            raise PlayError("Invalid Word Scramble tiles")
+    else:
+        # Older clients send no board and only know sequential reveals.
+        for i in shown:
+            board[i] = word[i]
+
+    candidates = [i for i, letter in enumerate(word) if board[i] != letter]
+    if not candidates:
+        raise PlayError("Every letter is already shown")
+    # A lost response can leave a paid tile missing. Restore it for free
+    # before offering a new letter, even if the board has since changed.
+    missing = next((i for i in candidates if i in shown), None)
+    position = missing if missing is not None else next(
+        (i for i in candidates if board[i] is None), candidates[0]
+    )
+    letter = word[position]
+    reveal = {"position": position, "letter": letter}
+    if board.count(letter) == word.count(letter):
+        # All copies are on the board. Move a misplaced copy, preserving even
+        # manually placed correct duplicates (e.g. the first O of ENORMOUS).
+        reveal["source_position"] = next(i for i in candidates if board[i] == letter)
+    if missing is not None:
+        return {"reveal": reveal, "replayed": True}
+    reveals[item_id] = sorted(shown | {position})
+    data["revealed_positions"] = reveals
+    return {"reveal": reveal}
+
+
 def apply_powerup(
     game_type: str,
     data: dict[str, Any],
@@ -168,10 +211,14 @@ def apply_powerup(
     item_id: str | None,
     rng: random.Random,
     effects: dict[str, Any] | None = None,
+    *,
+    scramble_slots: list[str | None] | None = None,
 ) -> tuple[dict, dict]:
     """A power-up's effect here: (new session_data, extra effects for the client)."""
     # Timer power-ups (extra_time, time_freeze) have no server state.
     data = dict(data)
+    if scramble_slots is not None and (game_type != "word_scramble" or item_type != "reveal_hint"):
+        raise PlayError("Unexpected Word Scramble tiles")
     if item_type == "mistake_shield":
         data["shields"] = data.get("shields", 0) + 1
         return data, {}
@@ -192,27 +239,35 @@ def apply_powerup(
     if not item_id:
         raise PlayError("Choose the item to use it on")
     item = _item(data, item_id)
+    if _resolved(data, item) is not None:
+        raise PlayError("Item already resolved")
     if item_type == "translate_hint":
+        translated = data.get("translated_items") or []
         translation = (item.get("reveal") or {}).get("vietnamese_translation") or ""
         if not translation.strip():
             # Refused, so the item is not spent on an empty box.
             raise PlayError("No translation for this word")
+        if item_id in translated:
+            return data, {"translation": translation, "replayed": True}
+        data["translated_items"] = [*translated, item_id]
         return data, {"translation": translation}
     if game_type == "hangman":
         data, view = reveal_letter(data, item_id, rng)
         return data, {"hangman": view}
     if game_type == "word_scramble":
-        reveals = dict(data.get("reveals") or {})
-        position = reveals.get(item_id, 0)
-        word = str(item["answer"])
-        if position >= len(word):
-            raise PlayError("Every letter is already shown")
-        reveals[item_id] = position + 1
-        data["reveals"] = reveals
-        return data, {"reveal": {"position": position, "letter": word[position].upper()}}
+        return data, _scramble_reveal(data, item_id, str(item["answer"]), scramble_slots)
     if game_type in {"fill_blank", "grammar_quiz"}:
-        wrong = [o for o in item.get("options") or [] if _norm(o) != _norm(item["answer"])]
-        return data, {"eliminate": rng.sample(wrong, min(2, max(0, len(wrong) - 1)))}
+        eliminated = dict(data.get("eliminated_options") or {})
+        if item_id in eliminated:
+            return data, {"eliminate": eliminated[item_id], "replayed": True}
+        wrong = list(dict.fromkeys(
+            o for o in item.get("options") or [] if _norm(o) and _norm(o) != _norm(item["answer"])
+        ))
+        if len(wrong) < 2:
+            raise PlayError("No more choices to eliminate")
+        eliminated[item_id] = rng.sample(wrong, min(2, len(wrong) - 1))
+        data["eliminated_options"] = eliminated
+        return data, {"eliminate": eliminated[item_id]}
     raise PlayError("This power-up has no effect here")
 
 

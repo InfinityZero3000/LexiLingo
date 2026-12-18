@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.shop_catalog import GAME_POWERUP_ITEM_TYPES
+from app.crud.games import create_game_session
 from app.models.gamification import ShopItem, UserInventory
 from app.models.user import User
 from app.services.item_effects_service import ItemEffectsService
@@ -77,3 +78,50 @@ async def test_instant_game_powerup_rejects_when_out_of_stock(
     assert success is False
     assert applied_effects is None
     assert "remaining" in message.lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stock", [1, 2])
+async def test_scramble_inventory_only_charges_for_a_new_reveal(
+    async_client, auth_headers, db_session, test_user, stock,
+):
+    inventory = await _give_item(db_session, test_user, "reveal_hint", {}, quantity=stock)
+    session = await create_game_session(
+        db_session,
+        user_id=test_user.id,
+        game_type="word_scramble",
+        cefr_level="B2",
+        expected_items=[{"id": "w", "answer": "enormous", "xp_value": 20}],
+        session_metadata={"protocol": 2},
+    )
+    request = {
+        "inventory_id": str(inventory.id),
+        "game_session_id": str(session.id),
+        "game_item_id": "w",
+        "scramble_slots": ["E", "N"] + [None] * 6,
+    }
+    url = "/api/v1/gamification/inventory/use"
+    response = await async_client.post(url, json=request, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["effects_applied"]["reveal"] == {"position": 2, "letter": "O"}
+
+    # A retry after a lost reply restores the paid O without spending another.
+    response = await async_client.post(url, json=request, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    replay = response.json()["data"]["effects_applied"]
+    assert replay["replayed"] and replay["reveal"] == {"position": 2, "letter": "O"}
+    for slots in (list("ENORMOUS"), list("EEEEEEEE")):
+        response = await async_client.post(
+            url, json={**request, "scramble_slots": slots}, headers=auth_headers,
+        )
+        assert response.status_code == 400, response.text
+    await db_session.refresh(inventory)
+    assert inventory.quantity == stock - 1
+    if stock == 1:
+        # Recovery of the last paid tile must not grant the next one.
+        response = await async_client.post(
+            url, json={**request, "scramble_slots": ["E", "N", "O"] + [None] * 5}, headers=auth_headers,
+        )
+        assert response.status_code == 400, response.text
+        await db_session.refresh(session)
+        assert session.session_data["revealed_positions"] == {"w": [2]}

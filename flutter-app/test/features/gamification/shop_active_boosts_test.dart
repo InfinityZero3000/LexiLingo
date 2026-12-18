@@ -40,7 +40,7 @@ class _Repo implements GamificationRepository {
   Future<Map<String, dynamic>?> useItem(
     String inventoryId, {
     String? gameSessionId,
-    String? gameItemId, String? lessonAttemptId,
+    String? gameItemId, List<String?>? scrambleSlots, String? lessonAttemptId,
   }) async {
     activatedInventoryId = inventoryId;
     if (failActivation) return null;

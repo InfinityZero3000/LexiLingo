@@ -15,6 +15,7 @@ abstract class GamificationRemoteDataSource {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   });
   Future<Map<String, dynamic>?> equipAvatar(String inventoryId);
@@ -96,6 +97,7 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
     final r = await _apiClient.post(
@@ -107,6 +109,7 @@ class GamificationRemoteDataSourceImpl implements GamificationRemoteDataSource {
         // The word or question a hint is for; the server holds its answer.
         if (gameItemId != null && gameItemId.isNotEmpty)
           'game_item_id': gameItemId,
+        if (scrambleSlots != null) 'scramble_slots': scrambleSlots,
         'lesson_attempt_id': ?lessonAttemptId,
       },
     );

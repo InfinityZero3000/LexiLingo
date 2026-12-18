@@ -57,11 +57,13 @@ class GamificationRepositoryImpl implements GamificationRepository {
     String inventoryId, {
     String? gameSessionId,
     String? gameItemId,
+    List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) => _remote.useItem(
     inventoryId,
     gameSessionId: gameSessionId,
     gameItemId: gameItemId,
+    scrambleSlots: scrambleSlots,
     lessonAttemptId: lessonAttemptId,
   );
 

@@ -53,6 +53,7 @@ class ItemEffectsService:
         game_session_id: Optional[UUID] = None,
         game_item_id: Optional[str] = None,
         lesson_attempt_id: Optional[UUID] = None,
+        scramble_slots: list[str | None] | None = None,
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """
         Use an item from inventory.
@@ -89,7 +90,8 @@ class ItemEffectsService:
         if not inventory:
             return False, "Item not found in inventory", None
         
-        if inventory.quantity <= 0:
+        replay_only = inventory.quantity <= 0
+        if replay_only and (game_session_id is None or not game_item_id):
             return False, "No items remaining", None
         
         # Get shop item details
@@ -100,6 +102,9 @@ class ItemEffectsService:
         
         if not shop_item:
             return False, "Shop item not found", None
+
+        if replay_only and shop_item.item_type not in {"reveal_hint", "translate_hint"}:
+            return False, "No items remaining", None
 
         if shop_item.item_type in self.COSMETIC_ITEM_TYPES:
             return False, (
@@ -116,6 +121,11 @@ class ItemEffectsService:
         if not handler:
             return False, "Item handler not implemented", None
         
+        if scramble_slots is not None and (
+            game_session_id is None or shop_item.item_type != "reveal_hint"
+        ):
+            return False, "Expected a Word Scramble reveal", None
+
         # Execute the handler
         if game_session_id is not None and shop_item.item_type in GAME_POWERUP_ITEM_TYPES:
             success, message, effects = await self._handle_session_game_powerup(
@@ -123,7 +133,12 @@ class ItemEffectsService:
                 shop_item=shop_item,
                 game_session_id=game_session_id,
                 game_item_id=game_item_id,
+                scramble_slots=scramble_slots,
+                replay_only=replay_only,
             )
+            # A retry can recover a hint already paid for in this session.
+            if success and effects and effects.get("replayed") is True:
+                return success, message, effects
         else:
             success, message, effects = await handler(
                 user_id=user_id,
@@ -274,6 +289,8 @@ class ItemEffectsService:
         shop_item: ShopItem,
         game_session_id: UUID,
         game_item_id: Optional[str] = None,
+        scramble_slots: list[str | None] | None = None,
+        replay_only: bool = False,
     ) -> Tuple[bool, str, Optional[Dict]]:
         """Validate and apply a power-up in the inventory-consumption transaction."""
         from app.crud.games import GAME_SESSION_TTL_SECONDS, get_game_session_for_update
@@ -297,16 +314,22 @@ class ItemEffectsService:
             return False, "Game session has expired", None
 
         effects = {**(shop_item.effects or {}), "item_type": item_type}
+        # Only game logic can mark a hint as a replay, never catalog metadata.
+        effects.pop("replayed", None)
         data = dict(session.session_data or {})
         if item_type not in {"lucky_clover", "skip_token", "score_multiplier"}:
             # The answers live here, so hints are worked out here too.
             try:
                 data, extra = game_play.apply_powerup(
                     session.game_type, data, item_type, game_item_id,
-                    secrets.SystemRandom(), effects,
+                    secrets.SystemRandom(), effects, scramble_slots=scramble_slots,
                 )
             except game_play.PlayError as exc:
                 return False, str(exc), None
+            if extra.get("replayed") is True:
+                return True, f"{shop_item.name} restored!", {**effects, **extra}
+            if replay_only:
+                return False, "No items remaining", None
             session.session_data = data
             return True, f"{shop_item.name} ready!", {**effects, **extra}
 

@@ -142,6 +142,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
   bool _ending = false;
+  bool _bannerBelow = true;
   bool _lite = false;
   DateTime? _last;
   bool _moving = false;
@@ -233,6 +234,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           : fallback;
       _from = origin == null ? fallback : box.globalToLocal(origin);
       if (!_from.isFinite) _from = fallback;
+      _bannerBelow = _to.dy < size.height * .5;
       _ending = ending;
       _lite = rapid || FxPolicy.isLite;
       _moving = !FxPolicy.reduced(context);
@@ -242,17 +244,19 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           ? flightMs
           : (label.length > 28 ? 2200 : 1350);
       _clock?.dispose();
-      final clock = _clock = AnimationController(
-        vsync: this,
-        animationBehavior: AnimationBehavior.preserve,
-      )..addListener(() {
-        if (_generation == generation) _tick();
-      });
+      final clock = _clock =
+          AnimationController(
+            vsync: this,
+            animationBehavior: AnimationBehavior.preserve,
+          )..addListener(() {
+            if (_generation == generation) _tick();
+          });
       clock.duration = Duration(milliseconds: totalMs);
       if (_moving) {
-        _sparks = (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
-                FxPolicy.density(context))
-            .round();
+        _sparks =
+            (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
+                    FxPolicy.density(context))
+                .round();
         _bounds = Rect.fromPoints(_from, _to)
             .inflate(AppSpacing.xxl * 3 + AppSpacing.lg)
             .intersect(Offset.zero & size);
@@ -323,7 +327,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           IgnorePointer(
             child: SafeArea(
               child: Align(
-                alignment: _to.dy < MediaQuery.sizeOf(context).height * .45
+                alignment: _bannerBelow
                     ? const Alignment(0, .65)
                     : const Alignment(0, -.65),
                 child: FractionallySizedBox(
