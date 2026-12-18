@@ -428,6 +428,7 @@
     "practiceToSaveStreak": "Practice now to save your streak!",
     "keepLearningStreak": "Keep learning to build your streak!",
     "streakFreezeActivated": "Streak freeze activated!",
+    "streakFreezeUsed": "A Streak Freeze kept your streak alive",
     "useStreakFreeze": "Use Streak Freeze",
     "activityLevel": "Activity Level",
     "activityLevelSubtitle": "Earned by completing lessons and tasks",
@@ -1691,6 +1692,9 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Multiply the final game score.",
+    "itemNames": {"hintPack": "Hint Pack ({count})", "heartRefill": "Heart Refill", "xpBoost": "{multiplier}x XP ({hours}h)", "streakFreeze": "Streak Freeze", "streakFreezePack": "Streak Freeze Pack ({count})"},
+    "itemDescriptions": {"hintPack": "Add {count} hints to your active lesson", "heartRefill": "Restore your active lesson to {hearts} hearts", "xpBoost": "Earn {multiplier}x XP for {hours}h", "streakFreeze": "Add {count} to your Streak Freezes"},
+    "boostChip": {"freeze": "Freeze", "hearts": "Hearts", "hints": "Hints"},
     "skipTokenDescription": "Skip a word or question and keep its XP.",
     "luckyCloverDescription": "{chance}% chance to keep the XP for your next wrong answer.",
     "pairSwapDescription": "Complete one remaining pair in Matching.",
@@ -1852,6 +1856,7 @@
     "dailyXpLabel": "Daily XP",
     "streakLabel": "Streak",
     "streakBonusLabel": "Streak bonus: {multiplier}x",
+    "boostBonusLabel": "XP boost: {multiplier}x",
     "playAgainButton": "Play Again",
     "backToGamesButton": "Back to Games"
   },

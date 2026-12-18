@@ -102,18 +102,42 @@ class StreakGoalStrip extends StatelessWidget {
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       children: [
-                                        CountUpText(
-                                          value: streakDays,
-                                          format: (v) => 'home.dayStreakCount'
-                                              .tr(namedArgs: {'count': '$v'}),
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w800,
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: CountUpText(
+                                                value: streakDays,
+                                                format: (v) =>
+                                                    'home.dayStreakCount'.tr(
+                                                      namedArgs: {'count': '$v'},
+                                                    ),
+                                                style: theme
+                                                    .textTheme
+                                                    .titleMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
                                               ),
+                                            ),
+                                            if (streakProvider.freezeCount >
+                                                0) ...[
+                                              const SizedBox(
+                                                width: AppSpacing.sm,
+                                              ),
+                                              _FreezeCount(
+                                                count:
+                                                    streakProvider.freezeCount,
+                                                isDark: isDark,
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          isActiveToday
+                                          streakProvider.freezeUsedToday
+                                              ? 'home.streakFreezeUsed'.tr()
+                                              : isActiveToday
                                               ? 'home.fireToday'.tr()
                                               : 'home.streakKeepAlive'.tr(),
                                           maxLines: 2,
@@ -205,6 +229,37 @@ class StreakGoalStrip extends StatelessWidget {
 
   static Color _success(bool isDark) =>
       isDark ? AppColors.successNeon : AppColors.greenSuccess;
+}
+
+class _FreezeCount extends StatelessWidget {
+  const _FreezeCount({required this.count, required this.isDark});
+
+  final int count;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppColorRoles.primary(isDark);
+    return Semantics(
+      label: 'home.streakFreezesAvailable'.tr(namedArgs: {'count': '$count'}),
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.ac_unit_rounded, size: 16, color: color),
+            const SizedBox(width: 2),
+            Text(
+              '$count',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _Flame extends StatelessWidget {

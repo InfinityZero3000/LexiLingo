@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -160,12 +161,12 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
                                     : widget.quantity > 1
                                     ? 'shop.addedManyToInventory'.tr(
                                         namedArgs: {
-                                          'name': item.name,
+                                          'name': shopItemName(item),
                                           'count': '${widget.quantity}',
                                         },
                                       )
                                     : 'shop.addedToInventory'.tr(
-                                        namedArgs: {'name': item.name},
+                                        namedArgs: {'name': shopItemName(item)},
                                       ),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -268,7 +269,7 @@ class BundleContentRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: Text(part.item.name, style: theme.textTheme.bodyMedium),
+              child: Text(shopItemName(part.item), style: theme.textTheme.bodyMedium),
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(

@@ -56,6 +56,7 @@ class StreakProvider extends ChangeNotifier {
   UiText? _errorMessage;
   StreakUpdateResult? _lastUpdateResult;
   bool _milestoneJustReached = false;
+  DateTime? _freezeUsedOn;
 
   // Getters
   StreakEntity? get streak => _streak;
@@ -75,6 +76,16 @@ class StreakProvider extends ChangeNotifier {
 
   /// Available streak freezes
   int get freezeCount => _streak?.freezeCount ?? 0;
+
+  /// A freeze kept the streak alive during an update made today.
+  bool get freezeUsedToday {
+    final on = _freezeUsedOn;
+    final now = DateTime.now();
+    return on != null &&
+        on.year == now.year &&
+        on.month == now.month &&
+        on.day == now.day;
+  }
 
   /// Whether we have streak data
   bool get hasStreak => _streak != null;
@@ -163,6 +174,7 @@ class StreakProvider extends ChangeNotifier {
         );
         _milestoneJustReached =
             updateResult.streakIncreased && _streak!.isMilestone;
+        if (updateResult.streakSaved) _freezeUsedOn = DateTime.now();
         success = true;
         _refreshCheckinReminders();
       },
