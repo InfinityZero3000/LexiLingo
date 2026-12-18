@@ -14,6 +14,7 @@ import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/answer_option_fx.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_load_state.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_progress_bar.dart';
@@ -49,6 +50,9 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
   /// The server's verdicts: questions arrive without their answers.
   final Map<String, GameAttempt> _graded = {};
   bool _grading = false;
+
+  /// Set once the verdict is revealed; drives the option effects.
+  Object? _revealId;
   final Set<int> _eliminatedIndices = {};
   bool _luckyCloverActive = false;
   bool _luckyCloverRescue = false;
@@ -86,6 +90,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       _selectedIndex = null;
       _answered = false;
       _verdict = null;
+      _revealId = null;
       _eliminatedIndices.clear();
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -233,17 +238,28 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       q.options[index],
     );
     if (!mounted) return;
-    setState(() => _grading = false);
     // A reply for a question no longer on screen must not land on this one.
-    if (questionIndex != _questionIndex) return;
+    if (questionIndex != _questionIndex) {
+      setState(() => _grading = false);
+      return;
+    }
     if (result == null) {
-      setState(() => _selectedIndex = null);
+      setState(() {
+        _grading = false;
+        _selectedIndex = null;
+      });
       AppNotifier.error('errors.submitFailed'.tr());
       return;
     }
     _timer?.cancel();
     _graded[q.id] = result;
     final correct = result.correct;
+    // A short beat, then the verdict and its sound land together.
+    final landed = await beatBeforeReveal(
+      correct: correct,
+      stillCurrent: () => mounted && questionIndex == _questionIndex,
+    );
+    if (!landed) return;
     if (!correct && _luckyCloverActive) {
       _fx.expire(ShopItemEntity.effectLuckyClover);
       if (result.raw['rescued'] == true || _luckyCloverRescue) {
@@ -256,9 +272,11 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
     if (correct) _correctCount++;
     _consecutiveCorrect = correct ? _consecutiveCorrect + 1 : 0;
     setState(() {
+      _grading = false;
       _selectedIndex = index;
       _answered = true;
       _verdict = correct ? AnswerVerdict.correct : AnswerVerdict.wrong;
+      _revealId = '${game.sessionId}:$questionIndex';
     });
     _revealFeedback();
   }
@@ -388,7 +406,12 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
             colors.surfaceContainerLow,
           );
 
-    return Material(
+    final isAnswer = _answered && q.options[i] == _answerOf(q);
+    return AnswerOptionFx(
+      eventId: _answered ? _revealId : null,
+      isCorrect: isAnswer,
+      isWrongPick: _answered && !isAnswer && _selectedIndex == i,
+      child: Material(
       color: background,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
@@ -423,7 +446,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   @override
