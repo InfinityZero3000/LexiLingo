@@ -698,6 +698,56 @@ class CourseBulkImportRequest(BaseModel):
     courses: List[_CourseBulkImportItem]
 
 
+class LessonBulkReviewRequest(BaseModel):
+    # Default: every lesson of the course still waiting for review.
+    lesson_ids: list[UUID] | None = None
+
+
+@router.post("/courses/{course_id}/lessons/review-bulk", response_model=ApiResponse[dict])
+async def review_course_lessons(
+    course_id: UUID,
+    body: LessonBulkReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_courses),
+):
+    """Approve every waiting lesson that has nothing to confirm.
+
+    A lesson with generator warnings is skipped, never acknowledged for the reviewer:
+    those are confirmed one by one in the lesson editor.
+    """
+    if await CourseCRUD.get_course(db, course_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    query = select(Lesson).where(
+        Lesson.course_id == course_id, Lesson.review_status == content_evidence.NEEDS_REVIEW
+    )
+    if body.lesson_ids is not None:
+        query = query.where(Lesson.id.in_(body.lesson_ids))
+    lessons = (await db.execute(query.order_by(Lesson.order_index))).scalars().all()
+    approved: list[str] = []
+    skipped: list[dict] = []
+    for lesson in lessons:
+        try:
+            _approve_lesson(lesson, [], admin_user)
+        except HTTPException as exc:
+            details = getattr(exc, "details", None) or {}
+            skipped.append(
+                {
+                    "lesson_id": str(lesson.id),
+                    "title": lesson.title,
+                    "reason": details.get("reason", "refused"),
+                    "exercise_ids": details.get("exercise_ids", []),
+                }
+            )
+        else:
+            approved.append(str(lesson.id))
+    await db.commit()
+    return ApiResponse(
+        success=True,
+        message=f"{len(approved)} approved, {len(skipped)} skipped",
+        data={"approved": approved, "skipped": skipped},
+    )
+
+
 @router.post("/courses/bulk-import", response_model=ApiResponse[dict])
 async def bulk_import_courses(
     payload: CourseBulkImportRequest,
@@ -1014,6 +1064,37 @@ class LessonReviewRequest(BaseModel):
     acknowledged_exercise_ids: list[str] = []
 
 
+def _approve_lesson(lesson: Lesson, acknowledged: list[str], admin_user: User) -> None:
+    """Approve the lesson as it stands; refuses (409) before changing anything."""
+    exercises = exercises_of(lesson.content)
+    if not exercises:
+        raise refusal(
+            status.HTTP_409_CONFLICT, "A lesson without exercises cannot be approved", {"reason": "no_exercises"}
+        )
+    problems = [
+        f"exercise {index + 1}: {problem}"
+        for index, exercise in enumerate(exercises)
+        for problem in exercise_shape_problems(exercise)
+    ]
+    if problems:
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            "Cannot approve a lesson with invalid exercises: " + "; ".join(problems[:10]),
+            {"reason": "invalid_exercises", "problems": problems},
+        )
+    pending = content_evidence.unacknowledged_flags(lesson.content, acknowledged)
+    if pending:
+        raise refusal(
+            status.HTTP_409_CONFLICT,
+            f"{len(pending)} exercises carry warnings that must be confirmed one by one",
+            {"reason": "unacknowledged_flags", "exercise_ids": pending},
+        )
+    lesson.review_status = content_evidence.APPROVED
+    lesson.reviewed_by = admin_user.id
+    lesson.reviewed_at = datetime.now(timezone.utc)
+    lesson.reviewed_content_hash = content_evidence.lesson_hash(lesson)
+
+
 @router.post("/lessons/{lesson_id}/review", response_model=ApiResponse[dict])
 async def review_lesson(
     lesson_id: UUID,
@@ -1027,33 +1108,7 @@ async def review_lesson(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
 
     if body.approve:
-        exercises = exercises_of(lesson.content)
-        if not exercises:
-            raise refusal(
-                status.HTTP_409_CONFLICT, "A lesson without exercises cannot be approved", {"reason": "no_exercises"}
-            )
-        problems = [
-            f"exercise {index + 1}: {problem}"
-            for index, exercise in enumerate(exercises)
-            for problem in exercise_shape_problems(exercise)
-        ]
-        if problems:
-            raise refusal(
-                status.HTTP_409_CONFLICT,
-                "Cannot approve a lesson with invalid exercises: " + "; ".join(problems[:10]),
-                {"reason": "invalid_exercises", "problems": problems},
-            )
-        pending = content_evidence.unacknowledged_flags(lesson.content, body.acknowledged_exercise_ids)
-        if pending:
-            raise refusal(
-                status.HTTP_409_CONFLICT,
-                f"{len(pending)} exercises carry warnings that must be confirmed one by one",
-                {"reason": "unacknowledged_flags", "exercise_ids": pending},
-            )
-        lesson.review_status = content_evidence.APPROVED
-        lesson.reviewed_by = admin_user.id
-        lesson.reviewed_at = datetime.now(timezone.utc)
-        lesson.reviewed_content_hash = content_evidence.lesson_hash(lesson)
+        _approve_lesson(lesson, body.acknowledged_exercise_ids, admin_user)
     else:
         lesson.review_status = content_evidence.NEEDS_REVIEW
         lesson.reviewed_by = None

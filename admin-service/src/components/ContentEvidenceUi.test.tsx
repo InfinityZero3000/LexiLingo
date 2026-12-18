@@ -8,7 +8,12 @@ import { LessonEvidencePanel } from "./LessonEvidencePanel";
 import { GenerationEvidence } from "./GenerationEvidence";
 import type { PublishReadiness } from "../lib/contentEvidence";
 
-const api = vi.hoisted(() => ({ getPublishReadiness: vi.fn(), publishCourse: vi.fn(), reviewLesson: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getPublishReadiness: vi.fn(),
+  publishCourse: vi.fn(),
+  reviewLesson: vi.fn(),
+  reviewCourseLessons: vi.fn(),
+}));
 vi.mock("../lib/adminApi", async (orig) => ({ ...(await orig<object>()), ...api }));
 
 beforeEach(() => {
@@ -71,6 +76,43 @@ describe("CoursePublishDialog", () => {
     expect(await screen.findByText("lesson X is not approved")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish course" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("approves the clean lessons in one click, reloads the gate and lists what stays for individual review", async () => {
+    const waiting = readiness({
+      checks: [{ id: "review", label: "r", passed: false, overridable: false, issue_count: 2 }],
+      blockers: [{ check: "review", message: "2 lessons are not approved" }],
+      overridable: [],
+    });
+    api.getPublishReadiness.mockResolvedValueOnce({ success: true, data: waiting });
+    api.getPublishReadiness.mockResolvedValueOnce({
+      success: true,
+      data: { ...waiting, blockers: [{ check: "review", message: "1 lesson is not approved" }] },
+    });
+    api.reviewCourseLessons.mockResolvedValue({
+      success: true,
+      data: {
+        approved: ["l1"],
+        skipped: [{ lesson_id: "l2", title: "Flagged lesson", reason: "unacknowledged_flags", exercise_ids: ["e1"] }],
+      },
+    });
+    wrap(<CoursePublishDialog courseId="c1" title="Course" onClose={() => {}} onPublished={() => {}} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Approve clean lessons" }));
+
+    await waitFor(() => expect(api.reviewCourseLessons).toHaveBeenCalledWith("c1"));
+    expect(await screen.findByText(/1 lessons approved, 1 still need individual review/)).toBeTruthy();
+    expect(screen.getByText(/Flagged lesson: has warnings to confirm one by one/)).toBeTruthy();
+    await waitFor(() => expect(api.getPublishReadiness).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("1 lesson is not approved")).toBeTruthy();
+  });
+
+  it("offers no bulk review when every lesson is already reviewed", async () => {
+    api.getPublishReadiness.mockResolvedValue({ success: true, data: readiness() });
+    wrap(<CoursePublishDialog courseId="c1" title="Course" onClose={() => {}} onPublished={() => {}} />);
+
+    await screen.findByRole("button", { name: "Publish course" });
+    expect(screen.queryByRole("button", { name: "Approve clean lessons" })).toBeNull();
   });
 });
 
