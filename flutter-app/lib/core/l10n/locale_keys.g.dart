@@ -202,6 +202,7 @@ abstract class LocaleKeys {
   static const home_practiceToSaveStreak = 'home.practiceToSaveStreak';
   static const home_keepLearningStreak = 'home.keepLearningStreak';
   static const home_streakFreezeActivated = 'home.streakFreezeActivated';
+  static const home_streakFreezeUsed = 'home.streakFreezeUsed';
   static const home_useStreakFreeze = 'home.useStreakFreeze';
   static const home_activityLevel = 'home.activityLevel';
   static const home_activityLevelSubtitle = 'home.activityLevelSubtitle';
@@ -913,6 +914,7 @@ abstract class LocaleKeys {
   static const gameResult_dailyXpLabel = 'gameResult.dailyXpLabel';
   static const gameResult_streakLabel = 'gameResult.streakLabel';
   static const gameResult_streakBonusLabel = 'gameResult.streakBonusLabel';
+  static const gameResult_boostBonusLabel = 'gameResult.boostBonusLabel';
   static const gameResult_playAgainButton = 'gameResult.playAgainButton';
   static const gameResult_backToGamesButton = 'gameResult.backToGamesButton';
   static const gameResult = 'gameResult';

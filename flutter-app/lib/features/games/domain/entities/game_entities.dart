@@ -1518,6 +1518,8 @@ class XPAwardResult {
   final int? gameScore;
   final int baseXp;
   final double multiplier;
+  final double streakMultiplier;
+  final double itemMultiplier;
   final int newTotalXp;
   final int dailyXpToday;
   final int dailyCapRemaining;
@@ -1536,6 +1538,8 @@ class XPAwardResult {
     this.gameScore,
     required this.baseXp,
     this.multiplier = 1.0,
+    double? streakMultiplier,
+    this.itemMultiplier = 1.0,
     required this.newTotalXp,
     this.dailyXpToday = 0,
     this.dailyCapRemaining = 500,
@@ -1547,7 +1551,7 @@ class XPAwardResult {
     this.currentXpInLevel = 0,
     this.streakDays = 0,
     this.message = '',
-  });
+  }) : streakMultiplier = streakMultiplier ?? multiplier;
 
   factory XPAwardResult.fromJson(Map<String, dynamic> json) {
     return XPAwardResult(
@@ -1556,6 +1560,9 @@ class XPAwardResult {
       bonusGemsAwarded: json['bonus_gems_awarded'] as int? ?? 0,
       baseXp: json['base_xp'] as int? ?? 0,
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
+      // An older server sends only the product, which was always labelled streak.
+      streakMultiplier: (json['streak_multiplier'] as num?)?.toDouble(),
+      itemMultiplier: (json['item_multiplier'] as num?)?.toDouble() ?? 1.0,
       newTotalXp: json['new_total_xp'] as int? ?? 0,
       dailyXpToday: json['daily_xp_today'] as int? ?? 0,
       dailyCapRemaining: json['daily_cap_remaining'] as int? ?? 500,
@@ -1577,6 +1584,8 @@ class XPAwardResult {
     if (bonusGemsAwarded > 0) 'bonus_gems_awarded': bonusGemsAwarded,
     'base_xp': baseXp,
     'multiplier': multiplier,
+    'streak_multiplier': streakMultiplier,
+    'item_multiplier': itemMultiplier,
     'new_total_xp': newTotalXp,
     'daily_xp_today': dailyXpToday,
     'daily_cap_remaining': dailyCapRemaining,
@@ -1596,6 +1605,8 @@ class XPAwardResult {
     int? gameScore,
     int? baseXp,
     double? multiplier,
+    double? streakMultiplier,
+    double? itemMultiplier,
     int? newTotalXp,
     int? dailyXpToday,
     int? dailyCapRemaining,
@@ -1614,6 +1625,8 @@ class XPAwardResult {
       bonusGemsAwarded: bonusGemsAwarded ?? this.bonusGemsAwarded,
       baseXp: baseXp ?? this.baseXp,
       multiplier: multiplier ?? this.multiplier,
+      streakMultiplier: streakMultiplier ?? this.streakMultiplier,
+      itemMultiplier: itemMultiplier ?? this.itemMultiplier,
       newTotalXp: newTotalXp ?? this.newTotalXp,
       dailyXpToday: dailyXpToday ?? this.dailyXpToday,
       dailyCapRemaining: dailyCapRemaining ?? this.dailyCapRemaining,

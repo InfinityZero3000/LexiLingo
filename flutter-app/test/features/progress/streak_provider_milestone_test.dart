@@ -86,6 +86,39 @@ StreakUpdateResult _result(int streak) => StreakUpdateResult(
 );
 
 void main() {
+  group('StreakProvider.freezeUsedToday', () {
+    StreakUpdateResult update({required bool saved}) => StreakUpdateResult(
+      currentStreak: 4,
+      longestStreak: 4,
+      totalDaysActive: 4,
+      freezeCount: 1,
+      streakIncreased: false,
+      streakSaved: saved,
+    );
+
+    test('is set when a freeze kept the streak, with the count left', () async {
+      final provider = StreakProvider(
+        repository: _StubProgressRepository(update(saved: true)),
+      );
+      expect(provider.freezeUsedToday, isFalse);
+      await provider.updateStreak();
+
+      expect(provider.freezeUsedToday, isTrue);
+      expect(provider.freezeCount, 1);
+      provider.dispose();
+    });
+
+    test('stays off when no freeze was used', () async {
+      final provider = StreakProvider(
+        repository: _StubProgressRepository(update(saved: false)),
+      );
+      await provider.updateStreak();
+
+      expect(provider.freezeUsedToday, isFalse);
+      provider.dispose();
+    });
+  });
+
   group('StreakProvider.milestoneJustReached', () {
     for (final days in [7, 14, 30, 60, 100, 365]) {
       test('is true when streak hits $days days', () async {

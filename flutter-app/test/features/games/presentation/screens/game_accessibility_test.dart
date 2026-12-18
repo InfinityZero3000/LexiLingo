@@ -77,6 +77,7 @@ class _GameTestAssetLoader extends AssetLoader {
         'dailyXpLabel': 'Daily XP',
         'streakLabel': 'Streak',
         'streakBonusLabel': 'Streak bonus: {multiplier}x',
+        'boostBonusLabel': 'XP boost: {multiplier}x',
         'playAgainButton': 'Play Again',
         'backToGamesButton': 'Back to Games',
       },
@@ -274,6 +275,59 @@ void main() {
         isNonZero,
         reason: 'Retry XP button must be tappable via semantics',
       );
+    });
+  });
+
+  group('GameResultScreen — XP bonus badges', () {
+    Future<void> pumpWith(WidgetTester tester, XPAwardResult xp) async {
+      await tester.pumpWidget(
+        _wrapWithProvider(
+          GameResultScreen(result: _makeResult(xpResult: xp), xpResult: xp),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 1400));
+      await tester.pump(const Duration(milliseconds: 800));
+    }
+
+    XPAwardResult award({
+      required double multiplier,
+      double? streak,
+      double item = 1.0,
+    }) => XPAwardResult.fromJson({
+      'xp_awarded': 30,
+      'base_xp': 10,
+      'multiplier': multiplier,
+      if (streak != null) 'streak_multiplier': streak,
+      'item_multiplier': item,
+      'new_total_xp': 130,
+      'old_level': 1,
+      'new_level': 1,
+    });
+
+    testWidgets('a boost is not labelled as a streak bonus', (tester) async {
+      await pumpWith(
+        tester,
+        award(multiplier: 2.0, streak: 1.0, item: 2.0),
+      );
+      expect(find.text('XP boost: 2.0x'), findsOneWidget);
+      expect(find.textContaining('Streak bonus'), findsNothing);
+    });
+
+    testWidgets('streak and boost show as two badges', (tester) async {
+      await pumpWith(
+        tester,
+        award(multiplier: 3.0, streak: 1.5, item: 2.0),
+      );
+      expect(find.text('Streak bonus: 1.5x'), findsOneWidget);
+      expect(find.text('XP boost: 2.0x'), findsOneWidget);
+    });
+
+    testWidgets('an older server that sends only the product keeps the streak badge',
+        (tester) async {
+      await pumpWith(tester, award(multiplier: 1.5));
+      expect(find.text('Streak bonus: 1.5x'), findsOneWidget);
+      expect(find.textContaining('XP boost'), findsNothing);
     });
   });
 

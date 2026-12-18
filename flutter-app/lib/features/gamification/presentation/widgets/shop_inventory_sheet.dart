@@ -11,9 +11,72 @@ import 'package:lexilingo_app/features/gamification/domain/entities/inventory_it
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 import 'package:provider/provider.dart';
 
+int _effectInt(ShopItemEntity item, String key, int fallback) =>
+    int.tryParse('${item.effects[key]}') ?? fallback;
+
+/// A translation, or [fallback] while the key has none in this language.
+String _trOr(String key, String fallback, [Map<String, String>? args]) {
+  final text = key.tr(namedArgs: args);
+  return text == key ? fallback : text;
+}
+
+/// The item's name in the app language. The server sends one English name per
+/// item; a type with variants (pack size, hours) is rebuilt from `effects`.
+String shopItemName(ShopItemEntity item) {
+  final type = item.effectType;
+  switch (type) {
+    case ShopItemEntity.effectHintRefill:
+      return _trOr('shop.itemNames.hintPack', item.name, {
+        'count': '${_effectInt(item, 'quantity', 1)}',
+      });
+    case ShopItemEntity.effectHeartRefill:
+      return _trOr('shop.itemNames.heartRefill', item.name);
+    case ShopItemEntity.effectDoubleXP:
+      return _trOr('shop.itemNames.xpBoost', item.name, {
+        'multiplier': '${_effectInt(item, 'multiplier', 2)}',
+        'hours': '${_effectInt(item, 'duration_hours', 1)}',
+      });
+    case ShopItemEntity.effectStreakFreeze:
+      final count = _effectInt(item, 'quantity', 1);
+      return count > 1
+          ? _trOr('shop.itemNames.streakFreezePack', item.name, {
+              'count': '$count',
+            })
+          : _trOr('shop.itemNames.streakFreeze', item.name);
+    case null:
+      return item.name;
+    default:
+      return powerUpDisplayName(type, fallbackName: item.name);
+  }
+}
+
 String shopItemDescription(ShopItemEntity item) => switch (item.effectType) {
+  ShopItemEntity.effectHintRefill => _trOr(
+    'shop.itemDescriptions.hintPack',
+    item.description,
+    {'count': '${_effectInt(item, 'quantity', 1)}'},
+  ),
+  ShopItemEntity.effectHeartRefill => _trOr(
+    'shop.itemDescriptions.heartRefill',
+    item.description,
+    {'hearts': '${_effectInt(item, 'hearts', 3)}'},
+  ),
+  ShopItemEntity.effectDoubleXP => _trOr(
+    'shop.itemDescriptions.xpBoost',
+    item.description,
+    {
+      'multiplier': '${_effectInt(item, 'multiplier', 2)}',
+      'hours': '${_effectInt(item, 'duration_hours', 1)}',
+    },
+  ),
+  ShopItemEntity.effectStreakFreeze => _trOr(
+    'shop.itemDescriptions.streakFreeze',
+    item.description,
+    {'count': '${_effectInt(item, 'quantity', 1)}'},
+  ),
   ShopItemEntity.effectSkipToken => 'shop.skipTokenDescription'.tr(),
   ShopItemEntity.effectLuckyClover => 'shop.luckyCloverDescription'.tr(
     namedArgs: {'chance': '${_cloverChancePercent(item)}'},
@@ -21,6 +84,10 @@ String shopItemDescription(ShopItemEntity item) => switch (item.effectType) {
   ShopItemEntity.effectPairSwap => 'shop.pairSwapDescription'.tr(),
   ShopItemEntity.effectScoreMultiplier =>
     'shop.scoreMultiplierDescription'.tr(),
+  final type? => powerUpShortDescription(
+    type,
+    fallbackDescription: item.description,
+  ),
   _ => item.description,
 };
 
@@ -193,7 +260,7 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
               ),
             )
           : ShopItemIcon(item: item, size: 48, fallback: fallback),
-      title: item.name,
+      title: shopItemName(item),
       subtitle: shopItemUsage(item),
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,

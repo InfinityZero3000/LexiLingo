@@ -63,6 +63,8 @@ class XPAwardResult:
     xp_for_next_level: int
     streak_days: int
     message: str
+    streak_multiplier: float = 1.0
+    item_multiplier: float = 1.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -109,6 +111,16 @@ def calculate_streak_multiplier(streak_days: int) -> float:
         if streak_days >= threshold:
             return multiplier
     return 1.0
+
+
+def split_multiplier(stored: float, streak_days: int) -> tuple[float, float]:
+    """Split a stored combined multiplier back into (streak, item) parts.
+
+    The transaction keeps only the product. The streak part is read from the
+    current streak, so one that has grown since cannot take more than the whole.
+    """
+    streak = min(calculate_streak_multiplier(streak_days), stored)
+    return streak, round(stored / streak, 2) if streak > 0 else 1.0
 
 
 async def get_streak_days(user_id: uuid.UUID, db: AsyncSession) -> int:
@@ -325,6 +337,8 @@ async def award_xp_transaction(
     streak_days = await streak_loader(user.id, db)
     daily_xp_today = await daily_xp_loader(user.id, db)
     cap_remaining = max(0, DAILY_XP_CAP - daily_xp_today)
+    streak_multiplier = 1.0
+    item_boost = 1.0
     if uncapped:
         capped_base_xp = base_xp
         multiplier = 1.0
@@ -338,7 +352,9 @@ async def award_xp_transaction(
             item_multiplier = (
                 await _active_xp_boost(db, user.id) if capped_base_xp > 0 else 1.0
             )
-        multiplier = calculate_streak_multiplier(streak_days) * max(1.0, item_multiplier)
+        streak_multiplier = calculate_streak_multiplier(streak_days)
+        item_boost = max(1.0, item_multiplier)
+        multiplier = streak_multiplier * item_boost
         xp_awarded = min(int(capped_base_xp * multiplier), cap_remaining)
 
     old_xp = locked_user.total_xp or 0
@@ -349,6 +365,8 @@ async def award_xp_transaction(
             xp_awarded=0,
             base_xp=capped_base_xp,
             multiplier=multiplier,
+            streak_multiplier=streak_multiplier,
+            item_multiplier=item_boost,
             new_total_xp=old_xp,
             daily_xp_today=await get_daily_activity_xp(user.id, db),
             # Nothing earned is not the same as nothing left to earn.
@@ -424,6 +442,8 @@ async def award_xp_transaction(
         xp_awarded=xp_awarded,
         base_xp=capped_base_xp,
         multiplier=multiplier,
+        streak_multiplier=streak_multiplier,
+        item_multiplier=item_boost,
         new_total_xp=new_xp,
         daily_xp_today=daily.xp_earned,
         daily_cap_remaining=max(0, cap_remaining - xp_awarded),
@@ -462,11 +482,15 @@ async def get_existing_xp_award(
     progress = get_numeric_level_progress(total_xp)
     daily_xp_today = await get_daily_xp(user.id, db)
     streak_days = await get_streak_days(user.id, db)
+    stored = transaction.multiplier or 1.0
+    streak_multiplier, item_boost = split_multiplier(stored, streak_days)
 
     return XPAwardResult(
         xp_awarded=transaction.amount,
         base_xp=transaction.base_amount,
-        multiplier=transaction.multiplier or 1.0,
+        multiplier=stored,
+        streak_multiplier=streak_multiplier,
+        item_multiplier=item_boost,
         new_total_xp=total_xp,
         daily_xp_today=daily_xp_today,
         daily_cap_remaining=max(0, DAILY_XP_CAP - daily_xp_today),

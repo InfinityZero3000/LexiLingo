@@ -257,7 +257,7 @@ class _ShopPurchaseDialogState extends State<ShopPurchaseDialog> {
                           ),
                           const SizedBox(height: AppSpacing.md),
                           Text(
-                            item.name,
+                            shopItemName(item),
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w800,

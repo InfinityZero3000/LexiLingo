@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -188,9 +189,9 @@ class _BoostPill extends StatelessWidget {
   String _labelForEffect(String effectType) => switch (effectType) {
     ShopItemEntity.effectDoubleXP =>
       '${boost.item.effects['multiplier'] ?? 2}× XP',
-    ShopItemEntity.effectStreakFreeze => 'Freeze',
-    ShopItemEntity.effectUnlimitedHearts => '∞ Hearts',
-    ShopItemEntity.effectHintRefill => 'Hints',
-    _ => boost.item.name,
+    ShopItemEntity.effectStreakFreeze => 'shop.boostChip.freeze'.tr(),
+    ShopItemEntity.effectUnlimitedHearts => '∞ ${'shop.boostChip.hearts'.tr()}',
+    ShopItemEntity.effectHintRefill => 'shop.boostChip.hints'.tr(),
+    _ => shopItemName(boost.item),
   };
 }
