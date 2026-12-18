@@ -1214,6 +1214,7 @@ def _stars_for_score(score: float) -> int:
 def _lesson_complete_payload(
     attempt: LessonAttempt, lesson: Lesson, next_lesson_id: UUID | None, achievements: list,
     unit_gems_awarded: int = 0,
+    course_progress: float | None = None,
 ) -> LessonCompleteResponse:
     """Response body for a finished attempt."""
     return LessonCompleteResponse(
@@ -1223,6 +1224,7 @@ def _lesson_complete_payload(
         pass_threshold=round(lesson.pass_threshold or 80.0),
         total_xp_earned=attempt.xp_earned,
         unit_gems_awarded=unit_gems_awarded,
+        course_progress=course_progress,
         time_spent_seconds=attempt.time_spent_ms // 1000,
         accuracy=(
             attempt.correct_answers / attempt.total_questions * 100
@@ -1268,7 +1270,12 @@ async def complete_lesson(
         return ApiResponse(
             success=True,
             message="Congratulations!" if attempt.passed else "Keep practicing!",
-            data=_lesson_complete_payload(attempt, lesson, next_id, []),
+            data=_lesson_complete_payload(
+                attempt, lesson, next_id, [],
+                course_progress=await ProgressCRUD.calculate_course_progress(
+                    db, str(current_user.id), str(lesson.course_id)
+                ),
+            ),
         )
     
     # Complete
@@ -1444,6 +1451,7 @@ async def complete_lesson(
         data=_lesson_complete_payload(
             attempt, lesson, next_lesson_id, [a["id"] for a in unlocked_achievements],
             unit_gems_awarded=unit_gems,
+            course_progress=new_progress,
         ),
     )
 
