@@ -121,9 +121,14 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
         result["course"], result["added"] = await save(db, args.level, lessons)
     elif not args.write:
         for fields in lessons:
-            log(f"\n{fields['title']} ({len(fields['content']['exercises'])} exercises)")
-            for e in fields["content"]["exercises"]:
-                log(f"  [{e['ui_type']}] {e['question'][-110:]} -> {e['correct_answer']}")
+            exercises = fields["content"]["exercises"]
+            log(f"\n{fields['title']} ({len(exercises)} exercises)\n{fields['description']}")
+            # Every question repeats the excerpt in front of its own text; show it once.
+            lead = os.path.commonprefix([e["question"] for e in exercises[:-1]])
+            log(f"EXCERPT: {lead.strip()}")
+            for e in exercises:
+                log(f"  [{e['ui_type']}] {e['question'][len(lead):].strip() if e['question'].startswith(lead) else e['question']}"
+                    f" -> {e['correct_answer']}   ({e['explanation']})")
     return result
 
 

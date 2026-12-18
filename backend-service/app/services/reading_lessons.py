@@ -26,6 +26,9 @@ MIN_VERIFIED_ITEMS = 4
 WANTED_ITEMS = 7
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
 BAD_OPTION = re.compile(r"\b(all|none) of the above\b|\bboth [a-z] and [a-z]\b", re.I)
+# "Where do penguins NOT live?" has a negative key the passage never states, so a
+# blind model and a learner can both be right about a different answer.
+NEGATED_QUESTION = re.compile(r"\b(not|never|except|least)\b|n't\b", re.I)
 
 SYSTEM = (
     "You write reading-comprehension questions for an English learning app. Use ONLY the passage "
@@ -107,6 +110,7 @@ def clean_items(raw: Any, passage: str) -> list[dict]:
                 or len({normalize_text(o) for o in options}) != len(options)
                 or answer not in options
                 or any(BAD_OPTION.search(o) for o in options)
+                or NEGATED_QUESTION.search(question)
             ):
                 continue
             item = {"type": "mcq", "question": question, "options": options, "answer": answer}
@@ -118,9 +122,11 @@ def clean_items(raw: Any, passage: str) -> list[dict]:
         else:
             continue
         key = normalize_text(item.get("question") or item["statement"])
-        if key in seen:
+        # One question per sentence of evidence: two questions on the same fact add nothing.
+        fact = normalize_text(str(entry["evidence"]))
+        if key in seen or fact in seen:
             continue
-        seen.add(key)
+        seen.update((key, fact))
         item["evidence"] = str(entry["evidence"]).strip()
         item["id"] = _stable_id(passage, key)
         items.append(item)
