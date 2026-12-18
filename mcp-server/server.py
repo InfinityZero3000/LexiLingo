@@ -219,7 +219,7 @@ async def main():
             write_stream,
             InitializationOptions(
                 server_name="lexilingo-mcp",
-                server_version="1.18.2",
+                server_version="1.18.4",
                 capabilities=server.get_capabilities(
                     notification_options=NotificationOptions(),
                     experimental_capabilities={},
