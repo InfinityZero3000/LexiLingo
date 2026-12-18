@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.models.course import base_type_for, exercise_shape_problems
@@ -21,6 +22,8 @@ VERIFY_METHOD = "blind-evidence-v1"
 # What one reading question may carry (mirrors ai-service item_rules.MAX_PASSAGE_WORDS: the
 # passage travels inside every question, and the content gate rejects longer ones).
 MAX_EXCERPT_WORDS = {"A1": 60, "A2": 80, "B1": 120, "B2": 160}
+# The limit counts the whole question: the excerpt, "True or false:" and the question itself.
+QUESTION_ROOM = 30
 MIN_EXCERPT_WORDS = 25
 MIN_VERIFIED_ITEMS = 4
 WANTED_ITEMS = 7
@@ -36,22 +39,54 @@ SYSTEM = (
 )
 
 
-def excerpt(paragraphs: list[str], level: str) -> str:
-    """Leading whole sentences that fit the level's passage limit."""
+Lint = Callable[[str, list], Awaitable[list | None]]
+# Messages of the length and vocabulary rules, the two a shorter excerpt can cure.
+EXCERPT_RULES = ("words above", "the question has")
+
+
+def sentences_of(paragraphs: list[str]) -> list[str]:
+    return [s for paragraph in paragraphs for s in SENTENCE.split(paragraph.strip()) if s]
+
+
+def excerpt(paragraphs: list[str], level: str, *, drop_last: int = 0) -> str:
+    """Leading whole sentences that fit the level's passage limit, less `drop_last` sentences."""
     limit = MAX_EXCERPT_WORDS.get(level)
     if limit is None:
         raise PassageRefused(f"no reading limit for level {level}")
+    limit -= QUESTION_ROOM
     kept: list[str] = []
     total = 0
-    for sentence in (s for paragraph in paragraphs for s in SENTENCE.split(paragraph.strip()) if s):
+    for sentence in sentences_of(paragraphs):
         words = count_words(sentence)
         if total + words > limit:
             break
         kept.append(sentence)
         total += words
+    kept = kept[: len(kept) - drop_last] if drop_last else kept
+    total = sum(count_words(s) for s in kept)
     if total < MIN_EXCERPT_WORDS:
         raise PassageRefused(f"only {total} words fit under {limit}; need {MIN_EXCERPT_WORDS}")
     return " ".join(kept)
+
+
+async def fit_excerpt(paragraphs: list[str], level: str, lint: Lint | None) -> str:
+    """The longest excerpt whose passage passes the vocabulary and length rules, shortening a
+    sentence at a time. Without a linter (or when it cannot answer) the length limit is all there is."""
+    drop = 0
+    while True:
+        passage = excerpt(paragraphs, level, drop_last=drop)
+        probe = {
+            "ui_type": "reading_comprehension",
+            "question": f"{passage} What is this text about?",
+            "options": ["a", "b", "c"],
+            "correct_answer": "a",
+        }
+        results = await lint(level, [probe]) if lint else None
+        if not results:
+            return passage
+        if not any(rule in message for message in results[0].get("blocking", []) for rule in EXCERPT_RULES):
+            return passage
+        drop += 1
 
 
 def generation_prompt(passage: str, level: str) -> str:
@@ -181,9 +216,11 @@ def gap_exercise(passage: str) -> dict | None:
     return None
 
 
-async def build_lesson(chat: Any, source: PassageSource, paragraphs: list[str], level: str) -> dict:
+async def build_lesson(
+    chat: Any, source: PassageSource, paragraphs: list[str], level: str, lint: Lint | None = None
+) -> dict:
     """Exercises and evidence for one lesson, or PassageRefused when too few items survive."""
-    passage = excerpt(paragraphs, level)
+    passage = await fit_excerpt(paragraphs, level, lint)
     reply = await chat.complete_json(system=SYSTEM, user=generation_prompt(passage, level), label=f"{source.id} write")
     items = clean_items(reply.get("items"), passage)
     if items:
@@ -195,12 +232,32 @@ async def build_lesson(chat: Any, source: PassageSource, paragraphs: list[str], 
     if len(items) < MIN_VERIFIED_ITEMS:
         raise PassageRefused(f"{source.id}: only {len(items)} questions survived the blind check; need {MIN_VERIFIED_ITEMS}")
     exercises = [to_exercise(i, passage) for i in items[:WANTED_ITEMS]]
-    verified = {e["id"]: "verified" for e in exercises}
     gap = gap_exercise(passage)
+    flags: dict[str, list[str]] = {}
+    if lint:
+        checked = [*exercises, *([gap] if gap else [])]
+        results = await lint(level, checked)
+        if not results or len(results) != len(checked):
+            # The publish gate counts an unanswered lint as a failure, so nothing is kept unchecked.
+            raise PassageRefused(f"{source.id}: the item rules could not be checked")
+        for exercise, result in zip(checked, results, strict=True):
+            if result.get("blocking"):
+                exercise["_drop"] = True
+            elif result.get("warnings"):
+                flags[exercise["id"]] = list(result["warnings"])
+        exercises = [e for e in exercises if not e.pop("_drop", False)]
+        if gap and gap.pop("_drop", False):
+            gap = None
+        if len(exercises) < MIN_VERIFIED_ITEMS:
+            raise PassageRefused(f"{source.id}: only {len(exercises)} questions pass the item rules at {level}")
+    verified = {e["id"]: "verified" for e in exercises}
     if gap:
         exercises.append(gap)
         verified[gap["id"]] = "unverifiable"
     problems = [p for e in exercises for p in exercise_shape_problems(e)]
     if problems:
         raise PassageRefused(f"{source.id}: malformed exercises: {'; '.join(problems[:3])}")
-    return {"passage": passage, "exercises": exercises, "verification": {"method": VERIFY_METHOD, "status": "verified", "exercises": verified}}
+    verification = {"method": VERIFY_METHOD, "status": "verified", "exercises": verified}
+    if flags:
+        verification["flags"] = flags
+    return {"passage": passage, "exercises": exercises, "verification": verification}
