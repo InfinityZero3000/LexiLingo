@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/gem_counter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/inventory_item.dart';
@@ -28,6 +32,7 @@ class _Repo implements GamificationRepository {
 
   final int gems;
   int purchases = 0;
+  Completer<bool>? confirmation;
 
   @override
   Future<WalletEntity> getWallet() async =>
@@ -39,7 +44,7 @@ class _Repo implements GamificationRepository {
   @override
   Future<bool> purchaseItem(String itemId, {int quantity = 1}) async {
     purchases++;
-    return true;
+    return confirmation?.future ?? true;
   }
 
   @override
@@ -80,7 +85,7 @@ void main() {
   testWidgets('a bundle shows its contents before and after buying, once', (
     tester,
   ) async {
-    final repo = _Repo();
+    final repo = _Repo()..confirmation = Completer<bool>();
     await _pumpShop(tester, repo);
 
     // Two taps before the first confirmation is up must not stack a second one.
@@ -93,8 +98,21 @@ void main() {
     expect(find.text('×3'), findsNWidgets(2));
 
     await tester.tap(find.text('shop.purchase'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(repo.purchases, 1);
+    expect(find.byType(FxCelebrationStage), findsNothing);
+    repo.confirmation!.complete(true);
+    await tester.pumpAndSettle();
+    final stage = tester.widget<FxCelebrationStage>(
+      find.byType(FxCelebrationStage),
+    );
+    expect(stage.eventId, startsWith('purchase:'));
+    expect(stage.intensity, FxIntensity.grand);
+    expect(stage.animateInitial, isTrue);
+    tester.element(find.byType(FxCelebrationStage)).markNeedsBuild();
+    await tester.pump();
+    expect(FxFrameMonitor.instance.activeEffects, 0);
     expect(find.text('shop.bundleAdded'), findsOneWidget);
     expect(find.text('Skip Token'), findsOneWidget);
     expect(find.text('shop.inventoryTitle'), findsOneWidget);
@@ -113,6 +131,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('shop.notEnoughGems'), findsOneWidget);
     expect(repo.purchases, 0);
+    expect(tester.widget<FxNudge>(find.byType(FxNudge)).eventId, 1);
+    expect(find.byType(FxCelebrationStage), findsNothing);
   });
 
   testWidgets('the reveal is complete at once with animations off', (
@@ -136,5 +156,26 @@ void main() {
       ),
     );
     expect(fades.map((f) => f.opacity.value), everyElement(1));
+  });
+
+  testWidgets('balance only counts a change between known amounts', (tester) async {
+    Future<void> balance(int? gems) => tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: GemCounter(gems: gems))),
+    );
+
+    await balance(null);
+    expect(find.text('—'), findsOneWidget);
+    await balance(100);
+    expect(find.text('100'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    await balance(100);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    await balance(30);
+    expect(FxFrameMonitor.instance.activeEffects, 1);
+    await tester.pumpAndSettle();
+    expect(find.text('30'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await balance(30);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
   });
 }

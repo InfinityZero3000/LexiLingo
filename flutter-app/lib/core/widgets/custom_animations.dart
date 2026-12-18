@@ -1,13 +1,69 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
-/// Collection of lightweight custom animations using CustomPaint
-/// These animations are optimized for performance without external dependencies
+import '../fx/fx.dart';
+import '../theme/app_tokens.dart';
 
-// ============================================================================
-// PULSE ANIMATION - For buttons, icons, notifications
-// ============================================================================
+abstract class _OneShot<T extends StatefulWidget> extends State<T>
+    with TickerProviderStateMixin {
+  AnimationController? _clock;
+  bool _started = false;
+  bool _finished = false;
+  Duration get duration;
+  bool get enabled => true;
+  VoidCallback? get onComplete => null;
+  Animation<double> get progress => _clock ?? kAlwaysCompleteAnimation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final reduced = FxPolicy.reduced(context);
+    final visible = TickerMode.of(context);
+    if (!enabled) {
+      _clock?.dispose();
+      _clock = null;
+      _started = _finished = false;
+    } else if (reduced || duration <= Duration.zero) {
+      _clock?.dispose();
+      _clock = null;
+      _started = true;
+      _finish();
+    } else if (!_started && visible) {
+      _started = true;
+      _clock = AnimationController(vsync: this, duration: duration);
+      _clock!.forward().then((_) => _finish());
+    }
+  }
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    if (onComplete != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) onComplete?.call();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.dispose();
+    super.dispose();
+  }
+}
 
 /// Animated pulse effect around a widget
 class PulseAnimation extends StatefulWidget {
@@ -21,7 +77,7 @@ class PulseAnimation extends StatefulWidget {
     super.key,
     required this.child,
     this.color = AppColors.primary,
-    this.maxRadius = 30,
+    this.maxRadius = AppSpacing.xxl - AppBorderWidth.regular,
     this.duration = const Duration(milliseconds: 1500),
     this.enabled = true,
   });
@@ -30,56 +86,26 @@ class PulseAnimation extends StatefulWidget {
   State<PulseAnimation> createState() => _PulseAnimationState();
 }
 
-class _PulseAnimationState extends State<PulseAnimation>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _PulseAnimationState extends _OneShot<PulseAnimation> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this);
-    if (widget.enabled) {
-      _controller.repeat();
-    }
-  }
+  bool get enabled => widget.enabled;
 
   @override
-  void didUpdateWidget(PulseAnimation oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.enabled && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!widget.enabled && _controller.isAnimating) {
-      _controller.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _PulsePainter(
-            progress: _controller.value,
-            color: widget.color,
-            maxRadius: widget.maxRadius,
-          ),
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _PulsePainter(
+      progress: progress,
+      color: widget.color,
+      maxRadius: widget.maxRadius,
+    ),
+    child: widget.child,
+  );
 }
 
 class _PulsePainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final Color color;
   final double maxRadius;
 
@@ -87,23 +113,26 @@ class _PulsePainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.maxRadius,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
+    if (progress >= 1) return;
     final center = Offset(size.width / 2, size.height / 2);
     final baseRadius = math.min(size.width, size.height) / 2;
 
     // Draw multiple expanding rings
+    final paint = Paint();
     for (int i = 0; i < 3; i++) {
       final ringProgress = (progress + i * 0.33) % 1.0;
       final radius = baseRadius + (maxRadius * ringProgress);
       final opacity = (1.0 - ringProgress) * 0.5;
 
-      final paint = Paint()
+      paint
         ..color = color.withValues(alpha: opacity)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0 * (1.0 - ringProgress);
+        ..strokeWidth = AppBorderWidth.regular * (1.0 - ringProgress);
 
       canvas.drawCircle(center, radius, paint);
     }
@@ -111,7 +140,9 @@ class _PulsePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PulsePainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.maxRadius != maxRadius;
 }
 
 // ============================================================================
@@ -137,52 +168,53 @@ class ShimmerEffect extends StatefulWidget {
   State<ShimmerEffect> createState() => _ShimmerEffectState();
 }
 
-class _ShimmerEffectState extends State<ShimmerEffect>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _ShimmerEffectState extends _OneShot<ShimmerEffect> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this)
-      ..repeat();
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: _ShimmerPainter(
+      progress,
+      widget.baseColor,
+      widget.highlightColor,
+    ),
+    child: widget.child,
+  );
+}
+
+class _ShimmerPainter extends CustomPainter {
+  final Animation<double> clock;
+  final Color base, highlight;
+  _ShimmerPainter(this.clock, this.base, this.highlight) : super(repaint: clock);
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return ShaderMask(
-          shaderCallback: (bounds) {
-            return LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                widget.baseColor,
-                widget.highlightColor,
-                widget.baseColor,
-              ],
-              stops: [
-                _controller.value - 0.3,
-                _controller.value,
-                _controller.value + 0.3,
-              ].map((s) => s.clamp(0.0, 1.0)).toList(),
-            ).createShader(bounds);
-          },
-          blendMode: BlendMode.srcATop,
-          child: child,
-        );
-      },
-      child: widget.child,
+  void paint(Canvas canvas, Size size) {
+    if (clock.value >= 1 || size.isEmpty) return;
+    final center = clock.value * 1.6 - .3;
+    final bounds = Offset.zero & size;
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        base.withValues(alpha: 0),
+        highlight.withValues(alpha: .45),
+        base.withValues(alpha: 0),
+      ],
+      stops: [
+        (center - .3).clamp(0.0, 1.0),
+        center.clamp(0.0, 1.0),
+        (center + .3).clamp(0.0, 1.0),
+      ],
     );
+    canvas.drawRect(bounds, Paint()..shader = gradient.createShader(bounds));
   }
+
+  @override
+  bool shouldRepaint(_ShimmerPainter oldDelegate) =>
+      clock != oldDelegate.clock ||
+      base != oldDelegate.base ||
+      highlight != oldDelegate.highlight;
 }
 
 // ============================================================================
@@ -199,7 +231,7 @@ class WaveAnimation extends StatefulWidget {
   const WaveAnimation({
     super.key,
     this.color = AppColors.primary,
-    this.height = 100,
+    this.height = AppSpacing.xxl * 3 + AppSpacing.xs,
     this.waveCount = 3,
     this.duration = const Duration(seconds: 3),
   });
@@ -208,43 +240,23 @@ class WaveAnimation extends StatefulWidget {
   State<WaveAnimation> createState() => _WaveAnimationState();
 }
 
-class _WaveAnimationState extends State<WaveAnimation>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _WaveAnimationState extends _OneShot<WaveAnimation> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this)
-      ..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _WavePainter(
-            progress: _controller.value,
-            color: widget.color,
-            waveCount: widget.waveCount,
-          ),
-          size: Size(double.infinity, widget.height),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _WavePainter(
+      progress: progress,
+      color: widget.color,
+      waveCount: widget.waveCount,
+    ),
+    size: Size(double.infinity, widget.height),
+  );
 }
 
 class _WavePainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final Color color;
   final int waveCount;
 
@@ -252,16 +264,18 @@ class _WavePainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.waveCount,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
+    final paint = Paint();
     for (int i = 0; i < waveCount; i++) {
       final opacity = 0.3 - (i * 0.08);
       final amplitude = size.height * (0.3 - i * 0.05);
       final phaseShift = progress * 2 * math.pi + (i * math.pi / 3);
 
-      final paint = Paint()
+      paint
         ..color = color.withValues(alpha: opacity.clamp(0.1, 0.3))
         ..style = PaintingStyle.fill;
 
@@ -284,7 +298,9 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WavePainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.waveCount != waveCount;
 }
 
 // ============================================================================
@@ -300,53 +316,45 @@ class FloatingParticles extends StatefulWidget {
   const FloatingParticles({
     super.key,
     this.particleCount = 20,
-    this.color = Colors.white,
-    this.maxSize = 8,
+    this.color = AppColors.surfaceLight,
+    this.maxSize = AppSpacing.sm,
   });
 
   @override
   State<FloatingParticles> createState() => _FloatingParticlesState();
 }
 
-class _FloatingParticlesState extends State<FloatingParticles>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late List<_Particle> _particles;
-
+class _FloatingParticlesState extends _OneShot<FloatingParticles> {
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(seconds: 10),
-      vsync: this,
-    )..repeat();
+  Duration get duration => const Duration(seconds: 10);
 
-    _particles = List.generate(
-      widget.particleCount,
-      (_) => _Particle.random(widget.maxSize),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  double? _maxSize;
+  List<_Particle> _particles = const [];
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _ParticlesPainter(
-            particles: _particles,
-            progress: _controller.value,
-            color: widget.color,
-          ),
-          size: Size.infinite,
-        );
-      },
+    final cap = FxPolicy.particleCap(
+      FxKind.milestone,
+      reduced: FxPolicy.reduced(context),
+    );
+    final count = widget.particleCount.clamp(0, cap);
+    if (count != _particles.length || widget.maxSize != _maxSize) {
+      _maxSize = widget.maxSize;
+      final random = math.Random(0);
+      _particles = List.generate(
+        count,
+        (_) => _Particle.random(random, widget.maxSize),
+      );
+    }
+    return CustomPaint(
+      painter: count == 0
+          ? null
+          : _ParticlesPainter(
+              particles: _particles,
+              progress: progress,
+              color: widget.color,
+            ),
+      size: Size.infinite,
     );
   }
 }
@@ -366,12 +374,11 @@ class _Particle {
     required this.opacity,
   });
 
-  factory _Particle.random(double maxSize) {
-    final random = math.Random();
+  factory _Particle.random(math.Random random, double maxSize) {
     return _Particle(
       x: random.nextDouble(),
       y: random.nextDouble(),
-      size: random.nextDouble() * maxSize + 2,
+      size: random.nextDouble() * maxSize + AppBorderWidth.regular,
       speed: random.nextDouble() * 0.5 + 0.2,
       opacity: random.nextDouble() * 0.5 + 0.2,
     );
@@ -380,22 +387,24 @@ class _Particle {
 
 class _ParticlesPainter extends CustomPainter {
   final List<_Particle> particles;
-  final double progress;
+  final Animation<double> progress;
   final Color color;
 
   _ParticlesPainter({
     required this.particles,
     required this.progress,
     required this.color,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
+    final paint = Paint();
     for (final particle in particles) {
       final x = particle.x * size.width;
       final y = ((particle.y + progress * particle.speed) % 1.0) * size.height;
 
-      final paint = Paint()
+      paint
         ..color = color.withValues(alpha: particle.opacity)
         ..style = PaintingStyle.fill;
 
@@ -405,7 +414,9 @@ class _ParticlesPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ParticlesPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.particles != particles;
 }
 
 // ============================================================================
@@ -425,8 +436,8 @@ class AnimatedProgressRing extends StatefulWidget {
   const AnimatedProgressRing({
     super.key,
     required this.progress,
-    this.size = 100,
-    this.strokeWidth = 8,
+    this.size = AppSpacing.xxl * 3 + AppSpacing.xs,
+    this.strokeWidth = AppSpacing.sm,
     this.progressColor = AppColors.primary,
     this.backgroundColor = AppColors.grey300,
     this.child,
@@ -438,66 +449,63 @@ class AnimatedProgressRing extends StatefulWidget {
 }
 
 class _AnimatedProgressRingState extends State<AnimatedProgressRing>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-  double _previousProgress = 0;
+    with TickerProviderStateMixin {
+  AnimationController? _clock;
+  Animation<double>? _value;
+  double? _target;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this);
-    _updateAnimation();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
   }
 
   @override
   void didUpdateWidget(AnimatedProgressRing oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.progress != widget.progress) {
-      _previousProgress = oldWidget.progress;
-      _updateAnimation();
-    }
+    _sync();
   }
 
-  void _updateAnimation() {
-    _animation = Tween<double>(
-      begin: _previousProgress,
-      end: widget.progress,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-    _controller.forward(from: 0);
+  void _sync() {
+    final target = widget.progress.clamp(0.0, 1.0);
+    if (FxPolicy.reduced(context) || widget.duration <= Duration.zero) {
+      _clock?.dispose();
+      _clock = null;
+      _value = AlwaysStoppedAnimation(target);
+    } else if (_target != target) {
+      final clock = _clock ??= AnimationController(vsync: this);
+      _value = Tween<double>(begin: _value?.value ?? 0, end: target)
+        .chain(CurveTween(curve: Curves.easeOutCubic)).animate(clock);
+      clock
+        ..duration = widget.duration
+        ..forward(from: 0);
+    }
+    _target = target;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _clock?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _ProgressRingPainter(
-            progress: _animation.value,
-            strokeWidth: widget.strokeWidth,
-            progressColor: widget.progressColor,
-            backgroundColor: widget.backgroundColor,
-          ),
-          child: SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: Center(child: widget.child),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ProgressRingPainter(
+      progress: _value!,
+      strokeWidth: widget.strokeWidth,
+      progressColor: widget.progressColor,
+      backgroundColor: widget.backgroundColor,
+    ),
+    child: SizedBox.square(
+      dimension: widget.size,
+      child: Center(child: widget.child),
+    ),
+  );
 }
 
 class _ProgressRingPainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final double strokeWidth;
   final Color progressColor;
   final Color backgroundColor;
@@ -507,10 +515,11 @@ class _ProgressRingPainter extends CustomPainter {
     required this.strokeWidth,
     required this.progressColor,
     required this.backgroundColor,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
 
@@ -542,7 +551,10 @@ class _ProgressRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ProgressRingPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.progressColor != progressColor ||
+      oldDelegate.backgroundColor != backgroundColor;
 }
 
 // ============================================================================
@@ -558,7 +570,7 @@ class RippleEffect extends StatefulWidget {
   const RippleEffect({
     super.key,
     required this.child,
-    this.rippleColor = Colors.white,
+    this.rippleColor = AppColors.surfaceLight,
     this.onTap,
   });
 
@@ -567,59 +579,55 @@ class RippleEffect extends StatefulWidget {
 }
 
 class _RippleEffectState extends State<RippleEffect>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+    with TickerProviderStateMixin {
+  AnimationController? _clock;
   Offset? _tapPosition;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 400),
-      vsync: this,
-    );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FxPolicy.reduced(context)) {
+      _clock?.dispose();
+      _clock = null;
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _clock?.dispose();
     super.dispose();
   }
 
   void _handleTap(TapDownDetails details) {
-    setState(() {
-      _tapPosition = details.localPosition;
-    });
-    _controller.forward(from: 0);
+    if (!FxPolicy.reduced(context) && TickerMode.of(context)) {
+      setState(() {
+        _tapPosition = details.localPosition;
+        _clock ??= AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 400),
+        );
+        _clock!.forward(from: 0);
+      });
+    }
     widget.onTap?.call();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: _handleTap,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          return CustomPaint(
-            painter: _tapPosition != null
-                ? _RipplePainter(
-                    progress: _controller.value,
-                    center: _tapPosition!,
-                    color: widget.rippleColor,
-                  )
-                : null,
-            child: child,
-          );
-        },
-        child: widget.child,
+  Widget build(BuildContext context) => GestureDetector(
+    onTapDown: _handleTap,
+    child: CustomPaint(
+      painter: _clock == null ? null : _RipplePainter(
+        progress: _clock!,
+        center: _tapPosition!,
+        color: widget.rippleColor,
       ),
-    );
-  }
+      child: widget.child,
+    ),
+  );
 }
 
 class _RipplePainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final Offset center;
   final Color color;
 
@@ -627,10 +635,11 @@ class _RipplePainter extends CustomPainter {
     required this.progress,
     required this.center,
     required this.color,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
     final maxRadius = math.sqrt(
       size.width * size.width + size.height * size.height,
     );
@@ -646,7 +655,9 @@ class _RipplePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RipplePainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.center != center;
 }
 
 // ============================================================================
@@ -664,7 +675,7 @@ class BreathingGlow extends StatefulWidget {
     super.key,
     required this.child,
     this.glowColor = AppColors.primary,
-    this.maxBlur = 20,
+    this.maxBlur = AppSpacing.lg + AppSpacing.xs,
     this.duration = const Duration(milliseconds: 2000),
   });
 
@@ -672,47 +683,33 @@ class BreathingGlow extends StatefulWidget {
   State<BreathingGlow> createState() => _BreathingGlowState();
 }
 
-class _BreathingGlowState extends State<BreathingGlow>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _BreathingGlowState extends _OneShot<BreathingGlow> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this)
-      ..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final blur = widget.maxBlur * _controller.value;
-        return Container(
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                color: widget.glowColor.withValues(
-                  alpha: 0.3 + 0.3 * _controller.value,
-                ),
-                blurRadius: blur,
-                spreadRadius: blur / 4,
-              ),
-            ],
-          ),
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: progress,
+    builder: (_, child) {
+      final strength = Curves.easeInOut.transform(
+        1 - (progress.value * 2 - 1).abs(),
+      );
+      final blur = widget.maxBlur * strength;
+      return Container(
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(
+              color: widget.glowColor.withValues(alpha: .6 * strength),
+              blurRadius: blur,
+              spreadRadius: blur / 4,
+            ),
+          ],
+        ),
+        child: child,
+      );
+    },
+    child: widget.child,
+  );
 }
 
 // ============================================================================
@@ -730,8 +727,8 @@ class AnimatedGradientBorder extends StatefulWidget {
   const AnimatedGradientBorder({
     super.key,
     required this.child,
-    this.borderWidth = 2,
-    this.borderRadius = 12,
+    this.borderWidth = AppBorderWidth.regular,
+    this.borderRadius = AppRadius.md,
     this.colors = const [
       AppColors.primary,
       AppColors.purple,
@@ -745,48 +742,27 @@ class AnimatedGradientBorder extends StatefulWidget {
   State<AnimatedGradientBorder> createState() => _AnimatedGradientBorderState();
 }
 
-class _AnimatedGradientBorderState extends State<AnimatedGradientBorder>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _AnimatedGradientBorderState extends _OneShot<AnimatedGradientBorder> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this)
-      ..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _GradientBorderPainter(
-            progress: _controller.value,
-            borderWidth: widget.borderWidth,
-            borderRadius: widget.borderRadius,
-            colors: widget.colors,
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(widget.borderWidth),
-            child: child,
-          ),
-        );
-      },
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _GradientBorderPainter(
+      progress: progress,
+      borderWidth: widget.borderWidth,
+      borderRadius: widget.borderRadius,
+      colors: widget.colors,
+    ),
+    child: Padding(
+      padding: EdgeInsets.all(widget.borderWidth),
       child: widget.child,
-    );
-  }
+    ),
+  );
 }
 
 class _GradientBorderPainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final double borderWidth;
   final double borderRadius;
   final List<Color> colors;
@@ -796,10 +772,11 @@ class _GradientBorderPainter extends CustomPainter {
     required this.borderWidth,
     required this.borderRadius,
     required this.colors,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
     final rect = Rect.fromLTWH(
       borderWidth / 2,
       borderWidth / 2,
@@ -810,7 +787,7 @@ class _GradientBorderPainter extends CustomPainter {
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(borderRadius));
 
     final gradient = SweepGradient(
-      startAngle: progress * 2 * math.pi,
+      transform: GradientRotation(progress * 2 * math.pi),
       colors: colors,
     );
 
@@ -824,7 +801,10 @@ class _GradientBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GradientBorderPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.borderWidth != borderWidth ||
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.colors != colors;
 }
 
 // ============================================================================
@@ -840,7 +820,7 @@ class AnimatedCheckmark extends StatefulWidget {
 
   const AnimatedCheckmark({
     super.key,
-    this.size = 80,
+    this.size = AppSpacing.xxl * 2 + AppSpacing.lg,
     this.color = AppColors.greenSuccessBright,
     this.duration = const Duration(milliseconds: 800),
     this.onComplete,
@@ -850,53 +830,32 @@ class AnimatedCheckmark extends StatefulWidget {
   State<AnimatedCheckmark> createState() => _AnimatedCheckmarkState();
 }
 
-class _AnimatedCheckmarkState extends State<AnimatedCheckmark>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _AnimatedCheckmarkState extends _OneShot<AnimatedCheckmark> {
+  @override
+  Duration get duration => widget.duration;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(duration: widget.duration, vsync: this);
-
-    _controller.forward().then((_) {
-      widget.onComplete?.call();
-    });
-  }
+  VoidCallback? get onComplete => widget.onComplete;
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _CheckmarkPainter(
-            progress: _controller.value,
-            color: widget.color,
-          ),
-          size: Size(widget.size, widget.size),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _CheckmarkPainter(progress: progress, color: widget.color),
+    size: Size.square(widget.size),
+  );
 }
 
 class _CheckmarkPainter extends CustomPainter {
-  final double progress;
+  final Animation<double> progress;
   final Color color;
 
-  _CheckmarkPainter({required this.progress, required this.color});
+  _CheckmarkPainter({required this.progress, required this.color})
+      : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = this.progress.value;
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 4;
+    final radius = size.width / 2 - AppSpacing.xs;
 
     // Circle background
     final circleProgress = (progress * 2).clamp(0.0, 1.0);
@@ -909,7 +868,7 @@ class _CheckmarkPainter extends CustomPainter {
     final borderPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = AppBorderWidth.regular + AppBorderWidth.hairline
       ..strokeCap = StrokeCap.round;
 
     canvas.drawArc(
@@ -926,7 +885,7 @@ class _CheckmarkPainter extends CustomPainter {
       final checkPaint = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
+        ..strokeWidth = AppBorderWidth.regular * 2
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
 
@@ -955,5 +914,5 @@ class _CheckmarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CheckmarkPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }

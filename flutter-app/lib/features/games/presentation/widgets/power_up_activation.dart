@@ -1,9 +1,6 @@
-import 'dart:async';
-import 'dart:ui' show FrameTiming;
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'power_up_art.dart';
@@ -132,35 +129,13 @@ class _Stage extends StatefulWidget {
 
 /// Only the newest visual survives. Gameplay never waits on the clock and
 /// pending layout callbacks cannot resurrect a previous question's effect.
-class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
-  late final AnimationController _clock;
-  DateTime? _liteUntil;
+class _StageState extends State<_Stage> with TickerProviderStateMixin {
+  AnimationController? _clock;
+  Animation<double>? _flight;
+  Animation<double>? _banner;
+  VoidCallback? _endMonitor;
   Rect _bounds = Rect.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    _clock = AnimationController(vsync: this);
-    WidgetsBinding.instance.addTimingsCallback(_watchFrames);
-  }
-
-  // Only sample active flights. Reduce the next burst after repeated
-  // slow raster frames; don't change particle count halfway through a flight.
-  void _watchFrames(List<FrameTiming> frames) {
-    if (_lite ||
-        _last == null ||
-        DateTime.now().difference(_last!) > const Duration(milliseconds: 1500))
-      return;
-    if (frames
-            .where((f) => f.rasterDuration.inMicroseconds > 16667)
-            .take(2)
-            .length ==
-        2) {
-      _liteUntil = DateTime.now().add(const Duration(seconds: 8));
-    }
-  }
-
-  Timer? _hide;
+  int _sparks = 0;
   int _generation = 0;
   String? _text;
   String? _type;
@@ -178,24 +153,56 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
     return point.isFinite ? point : null;
   }
 
+  void _stopFlight() {
+    _endMonitor?.call();
+    _endMonitor = null;
+    _moving = false;
+  }
+
+  void _stopClock() {
+    _clock?.dispose();
+    _clock = null;
+    _flight = null;
+    _banner = null;
+    _stopFlight();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FxPolicy.reduced(context)) {
+      _stopFlight();
+      _banner = null;
+      if (_ending) clear();
+    }
+  }
+
   void clear() {
     _generation++;
-    _hide?.cancel();
-    _clock.stop();
+    _clock?.stop();
+    _stopFlight();
     if (_type != null) {
       setState(() {
         _type = null;
         _text = null;
-        _moving = false;
       });
     }
   }
 
+  void _tick() {
+    if (_clock!.isCompleted) {
+      clear();
+    } else if (_moving && _flight!.value >= 1) {
+      setState(_stopFlight);
+    }
+  }
+
   void expire(String type, GlobalKey key) {
-    if (_clock.isAnimating || MediaQuery.disableAnimationsOf(context)) return;
+    if (_moving || FxPolicy.reduced(context)) return;
     final point = _position(key);
-    if (point != null && (_type == null || _type == type))
+    if (point != null && (_type == null || _type == type)) {
       play(type, key, null, point);
+    }
   }
 
   void play(String type, GlobalKey key, String? label, Offset? origin) {
@@ -203,7 +210,7 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
     clear();
     final generation = _generation;
     final ending = label == null;
-    if (!ending) unawaited(HapticFeedback.lightImpact());
+    if (!ending) FxPolicy.haptic(FxHaptic.reward);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
           generation != _generation ||
@@ -227,45 +234,41 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
       _from = origin == null ? fallback : box.globalToLocal(origin);
       if (!_from.isFinite) _from = fallback;
       _ending = ending;
-      _lite =
-          rapid ||
-          size.shortestSide < 360 ||
-          (_liteUntil?.isAfter(now) ?? false);
-      // 112 px encloses the longest spark and the curved flight.
-      _bounds = Rect.fromPoints(
-        _from,
-        _to,
-      ).inflate(112).intersect(Offset.zero & size);
-      _moving = !MediaQuery.disableAnimationsOf(context);
+      _lite = rapid || FxPolicy.isLite;
+      _moving = !FxPolicy.reduced(context);
+      if (!_moving && ending) return;
+      final flightMs = ending ? 380 : (rapid ? 460 : 720);
+      final totalMs = label == null
+          ? flightMs
+          : (label.length > 28 ? 2200 : 1350);
+      _clock?.dispose();
+      final clock = _clock = AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addListener(() {
+        if (_generation == generation) _tick();
+      });
+      clock.duration = Duration(milliseconds: totalMs);
+      if (_moving) {
+        _sparks = (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
+                FxPolicy.density(context))
+            .round();
+        _bounds = Rect.fromPoints(_from, _to)
+            .inflate(AppSpacing.xxl * 3 + AppSpacing.lg)
+            .intersect(Offset.zero & size);
+        _flight = clock.drive(
+          CurveTween(curve: Interval(0, flightMs / totalMs)),
+        );
+        _banner = clock.drive(CurveTween(curve: Interval(0, 240 / totalMs)));
+        _endMonitor = FxFrameMonitor.instance.begin(context);
+      } else {
+        _banner = null;
+      }
+      clock.forward();
       setState(() {
         _type = type;
         _text = label;
       });
-      if (_moving) {
-        _clock.duration = Duration(
-          milliseconds: ending
-              ? 380
-              : rapid
-              ? 460
-              : 720,
-        );
-        _clock.forward(from: 0).whenCompleteOrCancel(() {
-          if (!mounted || generation != _generation) return;
-          if (ending) {
-            clear();
-          } else {
-            setState(() => _moving = false);
-          }
-        });
-      }
-      if (label != null) {
-        _hide = Timer(
-          Duration(milliseconds: label.length > 28 ? 2200 : 1350),
-          clear,
-        );
-      } else if (!_moving) {
-        clear();
-      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -273,9 +276,7 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _generation++;
-    _hide?.cancel();
-    WidgetsBinding.instance.removeTimingsCallback(_watchFrames);
-    _clock.dispose();
+    _stopClock();
     super.dispose();
   }
 
@@ -292,14 +293,19 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (visible && _moving && !MediaQuery.disableAnimationsOf(context))
+        if (visible && _text != null && FxPolicy.reduced(context))
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => clear(),
+          ),
+        if (visible && _moving)
           Positioned.fromRect(
             rect: _bounds,
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
                   painter: _FlightPainter(
-                    _clock,
+                    _flight!,
                     type,
                     accent,
                     ink,
@@ -307,6 +313,7 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
                     _to - _bounds.topLeft,
                     _ending,
                     _lite,
+                    _sparks,
                   ),
                 ),
               ),
@@ -327,20 +334,10 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
                       liveRegion: true,
                       label: _text,
                       excludeSemantics: true,
-                      child: TweenAnimationBuilder<double>(
-                        key: ValueKey(_generation),
-                        tween: Tween(
-                          begin: MediaQuery.disableAnimationsOf(context)
-                              ? 1.0
-                              : 0.0,
-                          end: 1.0,
-                        ),
-                        duration: const Duration(milliseconds: 145),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, value, child) => Transform.translate(
-                          offset: Offset(0, 10 * (1 - value)),
-                          child: Opacity(opacity: value, child: child),
-                        ),
+                      child: FxPop(
+                        eventId: 'use:$type:$_generation',
+                        animateInitial: true,
+                        timeline: _banner,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: accent,
@@ -348,8 +345,8 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.sm,
                             ),
                             child: Text(
                               _text!,
@@ -387,12 +384,14 @@ class _FlightPainter extends CustomPainter {
     this.to,
     this.ending,
     this.lite,
+    this.sparks,
   ) : super(repaint: clock);
   final Animation<double> clock;
   final String type;
   final Color accent, ink;
   final Offset from, to;
   final bool ending, lite;
+  final int sparks;
   @override
   void paint(Canvas canvas, Size size) => drawPowerUpFlight(
     canvas,
@@ -404,9 +403,19 @@ class _FlightPainter extends CustomPainter {
     clock.value,
     ending: ending,
     lite: lite,
+    sparks: sparks,
   );
   @override
-  bool shouldRepaint(_FlightPainter old) => true;
+  bool shouldRepaint(_FlightPainter old) =>
+      clock != old.clock ||
+      type != old.type ||
+      accent != old.accent ||
+      ink != old.ink ||
+      from != old.from ||
+      to != old.to ||
+      ending != old.ending ||
+      lite != old.lite ||
+      sparks != old.sparks;
 }
 
 class PowerUpGlyph extends CustomPainter {

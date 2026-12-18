@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:lexilingo_app/core/fx/fx.dart';
+
 /// All glyphs use a 48-unit design grid centred on the origin. The tray and
 /// flight share the same artwork. No image decoding or font lookup per frame.
 void drawPowerUp(Canvas c, String type, Color ink, double beat) {
@@ -130,6 +132,7 @@ void drawPowerUpFlight(
   double t, {
   bool ending = false,
   bool lite = false,
+  int? sparks,
 }) {
   if (t <= 0 || t >= 1) return;
   final travel = ending ? 1.0 : _out(_unit(t / .39));
@@ -163,7 +166,8 @@ void drawPowerUpFlight(
         ..strokeWidth = 3.5 - 2 * phase;
       c.drawCircle(Offset.zero, 32 + (44 - 9 * j) * _out(phase), paint);
     }
-    final count = lite ? 6 : 14;
+    final cap = FxPolicy.particleCap(FxKind.reward, lite: lite);
+    final count = (sparks ?? cap).clamp(0, cap);
     for (var i = 0; i < count; i++) {
       final delay = (i * 7 % 11) * .018;
       final a = _unit((u - delay) / (1 - delay));

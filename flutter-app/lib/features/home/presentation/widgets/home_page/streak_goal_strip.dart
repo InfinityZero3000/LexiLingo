@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart' show homeMotion;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -6,10 +8,8 @@ import 'package:lexilingo_app/core/theme/app_tactile_theme.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/glassmorphic_components.dart'
     as glass;
-import 'package:lexilingo_app/core/widgets/lottie_animation_widget.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/daily_goal_sheet.dart';
-import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/points_calendar_dialog.dart';
 import 'package:lexilingo_app/features/user/presentation/providers/settings_provider.dart';
@@ -66,6 +66,7 @@ class StreakGoalStrip extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Semantics(
+                        liveRegion: streak != null,
                         button: streak != null,
                         label: 'home.streakSemantics'.tr(
                           namedArgs: {
@@ -105,19 +106,27 @@ class StreakGoalStrip extends StatelessWidget {
                                         Row(
                                           children: [
                                             Flexible(
-                                              child: CountUpText(
-                                                value: streakDays,
-                                                format: (v) =>
-                                                    'home.dayStreakCount'.tr(
-                                                      namedArgs: {'count': '$v'},
-                                                    ),
-                                                style: theme
-                                                    .textTheme
-                                                    .titleMedium
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
+                                              child: FxCount(
+                                                value: streak?.currentStreak,
+                                                eventId: streak?.currentStreak,
+                                                builder: (_, value) => Text(
+                                                  'home.dayStreakCount'.tr(
+                                                    namedArgs: {
+                                                      'count': streak == null
+                                                          ? '$streakDays'
+                                                          : '$value',
+                                                    },
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleMedium
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                ),
                                               ),
                                             ),
                                             if (streakProvider.freezeCount >
@@ -173,6 +182,7 @@ class StreakGoalStrip extends StatelessWidget {
                     ),
                     Semantics(
                       button: true,
+                      liveRegion: home.hasDailyXP,
                       label: 'home.dailyGoalSemantics'.tr(
                         namedArgs: {
                           'earned': '$earnedXP',
@@ -199,13 +209,17 @@ class StreakGoalStrip extends StatelessWidget {
                                   isDark: isDark,
                                 ),
                                 const SizedBox(height: 6),
-                                Text(
-                                  '$earnedXP/$goalXP XP',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: percentage >= 1
-                                        ? _success(isDark)
-                                        : AppColorRoles.primaryDeep(isDark),
+                                FxCount(
+                                  value: home.hasDailyXP ? earnedXP : null,
+                                  eventId: earnedXP,
+                                  builder: (_, value) => Text(
+                                    '$value/$goalXP XP',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: percentage >= 1
+                                          ? _success(isDark)
+                                          : AppColorRoles.primaryDeep(isDark),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -296,27 +310,10 @@ class _Flame extends StatelessWidget {
         color: AppColors.grey500,
       );
     }
-    if (streakDays >= 30) {
-      return const LottieAnimationWidget.fire(width: 36, height: 36);
-    }
-    if (streakDays >= 7) {
-      return const LottieAnimationWidget.flame(width: 36, height: 36);
-    }
-    return ShaderMask(
-      shaderCallback: (bounds) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          AppColors.accentYellow,
-          AppColors.deepOrange,
-          AppColors.errorDark,
-        ],
-      ).createShader(bounds),
-      child: const Icon(
-        Icons.local_fire_department_rounded,
-        size: 28,
-        color: AppColors.textInverted,
-      ),
+    return const Icon(
+      Icons.local_fire_department_rounded,
+      size: AppSpacing.xxl,
+      color: AppColors.deepOrange,
     );
   }
 }

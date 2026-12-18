@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
+import '../fx/fx.dart';
+
 /// Celebration overlay widget with Lottie confetti animation
 /// Used when user completes a lesson, course, or achievement
 class CelebrationOverlay extends StatefulWidget {
@@ -24,76 +26,77 @@ class CelebrationOverlay extends StatefulWidget {
 }
 
 class _CelebrationOverlayState extends State<CelebrationOverlay>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  bool _showConfetti = false;
+    with TickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _active = false;
+  int _generation = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this);
-
-    if (widget.show) {
-      _startCelebration();
-    }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
   }
 
   @override
   void didUpdateWidget(CelebrationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.show && !oldWidget.show) {
-      _startCelebration();
-    }
+    _sync();
   }
 
-  void _startCelebration() {
-    setState(() {
-      _showConfetti = true;
-    });
-
-    Future.delayed(widget.duration, () {
-      if (mounted) {
-        setState(() {
-          _showConfetti = false;
-        });
-        widget.onComplete?.call();
-      }
+  void _sync() {
+    final reduced = FxPolicy.reduced(context);
+    if (!widget.show) {
+      _generation++;
+      _active = false;
+      _controller?.dispose();
+      _controller = null;
+      return;
+    }
+    if (_active && (!reduced || _controller == null)) return;
+    _active = true;
+    final generation = ++_generation;
+    if (reduced || widget.duration <= Duration.zero) {
+      _controller?.dispose();
+      _controller = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation == _generation) widget.onComplete?.call();
+      });
+      return;
+    }
+    _controller = AnimationController(vsync: this, duration: widget.duration);
+    _controller!.forward().then((_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _controller!.dispose();
+        _controller = null;
+      });
+      widget.onComplete?.call();
     });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        widget.child,
-        if (_showConfetti) ...[
-          // Center confetti burst
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Lottie.asset(
-                'animation/Confetti.json',
-                controller: _controller,
-                onLoaded: (composition) {
-                  _controller
-                    ..duration = composition.duration
-                    ..forward();
-                },
-                fit: BoxFit.cover,
-                repeat: false,
-                renderCache: RenderCache.raster,
-              ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      widget.child,
+      if (_controller != null)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Lottie.asset(
+              'animation/Confetti.json',
+              controller: _controller,
+              fit: BoxFit.cover,
+              repeat: false,
             ),
           ),
-        ],
-      ],
-    );
-  }
+        ),
+    ],
+  );
 }
 
 /// Standalone celebration screen for major achievements
@@ -121,204 +124,104 @@ class CelebrationScreen extends StatefulWidget {
   State<CelebrationScreen> createState() => _CelebrationScreenState();
 }
 
-class _CelebrationScreenState extends State<CelebrationScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _confettiController;
-  late AnimationController _scaleController;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _fadeAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _confettiController = AnimationController(vsync: this);
-    _scaleController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _scaleController, curve: Curves.elasticOut),
-    );
-
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _scaleController, curve: Curves.easeIn));
-
-    // Start animations
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        _scaleController.forward();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _confettiController.dispose();
-    _scaleController.dispose();
-    super.dispose();
-  }
-
+class _CelebrationScreenState extends State<CelebrationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     return Scaffold(
-      body: Stack(
-        children: [
-          // Background gradient
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  theme.colorScheme.primary.withValues(alpha: 0.1),
-                  theme.scaffoldBackgroundColor,
-                ],
-              ),
-            ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              theme.colorScheme.primary.withValues(alpha: 0.1),
+              theme.scaffoldBackgroundColor,
+            ],
           ),
-
-          // Confetti animation
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Lottie.asset(
-                'animation/Confetti.json',
-                controller: _confettiController,
-                onLoaded: (composition) {
-                  _confettiController
-                    ..duration = composition.duration
-                    ..forward();
-                },
-                fit: BoxFit.cover,
-                repeat: false,
-                renderCache: RenderCache.raster,
-              ),
-            ),
-          ),
-
-          // Content
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Spacer(flex: 2),
-
-                  // Animated icon
-                  AnimatedBuilder(
-                    animation: _scaleAnimation,
-                    builder: (context, child) {
-                      return Transform.scale(
-                        scale: _scaleAnimation.value,
-                        child: child,
-                      );
-                    },
-                    child: Container(
-                      width: 140,
-                      height: 140,
-                      decoration: BoxDecoration(
-                        color: widget.iconColor.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: widget.iconColor.withValues(alpha: 0.3),
-                            blurRadius: 30,
-                            spreadRadius: 10,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      clipBehavior: Clip.none,
+                      child: FxCelebrationStage(
+                        eventId: 'celebration',
+                        animateInitial: true,
+                        hero: Container(
+                          padding: const EdgeInsets.all(AppSpacing.xxl),
+                          decoration: BoxDecoration(
+                            color: widget.iconColor.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
                           ),
-                        ],
-                      ),
-                      child: Icon(
-                        widget.icon,
-                        size: 80,
-                        color: widget.iconColor,
+                          child: Icon(
+                            widget.icon,
+                            size: AppSpacing.xxl * 2 + AppSpacing.lg,
+                            color: widget.iconColor,
+                          ),
+                        ),
+                        body: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: AppSpacing.xxl),
+                            Text(
+                              widget.title,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            if (widget.subtitle != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                widget.subtitle!,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                            if (widget.xpEarned != null) ...[
+                              const SizedBox(height: AppSpacing.xl),
+                              _buildXpBadge(context),
+                            ],
+                            if (widget.extraContent != null) ...[
+                              const SizedBox(height: AppSpacing.xl),
+                              ...widget.extraContent!,
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-
-                  const SizedBox(height: 32),
-
-                  // Title with fade animation
-                  FadeTransition(
-                    opacity: _fadeAnimation,
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: widget.onContinue,
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                    ),
                     child: Text(
-                      widget.title,
-                      style: theme.textTheme.headlineMedium?.copyWith(
+                      'Continue',
+                      style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ),
-
-                  if (widget.subtitle != null) ...[
-                    const SizedBox(height: 12),
-                    FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: Text(
-                        widget.subtitle!,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  // XP earned badge
-                  if (widget.xpEarned != null)
-                    FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: _buildXpBadge(context),
-                    ),
-
-                  // Extra content
-                  if (widget.extraContent != null) ...[
-                    const SizedBox(height: 24),
-                    ...widget.extraContent!.map(
-                      (w) => FadeTransition(opacity: _fadeAnimation, child: w),
-                    ),
-                  ],
-
-                  const Spacer(flex: 2),
-
-                  // Continue button
-                  FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: widget.onContinue,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: theme.colorScheme.primary,
-                          foregroundColor: theme.colorScheme.onPrimary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
-                        ),
-                        child: Text(
-                          'Continue',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-                ],
-              ),
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -327,7 +230,7 @@ class _CelebrationScreenState extends State<CelebrationScreen>
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.xl,
-        vertical: 12,
+        vertical: AppSpacing.md,
       ),
       decoration: BoxDecoration(
         gradient: LinearGradient(colors: AppColors.goldGradient),
@@ -335,8 +238,8 @@ class _CelebrationScreenState extends State<CelebrationScreen>
         boxShadow: [
           BoxShadow(
             color: AppColors.gold.withValues(alpha: 0.4),
-            blurRadius: 15,
-            spreadRadius: 2,
+            blurRadius: AppSpacing.lg,
+            spreadRadius: AppBorderWidth.regular,
           ),
         ],
       ),
@@ -346,9 +249,9 @@ class _CelebrationScreenState extends State<CelebrationScreen>
           Icon(
             Icons.stars,
             color: Theme.of(context).colorScheme.surface,
-            size: 28,
+            size: AppSpacing.xl + AppSpacing.xs,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.sm),
           Text(
             '+${widget.xpEarned} XP',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -375,8 +278,10 @@ void showCelebration(
   showGeneralDialog(
     context: context,
     barrierDismissible: false,
-    barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 300),
+    barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: .54),
+    transitionDuration: FxPolicy.reduced(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 300),
     pageBuilder: (context, animation, secondaryAnimation) {
       return CelebrationScreen(
         title: title,

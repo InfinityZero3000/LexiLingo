@@ -2,6 +2,7 @@ import 'dart:ui' show PictureRecorder;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_art.dart';
@@ -108,6 +109,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('games.fx.extraTime'), findsNothing);
     expect(find.text('games.fx.timeFreeze'), findsOneWidget);
+    expect(tester.widget<FxPop>(find.byType(FxPop)).timeline, isNotNull);
+    expect(tester.binding.transientCallbackCount, 1);
     await tester.pump(const Duration(milliseconds: 350));
     fx.activate('extra_heart', {'lives': 1}, Offset.zero);
     await tester.pump();
@@ -116,6 +119,29 @@ void main() {
     expect(find.text('games.fx.extraHeart'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('games.fx.extraHeart'), findsNothing);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('a replacement hint keeps its full deadline', (tester) async {
+    final effects = PowerUpEffects();
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: effects.wrap(const Scaffold()),
+      ),
+    ));
+    effects.activate('extra_time', {}, null);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    effects.activate('translate_hint', {'translation': 'a long translation'}, null);
+    await tester.pump();
+    await tester.pump();
+    final hint = find.textContaining('a long translation');
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(hint, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(hint, findsNothing);
   });
 
   testWidgets('static mode, large text, reset and removal during flight', (
@@ -138,16 +164,52 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('example'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 1);
+    expect(tester.widget<FxPop>(find.byType(FxPop)).timeline, isNull);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
     expect(tester.takeException(), isNull);
     fx.reset();
     await tester.pump();
     expect(find.textContaining('example'), findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
     await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
     fx.activate('skip_token', {}, null);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
+    expect(FxFrameMonitor.instance.activeEffects, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(tester.hasRunningAnimations, isFalse);
     await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('static banner dismisses without swallowing the next tap', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: fx.wrap(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => taps++,
+              child: const Center(child: Text('next')),
+            ),
+          ),
+        ),
+      ),
+    );
+    fx.activate('skip_token', {}, null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('games.fx.skip_token'), findsOneWidget);
+    await tester.tap(find.text('next'));
+    await tester.pump();
+    expect(taps, 1);
+    expect(find.text('games.fx.skip_token'), findsNothing);
   });
 }

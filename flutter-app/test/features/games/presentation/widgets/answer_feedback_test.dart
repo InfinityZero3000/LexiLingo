@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
 
@@ -123,5 +125,78 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Next question'));
     expect(taps, 1);
+  });
+
+  testWidgets('correct answers pop and burst once per question', (
+    tester,
+  ) async {
+    Widget answer(int index) => _app(
+      AnswerFeedbackPanel(
+        verdict: AnswerVerdict.correct,
+        eventId: 'attempt:$index',
+      ),
+    );
+    await tester.pumpWidget(answer(0));
+    await tester.pump();
+    expect(tester.widget<FxBurst>(find.byType(FxBurst)).kind, FxKind.micro);
+    expect(find.byType(FxPop), findsOneWidget);
+    expect(FxFrameMonitor.instance.activeEffects, 2);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(answer(0));
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    await tester.pumpWidget(answer(1));
+    expect(FxFrameMonitor.instance.activeEffects, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('wrong answer nudges once and emits one light impact', (
+    tester,
+  ) async {
+    final impacts = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') impacts.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    Widget answer() => _app(
+      const AnswerFeedbackPanel(
+        verdict: AnswerVerdict.wrong,
+        eventId: 'attempt:0',
+      ),
+    );
+    await tester.pumpWidget(answer());
+    await tester.pump();
+    expect(find.byType(FxNudge), findsOneWidget);
+    expect(find.byType(FxBurst), findsNothing);
+    expect(FxFrameMonitor.instance.activeEffects, 1);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(answer());
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(impacts, ['HapticFeedbackType.lightImpact']);
+  });
+
+  testWidgets('reduced motion keeps the explanation without animating', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: AnswerFeedbackPanel(
+            verdict: AnswerVerdict.correct,
+            eventId: 'attempt:0',
+            explanation: 'Because',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Because'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
   });
 }
