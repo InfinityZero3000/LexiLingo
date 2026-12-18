@@ -158,7 +158,6 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
     from app.routes.vocabulary import get_word_of_day
     from app.services.push_copy import push_language
     from app.services.push_notification_service import PushNotificationService
-    from app.services.rec_policy import enabled
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
 
@@ -196,18 +195,19 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
             tokens = tokens_by_user.get(uid, set())
             if not tokens:
                 continue
-            if enabled(uid):
-                profile = await discovery_profile(db, uid)
-                item = await personalized_word_of_day(db, uid, profile, day=day)
-                if item is not None:
-                    claimed = await db.scalar(update(VocabularyDailyWord).where(
-                        VocabularyDailyWord.user_id == uid,
-                        VocabularyDailyWord.utc_date == day,
-                        VocabularyDailyWord.push_claimed_at.is_(None),
-                    ).values(push_claimed_at=datetime.now(UTC)).returning(VocabularyDailyWord.user_id))
-                    if claimed is None:
-                        skipped += len(tokens)
-                        continue
+            personal = False
+            profile = await discovery_profile(db, uid)
+            item = await personalized_word_of_day(db, uid, profile, day=day)
+            if item is not None:
+                personal = True
+                claimed = await db.scalar(update(VocabularyDailyWord).where(
+                    VocabularyDailyWord.user_id == uid,
+                    VocabularyDailyWord.utc_date == day,
+                    VocabularyDailyWord.push_claimed_at.is_(None),
+                ).values(push_claimed_at=datetime.now(UTC)).returning(VocabularyDailyWord.user_id))
+                if claimed is None:
+                    skipped += len(tokens)
+                    continue
             else:
                 if not legacy_loaded:
                     legacy_loaded = True
@@ -225,7 +225,7 @@ async def send_word_of_day_notification(db: AsyncSession) -> dict:
             if key not in grouped:
                 grouped[key] = (item, set(), set())
             grouped[key][1].update(tokens)
-            if enabled(uid):
+            if personal:
                 grouped[key][2].add(uid)
         # Persist all day assignments before performing external deliveries.
         await db.commit()

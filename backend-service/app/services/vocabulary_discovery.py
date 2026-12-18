@@ -1,4 +1,4 @@
-"""Trusted fresh vocabulary and durable per-learner daily assignments."""
+"""Level-matched fresh vocabulary and durable per-learner daily assignments."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from typing import Any
 
-from sqlalchemy import and_, bindparam, case, cast, exists, func, or_, select, tuple_
+from sqlalchemy import String, bindparam, case, cast, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.db_types import GUID
-from app.crud.vocabulary import _valid_definition_conditions
+from app.crud.vocabulary import _public_condition, _reviewable_conditions
 from app.models.course import Course
 from app.models.learner_state import LearnerConceptState
 from app.models.product_event import ProductEvent
@@ -24,38 +24,38 @@ from app.models.vocabulary import (
     VocabularyFeedback,
     VocabularyItem,
 )
+from app.services.vocabulary_catalog_policy import canonical_topic, normalize_all_tags
 
-VERIFIED_CEFR_SOURCES = ("cefr_j", "octanove", "manual")
 _UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
 
-def _trusted_word():
+def _discoverable_word():
     published = exists(
         select(Course.id).where(
             Course.id == VocabularyItem.course_id, Course.is_published.is_(True)
         )
     )
     return (
-        VocabularyItem.content_status == "trusted",
-        VocabularyItem.cefr_source.in_(VERIFIED_CEFR_SOURCES),
-        VocabularyItem.is_basic.is_(False),
         VocabularyItem.normalized_word != "",
         or_(VocabularyItem.course_id.is_(None), published),
-        *_valid_definition_conditions(),
+        *_reviewable_conditions(),
+        _public_condition(),
     )
 
 
-def eligibility_params(user_id: uuid.UUID) -> dict:
+def eligibility_params(user_id: uuid.UUID, *, day: date | None = None) -> dict:
     now = datetime.now(UTC)
     return {
         "learner_id": user_id,
         "skip_since": now - timedelta(days=30),
         "seen_since": now - timedelta(days=7),
+        # Shuffles the catalogue per learner and day, stable within a day.
+        "seed": f"{user_id}:{day or now.date()}",
     }
 
 
 @cache
-def eligible_words(*, by_id: bool = False, after: bool = False):
+def eligible_words(*, by_id: bool = False, tagged: bool = False):
     """SQL exclusions run before LIMIT and cover every POS of a normalized word."""
     user_id = bindparam("learner_id")
     saved_word = aliased(VocabularyItem)
@@ -107,7 +107,7 @@ def eligible_words(*, by_id: bool = False, after: bool = False):
         )
     )
     query = select(VocabularyItem).where(
-        *_trusted_word(),
+        *_discoverable_word(),
         ~saved,
         ~feedback,
         ~impression,
@@ -116,24 +116,28 @@ def eligible_words(*, by_id: bool = False, after: bool = False):
     if by_id:
         return query.where(VocabularyItem.id.in_(bindparam("word_ids", expanding=True)))
     query = query.where(VocabularyItem.difficulty_level == bindparam("band"))
-    if after:
-        query = query.where(
-            or_(
-                VocabularyItem.usage_frequency < bindparam("frequency"),
-                and_(
-                    VocabularyItem.usage_frequency == bindparam("frequency"),
-                    tuple_(VocabularyItem.normalized_word, VocabularyItem.id)
-                    > tuple_(bindparam("last_word"), bindparam("last_id")),
-                ),
-            )
+    if tagged:
+        query = query.where(VocabularyItem.id.in_(bindparam("tag_ids", expanding=True)))
+    # Reviewed words first. Most of the catalogue has no frequency, so ties are
+    # shuffled rather than served alphabetically.
+    return (
+        query.order_by(
+            (VocabularyItem.content_status == "trusted").desc(),
+            VocabularyItem.usage_frequency.desc(),
+            func.md5(cast(VocabularyItem.id, String).concat(bindparam("seed"))),
         )
-    return query.order_by(
-        VocabularyItem.usage_frequency.desc(), VocabularyItem.normalized_word, VocabularyItem.id
-    ).limit(bindparam("page_size"))
+        .offset(bindparam("skip"))
+        .limit(bindparam("page_size"))
+    )
 
 
 async def fresh_vocabulary(
-    db: AsyncSession, user_id: uuid.UUID, profile: dict[str, Any], limit: int = 40
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    profile: dict[str, Any],
+    limit: int = 40,
+    *,
+    tag: str | None = None,
 ) -> list[VocabularyItem]:
     """Build a bounded pool across allowed levels, applying policy band quotas."""
     from app.services.rec_policy import allowed_levels, quotas
@@ -144,18 +148,29 @@ async def fresh_vocabulary(
     params = eligibility_params(user_id)
     selected: list[VocabularyItem] = []
     seen: set[str] = set()
-    cursors = {}
+    offsets: dict[str, int] = {}
     exhausted = set()
+    if tag:
+        # Stored tags need normalising, which SQL cannot do.
+        wanted = canonical_topic(tag)
+        rows = await db.execute(
+            select(VocabularyItem.id, VocabularyItem.tags).where(
+                *_discoverable_word(),
+                VocabularyItem.difficulty_level.in_({*targets, *allowed_levels(profile)}),
+            )
+        )
+        tag_ids = [row.id for row in rows if wanted in normalize_all_tags(row.tags)]
+        if not tag_ids:
+            return []
+        params["tag_ids"] = tag_ids
 
     async def take(level: str, count: int) -> None:
-        # Keyset pagination allows POS de-duplication and sparse-band refill
-        # without hydrating a full page for every level on the common path.
+        # Paging allows POS de-duplication and sparse-band refill without
+        # hydrating a full page for every level on the common path.
         while count > 0 and level not in exhausted:
-            cursor = cursors.get(level)
-            args = {**params, "band": level, "page_size": count}
-            if cursor:
-                args.update(cursor)
-            rows = list(await db.scalars(eligible_words(after=bool(cursor)), args))
+            args = {**params, "band": level, "page_size": count, "skip": offsets.get(level, 0)}
+            rows = list(await db.scalars(eligible_words(tagged=bool(tag)), args))
+            offsets[level] = args["skip"] + len(rows)
             if len(rows) < count:
                 exhausted.add(level)
             for item in rows:
@@ -163,13 +178,6 @@ async def fresh_vocabulary(
                     selected.append(item)
                     seen.add(item.normalized_word)
                     count -= 1
-            if rows:
-                last = rows[-1]
-                cursors[level] = {
-                    "frequency": last.usage_frequency,
-                    "last_word": last.normalized_word,
-                    "last_id": last.id,
-                }
 
     for level, count in targets.items():
         await take(level, count)
@@ -194,7 +202,7 @@ async def personalized_word_of_day(
         .where(
             VocabularyDailyWord.user_id == user_id,
             VocabularyDailyWord.utc_date == day,
-            *_trusted_word(),
+            *_discoverable_word(),
         )
     )
     existing = await db.scalar(assignment)

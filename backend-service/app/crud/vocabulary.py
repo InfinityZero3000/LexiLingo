@@ -85,6 +85,23 @@ def _valid_definition_conditions():
     )
 
 
+# A word someone added by saving it: theirs to study, never offered to anyone else.
+USER_WORD_STATUS = "user"
+
+
+def _public_condition():
+    return VocabularyItem.content_status != USER_WORD_STATUS
+
+
+def _reviewable_conditions():
+    """What may be put in front of a learner: a real definition, not a function word."""
+    return (
+        *_valid_definition_conditions(),
+        VocabularyItem.definition.not_like(f"{USER_SAVED_PLACEHOLDER}%"),
+        VocabularyItem.is_basic.is_(False),
+    )
+
+
 # ponytail: no single-flight lock (an asyncio.Lock is bound to one event loop); requests racing a catalogue
 # change each compute the set once, which is what every request did before.
 # One entry at most: catalogue fingerprint -> (starter ids, monotonic time it was last verified). An empty
@@ -101,6 +118,21 @@ class VocabularyCRUD:
         return (
             definition is not None
             and definition.strip().lower() not in _PLACEHOLDER_DEFINITION_VALUES
+        )
+
+    def is_reviewable(self, item: VocabularyItem) -> bool:
+        return (
+            self.has_reviewable_definition(item.definition)
+            and not item.definition.startswith(USER_SAVED_PLACEHOLDER)
+            and not item.is_basic
+        )
+
+    def is_servable_due(self, uv: UserVocabulary) -> bool:
+        """Due, and the review queue would actually serve it."""
+        return (
+            uv.is_due
+            and uv.status != VocabularyStatus.ARCHIVED
+            and self.is_reviewable(uv.vocabulary)
         )
 
     def normalize_word(self, word: str) -> str:
@@ -130,7 +162,8 @@ class VocabularyCRUD:
         difficulty_level: Optional[str] = None,
         tag: Optional[str] = None,
         limit: int = 50,
-        offset: int = 0
+        offset: int = 0,
+        exclude_basic: bool = False,
     ) -> List[VocabularyItem]:
         """Get vocabulary items with filters"""
         query = select(VocabularyItem)
@@ -161,6 +194,9 @@ class VocabularyCRUD:
         if difficulty_level:
             conditions.append(VocabularyItem.difficulty_level == difficulty_level)
         conditions.extend(_valid_definition_conditions())
+        conditions.append(_public_condition())
+        if exclude_basic:
+            conditions.append(VocabularyItem.is_basic.is_(False))
         
         if conditions:
             query = query.where(and_(*conditions))
@@ -203,6 +239,7 @@ class VocabularyCRUD:
         query = select(VocabularyItem).where(
             VocabularyItem.word.ilike(f"%{search_term}%"),
             *_valid_definition_conditions(),
+            _public_condition(),
         )
         if difficulty_level:
             query = query.where(VocabularyItem.difficulty_level == difficulty_level)
@@ -222,15 +259,18 @@ class VocabularyCRUD:
         db: AsyncSession,
         difficulty_level: Optional[str] = None,
         search_term: Optional[str] = None,
+        exclude_basic: bool = False,
     ) -> int:
         """Words the learner can browse, under the same filters as the list."""
         query = select(func.count(VocabularyItem.id)).where(
-            *_valid_definition_conditions()
+            *_valid_definition_conditions(), _public_condition()
         )
         if difficulty_level:
             query = query.where(VocabularyItem.difficulty_level == difficulty_level)
         if search_term:
             query = query.where(VocabularyItem.word.ilike(f"%{search_term}%"))
+        if exclude_basic and not search_term:
+            query = query.where(VocabularyItem.is_basic.is_(False))
         result = await db.execute(query)
         return result.scalar() or 0
 
@@ -300,6 +340,7 @@ class VocabularyCRUD:
             "pronunciation": (pronunciation or "").strip()[:100] or None,
             "part_of_speech": pos,
             "difficulty_level": level,
+            "content_status": USER_WORD_STATUS,
         }
         if self._is_postgres(db):
             now = datetime.now(timezone.utc)
@@ -476,6 +517,7 @@ class VocabularyCRUD:
         vocabulary_id: uuid.UUID,
         *,
         review_now: bool = False,
+        source_type: str | None = None,
     ) -> UserVocabulary:
         """
         Add vocabulary to user's collection using UPSERT (atomic, no race condition).
@@ -492,6 +534,7 @@ class VocabularyCRUD:
                     id=uuid.uuid4(),
                     user_id=user_id,
                     vocabulary_id=vocabulary_id,
+                    source_type=source_type,
                     status=VocabularyStatus.LEARNING,
                     ease_factor=2.5,
                     interval=1,
@@ -526,6 +569,7 @@ class VocabularyCRUD:
                 user_vocab = UserVocabulary(
                     user_id=user_id,
                     vocabulary_id=vocabulary_id,
+                    source_type=source_type,
                     status=VocabularyStatus.LEARNING,
                     ease_factor=2.5,
                     interval=1,
@@ -585,7 +629,7 @@ class VocabularyCRUD:
                     UserVocabulary.next_review_date <= datetime.now(timezone.utc),
                     UserVocabulary.status != VocabularyStatus.ARCHIVED,
                 ),
-                *_valid_definition_conditions(),
+                *_reviewable_conditions(),
             )
             .order_by(UserVocabulary.next_review_date)
             .limit(limit)
@@ -613,7 +657,7 @@ class VocabularyCRUD:
                     UserVocabulary.next_review_date <= datetime.now(timezone.utc),
                     UserVocabulary.status != VocabularyStatus.ARCHIVED,
                 ),
-                *_valid_definition_conditions(),
+                *_reviewable_conditions(),
             )
         )
         return result.scalar() or 0

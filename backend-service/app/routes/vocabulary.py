@@ -29,8 +29,13 @@ from app.core.dependencies import get_current_user
 from app.core.cache import build_cache_key, get_cached, set_cached, delete_cached
 from app.clients.ai_service_client import AIServiceClient
 from app.models.user import User
-from app.models.vocabulary import VocabularyItem, VocabularyStatus
-from app.crud.vocabulary import USER_SAVED_PLACEHOLDER, vocabulary_crud
+from app.models.vocabulary import VocabularyDeckItem, VocabularyItem, VocabularyStatus
+from app.crud.vocabulary import (
+    USER_SAVED_PLACEHOLDER,
+    _public_condition,
+    _reviewable_conditions,
+    vocabulary_crud,
+)
 from app.services.streak_service import update_user_streak
 from app.services.xp_service import (
     apply_xp_boost,
@@ -137,15 +142,18 @@ async def _record_review_proficiency(
 
 async def _catalog_snapshot(db: AsyncSession) -> tuple[int, str]:
     """Keep the size and revision together so a cold daily lookup needs only two queries."""
-    key = "vocab_revision:v2"
+    key = "vocab_revision:v3"
     cached = await get_cached(key)
     if cached is not None:
         return cached["count"], cached["revision"]
 
-    # Include every updated_at so commits out of timestamp order are visible.
+    # The count is of words that may be shown (word of the day picks by it); the stamp
+    # sums every updated_at so commits out of timestamp order are visible.
     result = await db.execute(
         select(
-            func.count(VocabularyItem.id),
+            func.count(VocabularyItem.id).filter(
+                *_reviewable_conditions(), _public_condition()
+            ),
             func.sum(func.extract("epoch", VocabularyItem.updated_at)),
         )
     )
@@ -172,12 +180,12 @@ async def get_word_of_day(
 ) -> VocabularyItemResponse:
     """Return a deterministic word of the day — no auth required.
 
-    Selection: date.toordinal() % total_count, giving a stable word per calendar day.
+    Selection: date.toordinal() % reviewable_count, giving a stable word per calendar day.
     Cache each daily selection per catalog revision for up to 24 hours.
     """
     today = date.today()
     total, revision = await _catalog_snapshot(db)
-    cache_key = build_cache_key("word_of_day", revision=revision, date=str(today))
+    cache_key = build_cache_key("word_of_day:v2", revision=revision, date=str(today))
     cached = await get_cached(cache_key)
     if cached:
         return VocabularyItemResponse.model_validate(cached)
@@ -188,6 +196,7 @@ async def get_word_of_day(
     offset = today.toordinal() % total
     item_result = await db.execute(
         select(VocabularyItem)
+        .where(*_reviewable_conditions(), _public_condition())
         .order_by(VocabularyItem.created_at, VocabularyItem.id)
         .offset(offset)
         .limit(1)
@@ -201,6 +210,21 @@ async def get_word_of_day(
     return response
 
 
+@router.get("/study", response_model=List[VocabularyItemResponse])
+async def get_study_words(
+    tag: Optional[str] = Query(None, max_length=50, description="Topic tag"),
+    limit: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> List[VocabularyItemResponse]:
+    """New words at the learner's level. Nothing is saved until one is graded."""
+    from app.services.recommendation_service import discovery_profile
+    from app.services.vocabulary_discovery import fresh_vocabulary
+
+    profile = await discovery_profile(db, current_user.id)
+    return await fresh_vocabulary(db, current_user.id, profile, limit, tag=tag)
+
+
 # ===== Vocabulary Items (Master List) =====
 
 @router.get("/word-of-day/me", response_model=VocabularyItemResponse)
@@ -208,16 +232,13 @@ async def get_personal_word_of_day(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> VocabularyItemResponse:
-    from app.services.rec_policy import enabled
     from app.services.recommendation_service import discovery_profile
     from app.services.vocabulary_discovery import personalized_word_of_day
 
-    if not enabled(current_user.id):
-        return await get_word_of_day(db)
     profile = await discovery_profile(db, current_user.id)
     item = await personalized_word_of_day(db, current_user.id, profile)
     if item is None:
-        raise HTTPException(status_code=404, detail="No eligible word of the day")
+        return await get_word_of_day(db)
     # get_db rolls back the assignment and impression if validation fails.
     response = VocabularyItemResponse.model_validate(item)
     await db.commit()
@@ -231,6 +252,7 @@ async def get_vocabulary_items(
     difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
     tag: Optional[str] = Query(None, description="Filter by tag (e.g. 'general')"),
     search: Optional[str] = Query(None, min_length=1, max_length=100, description="Search by word"),
+    exclude_basic: bool = Query(False, description="Hide function words (ignored when searching)"),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db)
@@ -255,7 +277,7 @@ async def get_vocabulary_items(
         cache_key = build_cache_key("vocab_items", revision=await _revision(db), course_id=course_id,
                                     lesson_id=lesson_id,
                                     difficulty_level=difficulty_level,
-                                    tag=tag,
+                                    tag=tag, exclude_basic=exclude_basic,
                                     limit=limit, offset=offset)
         cached = await get_cached(cache_key)
         if cached is not None:
@@ -272,7 +294,8 @@ async def get_vocabulary_items(
             difficulty_level=difficulty_level,
             tag=tag,
             limit=limit,
-            offset=offset
+            offset=offset,
+            exclude_basic=exclude_basic,
         )
         
         # Cache the serialized result
@@ -289,17 +312,19 @@ async def get_vocabulary_items(
 async def count_vocabulary_items(
     difficulty_level: Optional[str] = Query(None, description="A1, A2, B1, B2, C1, C2"),
     search: Optional[str] = Query(None, min_length=1, max_length=100),
+    exclude_basic: bool = Query(False),
     db: AsyncSession = Depends(get_db),
 ):
     """How many words `/items` can page through under the same filters."""
     cache_key = None
     if not search:
-        cache_key = build_cache_key("vocab_items_count", revision=await _revision(db), difficulty_level=difficulty_level)
+        cache_key = build_cache_key("vocab_items_count", revision=await _revision(db), difficulty_level=difficulty_level,
+                                    exclude_basic=exclude_basic)
         cached = await get_cached(cache_key)
         if cached is not None:
             return cached
     total = await vocabulary_crud.count_vocabulary_items(
-        db, difficulty_level=difficulty_level, search_term=search
+        db, difficulty_level=difficulty_level, search_term=search, exclude_basic=exclude_basic
     )
     body = {"total": total}
     if cache_key:
@@ -373,6 +398,14 @@ async def get_user_collection(
         offset=offset
     )
 
+    decked = set(
+        await db.scalars(
+            select(VocabularyDeckItem.user_vocabulary_id).where(
+                VocabularyDeckItem.user_vocabulary_id.in_([uv.id for uv in user_vocab_list])
+            )
+        )
+    )
+
     # Build response using the already-loaded relationship
     items_with_vocab = []
     for uv in user_vocab_list:
@@ -381,8 +414,9 @@ async def get_user_collection(
             items_with_vocab.append({
                 **uv.__dict__,
                 "vocabulary": vocab_item,
-                "is_due": uv.is_due,
-                "accuracy": uv.accuracy
+                "is_due": vocabulary_crud.is_servable_due(uv),
+                "accuracy": uv.accuracy,
+                "in_deck": uv.id in decked,
             })
     
     total = await vocabulary_crud.count_user_vocabulary(
@@ -403,6 +437,7 @@ async def get_user_collection(
 @router.post("/collection", response_model=UserVocabularyResponse, status_code=status.HTTP_201_CREATED)
 async def add_to_collection(
     vocabulary_id: uuid.UUID,
+    source_type: Optional[str] = Query(None, max_length=30, pattern="^[a-z_]+$"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -428,7 +463,8 @@ async def add_to_collection(
     user_vocab = await vocabulary_crud.add_to_collection(
         db,
         user_id=current_user.id,
-        vocabulary_id=vocabulary_id
+        vocabulary_id=vocabulary_id,
+        source_type=source_type,
     )
     
     return user_vocab
@@ -534,6 +570,7 @@ async def quick_save_to_collection(
         user_id=current_user.id,
         vocabulary_id=vocab_item.id,
         review_now=request.review_now,
+        source_type=request.source_type[:30] if request.source_type else None,
     )
     rescheduled = (
         await vocabulary_crud.mark_resaved(db, user_vocab)
@@ -563,6 +600,8 @@ async def quick_save_to_collection(
             await db.commit()
             await db.refresh(user_vocab)
 
+    review_scheduled = review_scheduled and vocabulary_crud.is_reviewable(vocab_item)
+
     if request.review_now and review_scheduled:
         await delete_cached(build_cache_key("vocab_stats", user_id=str(current_user.id)))
     await schedule_enrichment(vocab_item)
@@ -578,7 +617,7 @@ async def quick_save_to_collection(
         in_review_queue=(
             user_vocab.is_due
             and user_vocab.status != VocabularyStatus.ARCHIVED
-            and vocabulary_crud.has_reviewable_definition(vocab_item.definition)
+            and vocabulary_crud.is_reviewable(vocab_item)
         ),
     )
 
@@ -967,7 +1006,7 @@ async def get_deck_items(
         result.append({
             **uv.__dict__,
             "vocabulary": uv.vocabulary,
-            "is_due": uv.is_due,
+            "is_due": vocabulary_crud.is_servable_due(uv),
             "accuracy": uv.accuracy
         })
     return result

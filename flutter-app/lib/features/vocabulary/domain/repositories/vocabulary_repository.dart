@@ -18,8 +18,15 @@ abstract class VocabularyRepository {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
+  });
+
+  /// Unsaved words at the learner's level, for studying a topic.
+  Future<Either<Failure, List<VocabularyItemEntity>>> getStudyWords({
+    String? tag,
+    int limit = 20,
   });
 
   /// Get vocabulary item by ID
@@ -36,8 +43,9 @@ abstract class VocabularyRepository {
 
   /// Add vocabulary to user's collection
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  );
+    String vocabularyId, {
+    String? source,
+  });
 
   /// Get due vocabulary for review
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({

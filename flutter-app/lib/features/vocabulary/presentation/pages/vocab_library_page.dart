@@ -1,6 +1,5 @@
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -9,6 +8,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/daily_review_card.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/saved_word_line.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
@@ -25,6 +28,9 @@ import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+
+/// The three word lists of the Words tab, in tab order.
+enum _WordList { mine, suggested, all }
 
 /// Review modes offered before launching a deck/topic study session.
 enum _ReviewMode { quiz, flashcards }
@@ -43,6 +49,8 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
   @override
   void initState() {
     super.initState();
+    // The filter outlives the page: show it rather than filter silently.
+    _searchController.text = context.read<VocabProvider>().searchQuery;
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRevision());
     _pollTimer = Timer.periodic(
       const Duration(seconds: 15),
@@ -66,12 +74,13 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     super.dispose();
   }
 
-  bool _showAllWords = false;
-  bool _allWordsOpened = false;
+  _WordList _list = _WordList.mine;
+  // Built on first visit so they do not load before they are asked for.
+  final _opened = <_WordList>{};
 
-  void _setShowAllWords(bool value) => setState(() {
-    _showAllWords = value;
-    _allWordsOpened |= value;
+  void _showList(_WordList value) => setState(() {
+    _list = value;
+    _opened.add(value);
   });
 
   static const Map<String, String> _tagLabelKeys = {
@@ -97,6 +106,8 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     'core-vocab': 'vocabulary.tagCore',
     'society': 'vocabulary.tagSociety',
     'history': 'vocabulary.tagHistory',
+    VocabProvider.dueFilter: 'vocabulary.filterDue',
+    VocabProvider.noDeckFilter: 'vocabulary.filterNoDeck',
   };
 
   // Pipeline bookkeeping tags, not topics a learner would filter by.
@@ -121,7 +132,6 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
             ),
           ),
           actions: [
-            const RecommendationSection(RecSurface.vocab, launcher: true),
             TapTarget(
               onTap: () => _showAddWordDialog(context, vocabProvider),
               child: Container(
@@ -182,30 +192,40 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
               Column(
                 children: [
                   Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                    ),
+                    child: DailyReviewCard(revision: vocabProvider.revision),
+                  ),
+                  Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
                       AppSpacing.sm,
                       AppSpacing.lg,
                       0,
                     ),
-                    child: SegmentedTabs<bool>(
+                    child: SegmentedTabs<_WordList>(
                       options: [
                         FilterOption(
-                          value: false,
+                          value: _WordList.mine,
                           label: 'vocabulary.myWords'.tr(),
                         ),
                         FilterOption(
-                          value: true,
+                          value: _WordList.suggested,
+                          label: 'vocabulary.suggestions'.tr(),
+                        ),
+                        FilterOption(
+                          value: _WordList.all,
                           label: 'vocabulary.allWords'.tr(),
                         ),
                       ],
-                      selected: _showAllWords,
-                      onChanged: _setShowAllWords,
+                      selected: _list,
+                      onChanged: _showList,
                     ),
                   ),
                   Expanded(
                     child: IndexedStack(
-                      index: _showAllWords ? 1 : 0,
+                      index: _list.index,
                       children: [
                         Column(
                           children: [
@@ -216,7 +236,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                 vertical: AppSpacing.sm,
                               ),
                               child: Container(
-                                height: 48,
+                                // Grows with the learner's text size.
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Theme.of(
                                     context,
@@ -250,6 +273,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                     Expanded(
                                       child: TextField(
                                         controller: _searchController,
+                                        onChanged: vocabProvider.setSearch,
                                         decoration: InputDecoration(
                                           hintText:
                                               'vocabulary.searchPlaceholder'
@@ -332,7 +356,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                           .tr(),
                                       actionLabel: 'vocabulary.browseAllWords'
                                           .tr(),
-                                      onAction: () => _setShowAllWords(true),
+                                      onAction: () => _showList(_WordList.all),
                                       iconColor: AppColors.greenSuccessBright,
                                     )
                                   : RefreshIndicator(
@@ -352,9 +376,16 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                             ),
                           ],
                         ),
-                        _allWordsOpened
+                        _opened.contains(_WordList.suggested)
+                            ? _buildSuggestions(context)
+                            : const SizedBox.shrink(),
+                        _opened.contains(_WordList.all)
                             ? AllWordsView(
-                                revision: _showAllWords
+                                initialLevel: context
+                                    .read<AuthProvider?>()
+                                    ?.currentUser
+                                    ?.cefrLevel,
+                                revision: _list == _WordList.all
                                     ? vocabProvider.revision
                                     : null,
                                 dataSource: vocab_di
@@ -983,6 +1014,33 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     }
   }
 
+  Widget _buildSuggestions(BuildContext context) {
+    final level = context.read<AuthProvider?>()?.currentUser?.cefrLevel;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (level != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                0,
+              ),
+              child: Text(
+                'vocabulary.suggestionsForLevel'.tr(
+                  namedArgs: {'level': level},
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          const RecommendationSection(RecSurface.vocab),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopicFilterBar(VocabProvider vocabProvider) {
     return FilterChipBar<String?>(
       selected: vocabProvider.selectedTag,
@@ -990,6 +1048,11 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
       onSelected: vocabProvider.setTagFilter,
       options: [
         FilterOption<String?>(value: null, label: 'vocabulary.filterAll'.tr()),
+        for (final filter in const [
+          VocabProvider.dueFilter,
+          VocabProvider.noDeckFilter,
+        ])
+          FilterOption<String?>(value: filter, label: _tagLabel(filter)),
         for (final tag in vocabProvider.availableTags)
           if (!_internalTags.contains(tag))
             FilterOption<String?>(value: tag, label: _tagLabel(tag)),
@@ -1007,6 +1070,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
 
   Widget _buildWordCard(BuildContext context, VocabWord vocabWord) {
     final colorScheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final word = vocabWord.word;
     final ipa = vocabWord.pronunciation ?? '';
     final locale = Localizations.localeOf(context).languageCode;
@@ -1037,86 +1101,64 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      AppIconTile(
-                        icon: PhosphorIconsFill.bookOpenText,
-                        color: colorScheme.primary,
-                        size: 48,
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            word,
+                            style: text.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (ipa.isNotEmpty)
+                            Text(
+                              ipa,
+                              style: text.bodySmall?.copyWith(
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          if (vocabWord.level case final level?)
+                            StatusPill(label: level),
+                        ],
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  word,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 18,
-                                  ),
-                                ),
-                                if (ipa.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    ipa,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall!
-                                        .copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Builder(
-                              builder: (context) {
-                                final displayDef = def.isEmpty
-                                    ? 'vocabulary.noDefinitionYet'.tr()
-                                    : def;
-                                return Text(
-                                  displayDef,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium!
-                                      .copyWith(
-                                        color: def.isEmpty
-                                            ? Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant
-                                                  .withValues(alpha: 0.45)
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
-                                        fontStyle: def.isEmpty
-                                            ? FontStyle.italic
-                                            : FontStyle.normal,
-                                      ),
-                                );
-                              },
-                            ),
-                          ],
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        def.isEmpty ? 'vocabulary.noDefinitionYet'.tr() : def,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontStyle: def.isEmpty ? FontStyle.italic : null,
                         ),
                       ),
+                      if (savedWordLine(
+                            vocabWord,
+                            Localizations.localeOf(context).toString(),
+                          )
+                          case final line?) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          line,
+                          style: text.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  size: 20,
+                SpeakIconButton(
+                  // Filtering reorders cards; playback state must not follow.
+                  key: ValueKey(vocabWord.id),
+                  text: word,
+                  audioUrl: vocabWord.recording,
                 ),
               ],
             ),

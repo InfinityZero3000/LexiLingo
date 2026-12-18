@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -85,9 +86,39 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     return sorted;
   }
 
+  static const dueFilter = '_due';
+  static const noDeckFilter = '_nodeck';
+
   List<VocabWord> get filteredWords {
-    if (_selectedTag == null) return _words;
-    return _words.where((w) => w.tags?.contains(_selectedTag) == true).toList();
+    final query = _query.toLowerCase();
+    if (_selectedTag == null && query.isEmpty) return _words;
+    return _words.where((w) {
+      final matchesFilter = switch (_selectedTag) {
+        null => true,
+        dueFilter => w.isDue,
+        noDeckFilter => w.userVocabularyId != null && !w.inDeck,
+        final tag => w.tags?.contains(tag) == true,
+      };
+      return matchesFilter &&
+          (query.isEmpty ||
+              [
+                w.word,
+                w.definition,
+                ...?w.translation?.values.whereType<String>(),
+                // Localized definitions sit one level down.
+                if (w.translation?['definitions'] case final Map definitions)
+                  ...definitions.values.whereType<String>(),
+              ].any((text) => text.toLowerCase().contains(query)));
+    }).toList();
+  }
+
+  String _query = '';
+
+  String get searchQuery => _query;
+
+  void setSearch(String query) {
+    _query = query.trim();
+    notifyListeners();
   }
 
   void setTagFilter(String? tag) {
@@ -155,7 +186,15 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       if (remote != null) remaining.remove(remote);
       merged.add(local.withCatalogData(remote));
     }
-    return [...merged, ...remaining];
+    // Words the server does not have yet stay on top; the rest newest first.
+    // mergeSort is stable: words with no date keep the server's order.
+    final saved = [...merged.where((w) => w.savedAt != null), ...remaining];
+    mergeSort(
+      saved,
+      compare: (VocabWord a, VocabWord b) =>
+          (b.savedAt ?? DateTime(0)).compareTo(a.savedAt ?? DateTime(0)),
+    );
+    return [...merged.where((w) => w.savedAt == null), ...saved];
   }
 
   Future<void> loadWords() async {
@@ -209,6 +248,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     _errorMessage = null;
     _isLoading = false;
     _selectedTag = null;
+    _query = '';
     _lookupResult = null;
     _isLookingUp = false;
     notifyListeners();
@@ -269,6 +309,15 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
             example: translationExamples(translation).firstOrNull,
             tags: tags,
             translation: translation,
+            level: vocab['difficulty_level'] as String?,
+            savedAt: DateTime.tryParse(
+              item['added_at'] as String? ?? '',
+            )?.toLocal(),
+            source: item['source_type'] as String?,
+            isBasic: vocab['is_basic'] == true,
+            inDeck: item['in_deck'] == true,
+            // A function word is never scheduled, whatever its date says.
+            isDue: item['is_due'] == true && vocab['is_basic'] != true,
           );
         })
         .whereType<VocabWord>()
@@ -481,6 +530,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         body: {'user_vocabulary_id': userVocabularyId},
       );
       await loadDecks();
+      unawaited(loadWords()); // refresh the "not in a deck" filter
       return true;
     } catch (e) {
       _errorMessage = UiText.key('vocabulary.addToDeckFailed');
@@ -499,6 +549,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         '/vocabulary/decks/$deckId/items/$userVocabularyId',
       );
       await loadDecks();
+      unawaited(loadWords());
       return true;
     } catch (e) {
       _errorMessage = UiText.key('vocabulary.removeFromDeckFailed');
@@ -514,6 +565,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     try {
       await _apiClient.delete('/vocabulary/decks/$deckId');
       await loadDecks();
+      unawaited(loadWords());
       return true;
     } catch (e) {
       _errorMessage = UiText.key('vocabulary.deleteDeckFailed');

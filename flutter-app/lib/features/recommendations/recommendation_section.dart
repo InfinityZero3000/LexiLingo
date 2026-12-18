@@ -15,6 +15,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/vocab_word_detail_sheet.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:provider/provider.dart';
 
 import 'recommendation_store.dart';
@@ -22,16 +23,10 @@ import 'recommendation_store.dart';
 export 'recommendation_store.dart' show RecSurface;
 
 class RecommendationSection extends StatelessWidget {
-  const RecommendationSection(
-    this.surface, {
-    super.key,
-    this.courseId,
-    this.launcher = false,
-  });
+  const RecommendationSection(this.surface, {super.key, this.courseId});
 
   final RecSurface surface;
   final String? courseId;
-  final bool launcher;
 
   static Future<void> refresh(RecSurface surface) async {
     if (sl.isRegistered<RecommendationStore>()) {
@@ -94,26 +89,17 @@ class _FeedViewState extends State<_FeedView> {
     builder: (context, _) {
       final feed = store.feed(surface);
       if (feed?.enabled == false) return const SizedBox.shrink();
-      if (widget.config.launcher) {
-        if (feed == null && !store.failed(surface)) {
-          return const SizedBox.shrink();
-        }
-        return IconButton(
-          key: const Key('recommended-words'),
-          icon: const Icon(Icons.auto_awesome_outlined),
-          tooltip: 'recs.vocab'.tr(),
-          onPressed: () => LearnerRoute.push(
-            context,
-            (_) => Scaffold(
-              appBar: AppBar(title: Text('recs.vocab'.tr())),
-              body: const SingleChildScrollView(
-                child: RecommendationSection(RecSurface.vocab),
-              ),
-            ),
-          ),
-        );
-      }
+      // A word saved elsewhere on this screen is no longer a suggestion.
+      final saved = surface == RecSurface.vocab
+          ? {
+              for (final w
+                  in context.watch<VocabProvider?>()?.words ??
+                      const <VocabWord>[])
+                w.word.toLowerCase(),
+            }
+          : const <String>{};
       final items = (feed?.items ?? const <Recommendation>[])
+          .where((item) => !saved.contains(item.title.toLowerCase()))
           .where(
             (item) =>
                 widget.config.courseId == null ||
@@ -335,6 +321,7 @@ class _SuggestionState extends State<_Suggestion> {
       } else {
         final result = await sl<VocabularyRepository>().addToCollection(
           word.id,
+          source: 'recommendation',
         );
         if (store.session.sessionEpoch != epoch) return;
         if (result.isLeft()) {
@@ -398,7 +385,10 @@ class _SuggestionState extends State<_Suggestion> {
                   ),
                 ),
               ),
-              const Icon(Icons.arrow_forward_rounded),
+              if (item.type == 'vocab')
+                SpeakIconButton(text: item.title)
+              else
+                const Icon(Icons.arrow_forward_rounded),
             ],
           ),
           Text(

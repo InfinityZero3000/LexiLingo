@@ -55,6 +55,7 @@ class VocabularyItemResponse(VocabularyItemBase):
     course_id: Optional[uuid.UUID]
     lesson_id: Optional[uuid.UUID]
     usage_frequency: int
+    is_basic: bool = False
     created_at: datetime
     updated_at: datetime
     
@@ -116,6 +117,7 @@ class UserVocabularyResponse(BaseModel):
     # Metadata
     notes: Optional[str]
     added_at: datetime
+    source_type: Optional[str] = None
     
     # Computed properties
     is_due: bool = Field(default=False, description="Whether review is due")
@@ -127,6 +129,7 @@ class UserVocabularyResponse(BaseModel):
 class UserVocabularyWithItem(UserVocabularyResponse):
     """User vocabulary with full vocabulary item details"""
     vocabulary: VocabularyItemResponse
+    in_deck: bool = False
 
 
 class UserVocabularyListResponse(BaseModel):

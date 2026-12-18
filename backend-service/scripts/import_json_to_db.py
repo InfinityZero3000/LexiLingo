@@ -10,7 +10,7 @@ sys.path.append("/app")
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 
-from app.models.vocabulary import VocabularyItem, PartOfSpeech, DifficultyLevel
+from app.models.vocabulary import VocabularyItem, PartOfSpeech, DifficultyLevel, discovery_columns
 from app.core.config import settings
 
 INPUT_FILE = "/app/data/vocabulary_import.json"
@@ -96,6 +96,7 @@ async def main():
                 db_item = dict(
                     id=uuid.uuid4(),
                     word=word,
+                    **discovery_columns(word),
                     definition=defn,
                     translation=translation,
                     pronunciation=phonetic[:100] if phonetic else None,

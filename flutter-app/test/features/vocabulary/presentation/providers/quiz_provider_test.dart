@@ -61,8 +61,15 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
   }
 
   List<UserVocabularyEntity> deckItems = [];
+  List<VocabularyItemEntity> study = [];
   List<UserVocabularyEntity> collection = [];
   final List<String> addedToCollection = [];
+
+  @override
+  Future<Either<Failure, List<VocabularyItemEntity>>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  }) async => Right(study);
 
   @override
   Future<Either<Failure, List<VocabularyItemEntity>>> getVocabularyItems({
@@ -71,6 +78,7 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) async =>
@@ -92,8 +100,9 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  ) async {
+    String vocabularyId, {
+    String? source,
+  }) async {
     addedToCollection.add(vocabularyId);
     return Right(_userVocab('uv-$vocabularyId', vocabularyId));
   }
@@ -233,15 +242,22 @@ void main() {
       provider.dispose();
     });
 
-    test('topic session adds uncollected words then quizzes them', () async {
-      // 'v1' already in collection; 'v2' must be added on the fly.
-      repo.collection = [_userVocab('uv1', 'v1')];
+    test('topic quiz saves a word only when its result is sent', () async {
+      repo.study = [repo.items['v2']!];
       final provider = _build(repo);
       await provider.startTopicSession(tag: 'general');
 
-      expect(provider.errorMessage, isNull);
-      expect(repo.addedToCollection, contains('v2'));
       expect(provider.hasSession, isTrue);
+      expect(repo.addedToCollection, isEmpty);
+
+      while (provider.currentQuestion != null) {
+        provider.answer(provider.currentQuestion!.correctIndex!);
+        provider.next();
+      }
+      await provider.finishPending();
+
+      expect(repo.addedToCollection, ['v2']);
+      expect(repo.submissions.map((s) => s.$1), ['uv-v2']);
       provider.dispose();
     });
 

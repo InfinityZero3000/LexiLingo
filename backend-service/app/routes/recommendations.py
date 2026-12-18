@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db, release_read_transaction
 from app.core.dependencies import get_current_user
+from app.crud.vocabulary import _reviewable_conditions
 from app.models.product_event import ProductEvent
 from app.models.user import User
 from app.models.vocabulary import VocabularyFeedback, VocabularyItem
@@ -43,7 +44,8 @@ async def get_recommendations(
 ):
     started = perf_counter()
     uid = current_user.id
-    enabled = rec_policy.enabled(uid)
+    # Word suggestions are for everyone; the rollout still gates the other surfaces.
+    enabled = rec_policy.enabled(uid) or surface == "vocab"
     profile = await build_profile(
         db, uid, include_due=not enabled or surface in ("home", "practice")
     )
@@ -108,12 +110,10 @@ async def feedback(
     db: AsyncSession = Depends(get_db),
 ):
     uid = current_user.id
-    if not rec_policy.enabled(uid):
-        raise HTTPException(404, "Recommendations disabled")
     item = await db.scalar(
         select(VocabularyItem).where(
             VocabularyItem.id == request.item_id,
-            VocabularyItem.content_status == "trusted",
+            *_reviewable_conditions(),
         )
     )
     if item is None:

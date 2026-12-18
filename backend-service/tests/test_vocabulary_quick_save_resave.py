@@ -1,7 +1,7 @@
 """Quick-save on Postgres: race-free find-or-create, re-save scheduling, enrichment dedup, corpus audit."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.crud.vocabulary import vocabulary_crud
 from app.main import app
 from app.models.learner_state import LearnerConceptState, LearnerObservationEvent
 from app.models.vocabulary import (
@@ -20,6 +21,7 @@ from app.models.vocabulary import (
     VocabularyStatus,
 )
 from app.services import reference_content
+from app.services.fsrs_scheduler_service import FSRSSchedulerService
 
 URL = "/api/v1/vocabulary/collection/quick-save"
 LOOKUP = {"definition": "a round fruit", "translation": "quả táo", "part_of_speech": "noun"}
@@ -256,3 +258,58 @@ async def test_export_audit_counts_duplicates(caplog):
     with caplog.at_level("WARNING"):
         reference_content.build_files({"vocabulary_items": full[3:], "question_bank": []})
     assert "duplicate vocabulary rows" not in caplog.text
+
+
+# Function words stay in the library but never reach review.
+
+
+async def _save_reviewing(client, word: str, definition: str) -> dict:
+    response = await client.post(
+        URL, json={"word": word, "definition": definition, "translation": "x", "review_now": True}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.mark.asyncio
+async def test_function_words_are_saved_but_never_due(client, db_session, test_user):
+    test_user.has_seeded_basic_words = True
+    the = await _save_reviewing(client, "THE", "A determiner")
+    phrase = await _save_reviewing(client, "do research", "To study a subject")
+    unnamed = await _save_reviewing(client, "zzqx", "A user-saved word: zzqx")
+
+    # Quick-save inserts with Core, which skips the ORM validator.
+    stored = await db_session.scalar(select(VocabularyItem).where(VocabularyItem.word == "the"))
+    assert stored.normalized_word == "the"
+    assert stored.is_basic is True
+
+    assert the["in_review_queue"] is False and the["review_scheduled"] is False
+    assert unnamed["in_review_queue"] is False
+    assert phrase["in_review_queue"] is True
+
+    due = (await client.get("/api/v1/vocabulary/due")).json()
+    assert [row["id"] for row in due["items"]] == [phrase["user_vocabulary"]["id"]]
+    assert due["total_due"] == 1
+
+    scheduler = FSRSSchedulerService()
+    now = datetime.now(UTC)
+    assert await scheduler.count_due_vocabulary(db_session, user_id=test_user.id, now=now) == 1
+    assert await scheduler.due_words(db_session, user_id=test_user.id, now=now) == ["do research"]
+
+    # Nothing is removed: all three stay in the learner's words.
+    assert await vocabulary_crud.count_due_vocabulary(db_session, test_user.id) == 1
+    rows = (await db_session.scalars(select(UserVocabulary).where(UserVocabulary.user_id == test_user.id))).all()
+    assert len(rows) == 3
+
+
+@pytest.mark.asyncio
+async def test_saved_word_keeps_its_first_source_and_lists_deck_membership(client, test_user):
+    await _save(client)
+    again = await client.post(URL, json={"word": "apple", "source_type": "youtube"})
+    assert again.status_code == 201, again.text
+
+    listed = await client.get("/api/v1/vocabulary/collection")
+    item = next(i for i in listed.json()["items"] if i["vocabulary"]["word"] == "apple")
+    assert item["source_type"] == "news"
+    assert item["in_deck"] is False
+    assert item["vocabulary"]["is_basic"] is False

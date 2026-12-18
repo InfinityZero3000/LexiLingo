@@ -13,7 +13,6 @@ import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashca
 
 class _RecordingVocabularyRepository extends Fake
     implements VocabularyRepository {
-  int? requestedCollectionLimit;
   List<UserVocabularyEntity> due = const [];
   bool failDueLookup = false;
   Completer<void>? submitGate;
@@ -22,6 +21,7 @@ class _RecordingVocabularyRepository extends Fake
   Completer<void>? itemGate;
   final sent = <String>[];
   final attemptedReviewIds = <String?>[];
+  final addedToCollection = <String>[];
 
   final vocabularyItem = VocabularyItemEntity(
     id: 'vocabulary-1',
@@ -42,12 +42,19 @@ class _RecordingVocabularyRepository extends Fake
   );
 
   @override
+  Future<Either<Failure, List<VocabularyItemEntity>>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  }) async => Right([vocabularyItem]);
+
+  @override
   Future<Either<Failure, List<VocabularyItemEntity>>> getVocabularyItems({
     String? courseId,
     String? lessonId,
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) async {
@@ -101,36 +108,44 @@ class _RecordingVocabularyRepository extends Fake
   }
 
   @override
+  Future<Either<Failure, UserVocabularyEntity>> addToCollection(
+    String vocabularyId, {
+    String? source,
+  }) async {
+    addedToCollection.add(vocabularyId);
+    return Right(userVocabulary);
+  }
+
+  @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getUserCollection({
     VocabularyStatus? status,
     int limit = 50,
     int offset = 0,
   }) async {
-    requestedCollectionLimit = limit;
     return Right([userVocabulary]);
   }
 }
 
 void main() {
-  test(
-    'topic session uses the production-compatible collection limit',
-    () async {
-      final repository = _RecordingVocabularyRepository();
-      final provider = FlashcardProvider(
-        getDueVocabularyUseCase: GetDueVocabularyUseCase(repository),
-        submitReviewUseCase: SubmitReviewUseCase(repository),
-        vocabularyRepository: repository,
-      );
+  test('a topic word is saved only once the learner grades it', () async {
+    final repository = _RecordingVocabularyRepository();
+    final provider = FlashcardProvider(
+      getDueVocabularyUseCase: GetDueVocabularyUseCase(repository),
+      submitReviewUseCase: SubmitReviewUseCase(repository),
+      vocabularyRepository: repository,
+    );
 
-      await provider.startTopicSession(tag: 'general');
+    await provider.startTopicSession(tag: 'general');
 
-      expect(repository.requestedCollectionLimit, 100);
-      expect(provider.errorMessage, isNull);
-      expect(provider.currentSession?.totalCards, 1);
+    expect(provider.currentSession?.totalCards, 1);
+    expect(repository.addedToCollection, isEmpty);
 
-      provider.dispose();
-    },
-  );
+    await provider.submitReview(ReviewQuality.good);
+
+    expect(repository.addedToCollection, ['vocabulary-1']);
+    expect(repository.sent, ['user-vocabulary-1']);
+    provider.dispose();
+  });
 
   test('no words due is an empty state, not an error', () async {
     final repository = _RecordingVocabularyRepository();

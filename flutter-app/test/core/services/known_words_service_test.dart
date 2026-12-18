@@ -27,12 +27,19 @@ class _FakeVocabularyRepository implements VocabularyRepository {
   }
 
   @override
+  Future<Either<Failure, List<VocabularyItemEntity>>> getStudyWords({
+    String? tag,
+    int limit = 20,
+  }) => throw UnimplementedError();
+
+  @override
   Future<Either<Failure, List<VocabularyItemEntity>>> getVocabularyItems({
     String? courseId,
     String? lessonId,
     String? difficultyLevel,
     String? tag,
     String? search,
+    bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
   }) => throw UnimplementedError();
@@ -44,8 +51,9 @@ class _FakeVocabularyRepository implements VocabularyRepository {
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
-    String vocabularyId,
-  ) => throw UnimplementedError();
+    String vocabularyId, {
+    String? source,
+  }) => throw UnimplementedError();
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({
