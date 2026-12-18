@@ -1,5 +1,5 @@
 import 'package:lexilingo_app/core/widgets/content_width.dart';
-import 'dart:async';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
@@ -38,61 +38,25 @@ class GameResultScreen extends StatefulWidget {
   State<GameResultScreen> createState() => _GameResultScreenState();
 }
 
-class _GameResultScreenState extends State<GameResultScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _xpController;
-  late Animation<int> _xpAnimation;
-  late AnimationController _starsController;
-  late Animation<double> _starsAnimation;
+class _GameResultScreenState extends State<GameResultScreen> {
+  final _milestones = GlobalKey<FxMilestoneScopeState>();
+  Future<void>? _dialog;
+  late final String _eventId;
   XPAwardResult? _xpResult;
   bool _isRetrying = false;
-
-  int get _xpEarned => _xpResult?.xpAwarded ?? 0;
 
   @override
   void initState() {
     super.initState();
+    final type = widget.result.gameType;
+    final sessionId = context.read<GamesProvider?>()?.sessionIdFor(type);
+    final attempt = sessionId?.isNotEmpty == true ? sessionId : type.name;
+    _eventId = '$attempt:complete';
     _xpResult = widget.xpResult;
+    if (_xpResult != null) _syncStreak();
+  }
 
-    _xpController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-    _xpAnimation = IntTween(
-      begin: 0,
-      end: _xpEarned,
-    ).animate(CurvedAnimation(parent: _xpController, curve: Curves.easeOut));
-
-    _starsController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _starsAnimation = CurvedAnimation(
-      parent: _starsController,
-      curve: Curves.elasticOut,
-    );
-
-    Future.delayed(const Duration(milliseconds: 400), () {
-      if (mounted) {
-        _starsController.forward();
-        _xpController.forward();
-      }
-    });
-
-    // Show level-up dialog after brief delay
-    final xpResult = _xpResult;
-    if (xpResult != null && xpResult.leveledUp) {
-      Future.delayed(const Duration(milliseconds: 1800), () {
-        if (mounted) {
-          LevelUpDialog.show(
-            context,
-            newLevel: xpResult.newLevel,
-            xpAwarded: xpResult.xpAwarded,
-          );
-        }
-      });
-    }
-
+  void _syncStreak() {
     // Sync streak state — backend already updated it via the game scoring route,
     // but Flutter's StreakProvider needs a refresh to reflect the new value in the UI.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -101,8 +65,11 @@ class _GameResultScreenState extends State<GameResultScreen>
       await streakProvider.updateStreak();
       if (!mounted) return;
       if (streakProvider.milestoneJustReached) {
-        await StreakMilestoneOverlay.show(
+        if (_dialog != null) await _dialog;
+        if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+        _dialog = StreakMilestoneOverlay.show(
           context,
+          scope: _milestones.currentState,
           streakDays: streakProvider.currentStreak,
           onDismiss: streakProvider.clearMilestone,
         );
@@ -110,11 +77,17 @@ class _GameResultScreenState extends State<GameResultScreen>
     });
   }
 
-  @override
-  void dispose() {
-    _xpController.dispose();
-    _starsController.dispose();
-    super.dispose();
+  Future<void> _showLevelUp() async {
+    final award = _xpResult;
+    if (award != null && award.leveledUp) {
+      if (_dialog != null) await _dialog;
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      _dialog = LevelUpDialog.show(
+        context,
+        newLevel: award.newLevel,
+        xpAwarded: award.xpAwarded,
+      );
+    }
   }
 
   @override
@@ -122,6 +95,15 @@ class _GameResultScreenState extends State<GameResultScreen>
     final result = widget.result;
     final xpResult = _xpResult;
     final reviewBuilder = widget.reviewBuilder;
+    final stars = _buildStarRow(result.stars);
+    final summary = Column(
+      children: [
+        const SizedBox(height: AppSpacing.xl),
+        _buildScoreCard(result),
+        const SizedBox(height: AppSpacing.lg + AppSpacing.xs),
+        _buildXpCard(xpResult),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -142,11 +124,21 @@ class _GameResultScreenState extends State<GameResultScreen>
           child: Column(
             children: [
               const SizedBox(height: AppSpacing.sm),
-              _buildStarRow(result.stars),
-              const SizedBox(height: AppSpacing.xl),
-              _buildScoreCard(result),
-              const SizedBox(height: 20),
-              _buildXpCard(xpResult),
+              if (xpResult == null) ...[
+                stars,
+                summary,
+              ] else
+                FxMilestoneScope(
+                  key: _milestones,
+                  child: FxCelebrationStage(
+                    eventId: _eventId,
+                    priority: FxMilestonePriority.session,
+                    animateInitial: true,
+                    hero: stars,
+                    body: summary,
+                    onComplete: _showLevelUp,
+                  ),
+                ),
               if (widget.unitId != null && xpResult != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
@@ -202,24 +194,21 @@ class _GameResultScreenState extends State<GameResultScreen>
   }
 
   Widget _buildStarRow(int stars) {
-    return ScaleTransition(
-      scale: _starsAnimation,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(3, (i) {
-          final filled = i < stars;
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Icon(
-              filled ? Icons.star_rounded : Icons.star_outline_rounded,
-              color: filled
-                  ? AppColors.accentYellow
-                  : Theme.of(context).colorScheme.outline,
-              size: filled ? 52 : 44,
-            ),
-          );
-        }),
-      ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(3, (i) {
+        final filled = i < stars;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: Icon(
+            filled ? Icons.star_rounded : Icons.star_outline_rounded,
+            color: filled
+                ? AppColors.accentYellow
+                : Theme.of(context).colorScheme.outline,
+            size: filled ? 52 : 44,
+          ),
+        );
+      }),
     );
   }
 
@@ -355,10 +344,14 @@ class _GameResultScreenState extends State<GameResultScreen>
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          AnimatedBuilder(
-            animation: _xpAnimation,
-            builder: (_, __) => Text(
-              '+${_xpAnimation.value}',
+          FxCount(
+            value: xpResult.xpAwarded,
+            eventId: _eventId,
+            session: true,
+            animateInitial: true,
+            semanticLabel: '+${xpResult.xpAwarded} XP',
+            builder: (_, value) => Text(
+              '+$value',
               style: Theme.of(context).textTheme.displaySmall?.copyWith(
                 color: AppColors.surfaceLight,
                 fontWeight: FontWeight.bold,
@@ -389,23 +382,8 @@ class _GameResultScreenState extends State<GameResultScreen>
     setState(() {
       _isRetrying = false;
       _xpResult = result;
-      _xpAnimation = IntTween(
-        begin: 0,
-        end: result?.xpAwarded ?? 0,
-      ).animate(CurvedAnimation(parent: _xpController, curve: Curves.easeOut));
     });
-    if (result != null) {
-      _xpController
-        ..reset()
-        ..forward();
-      if (result.leveledUp) {
-        LevelUpDialog.show(
-          context,
-          newLevel: result.newLevel,
-          xpAwarded: result.xpAwarded,
-        );
-      }
-    }
+    if (result != null) _syncStreak();
   }
 
   Widget _xpStatRow(String label, String value) {

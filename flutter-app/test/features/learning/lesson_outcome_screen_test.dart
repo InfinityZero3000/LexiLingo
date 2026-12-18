@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:dartz/dartz.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -60,9 +62,13 @@ class _Gateway implements PushPermissionGateway {
 }
 
 class _Progress extends Fake implements ProgressRepository {
+  int updates = 0;
+
   @override
-  Future<Either<Failure, StreakUpdateResult>> updateStreak() async =>
-      const Left(ServerFailure('offline'));
+  Future<Either<Failure, StreakUpdateResult>> updateStreak() async {
+    updates++;
+    return const Left(ServerFailure('offline'));
+  }
 }
 
 Exercise _q(String id) => Exercise(
@@ -78,6 +84,7 @@ class _Repo implements LearningRepository {
   _Repo(this.outcome);
   final LessonComplete outcome;
   int starts = 0;
+  bool failSave = false;
 
   @override
   Future<Either<Failure, LessonAttempt>> startLesson(String lessonId) async {
@@ -98,7 +105,7 @@ class _Repo implements LearningRepository {
   Future<Either<Failure, LessonEntity>> getLessonContent(String id) async =>
       Right(
         LessonEntity(
-          id: 'lesson',
+          id: id,
           title: 'Two',
           outcome: 'x',
           orderIndex: 0,
@@ -130,7 +137,7 @@ class _Repo implements LearningRepository {
 
   @override
   Future<Either<Failure, LessonComplete>> completeLesson(String id) async =>
-      Right(outcome);
+      failSave ? const Left(ServerFailure('offline')) : Right(outcome);
 
   @override
   Future<Either<Failure, CourseRoadmap>> getCourseRoadmap(String id) =>
@@ -201,6 +208,7 @@ void main() {
     _Repo repo,
     String lang, {
     List<SingleChildWidget> extra = const [],
+    _Progress? progress,
   }) async {
     final provider = LearningProvider(
       startLessonUseCase: StartLessonUseCase(repository: repo),
@@ -217,7 +225,7 @@ void main() {
           ...extra,
           ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
           ChangeNotifierProvider(
-            create: (_) => StreakProvider(repository: _Progress()),
+            create: (_) => StreakProvider(repository: progress ?? _Progress()),
           ),
           ChangeNotifierProvider(
             create: (_) => GamificationProvider(repository: _NoGamification()),
@@ -324,6 +332,7 @@ void main() {
     await finish(tester, repo, 'en');
 
     expect(find.text('Not passed yet'), findsOneWidget);
+    expect(tester.widget<FxCelebrationStage>(find.byType(FxCelebrationStage)).eventId, isNull);
     expect(find.text('You need 70% to pass this lesson.'), findsOneWidget);
     expect(find.text('Well done!'), findsNothing);
     expect(find.text('Excellent!'), findsNothing);
@@ -356,6 +365,70 @@ void main() {
 
     expect(find.text('Not passed yet'), findsNothing);
     expect(find.text('+25 XP'), findsOneWidget);
+  });
+
+  testWidgets('the next lesson never claims the previous result', (tester) async {
+    final progress = _Progress();
+    final repo = _Repo(_outcome(passed: true, score: 100, xp: 25));
+    await finish(tester, repo, 'en', progress: progress);
+    final stage = find.byType(FxCelebrationStage);
+    expect(tester.widget<FxCelebrationStage>(stage).eventId, 'a1:complete');
+    expect(progress.updates, 1);
+    final context = tester.element(stage);
+    expect(
+      PageStorage.of(context).readState(context, identifier: 'a1:complete'),
+      isTrue,
+    );
+
+    const next = LearningSessionScreen(lessonId: 'next', courseId: 'course');
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => next),
+    );
+    await tester.pump();
+    expect(find.byType(LoadingScreen, skipOffstage: false), findsOneWidget);
+    expect(progress.updates, 1);
+    await tester.pumpAndSettle();
+    final provider = tester.element(find.byWidget(next)).read<LearningProvider>();
+    expect(provider.currentAttempt?.attemptId, 'a2');
+
+    // Simulate a stale completion response for a1 after a2 has started.
+    provider.nextExercise();
+    provider.nextExercise();
+    await tester.pumpAndSettle();
+    expect(tester.widget<FxCelebrationStage>(stage).eventId, isNull);
+    expect(progress.updates, 1);
+    expect(find.text('+25 XP'), findsNothing);
+  });
+
+  testWidgets('a previously claimed pass stays quiet after retry', (tester) async {
+    final repo = _Repo(_outcome(passed: true, score: 100))..failSave = true;
+    await finish(tester, repo, 'en');
+    final stage = find.byType(FxCelebrationStage);
+    final context = tester.element(stage);
+    PageStorage.of(context).writeState(context, true, identifier: 'a1:complete');
+    repo.failSave = false;
+    await context.read<LearningProvider>().retryCompletion();
+    await tester.pump();
+    expect(tester.widget<FxCelebrationStage>(stage).eventId, isNull);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('only a confirmed pass celebrates, once across retries', (tester) async {
+    final repo = _Repo(_outcome(passed: true, score: 100))..failSave = true;
+    await finish(tester, repo, 'en');
+    final stage = find.byType(FxCelebrationStage);
+    expect(tester.widget<FxCelebrationStage>(stage).eventId, isNull);
+    repo.failSave = false;
+    final provider = tester.element(stage).read<LearningProvider>();
+    await provider.retryCompletion();
+    await tester.pump();
+    expect(tester.widget<FxCelebrationStage>(stage).eventId, 'a1:complete');
+    expect(FxFrameMonitor.instance.activeEffects, 1);
+    await tester.pumpAndSettle();
+    await provider.retryCompletion();
+    tester.element(stage).markNeedsBuild();
+    await tester.pump();
+    expect(FxFrameMonitor.instance.activeEffects, 0);
   });
 
   test('the model reads pass_threshold and tolerates a missing one', () {

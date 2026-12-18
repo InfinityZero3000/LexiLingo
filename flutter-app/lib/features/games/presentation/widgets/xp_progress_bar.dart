@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -29,46 +30,7 @@ class XPProgressBar extends StatefulWidget {
   State<XPProgressBar> createState() => _XPProgressBarState();
 }
 
-class _XPProgressBarState extends State<XPProgressBar>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _progressAnimation;
-  double _previousProgress = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _previousProgress = 0;
-    _progressAnimation = Tween<double>(
-      begin: 0,
-      end: (widget.progressPercent / 100).clamp(0.0, 1.0),
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-    _controller.forward();
-  }
-
-  @override
-  void didUpdateWidget(XPProgressBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.progressPercent != widget.progressPercent) {
-      _previousProgress = (oldWidget.progressPercent / 100).clamp(0.0, 1.0);
-      _progressAnimation = Tween<double>(
-        begin: _previousProgress,
-        end: (widget.progressPercent / 100).clamp(0.0, 1.0),
-      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-      _controller.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
+class _XPProgressBarState extends State<XPProgressBar> {
   @override
   Widget build(BuildContext context) {
     if (widget.compact) {
@@ -208,13 +170,14 @@ class _XPProgressBarState extends State<XPProgressBar>
   }
 
   Widget _animatedBar({required double height}) {
-    return AnimatedBuilder(
-      animation: _progressAnimation,
-      builder: (context, _) {
+    return FxProgress(
+      eventId: widget.progressPercent,
+      value: widget.progressPercent / 100,
+      builder: (context, progress) {
         return LayoutBuilder(
           builder: (context, constraints) {
             final barWidth = constraints.maxWidth;
-            final fillWidth = barWidth * _progressAnimation.value;
+            final fillWidth = barWidth * progress;
             return Stack(
               children: [
                 Container(

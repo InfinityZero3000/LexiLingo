@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/widgets/lottie_animation_widget.dart';
 
 /// Full-screen level-up celebration inspired by the Cyan Whisper prototype.
 class LevelUpDialog extends StatefulWidget {
@@ -27,23 +27,9 @@ class LevelUpDialog extends StatefulWidget {
       context: context,
       barrierDismissible: false,
       barrierLabel: 'games.levelUpTitle'.tr(),
-      transitionDuration: const Duration(milliseconds: 320),
+      transitionDuration: Duration.zero,
       pageBuilder: (_, __, ___) =>
           LevelUpDialog(newLevel: newLevel, xpAwarded: xpAwarded),
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
-            child: child,
-          ),
-        );
-      },
     );
   }
 
@@ -51,54 +37,8 @@ class LevelUpDialog extends StatefulWidget {
   State<LevelUpDialog> createState() => _LevelUpDialogState();
 }
 
-class _LevelUpDialogState extends State<LevelUpDialog>
-    with TickerProviderStateMixin {
-  late final AnimationController _introController;
-  late final AnimationController _progressController;
-  late final AnimationController _orbitController;
-  late final Animation<double> _heroScale;
-  late final Animation<double> _contentFade;
-
+class _LevelUpDialogState extends State<LevelUpDialog> {
   static const int _displayXpGoal = 1000;
-
-  @override
-  void initState() {
-    super.initState();
-    _introController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 980),
-    );
-    _progressController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _orbitController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2600),
-    )..repeat();
-
-    _heroScale = CurvedAnimation(
-      parent: _introController,
-      curve: const Interval(0.05, 0.72, curve: Curves.elasticOut),
-    );
-    _contentFade = CurvedAnimation(
-      parent: _introController,
-      curve: const Interval(0.42, 1, curve: Curves.easeOutCubic),
-    );
-
-    _introController.forward();
-    Future<void>.delayed(const Duration(milliseconds: 520), () {
-      if (mounted) _progressController.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _orbitController.dispose();
-    _progressController.dispose();
-    _introController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,15 +67,6 @@ class _LevelUpDialogState extends State<LevelUpDialog>
               child: Stack(
                 children: [
                   _AmbientBackground(palette: palette),
-                  const Positioned.fill(
-                    child: IgnorePointer(
-                      child: LottieAnimationWidget(
-                        animation: LottieAnimation.confetti,
-                        fit: BoxFit.cover,
-                        repeat: false,
-                      ),
-                    ),
-                  ),
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 430),
@@ -152,41 +83,39 @@ class _LevelUpDialogState extends State<LevelUpDialog>
                           children: [
                             _HeaderCopy(palette: palette, compact: compact),
                             SizedBox(height: compact ? 16 : 24),
-                            ScaleTransition(
-                              scale: _heroScale,
-                              child: _LevelHero(
+                            FxCelebrationStage(
+                              eventId: 'level:${widget.newLevel}',
+                              animateInitial: true,
+                              hero: _LevelHero(
                                 level: widget.newLevel,
                                 palette: palette,
-                                orbitController: _orbitController,
                                 compact: compact,
                               ),
-                            ),
-                            SizedBox(height: compact ? 18 : 28),
-                            FadeTransition(
-                              opacity: _contentFade,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0, 0.06),
-                                  end: Offset.zero,
-                                ).animate(_contentFade),
-                                child: Column(
-                                  children: [
-                                    _ProgressPanel(
-                                      palette: palette,
-                                      progressController: _progressController,
-                                      progress: progress,
-                                      xpAwarded: xpForDisplay,
-                                      xpGoal: _displayXpGoal,
-                                      nextLevel: nextLevel,
-                                    ),
-                                    SizedBox(height: compact ? 18 : 24),
-                                    _ContinueButton(
-                                      palette: palette,
-                                      onPressed: () =>
-                                          Navigator.of(context).pop(),
-                                    ),
-                                  ],
-                                ),
+                              body: Column(
+                                children: [
+                                  SizedBox(
+                                    height: compact
+                                        ? AppSpacing.lg
+                                        : AppSpacing.xl,
+                                  ),
+                                  _ProgressPanel(
+                                    palette: palette,
+                                    progress: progress,
+                                    xpAwarded: xpForDisplay,
+                                    xpGoal: _displayXpGoal,
+                                    nextLevel: nextLevel,
+                                  ),
+                                  SizedBox(
+                                    height: compact
+                                        ? AppSpacing.lg
+                                        : AppSpacing.xl,
+                                  ),
+                                  _ContinueButton(
+                                    palette: palette,
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -367,13 +296,11 @@ class _HeaderCopy extends StatelessWidget {
 class _LevelHero extends StatelessWidget {
   final int level;
   final _LevelUpPalette palette;
-  final AnimationController orbitController;
   final bool compact;
 
   const _LevelHero({
     required this.level,
     required this.palette,
-    required this.orbitController,
     required this.compact,
   });
 
@@ -386,21 +313,6 @@ class _LevelHero extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          LottieAnimationWidget(
-            animation: LottieAnimation.starBurst,
-            width: heroSize,
-            height: heroSize,
-            repeat: false,
-          ),
-          RotationTransition(
-            turns: orbitController,
-            child: LottieAnimationWidget(
-              animation: LottieAnimation.levelUpOrbit,
-              width: heroSize * 0.94,
-              height: heroSize * 0.94,
-              repeat: true,
-            ),
-          ),
           CustomPaint(
             size: Size.square(heroSize * 0.72),
             painter: _StarBadgePainter(
@@ -513,7 +425,6 @@ class _StarBadgePainter extends CustomPainter {
 
 class _ProgressPanel extends StatelessWidget {
   final _LevelUpPalette palette;
-  final AnimationController progressController;
   final double progress;
   final int xpAwarded;
   final int xpGoal;
@@ -521,7 +432,6 @@ class _ProgressPanel extends StatelessWidget {
 
   const _ProgressPanel({
     required this.palette,
-    required this.progressController,
     required this.progress,
     required this.xpAwarded,
     required this.xpGoal,
@@ -566,14 +476,23 @@ class _ProgressPanel extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      'games.xpEarned'.tr(namedArgs: {'xp': '$xpAwarded'}),
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            color: palette.onSurface,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.4,
-                          ),
+                    FxCount(
+                      eventId: 'level:${nextLevel - 1}:xp',
+                      value: xpAwarded,
+                      session: true,
+                      animateInitial: true,
+                      semanticLabel: 'games.xpEarned'.tr(
+                        namedArgs: {'xp': '$xpAwarded'},
+                      ),
+                      builder: (_, xp) => Text(
+                        'games.xpEarned'.tr(namedArgs: {'xp': '$xp'}),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: palette.onSurface,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.4,
+                            ),
+                      ),
                     ),
                   ],
                 ),
@@ -609,14 +528,16 @@ class _ProgressPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          AnimatedBuilder(
-            animation: progressController,
-            builder: (context, child) {
+          FxProgress(
+            eventId: 'level:${nextLevel - 1}:progress',
+            value: progress,
+            animateInitial: true,
+            builder: (context, value) {
               return ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: LinearProgressIndicator(
-                  minHeight: 12,
-                  value: progress * progressController.value,
+                  minHeight: AppSpacing.md,
+                  value: value,
                   backgroundColor: palette.onSurface.withValues(alpha: 0.1),
                   valueColor: AlwaysStoppedAnimation<Color>(palette.primary),
                 ),

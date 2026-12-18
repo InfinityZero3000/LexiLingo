@@ -2,7 +2,6 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:math' show max;
-import 'package:confetti/confetti.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -31,13 +30,13 @@ class GrammarQuizScreen extends StatefulWidget {
 }
 
 class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
-  late ConfettiController _confettiController;
   Timer? _timer;
   int _questionIndex = 0;
   int _timeLeft = 12;
   int _maxTimeForQuestion = 12;
   int _freezeLeft = 0;
   int _correctCount = 0;
+  int _consecutiveCorrect = 0;
   int? _selectedIndex;
   bool _answered = false;
   bool _gameLoaded = false;
@@ -64,9 +63,6 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   @override
   void initState() {
     super.initState();
-    _confettiController = ConfettiController(
-      duration: const Duration(seconds: 2),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<GamesProvider>().loadGrammarQuiz().then((_) {
         if (mounted) _startQuestion();
@@ -77,7 +73,6 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _confettiController.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -159,6 +154,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
         _recordTopic(q.topic, false);
         setState(() {
           _answered = true;
+          _consecutiveCorrect = 0;
           _verdict = AnswerVerdict.skipped;
           _masteryNote = _buildMasteryMessage(q.topic);
         });
@@ -201,6 +197,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     _recordTopic(q.topic, false);
     setState(() {
       _answered = true;
+      _consecutiveCorrect = 0;
       _verdict = AnswerVerdict.timeout;
       _masteryNote = _buildMasteryMessage(q.topic);
     });
@@ -260,6 +257,7 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     }
     _submittedAnswers[q.id] = q.options[index];
     if (correct) _correctCount++;
+    _consecutiveCorrect = correct ? _consecutiveCorrect + 1 : 0;
     _recordTopic(q.topic, correct);
     final masteryMsg = _buildMasteryMessage(q.topic);
     setState(() {
@@ -366,13 +364,6 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
     _timer?.cancel();
     final provider = context.read<GamesProvider>();
     final game = provider.grammarQuiz!;
-    // Celebrate if accuracy ≥ 60% (skill: gamification-confetti-win)
-    if (game.questions.isNotEmpty &&
-        _correctCount / game.questions.length >= 0.6) {
-      _confettiController.play();
-      await Future.delayed(const Duration(milliseconds: 1200));
-    }
-    if (!mounted) return;
     final xpResult = await provider.completeGame(
       gameType: GameType.grammarQuiz,
       sessionId: game.sessionId,
@@ -692,6 +683,8 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                                     ),
                                   ),
                                 AnswerFeedbackPanel(
+                                  eventId: '${game.sessionId}:$_questionIndex',
+                                  consecutiveCorrect: _consecutiveCorrect,
                                   verdict: _verdict!,
                                   chosen: _selectedIndex == null
                                       ? ''
@@ -713,22 +706,6 @@ class _GrammarQuizScreenState extends State<GrammarQuizScreen> {
                           onPressed: _nextQuestion,
                         ),
                     ],
-                  ),
-                  // Confetti overlay (skill: gamification-confetti-win)
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: ConfettiWidget(
-                      confettiController: _confettiController,
-                      blastDirectionality: BlastDirectionality.explosive,
-                      numberOfParticles: 20,
-                      gravity: 0.4,
-                      colors: const [
-                        AppColors.primary,
-                        AppColors.accentYellow,
-                        AppColors.greenSuccessBright,
-                        AppColors.orange,
-                      ],
-                    ),
                   ),
                 ],
               ),

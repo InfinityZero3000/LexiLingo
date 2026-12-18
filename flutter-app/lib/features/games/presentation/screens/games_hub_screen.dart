@@ -173,7 +173,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
         Padding(
           padding: const EdgeInsets.only(right: AppSpacing.md),
           child: StreakIndicator(
-            streakDays: provider.streakDays,
+            streakDays: provider.xpProfile?.streakDays,
             compact: true,
           ),
         ),

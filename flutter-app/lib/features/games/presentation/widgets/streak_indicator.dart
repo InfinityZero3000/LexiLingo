@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/increase_pop.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -7,7 +8,8 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 ///
 /// When streak >= 3, adds a warm glow effect.
 class StreakIndicator extends StatelessWidget {
-  final int streakDays;
+  final int? streakDays;
+  int get _days => streakDays ?? 0;
   final bool compact;
 
   const StreakIndicator({
@@ -16,14 +18,14 @@ class StreakIndicator extends StatelessWidget {
     this.compact = false,
   });
 
-  bool get _hasGlow => streakDays >= 3;
+  bool get _hasGlow => _days >= 3;
 
   @override
   Widget build(BuildContext context) {
-    if (compact) {
-      return _buildCompact(context);
-    }
-    return _buildFull(context);
+    return IncreasePop(
+      value: streakDays,
+      child: compact ? _buildCompact(context) : _buildFull(context),
+    );
   }
 
   Widget _buildCompact(BuildContext context) {
@@ -58,10 +60,10 @@ class StreakIndicator extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.xs),
           Text(
-            '$streakDays',
+            '$_days',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: streakDays > 0
+              color: _days > 0
                   ? context.status.warning
                   : AppColors.textGrey,
             ),
@@ -72,13 +74,12 @@ class StreakIndicator extends StatelessWidget {
   }
 
   Widget _buildFull(BuildContext context) {
-    final color = streakDays > 0 ? context.status.warning : AppColors.textGrey;
-    final bgColor = streakDays > 0
+    final color = _days > 0 ? context.status.warning : AppColors.textGrey;
+    final bgColor = _days > 0
         ? AppColors.orange.withValues(alpha: 0.1)
         : AppColors.grey200;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
+    return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
@@ -110,7 +111,7 @@ class StreakIndicator extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'common.dayCount'.plural(streakDays),
+                'common.dayCount'.plural(_days),
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: color,

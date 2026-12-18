@@ -7,7 +7,7 @@ import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:lottie/lottie.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import '../../domain/entities/lesson_complete.dart';
@@ -47,12 +47,14 @@ class LearningSessionScreen extends StatefulWidget {
 
 class _LearningSessionScreenState extends State<LearningSessionScreen> {
   bool _wasAnswered = false;
+  final _milestones = GlobalKey<FxMilestoneScopeState>();
   bool _wasCompleted = false;
   LearningProvider? _provider;
   bool _heartsSheetOpen = false;
   int _seenHeartsPrompts = 0;
   int _seenSubmitFailures = 0;
-  bool _streakRecorded = false;
+  String? _recordedAttempt;
+  String? _celebrationEvent;
   LessonComplete? _appliedResult;
 
   @override
@@ -165,9 +167,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     return true;
   }
 
+  bool _ownsLesson(LearningProvider provider) =>
+      provider == _provider && provider.currentAttempt?.lessonId == widget.lessonId;
+
   void _onProviderChange() {
     final provider = context.read<LearningProvider>();
 
+    if (provider.currentAttempt != null && !_ownsLesson(provider)) return;
     if (provider.outOfHeartsPromptCount != _seenHeartsPrompts) {
       _seenHeartsPrompts = provider.outOfHeartsPromptCount;
       WidgetsBinding.instance.addPostFrameCallback((_) => _showHeartsSheet());
@@ -179,6 +185,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     }
 
     final result = provider.lessonResult;
+    if (result != null && result.attemptId != provider.currentAttempt?.attemptId) {
+      return;
+    }
     final courseProgress = result?.courseProgress;
     if (courseProgress != null && !identical(result, _appliedResult)) {
       _appliedResult = result;
@@ -190,7 +199,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
 
     if (!provider.isCompleted) {
       _wasCompleted = false;
-      _streakRecorded = false;
+      _recordedAttempt = null;
     }
 
     // Lesson just completed
@@ -246,7 +255,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
             const TtsSpeedButton(),
             Consumer<LearningProvider>(
               builder: (context, provider, child) {
-                if (provider.currentLesson == null) {
+                if (!_ownsLesson(provider) || provider.currentLesson == null) {
                   return const SizedBox.shrink();
                 }
                 return Padding(
@@ -268,7 +277,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
           maxWidth: ContentWidth.reading,
           child: Consumer<LearningProvider>(
             builder: (context, provider, child) {
-              if (provider.isLoading) {
+              if (_provider == null ||
+                  provider.isLoading ||
+                  (provider.currentLesson != null && !_ownsLesson(provider))) {
                 return LoadingScreen(message: 'lesson.loadingLesson'.tr());
               }
 
@@ -905,15 +916,30 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     );
   }
 
-  void _recordStreak() {
+  void _recordCompletion(
+    LearningProvider provider,
+    String attemptId,
+    String? eventId,
+  ) {
+    bool stillCurrent() =>
+        _ownsLesson(provider) &&
+        provider.currentAttempt?.attemptId == attemptId &&
+        provider.lessonResult?.attemptId == attemptId;
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!mounted || !stillCurrent()) return;
+      if (eventId != null) {
+        PageStorage.maybeOf(
+          context,
+        )?.writeState(context, true, identifier: eventId);
+      }
       final streakProvider = context.read<StreakProvider>();
       await streakProvider.updateStreak();
-      if (!mounted) return;
+      if (!mounted || !stillCurrent()) return;
       if (streakProvider.milestoneJustReached) {
         await StreakMilestoneOverlay.show(
           context,
+          scope: _milestones.currentState,
           streakDays: streakProvider.currentStreak,
           onDismiss: streakProvider.clearMilestone,
         );
@@ -930,462 +956,422 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     final total = provider.totalExercises;
     final percentage = total == 0 ? 0 : (score / total * 100).toInt();
     final saving = provider.isCompleting;
+    final response = provider.lessonResult;
+    final result = response?.attemptId == provider.currentAttempt?.attemptId
+        ? response
+        : null;
     final passMark =
-        provider.lessonResult?.passThreshold ?? kDefaultLessonPassMark;
-    final passed = provider.lessonResult?.passed ?? percentage >= passMark;
+        result?.passThreshold ?? kDefaultLessonPassMark;
+    final passed = result?.passed ?? percentage >= passMark;
     final excellent = passed && percentage >= kDefaultLessonPassMark;
-    final pending = saving && provider.lessonResult == null;
+    final pending = saving && result == null;
 
-    if (!_streakRecorded) {
-      _streakRecorded = true;
-      _recordStreak();
+    final attemptId = result?.attemptId;
+    final eventId = !pending && passed && attemptId != null
+        ? '$attemptId:complete'
+        : null;
+    if (attemptId != null && _recordedAttempt != attemptId) {
+      _recordedAttempt = attemptId;
+      final seen = eventId != null &&
+          PageStorage.maybeOf(context)?.readState(context, identifier: eventId) == true;
+      _celebrationEvent = seen ? null : eventId;
+      if (!seen) _recordCompletion(provider, attemptId, eventId);
     }
 
-    return Stack(
-      children: [
-        if (passed && !pending)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Lottie.asset(
-                'animation/Confetti.json',
-                fit: BoxFit.cover,
-                repeat: false,
-                renderCache: RenderCache.raster,
-              ),
+    return FxMilestoneScope(
+      key: _milestones,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight - AppSpacing.xl * 2,
             ),
-          ),
-
-        // Content
-        LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight - AppSpacing.xl * 2,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Trophy icon with glow effect
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.0, end: 1.0),
-                    duration: const Duration(milliseconds: 800),
-                    curve: Curves.elasticOut,
-                    builder: (context, value, child) {
-                      return Transform.scale(scale: value, child: child);
-                    },
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 140,
-                          height: 140,
-                          decoration: BoxDecoration(
-                            color:
-                                (!passed || excellent
-                                        ? context.status.warning
-                                        : context.status.success)
-                                    .withValues(alpha: 0.2),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color:
-                                    (!passed || excellent
-                                            ? context.status.warning
-                                            : context.status.success)
-                                        .withValues(alpha: 0.3),
-                                blurRadius: 20,
-                                spreadRadius: 10,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (pending)
-                          const SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: CircularProgressIndicator(),
-                          )
-                        else if (!passed)
-                          Icon(
-                            Icons.replay_rounded,
-                            color: context.status.warning,
-                            size: 72,
-                          )
-                        else if (excellent)
-                          const LottieAnimationWidget(
-                            animation: LottieAnimation.starBurst,
-                            width: 120,
-                            height: 120,
-                            repeat: false,
-                          )
-                        else
-                          AnimatedCheckmark(
-                            color: context.status.success,
-                            size: 80,
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // Animated Title
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.0, end: 1.0),
-                    duration: const Duration(milliseconds: 600),
-                    curve: Curves.easeOut,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value,
-                        child: Transform.translate(
-                          offset: Offset(0, 20 * (1 - value)),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Column(
-                      children: [
-                        if (pending)
-                          const SizedBox.shrink()
-                        else if (!passed)
-                          Text(
-                            'lesson.notPassedTitle'.tr(),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          )
-                        else
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                excellent
-                                    ? Icons.celebration
-                                    : Icons.auto_awesome,
-                                color: excellent
-                                    ? context.status.warning
-                                    : AppColors.purple,
-                                size: 28,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  excellent
-                                      ? 'lesson.excellent'.tr()
-                                      : 'lesson.wellDone'.tr(),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Icon(
-                                excellent
-                                    ? Icons.celebration
-                                    : Icons.auto_awesome,
-                                color: excellent
-                                    ? context.status.warning
-                                    : AppColors.purple,
-                                size: 28,
-                              ),
-                            ],
-                          ),
-                        const SizedBox(height: 12),
-                        Text(
-                          textAlign: TextAlign.center,
-                          'lesson.scoreSummary'.tr(
-                            namedArgs: {
-                              'score': '$score',
-                              'total': '$total',
-                              'percentage': '$percentage',
-                            },
-                          ),
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                color: AppColorRoles.textSecondary(
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark,
-                                ),
-                              ),
-                        ),
-                        if (!passed && !pending) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'lesson.passMarkHint'.tr(
-                              namedArgs: {'passMark': '$passMark'},
-                            ),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  if (provider.completionFailed) ...[
-                    Text(
-                      'lesson.resultNotSavedTitle'.tr(),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'lesson.resultNotSavedMessage'.tr(),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: saving ? null : provider.retryCompletion,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: Text('common.retry'.tr()),
-                    ),
-                  ] else if ((provider.lessonResult?.totalXpEarned ?? 0) > 0)
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: const Duration(milliseconds: 800),
-                      curve: Curves.bounceOut,
-                      builder: (context, value, child) {
-                        return Transform.scale(scale: value, child: child);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xl,
-                          vertical: AppSpacing.md,
-                        ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FxCelebrationStage(
+                  eventId: eventId == _celebrationEvent ? eventId : null,
+                  animateInitial: true,
+                  hero: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 140,
+                        height: 140,
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [context.status.warning, AppColors.orange],
-                          ),
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                          color:
+                              (!passed || excellent
+                                      ? context.status.warning
+                                      : context.status.success)
+                                  .withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: context.status.warning.withValues(
-                                alpha: 0.4,
-                              ),
+                              color:
+                                  (!passed || excellent
+                                          ? context.status.warning
+                                          : context.status.success)
+                                      .withValues(alpha: 0.3),
                               blurRadius: 20,
-                              spreadRadius: 2,
+                              spreadRadius: 10,
                             ),
                           ],
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      ),
+                      if (pending)
+                        const SizedBox(
+                          width: 56,
+                          height: 56,
+                          child: CircularProgressIndicator(),
+                        )
+                      else if (!passed)
+                        Icon(
+                          Icons.replay_rounded,
+                          color: context.status.warning,
+                          size: 72,
+                        )
+                      else
+                        Icon(
+                          excellent ? Icons.emoji_events_rounded : Icons.check_rounded,
+                          color: excellent ? context.status.warning : context.status.success,
+                          size: AppSpacing.xl * 3,
+                        ),
+                    ],
+                  ),
+                  body: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: AppSpacing.xxl),
+                      if (pending)
+                        const SizedBox.shrink()
+                      else if (!passed)
+                        Text(
+                          'lesson.notPassedTitle'.tr(),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        )
+                      else
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              Icons.stars,
-                              color: AppColors.surfaceLight,
+                              excellent
+                                  ? Icons.celebration
+                                  : Icons.auto_awesome,
+                              color: excellent
+                                  ? context.status.warning
+                                  : AppColors.purple,
                               size: 28,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '+${provider.lessonResult!.totalXpEarned} XP',
-                              style: Theme.of(context).textTheme.headlineSmall!
-                                  .copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.surfaceLight,
-                                  ),
+                            Flexible(
+                              child: Text(
+                                excellent
+                                    ? 'lesson.excellent'.tr()
+                                    : 'lesson.wellDone'.tr(),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              excellent
+                                  ? Icons.celebration
+                                  : Icons.auto_awesome,
+                              color: excellent
+                                  ? context.status.warning
+                                  : AppColors.purple,
+                              size: 28,
                             ),
                           ],
                         ),
-                      ),
-                    ),
-
-                  if ((provider.lessonResult?.unitGemsAwarded ?? 0) > 0) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        'unitRewards.earned'.tr(
+                      const SizedBox(height: 12),
+                      Text(
+                        textAlign: TextAlign.center,
+                        'lesson.scoreSummary'.tr(
                           namedArgs: {
-                            'count':
-                                '${provider.lessonResult!.unitGemsAwarded}',
+                            'score': '$score',
+                            'total': '$total',
+                            'percentage': '$percentage',
                           },
                         ),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(
+                              color: AppColorRoles.textSecondary(
+                                Theme.of(context).brightness ==
+                                    Brightness.dark,
+                              ),
+                            ),
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  if (reviewItems.isNotEmpty) ...[
-                    LessonReviewList(items: reviewItems),
-                    const SizedBox(height: AppSpacing.xl),
-                  ],
-                  const PushPermissionCard(),
-                  const SizedBox(height: 24),
+                      if (!passed && !pending) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'lesson.passMarkHint'.tr(
+                            namedArgs: {'passMark': '$passMark'},
+                          ),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
 
-                  // Action buttons
-                  if (!passed) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: saving ? null : provider.restartLesson,
-                        icon: const Icon(Icons.replay_rounded),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
+                const SizedBox(height: 32),
+
+                if (provider.completionFailed) ...[
+                  Text(
+                    'lesson.resultNotSavedTitle'.tr(),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'lesson.resultNotSavedMessage'.tr(),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: saving ? null : provider.retryCompletion,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text('common.retry'.tr()),
+                  ),
+                ] else if ((result?.totalXpEarned ?? 0) > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.md,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [context.status.warning, AppColors.orange],
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      boxShadow: [
+                        BoxShadow(
+                          color: context.status.warning.withValues(
+                            alpha: 0.4,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
+                          blurRadius: 20,
+                          spreadRadius: 2,
                         ),
-                        label: Text(
-                          'lesson.practiceAgain'.tr(),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.stars,
+                          color: AppColors.surfaceLight,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '+${result!.totalXpEarned} XP',
+                          style: Theme.of(context).textTheme.headlineSmall!
+                              .copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.surfaceLight,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if ((result?.unitGemsAwarded ?? 0) > 0) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'unitRewards.earned'.tr(
+                        namedArgs: {
+                          'count':
+                              '${result!.unitGemsAwarded}',
+                        },
+                      ),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                if (reviewItems.isNotEmpty) ...[
+                  LessonReviewList(items: reviewItems),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+                const PushPermissionCard(),
+                const SizedBox(height: 24),
+
+                // Action buttons
+                if (!passed) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: saving ? null : provider.restartLesson,
+                      icon: const Icon(Icons.replay_rounded),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
+                        ),
+                      ),
+                      label: Text(
+                        'lesson.practiceAgain'.tr(),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: saving
-                            ? null
-                            : () => Navigator.pop(context, true),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: saving
+                          ? null
+                          : () => Navigator.pop(context, true),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
                         ),
-                        child: Text(
-                          'lesson.continueButton'.tr(),
-                          style: const TextStyle(fontSize: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
                         ),
                       ),
+                      child: Text(
+                        'lesson.continueButton'.tr(),
+                        style: const TextStyle(fontSize: 18),
+                      ),
                     ),
-                  ] else if (provider.lessonResult?.nextLessonUnlocked !=
-                      null) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: saving
-                            ? null
-                            : () => Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => LearningSessionScreen(
-                                    lessonId: provider
-                                        .lessonResult!
-                                        .nextLessonUnlocked!,
-                                    courseId: widget.courseId,
-                                  ),
+                  ),
+                ] else if (result?.nextLessonUnlocked !=
+                    null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () => Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => LearningSessionScreen(
+                                  lessonId: result!.nextLessonUnlocked!,
+                                  courseId: widget.courseId,
                                 ),
                               ),
-                        icon: const Icon(Icons.arrow_forward),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
-                          ),
-                          backgroundColor: context.status.success,
-                          foregroundColor: context.status.onSuccess,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
+                            ),
+                      icon: const Icon(Icons.arrow_forward),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
                         ),
-                        label: Text(
-                          LocaleKeys.lesson_nextLesson.tr(),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        backgroundColor: context.status.success,
+                        foregroundColor: context.status.onSuccess,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
+                        ),
+                      ),
+                      label: Text(
+                        LocaleKeys.lesson_nextLesson.tr(),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: saving
-                            ? null
-                            : () => Navigator.pop(context, true),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
-                        ),
-                        child: Text(
-                          'lesson.continueButton'.tr(),
-                          style: const TextStyle(fontSize: 18),
-                        ),
-                      ),
-                    ),
-                  ] else
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: saving
-                            ? null
-                            : () => Navigator.pop(context, true),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
-                          ),
-                          backgroundColor: context.status.success,
-                          foregroundColor: context.status.onSuccess,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
-                        ),
-                        child: Text(
-                          'lesson.continueButton'.tr(),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-
+                  ),
                   const SizedBox(height: 12),
-
-                  if (passed && percentage < kDefaultLessonPassMark)
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: saving ? null : provider.restartLesson,
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.lg,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.mdAll,
-                          ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: saving
+                          ? null
+                          : () => Navigator.pop(context, true),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
                         ),
-                        child: Text(
-                          'lesson.practiceAgain'.tr(),
-                          style: TextStyle(fontSize: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
+                        ),
+                      ),
+                      child: Text(
+                        'lesson.continueButton'.tr(),
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                    ),
+                  ),
+                ] else
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: saving
+                          ? null
+                          : () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
+                        ),
+                        backgroundColor: context.status.success,
+                        foregroundColor: context.status.onSuccess,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
+                        ),
+                      ),
+                      child: Text(
+                        'lesson.continueButton'.tr(),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                if (passed && percentage < kDefaultLessonPassMark)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: saving ? null : provider.restartLesson,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.lg,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdAll,
+                        ),
+                      ),
+                      child: Text(
+                        'lesson.practiceAgain'.tr(),
+                        style: TextStyle(fontSize: 18),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 

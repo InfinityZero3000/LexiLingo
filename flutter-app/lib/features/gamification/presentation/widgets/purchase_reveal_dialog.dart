@@ -1,7 +1,7 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/network_avatar_image.dart';
@@ -12,6 +12,8 @@ import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 /// Where the buyer goes next, chosen on the reveal.
 enum PurchaseNext { equip, openGames, openInventory }
 
+int _purchaseNonce = 0;
+
 /// The one confirmation after any purchase: the item's art, what a bundle put
 /// into the inventory, and the next step for that kind of item.
 Future<PurchaseNext?> showPurchaseReveal(
@@ -19,91 +21,35 @@ Future<PurchaseNext?> showPurchaseReveal(
   ShopItemEntity item, {
   int quantity = 1,
 }) {
-  final still = MediaQuery.disableAnimationsOf(context);
-  item.contents.isEmpty
-      ? HapticFeedback.lightImpact()
-      : HapticFeedback.mediumImpact();
+  final eventId = 'purchase:${++_purchaseNonce}';
   return showGeneralDialog<PurchaseNext>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.48),
-    transitionDuration: still
-        ? Duration.zero
-        : const Duration(milliseconds: 180),
-    transitionBuilder: (_, animation, _, child) {
-      // drive(), not CurvedAnimation: nothing to dispose on each rebuild.
-      final curved = animation.drive(CurveTween(curve: Curves.easeOutCubic));
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-    pageBuilder: (_, _, _) => _PurchaseReveal(item: item, quantity: quantity),
+    transitionDuration: Duration.zero,
+    pageBuilder: (_, _, _) => FxMilestoneScope(
+      child: _PurchaseReveal(item: item, quantity: quantity, eventId: eventId),
+    ),
   );
 }
 
-class _PurchaseReveal extends StatefulWidget {
-  const _PurchaseReveal({required this.item, required this.quantity});
+class _PurchaseReveal extends StatelessWidget {
+  const _PurchaseReveal({
+    required this.item,
+    required this.quantity,
+    required this.eventId,
+  });
 
+  final String eventId;
   final ShopItemEntity item;
   final int quantity;
-
-  @override
-  State<_PurchaseReveal> createState() => _PurchaseRevealState();
-}
-
-class _PurchaseRevealState extends State<_PurchaseReveal>
-    with SingleTickerProviderStateMixin {
-  static const _length = 640;
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: _length),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.value = 1;
-    } else if (_controller.status == AnimationStatus.dismissed) {
-      _controller.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Animation<double> _step(int from, int to, [Curve curve = Curves.easeOut]) =>
-      _controller.drive(
-        CurveTween(curve: Interval(from / _length, to / _length, curve: curve)),
-      );
-
-  Widget _rise(int from, Widget child) {
-    final step = _step(from, from + 200, Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: step,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 0.16),
-          end: Offset.zero,
-        ).animate(step),
-        child: child,
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final item = widget.item;
+
     final count = item.contents.fold(0, (sum, part) => sum + part.quantity);
     final next = _next(item);
 
@@ -123,91 +69,78 @@ class _PurchaseRevealState extends State<_PurchaseReveal>
                 borderRadius: BorderRadius.circular(AppRadius.xl),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ScaleTransition(
-                        scale: Tween(
-                          begin: 0.82,
-                          end: 1.0,
-                        ).animate(_step(60, 360, Curves.easeOutBack)),
-                        child: FadeTransition(
-                          opacity: _step(60, 240),
-                          child: ExcludeSemantics(child: _hero(item)),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      _rise(
-                        160,
-                        Column(
-                          children: [
-                            Text(
-                              'shop.purchaseSuccessful'.tr(),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                item.contents.isNotEmpty
-                                    ? 'shop.bundleAdded'.tr(
-                                        namedArgs: {
-                                          'count': '${count * widget.quantity}',
-                                        },
-                                      )
-                                    : widget.quantity > 1
-                                    ? 'shop.addedManyToInventory'.tr(
-                                        namedArgs: {
-                                          'name': shopItemName(item),
-                                          'count': '${widget.quantity}',
-                                        },
-                                      )
-                                    : 'shop.addedToInventory'.tr(
-                                        namedArgs: {'name': shopItemName(item)},
-                                      ),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: AppColorRoles.textMuted(isDark),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (item.contents.isNotEmpty) ...[
+                  child: FxCelebrationStage(
+                    eventId: eventId,
+                    animateInitial: true,
+                    intensity: item.contents.isEmpty
+                        ? FxIntensity.standard
+                        : FxIntensity.grand,
+                    hero: ExcludeSemantics(child: _hero(item)),
+                    body: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         const SizedBox(height: AppSpacing.lg),
-                        for (final (index, part) in item.contents.indexed)
-                          // Later rows share the fifth slot, so the end stays put.
-                          _rise(
-                            220 + 55 * index.clamp(0, 4),
-                            BundleContentRow(part: part, packs: widget.quantity),
-                          ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                      if (next case (final value, final label)) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(kMinTapTarget),
-                            ),
-                            onPressed: () => Navigator.of(context).pop(value),
-                            child: Text(label),
+                        Text(
+                          'shop.purchaseSuccessful'.tr(),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.xs),
-                      ],
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(kMinTapTarget, kMinTapTarget),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            item.contents.isNotEmpty
+                                ? 'shop.bundleAdded'.tr(
+                                    namedArgs: {
+                                      'count': '${count * quantity}',
+                                    },
+                                  )
+                                : quantity > 1
+                                ? 'shop.addedManyToInventory'.tr(
+                                    namedArgs: {
+                                      'name': shopItemName(item),
+                                      'count': '$quantity',
+                                    },
+                                  )
+                                : 'shop.addedToInventory'.tr(
+                                    namedArgs: {'name': shopItemName(item)},
+                                  ),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppColorRoles.textMuted(isDark),
+                            ),
+                          ),
                         ),
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text('shop.great'.tr()),
-                      ),
-                    ],
+                        if (item.contents.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          for (final part in item.contents)
+                            BundleContentRow(part: part, packs: quantity),
+                        ],
+                        const SizedBox(height: AppSpacing.lg),
+                        if (next case (final value, final label)) ...[
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(kMinTapTarget),
+                              ),
+                              onPressed: () => Navigator.of(context).pop(value),
+                              child: Text(label),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(kMinTapTarget, kMinTapTarget),
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: Text('shop.great'.tr()),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

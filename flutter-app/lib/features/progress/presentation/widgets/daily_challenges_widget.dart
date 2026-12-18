@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/daily_challenge_entity.dart';
@@ -25,6 +26,7 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
     super.initState();
     // Load challenges when card is shown
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<DailyChallengesProvider>().loadChallenges(
         maxAge: kPassiveReloadWindow,
       );
@@ -173,15 +175,20 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
                               fallbackColor: AppColors.warningDark,
                             ),
                             const SizedBox(width: AppSpacing.xs),
-                            Text(
-                              '+${provider.xpEarned} XP',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? context.status.warning
-                                        : AppColors.warningDark,
-                                  ),
+                            FxCount(
+                              eventId: 'quests:xp:${provider.xpEarned}',
+                              value: provider.xpEarned,
+                              semanticLabel: '+${provider.xpEarned} XP',
+                              builder: (_, xp) => Text(
+                                '+$xp XP',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? context.status.warning
+                                          : AppColors.warningDark,
+                                    ),
+                              ),
                             ),
                           ],
                         ),
@@ -192,19 +199,23 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
 
                   // Progress bar
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
+                    borderRadius: BorderRadius.circular(AppRadius.sm / 2),
+                    child: FxProgress(
+                      eventId: provider.progress,
                       value: provider.progress,
-                      backgroundColor: isDark
-                          ? AppColors.onGradient.withValues(alpha: 0.1)
-                          : Theme.of(context).colorScheme.outlineVariant,
+                      builder: (_, fill) => LinearProgressIndicator(
+                        value: fill,
+                        backgroundColor: isDark
+                            ? AppColors.onGradient.withValues(alpha: 0.1)
+                            : Theme.of(context).colorScheme.outlineVariant,
 
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        provider.allCompleted
-                            ? context.status.success
-                            : AppColors.purple,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          provider.allCompleted
+                              ? context.status.success
+                              : AppColors.purple,
+                        ),
+                        minHeight: AppSpacing.sm,
                       ),
-                      minHeight: 8,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -212,6 +223,7 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
                   // Mini challenge list
                   ...provider.challenges.take(3).map((challenge) {
                     return Padding(
+                      key: ValueKey(challenge.id),
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                       child: _buildMiniChallenge(context, challenge, provider),
                     );
@@ -279,19 +291,21 @@ class _DailyChallengesCardState extends State<DailyChallengesCard> {
             ),
           ),
         ),
-        if (challenge.isCompleted)
-          AppGameIcon(
-            GameIcon.checkmark,
-            size: 20,
-            fallbackColor: context.status.success,
-          )
-        else
-          Text(
-            '${challenge.current}/${challenge.target}',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: textMuted),
-          ),
+        FxPop(
+          eventId: challenge.isCompleted ? 'quest:${challenge.id}:complete' : null,
+          child: challenge.isCompleted
+              ? AppGameIcon(
+                  GameIcon.checkmark,
+                  size: AppSpacing.lg + AppSpacing.xs,
+                  fallbackColor: context.status.success,
+                )
+              : Text(
+                  '${challenge.current}/${challenge.target}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: textMuted,
+                  ),
+                ),
+        ),
       ],
     );
   }
@@ -358,10 +372,80 @@ class DailyChallengesSheet extends StatefulWidget {
 }
 
 class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
+  static const _trophyPopStrength = .28;
   DailyChallengesProvider get provider => widget.provider;
   final Set<String> _claiming = {};
+  final _previous = <String, ({bool completed, double progress})>{};
+  final _lastCompleted = <String>{};
+  final _completed = <String>{};
+  final _claimed = <String>{};
+  final _failures = <String, int>{};
+  bool _milestone = false;
+  int? _bonusAward;
+  String? _day;
   String? _feedback;
   bool _feedbackIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapshot();
+    provider.addListener(_refresh);
+  }
+
+  @override
+  void didUpdateWidget(DailyChallengesSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.provider == provider) return;
+    oldWidget.provider.removeListener(_refresh);
+    _snapshot(reset: true);
+    provider.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    provider.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() => setState(() => _snapshot());
+
+  void _snapshot({bool reset = false}) {
+    final day = provider.challengesResponse?.date;
+    if (reset || day != _day) {
+      _day = day;
+      _previous.clear();
+      _completed.clear();
+      _lastCompleted.clear();
+      _claimed.clear();
+      _failures.clear();
+      _feedback = null;
+      _milestone = false;
+      _bonusAward = null;
+    }
+    final ids = provider.challenges.map((c) => c.id).toSet();
+    _previous.removeWhere((id, _) => !ids.contains(id));
+    final finished = <String>[];
+    for (final challenge in provider.challenges) {
+      final id = challenge.id;
+      if (_previous[id]?.completed == false &&
+          challenge.isCompleted &&
+          _completed.add(id)) {
+        finished.add(id);
+      }
+      _previous[id] = (
+        completed: challenge.isCompleted,
+        progress: challenge.progress,
+      );
+    }
+    if (!provider.allCompleted) {
+      _milestone = false;
+    } else if (finished.isNotEmpty) {
+      _milestone = true;
+      _lastCompleted.addAll(finished);
+    }
+  }
+
 
   void _showFeedback(String message, {required bool isError}) {
     if (!mounted) return;
@@ -373,16 +457,18 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: provider,
-      builder: (context, _) => _buildSheet(context),
-    );
+    return FxMilestoneScope(child: _buildSheet(context));
   }
 
   Widget _buildSheet(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final accent = AppColors.purple;
+    final trophyEvent = _milestone ? 'quest:bonus:complete' : null;
+    String bonusLabel(int xp) => 'home.bonusXpEarned'.tr(
+      namedArgs: {'xp': '$xp'},
+    );
+    final bonusEvent = _bonusAward == null ? null : 'quest:bonus:claim';
 
     return Container(
       constraints: BoxConstraints(
@@ -513,12 +599,24 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
+                findChildIndexCallback: (key) {
+                  final index = provider.challenges.indexWhere(
+                    (c) => ValueKey(c.id) == key,
+                  );
+                  return index < 0 ? null : index * 2;
+                },
                 itemCount: provider.challenges.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: AppSpacing.md),
                 itemBuilder: (context, index) {
                   final challenge = provider.challenges[index];
                   return _ChallengeCard(
+                    key: ValueKey(challenge.id),
+                    progress: _previous[challenge.id]!.progress,
+                    completed: _completed.contains(challenge.id),
+                    last: _lastCompleted.contains(challenge.id),
+                    claimed: _claimed.contains(challenge.id),
+                    failure: _failures[challenge.id],
                     challenge: challenge,
                     onClaim: () => _claimReward(context, challenge.id),
                     isClaimed: provider.isRewardClaimed(challenge.id),
@@ -552,12 +650,23 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
                 ),
                 child: Row(
                   children: [
-                    AppGameIcon(
-                      GameIcon.trophy,
-                      size: 36,
-                      fallbackColor: isDark
-                          ? context.status.warning
-                          : AppColors.warningDark,
+                    FxBurst(
+                      eventId: trophyEvent,
+                      animateInitial: true,
+                      kind: FxKind.milestone,
+                      priority: FxMilestonePriority.questBonus,
+                      child: FxPop(
+                        eventId: trophyEvent,
+                        animateInitial: true,
+                        strength: _trophyPopStrength,
+                        child: AppGameIcon(
+                          GameIcon.trophy,
+                          size: AppSpacing.xxl + AppSpacing.xs,
+                          fallbackColor: isDark
+                              ? context.status.warning
+                              : AppColors.warningDark,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
@@ -571,15 +680,21 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
                               color: AppColorRoles.textPrimary(isDark),
                             ),
                           ),
-                          Text(
-                            'home.bonusXpEarned'.tr(
-                              namedArgs: {'xp': '${provider.bonusXp}'},
-                            ),
-                            style: TextStyle(
-                              color: isDark
-                                  ? context.status.warning
-                                  : AppColors.deepOrange,
-                              fontWeight: FontWeight.w600,
+                          FxBurst(
+                            eventId: bonusEvent,
+                            child: FxCount(
+                              eventId: bonusEvent,
+                              value: _bonusAward ?? 0,
+                              semanticLabel: bonusLabel(_bonusAward ?? provider.bonusXp),
+                              builder: (_, xp) => Text(
+                                bonusLabel(_bonusAward == null ? provider.bonusXp : xp),
+                                style: TextStyle(
+                                  color: isDark
+                                      ? context.status.warning
+                                      : AppColors.deepOrange,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -592,30 +707,11 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
                         fallbackColor: AppColors.greenSuccessBright,
                       )
                     else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: 44,
-                          minWidth: 44,
-                        ),
-                        child: FilledButton(
-                          onPressed: provider.isLoading
-                              ? null
-                              : () => _claimBonus(context),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: context.status.success,
-
-                            foregroundColor: AppColors.surfaceLight,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            textStyle: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                          ),
-                          child: Text('home.claimReward'.tr()),
-                        ),
+                      _ClaimButton(
+                        failure: _failures['daily_bonus'],
+                        onPressed: provider.isLoading
+                            ? null
+                            : () => _claimBonus(context),
                       ),
                   ],
                 ),
@@ -629,39 +725,51 @@ class _DailyChallengesSheetState extends State<DailyChallengesSheet> {
     );
   }
 
-  Future<void> _claimBonus(BuildContext context) async {
-    if (!_claiming.add('daily_bonus')) return;
-    final bonusXp = provider.bonusXp;
-    final levelProvider = context.read<LevelProvider>();
-    final success = await provider.claimBonus();
-    _claiming.remove('daily_bonus');
-    if (success) {
-      levelProvider.updateLevel(levelProvider.totalXp + bonusXp);
-      _showFeedback('home.rewardClaimed'.tr(), isError: false);
-      levelProvider.fetchLevelFull();
-    } else {
-      _showFeedback(
-        provider.errorMessage ?? 'common.error'.tr(),
-        isError: true,
-      );
-      provider.loadChallenges();
-    }
-  }
+  Future<void> _claimBonus(BuildContext context) => _claim(
+    context,
+    'daily_bonus',
+    provider.bonusXp,
+    provider.claimBonus,
+  );
 
-  Future<void> _claimReward(BuildContext context, String challengeId) async {
-    if (!_claiming.add(challengeId)) return;
-    final challenge = provider.challenges.firstWhere(
-      (c) => c.id == challengeId,
-    );
-    final levelProvider = context.read<LevelProvider>();
-    final success = await provider.claimReward(challengeId);
-    _claiming.remove(challengeId);
+  Future<void> _claimReward(BuildContext context, String id) => _claim(
+    context,
+    id,
+    provider.challenges.firstWhere((c) => c.id == id).xpReward,
+    () => provider.claimReward(id),
+  );
+
+  Future<void> _claim(
+    BuildContext context,
+    String id,
+    int xp,
+    Future<bool> Function() submit,
+  ) async {
+    if (!_claiming.add(id)) return;
+    final level = context.read<LevelProvider>();
+    final source = provider;
+    final day = _day;
+    final bool success;
+    try {
+      success = await submit();
+    } finally {
+      _claiming.remove(id);
+    }
     if (success) {
-      // Optimistic so the header moves now; fetchLevelFull applies boosts.
-      levelProvider.updateLevel(levelProvider.totalXp + challenge.xpReward);
+      // Closing the sheet must not drop the confirmed header update.
+      level.updateLevel(level.totalXp + xp);
+      level.fetchLevelFull();
+    }
+    if (!mounted || source != provider || day != _day) return;
+    if (success) {
+      if (id == 'daily_bonus') {
+        _bonusAward = xp;
+      } else {
+        _claimed.add(id);
+      }
       _showFeedback('home.rewardClaimed'.tr(), isError: false);
-      levelProvider.fetchLevelFull();
     } else {
+      _failures.update(id, (n) => n + 1, ifAbsent: () => 1);
       _showFeedback(
         provider.errorMessage ?? 'common.error'.tr(),
         isError: true,
@@ -677,7 +785,17 @@ class _ChallengeCard extends StatelessWidget {
   final VoidCallback onClaim;
   final bool isClaimed;
 
+  final double progress;
+  final bool completed, last, claimed;
+  final int? failure;
+
   const _ChallengeCard({
+    super.key,
+    required this.progress,
+    required this.completed,
+    required this.last,
+    required this.claimed,
+    required this.failure,
     required this.challenge,
     required this.onClaim,
     required this.isClaimed,
@@ -690,6 +808,8 @@ class _ChallengeCard extends StatelessWidget {
     final categoryColor = _getCategoryColor(challenge.category, isDark: isDark);
     final textMuted = AppColorRoles.textSecondary(isDark);
 
+    final completion = completed ? 'quest:${challenge.id}:complete' : null;
+    final claim = claimed ? 'quest:${challenge.id}:claim' : null;
     final completedBg = isDark
         ? context.status.success.withValues(alpha: 0.12)
         : AppColors.greenSuccessBg;
@@ -714,18 +834,24 @@ class _ChallengeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Icon
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: categoryColor.withValues(alpha: isDark ? 0.25 : 0.16),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Center(
-              child: AppGameIcon(
-                _getCategoryIcon(challenge.category),
-                size: 26,
-                fallbackColor: categoryColor,
+          FxBurst(
+            eventId: last ? null : completion,
+            child: FxPop(
+              eventId: completion,
+              child: Container(
+                width: AppSpacing.xl * 2,
+                height: AppSpacing.xl * 2,
+                decoration: BoxDecoration(
+                  color: categoryColor.withValues(alpha: isDark ? 0.25 : 0.16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                child: Center(
+                  child: AppGameIcon(
+                    _getCategoryIcon(challenge.category),
+                    size: AppSpacing.xl + AppBorderWidth.regular,
+                    fallbackColor: categoryColor,
+                  ),
+                ),
               ),
             ),
           ),
@@ -757,20 +883,24 @@ class _ChallengeCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: challenge.progress,
-                          backgroundColor: isDark
-                              ? AppColors.onGradient.withValues(alpha: 0.1)
-                              : Theme.of(context).colorScheme.outlineVariant
-                                    .withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(AppRadius.sm / 2),
+                        child: FxProgress(
+                          eventId: progress,
+                          value: progress,
+                          builder: (_, fill) => LinearProgressIndicator(
+                            value: fill,
+                            backgroundColor: isDark
+                                ? AppColors.onGradient.withValues(alpha: 0.1)
+                                : Theme.of(context).colorScheme.outlineVariant
+                                      .withValues(alpha: 0.6),
 
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            challenge.isCompleted
-                                ? context.status.success
-                                : categoryColor,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              challenge.isCompleted
+                                  ? context.status.success
+                                  : categoryColor,
+                            ),
+                            minHeight: AppSpacing.sm * .75,
                           ),
-                          minHeight: 6,
                         ),
                       ),
                     ),
@@ -827,36 +957,19 @@ class _ChallengeCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               if (challenge.isCompleted)
-                if (isClaimed)
-                  const AppGameIcon(
-                    GameIcon.checkmark,
-                    size: 28,
-                    fallbackColor: AppColors.greenSuccessBright,
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: 44,
-                      minWidth: 44,
-                    ),
-                    child: FilledButton(
-                      onPressed: onClaim,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.status.success,
-
-                        foregroundColor: AppColors.surfaceLight,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                        ),
-                        textStyle: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
+                FxBurst(
+                  eventId: claim,
+                  child: Stack(
+                    children: [
+                      Offstage(
+                        offstage: !isClaimed,
+                        child: FxPop.checkmark(eventId: claim),
                       ),
-                      child: Text('home.claimReward'.tr()),
-                    ),
+                      if (!isClaimed)
+                        _ClaimButton(failure: failure, onPressed: onClaim),
+                    ],
                   ),
+                ),
             ],
           ),
         ],
@@ -925,5 +1038,36 @@ class _ChallengeCard extends StatelessWidget {
       default:
         return GameIcon.star;
     }
+  }
+}
+
+class _ClaimButton extends StatelessWidget {
+  const _ClaimButton({required this.failure, required this.onPressed});
+
+  final int? failure;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    const extent = AppSpacing.xxl + AppSpacing.md;
+    return FxNudge(
+      eventId: failure,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.square(extent),
+          backgroundColor: context.status.success,
+          foregroundColor: AppColors.surfaceLight,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          textStyle: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+        child: Text('home.claimReward'.tr()),
+      ),
+    );
   }
 }

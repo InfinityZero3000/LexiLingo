@@ -18,6 +18,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/level_up_dialog.dart';
+import 'package:lexilingo_app/features/progress/presentation/widgets/streak_milestone_overlay.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
 import 'package:lexilingo_app/core/services/local_cache_service.dart';
@@ -30,7 +33,9 @@ import 'package:lexilingo_app/features/games/data/repositories/games_repository.
 import 'package:lexilingo_app/features/games/data/services/game_pronunciation_service.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/fill_blank_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/game_result_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/screens/grammar_quiz_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_review_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/word_scramble_screen.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/answer_feedback.dart';
@@ -74,6 +79,45 @@ class _FakeGamesRepository extends GamesRepository {
     if (outcome is Exception) throw outcome;
     return outcome as XPAwardResult;
   }
+}
+
+class _QuizRepository extends _FakeGamesRepository {
+  final quiz = {
+    'session_id': 'quiz',
+    'questions': [
+      for (var i = 0; i < 13; i++)
+        {
+          'id': 'q$i',
+          'sentence': 'He ___ here.',
+          'question': 'He ___ here.',
+          'options': ['is', 'are'],
+        },
+    ],
+  };
+
+  @override
+  Future<FillBlankGame> getFillBlank({
+    String level = 'B1',
+    int count = 8,
+  }) async => FillBlankGame.fromJson(quiz);
+
+  @override
+  Future<GrammarQuizGame> getGrammarQuiz({
+    String level = 'B1',
+    String? topic,
+    int count = 10,
+  }) async => GrammarQuizGame.fromJson(quiz);
+
+  @override
+  Future<GameAttempt> attempt({
+    required String sessionId,
+    required String itemId,
+    required String answer,
+  }) async => GameAttempt(
+    resolved: true,
+    correct: answer == 'is',
+    reveal: const {'correct_answer': 'is'},
+  );
 }
 
 class _ScrambleRepository extends _FakeGamesRepository {
@@ -225,15 +269,18 @@ class _ScramblePronunciation implements GamePronunciationService {
 }
 
 class _FakeProgressRepository implements ProgressRepository {
+  _FakeProgressRepository({this.milestone = false});
+  final bool milestone;
+
   @override
   Future<Either<Failure, StreakUpdateResult>> updateStreak() async =>
-      const Right(
+      Right(
         StreakUpdateResult(
-          currentStreak: 1,
-          longestStreak: 1,
+          currentStreak: milestone ? 7 : 1,
+          longestStreak: milestone ? 7 : 1,
           totalDaysActive: 1,
           freezeCount: 0,
-          streakIncreased: false,
+          streakIncreased: milestone,
           streakSaved: false,
         ),
       );
@@ -377,14 +424,6 @@ GameResult _makeResult({XPAwardResult? xpResult}) => GameResult(
   xpResult: xpResult,
 );
 
-/// Pumps enough frames to drain the internal delayed timers in GameResultScreen
-/// (400ms star delay + 1400ms XP animation + 1800ms level-up delay = ~2.5s).
-Future<void> _drainTimers(WidgetTester tester) async {
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pump(const Duration(milliseconds: 1400));
-  await tester.pump(const Duration(milliseconds: 800));
-}
-
 // ── Widget Tests ──────────────────────────────────────────────────────────────
 
 void main() {
@@ -470,7 +509,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _drainTimers(tester);
     expect(find.text('Bonus · +5 gems'), findsOneWidget);
     expect(find.text('Back to roadmap'), findsOneWidget);
     await tester.ensureVisible(find.text('Play Again'));
@@ -605,7 +643,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('See results'));
     await tester.pumpAndSettle();
-    await _drainTimers(tester);
 
     expect(repository.completionCalls, 1);
     expect(repository.submittedRescues, ['dog']);
@@ -702,6 +739,26 @@ void main() {
       isTrue,
     );
     expect(repository.requests, [('B2', 5)]);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    for (final word in ['DOG', 'BAG', 'CAT', 'STAR', 'BIRD']) {
+      if (word == 'CAT') {
+        await tapLetters('TAC');
+        await tester.tap(find.text('Clear letters'));
+        await tester.pumpAndSettle();
+      }
+      await tapLetters(word);
+      final combos = tester
+          .widgetList<FxBurst>(find.byType(FxBurst))
+          .where((burst) => burst.eventId.toString().endsWith(':combo'));
+      if (word == 'BIRD') {
+        expect(combos.single.eventId, 'scramble-test:4:combo');
+      } else {
+        expect(combos, isEmpty);
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -816,6 +873,108 @@ void main() {
     expect(tester.widget<FilledButton>(completedButton).onPressed, isNull);
   });
 
+  for (final screen in [const FillBlankScreen(), const GrammarQuizScreen()]) {
+    testWidgets('${screen.runtimeType} resets combos and submits immediately', (
+      tester,
+    ) async {
+      final repo = _QuizRepository()
+        ..pendingCompletion = Completer<XPAwardResult>();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+              create: (_) => GamesProvider(repository: repo),
+            ),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  GamificationProvider(repository: _ScramblePowerUps()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) =>
+                  StreakProvider(repository: _FakeProgressRepository()),
+            ),
+          ],
+          child: _localizedApp(home: screen),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var index = 0; index < 13; index++) {
+        await tester.tap(find.text(index == 2 ? 'are' : 'is'));
+        await tester.pumpAndSettle();
+        final combo = const {5, 7, 12}.contains(index);
+        final id = 'quiz:$index:combo';
+        final pops = tester.widgetList<FxPop>(find.byType(FxPop));
+        final bursts = tester.widgetList<FxBurst>(find.byType(FxBurst));
+        expect(pops.any((pop) => pop.eventId == id), combo);
+        expect(
+          bursts.any(
+            (burst) => burst.eventId == id && burst.kind == FxKind.micro,
+          ),
+          combo,
+        );
+        await tester.tap(find.byType(GameNextBar));
+        if (index < 12) await tester.pumpAndSettle();
+      }
+      await tester.pump();
+      expect(repo.completionCalls, 1);
+      expect(find.byType(FxCelebrationStage), findsNothing);
+      repo.pendingCompletion!.complete(_award);
+      await tester.pumpAndSettle();
+      final stage = tester.widget<FxCelebrationStage>(
+        find.byType(FxCelebrationStage),
+      );
+      expect(stage.priority, FxMilestonePriority.session);
+      expect(stage.eventId, 'quiz:complete');
+      expect(find.text('+30'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a level-up does not cover a streak milestone', (tester) async {
+    final award = _award.copyWith(leveledUp: true, newLevel: 2);
+    await tester.pumpWidget(_localizedApp(
+      home: ChangeNotifierProvider(
+        create: (_) => StreakProvider(
+          repository: _FakeProgressRepository(milestone: true),
+        ),
+        child: GameResultScreen(
+          result: _makeResult(xpResult: award),
+          xpResult: award,
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump();
+    expect(find.byType(StreakMilestoneOverlay), findsOneWidget);
+    expect(find.byType(LevelUpDialog), findsNothing);
+    await tester.tap(find.byType(StreakMilestoneOverlay));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelUpDialog), findsOneWidget);
+  });
+
+  testWidgets('reduced motion renders confirmed XP on the first result frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: GameResultScreen(
+            result: _makeResult(xpResult: _award),
+            xpResult: _award,
+          ),
+        ),
+        GamesProvider(repository: _FakeGamesRepository()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('+30'), findsOneWidget);
+    expect(tester.widget<FxCount>(find.byType(FxCount)).session, isTrue);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   group('GameResultScreen — award succeeded', () {
     testWidgets('shows star rating icons', (tester) async {
       final result = _makeResult(xpResult: _award);
@@ -826,7 +985,7 @@ void main() {
           GamesProvider(repository: _FakeGamesRepository()),
         ),
       );
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
 
       // Star icons are present for the result card
       expect(find.byIcon(Icons.star_rounded), findsWidgets);
@@ -845,7 +1004,7 @@ void main() {
           GamesProvider(repository: _FakeGamesRepository()),
         ),
       );
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
 
       expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
     });
@@ -863,7 +1022,7 @@ void main() {
           GamesProvider(repository: _FakeGamesRepository()),
         ),
       );
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
 
       expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
     });
@@ -879,7 +1038,7 @@ void main() {
           GamesProvider(repository: _FakeGamesRepository(outcomes: [_award])),
         ),
       );
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
 
       // The retry button has a refresh icon
       expect(find.byIcon(Icons.refresh_rounded), findsAtLeastNWidgets(1));
@@ -909,21 +1068,30 @@ void main() {
       await tester.pumpWidget(
         _wrap(GameResultScreen(result: result, xpResult: null), provider),
       );
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
 
       // Error state is visible
       expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+
+      expect(find.byType(FxCelebrationStage), findsNothing);
+      expect(find.byType(FxCount), findsNothing);
 
       // Tap the retry button
       await tester.tap(find.byIcon(Icons.refresh_rounded).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
+      expect(find.byType(FxCelebrationStage), findsOneWidget);
+      expect(tester.widget<FxCount>(find.byType(FxCount)).value, _award.xpAwarded);
+      expect(FxFrameMonitor.instance.activeEffects, greaterThan(0));
+
       // Provider should now be in awarded state
       expect(provider.awardStatus, GameAwardStatus.awarded);
       expect(repo.completionCalls, 2);
 
-      await _drainTimers(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('+30'), findsOneWidget);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
     });
   });
 
@@ -960,7 +1128,7 @@ void main() {
         await tester.pumpWidget(
           _wrap(GameResultScreen(result: result, xpResult: _award), provider),
         );
-        await _drainTimers(tester);
+        await tester.pumpAndSettle();
 
         // Still only one network call
         expect(repository.completionCalls, 1);

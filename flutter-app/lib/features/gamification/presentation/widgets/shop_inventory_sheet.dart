@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
@@ -126,15 +127,13 @@ class ShopInventorySheet extends StatefulWidget {
 class _ShopInventorySheetState extends State<ShopInventorySheet> {
   String? _usingId;
   bool? _usedSuccessfully;
+  int _attempt = 0;
+  String? _resultId;
   bool _equipped = false;
 
   Future<void> _equip(InventoryItemEntity entry) async {
     if (_usingId != null) return;
-    setState(() {
-      _usingId = entry.id;
-      _usedSuccessfully = null;
-      _equipped = true;
-    });
+    setState(() => _usingId = entry.id);
     final auth = context.read<AuthProvider>();
     final url = await context.read<GamificationProvider>().equipAvatar(
       entry.item.id,
@@ -142,22 +141,22 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
     if (url != null) await auth.refreshCurrentUser();
     if (!mounted) return;
     setState(() {
+      _resultId = '${entry.id}:${++_attempt}';
       _usingId = null;
+      _equipped = true;
       _usedSuccessfully = url != null;
     });
   }
 
   Future<void> _use(InventoryItemEntity entry) async {
     if (_usingId != null) return;
-    setState(() {
-      _usingId = entry.id;
-      _usedSuccessfully = null;
-      _equipped = false;
-    });
+    setState(() => _usingId = entry.id);
     final used = await context.read<GamificationProvider>().useItem(entry.id);
     if (!mounted) return;
     setState(() {
+      _resultId = '${entry.id}:${++_attempt}';
       _usingId = null;
+      _equipped = false;
       _usedSuccessfully = used;
     });
   }
@@ -169,51 +168,66 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
     final items = provider.inventory
         .where((entry) => entry.quantity > 0 || activeBoosts.contains(entry))
         .toList();
-    return ListSheet(
-      title: 'shop.inventoryTitle'.tr(),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (_usedSuccessfully case final bool used)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              !used
-                  ? (_equipped
-                            ? 'shop.avatarEquipFailed'
-                            : 'games.powerUpFailed')
-                        .tr()
-                  : _equipped
-                  ? 'shop.avatarEquipped'.tr()
-                  : 'shop.inventoryUsed'.tr(),
-              style: TextStyle(
-                color: used
-                    ? context.status.success
-                    : Theme.of(context).colorScheme.error,
+          FxNudge(
+            eventId: used ? null : _resultId,
+            animateInitial: true,
+            child: FxPop(
+              eventId: used ? _resultId : null,
+              animateInitial: true,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  !used
+                      ? (_equipped
+                                ? 'shop.avatarEquipFailed'
+                                : 'games.powerUpFailed')
+                            .tr()
+                      : _equipped
+                      ? 'shop.avatarEquipped'.tr()
+                      : 'shop.inventoryUsed'.tr(),
+                  style: TextStyle(
+                    color: used
+                        ? context.status.success
+                        : Theme.of(context).colorScheme.error,
+                  ),
+                ),
               ),
             ),
           ),
-        if (provider.isLoadingInventory) const LinearProgressIndicator(),
-        if (provider.inventoryError != null && items.isEmpty)
-          TextButton(
-            onPressed: provider.loadInventory,
-            child: Text('games.retryPowerUps'.tr()),
-          )
-        else if (items.isEmpty && !provider.isLoadingInventory)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-            child: Text(
-              'shop.inventoryEmpty'.tr(),
-              textAlign: TextAlign.center,
-            ),
+        Flexible(
+          child: ListSheet(
+            title: 'shop.inventoryTitle'.tr(),
+            children: [
+              if (provider.isLoadingInventory) const LinearProgressIndicator(),
+              if (provider.inventoryError != null && items.isEmpty)
+                TextButton(
+                  onPressed: provider.loadInventory,
+                  child: Text('games.retryPowerUps'.tr()),
+                )
+              else if (items.isEmpty && !provider.isLoadingInventory)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                  child: Text(
+                    'shop.inventoryEmpty'.tr(),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              for (final entry in items)
+                _row(
+                  context,
+                  entry,
+                  active: activeBoosts.contains(entry),
+                  xpBoostRunning: activeBoosts.any(
+                    (b) => b.item.effectType == ShopItemEntity.effectDoubleXP,
+                  ),
+                ),
+            ],
           ),
-        for (final entry in items)
-          _row(
-            context,
-            entry,
-            active: activeBoosts.contains(entry),
-            xpBoostRunning: activeBoosts.any(
-              (b) => b.item.effectType == ShopItemEntity.effectDoubleXP,
-            ),
-          ),
+        ),
       ],
     );
   }

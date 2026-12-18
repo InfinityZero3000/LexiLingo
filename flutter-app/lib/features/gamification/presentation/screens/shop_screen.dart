@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -33,6 +34,8 @@ class _ShopScreenState extends State<ShopScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String? _purchasingItemId;
+  int _rejectNonce = 0;
+  String? _rejectedItem;
   bool _buying = false;
   String? _usingItemId;
 
@@ -116,6 +119,10 @@ class _ShopScreenState extends State<ShopScreen>
 
     // Check if can afford
     if (provider.gems < item.priceGems) {
+      setState(() {
+        _rejectedItem = item.id;
+        _rejectNonce++;
+      });
       _showNotEnoughGemsDialog();
       return;
     }
@@ -460,19 +467,23 @@ class _ShopScreenState extends State<ShopScreen>
                               // Hint and heart refills are spent inside a lesson.
                             }.contains(item.effectType);
 
-                        return ShopItemCard(
-                          item: item,
-                          description: shopItemDescription(item),
-                          userGems: provider.gems,
-                          isOwned: isOwnedAvatar,
-                          isEquipped: isEquippedAvatar,
-                          ownedQuantity: ownedQty,
-                          isLoading: _purchasingItemId == item.id,
-                          isUsing: _usingItemId == item.id,
-                          onPurchase: () => _handlePurchase(item),
-                          onUseOwned: canDirectUse && !boostBlocked
-                              ? () => _handleUseOwned(item)
-                              : null,
+                        return FxNudge(
+                          key: ValueKey(item.id),
+                          eventId: _rejectedItem == item.id ? _rejectNonce : null,
+                          child: ShopItemCard(
+                            item: item,
+                            description: shopItemDescription(item),
+                            userGems: provider.gems,
+                            isOwned: isOwnedAvatar,
+                            isEquipped: isEquippedAvatar,
+                            ownedQuantity: ownedQty,
+                            isLoading: _purchasingItemId == item.id,
+                            isUsing: _usingItemId == item.id,
+                            onPurchase: () => _handlePurchase(item),
+                            onUseOwned: canDirectUse && !boostBlocked
+                                ? () => _handleUseOwned(item)
+                                : null,
+                          ),
                         );
                       },
                     ),
