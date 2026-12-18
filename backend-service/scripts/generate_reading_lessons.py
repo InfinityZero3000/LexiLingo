@@ -70,8 +70,9 @@ def lesson_fields(source: PassageSource, built: dict, retrieved_at: str) -> dict
     }
 
 
-async def save(db, level: str, lessons: list[dict]) -> tuple[str, int]:
-    """Add the lessons to the level's draft course; a title already there is left as it is."""
+async def save(db, level: str, lessons: list[dict], replace: bool = False) -> tuple[str, int]:
+    """Add the lessons to the level's draft course; a title already there is left as it is,
+    unless `replace` and it is still this generator's own unreviewed draft."""
     title = f"Reading from open sources - {level}"
     course = (await db.execute(select(Course).where(Course.title == title))).scalars().first()
     if course is None:
@@ -84,6 +85,12 @@ async def save(db, level: str, lessons: list[dict]) -> tuple[str, int]:
     if unit is None:
         unit = Unit(course_id=course.id, title=UNIT_TITLE, order_index=0)
         db.add(unit)
+        await db.flush()
+    if replace:
+        for old in (await db.execute(select(Lesson).where(Lesson.course_id == course.id))).scalars():
+            ours = (old.content or {}).get("provenance", {}).get("generator") == "reading-lessons"
+            if old.title in {f["title"] for f in lessons} and ours and old.review_status == "needs_review":
+                await db.delete(old)
         await db.flush()
     existing = {t for (t,) in await db.execute(select(Lesson.title).where(Lesson.course_id == course.id))}
     added = 0
@@ -110,7 +117,7 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
             log(f"{pid}: fetching")
             try:
                 paragraphs, retrieved_at = await fetch_paragraphs(client, manifest[pid])
-                built = await build_lesson(chat, manifest[pid], paragraphs, args.level)
+                built = await build_lesson(chat, manifest[pid], paragraphs, args.level, lint=ce.gate_item_lint)
             except (PassageRefused, RobotsDenied) as exc:
                 refused[pid] = str(exc)
                 log(f"{pid}: refused: {exc}")
@@ -118,7 +125,7 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
             lessons.append(lesson_fields(manifest[pid], built, retrieved_at))
     result = {"lessons": len(lessons), "refused": refused, "course": None, "added": 0}
     if args.write and lessons:
-        result["course"], result["added"] = await save(db, args.level, lessons)
+        result["course"], result["added"] = await save(db, args.level, lessons, args.replace)
     elif not args.write:
         for fields in lessons:
             exercises = fields["content"]["exercises"]
@@ -137,6 +144,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--level", required=True, choices=["A1", "A2", "B1", "B2"])
     parser.add_argument("--passages", help="comma-separated ids from the manifest (default: all)")
     parser.add_argument("--write", action="store_true", help="save as draft lessons; default only prints")
+    parser.add_argument("--replace", action="store_true", help="with --write, redo lessons that are still unreviewed drafts of this generator")
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--delay", type=float, default=6.0)
     return parser.parse_args(argv)
