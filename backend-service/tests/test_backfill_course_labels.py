@@ -111,5 +111,5 @@ async def test_an_approved_lesson_is_left_for_re_review(db_session: AsyncSession
     )
 
     await db_session.refresh(lesson)
-    assert totals["approved_skipped"] == 1 and totals["concepts"] == 0
+    assert totals == {"approved_skipped": 1}
     assert "concept_id" not in lesson.content["exercises"][0] and lesson.review_status == "approved"
