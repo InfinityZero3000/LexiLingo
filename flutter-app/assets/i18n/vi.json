@@ -557,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Xem lại câu hỏi",
+      "all": "Tất cả ({count})",
+      "wrong": "Sai ({count})",
+      "skipped": "Đã bỏ qua ({count})",
+      "yourAnswer": "Câu trả lời của bạn: {answer}",
+      "correctAnswer": "Đáp án đúng: {answer}",
+      "skippedLabel": "Đã bỏ qua",
+      "empty": "Không có câu hỏi nào phù hợp với bộ lọc này.",
+      "showAnswers": "Xem lại câu trả lời"
+    },
     "pushPrompt": "Nhận nhắc nhở để giữ chuỗi ngày học?",
     "pushPromptAllow": "Bật nhắc nhở",
     "pushPromptLater": "Để sau",

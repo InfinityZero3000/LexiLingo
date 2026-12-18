@@ -557,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "题目回顾",
+      "all": "全部（{count}）",
+      "wrong": "答错（{count}）",
+      "skipped": "已跳过（{count}）",
+      "yourAnswer": "你的答案：{answer}",
+      "correctAnswer": "正确答案：{answer}",
+      "skippedLabel": "已跳过",
+      "empty": "没有符合此筛选条件的题目。",
+      "showAnswers": "查看答案"
+    },
     "lockedTitle": "本课尚未解锁",
     "lockedMessage": "完成本课程的上一课即可解锁。",
     "resultNotSavedTitle": "结果未能保存",

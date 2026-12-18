@@ -557,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Revoir les questions",
+      "all": "Toutes ({count})",
+      "wrong": "Incorrectes ({count})",
+      "skipped": "Ignorées ({count})",
+      "yourAnswer": "Votre réponse : {answer}",
+      "correctAnswer": "Bonne réponse : {answer}",
+      "skippedLabel": "Ignorée",
+      "empty": "Aucune question ne correspond à ce filtre.",
+      "showAnswers": "Revoir les réponses"
+    },
     "lockedTitle": "Cette leçon est verrouillée",
     "lockedMessage": "Termine la leçon précédente de ce cours pour l'ouvrir.",
     "resultNotSavedTitle": "Ton résultat n'a pas été enregistré",

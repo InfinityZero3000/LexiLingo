@@ -189,7 +189,7 @@ List<Exercise> _exercises({required bool worst}) {
   ];
 }
 
-/// Every exercise template, rendered through the real session screen at three
+/// Every exercise template, rendered through the real session screen at four
 /// screen sizes, with typical and worst-case content. A template that cannot
 /// scroll or wrap shows up as a RenderFlex overflow.
 void main() {
@@ -255,6 +255,7 @@ void main() {
 
   final sizes = <String, Size>{
     'phone-320x568': const Size(320, 568),
+    'phone-360x640-1.6x': const Size(360, 640),
     'phone-390x844': const Size(390, 844),
     'desktop-1280x800': const Size(1280, 800),
   };
@@ -269,6 +270,10 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
 
+          if (entry.key == 'phone-360x640-1.6x') {
+            tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+            addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          }
           final exercises = _exercises(worst: worst);
           final lesson = LessonEntity(
             id: 'lesson',

@@ -33,12 +33,14 @@ class ExerciseBadge extends StatelessWidget {
             Icon(icon, size: 13, color: colors.primary),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall!.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.primary,
-              letterSpacing: 1.1,
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.primary,
+                letterSpacing: 1.1,
+              ),
             ),
           ),
         ],

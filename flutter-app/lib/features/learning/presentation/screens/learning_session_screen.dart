@@ -17,6 +17,7 @@ import '../widgets/quiz_widget.dart';
 import '../widgets/lesson_hearts_row.dart';
 import '../widgets/out_of_hearts_sheet.dart';
 import '../widgets/lesson_hint.dart';
+import '../widgets/lesson_review_list.dart';
 import '../../../gamification/presentation/providers/gamification_provider.dart';
 import '../widgets/lesson_content_widget.dart';
 import '../widgets/premium_exercise_widgets.dart';
@@ -913,6 +914,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     LearningProvider provider,
   ) {
     final score = provider.score;
+    final reviewItems = provider.reviewItems;
     final total = provider.totalExercises;
     final percentage = total == 0 ? 0 : (score / total * 100).toInt();
     final saving = provider.isCompleting;
@@ -1207,6 +1209,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
+                  if (reviewItems.isNotEmpty) ...[
+                    LessonReviewList(items: reviewItems),
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
                   const PushPermissionCard(),
                   const SizedBox(height: 24),
 

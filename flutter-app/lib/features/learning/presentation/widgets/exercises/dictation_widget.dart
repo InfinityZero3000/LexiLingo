@@ -109,7 +109,7 @@ class _DictationWidgetState extends State<DictationWidget> {
           ),
           const SizedBox(height: 12),
           if (_wordCount > 0)
-            Row(
+            Wrap(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(

@@ -557,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "문제 복습",
+      "all": "전체 ({count})",
+      "wrong": "오답 ({count})",
+      "skipped": "건너뜀 ({count})",
+      "yourAnswer": "내 답변: {answer}",
+      "correctAnswer": "정답: {answer}",
+      "skippedLabel": "건너뜀",
+      "empty": "이 조건에 맞는 문제가 없습니다.",
+      "showAnswers": "답변 확인하기"
+    },
     "lockedTitle": "이 레슨은 잠겨 있어요",
     "lockedMessage": "이 코스의 이전 레슨을 마치면 열려요.",
     "resultNotSavedTitle": "결과를 저장하지 못했어요",

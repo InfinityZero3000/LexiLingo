@@ -557,6 +557,17 @@
     }
   },
   "lesson": {
+    "review": {
+      "title": "Question review",
+      "all": "All ({count})",
+      "wrong": "Wrong ({count})",
+      "skipped": "Skipped ({count})",
+      "yourAnswer": "Your answer: {answer}",
+      "correctAnswer": "Correct answer: {answer}",
+      "skippedLabel": "Skipped",
+      "empty": "No questions match this filter.",
+      "showAnswers": "Review answers"
+    },
     "pushPrompt": "Get a nudge to keep your streak?",
     "pushPromptAllow": "Turn on reminders",
     "pushPromptLater": "Not now",

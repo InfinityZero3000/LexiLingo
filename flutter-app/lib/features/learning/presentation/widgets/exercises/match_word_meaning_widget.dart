@@ -218,8 +218,7 @@ class _MatchWordMeaningWidgetState extends State<MatchWordMeaningWidget> {
         children: [
           Text(
             'lesson.exercise.matchPairsTitle'.tr(),
-            style: TextStyle(
-              fontSize: 20,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: colors.textPrimary,
             ),
