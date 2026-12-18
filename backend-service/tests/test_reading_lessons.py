@@ -143,6 +143,11 @@ def test_the_typed_gap_blanks_one_word_of_the_passage_and_shows_its_first_letter
     assert rl.gap_exercise("Short one.") is None
 
 
+def test_a_gap_is_never_a_name():
+    gap = rl.gap_exercise("A potato is a vegetable, the Solanum tuberosum, with Andean roots and big green leaves.")
+    assert gap and gap["correct_answer"] not in {"Solanum", "Andean"} and gap["correct_answer"].islower()
+
+
 def test_the_manifest_holds_only_pinned_simple_english_revisions():
     sources = grl.load_manifest()
     assert sources and all(s.site == "simple.wikipedia.org" and s.revision and s.license_id == "CC-BY-SA-4.0" for s in sources)

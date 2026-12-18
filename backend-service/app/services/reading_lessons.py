@@ -206,13 +206,14 @@ def to_exercise(item: dict, passage: str) -> dict:
 
 def gap_exercise(passage: str) -> dict | None:
     """One typed gap from the passage's own words: answer verbatim, first letter and length shown
-    so that a near word ("motion" for "movement") does not also fit. A middling word, not the longest."""
+    so that a near word ("motion" for "movement") does not also fit. A middling lowercase word, not the longest
+    and never a name ("Solanum" was a gap once)."""
     for sentence in SENTENCE.split(passage):
         words = re.findall(r"[A-Za-z']+", sentence)
         if not 8 <= len(words) <= 25:
             continue
         for candidate in sorted(words[2:], key=lambda w: (abs(len(w) - 6), w)):
-            if 5 <= len(candidate) <= 9 and sentence.count(candidate) == 1 and candidate.isalpha():
+            if 5 <= len(candidate) <= 9 and sentence.count(candidate) == 1 and candidate.isalpha() and candidate.islower():
                 return {
                     "id": _stable_id(passage, "gap"),
                     "ui_type": "fill_in_the_blank",
