@@ -260,34 +260,9 @@ class AnimatedSuccessDialog extends StatefulWidget {
     );
   }
 
-  @override
-  State<AnimatedSuccessDialog> createState() => _AnimatedSuccessDialogState();
-}
-
-class _AnimatedSuccessDialogState extends State<AnimatedSuccessDialog> {
-  late final Timer _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(widget.autoCloseDuration, () {
-      if (mounted && ModalRoute.isCurrentOf(context) == true) {
-        Navigator.of(context).pop();
-        widget.onDismiss?.call();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final title = widget.title;
-    final message = widget.message;
+  Widget _content(BuildContext context) {
+    final title = this.title;
+    final message = this.message;
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
@@ -323,6 +298,33 @@ class _AnimatedSuccessDialogState extends State<AnimatedSuccessDialog> {
       ),
     );
   }
+
+  @override
+  State<AnimatedSuccessDialog> createState() => _AnimatedSuccessDialogState();
+}
+
+class _AnimatedSuccessDialogState extends State<AnimatedSuccessDialog> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.autoCloseDuration, () {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+        widget.onDismiss?.call();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget._content(context);
 }
 
 /// Animated Celebration Overlay

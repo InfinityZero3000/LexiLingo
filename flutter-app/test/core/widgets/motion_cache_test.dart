@@ -74,13 +74,16 @@ void main() {
       expect(art.controller, same(clock));
       expect(art.controller!.value, closeTo(.5, .001));
       await tester.pump(const Duration(milliseconds: 800));
+      expect(clock.value, 1.0);
+      // Flutter marks the ticker complete on the first frame past duration.
+      await tester.pump(const Duration(milliseconds: 16));
       expect(clock.isCompleted, isTrue);
       await tester.pumpWidget(const SizedBox());
       clock.forward(from: 0);
       await tester.pumpWidget(_view(network, clock, 'time_freeze'));
       expect(find.byType(Lottie), findsOneWidget);
       expect(network.requests[_freeze], hasLength(1));
-      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump(const Duration(milliseconds: 1616));
     },
   );
 
