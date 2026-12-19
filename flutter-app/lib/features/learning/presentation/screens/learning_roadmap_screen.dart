@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
+import '../widgets/learning_motion.dart';
 import 'package:lexilingo_app/features/learning/presentation/widgets/unit_milestone.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'dart:math';
@@ -130,7 +132,9 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<LearningProvider>().loadRoadmap(widget.courseId);
+      if (mounted) {
+        context.read<LearningProvider>().loadRoadmap(widget.courseId);
+      }
     });
   }
 
@@ -176,10 +180,13 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
                     );
                   }
                   final roadmap = provider.courseRoadmap;
-                  if (roadmap == null || roadmap.units.isEmpty) {
+                  if (roadmap == null ||
+                      roadmap.courseId != widget.courseId ||
+                      roadmap.units.isEmpty) {
                     return const _EmptyView();
                   }
                   return _ZigzagRoadmap(
+                    key: ValueKey((widget.courseId, provider.resetEpoch)),
                     roadmap: roadmap,
                     courseId: widget.courseId,
                   );
@@ -197,11 +204,82 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
 // Zigzag roadmap body
 // ─────────────────────────────────────────────────────────────
 
-class _ZigzagRoadmap extends StatelessWidget {
+class _ZigzagRoadmap extends StatefulWidget {
   final CourseRoadmap roadmap;
   final String courseId;
 
-  const _ZigzagRoadmap({required this.roadmap, required this.courseId});
+  const _ZigzagRoadmap({
+    super.key,
+    required this.roadmap,
+    required this.courseId,
+  });
+
+  @override
+  State<_ZigzagRoadmap> createState() => _ZigzagRoadmapState();
+}
+
+class _ZigzagRoadmapState extends State<_ZigzagRoadmap> {
+  CourseRoadmap get roadmap => widget.roadmap;
+  String get courseId => widget.courseId;
+  ({int from, int to})? _change;
+  String? _unit;
+  Object? _event;
+  Size? _window;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (_window != size ||
+        FxPolicy.reduced(context) ||
+        ModalRoute.isCurrentOf(context) == false) {
+      _change = null;
+      _unit = null;
+    }
+    _window = size;
+  }
+
+  @override
+  void didUpdateWidget(_ZigzagRoadmap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.roadmap, roadmap)) return;
+    _change = null;
+    _unit = null;
+    if (FxPolicy.reduced(context) ||
+        FxPolicy.isLite ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _event = Object();
+    _change = roadmapChange(oldWidget.roadmap, roadmap);
+    final fresh = roadmap.units
+        .where(
+          (u) =>
+              u.completedLessons == u.totalLessons &&
+              oldWidget.roadmap.units.any(
+                (v) =>
+                    v.unitId == u.unitId && v.completedLessons < v.totalLessons,
+              ),
+        )
+        .toList();
+    if (fresh.length == 1 &&
+        roadmap.completedLessons == oldWidget.roadmap.completedLessons + 1) {
+      final previous = oldWidget.roadmap.units.firstWhere(
+        (v) => v.unitId == fresh.single.unitId,
+      );
+      final last = previous.lessons.where((l) => !l.isCompleted).firstOrNull;
+      if (last != null &&
+          newlyFinishedUnit(
+            oldWidget.roadmap,
+            roadmap,
+            courseId,
+            last.lessonId,
+          )) {
+        _unit = previous.unitId;
+        _change = null;
+      }
+    }
+  }
 
   ({List<_NodeLayout> nodes, List<_BannerLayout> banners, double height})
   _buildLayouts(double width, double milestoneHeight) {
@@ -299,7 +377,12 @@ class _ZigzagRoadmap extends StatelessWidget {
                         height: _kBannerH,
                         child: _EntranceFade(
                           index: entry.key,
-                          child: _UnitBanner(unit: entry.value.unit),
+                          child: _UnitBanner(
+                            unit: entry.value.unit,
+                            reward: _unit == entry.value.unit.unitId
+                                ? _event
+                                : null,
+                          ),
                         ),
                       ),
                     for (final banner in layouts.banners)
@@ -342,6 +425,18 @@ class _ZigzagRoadmap extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (_change case final change?)
+                      Positioned.fromRect(
+                        rect: Rect.fromPoints(
+                          layouts.nodes[change.from].center,
+                          layouts.nodes[change.to].center,
+                        ).inflate(_kNodeRadius),
+                        child: _RoadUnlock(
+                          key: ObjectKey(_event),
+                          start: layouts.nodes[change.from].center,
+                          end: layouts.nodes[change.to].center,
+                        ),
+                      ),
                     // ── Current lesson label bubble ───────────
                     for (final n in layouts.nodes.where(
                       (n) => n.lesson.isCurrent,
@@ -371,9 +466,131 @@ class _ZigzagRoadmap extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Staggered reveal — fade + rise, used for nodes and banners so the
-// whole road "unlocks" smoothly every time the roadmap (re)loads.
-// ─────────────────────────────────────────────────────────────
+/// Only the changed segment repaints, and only when both nodes are visible.
+class _RoadUnlock extends StatefulWidget {
+  const _RoadUnlock({super.key, required this.start, required this.end});
+  final Offset start, end;
+  @override
+  State<_RoadUnlock> createState() => _RoadUnlockState();
+}
+
+class _RoadUnlockState extends State<_RoadUnlock>
+    with SingleTickerProviderStateMixin {
+  late final _clock = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
+  bool _running = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      final box = context.findRenderObject();
+      final scroll = Scrollable.maybeOf(context);
+      if (box is! RenderBox ||
+          !box.hasSize ||
+          scroll == null ||
+          scroll.position.isScrollingNotifier.value) {
+        return;
+      }
+      final top = box.localToGlobal(Offset.zero).dy;
+      final screen = MediaQuery.of(context);
+      if (top < screen.padding.top ||
+          top + box.size.height > screen.size.height - screen.padding.bottom) {
+        return;
+      }
+      setState(() => _running = true);
+      _clock.forward().then((_) {
+        if (mounted) setState(() => _running = false);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_running) return const SizedBox.shrink();
+    final origin = Rect.fromPoints(
+      widget.start,
+      widget.end,
+    ).inflate(_kNodeRadius).topLeft;
+    final a = widget.start - origin, b = widget.end - origin;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: Stack(
+          children: [
+            Positioned.fill(child: CustomPaint(painter: _Trail(_clock, a, b))),
+            Positioned(
+              left: a.dx - 30,
+              top: a.dy - 30,
+              child: CueArt(
+                LearningCue.correct,
+                _clock.drive(CurveTween(curve: const Interval(0, 200 / 1150))),
+                size: 60,
+              ),
+            ),
+            Positioned(
+              left: b.dx - 35,
+              top: b.dy - 35,
+              child: CueArt(
+                LearningCue.unlock,
+                _clock.drive(
+                  CurveTween(curve: const Interval(550 / 1150, 900 / 1150)),
+                ),
+                size: 70,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Trail extends CustomPainter {
+  _Trail(this.clock, this.a, this.b) : super(repaint: clock);
+  final Animation<double> clock;
+  final Offset a, b;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ms = clock.value * 1150;
+    if (ms < 200) return;
+    final paint = Paint()
+      ..color = AppColors.greenSuccessBright
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6;
+    if (ms < 550) {
+      final start = a.dy + _kNodeRadius * .85, end = b.dy - _kNodeRadius * .85;
+      final d = (end - start) * .45;
+      final path = Path()
+        ..moveTo(a.dx, start)
+        ..cubicTo(a.dx, start + d, b.dx, end - d, b.dx, end);
+      final metric = path.computeMetrics().first;
+      canvas.drawPath(
+        metric.extractPath(0, metric.length * (ms - 200) / 350),
+        paint,
+      );
+    } else if (ms >= 900) {
+      final t = (ms - 900) / 250;
+      canvas.drawCircle(
+        b,
+        _kNodeRadius - 5 + 5 * sin(pi * t),
+        paint..color = paint.color.withValues(alpha: 1 - t),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Trail old) =>
+      old.a != a || old.b != b || old.clock != clock;
+}
 
 class _EntranceFade extends StatefulWidget {
   final int index;
@@ -404,8 +621,14 @@ class _EntranceFadeState extends State<_EntranceFade>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     final delay = Duration(milliseconds: 35 * widget.index.clamp(0, 12));
     Future.delayed(delay, () {
-      if (mounted) _controller.forward();
+      if (mounted && !_controller.isCompleted) _controller.forward();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FxPolicy.reduced(context) || FxPolicy.isLite) _controller.value = 1;
   }
 
   @override
@@ -458,9 +681,22 @@ class _LessonNodeState extends State<_LessonNode>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(_LessonNode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.layout.lesson.isCurrent != widget.layout.lesson.isCurrent) {
+      _syncPulse();
+    }
+  }
+
+  void _syncPulse() {
     if (!widget.layout.lesson.isCurrent ||
+        FxPolicy.isLite ||
         MediaQuery.disableAnimationsOf(context)) {
-      _pulse.stop();
+      _pulse.reset();
     } else if (_pulse.value == 0 && !_pulse.isAnimating) {
       _pulse.repeat(count: _kPingCycles);
     }
@@ -703,7 +939,9 @@ class _CurrentLessonLabel extends StatelessWidget {
         ? AppColors.textDark
         : AppColors.surfaceLight;
     return TweenAnimationBuilder<double>(
-      duration: const Duration(milliseconds: 600),
+      duration: FxPolicy.reduced(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 600),
       tween: Tween(begin: 0.0, end: 1.0),
       curve: Curves.elasticOut,
       builder: (_, v, child) => Transform.scale(scale: v, child: child),
@@ -769,7 +1007,8 @@ class _TriangleClipper extends CustomClipper<Path> {
 
 class _UnitBanner extends StatelessWidget {
   final UnitRoadmap unit;
-  const _UnitBanner({required this.unit});
+  final Object? reward;
+  const _UnitBanner({required this.unit, this.reward});
 
   @override
   Widget build(BuildContext context) {
@@ -823,14 +1062,26 @@ class _UnitBanner extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Center(
-                  child: Text(
-                    '${unit.unitNumber}',
-                    style: Theme.of(context).textTheme.titleLarge!.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textDark,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${unit.unitNumber}',
+                        style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textDark,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (reward != null)
+                      InlineCue(
+                        LearningCue.unit,
+                        key: ObjectKey(reward),
+                        size: 44,
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 14),
@@ -847,10 +1098,13 @@ class _UnitBanner extends StatelessWidget {
                         color: AppColors.surfaceLight,
                         height: 1.2,
                       ),
-                      maxLines: 2,
+                      maxLines: MediaQuery.textScalerOf(context).scale(14) > 22
+                          ? 1
+                          : 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (unit.description != null) ...[
+                    if (unit.description != null &&
+                        MediaQuery.textScalerOf(context).scale(14) <= 16) ...[
                       const SizedBox(height: 2),
                       Text(
                         unit.description!,
@@ -889,7 +1143,9 @@ class _UnitProgressRing extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           TweenAnimationBuilder<double>(
-            duration: Duration(milliseconds: 900),
+            duration: FxPolicy.reduced(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 900),
             tween: Tween(begin: 0, end: pct),
             curve: Curves.easeOutCubic,
             builder: (_, v, __) => CircularProgressIndicator(

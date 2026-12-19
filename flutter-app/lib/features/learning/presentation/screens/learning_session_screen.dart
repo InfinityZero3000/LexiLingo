@@ -1,3 +1,5 @@
+import '../widgets/learning_motion.dart';
+import '../../domain/entities/course_roadmap.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
@@ -33,11 +35,13 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 /// Learning Session Screen
 /// Handles the lesson learning flow with interactive exercises
 class LearningSessionScreen extends StatefulWidget {
+  final bool newlyEnrolled;
   final String lessonId;
   final String courseId;
 
   const LearningSessionScreen({
     super.key,
+    this.newlyEnrolled = false,
     required this.lessonId,
     required this.courseId,
   });
@@ -48,6 +52,13 @@ class LearningSessionScreen extends StatefulWidget {
 
 class _LearningSessionScreenState extends State<LearningSessionScreen> {
   bool _wasAnswered = false;
+  double? _initialPercent;
+  CourseRoadmap? _initialRoadmap;
+  LearningCue? _reward;
+  String? _welcomeAttempt;
+  String? _feedbackId;
+  LearningCue? _feedback;
+  int? _lastLives;
   final _milestones = GlobalKey<FxMilestoneScopeState>();
   bool _wasCompleted = false;
   LearningProvider? _provider;
@@ -64,6 +75,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = _provider = context.read<LearningProvider>();
+      final detail = context.read<CourseProvider?>()?.courseDetail;
+      if (detail?.id == widget.courseId) _initialPercent = detail?.userProgress;
+      _initialRoadmap = provider.courseRoadmap;
       provider.startLesson(widget.courseId, widget.lessonId);
       provider.addListener(_onProviderChange);
     });
@@ -169,7 +183,8 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   }
 
   bool _ownsLesson(LearningProvider provider) =>
-      provider == _provider && provider.currentAttempt?.lessonId == widget.lessonId;
+      provider == _provider &&
+      provider.currentAttempt?.lessonId == widget.lessonId;
 
   void _onProviderChange() {
     final provider = context.read<LearningProvider>();
@@ -185,8 +200,12 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       AppNotifier.error('errors.submitFailed'.tr());
     }
 
+    if (widget.newlyEnrolled && !provider.isLoading && _ownsLesson(provider)) {
+      _welcomeAttempt ??= provider.currentAttempt?.attemptId;
+    }
     final result = provider.lessonResult;
-    if (result != null && result.attemptId != provider.currentAttempt?.attemptId) {
+    if (result != null &&
+        result.attemptId != provider.currentAttempt?.attemptId) {
       return;
     }
     final courseProgress = result?.courseProgress;
@@ -199,6 +218,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     }
 
     if (!provider.isCompleted) {
+      if (_wasCompleted) {
+        _initialPercent = _appliedResult?.courseProgress ?? _initialPercent;
+        _initialRoadmap = provider.courseRoadmap;
+      }
       _wasCompleted = false;
       _recordedAttempt = null;
     }
@@ -211,9 +234,27 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     }
 
     // Answer just submitted (isCurrentAnswered flipped from false → true)
-    final nowAnswered = provider.isCurrentAnswered;
+    final answer = provider.currentAnswerResponse;
+    final nowAnswered = provider.isCurrentAnswered && answer != null;
+    final previousLives = _lastLives;
+    _lastLives = provider.livesRemaining;
+    if (!nowAnswered) {
+      _feedback = null;
+      _feedbackId = null;
+    }
     if (!_wasAnswered && nowAnswered) {
-      final correct = provider.isCurrentCorrect ?? false;
+      final correct = answer.isCorrect;
+      _feedbackId = answer.questionAttemptId;
+      final last = provider.currentExerciseIndex + 1 >= provider.totalExercises;
+      _feedback = correct
+          ? switch (last ? 0 : provider.confirmedRun) {
+              5 => LearningCue.five,
+              10 => LearningCue.ten,
+              _ => LearningCue.correct,
+            }
+          : previousLives != null && provider.livesRemaining < previousLives
+          ? LearningCue.lost
+          : null;
       if (correct) {
         SoundService.instance.playCorrect();
       } else {
@@ -297,6 +338,16 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                 return _buildCompletionScreen(context, provider);
               }
 
+              final attempt = provider.currentAttempt?.attemptId;
+              final welcome =
+                  _welcomeAttempt != null &&
+                  attempt == _welcomeAttempt &&
+                  provider.currentExerciseIndex == 0 &&
+                  !provider.isCurrentAnswered;
+              final showFeedback =
+                  _feedbackId != null &&
+                  _feedbackId ==
+                      provider.currentAnswerResponse?.questionAttemptId;
               // Show current exercise
               return Column(
                 children: [
@@ -309,24 +360,50 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: LearningProgressMotion(
-                              scopeId: (widget.lessonId, provider.currentAttempt?.attemptId),
-                              value: provider.progress,
-                              builder: (context, fraction) => LinearProgressIndicator(
-                                value: fraction,
-                                minHeight: 10,
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  AppColorRoles.primary(
-                                    Theme.of(context).brightness ==
-                                        Brightness.dark,
+                          child: SizedBox(
+                            height: 44,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Center(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.pill,
+                                    ),
+                                    child: LearningProgressMotion(
+                                      scopeId: (
+                                        widget.lessonId,
+                                        provider.currentAttempt?.attemptId,
+                                      ),
+                                      value: provider.progress,
+                                      builder: (context, fraction) =>
+                                          LinearProgressIndicator(
+                                            value: fraction,
+                                            minHeight: 10,
+                                            backgroundColor: Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                                  AppColorRoles.primary(
+                                                    Theme.of(
+                                                          context,
+                                                        ).brightness ==
+                                                        Brightness.dark,
+                                                  ),
+                                                ),
+                                          ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                if (welcome ||
+                                    (showFeedback && _feedback != null))
+                                  InlineCue(
+                                    welcome ? LearningCue.enrolled : _feedback!,
+                                    key: ValueKey((attempt, _feedbackId)),
+                                    size: 44,
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -402,7 +479,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         sourceType: 'course_lesson',
                         sourceReference: provider.currentExercise?.id,
                         contextSentence: provider.currentExercise?.question,
-                        child: _buildExerciseContent(context, provider),
+                        child: FxNudge(
+                          eventId:
+                              showFeedback && provider.isCurrentCorrect == false
+                              ? _feedbackId
+                              : null,
+                          child: _buildExerciseContent(context, provider),
+                        ),
                       ),
                     ),
                   ),
@@ -783,7 +866,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     switch (exercise.type) {
       case ExerciseType.multipleChoice:
       case ExerciseType.trueFalse:
-        return QuizWidget(
+        final quiz = QuizWidget(
           key: ValueKey(exercise.id),
           exercise: exercise,
           onAnswer: (answer) => provider.submitAnswer(answer),
@@ -792,6 +875,21 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
           isCorrect: provider.isCurrentCorrect,
         );
 
+        // Fade only the incoming choice card, never retain a second player
+        // or text field while the question changes.
+        final instant =
+            provider.currentExerciseIndex == 0 ||
+            exercise.audioUrl != null ||
+            FxPolicy.reduced(context) ||
+            FxPolicy.isLite;
+        return TweenAnimationBuilder<double>(
+          key: ValueKey(exercise.id),
+          tween: Tween(begin: instant ? 1.0 : .75, end: 1),
+          duration: instant ? Duration.zero : const Duration(milliseconds: 150),
+          builder: (_, opacity, child) =>
+              Opacity(opacity: opacity, child: child),
+          child: quiz,
+        );
       case ExerciseType.fillInBlank:
       case ExerciseType.translate:
         return LessonContentWidget(
@@ -965,8 +1063,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     final result = response?.attemptId == provider.currentAttempt?.attemptId
         ? response
         : null;
-    final passMark =
-        result?.passThreshold ?? kDefaultLessonPassMark;
+    final passMark = result?.passThreshold ?? kDefaultLessonPassMark;
     final passed = result?.passed ?? percentage >= passMark;
     final excellent = passed && percentage >= kDefaultLessonPassMark;
     final pending = saving && result == null;
@@ -977,8 +1074,23 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
         : null;
     if (attemptId != null && _recordedAttempt != attemptId) {
       _recordedAttempt = attemptId;
-      final seen = eventId != null &&
-          PageStorage.maybeOf(context)?.readState(context, identifier: eventId) == true;
+      _reward = completionCue(
+        result,
+        attemptId: attemptId,
+        previousPercent: _initialPercent,
+        unitCompleted: newlyFinishedUnit(
+          _initialRoadmap,
+          provider.courseRoadmap,
+          widget.courseId,
+          widget.lessonId,
+        ),
+      );
+      final seen =
+          eventId != null &&
+          PageStorage.maybeOf(
+                context,
+              )?.readState(context, identifier: eventId) ==
+              true;
       _celebrationEvent = seen ? null : eventId;
       if (!seen) _recordCompletion(provider, attemptId, eventId);
     }
@@ -998,6 +1110,17 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                 FxCelebrationStage(
                   eventId: eventId == _celebrationEvent ? eventId : null,
                   animateInitial: true,
+                  duration: _reward?.duration,
+                  heroBuilder: (clock, fallback) {
+                    final cue = _reward;
+                    if (cue == null || FxPolicy.isLite) return fallback;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: () => setState(() => _celebrationEvent = null),
+                      child: CueArt(cue, clock, size: 140, fallback: fallback),
+                    );
+                  },
                   hero: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -1038,8 +1161,12 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         )
                       else
                         Icon(
-                          excellent ? Icons.emoji_events_rounded : Icons.check_rounded,
-                          color: excellent ? context.status.warning : context.status.success,
+                          excellent
+                              ? Icons.emoji_events_rounded
+                              : Icons.check_rounded,
+                          color: excellent
+                              ? context.status.warning
+                              : context.status.success,
                           size: AppSpacing.xl * 3,
                         ),
                     ],
@@ -1105,13 +1232,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                             'percentage': '$percentage',
                           },
                         ),
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(
-                              color: AppColorRoles.textSecondary(
-                                Theme.of(context).brightness ==
-                                    Brightness.dark,
-                              ),
-                            ),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppColorRoles.textSecondary(
+                            Theme.of(context).brightness == Brightness.dark,
+                          ),
+                        ),
                       ),
                       if (!passed && !pending) ...[
                         const SizedBox(height: 4),
@@ -1169,9 +1294,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                       boxShadow: [
                         BoxShadow(
-                          color: context.status.warning.withValues(
-                            alpha: 0.4,
-                          ),
+                          color: context.status.warning.withValues(alpha: 0.4),
                           blurRadius: 20,
                           spreadRadius: 2,
                         ),
@@ -1204,10 +1327,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                     liveRegion: true,
                     child: Text(
                       'unitRewards.earned'.tr(
-                        namedArgs: {
-                          'count':
-                              '${result!.unitGemsAwarded}',
-                        },
+                        namedArgs: {'count': '${result!.unitGemsAwarded}'},
                       ),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium,
@@ -1267,8 +1387,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                       ),
                     ),
                   ),
-                ] else if (result?.nextLessonUnlocked !=
-                    null) ...[
+                ] else if (result?.nextLessonUnlocked != null) ...[
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(

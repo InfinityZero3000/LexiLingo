@@ -216,6 +216,19 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     return List.unmodifiable(items);
   }
 
+  /// Only confirmed answers in this attempt. A gap includes resumed history.
+  int get confirmedRun {
+    var count = 0;
+    for (
+      var i = _currentExerciseIndex;
+      i >= 0 && _answerResults[i] == true;
+      i--
+    ) {
+      count++;
+    }
+    return count;
+  }
+
   int get score => _answerResults.values.where((result) => result).length;
   double get progress {
     if (totalExercises == 0) return 0;

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
@@ -653,11 +654,15 @@ class _EnrolledBar extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.sm),
       child: ClipRRect(
         borderRadius: AppRadius.pillAll,
-        child: LinearProgressIndicator(
-          value: ((course.userProgress ?? 0) / 100).clamp(0.0, 1.0),
-          minHeight: 5,
-          color: accent,
-          backgroundColor: accent.withValues(alpha: 0.16),
+        child: LearningProgressMotion(
+          scopeId: course.id,
+          value: (course.userProgress ?? 0) / 100,
+          builder: (context, fraction) => LinearProgressIndicator(
+            value: fraction,
+            minHeight: 5,
+            color: accent,
+            backgroundColor: accent.withValues(alpha: 0.16),
+          ),
         ),
       ),
     );

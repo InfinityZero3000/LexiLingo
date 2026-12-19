@@ -10,6 +10,13 @@ class LearningProgressMotion extends StatelessWidget {
     required this.builder,
   });
 
+  // Never announce completion from rounding a partial percentage.
+  static String percentLabel(double percent) => !percent.isFinite
+      ? '0'
+      : percent >= 100
+      ? '100'
+      : percent.round().clamp(0, 99).toString();
+
   final Object scopeId;
   final double value;
   final Widget Function(BuildContext, double) builder;

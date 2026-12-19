@@ -12,9 +12,13 @@ class FxCelebrationStage extends StatelessWidget {
     this.priority = FxMilestonePriority.session,
     this.animateInitial = false,
     this.timeline,
-    this.onComplete
+    this.duration,
+    this.heroBuilder,
+    this.onComplete,
   });
   final Widget hero, body;
+  final Duration? duration;
+  final Widget Function(Animation<double>, Widget)? heroBuilder;
   final Object? eventId;
   final FxIntensity intensity;
   final FxMilestonePriority priority;
@@ -27,10 +31,12 @@ class FxCelebrationStage extends StatelessWidget {
     eventId: eventId,
     animateInitial: animateInitial,
     timeline: timeline,
-    duration: Duration(milliseconds: intensity == FxIntensity.grand ? 1450 : 1100),
+    duration:
+        duration ??
+        Duration(milliseconds: intensity == FxIntensity.grand ? 1450 : 1100),
     haptic: FxHaptic.reward,
     onComplete: onComplete,
-    builder: (_, clock, _) {
+    builder: (_, clock, lease) {
       final active = clock == kAlwaysCompleteAnimation ? null : eventId;
       Animation<double> slice(double start, double end) => clock.drive(CurveTween(curve: Interval(start, end)));
       final rise = slice(.22, .60);
@@ -44,9 +50,17 @@ class FxCelebrationStage extends StatelessWidget {
             child: FxPop._stage(
               eventId: active,
               timeline: slice(0, .32),
-              strength: intensity == FxIntensity.grand ? .28  : .18,
-              child: hero
-            )
+              strength: intensity == FxIntensity.grand ? .28 : .18,
+              child: active == null || heroBuilder == null
+                  ? hero
+                  : lease == null
+                  ? heroBuilder!(clock, hero)
+                  : ListenableBuilder(
+                      listenable: lease,
+                      builder: (_, _) =>
+                          lease.isActive ? heroBuilder!(clock, hero) : hero,
+                    ),
+            ),
           ),
           ListenableBuilder(
             listenable: rise,
