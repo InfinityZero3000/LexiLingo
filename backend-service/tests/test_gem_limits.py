@@ -74,6 +74,16 @@ async def test_gift_needs_a_reason_and_cannot_target_yourself(db, admin, learner
 
 
 @pytest.mark.asyncio
+async def test_super_admin_can_gift_their_own_account(db, learner):
+    boss = await _user(db, "root")
+    root = SimpleNamespace(id=boss.id, username="root", role_level=2)
+    with patch("app.core.cache.delete_cached", new=AsyncMock()):
+        await um.send_gift_to_user(boss.id, _gems(25), _request(), root, db)
+    (grant,) = (await db.execute(select(AdminGemGrant))).scalars().all()
+    assert (grant.actor_id, grant.user_id, grant.amount) == (boss.id, boss.id, 25)
+
+
+@pytest.mark.asyncio
 async def test_gift_over_the_per_action_cap_is_refused_and_leaves_no_ledger_row(db, admin, learner):
     await ledger.update_gem_limits(
         ledger.GemLimitsUpdate(gift_max_admin=500),
