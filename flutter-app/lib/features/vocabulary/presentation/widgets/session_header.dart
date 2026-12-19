@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -17,43 +18,52 @@ class SessionHeader extends StatelessWidget {
     // A flashcard rating schedules the next review; it is not a grade.
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xs, 20, AppSpacing.md),
-      child: Row(
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: session.progress),
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) => LinearProgressIndicator(
-                  value: value,
+      child: LearningProgressMotion(
+        scopeId: (session.startedAt, session.totalCards),
+        value: session.progress,
+        builder: (context, fraction) => Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: LinearProgressIndicator(
+                  value: fraction,
                   minHeight: 10,
                   backgroundColor: muted.withValues(alpha: 0.18),
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    Theme.of(context).colorScheme.primary,
+                    theme.colorScheme.primary,
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            '${session.reviewedCards}/${session.totalCards}',
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(width: 12),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${(fraction * session.totalCards).round()}/${session.totalCards}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          _StatChip(
-            icon: Icons.star_rounded,
-            value: '+${session.totalXpEarned}',
-            color: context.status.warning,
-            semanticLabel: 'XP',
-          ),
-        ],
+            const SizedBox(width: 12),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _StatChip(
+                  icon: Icons.star_rounded,
+                  value: '+${session.totalXpEarned}',
+                  color: context.status.warning,
+                  semanticLabel: 'XP',
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

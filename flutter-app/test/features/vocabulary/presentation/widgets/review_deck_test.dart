@@ -7,6 +7,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
+import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/providers/flashcard_provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/screens/flashcard_review_screen.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/review_quality_buttons.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
@@ -120,6 +127,104 @@ Widget _localized(Widget child) => EasyLocalization(
   ),
 );
 
+class _Streak extends Fake with ChangeNotifier implements StreakProvider {
+  @override
+  Future<bool> updateStreak() async => false;
+  @override
+  bool get milestoneJustReached => false;
+}
+
+class _Review extends Fake with ChangeNotifier implements FlashcardProvider {
+  _Review(int total) : currentSession = _session(total: total);
+
+  final ratings = <ReviewQuality>[];
+  @override
+  ReviewSessionEntity currentSession;
+  @override
+  bool isCardFlipped = false;
+  @override
+  bool get isLoading => false;
+  @override
+  bool get isSaving => false;
+  @override
+  int get unsavedCount => 0;
+  @override
+  bool get completedDeck => currentSession.isCompleted;
+  @override
+  bool get hasSession => true;
+  @override
+  String? get errorMessage => null;
+  @override
+  bool get nothingDue => false;
+  @override
+  int resetEpoch = 0;
+  @override
+  bool isStale(int epoch) => epoch != resetEpoch;
+
+  @override
+  void flipCard() {
+    isCardFlipped = !isCardFlipped;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> submitReview(ReviewQuality quality) async {
+    ratings.add(quality);
+    currentSession = currentSession.copyWith(
+      reviewedCards: ratings.length,
+      completedAt: ratings.length == currentSession.totalCards
+          ? DateTime(2026, 1, 1, 0, 1)
+          : null,
+    );
+    isCardFlipped = false;
+    notifyListeners();
+  }
+}
+
+Future<_Review> _openReview(
+  WidgetTester tester, {
+  Size size = const Size(412, 900),
+  int total = 3,
+  bool reduced = false,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final provider = _Review(total);
+  addTearDown(provider.dispose);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<StreakProvider>(
+      create: (_) => _Streak(),
+      child: _localized(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<FlashcardProvider>.value(value: provider),
+            ChangeNotifierProvider(create: (_) => TtsSettingsProvider()),
+          ],
+          child: Theme(
+            data: ThemeData.dark(),
+            child: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                disableAnimations: reduced,
+                textScaler: TextScaler.linear(reduced ? 2 : 1),
+              ),
+              child: const FlashcardReviewScreen(),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(FlashcardWidget).hitTestable(), findsOneWidget);
+  await tester.tap(find.byType(FlashcardWidget));
+  await tester.pump();
+  if (!reduced) await tester.pumpAndSettle();
+  expect(find.text('vocabulary.tapToReveal'), findsNothing);
+  return provider;
+}
+
 Finder _layers() => find.byWidgetPredicate(
   (w) =>
       w.key is ValueKey<String> &&
@@ -150,12 +255,14 @@ void main() {
   testWidgets('self-rated cards show progress and XP without a grade', (
     tester,
   ) async {
-    final session = _session(total: 37, reviewed: 37).copyWith(
-      correctCount: 32,
-      completedAt: DateTime(2026, 1, 1, 0, 2),
-    );
+    final session = _session(
+      total: 37,
+      reviewed: 37,
+    ).copyWith(correctCount: 32, completedAt: DateTime(2026, 1, 1, 0, 2));
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: SessionHeader(session: session))),
+      MaterialApp(
+        home: Scaffold(body: SessionHeader(session: session)),
+      ),
     );
     expect(find.text('37/37'), findsOneWidget);
     expect(find.text('+370'), findsOneWidget);
@@ -181,7 +288,10 @@ void main() {
       expect(find.text('flashcard.xpEarned'), findsOneWidget);
       expect(find.text('flashcard.timeSpent'), findsOneWidget);
       for (final key in ['correctAnswers', 'accuracySubtitle']) {
-        expect(find.text('flashcard.$key'), quiz ? findsOneWidget : findsNothing);
+        expect(
+          find.text('flashcard.$key'),
+          quiz ? findsOneWidget : findsNothing,
+        );
       }
     }
   });
@@ -265,6 +375,89 @@ void main() {
     expect(find.text('vocabulary.tapToReveal'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'two quick ratings submit once and the next card starts face up',
+    (tester) async {
+      final provider = await _openReview(tester);
+      await tester.tap(find.text('flashcard.goodDifficulty'));
+      await tester.tap(find.text('flashcard.again'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<ReviewQualityButtons>(find.byType(ReviewQualityButtons))
+            .selected,
+        ReviewQuality.good,
+      );
+      expect(FxFrameMonitor.instance.activeEffects, greaterThan(0));
+      await tester.pumpAndSettle();
+      expect(provider.ratings, [ReviewQuality.good]);
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('vocabulary.tapToReveal'), findsOneWidget);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+    },
+  );
+
+  testWidgets('final confirmed deck rating opens one shared celebration', (
+    tester,
+  ) async {
+    final provider = await _openReview(tester, total: 1);
+    await tester.tap(find.text('flashcard.goodDifficulty'));
+    await tester.pumpAndSettle();
+    expect(provider.ratings, [ReviewQuality.good]);
+    expect(find.byType(SessionCompleteScreen), findsOneWidget);
+    expect(find.byType(FxCelebrationStage), findsOneWidget);
+    expect(find.byIcon(Icons.style_rounded), findsOneWidget);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('disposing the screen mid-exit cancels the outgoing rating', (
+    tester,
+  ) async {
+    final provider = await _openReview(tester);
+    await tester.tap(find.text('flashcard.again'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(provider.ratings, isEmpty);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an account reset during the exit discards the stale rating', (
+    tester,
+  ) async {
+    final provider = await _openReview(tester);
+    await tester.tap(find.text('flashcard.again'));
+    await tester.pump();
+    provider.resetEpoch++;
+    await tester.pumpAndSettle();
+    expect(provider.ratings, isEmpty);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  for (final size in [const Size(320, 568), const Size(568, 320)]) {
+    testWidgets(
+      'reduced motion at 2x reveals and advances immediately on $size',
+      (tester) async {
+        final provider = await _openReview(tester, size: size, reduced: true);
+        expect(_layers(), findsNothing);
+        final again = find.text('flashcard.again');
+        await tester.ensureVisible(again);
+        await tester.pumpAndSettle();
+        await tester.tap(again);
+        await tester.pump();
+        expect(provider.ratings, [ReviewQuality.hard]);
+        expect(find.byType(FlashcardWidget).hitTestable(), findsOneWidget);
+        expect(find.text('1/3'), findsOneWidget);
+        expect(find.text('vocabulary.tapToReveal'), findsOneWidget);
+        expect(FxFrameMonitor.instance.activeEffects, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('shot', skip: Platform.environment['DECK_SHOT'] == null, (
     tester,

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,7 @@ class ReviewDeck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FxPolicy.reduced(context) || FxPolicy.isLite) return child;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final surface = isDark
@@ -63,7 +65,14 @@ class ReviewDeck extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) => AnimatedBuilder(
         animation: exit,
-        builder: (context, _) {
+        child: RepaintBoundary(
+          child: _FaceReveal(
+            key: child.key,
+            cover: layerColor(1),
+            child: child,
+          ),
+        ),
+        builder: (context, face) {
           final t = Curves.easeOutCubic.transform(exit.value);
           return Stack(
             alignment: Alignment.center,
@@ -89,14 +98,7 @@ class ReviewDeck extends StatelessWidget {
                 offset: Offset(-1.3 * box.maxWidth * exit.value, 0),
                 child: Transform.rotate(
                   angle: -0.22 * exit.value,
-                  child: Opacity(
-                    opacity: 1 - exit.value * 0.4,
-                    child: _FaceReveal(
-                      key: child.key,
-                      cover: layerColor(1),
-                      child: child,
-                    ),
-                  ),
+                  child: Opacity(opacity: 1 - exit.value * 0.4, child: face),
                 ),
               ),
             ],

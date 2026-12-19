@@ -52,6 +52,10 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   String? get revision => _revision;
   bool _checkingRevision = false;
   int _loadId = 0;
+  // Collection status is authoritative even for a word merged with a local
+  // note. A self-rating or a missing status cannot establish mastery.
+  Map<String, bool> _mastery = {};
+  bool? confirmedMastery(String id) => _mastery[id];
   UiText? _errorMessage;
   bool _isLoading = false;
   String? _selectedTag;
@@ -240,6 +244,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
 
   void reset() {
     bumpResetEpoch();
+    _mastery.clear();
     _localWords = [];
     _revision = null;
     _collectionRevision = null;
@@ -287,7 +292,8 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         break;
       }
     }
-    return items
+    final mastery = <String, bool>{};
+    final words = items
         .map((item) {
           final vocab = item['vocabulary'] as Map<String, dynamic>?;
           if (vocab == null) return null;
@@ -295,6 +301,15 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
           if (word.isEmpty) return null;
           final translation = vocab['translation'] as Map<String, dynamic>?;
           final rawTags = vocab['tags'];
+          final id = item['id'];
+          final status = item['status'];
+          if (id is String &&
+              id.isNotEmpty &&
+              (status == 'learning' ||
+                  status == 'reviewing' ||
+                  status == 'mastered')) {
+            mastery[id] = status == 'mastered';
+          }
           final tags = rawTags is List
               ? rawTags.whereType<String>().toList()
               : null;
@@ -322,6 +337,8 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         })
         .whereType<VocabWord>()
         .toList();
+    if (current()) _mastery = mastery;
+    return words;
   }
 
   /// Strips auto-generated seeded/placeholder definitions that were inserted
