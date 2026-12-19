@@ -53,6 +53,8 @@ def test_a_sound_item_raises_nothing():
         ({"ui_type": "short_writing_answer", "question": "Say what you {blank} for dinner.",
           "options": [], "correct_answer": "I cook rice."}, "no {blank}"),
         ({"question": "I {blank} dinner in the {doc}."}, "only {blank}"),
+        ({"ui_type": "short_writing_answer", "question": "Write what you cook for dinner.",
+          "options": [], "correct_answer": "I cook rice."}, 'must say "in English"'),
     ],
 )
 def test_each_blocking_rule_names_its_fault(change, reason):
