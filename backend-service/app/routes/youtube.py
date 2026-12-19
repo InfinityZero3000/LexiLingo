@@ -11,7 +11,7 @@ import asyncio
 import html
 import logging
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -22,10 +22,12 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.services.api_cache_service import (
     APICacheService,
+    CacheResult,
     QuotaExhaustedError,
     QuotaNearLimitError,
 )
 from app.services.quota_manager import Priority
+from app.services.youtube_upstream import ensure_available, remember_rejection
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +41,6 @@ _YOUTUBE_API_ERROR_CODES = {
 }
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
-YOUTUBE_CHANNEL_THUMBNAIL_COST = 1
 YOUTUBE_SEARCH_COST = 1
 YOUTUBE_NO_DATA_API_COST = 0
 
@@ -67,7 +68,7 @@ def _raise_youtube_api_error(response: httpx.Response) -> None:
     )
     if "API key not valid" in msg or "API_KEY_INVALID" in response.text:
         # Our key is dead, not the caller's input: say 503 and make ops see it.
-        logger.error(f"YouTube API key rejected by Google: {msg}")
+        logger.error("YouTube API credential rejected by Google (API_KEY_INVALID)")
         http_code = status.HTTP_503_SERVICE_UNAVAILABLE
     else:
         logger.warning(f"YouTube API error {response.status_code}: {msg}")
@@ -130,101 +131,22 @@ CURATED_CHANNELS = [
 ]
 
 
-async def _fetch_channel_thumbnails(channel_ids: list[str]) -> dict[str, str]:
-    """
-    Fetch real thumbnail URLs for channels via YouTube channels.list API.
-    Cost: 1 quota unit per 50 channels (very cheap).
-    Returns: dict mapping channel_id -> thumbnail_url
-    """
-    if not settings.YOUTUBE_API_KEY or not channel_ids:
-        return {}
-
-    params = {
-        "part": "snippet",
-        "id": ",".join(channel_ids),
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(f"{YOUTUBE_API_BASE}/channels", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
-            response.raise_for_status()
-            data = response.json()
-
-        thumbnails: dict[str, str] = {}
-        for item in data.get("items", []):
-            cid = item.get("id", "")
-            snippet = item.get("snippet", {})
-            # Prefer medium (240px) → default (120px)
-            thumb = (
-                snippet.get("thumbnails", {}).get("medium", {}).get("url")
-                or snippet.get("thumbnails", {}).get("default", {}).get("url")
-                or ""
-            )
-            if cid and thumb:
-                thumbnails[cid] = thumb
-        return thumbnails
-    except Exception as e:
-        logger.warning(f"Failed to fetch channel thumbnails: {e}")
-        return {}
-
-
 @router.get("/channels")
 async def get_curated_channels(
     request: Request,
     category: Optional[str] = Query(None, description="Filter by category"),
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Get curated English learning YouTube channels with real thumbnails.
+    """Compatibility endpoint backed by the same quota-free worker snapshot."""
+    from app.services.youtube_pool import discovery
 
-    Thumbnails are fetched from YouTube channels.list (1 quota unit, cached 7 days).
-    Thumbnails are rewritten through the image proxy to avoid CORS issues in browsers.
-    """
-    channels = CURATED_CHANNELS
-    if category:
-        channels = [c for c in channels if c["category"] == category]
-
-    # Fetch real thumbnails via cache
-    cache_key = "youtube:channel_thumbnails:all:v5"
-    cache_service = APICacheService(db)
-    channel_ids = [c["id"] for c in CURATED_CHANNELS]  # always fetch all for cache
-
-    try:
-        thumb_result = await cache_service.get_or_fetch(
-            cache_key=cache_key,
-            api_name="youtube",
-            fetch_fn=lambda: _fetch_channel_thumbnails(channel_ids),
-            priority=Priority.LOW,
-            cost=YOUTUBE_CHANNEL_THUMBNAIL_COST,
-            redis_ttl=604800,   # 7 days
-            db_ttl=2592000,     # 30 days
-        )
-        thumbnails: dict = thumb_result.data if thumb_result else {}
-    except Exception:
-        thumbnails = {}
-
-    # Build proxy base for rewriting yt3 thumbnail URLs through the image proxy.
-    base_url = str(request.base_url).rstrip("/")
-    api_prefix = settings.API_V1_PREFIX.strip("/")
-
-    def _proxy_thumbnail(url: str) -> str:
-        if not url:
-            return ""
-        return f"{base_url}/{api_prefix}/podcasts/proxy/image?url={quote(url)}"
-
-    # Merge real thumbnails into channel data, proxying through the image endpoint.
-    enriched = []
-    for ch in channels:
-        raw_thumb = thumbnails.get(ch["id"], "")
-        enriched.append({
-            **ch,
-            "thumbnail": _proxy_thumbnail(raw_thumb),
-        })
-
-    return {
-        "channels": enriched,
-        "total": len(enriched),
-    }
+    pool = await discovery(db)
+    channels = [
+        {**ch, "thumbnail": _proxy_url(ch["thumbnail"], request)}
+        for ch in pool["channels"]
+        if not category or ch["category"] == category
+    ]
+    return {"channels": channels, "total": len(channels)}
 
 
 # ============================================================================
@@ -234,11 +156,27 @@ async def get_curated_channels(
 def _proxy_url(url: str, request: Request) -> str:
     if not url:
         return ""
-    if "youtube.com" in url or "ytimg.com" in url or "googleusercontent.com" in url:
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return ""
+        host = parsed.hostname
+    except (TypeError, ValueError):
+        return ""
+    if any(host == domain or host.endswith("." + domain)
+           for domain in ("youtube.com", "ytimg.com", "googleusercontent.com", "ggpht.com")):
         base_url = str(request.base_url).rstrip("/")
         api_prefix = settings.API_V1_PREFIX.strip("/")
-        return f"{base_url}/{api_prefix}/podcasts/proxy/image?url={quote(url)}"
+        return f"{base_url}/{api_prefix}/podcasts/proxy/image?url={quote(url, safe='')}"
     return url
+
+
+def _video_payload(video: dict, request: Request) -> dict:
+    return {
+        **video, **_unescape_text(video),
+        "thumbnail_url": _proxy_url(video.get("thumbnail_url") or video.get("thumbnail_medium", ""), request),
+        "thumbnail_medium": _proxy_url(video.get("thumbnail_medium", ""), request),
+    }
 
 
 @router.get("/discovery")
@@ -250,9 +188,9 @@ async def discovery_feed(request: Request, db: AsyncSession = Depends(get_db)):
     return {
         "channels": [{**ch, "thumbnail": _proxy_url(ch["thumbnail"], request)}
                      for ch in pool["channels"]],
-        "videos": [{**video, **_unescape_text(video),
-                    "thumbnail_url": _proxy_url(video["thumbnail_url"], request)}
-                   for video in pool["videos"]],
+        "videos": [_video_payload(video, request) for video in pool["videos"]],
+        "fallback_videos": [_video_payload(video, request) for video in pool["fallback_videos"]],
+        "status": pool["status"],
     }
 
 
@@ -272,12 +210,6 @@ async def search_videos(
     Quota cost: 1 call from the dedicated search budget.
     Cache: Redis 6h, DB 12h, SQLite 24h on client.
     """
-    if not settings.YOUTUBE_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="YouTube API key not configured.",
-        )
-
     cache_parts = [f"q:{q}", f"max:{max_results}"]
     if channel_id:
         cache_parts.append(f"ch:{channel_id}")
@@ -301,20 +233,16 @@ async def search_videos(
                 page_token=page_token,
             ),
             priority=Priority.HIGH,
-            cost=YOUTUBE_SEARCH_COST,
+            cost=YOUTUBE_SEARCH_COST if settings.YOUTUBE_API_KEY else 0,
             redis_ttl=21600,    # 6 hours
             db_ttl=43200,       # 12 hours
+            before_fetch=ensure_available,
+            max_stale_age=28 * 86400,
         )
         data_copy = dict(result.data) if result and result.data else {}
         if "videos" in data_copy:
             data_copy["videos"] = [
-                {
-                    **video,
-                    **_unescape_text(video),
-                    "thumbnail_url": _proxy_url(video.get("thumbnail_url", ""), request),
-                    "thumbnail_medium": _proxy_url(video.get("thumbnail_medium", ""), request),
-                }
-                for video in data_copy["videos"]
+                _video_payload(video, request) for video in data_copy["videos"]
             ]
         return {
             "data": data_copy,
@@ -416,6 +344,12 @@ async def _fetch_channel_videos_from_playlist(
     """
     Fetch channel videos from its uploads playlist (much cheaper than search).
     """
+    if not settings.YOUTUBE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="YouTube API key not configured.",
+        )
+
     if len(channel_id) > 1 and channel_id[1] == 'C':
         playlist_id = channel_id[0] + 'U' + channel_id[2:]
     else:
@@ -432,6 +366,7 @@ async def _fetch_channel_videos_from_playlist(
     async with httpx.AsyncClient(timeout=15.0) as client:
         response = await client.get(f"{YOUTUBE_API_BASE}/playlistItems", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
         if response.status_code != 200:
+            await remember_rejection(response)
             # A channel browse must not silently spend the separate search budget.
             _raise_youtube_api_error(response)
         data = response.json()
@@ -440,7 +375,7 @@ async def _fetch_channel_videos_from_playlist(
     for item in data.get("items", []):
         snippet = item.get("snippet", {})
         video_id = snippet.get("resourceId", {}).get("videoId", "")
-        if not video_id:
+        if not video_id or snippet.get("title", "").strip().lower() in ("", "private video", "deleted video"):
             continue
         videos.append({
             "video_id": video_id,
@@ -449,7 +384,7 @@ async def _fetch_channel_videos_from_playlist(
             "channel_title": snippet.get("channelTitle", ""),
             "channel_id": snippet.get("channelId", ""),
             "published_at": snippet.get("publishedAt", ""),
-            "thumbnail_url": snippet.get("thumbnails", {}).get("high", {}).get("url", ""),
+            "thumbnail_url": (snippet.get("thumbnails", {}).get("high") or snippet.get("thumbnails", {}).get("medium") or snippet.get("thumbnails", {}).get("default") or {}).get("url", ""),
             "thumbnail_medium": snippet.get("thumbnails", {}).get("medium", {}).get("url", ""),
         })
 
@@ -475,12 +410,6 @@ async def get_channel_videos(
     Quota cost: 1 unit.
     Cache: Redis 12h, DB 24h.
     """
-    if not settings.YOUTUBE_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="YouTube API key not configured.",
-        )
-
     cache_parts = [f"ch:{channel_id}", f"max:{max_results}"]
     if page_token:
         cache_parts.append(f"page:{page_token}")
@@ -489,29 +418,61 @@ async def get_channel_videos(
     cache_service = APICacheService(db)
 
     try:
-        result = await cache_service.get_or_fetch(
-            cache_key=cache_key,
-            api_name="youtube",
-            fetch_fn=lambda: _fetch_channel_videos_from_playlist(
-                channel_id=channel_id,
-                max_results=max_results,
-                page_token=page_token,
-            ),
-            priority=Priority.MEDIUM,
-            cost=1,
-            redis_ttl=43200,    # 12 hours
-            db_ttl=86400,       # 24 hours
-        )
+        from app.services.youtube_pool import channel_snapshot_page
+
+        pool_token = bool(page_token and page_token.startswith("pool:"))
+
+        async def pool_result() -> CacheResult | None:
+            # The optional fallback must not break an otherwise usable legacy
+            # cache when the worker snapshot store is temporarily unavailable.
+            try:
+                data = await channel_snapshot_page(db, channel_id, max_results, page_token)
+            except Exception as exc:
+                logger.warning("YouTube pool read unavailable (%s)", type(exc).__name__)
+                return None
+            if data is None:
+                return None
+            return CacheResult(
+                data={k: v for k, v in data.items() if k != "_is_stale"},
+                source="pool",
+                is_stale=data["_is_stale"],
+            )
+
+        if pool_token:
+            result = await pool_result()
+            if result is None:
+                raise HTTPException(status_code=409, detail="Video list updated. Reload this channel.")
+        else:
+            # Preserve normal upstream pagination. Only consult the bounded
+            # worker snapshot when the initial live/cache request fails or is stale.
+            try:
+                result = await cache_service.get_or_fetch(
+                    cache_key=cache_key,
+                    api_name="youtube",
+                    fetch_fn=lambda: _fetch_channel_videos_from_playlist(
+                        channel_id=channel_id,
+                        max_results=max_results,
+                        page_token=page_token,
+                    ),
+                    priority=Priority.MEDIUM,
+                    cost=1 if settings.YOUTUBE_API_KEY else 0,
+                    redis_ttl=43200,    # 12 hours
+                    db_ttl=86400,       # 24 hours
+                    before_fetch=ensure_available,
+                    max_stale_age=28 * 86400,
+                )
+            except (HTTPException, httpx.HTTPError, QuotaExhaustedError, QuotaNearLimitError):
+                fallback = await pool_result() if not page_token else None
+                if fallback is None:
+                    raise
+                result = fallback
+            else:
+                if result.is_stale and not page_token:
+                    result = await pool_result() or result
         data_copy = dict(result.data) if result and result.data else {}
         if "videos" in data_copy:
             data_copy["videos"] = [
-                {
-                    **video,
-                    **_unescape_text(video),
-                    "thumbnail_url": _proxy_url(video.get("thumbnail_url", ""), request),
-                    "thumbnail_medium": _proxy_url(video.get("thumbnail_medium", ""), request),
-                }
-                for video in data_copy["videos"]
+                _video_payload(video, request) for video in data_copy["videos"]
             ]
         return {
             "channel_id": channel_id,
@@ -680,6 +641,12 @@ async def _youtube_search(
     popular: bool = False,
 ) -> dict:
     """Call YouTube Data API v3 search.list endpoint."""
+    if not settings.YOUTUBE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="YouTube API key not configured.",
+        )
+
     params: dict = {
         "part": "snippet",
         "type": "video",
@@ -702,6 +669,7 @@ async def _youtube_search(
     async with httpx.AsyncClient(timeout=15.0) as client:
         response = await client.get(f"{YOUTUBE_API_BASE}/search", params=params, headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY})
         if response.status_code != 200:
+            await remember_rejection(response)
             _raise_youtube_api_error(response)
         data = response.json()
 
@@ -716,7 +684,7 @@ async def _youtube_search(
             "channel_title": snippet.get("channelTitle", ""),
             "channel_id": snippet.get("channelId", ""),
             "published_at": snippet.get("publishedAt", ""),
-            "thumbnail_url": snippet.get("thumbnails", {}).get("high", {}).get("url", ""),
+            "thumbnail_url": (snippet.get("thumbnails", {}).get("high") or snippet.get("thumbnails", {}).get("medium") or snippet.get("thumbnails", {}).get("default") or {}).get("url", ""),
             "thumbnail_medium": snippet.get("thumbnails", {}).get("medium", {}).get("url", ""),
         })
 

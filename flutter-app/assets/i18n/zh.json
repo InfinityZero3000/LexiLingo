@@ -2016,6 +2016,7 @@
     "exploreTitle": "英语视频",
     "channelsTitle": "英语学习频道",
     "browseByCategory": "按类别浏览",
+    "cachedVideos": "最近缓存的视频",
     "noVideos": "没有找到视频",
     "couldNotOpen": "无法打开 YouTube。复制的网址：{url}",
     "urlCopied": "复制的视频网址：{url}",

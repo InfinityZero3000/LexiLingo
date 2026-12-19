@@ -73,6 +73,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
   }
 
   void _onBackPressed() {
+    _debounce?.cancel();
     if (_youtubeProvider.searchQuery.isNotEmpty) {
       _searchController.clear();
       _youtubeProvider.clearSearch();
@@ -82,21 +83,32 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 200) {
+    if (_youtubeProvider.searchQuery.isNotEmpty &&
+        _youtubeProvider.error == null &&
+        _scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 200) {
       _youtubeProvider.loadMoreResults();
     }
   }
 
   void _onSearchChanged(String query) {
+    query = query.trim();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
       if (query.length >= 2) {
         context.read<YouTubeProvider>().searchVideos(query);
-      } else if (query.isEmpty) {
+      } else {
         context.read<YouTubeProvider>().clearSearch();
       }
     });
+  }
+
+  Future<void> _reloadDiscovery() async {
+    _youtubeProvider.invalidateDiscovery();
+    await Future.wait<void>([
+      _youtubeProvider.loadChannels(category: _categories[_categoryIndex].key),
+      _refreshFeed(),
+    ]);
   }
 
   Future<void> _refreshFeed() {
@@ -167,7 +179,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                             controller: _tabController,
                             children: [
                               RefreshIndicator(
-                                onRefresh: _refreshFeed,
+                                onRefresh: _reloadDiscovery,
                                 child: _buildHome(provider),
                               ),
                               _buildRecommendationsTab(provider),
@@ -236,6 +248,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
               return IconButton(
                 onPressed: () {
                   if (_youtubeProvider.searchQuery.isNotEmpty) {
+                    _debounce?.cancel();
                     _searchController.clear();
                     _youtubeProvider.clearSearch();
                   }
@@ -283,6 +296,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
               : IconButton(
                   icon: const Icon(PhosphorIconsBold.x, size: 18),
                   onPressed: () {
+                    _debounce?.cancel();
                     _searchController.clear();
                     context.read<YouTubeProvider>().clearSearch();
                     setState(() {});
@@ -346,7 +360,7 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
   ];
 
   Widget _buildHome(YouTubeProvider provider) {
-    if (provider.isLoading && provider.channels.isEmpty) {
+    if (provider.isLoadingChannels && provider.channels.isEmpty) {
       return const Center(child: LottieLoadingWidget.medium());
     }
 
@@ -367,11 +381,9 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                 count: hero.length,
                 height: ContentHero.heightOf(context),
                 itemBuilder: (context, i) => ContentHero(
-                  imageUrl: youTubeProxiedUrl(
-                    hero[i].thumbnailUrl.isNotEmpty
-                        ? hero[i].thumbnailUrl
-                        : 'https://img.youtube.com/vi/${hero[i].videoId}/hqdefault.jpg',
-                  ),
+                  imageUrl: youTubeThumbnailUrl(hero[i]),
+                  fallbackImageUrl: youTubeFallbackThumbnailUrl(hero[i]),
+                  fallbackIcon: PhosphorIconsBold.playCircle,
                   eyebrow: hero[i].channelTitle,
                   title: hero[i].title,
                   cta: ContentCta(
@@ -419,33 +431,110 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                   final channel = provider.channels[i];
                   return YouTubeChannelAvatar(
                     channel: channel,
-                    onTap: () => provider.loadChannelVideos(
-                      channel.id,
-                      channelName: channel.name,
-                    ),
+                    onTap: () {
+                      _debounce?.cancel();
+                      provider.loadChannelVideos(
+                        channel.id,
+                        channelName: channel.name,
+                      );
+                    },
                   );
                 },
               ),
             ),
           ),
         ],
-        // The recommendations call failing (no API key, quota gone) used to
-        // leave the channels and nothing else, with no hint that anything broke.
+        if (recommended.isEmpty && provider.isLoadingRecommendations)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.lg),
+              child: Center(child: LottieLoadingWidget.medium()),
+            ),
+          ),
         if (recommended.isEmpty &&
             !provider.isLoadingRecommendations &&
-            provider.recommendationError != null)
+            provider.fallbackVideos.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xl),
               child: EmptyStateWidget(
-                icon: PhosphorIconsBold.warningCircle,
+                icon:
+                    provider.recommendationError != null ||
+                        provider.channelsError != null
+                    ? PhosphorIconsBold.warningCircle
+                    : PhosphorIconsBold.sparkle,
                 iconSize: 40,
-                title: _localizedApiError(provider.recommendationError!),
+                title:
+                    provider.recommendationError != null ||
+                        provider.channelsError != null
+                    ? _localizedApiError(
+                        (provider.recommendationError ??
+                            provider.channelsError)!,
+                      )
+                    : 'youtube.noRecommendations'.tr(),
                 actionLabel: 'common.retry'.tr(),
-                onAction: _refreshFeed,
+                onAction: _reloadDiscovery,
               ),
             ),
           ),
+        // The legacy cache is browse-only. Never advertise these unverified
+        // uploads as personalized/validated recommendations.
+        if (recommended.isEmpty && provider.fallbackVideos.isNotEmpty) ...[
+          if (provider.recommendationError != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _localizedApiError(provider.recommendationError!),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _reloadDiscovery,
+                      child: Text('common.retry'.tr()),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: AppSpacing.md,
+              ),
+              child: Text(
+                'youtube.cachedVideos'.tr(),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: YouTubeShelfCard.rowHeight(context),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: provider.fallbackVideos.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.lg),
+                itemBuilder: (context, i) {
+                  final video = provider.fallbackVideos[i];
+                  return YouTubeShelfCard(
+                    video: video,
+                    onTap: () => _openVideo(video),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
         if (shelf.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
@@ -534,6 +623,8 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
         title: provider.error != null
             ? _localizedApiError(provider.error!)
             : 'youtube.noVideos'.tr(),
+        actionLabel: 'common.retry'.tr(),
+        onAction: provider.retryResults,
       );
     }
 
@@ -577,6 +668,16 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
               ),
             ),
           ),
+        if (provider.isCachedBrowse)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, AppSpacing.sm, 20, 0),
+              child: Text(
+                'youtube.cachedVideos'.tr(),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             20,
@@ -593,6 +694,13 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
                     ? const Padding(
                         padding: EdgeInsets.all(AppSpacing.lg),
                         child: Center(child: LottieLoadingWidget.medium()),
+                      )
+                    : provider.error != null
+                    ? TextButton(
+                        onPressed: () => provider.error!.contains('409')
+                            ? provider.retryResults()
+                            : provider.loadMoreResults(),
+                        child: Text('common.retry'.tr()),
                       )
                     : const SizedBox.shrink();
               }
@@ -611,16 +719,20 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
     }
     final videos = provider.recommendedVideos;
     return RefreshIndicator(
-      onRefresh: _refreshFeed,
+      onRefresh: _reloadDiscovery,
       child: videos.isEmpty
           ? _scrollableEmpty(
               EmptyStateWidget(
                 icon: PhosphorIconsBold.sparkle,
                 iconSize: 48,
-                title: 'youtube.noRecommendations'.tr(),
-                description: 'youtube.noRecommendationsDesc'.tr(),
+                title: provider.recommendationError == null
+                    ? 'youtube.noRecommendations'.tr()
+                    : _localizedApiError(provider.recommendationError!),
+                description: provider.recommendationError == null
+                    ? 'youtube.noRecommendationsDesc'.tr()
+                    : null,
                 actionLabel: 'home.reload'.tr(),
-                onAction: _refreshFeed,
+                onAction: _reloadDiscovery,
               ),
             )
           : _videoList(provider, videos),

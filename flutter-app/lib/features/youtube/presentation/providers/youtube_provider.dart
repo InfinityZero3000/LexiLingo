@@ -21,6 +21,14 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   int _feedRequest = 0;
   Future<List<YouTubeVideo>>? _pendingVideos;
   String? recommendationError;
+  List<YouTubeVideo> _fallbackVideos = [];
+  List<YouTubeVideo> get fallbackVideos => _fallbackVideos;
+  bool _isLoadingChannels = false;
+  bool get isLoadingChannels => _isLoadingChannels;
+  String? channelsError;
+  int _channelsRequest = 0;
+
+  void invalidateDiscovery() => _repository.invalidateDiscovery();
   final _skipped = <String>{};
 
   YouTubeProvider({YouTubeRepository? repository, Random? random})
@@ -40,6 +48,8 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   String _searchQuery = '';
   String _activeChannelName = '';
   String _activeChannelId = '';
+  bool _isCachedBrowse = false;
+  bool get isCachedBrowse => _isCachedBrowse;
 
   // ── Saved videos (persisted) ──
   // videoId -> SavedVideo (insertion order = save order, newest first via LinkedHashMap)
@@ -72,6 +82,11 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   String? get error => _error;
   String get searchQuery => _searchQuery;
   String get activeChannelName => _activeChannelName;
+  bool get isBrowsingChannel => _activeChannelId.isNotEmpty;
+
+  Future<void> retryResults() => isBrowsingChannel
+      ? loadChannelVideos(_activeChannelId, channelName: _activeChannelName)
+      : searchVideos(_searchQuery);
   bool get hasMore => _nextPageToken != null;
 
   /// Saved videos, newest first.
@@ -150,17 +165,23 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
 
   /// Load curated channels (no API cost).
   Future<void> loadChannels({String? category}) async {
-    _isLoading = true;
-    _error = null;
+    final request = ++_channelsRequest;
+    final epoch = resetEpoch;
+    bool current() => request == _channelsRequest && !isStale(epoch);
+    _isLoadingChannels = true;
+    channelsError = null;
     notifyListeners();
 
     try {
-      _channels = await _repository.getCuratedChannels(category: category);
+      final channels = await _repository.getCuratedChannels(category: category);
+      if (current()) _channels = channels;
     } catch (e) {
-      _error = e.toString();
+      if (current()) channelsError = e.toString();
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (current()) {
+        _isLoadingChannels = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -179,6 +200,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     _isSearching = true;
     _error = null;
     _searchResults = [];
+    _isCachedBrowse = false;
     _nextPageToken = null;
     notifyListeners();
 
@@ -189,6 +211,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
       );
       if (epoch != _resultsEpoch) return;
       _searchResults = result.videos;
+      _isCachedBrowse = result.isCachedBrowse;
       _nextPageToken = result.nextPageToken;
     } catch (e) {
       if (epoch != _resultsEpoch) return;
@@ -207,6 +230,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
 
     final epoch = _resultsEpoch;
     _isSearching = true;
+    _error = null;
     notifyListeners();
 
     try {
@@ -224,7 +248,9 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
         );
       }
       if (epoch != _resultsEpoch) return;
-      _searchResults.addAll(result.videos);
+      final ids = _searchResults.map((v) => v.videoId).toSet();
+      _searchResults.addAll(result.videos.where((v) => ids.add(v.videoId)));
+      _isCachedBrowse = _isCachedBrowse || result.isCachedBrowse;
       _nextPageToken = result.nextPageToken;
     } catch (e) {
       if (epoch != _resultsEpoch) return;
@@ -253,6 +279,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     _searchQuery = channelName.isNotEmpty ? channelName : channelId;
     _activeChannelName = channelName;
     _activeChannelId = channelId;
+    _isCachedBrowse = false;
     _nextPageToken = null;
     notifyListeners();
 
@@ -260,6 +287,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
       final result = await _repository.getChannelVideos(channelId);
       if (epoch != _resultsEpoch) return;
       _searchResults = result.videos;
+      _isCachedBrowse = result.isCachedBrowse;
       _nextPageToken = result.nextPageToken;
     } catch (e) {
       if (epoch != _resultsEpoch) return;
@@ -469,6 +497,10 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
         if (identical(_pendingVideos, pending)) _pendingVideos = null;
       }
       if (!current()) return;
+      _fallbackVideos = _repository.fallbackVideos;
+      if (videos.isEmpty && _repository.discoveryStatus == 'unavailable') {
+        recommendationError = '503 discovery unavailable';
+      }
       final discovery = VideoDiscovery(
         random: _random,
         level: level,
@@ -506,10 +538,14 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   /// Translation history and memory cache are intentionally preserved so
   /// words looked up during this session survive channel navigation.
   void clearSearch() {
+    ++_resultsEpoch;
+    _isLoading = false;
+    _isSearching = false;
     _searchResults = [];
     _searchQuery = '';
     _activeChannelName = '';
     _activeChannelId = '';
+    _isCachedBrowse = false;
     _nextPageToken = null;
     _error = null;
     notifyListeners();
@@ -528,6 +564,11 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   void reset() {
     bumpResetEpoch();
     _loaded = null;
+    ++_channelsRequest;
+    ++_captionsEpoch;
+    _isLoadingChannels = false;
+    channelsError = null;
+    _fallbackVideos = [];
     _pendingVideos = null;
     _channels = [];
     _captions = [];

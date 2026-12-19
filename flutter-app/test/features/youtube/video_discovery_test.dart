@@ -30,6 +30,10 @@ YouTubeVideo _video(
 );
 
 class _Repo extends Fake implements YouTubeRepository {
+  @override
+  List<YouTubeVideo> get fallbackVideos => const [];
+  @override
+  String? get discoveryStatus => null;
   int calls = 0;
   bool offline = false;
   bool popularOnly = false;
@@ -52,6 +56,19 @@ class _Repo extends Fake implements YouTubeRepository {
       ],
     ];
   }
+}
+
+class _DelayedChannelRepo extends YouTubeRepository {
+  final gate = Completer<YouTubeSearchResult>();
+  @override
+  Future<YouTubeSearchResult> getChannelVideos(
+    String channelId, {
+    int maxResults = 10,
+    String? pageToken,
+  }) => gate.future;
+  @override
+  Future<List<YouTubeChannel>> getCuratedChannels({String? category}) async =>
+      [];
 }
 
 void main() {
@@ -260,6 +277,79 @@ void main() {
       expect(urls.single.query, isEmpty);
     },
   );
+
+  test(
+    'empty worker snapshot exposes fallback without personalizing it and retry refreshes',
+    () async {
+      var calls = 0;
+      final repository = YouTubeRepository(
+        client: MockClient((_) async {
+          calls++;
+          return http.Response(
+            jsonEncode({
+              'channels': [
+                {'id': 'c', 'category': 'academic'},
+              ],
+              'status': calls == 1 ? 'unavailable' : 'ready',
+              'videos': calls == 1 ? [] : [_video('verified').toJson()],
+              'fallback_videos': calls == 1 ? [_video('cached').toJson()] : [],
+            }),
+            200,
+          );
+        }),
+      );
+      final learner = YouTubeProvider(repository: repository);
+      addTearDown(learner.dispose);
+      await Future.wait([
+        learner.loadChannels(),
+        learner.loadRecommendations(),
+      ]);
+      expect(calls, 1);
+      expect(learner.recommendedVideos, isEmpty);
+      expect(learner.recommendationError, contains('503'));
+      expect(learner.fallbackVideos.single.videoId, 'cached');
+      learner.invalidateDiscovery();
+      await Future.wait([
+        learner.loadChannels(),
+        learner.loadRecommendations(),
+      ]);
+      expect(calls, 2);
+      expect(learner.recommendationError, isNull);
+      expect(learner.fallbackVideos, isEmpty);
+      expect(learner.recommendedVideos.single.videoId, 'verified');
+    },
+  );
+
+  test(
+    'channel response cannot repopulate results after back or reset',
+    () async {
+      final repo = _DelayedChannelRepo();
+      final learner = YouTubeProvider(repository: repo);
+      addTearDown(learner.dispose);
+      final pending = learner.loadChannelVideos('test', channelName: 'Test');
+      expect(learner.isLoading, isTrue);
+      learner.clearSearch();
+      repo.gate.complete(
+        YouTubeSearchResult(videos: [_video('late')], totalResults: 1),
+      );
+      await pending;
+      expect(learner.searchResults, isEmpty);
+      expect(learner.searchQuery, isEmpty);
+      expect(learner.isLoading, isFalse);
+    },
+  );
+
+  test('loading channels does not clear a channel browse spinner', () async {
+    final repo = _DelayedChannelRepo();
+    final learner = YouTubeProvider(repository: repo);
+    addTearDown(learner.dispose);
+    final pending = learner.loadChannelVideos('test', channelName: 'Test');
+    await learner.loadChannels();
+    expect(learner.isLoading, isTrue);
+    repo.gate.complete(const YouTubeSearchResult(videos: [], totalResults: 0));
+    await pending;
+    expect(learner.isLoading, isFalse);
+  });
 
   test(
     'same 2500 candidates yield different personalized feeds across seeds',

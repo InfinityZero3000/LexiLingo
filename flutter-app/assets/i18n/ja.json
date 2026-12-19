@@ -2016,6 +2016,7 @@
     "exploreTitle": "英語のビデオ",
     "channelsTitle": "英語学習チャンネル",
     "browseByCategory": "カテゴリ別に参照",
+    "cachedVideos": "最近キャッシュされた動画",
     "noVideos": "動画が見つかりませんでした",
     "couldNotOpen": "YouTubeを開けませんでした。コピーされた URL: {url}",
     "urlCopied": "コピーされたビデオ URL: {url}",

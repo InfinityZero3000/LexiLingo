@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import RedisClient
@@ -97,6 +97,8 @@ class APICacheService:
         cost: int = 1,
         redis_ttl: int = 3600,
         db_ttl: int = 86400,
+        before_fetch: Optional[Callable] = None,
+        max_stale_age: Optional[int] = None,
     ) -> CacheResult:
         """
         Attempt to retrieve data from cache layers, falling through to API.
@@ -109,6 +111,8 @@ class APICacheService:
             cost: Quota units consumed by a cache miss; 0 bypasses quota checks
             redis_ttl: Redis cache time-to-live in seconds
             db_ttl: PostgreSQL "freshness" TTL in seconds
+            before_fetch: Optional async availability guard run before a billable call
+            max_stale_age: Optional maximum age of a persistent fallback in seconds
             
         Returns:
             CacheResult with data and provenance info
@@ -148,6 +152,9 @@ class APICacheService:
                 is_stale=False,
             )
         
+        if db_entry is not None and max_stale_age is not None and db_entry.is_expired(max_stale_age):
+            db_entry = None
+
         if cost > 0:
             # ──── Layer 3: Check quota threshold BEFORE calling external API ────
             quota_status = await QuotaManager.check_status(api_name, cost=cost)
@@ -202,7 +209,7 @@ class APICacheService:
         lease_token = uuid.uuid4().hex
         have_lease = await self._acquire_lease(lease_key, lease_token)
 
-        if not have_lease:
+        if not have_lease and redis is not None:
             # Poll for the holder's result for up to the lease's own TTL,
             # periodically retrying to acquire it ourselves. A short,
             # fixed wait budget here (independent of LEASE_TTL_SECONDS)
@@ -226,6 +233,8 @@ class APICacheService:
         try:
             try:
                 logger.info(f"Cache MISS, fetching from {api_name}: {cache_key}")
+                if before_fetch is not None:
+                    await before_fetch()
                 # YouTube charges attempted calls, including failed requests.
                 if cost > 0 and api_name in ("youtube", "youtube_search"):
                     await QuotaManager.record_request(api_name, cost=cost)
@@ -366,8 +375,17 @@ class APICacheService:
         """Increment hit counter for cache analytics."""
         try:
             async with self.db.begin_nested():
-                entry.hit_count = (entry.hit_count or 0) + 1
-                await self.db.flush()
+                # Keep the DB's current fetched timestamp, including when
+                # another request refreshed this row since we last read it.
+                await self.db.execute(
+                    update(APICacheEntry)
+                    .where(APICacheEntry.id == entry.id)
+                    .values(
+                        hit_count=func.coalesce(APICacheEntry.hit_count, 0) + 1,
+                        updated_at=APICacheEntry.updated_at,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
         except Exception:
             pass  # Non-critical, don't fail on analytics
     

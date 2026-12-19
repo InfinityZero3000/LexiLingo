@@ -49,7 +49,7 @@ if Celery is not None:
 
     @worker_ready.connect
     def _warm_video_pool(**_kwargs) -> None:
-        # Bootstrap new deployments without waiting for the next 12h beat.
+        # Bootstrap new deployments without waiting for the next hourly beat.
         # A DB lock and per-channel freshness check deduplicate worker starts.
         if settings.YOUTUBE_API_KEY:
             celery_app.send_task("app.tasks.content_prefetch_schedule.prefetch_youtube")
@@ -163,7 +163,7 @@ if Celery is not None:
         },
         "prefetch-youtube": {
             "task": "app.tasks.content_prefetch_schedule.prefetch_youtube",
-            "schedule": crontab(minute=0, hour="*/12"),
+            "schedule": crontab(minute=0, hour="*"),
         },
         "prefetch-podcasts": {
             "task": "app.tasks.content_prefetch_schedule.prefetch_podcasts",

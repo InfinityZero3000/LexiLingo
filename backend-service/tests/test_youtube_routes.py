@@ -36,9 +36,13 @@ async def no_db_client():
         yield NoDbSession()
 
     app.dependency_overrides[get_db] = mock_get_db
+    from app.routes.youtube import CURATED_CHANNELS
+    from app.services import youtube_pool
+    pool = {"channels": CURATED_CHANNELS, "videos": [], "fallback_videos": [], "status": "unavailable"}
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://localhost") as client:
-        yield client
+    with patch.object(youtube_pool, "discovery", AsyncMock(return_value=pool)):
+        async with AsyncClient(transport=transport, base_url="http://localhost") as client:
+            yield client
     app.dependency_overrides.clear()
 
 

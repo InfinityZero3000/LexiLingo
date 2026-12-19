@@ -43,10 +43,12 @@ class ContentImage extends StatelessWidget {
     super.key,
     required this.url,
     this.fallbackIcon = PhosphorIconsBold.headphones,
+    this.fallbackUrl,
   });
 
   final String url;
   final IconData fallbackIcon;
+  final String? fallbackUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +62,15 @@ class ContentImage extends StatelessWidget {
       url,
       fit: BoxFit.cover,
       webHtmlElementStrategy: WebHtmlElementStrategy.never,
-      errorBuilder: (_, _, _) => fallback,
+      errorBuilder: (_, _, _) =>
+          fallbackUrl != null && fallbackUrl!.isNotEmpty && fallbackUrl != url
+          ? Image.network(
+              fallbackUrl!,
+              fit: BoxFit.cover,
+              webHtmlElementStrategy: WebHtmlElementStrategy.never,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : fallback,
       frameBuilder: (context, child, frame, sync) => sync
           ? child
           : AnimatedOpacity(
@@ -235,6 +245,8 @@ class ContentHero extends StatelessWidget {
     required this.onTap,
     this.eyebrow,
     this.subtitle,
+    this.fallbackImageUrl,
+    this.fallbackIcon = PhosphorIconsBold.headphones,
   });
 
   final String imageUrl;
@@ -243,6 +255,8 @@ class ContentHero extends StatelessWidget {
   final VoidCallback onTap;
   final String? eyebrow;
   final String? subtitle;
+  final String? fallbackImageUrl;
+  final IconData fallbackIcon;
 
   static const height = 240.0;
 
@@ -264,7 +278,13 @@ class ContentHero extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ExcludeSemantics(child: ContentImage(url: imageUrl)),
+                ExcludeSemantics(
+                  child: ContentImage(
+                    url: imageUrl,
+                    fallbackUrl: fallbackImageUrl,
+                    fallbackIcon: fallbackIcon,
+                  ),
+                ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

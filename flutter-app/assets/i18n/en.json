@@ -2152,6 +2152,7 @@
     "exploreTitle": "English Videos",
     "channelsTitle": "English Learning Channels",
     "browseByCategory": "Browse by Category",
+    "cachedVideos": "Recently cached videos",
     "noVideos": "No videos found",
     "couldNotOpen": "Could not open YouTube. URL copied: {url}",
     "urlCopied": "Video URL copied: {url}",

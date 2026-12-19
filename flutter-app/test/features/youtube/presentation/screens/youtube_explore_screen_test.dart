@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -64,6 +65,9 @@ class _FakeRepo extends YouTubeRepository {
     this.hangChannels,
     this.searchError,
     this.recommendedError,
+    this.cached = const [],
+    this.discoveryState,
+    this.channelError,
   });
 
   final List<YouTubeChannel> channels;
@@ -73,6 +77,13 @@ class _FakeRepo extends YouTubeRepository {
   final Completer<List<YouTubeChannel>>? hangChannels;
   final Exception? searchError;
   final Exception? recommendedError;
+  final List<YouTubeVideo> cached;
+  final String? discoveryState;
+  Exception? channelError;
+  @override
+  List<YouTubeVideo> get fallbackVideos => cached;
+  @override
+  String? get discoveryStatus => discoveryState;
   final categoryCalls = <String?>[];
 
   @override
@@ -108,10 +119,13 @@ class _FakeRepo extends YouTubeRepository {
     String channelId, {
     int maxResults = 10,
     String? pageToken,
-  }) async => YouTubeSearchResult(
-    videos: channelVideos,
-    totalResults: channelVideos.length,
-  );
+  }) async {
+    if (channelError != null) throw channelError!;
+    return YouTubeSearchResult(
+      videos: channelVideos,
+      totalResults: channelVideos.length,
+    );
+  }
 }
 
 late YouTubeProvider _provider;
@@ -236,6 +250,7 @@ void main() {
       expect(find.byType(ContentHero), findsNothing);
       expect(find.byType(YouTubeShelfCard), findsNothing);
       expect(find.byType(YouTubeChannelAvatar), findsNWidgets(2));
+      expect(find.text('Retry'), findsOneWidget);
     });
 
     testWidgets(
@@ -253,6 +268,25 @@ void main() {
         expect(find.byType(YouTubeChannelAvatar), findsNWidgets(2));
         expect(find.byType(EmptyStateWidget), findsOneWidget);
         expect(find.text('Retry'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'cold HTTP 200 snapshot shows cached browsing without mislabeling recommendations',
+      (tester) async {
+        await _pump(
+          tester,
+          _FakeRepo(
+            channels: channels,
+            cached: [_video(99)],
+            discoveryState: 'unavailable',
+          ),
+        );
+        expect(find.byType(ContentHero), findsNothing);
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.text('Recently cached videos'), findsOneWidget);
+        expect(find.byType(YouTubeShelfCard), findsOneWidget);
+        expect(_provider.recommendedVideos, isEmpty);
       },
     );
 
@@ -310,6 +344,51 @@ void main() {
         expect(find.text('T'), findsOneWidget);
       },
     );
+
+    testWidgets('raw ggpht channel avatar is passed through the image proxy', (
+      tester,
+    ) async {
+      const avatar = 'https://yt3.ggpht.com/example?x=1&y=2';
+      await _pump(
+        tester,
+        _FakeRepo(
+          channels: [
+            const YouTubeChannel(
+              id: 'c',
+              name: 'Channel',
+              thumbnail: avatar,
+              description: '',
+              category: 'general',
+              level: '',
+            ),
+          ],
+        ),
+      );
+      final image = tester.widget<CachedNetworkImage>(
+        find.byType(CachedNetworkImage),
+      );
+      expect(Uri.parse(image.imageUrl).queryParameters['url'], avatar);
+    });
+
+    testWidgets('channel 503 has a retry that reloads the correct channel', (
+      tester,
+    ) async {
+      final repo = _FakeRepo(
+        channels: channels,
+        channelError: Exception('503'),
+        channelVideos: [_video(99)],
+      );
+      await _pump(tester, repo);
+      await tester.tap(find.byType(YouTubeChannelAvatar).first);
+      await tester.pumpAndSettle();
+      expect(_provider.activeChannelName, 'BBC Learning');
+      expect(find.text('Retry'), findsOneWidget);
+      repo.channelError = null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Video 99'), findsOneWidget);
+      expect(_provider.activeChannelName, 'BBC Learning');
+    });
 
     testWidgets('avatars stay centred in their slot whatever the name length', (
       tester,

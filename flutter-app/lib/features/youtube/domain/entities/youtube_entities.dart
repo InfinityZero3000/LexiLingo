@@ -268,12 +268,14 @@ class YouTubeSearchResult {
   final String? nextPageToken;
   final String? prevPageToken;
   final int totalResults;
+  final bool isCachedBrowse;
 
   const YouTubeSearchResult({
     required this.videos,
     this.nextPageToken,
     this.prevPageToken,
     required this.totalResults,
+    this.isCachedBrowse = false,
   });
 
   factory YouTubeSearchResult.fromJson(Map<String, dynamic> json) {
@@ -285,6 +287,7 @@ class YouTubeSearchResult {
       nextPageToken: data['next_page_token'] as String?,
       prevPageToken: data['prev_page_token'] as String?,
       totalResults: data['total_results'] as int? ?? 0,
+      isCachedBrowse: json['source'] == 'pool' || json['is_stale'] == true,
     );
   }
 }
