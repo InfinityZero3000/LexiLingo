@@ -178,7 +178,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
   bool _ending = false;
-  bool _bannerBelow = true;
   bool _lite = false;
   DateTime? _last;
   bool _moving = false;
@@ -276,7 +275,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           : fallback;
       _from = origin == null ? fallback : box.globalToLocal(origin);
       if (!_from.isFinite) _from = fallback;
-      _bannerBelow = _to.dy < size.height * .5;
       _ending = ending;
       _lite = rapid || FxPolicy.isLite;
       _asset = _lite || ending ? null : asset;
@@ -284,7 +282,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       if (!_moving && ending) return;
       final fullScreen = _moving && !ending && !_lite;
       final flightMs = switch ((fullScreen, ending, rapid)) {
-        (true, _, _) => ItemActivation.duration.inMilliseconds,
+        (true, _, _) => 900,
         (_, true, _) => 380,
         (_, _, true) => 460,
         _ => 720,
@@ -292,7 +290,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       final totalMs = switch (label) {
         null => flightMs,
         _ when label.length > 28 => 2200,
-        _ => fullScreen ? flightMs : 1350,
+        _ => 1350,
       };
       _clock?.dispose();
       final clock = _clock =
@@ -348,29 +346,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (visible && _text != null && FxPolicy.reduced(context))
-          Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => clear(),
-          ),
         if (visible && _moving && !_ending && !_lite)
           ItemActivation(
             key: ValueKey(_generation),
             type: type,
             timeline: _flight!,
-            icon: _asset == null
-                ? Center(
-                    child: Icon(Icons.star_rounded, size: 90, color: accent),
-                  )
-                : Image.asset(
-                    _asset!,
-                    errorBuilder: (_, _, _) => Center(
-                      child: SizedBox.square(
-                        dimension: 52,
-                        child: CustomPaint(painter: PowerUpGlyph(type, accent)),
-                      ),
-                    ),
-                  ),
+            // Keep the question visible while the game clock is running.
+            icon: null,
           )
         else if (visible && _moving)
           Positioned.fromRect(
@@ -394,46 +376,67 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             ),
           ),
         if (visible && _text != null)
-          IgnorePointer(
-            child: SafeArea(
+          SafeArea(
+            minimum: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Padding(
+              padding: const EdgeInsets.only(
+                top: kToolbarHeight + AppSpacing.sm,
+              ),
               child: Align(
-                alignment: _bannerBelow
-                    ? const Alignment(0, .65)
-                    : const Alignment(0, -.65),
-                child: FractionallySizedBox(
-                  widthFactor: .86,
-                  child: Center(
-                    heightFactor: 1,
-                    child: Semantics(
-                      liveRegion: true,
-                      label: _text,
-                      excludeSemantics: true,
-                      child: FxPop(
-                        eventId: 'use:$type:$_generation',
-                        animateInitial: true,
-                        timeline: _banner,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: AppRadius.pillAll,
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Semantics(
+                    liveRegion: true,
+                    label: _text,
+                    excludeSemantics: true,
+                    child: FxPop(
+                      eventId: 'use:$type:$_generation',
+                      animateInitial: true,
+                      strength: .06,
+                      timeline: _banner,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.sm,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                              vertical: AppSpacing.sm,
-                            ),
-                            child: Text(
-                              _text!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(
-                                    color: ink,
-                                    fontWeight: FontWeight.w800,
-                                    decoration: TextDecoration.none,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_asset != null && _banner != null) ...[
+                                Image.asset(
+                                  _asset!,
+                                  width: 36,
+                                  height: 36,
+                                  errorBuilder: (_, _, _) => SizedBox.square(
+                                    dimension: 36,
+                                    child: CustomPaint(
+                                      painter: PowerUpGlyph(type, ink),
+                                    ),
                                   ),
-                            ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  _text!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(
+                                        color: ink,
+                                        fontWeight: FontWeight.w800,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -442,6 +445,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                 ),
               ),
             ),
+          ),
+        // The painted pill shields covered inventory buttons. Elsewhere the
+        // same pointer both dismisses feedback and reaches the game.
+        if (visible && _text != null)
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => clear(),
           ),
       ],
     );

@@ -4,11 +4,98 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_art.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_protocol.dart';
 
 void main() {
+  for (final size in [const Size(320, 568), const Size(568, 320)]) {
+    testWidgets('clock and answers stay clear during a burst at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final fx = PowerUpEffects();
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: fx.wrap(
+            Scaffold(
+              appBar: AppBar(actions: [Text('12s', key: fx.clock)]),
+              body: Center(
+                child: TextButton(
+                  onPressed: () => taps++,
+                  child: const Text('answer'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final burst = find.byType(ItemActivation);
+      expect(tester.getSize(burst), size);
+      expect(tester.widget<ItemActivation>(burst).icon, isNull);
+      final pill = tester.getRect(find.byType(FxPop));
+      expect(
+        pill.top,
+        greaterThanOrEqualTo(tester.getBottomRight(find.byType(AppBar)).dy),
+      );
+      expect(
+        pill.bottom,
+        lessThan(tester.getTopLeft(find.byType(TextButton)).dy),
+      );
+      await tester.tap(find.text('answer'));
+      await tester.pump();
+      expect(taps, 1);
+      expect(burst, findsNothing);
+      expect(find.byType(FxPop), findsNothing);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('tapping the label cannot spend another item behind it', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    var uses = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: fx.wrap(
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => uses++,
+            child: const Scaffold(),
+          ),
+        ),
+      ),
+    );
+    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tapAt(tester.getCenter(find.byType(FxPop)));
+    await tester.pump();
+    expect(uses, 0);
+    expect(find.byType(FxPop), findsNothing);
+  });
+
+  testWidgets('burst retires before the feedback label', (tester) async {
+    final fx = PowerUpEffects();
+    await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
+    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(find.byType(ItemActivation), findsNothing);
+    expect(find.text('games.fx.extraTime'), findsOneWidget);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(FxPop), findsNothing);
+  });
+
   test('each accent has readable text in both themes', () {
     for (final type in gamePowerUpIcons.keys) {
       for (final dark in [true, false]) {
