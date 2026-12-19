@@ -72,7 +72,9 @@ def vocab_concept(exercise: dict, words: frozenset[str]) -> str | None:
     return "vocab:" + "_".join(answer.split())
 
 
-def dominant_skill(exercises: list) -> str | None:
+def dominant_skill(exercises: list, course_skill: str | None = None) -> str | None:
+    """The skill most exercises measure; the course's own label wins when the lesson measures it
+    about as much (a grammar lesson full of quizzes on one verb form is still a grammar lesson)."""
     counts = Counter(
         skill.value
         for e in exercises
@@ -80,11 +82,21 @@ def dominant_skill(exercises: list) -> str | None:
         for skill in [resolve_exercise_skill(e["ui_type"], has_audio=bool(e.get("audio_url")))]
         if skill is not None
     )
-    return counts.most_common(1)[0][0] if counts else None
+    if not counts:
+        return None
+    top, top_count = counts.most_common(1)[0]
+    if course_skill and counts.get(course_skill, 0) * 2 >= top_count:
+        return course_skill
+    return top
 
 
 async def plan_lesson(
-    lesson: Lesson, words: frozenset[str], propose: OutcomeProposer | None, course_title: str, level: str
+    lesson: Lesson,
+    words: frozenset[str],
+    propose: OutcomeProposer | None,
+    course_title: str,
+    level: str,
+    course_skill: str | None = None,
 ) -> dict:
     exercises = exercises_of(lesson.content)
     concepts = {
@@ -92,7 +104,7 @@ async def plan_lesson(
         for index, exercise in enumerate(exercises)
         if isinstance(exercise, dict) and (concept := vocab_concept(exercise, words))
     }
-    skill = None if lesson.skill else dominant_skill(exercises)
+    skill = None if lesson.skill else dominant_skill(exercises, course_skill)
     outcome = None
     if propose and not (lesson.outcome or "").strip():
         stems = [str(e.get("question") or "")[:90] for e in exercises[:6] if isinstance(e, dict)]
@@ -182,7 +194,10 @@ async def run(
                 # An approval is bound to the content hash; changing it is a re-review, not a backfill.
                 totals["approved_skipped"] += 1
                 continue
-            plan = await plan_lesson(lesson, words, propose, course.title, str(getattr(course.level, "value", course.level)))
+            plan = await plan_lesson(
+                lesson, words, propose, course.title, str(getattr(course.level, "value", course.level)),
+                str(getattr(course.skill, "value", course.skill) or "") or None,
+            )
             totals["lessons"] += 1
             totals["exercises"] += len(exercises_of(lesson.content))
             totals["skill"] += bool(plan["skill"])

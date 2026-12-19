@@ -129,3 +129,12 @@ async def test_lessons_whose_outcome_could_not_be_proposed_are_counted(db_sessio
     )
 
     assert totals["outcome_missing"] == 1 and totals["outcome"] == 0
+
+
+def test_the_course_label_wins_when_the_lesson_measures_it_about_as_much():
+    flashcards = [{"ui_type": "vocabulary_flashcard"}] * 3
+    fixes = [{"ui_type": "grammar_correction"}] * 2
+    assert backfill.dominant_skill(flashcards + fixes) == "vocabulary"
+    assert backfill.dominant_skill(flashcards + fixes, "grammar") == "grammar"
+    assert backfill.dominant_skill(flashcards + fixes[:1], "grammar") == "vocabulary"  # 1 of 3 is too little
+    assert backfill.dominant_skill(flashcards, "reading") == "vocabulary"  # the lesson does not measure it at all
