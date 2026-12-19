@@ -14,8 +14,6 @@ const _allowed = <String, String>{
       'short-lived ceremony',
   'lib/features/gamification/presentation/widgets/rank_up_dialog.dart':
       'short-lived dialog',
-  'lib/features/home/presentation/widgets/home_ui_components.dart':
-      'SkeletonLoader: only while content loads',
   'lib/features/lexi_chat/presentation/widgets/duplex_voice_panel.dart':
       'live voice session',
   'lib/features/lexi_chat/presentation/widgets/lexi_typing_indicator.dart':

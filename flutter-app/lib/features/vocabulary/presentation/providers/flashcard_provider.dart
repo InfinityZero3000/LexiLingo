@@ -45,6 +45,18 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
   bool _isLoadingMore = false;
   int _sessionGeneration = 0;
 
+  // Presentation only. A limited sample, a dropped card or a pending write
+  // can finish a session without completing the deck.
+  int? _deckSize;
+  final _pendingDeckRatings = <String>{};
+  bool get completedDeck =>
+      _deckSize != null &&
+      _deckSize! > 0 &&
+      _currentSession?.reviewedCards == _deckSize &&
+      _currentSession?.completedAt != null &&
+      _currentSession?.isCompleted == true &&
+      _pendingDeckRatings.isEmpty;
+
   // Ratings are delivered in the background, one after another
   Future<void> _delivery = Future<void>.value();
   final List<SubmitReviewParams> _unsent = [];
@@ -65,6 +77,8 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
 
   void _resetLazyState() {
     _sessionGeneration++;
+    _deckSize = null;
+    _pendingDeckRatings.clear();
     _pendingUserVocabs = [];
     _loadedVocabCount = 0;
     _isLoadingMore = false;
@@ -269,6 +283,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
             return;
           }
 
+          _deckSize = deckItems.length;
           _pendingUserVocabs = deckItems.take(limit).toList();
 
           final firstBatch = _pendingUserVocabs
@@ -357,6 +372,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
       timeSpentMs: timeSpentMs,
     );
     final epoch = resetEpoch;
+    if (_deckSize != null) _pendingDeckRatings.add(review.reviewId!);
     _delivery = _delivery.then((_) => _deliver(review, epoch));
 
     if (_currentSession?.isCompleted ?? false) {
@@ -399,6 +415,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
         final result = await submitReviewUseCase(item);
         if (isStale(epoch)) return;
         result.fold((_) => _unsent.add(item), (reviewResult) {
+          _pendingDeckRatings.remove(item.reviewId);
           final session = _currentSession;
           if (session == null) return;
           _currentSession = session.copyWith(

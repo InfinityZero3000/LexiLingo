@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -25,7 +27,25 @@ class TodayPlanPage extends StatefulWidget {
 
 class _TodayPlanPageState extends State<TodayPlanPage> {
   int? _dueVocabularyCount;
-  bool _isLoadingVocabulary = true;
+  int _request = 0;
+  bool _ready = false;
+  String? _learner;
+
+  Future<void> _open(TodayPlanTask task) async {
+    final learner = context.read<HomeProvider>().currentUser?.id;
+    await openTodayPlanTask(context, task);
+    if (!mounted || context.read<HomeProvider>().currentUser?.id != learner) {
+      return;
+    }
+    await Future.wait([
+      _loadVocabularyStats(),
+      context.read<DailyChallengesProvider>().refresh(),
+      if (task.destination == TodayPlanDestination.courseList)
+        context.read<HomeProvider>().loadEnrolledCourses(),
+      if (task.type == TodayPlanTaskType.skill)
+        context.read<ProficiencyProvider>().loadProfile(),
+    ]);
+  }
 
   @override
   void initState() {
@@ -33,7 +53,10 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
     // Both providers notifyListeners() synchronously; calling them while the
     // route is still building throws "setState() called during build".
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadData();
+      if (!mounted) return;
+      _loadData().whenComplete(() {
+        if (mounted) setState(() => _ready = true);
+      });
     });
   }
 
@@ -51,16 +74,17 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
   }
 
   Future<void> _loadVocabularyStats() async {
-    if (mounted) {
-      setState(() => _isLoadingVocabulary = true);
-    }
-
+    final request = ++_request;
+    final learner = context.read<HomeProvider>().currentUser?.id;
     final count = await fetchDueVocabularyCount();
-    if (!mounted) return;
-
+    if (!mounted ||
+        request != _request ||
+        context.read<HomeProvider>().currentUser?.id != learner) {
+      return;
+    }
     setState(() {
-      _dueVocabularyCount = count;
-      _isLoadingVocabulary = false;
+      if (_learner != learner || count != null) _dueVocabularyCount = count;
+      _learner = learner;
     });
   }
 
@@ -87,11 +111,17 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
                   enrolledCourses: home.enrolledCourses,
                   challenges: challenges.challenges,
                   weakestSkills: proficiency.weakestSkills,
-                  dueVocabularyCount: _isLoadingVocabulary
+                  dueVocabularyCount: _learner != home.currentUser?.id
                       ? null
                       : _dueVocabularyCount,
                 );
-                final nextTask = snapshot.nextTask;
+                final done = snapshot.allDone;
+                final nextTask = done ? null : snapshot.nextTask;
+                final scope = (
+                  home.currentUser?.id,
+                  DateUtils.dateOnly(DateTime.now()),
+                  _ready ? null : (snapshot.completedCount, nextTask?.type),
+                );
 
                 return RefreshIndicator(
                   onRefresh: () async {
@@ -106,18 +136,21 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
                       28,
                     ),
                     children: [
-                      _TodayPlanHero(snapshot: snapshot, color: accent),
+                      TodayPlanHero(
+                        key: ValueKey(scope),
+                        snapshot: snapshot,
+                        color: accent,
+                      ),
                       const SizedBox(height: 16),
                       if (nextTask != null)
                         SizedBox(
                           width: double.infinity,
-                          height: 52,
                           child: ElevatedButton.icon(
-                            onPressed: () =>
-                                openTodayPlanTask(context, nextTask),
+                            onPressed: () => _open(nextTask),
                             icon: Icon(nextTask.icon),
                             label: Text('home.todayPlan.startNext'.tr()),
                             style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
                               backgroundColor: accent,
                               foregroundColor:
                                   ThemeData.estimateBrightnessForColor(
@@ -146,11 +179,15 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
                         (task) => Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: TodayPlanTaskTile(
+                            key: ValueKey((
+                              scope,
+                              task.type,
+                              task.subjectId,
+                              _ready ? null : task.progress,
+                            )),
                             task: task,
-                            onTap: () async {
-                              await openTodayPlanTask(context, task);
-                              if (mounted) _loadVocabularyStats();
-                            },
+                            isNext: task == nextTask,
+                            onTap: () => _open(task),
                           ),
                         ),
                       ),
@@ -166,15 +203,49 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
   }
 }
 
-class _TodayPlanHero extends StatelessWidget {
-  const _TodayPlanHero({required this.snapshot, required this.color});
+class TodayPlanHero extends StatefulWidget {
+  const TodayPlanHero({super.key, required this.snapshot, required this.color});
 
   final TodayPlanSnapshot snapshot;
   final Color color;
 
   @override
+  State<TodayPlanHero> createState() => _TodayPlanHero();
+}
+
+class _TodayPlanHero extends State<TodayPlanHero> {
+  Object? _completion;
+  int _generation = 0;
+  late bool _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = widget.snapshot.allDone;
+  }
+
+  @override
+  void didUpdateWidget(TodayPlanHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final current = widget.snapshot;
+    final previous = oldWidget.snapshot;
+    if (!current.sameGoals(previous)) {
+      _generation++;
+      _completion = null;
+    } else if (current.allDone && !previous.allDone && !_seen) {
+      _completion = 'daily-goal-complete';
+    } else if (!current.allDone) {
+      _completion = null;
+    }
+    _seen = _seen || current.allDone;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final snapshot = widget.snapshot;
+    final color = widget.color;
+    final done = snapshot.allDone;
     final onHero =
         ThemeData.estimateBrightnessForColor(color) == Brightness.light
         ? AppColors.textDark
@@ -209,10 +280,14 @@ class _TodayPlanHero extends StatelessWidget {
                   color: onHero.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
-                child: Icon(
-                  Icons.route_rounded,
-                  color: onHero,
-                  size: 28,
+                child: FxBurst(
+                  eventId: _completion,
+                  kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
+                  child: Icon(
+                    done ? Icons.task_alt_rounded : Icons.route_rounded,
+                    color: onHero,
+                    size: 28,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -236,26 +311,36 @@ class _TodayPlanHero extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              minHeight: 9,
-              value: snapshot.progress,
-              backgroundColor: onHero.withValues(alpha: 0.20),
-              valueColor: AlwaysStoppedAnimation<Color>(onHero),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'home.todayPlan.completedSummary'.tr(
-              namedArgs: {
-                'completed': '${snapshot.completedCount}',
-                'total': '${snapshot.totalCount}',
-              },
-            ),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: onHero.withValues(alpha: 0.86),
-              fontWeight: FontWeight.w700,
+          LearningProgressMotion(
+            scopeId: _generation,
+            value: snapshot.progress,
+            builder: (context, fraction) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: LinearProgressIndicator(
+                    minHeight: 9,
+                    value: fraction,
+                    backgroundColor: onHero.withValues(alpha: 0.20),
+                    valueColor: AlwaysStoppedAnimation<Color>(onHero),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'home.todayPlan.completedSummary'.tr(
+                    namedArgs: {
+                      'completed':
+                          '${(fraction * snapshot.totalCount).round()}',
+                      'total': '${snapshot.totalCount}',
+                    },
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: onHero.withValues(alpha: 0.86),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

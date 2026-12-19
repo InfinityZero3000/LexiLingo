@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'dart:math' as math;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -48,30 +49,25 @@ enum DayPart {
   };
 }
 
-/// Counts from 0 to [value] on first build and between values after that.
+/// Display cached XP immediately. Animate changes within this account.
 class CountUpText extends StatelessWidget {
   const CountUpText({
     super.key,
     required this.value,
     required this.format,
     this.style,
-    this.duration = const Duration(milliseconds: 600),
   });
 
   final int value;
   final String Function(int value) format;
   final TextStyle? style;
-  final Duration duration;
-
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<int>(
-      tween: IntTween(begin: 0, end: value),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : duration,
-      curve: Curves.easeOutCubic,
-      builder: (context, current, _) => Text(
+    return FxCount(
+      value: value,
+      eventId: value,
+      semanticLabel: format(value),
+      builder: (context, current) => Text(
         format(current),
         style: style,
         maxLines: 1,
@@ -288,6 +284,7 @@ class _XpPill extends StatelessWidget {
           Icon(Icons.star_rounded, size: 16, color: fg),
           const SizedBox(width: 4),
           CountUpText(
+            key: ValueKey(xp != null),
             value: xp ?? 0,
             format: (value) => xp == null ? '—' : '${formatXp(value)} XP',
             style: theme.textTheme.labelLarge?.copyWith(
@@ -453,53 +450,35 @@ class SkeletonLoader extends StatefulWidget {
   State<SkeletonLoader> createState() => _SkeletonLoaderState();
 }
 
-class _SkeletonLoaderState extends State<SkeletonLoader>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    )..repeat();
-
-    _animation = Tween<double>(
-      begin: -2,
-      end: 2,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _SkeletonLoaderState extends State<SkeletonLoader> {
+  bool _settled = false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor = isDark ? AppColors.grey800 : AppColors.grey200;
-    final highlightColor = isDark ? AppColors.grey700 : AppColors.grey100;
+    final base = isDark ? AppColors.grey800 : AppColors.grey200;
+    final highlight = isDark ? AppColors.grey700 : AppColors.grey100;
 
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) {
-        return Container(
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(widget.borderRadius),
-            gradient: LinearGradient(
-              begin: Alignment(_animation.value - 1, 0),
-              end: Alignment(_animation.value, 0),
-              colors: [baseColor, highlightColor, baseColor],
-            ),
-          ),
-        );
-      },
+    Widget placeholder(double x) => Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        gradient: LinearGradient(
+          begin: Alignment(x - 1, 0),
+          end: Alignment(x, 0),
+          colors: [base, highlight, base],
+        ),
+      ),
+    );
+    if (FxPolicy.reduced(context) || FxPolicy.isLite) _settled = true;
+    if (_settled) return placeholder(2);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: -2, end: 2),
+      duration: const Duration(milliseconds: 1500),
+      curve: Curves.easeInOut,
+      builder: (_, x, child) => placeholder(x),
+      onEnd: () => setState(() => _settled = true),
     );
   }
 }

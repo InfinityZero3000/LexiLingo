@@ -22,7 +22,11 @@ import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 class VocabularySpeakingPracticeScreen extends StatefulWidget {
-  const VocabularySpeakingPracticeScreen({super.key});
+  const VocabularySpeakingPracticeScreen({
+    super.key,
+    this.returnToDeck = false,
+  });
+  final bool returnToDeck;
 
   @override
   State<VocabularySpeakingPracticeScreen> createState() =>
@@ -47,6 +51,7 @@ class _VocabularySpeakingPracticeScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<FlashcardProvider>();
       if (!provider.hasSession) {
         provider.startReviewSession();
@@ -227,14 +232,25 @@ class _VocabularySpeakingPracticeScreenState
     if (evaluation == null) return;
 
     final provider = context.read<FlashcardProvider>();
+    final startedAt = provider.currentSession?.startedAt;
     await provider.submitReview(_qualityFromEvaluation(evaluation));
 
-    if (!mounted) return;
-    if (provider.currentSession?.isCompleted ?? false) {
+    if (!mounted ||
+        ModalRoute.isCurrentOf(context) == false ||
+        provider.currentSession?.startedAt != startedAt) {
+      return;
+    }
+    final session = provider.currentSession;
+    if (session != null && session.isCompleted) {
+      if (widget.returnToDeck) {
+        Navigator.of(context).pop();
+        return;
+      }
+      final deck = provider.completedDeck;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) =>
-              SessionCompleteScreen(session: provider.currentSession!),
+              SessionCompleteScreen(session: session, completedDeck: deck),
         ),
       );
       return;

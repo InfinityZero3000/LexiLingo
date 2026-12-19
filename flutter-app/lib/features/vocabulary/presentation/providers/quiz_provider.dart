@@ -20,6 +20,7 @@ class _WordProgress {
   int correct = 0;
   int timeSpentMs = 0;
   bool submitted = false;
+  bool confirmed = false;
 
   _WordProgress({required this.card, required this.questionCount});
 }
@@ -59,6 +60,13 @@ class QuizProvider extends ChangeNotifier {
   DateTime? _startedAt;
 
   int _wordCount = 0;
+  int? _deckSize;
+  bool get completedDeck =>
+      isComplete &&
+      _deckSize == _wordCount &&
+      _wordProgress.length == _wordCount &&
+      _wordCount > 0 &&
+      _wordProgress.values.every((word) => word.confirmed);
   int _totalXpEarned = 0;
 
   // Getters
@@ -147,6 +155,7 @@ class QuizProvider extends ChangeNotifier {
             notifyListeners();
             return;
           }
+          _deckSize = deckItems.length;
           final cards = await _loadCards(deckItems.take(limit).toList());
           await _finalizeWithCards(cards);
         },
@@ -434,7 +443,10 @@ class QuizProvider extends ChangeNotifier {
     );
     result.fold(
       (failure) => debugPrint('Quiz review submit failed: ${failure.message}'),
-      (review) => _totalXpEarned += review.xpEarned,
+      (review) {
+        progress.confirmed = true;
+        _totalXpEarned += review.xpEarned;
+      },
     );
   }
 
@@ -480,6 +492,7 @@ class QuizProvider extends ChangeNotifier {
     _questionStartTime = null;
     _startedAt = null;
     _wordCount = 0;
+    _deckSize = null;
     _totalXpEarned = 0;
   }
 }

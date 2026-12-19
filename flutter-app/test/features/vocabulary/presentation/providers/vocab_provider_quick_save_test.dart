@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/material.dart' show MaterialApp, Icons, Scaffold;
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/mastery_mark.dart';
+import 'package:provider/provider.dart';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +39,71 @@ class _EmptyVocabRepository implements VocabRepository {
 }
 
 void main() {
+  testWidgets(
+    'mastery follows confirmed status for the same collection ID only',
+    (tester) async {
+      String? status;
+      final repo = _EmptyVocabRepository([
+        VocabWord(word: 'play', definition: 'note'),
+      ]);
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: ApiClient(
+          baseUrl: 'http://test.local',
+          networkInfo: _AlwaysConnectedNetworkInfo(),
+          enableLogging: false,
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': 'v1',
+                    'status': status,
+                    'vocabulary': {'word': 'play'},
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        ),
+      );
+      addTearDown(provider.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: provider,
+          child: const MaterialApp(
+            home: Scaffold(body: MasteryMark(wordId: 'v1')),
+          ),
+        ),
+      );
+      Future<void> show(String? next) async {
+        status = next;
+        await tester.runAsync(provider.loadWords);
+        await tester.pump();
+      }
+
+      await show(null);
+      expect(find.byIcon(Icons.verified_rounded), findsNothing);
+      await show('mastered');
+      expect(find.byIcon(Icons.verified_rounded), findsOneWidget);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+      await show('reviewing');
+      await show('mastered');
+      expect(FxFrameMonitor.instance.activeEffects, 1);
+      await tester.pumpAndSettle();
+      await show('mastered');
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+      provider.reset();
+      await tester.pump();
+      expect(find.byIcon(Icons.verified_rounded), findsNothing);
+      await show('mastered');
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+    },
+  );
+
   test('does not combine noun and verb cards with the same spelling', () async {
     final repo = _EmptyVocabRepository([
       VocabWord(word: 'play', definition: 'local noun', partOfSpeech: 'noun'),

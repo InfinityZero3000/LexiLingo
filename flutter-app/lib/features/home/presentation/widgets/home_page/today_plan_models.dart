@@ -39,6 +39,7 @@ class TodayPlanTask {
     required this.progress,
     this.isCompleted = false,
     this.metaLabel,
+    this.subjectId,
     this.rewardLabel,
   });
 
@@ -52,6 +53,7 @@ class TodayPlanTask {
   final double progress;
   final bool isCompleted;
   final String? metaLabel;
+  final Object? subjectId;
   final String? rewardLabel;
 }
 
@@ -62,6 +64,18 @@ class TodayPlanSnapshot {
 
   int get completedCount => tasks.where((task) => task.isCompleted).length;
   int get totalCount => tasks.length;
+  bool get allDone => totalCount > 0 && completedCount == totalCount;
+  bool sameGoals(TodayPlanSnapshot other) {
+    if (totalCount != other.totalCount) return false;
+    final goals = {for (final t in tasks) (t.type, t.destination, t.subjectId)};
+    final previous = {
+      for (final t in other.tasks) (t.type, t.destination, t.subjectId),
+    };
+    return goals.length == totalCount &&
+        previous.length == totalCount &&
+        goals.containsAll(previous);
+  }
+
   double get progress => totalCount == 0 ? 0 : completedCount / totalCount;
 
   TodayPlanTask? get nextTask {
@@ -150,7 +164,7 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
   // not the same as having picked nothing.
   CourseEntity? course;
   for (final item in enrolledCourses) {
-    if ((item.userProgress ?? 0) < 1) {
+    if ((item.userProgress ?? 0) < 100) {
       course = item;
       break;
     }
@@ -171,7 +185,10 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
     );
   }
 
-  final progress = (course.userProgress ?? 0).clamp(0.0, 1.0);
+  // Enrolled courses expose progress_percentage (0..100), like Home's
+  // continue-learning card. Only the presentation fraction is normalized.
+  final percent = course.userProgress ?? 0;
+  final progress = percent.isFinite ? (percent / 100).clamp(0.0, 1.0) : 0.0;
   final isDone = progress >= 1;
 
   return TodayPlanTask(
@@ -179,6 +196,7 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
     destination: TodayPlanDestination.courseList,
     icon: PhosphorIconsFill.bookOpenText,
     color: _TodayPlanColors.course,
+    subjectId: course.id,
     title: course.title,
     subtitle: isDone
         ? 'home.todayPlan.courseDoneSubtitle'.tr()
@@ -189,7 +207,9 @@ TodayPlanTask _buildCourseTask(List<CourseEntity> enrolledCourses) {
         ? 'home.todayPlan.doneAction'.tr()
         : 'home.todayPlan.continueAction'.tr(),
     metaLabel: 'home.todayPlan.courseProgress'.tr(
-      namedArgs: {'percent': '${(progress * 100).round()}'},
+      namedArgs: {
+        'percent': '${isDone ? 100 : (progress * 100).round().clamp(0, 99)}',
+      },
     ),
     rewardLabel: course.totalXp > 0 ? '+${course.totalXp} XP' : null,
     progress: progress,
@@ -221,6 +241,7 @@ TodayPlanTask _buildSkillTask(List<SkillScore> weakestSkills) {
     destination: destination,
     icon: skill.skill.icon,
     color: _TodayPlanColors.skill,
+    subjectId: skill.skill,
     title: 'home.todayPlan.skillTitle'.tr(
       namedArgs: {'skill': skill.skill.displayName},
     ),
@@ -288,6 +309,7 @@ TodayPlanTask _buildChallengeTask(List<DailyChallengeEntity> challenges) {
     destination: _destinationForChallenge(challenge),
     icon: PhosphorIconsFill.trophy,
     color: _TodayPlanColors.challenge,
+    subjectId: challenge.id,
     title: challenge.title,
     subtitle: challenge.description,
     actionLabel: challenge.isCompleted

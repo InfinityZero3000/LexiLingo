@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/mastery_mark.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
@@ -346,7 +347,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
 
                             // List
                             Expanded(
-                              child: vocabProvider.isLoading
+                              child: vocabProvider.isLoading && words.isEmpty
                                   ? _buildSkeletonList()
                                   : words.isEmpty
                                   ? EmptyStateWidget(
@@ -369,7 +370,18 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                                         itemCount: words.length,
                                         itemBuilder: (context, index) {
                                           final word = words[index];
-                                          return _buildWordCard(context, word);
+                                          return KeyedSubtree(
+                                            key: ValueKey((
+                                              vocabProvider.resetEpoch,
+                                              word.userVocabularyId ??
+                                                  word.id ??
+                                                  word.word,
+                                            )),
+                                            child: _buildWordCard(
+                                              context,
+                                              word,
+                                            ),
+                                          );
                                         },
                                       ),
                                     ),
@@ -1117,6 +1129,8 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                          if (vocabWord.userVocabularyId case final id?)
+                            MasteryMark(wordId: id),
                           if (ipa.isNotEmpty)
                             Text(
                               ipa,

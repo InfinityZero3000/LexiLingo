@@ -47,19 +47,17 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({
     int limit = 20,
-  }) async =>
-      Right(due);
+  }) async => Right(due);
 
   @override
   Future<Either<Failure, VocabularyItemEntity>> getVocabularyItem(
     String vocabularyId,
   ) async {
     final item = items[vocabularyId];
-    return item == null
-        ? const Left(NotFoundFailure())
-        : Right(item);
+    return item == null ? const Left(NotFoundFailure()) : Right(item);
   }
 
+  bool failSubmit = false;
   List<UserVocabularyEntity> deckItems = [];
   List<VocabularyItemEntity> study = [];
   List<UserVocabularyEntity> collection = [];
@@ -81,22 +79,19 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
-  }) async =>
-      Right(pool);
+  }) async => Right(pool);
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDeckItems(
     String deckId,
-  ) async =>
-      Right(deckItems);
+  ) async => Right(deckItems);
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getUserCollection({
     VocabularyStatus? status,
     int limit = 50,
     int offset = 0,
-  }) async =>
-      Right(collection);
+  }) async => Right(collection);
 
   @override
   Future<Either<Failure, UserVocabularyEntity>> addToCollection(
@@ -115,6 +110,7 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     String? reviewId,
   }) async {
     submissions.add((userVocabularyId, quality));
+    if (failSubmit) return const Left(ServerFailure('offline'));
     return Right(
       ReviewResultEntity(
         userVocabularyId: userVocabularyId,
@@ -131,10 +127,10 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
 }
 
 QuizProvider _build(_FakeQuizRepository repo) => QuizProvider(
-      getDueVocabularyUseCase: GetDueVocabularyUseCase(repo),
-      submitReviewUseCase: SubmitReviewUseCase(repo),
-      vocabularyRepository: repo,
-    );
+  getDueVocabularyUseCase: GetDueVocabularyUseCase(repo),
+  submitReviewUseCase: SubmitReviewUseCase(repo),
+  vocabularyRepository: repo,
+);
 
 void main() {
   group('QuizProvider', () {
@@ -241,6 +237,31 @@ void main() {
       expect(provider.totalQuestions, 4);
       provider.dispose();
     });
+
+    for (final scenario in ['full', 'limited', 'failed', 'missing']) {
+      test(
+        'deck completion matches confirmed words for $scenario quiz',
+        () async {
+          repo.deckItems = repo.due;
+          repo.failSubmit = scenario == 'failed';
+          if (scenario == 'missing') repo.items.remove('v2');
+          final provider = _build(repo);
+          addTearDown(provider.dispose);
+          await provider.startDeckSession(
+            deckId: 'deck-1',
+            limit: scenario == 'limited' ? 1 : 2,
+          );
+          expect(provider.completedDeck, isFalse);
+          while (provider.currentQuestion != null) {
+            provider.answer(provider.currentQuestion!.correctIndex!);
+            provider.next();
+          }
+          await provider.finishPending();
+          expect(provider.isComplete, isTrue);
+          expect(provider.completedDeck, scenario == 'full');
+        },
+      );
+    }
 
     test('topic quiz saves a word only when its result is sent', () async {
       repo.study = [repo.items['v2']!];

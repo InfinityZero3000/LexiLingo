@@ -19,7 +19,7 @@ void main() {
     test('builds the default daily learning sequence from available data', () {
       final snapshot = buildTodayPlanSnapshot(
         dueVocabularyCount: 4,
-        enrolledCourses: [_course(progress: 0.35)],
+        enrolledCourses: [_course(progress: 35)],
         weakestSkills: [_skill(SkillType.listening, score: 42)],
         challenges: [_challenge(category: 'vocabulary', current: 1, target: 3)],
       );
@@ -44,6 +44,18 @@ void main() {
       expect(snapshot.completedCount, 0);
     });
 
+    test('enrollment percentages below 100 do not complete a course', () {
+      for (final value in [1.0, 35.0, 99.6]) {
+        final task = buildTodayPlanSnapshot(
+          enrolledCourses: [_course(progress: value)],
+          weakestSkills: const [],
+          challenges: const [],
+        ).tasks[1];
+        expect(task.progress, closeTo(value / 100, .0001));
+        expect(task.isCompleted, isFalse);
+      }
+    });
+
     test('falls back to starter tasks when learner data is empty', () {
       final snapshot = buildTodayPlanSnapshot(
         dueVocabularyCount: 0,
@@ -65,7 +77,7 @@ void main() {
         'fallback when every enrolled course is already finished', () {
       final snapshot = buildTodayPlanSnapshot(
         dueVocabularyCount: 0,
-        enrolledCourses: [_course(progress: 1.0)],
+        enrolledCourses: [_course(progress: 100)],
         weakestSkills: const [],
         challenges: const [],
       );
@@ -174,7 +186,7 @@ void main() {
         'task is done, mirroring nextTask', () {
       final snapshot = buildTodayPlanSnapshot(
         dueVocabularyCount: 0,
-        enrolledCourses: [_course(progress: 1.0)],
+        enrolledCourses: [_course(progress: 100)],
         weakestSkills: [_skill(SkillType.listening, score: 95)],
         challenges: [_challenge(category: 'vocabulary', current: 3, target: 3)],
       );

@@ -14,9 +14,15 @@ class _Home extends Fake with ChangeNotifier implements HomeProvider {
   @override
   List<bool> get weekProgress => const [];
   @override
-  bool get hasDailyXP => false;
+  bool get hasDailyXP => xp != null;
+  int? xp;
+  void earn(int earned) {
+    xp = earned;
+    notifyListeners();
+  }
+
   @override
-  int get dailyXP => 0;
+  int get dailyXP => xp ?? 0;
 
   void fallback(int days) {
     streakDays = days;
@@ -51,7 +57,69 @@ class _Streak extends Fake with ChangeNotifier implements StreakProvider {
 }
 
 void main() {
-  testWidgets('streak ignores fallback ordering and counts provider deltas', (tester) async {
+  testWidgets('a daily goal fits a narrow dark screen with large type', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<HomeProvider>.value(value: _Home()..earn(50)),
+          ChangeNotifierProvider<StreakProvider>.value(
+            value: _Streak()..load(27),
+          ),
+          ChangeNotifierProvider<SettingsProvider>.value(value: _Settings()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 568),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: const StreakGoalStrip(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('50/50 XP'), findsOneWidget);
+  });
+
+  testWidgets('a loaded daily goal never replays on remount', (tester) async {
+    final home = _Home()..earn(50);
+    Widget host(int key) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeProvider>.value(value: home),
+        ChangeNotifierProvider<StreakProvider>.value(value: _Streak()),
+        ChangeNotifierProvider<SettingsProvider>.value(value: _Settings()),
+      ],
+      child: MaterialApp(
+        home: Scaffold(body: StreakGoalStrip(key: ValueKey(key))),
+      ),
+    );
+    await tester.pumpWidget(host(0));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(host(1));
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    home.earn(25);
+    await tester.pumpAndSettle();
+    home.earn(50);
+    await tester.pump();
+    expect(FxFrameMonitor.instance.activeEffects, greaterThan(1));
+    await tester.pumpAndSettle();
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('streak ignores fallback ordering and counts provider deltas', (
+    tester,
+  ) async {
     final home = _Home();
     final streak = _Streak();
     await tester.pumpWidget(
