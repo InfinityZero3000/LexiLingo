@@ -195,7 +195,7 @@ def _llm_lesson() -> list[dict]:
                concept_id="grammar:modal_can_could"),
         _model("reading_comprehension", _READING, "A word03", ["A word03", "A word04", "A word05"],
                phase="language_focus"),
-        _model("short_writing_answer", "Write one sentence about your day.", "I like word04."),
+        _model("short_writing_answer", "In English, write one sentence about your day.", "I like word04."),
     ]
 
 
@@ -212,7 +212,7 @@ async def test_llm_lesson_mixes_code_built_and_model_written_exercises():
     assert lesson.generation_mode == "llm"
     assert lesson.model == "gemini-2.5-flash" and lesson.prompt_version == "mission-v2"
     assert lesson.verification["method"] == "blind-answer-v2"
-    assert lesson.verification["rules"] == "item-rules-v2"
+    assert lesson.verification["rules"] == "item-rules-v3"
     assert lesson.verification["status"] == "verified" and not lesson.verification["dropped"]
     assert not any("template fallback" in w for w in generator.warnings)
 

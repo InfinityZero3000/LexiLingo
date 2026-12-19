@@ -149,7 +149,7 @@ và `scripts/generate_exercises_ai.py` (backend `exercise_generation.verify_exer
 Giới hạn: người giải là cùng một model, nên lỗi kiến thức chung của model không bị bắt.
 Đây là lưới lọc đáp án sai/mơ hồ, không thay người duyệt.
 
-### 5.3 Luật viết câu hỏi (`item-rules-v2`, `content_agent/item_rules.py`)
+### 5.3 Luật viết câu hỏi (`item-rules-v3`, `content_agent/item_rules.py`)
 
 Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng luật riêng của app.
 
@@ -162,7 +162,8 @@ Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng 
 | Bài viết có `{blank}`; câu không chứa từ nào của bài (chỉ content agent) | |
 | Còn chỗ giữ chỗ trong ngoặc nhọn khác `{blank}` | |
 | Câu điền gõ tay không có phương án và không gợi ý chữ đầu (qua `content-lint`) | |
-| Câu sửa lỗi gõ tay không nói đổi từ hay thì nào (ví dụ "Change 'has' to the correct form", "Remove one word"), qua `content-lint` (`item-rules-v2`) | |
+| Câu sửa lỗi gõ tay không nói đổi từ hay thì nào (ví dụ "Change 'has' to the correct form", "Remove one word"), qua `content-lint` (`item-rules-v3`) | |
+| Đề viết (`short_writing_answer`) không nói "in English" (luật `item-rules-v3`); bộ chấm chỉ nhận tiếng Anh | |
 
 - Content agent chạy luật lên câu model viết và sinh lại câu bị chặn (tối đa 2 lần).
 - Backend gọi `/internal/content-lint` (`AI_ADMIN_API_KEY`) cho admin AI draft, script batch
@@ -348,7 +349,7 @@ Kết quả đến nay:
 
 Quy trình từ Academic: review và giải mù chạy trên **file nháp**, sửa đến khi sạch rồi mới ghi prod
 một lần (ghi nhiều lần làm mọi bài về `needs_review` mỗi vòng). Lỗi hay gặp, nên tránh ngay từ khi viết:
-câu sửa lỗi gõ tay phải nói đổi từ hoặc thì nào (luật `item-rules-v2`), câu điền từ phải có ngữ cảnh loại
+câu sửa lỗi gõ tay phải nói đổi từ hoặc thì nào (luật `item-rules-v3`), câu điền từ phải có ngữ cảnh loại
 được đáp án thứ hai, câu đúng/sai không cần kiến thức ngoài đề, một phương án nhiễu dài ≥ 2/3 đáp án đúng,
 khóa C1 cần ≥ 10% từ B2 trở lên (đoạn đọc lặp theo từng câu nên nâng đoạn đọc là hiệu quả nhất).
 32 câu sửa lỗi của Writing Mastery và Preparation đã được thêm chỉ dẫn; 7 bài `needs_review` ở ba khóa nhỏ đã

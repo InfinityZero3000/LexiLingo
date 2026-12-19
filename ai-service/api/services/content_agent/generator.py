@@ -725,8 +725,8 @@ def _mission_prompt(planned_lesson: PlannedLesson, level: object, wanted: int) -
     - reading_comprehension: a 2-4 sentence passage, then one question ending in "?". No {{blank}}.
     - grammar_correction: an instruction quoting a wrong sentence ('She go to work.'); options are
       versions of that sentence, exactly one of them correct and different from the quoted one.
-    - short_writing_answer: a task answered in one sentence; "correct_answer" is a model answer,
-      no "options", no {{blank}}. At most ONE exercise of this type.
+    - short_writing_answer: a task answered in one sentence, worded "In English, ..."; "correct_answer" is a
+      model answer, no "options", no {{blank}}. At most ONE exercise of this type.
 
     Rules checked by a program; an item that breaks one is rejected:
     1. Every type except short_writing_answer has 3 or 4 different options; "correct_answer" is one

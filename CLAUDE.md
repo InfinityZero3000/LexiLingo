@@ -421,7 +421,7 @@ What content must satisfy, where each rule lives, which standards and sources it
 checklist: `docs/COURSE_CONTENT_STANDARDS.md`. `publish_blockers` now runs the shape check too, so it is the one
 gate every writer passes; LLM-generated choice items go through a blind second pass (`blind-answer-v1`;
 the content agent uses `-v2`, which also checks matching and arrange items).
-**The prompt is a request, `content_agent/item_rules.py` is the law** (`item-rules-v2`). Backend asks it
+**The prompt is a request, `content_agent/item_rules.py` is the law** (`item-rules-v3`). Backend asks it
 through `/internal/content-lint` (counts only, no words) for admin AI drafts, the batch script and the
 `item_quality` gate. Generator warnings live in `provenance.verification.flags`; approval refuses until
 each is acknowledged, and editing an exercise drops its flag. The same-model judge misses "two

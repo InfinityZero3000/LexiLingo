@@ -13,7 +13,7 @@ from api.services.cefr_lexicon import lookup
 from api.services.content_agent.policies import PRODUCTION_UI_TYPES
 from api.services.content_agent.word_sheet import _above_level, _tokens, _uses
 
-RULES_VERSION = "item-rules-v2"
+RULES_VERSION = "item-rules-v3"
 
 # Types where the learner picks an option; the fill types show buttons when given any.
 CHOICE_UI_TYPES = frozenset(
@@ -64,6 +64,7 @@ _CORRECTION_SCOPE = re.compile(
     r"\b(change|replace|add|remove|delete|move|swap|use the|correct the (verb|word|form|tense|preposition|spelling)|one word|two words)\b",
     re.I,
 )
+_IN_ENGLISH = re.compile(r"\bin english\b", re.IGNORECASE)
 _QUOTED_TEXT = re.compile(r"(?<![A-Za-z])'.*?'(?![A-Za-z])|\".*?\"|[\u2018\u201c].*?[\u2019\u201d]")
 _CONTRACTION = re.compile(r"(n't|'(s|re|ve|ll|d|m))$")
 # What the instruction says is not what the item tests.
@@ -154,6 +155,8 @@ def item_problems(
 
     if ui_type == "short_writing_answer" and "{blank}" in question:
         blocking.append("a writing task has no {blank}")
+    if ui_type == "short_writing_answer" and not _IN_ENGLISH.search(question):
+        blocking.append('a writing task must say "in English"')
 
     tokens = _tokens(question)
     limit = (
