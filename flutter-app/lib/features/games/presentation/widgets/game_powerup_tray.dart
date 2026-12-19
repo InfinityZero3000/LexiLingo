@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -74,6 +76,8 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<GamificationProvider>().ensureInventoryLoaded();
+        // Start after first paint. At most two fetches, just this game.
+        ItemActivation.warm(context, widget.availableTypes);
       }
     });
   }
@@ -277,7 +281,8 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                         item: entry.owned.first.item,
                         unavailable: unavailable,
                         quantity: entry.quantity,
-                        enabled: widget.enabled && !_using && !unavailable,
+                        enabled: widget.enabled && !_using && !unavailable &&
+                            !provider.isUsingInventory(entry.owned.first.id),
                         gameSessionId: widget.gameSessionId,
                         gameItemId: widget.gameItemId,
                         scrambleSlots: _slotsFor(entry.type),
@@ -390,6 +395,10 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     if (_isUsing || !widget.enabled || !widget.tryBeginUse()) return;
     setState(() => _isUsing = true);
     final itemType = widget.itemType;
+    if (!FxPolicy.reduced(context) && !FxPolicy.isLite) {
+      // A tap can overtake the preload queue. Lottie coalesces equal keys.
+      ItemActivation.warm(context, [itemType]);
+    }
     final onUsed = widget.onUsed;
     final box = context.findRenderObject();
     final origin = box is RenderBox && box.hasSize
@@ -402,6 +411,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
           .read<GamificationProvider>()
           .useItemWithEffects(
             widget.inventoryId,
+            refreshInBackground: true,
             gameSessionId: widget.gameSessionId,
             gameItemId: widget.gameItemId,
             scrambleSlots: widget.scrambleSlots,
@@ -469,32 +479,12 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                     children: [
                       SizedBox.square(
                         dimension: 28,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AnimatedScale(
-                              scale: _isUsing ? .74 : 1,
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 180),
-                              curve: _isUsing
-                                  ? Curves.easeOut
-                                  : Curves.easeOutBack,
-                              child: _powerUpIcon(
-                                widget.itemType,
-                                widget.item.effects,
-                                28,
-                              ),
-                            ),
-                            if (_isUsing)
-                              CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: accent,
-                                value: MediaQuery.disableAnimationsOf(context)
-                                    ? 1
-                                    : null,
-                              ),
-                          ],
+                        child: AnimatedScale(
+                          scale: _isUsing ? .92 : 1,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 100),
+                          child: _powerUpIcon(widget.itemType, widget.item.effects, 28),
                         ),
                       ),
                       const SizedBox(height: 3),

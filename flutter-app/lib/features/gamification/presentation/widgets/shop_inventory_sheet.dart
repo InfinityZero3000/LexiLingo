@@ -136,6 +136,7 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
 
   Future<void> _equip(InventoryItemEntity entry) async {
     if (_usingId != null) return;
+    ItemActivation.warm(context, [entry.item.effectType]);
     setState(() => _usingId = entry.id);
     final auth = context.read<AuthProvider>();
     final url = await context.read<GamificationProvider>().equipAvatar(

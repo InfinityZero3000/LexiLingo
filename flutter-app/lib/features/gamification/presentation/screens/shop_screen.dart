@@ -129,6 +129,9 @@ class _ShopScreenState extends State<ShopScreen>
     }
 
     // Pick quantity & confirm (multi-buy dialog)
+    if (item.effectType == ShopItemEntity.effectBundle) {
+      ItemActivation.warm(context, ['bundle']);
+    }
     final quantity = await ShopPurchaseDialog.show(
       context,
       item: item,
@@ -226,6 +229,7 @@ class _ShopScreenState extends State<ShopScreen>
     final entry = provider.usableInventoryForItem(item);
     if (entry == null) return;
 
+    ItemActivation.warm(context, [item.effectType]);
     setState(() => _usingItemId = item.id);
     final used = await provider.useItem(entry.id);
     if (!mounted) return;

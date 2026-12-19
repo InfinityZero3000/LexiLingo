@@ -31,6 +31,7 @@ class AchievementUnlockOverlay extends StatefulWidget {
       onDismiss();
       return Future.value();
     }
+    RewardCelebration.warm(context, RewardMoment.badge);
     trackProductEvent(
       'achievement_unlock_overlay_shown',
       source: 'achievements',

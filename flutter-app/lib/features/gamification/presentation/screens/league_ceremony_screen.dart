@@ -1,3 +1,4 @@
+import '../widgets/reward_celebration.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
@@ -24,18 +25,23 @@ class LeagueCeremonyScreen extends StatelessWidget {
     String? previousLeague,
     required LeagueCeremonyType type,
     required VoidCallback onContinue,
-  }) => Navigator.of(context, rootNavigator: true).push<void>(
-    PageRouteBuilder<void>(
-      transitionDuration: Duration.zero,
-      reverseTransitionDuration: Duration.zero,
-      pageBuilder: (_, _, _) => LeagueCeremonyScreen(
-        newLeague: newLeague,
-        previousLeague: previousLeague,
-        type: type,
-        onContinue: onContinue,
+  }) {
+    if (type == LeagueCeremonyType.promotion) {
+      RewardCelebration.warm(context, RewardMoment.rank);
+    }
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => LeagueCeremonyScreen(
+          newLeague: newLeague,
+          previousLeague: previousLeague,
+          type: type,
+          onContinue: onContinue,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

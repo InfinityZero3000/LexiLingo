@@ -79,6 +79,17 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       final detail = context.read<CourseProvider?>()?.courseDetail;
       if (detail?.id == widget.courseId) _initialPercent = detail?.userProgress;
       _initialRoadmap = provider.courseRoadmap;
+      LearningCue.warm(context, [
+        if (widget.newlyEnrolled) LearningCue.enrolled,
+        LearningCue.correct,
+        LearningCue.lost,
+        LearningCue.five,
+        LearningCue.ten,
+        LearningCue.lesson,
+        LearningCue.perfect,
+        LearningCue.unit,
+        LearningCue.course,
+      ]);
       provider.startLesson(widget.courseId, widget.lessonId);
       provider.addListener(_onProviderChange);
     });
@@ -91,6 +102,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   }
 
   Future<void> _showHeartsSheet() async {
+    ItemActivation.warm(context, ['heart_refill']);
     if (_heartsSheetOpen || !mounted) return;
     _heartsSheetOpen = true;
     try {
@@ -152,6 +164,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
   /// Out of hints: offer an owned Hint Pack, or buying one, then show the
   /// hint the learner asked for.
   Future<void> _showHintsSheet() async {
+    ItemActivation.warm(context, ['hint_pack']);
     final learning = context.read<LearningProvider>();
     final gamification = context.read<GamificationProvider>();
     try {

@@ -16,6 +16,7 @@ class RankUpDialog extends StatelessWidget {
     required String oldRank,
   }) {
     if (!isPromotion(oldRank, newRank)) return Future.value();
+    RewardCelebration.warm(context, RewardMoment.rank);
     return showGeneralDialog<void>(
       context: context,
       barrierLabel: 'gamification.rankUp'.tr(),

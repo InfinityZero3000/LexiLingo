@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lottie/lottie.dart';
@@ -12,12 +14,19 @@ class ItemActivation extends StatelessWidget {
     required this.type,
     required this.timeline,
     required this.icon,
+    this.fallbackColor,
   });
 
   static const duration = Duration(milliseconds: 1600);
   final String type;
   final Animation<double> timeline;
   final Widget? icon;
+  final Color? fallbackColor;
+
+  static String _path(String type) => 'animation/use-$type.json';
+
+  static void warm(BuildContext context, Iterable<String?> types) =>
+      MotionAssets.warm(context, types.whereType<String>().map(_path));
 
   static Widget bundleBurst() =>
       const _OneShot(type: 'bundle', asset: null, route: null, onDone: null);
@@ -56,6 +65,10 @@ class ItemActivation extends StatelessWidget {
     overlay.insert(entry);
   }
 
+  Widget _fallback() => fallbackColor == null
+      ? const SizedBox.shrink()
+      : CustomPaint(painter: _InstantBurst(timeline, fallbackColor!));
+
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
@@ -64,11 +77,14 @@ class ItemActivation extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Lottie.asset(
-              'animation/use-$type.json',
+              _path(type),
+              key: ValueKey(type),
+              frameBuilder: (_, child, composition) =>
+                  composition == null ? _fallback() : child,
               controller: timeline,
               repeat: false,
               fit: BoxFit.fill,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              errorBuilder: (_, _, _) => _fallback(),
             ),
             if (icon != null)
               Center(
@@ -174,6 +190,7 @@ class _OneShotState extends State<_OneShot>
     }
     return ItemActivation(
       timeline: _clock,
+      fallbackColor: const Color(0xff9162ff),
       type: widget.type,
       icon: widget.asset == null
           ? null
@@ -183,4 +200,47 @@ class _OneShotState extends State<_OneShot>
             ),
     );
   }
+}
+
+/// A cold or failed web request still gets motion on the first frame.
+/// Uses the same game clock, so a late composition cannot restart the effect.
+class _InstantBurst extends CustomPainter {
+  _InstantBurst(this.clock, this.color) : super(repaint: clock);
+  final Animation<double> clock;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = clock.value;
+    if (t <= 0 || t >= 1) return;
+    final strength = math.min(1.0, math.min(t * 6, (1 - t) * 4));
+    final paint = Paint()
+      ..color = const Color(0xff100a36).withValues(alpha: .45 * strength);
+    canvas.drawRect(Offset.zero & size, paint);
+    final center = size.center(Offset.zero);
+    final radius = size.longestSide;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(t * .55);
+    paint.color = color.withValues(alpha: .32 * strength);
+    final ray = Path()
+      ..moveTo(0, 0)
+      ..lineTo(-radius * .09, radius)
+      ..lineTo(radius * .09, radius)
+      ..close();
+    for (var i = 0; i < 14; i++) {
+      canvas.drawPath(ray, paint);
+      canvas.rotate(math.pi / 7);
+    }
+    canvas.restore();
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = Colors.white.withValues(alpha: .75 * strength);
+    canvas.drawCircle(center, size.shortestSide * (.12 + .72 * t), paint);
+  }
+
+  @override
+  bool shouldRepaint(_InstantBurst old) =>
+      old.clock != clock || old.color != color;
 }
