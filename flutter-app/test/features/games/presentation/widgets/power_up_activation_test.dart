@@ -11,7 +11,7 @@ import 'package:lexilingo_app/features/games/presentation/widgets/power_up_proto
 
 void main() {
   for (final size in [const Size(320, 568), const Size(568, 320)]) {
-    testWidgets('clock and answers stay clear during a burst at $size', (
+    testWidgets('first tap skips the centered burst safely at $size', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(size);
@@ -35,10 +35,13 @@ void main() {
       );
       fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
       await tester.pump();
+      await tester.pump(); // Start the ticker created after layout.
       await tester.pump(const Duration(milliseconds: 350));
       final burst = find.byType(ItemActivation);
       expect(tester.getSize(burst), size);
-      expect(tester.widget<ItemActivation>(burst).icon, isNull);
+      expect(tester.widget<ItemActivation>(burst).icon, isA<Image>());
+      expect(fx.pausesCountdown, isTrue);
+      expect(tester.getCenter(find.byType(Image)), size.center(Offset.zero));
       final pill = tester.getRect(find.byType(FxPop));
       expect(
         pill.top,
@@ -48,6 +51,10 @@ void main() {
         pill.bottom,
         lessThan(tester.getTopLeft(find.byType(TextButton)).dy),
       );
+      await tester.tapAt(tester.getCenter(find.text('answer')));
+      await tester.pump();
+      expect(taps, 0);
+      expect(fx.pausesCountdown, isFalse);
       await tester.tap(find.text('answer'));
       await tester.pump();
       expect(taps, 1);
@@ -76,6 +83,7 @@ void main() {
     );
     fx.activate('extra_time', {'seconds': 20}, Offset.zero);
     await tester.pump();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tapAt(tester.getCenter(find.byType(FxPop)));
     await tester.pump();
@@ -83,18 +91,28 @@ void main() {
     expect(find.byType(FxPop), findsNothing);
   });
 
-  testWidgets('burst retires before the feedback label', (tester) async {
-    final fx = PowerUpEffects();
-    await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
-    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 950));
-    expect(find.byType(ItemActivation), findsNothing);
-    expect(find.text('games.fx.extraTime'), findsOneWidget);
-    expect(FxFrameMonitor.instance.activeEffects, 0);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(FxPop), findsNothing);
-  });
+  testWidgets(
+    'only the 1200 ms burst pauses the clock, even with a long hint',
+    (tester) async {
+      final fx = PowerUpEffects();
+      await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
+      fx.activate('translate_hint', {
+        'translation': 'a long translation',
+      }, Offset.zero);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1190));
+      expect(find.byType(ItemActivation), findsOneWidget);
+      expect(fx.pausesCountdown, isTrue);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.byType(ItemActivation), findsNothing);
+      expect(fx.pausesCountdown, isFalse);
+      expect(find.byType(FxPop), findsOneWidget);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(find.byType(FxPop), findsNothing);
+    },
+  );
 
   test('each accent has readable text in both themes', () {
     for (final type in gamePowerUpIcons.keys) {
@@ -353,6 +371,7 @@ void main() {
     await tester.pump();
     expect(find.text('games.fx.skip_token'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+    expect(fx.pausesCountdown, isFalse);
     await tester.tap(find.text('next'));
     await tester.pump();
     expect(taps, 1);

@@ -140,6 +140,9 @@ class PowerUpEffects {
     _ => answer,
   };
 
+  /// Sampled by game timers before either normal or frozen seconds are spent.
+  bool get pausesCountdown => _stage.currentState?._activating ?? false;
+
   Widget wrap(Widget child) => _Stage(key: _stage, child: child);
   void activate(String type, Map<String, dynamic> data, Offset? from) {
     _stage.currentState?.play(
@@ -162,7 +165,7 @@ class _Stage extends StatefulWidget {
   State<_Stage> createState() => _StageState();
 }
 
-/// Only the newest visual survives. Gameplay never waits on the clock and
+/// Only the newest visual survives. A tap skips the burst and
 /// pending layout callbacks cannot resurrect a previous question's effect.
 class _StageState extends State<_Stage> with TickerProviderStateMixin {
   AnimationController? _clock;
@@ -181,6 +184,9 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   bool _lite = false;
   DateTime? _last;
   bool _moving = false;
+
+  // Expiry sparks, static feedback and lingering hints never hold the timer.
+  bool get _activating => _moving && !_ending;
 
   Offset? _position(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
@@ -282,7 +288,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       if (!_moving && ending) return;
       final fullScreen = _moving && !ending && !_lite;
       final flightMs = switch ((fullScreen, ending, rapid)) {
-        (true, _, _) => 900,
+        (true, _, _) => 1200,
         (_, true, _) => 380,
         (_, _, true) => 460,
         _ => 720,
@@ -290,7 +296,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       final totalMs = switch (label) {
         null => flightMs,
         _ when label.length > 28 => 2200,
-        _ => 1350,
+        _ => fullScreen ? flightMs : 1350,
       };
       _clock?.dispose();
       final clock = _clock =
@@ -351,8 +357,19 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             key: ValueKey(_generation),
             type: type,
             timeline: _flight!,
-            // Keep the question visible while the game clock is running.
-            icon: null,
+            icon: _asset == null
+                ? Center(
+                    child: Icon(Icons.star_rounded, size: 90, color: accent),
+                  )
+                : Image.asset(
+                    _asset!,
+                    errorBuilder: (_, _, _) => Center(
+                      child: SizedBox.square(
+                        dimension: 52,
+                        child: CustomPaint(painter: PowerUpGlyph(type, accent)),
+                      ),
+                    ),
+                  ),
           )
         else if (visible && _moving)
           Positioned.fromRect(
@@ -405,38 +422,17 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                             horizontal: AppSpacing.lg,
                             vertical: AppSpacing.sm,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_asset != null && _banner != null) ...[
-                                Image.asset(
-                                  _asset!,
-                                  width: 36,
-                                  height: 36,
-                                  errorBuilder: (_, _, _) => SizedBox.square(
-                                    dimension: 36,
-                                    child: CustomPaint(
-                                      painter: PowerUpGlyph(type, ink),
-                                    ),
-                                  ),
+                          child: Text(
+                            _text!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  color: ink,
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.none,
                                 ),
-                                const SizedBox(width: AppSpacing.sm),
-                              ],
-                              Flexible(
-                                child: Text(
-                                  _text!,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(
-                                        color: ink,
-                                        fontWeight: FontWeight.w800,
-                                        decoration: TextDecoration.none,
-                                      ),
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ),
@@ -446,11 +442,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
               ),
             ),
           ),
-        // The painted pill shields covered inventory buttons. Elsewhere the
-        // same pointer both dismisses feedback and reaches the game.
+        // The first tap skips the animation without submitting an obscured
+        // answer. Static feedback leaves the game interactive.
         if (visible && _text != null)
           Listener(
-            behavior: HitTestBehavior.translucent,
+            behavior: _activating
+                ? HitTestBehavior.opaque
+                : HitTestBehavior.translucent,
             onPointerDown: (_) => clear(),
           ),
       ],
