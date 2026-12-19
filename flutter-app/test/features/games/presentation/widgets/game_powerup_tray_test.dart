@@ -200,6 +200,57 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a confirmed skip triggers one full-screen Skip Token activation',
+    (tester) async {
+      const type = ShopItemEntity.effectSkipToken;
+      final repo = _FakeRepository(
+        items: [_powerUpItem(id: 'skip', itemType: type, quantity: 1)],
+        useItemEffects: const {
+          'item_type': type,
+          'skip_result': {
+            'resolved': true,
+            'correct': false,
+            'reveal': {'word': 'cat'},
+          },
+        },
+      );
+      final provider = GamificationProvider(repository: repo);
+      await provider.loadInventory();
+      final fx = PowerUpEffects();
+      var applies = 0;
+      await tester.pumpWidget(
+        _wrap(
+          provider,
+          GamePowerUpTray(
+            feedback: fx,
+            availableTypes: const [type],
+            onUse: (itemType, _) {
+              expect(itemType, type);
+              applies++;
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('owned_skip')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final burst = find.byType(ItemActivation);
+      expect(tester.widget<ItemActivation>(burst).type, type);
+      expect(tester.getSize(burst), tester.getSize(find.byType(Scaffold)));
+      expect(fx.pausesCountdown, isTrue);
+      await tester.pump(const Duration(milliseconds: 1250));
+      expect(burst, findsNothing);
+      expect(fx.pausesCountdown, isFalse);
+      expect(applies, 1);
+      expect(repo.useCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('quick-buy uses an owned copy instead of selling another', () async {
     final repo = _FakeRepository(
       items: [
@@ -493,43 +544,46 @@ void main() {
     expect(find.text('games.fx.extraTime'), findsNothing);
   });
 
-  testWidgets('reduced motion auto-dismisses a static confirmation without interaction', (tester) async {
-    final repository = _FakeRepository(
-      items: [
-        _powerUpItem(
-          id: 'a',
-          itemType: ShopItemEntity.effectExtraTime,
-          quantity: 1,
-        ),
-      ],
-      useItemEffects: {'seconds': 20},
-    );
-    final provider = GamificationProvider(repository: repository);
-    await provider.loadInventory();
-    var used = false;
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: _wrap(
-          provider,
-          GamePowerUpTray(
-            feedback: PowerUpEffects(),
-            availableTypes: const [ShopItemEntity.effectExtraTime],
-            onUse: (_, _) => used = true,
+  testWidgets(
+    'reduced motion auto-dismisses a static confirmation without interaction',
+    (tester) async {
+      final repository = _FakeRepository(
+        items: [
+          _powerUpItem(
+            id: 'a',
+            itemType: ShopItemEntity.effectExtraTime,
+            quantity: 1,
+          ),
+        ],
+        useItemEffects: {'seconds': 20},
+      );
+      final provider = GamificationProvider(repository: repository);
+      await provider.loadInventory();
+      var used = false;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: _wrap(
+            provider,
+            GamePowerUpTray(
+              feedback: PowerUpEffects(),
+              availableTypes: const [ShopItemEntity.effectExtraTime],
+              onUse: (_, _) => used = true,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.byTooltip('Test Power-Up'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Test Power-Up'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    expect(used, isTrue);
-    expect(find.text('games.fx.extraTime'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.text('games.fx.extraTime'), findsNothing);
-  });
+      expect(used, isTrue);
+      expect(find.text('games.fx.extraTime'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('games.fx.extraTime'), findsNothing);
+    },
+  );
 
   testWidgets('tapping does not invoke onUse when the repository fails', (
     tester,

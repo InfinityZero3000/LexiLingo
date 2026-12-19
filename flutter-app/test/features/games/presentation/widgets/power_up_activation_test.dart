@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/game_icon.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_activation.dart';
-import 'package:lexilingo_app/features/games/presentation/widgets/power_up_art.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/power_up_protocol.dart';
 
 void main() {
@@ -33,7 +33,7 @@ void main() {
           ),
         ),
       );
-      fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
+      fx.activate('time_freeze', {'seconds': 10});
       await tester.pump();
       await tester.pump(); // Start the ticker created after layout.
       await tester.pump(const Duration(milliseconds: 500));
@@ -81,7 +81,7 @@ void main() {
         ),
       ),
     );
-    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    fx.activate('extra_time', {'seconds': 20});
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -96,9 +96,7 @@ void main() {
     (tester) async {
       final fx = PowerUpEffects();
       await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
-      fx.activate('translate_hint', {
-        'translation': 'a long translation',
-      }, Offset.zero);
+      fx.activate('translate_hint', {'translation': 'a long translation'});
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1590));
@@ -199,84 +197,106 @@ void main() {
     expect(validPowerUpData('lucky_clover', {'rescue': false}), isTrue);
   });
 
-  test('each power-up has a distinct, bounded flight and fades away', () {
-    const start = Offset(22, 47);
-    const end = Offset(350, 630);
-    final poses = <Object>{};
-    for (final type in gamePowerUpIcons.keys) {
-      for (final t in [0.0, .18, .46, .64, 1.0]) {
-        final pose = powerUpPose(type, start, end, t);
-        expect(
-          pose.center.isFinite && pose.angle.isFinite,
-          isTrue,
-          reason: type,
-        );
-        expect(pose.scale, inInclusiveRange(.3, 1.5), reason: type);
-        expect(pose.opacity, inInclusiveRange(0, 1), reason: type);
-        if (t == 0 || t == 1) expect(pose.opacity, 0, reason: type);
-        if (t == .46) poses.add(pose);
-      }
-    }
-    expect(poses.length, gamePowerUpIcons.length);
-  });
-
-  test('all ten painters balance their canvas at keyframes', () {
-    expect(gamePowerUpIcons.length, 10);
-    for (final type in gamePowerUpIcons.keys) {
-      for (final lite in [true, false]) {
-        final recorder = PictureRecorder();
-        final canvas = Canvas(recorder);
-        final depth = canvas.getSaveCount();
-        for (final progress in [0.0, .07, .32, .39, .55, .8, .99, 1.0]) {
-          drawPowerUpFlight(
-            canvas,
-            type,
-            Colors.blue,
-            Colors.white,
-            Offset.zero,
-            const Offset(100, 100),
-            progress,
-            lite: lite,
-          );
-          expect(canvas.getSaveCount(), depth, reason: type);
-        }
-        recorder.endRecording().dispose();
-      }
+  test('static fallback glyphs leave the canvas balanced', () {
+    for (final type in ShopItemEntity.gamePowerUpEffectTypes) {
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      final depth = canvas.getSaveCount();
+      PowerUpGlyph(type, Colors.blue).paint(canvas, const Size.square(52));
+      expect(canvas.getSaveCount(), depth, reason: type);
+      recorder.endRecording().dispose();
     }
   });
 
-  testWidgets('a rapid reuse leaves the clock running and the next tap live', (
+  testWidgets('all game consumables use the full stage on a small phone', (
     tester,
   ) async {
+    const size = Size(320, 568);
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final fx = PowerUpEffects();
-    var taps = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: fx.wrap(
-          Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => taps++,
-                child: const Text('answer'),
+    await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
+    final burst = find.byType(ItemActivation);
+    for (final type in ShopItemEntity.gamePowerUpEffectTypes) {
+      fx.activate(type, const {});
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(burst, findsOneWidget, reason: type);
+      final item = tester.widget<ItemActivation>(burst);
+      expect(item.type, type);
+      expect(item.timeline.value, closeTo(.5, .001), reason: type);
+      expect(tester.getSize(burst), size, reason: type);
+      expect(fx.pausesCountdown, isTrue, reason: type);
+      await tester.pump(const Duration(milliseconds: 820));
+      expect(burst, findsNothing, reason: type);
+      expect(fx.pausesCountdown, isFalse, reason: type);
+      expect(tester.takeException(), isNull, reason: type);
+    }
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets(
+    'a rapid skip replaces the previous burst and protects the next answer',
+    (tester) async {
+      final fx = PowerUpEffects();
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: fx.wrap(
+            Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => taps++,
+                  child: const Text('answer'),
+                ),
               ),
             ),
           ),
         ),
+      );
+      fx.activate('extra_time', {'seconds': 20});
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      fx.activate('skip_token', {});
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final burst = find.byType(ItemActivation);
+      expect(tester.widget<ItemActivation>(burst).type, 'skip_token');
+      expect(fx.pausesCountdown, isTrue);
+      await tester.tapAt(tester.getCenter(find.text('answer')));
+      await tester.pump();
+      expect(taps, 0);
+      expect(burst, findsNothing);
+      expect(fx.pausesCountdown, isFalse);
+      await tester.tap(find.text('answer'));
+      await tester.pump();
+      expect(taps, 1);
+    },
+  );
+
+  testWidgets('expiry never starts a second flight to the timer', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: fx.wrap(
+          Scaffold(
+            body: Center(child: Text('10', key: fx.clock)),
+          ),
+        ),
       ),
     );
-    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    fx.expire('time_freeze');
     await tester.pump();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(ItemActivation), findsNothing);
     expect(fx.pausesCountdown, isFalse);
-    await tester.tap(find.text('answer'));
-    await tester.pump();
-    expect(taps, 1);
+    expect(find.byType(ItemActivation), findsNothing);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   testWidgets('rapid replacements cancel pending frames and old dismissals', (
@@ -292,8 +312,8 @@ void main() {
         ),
       ),
     );
-    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
-    fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
+    fx.activate('extra_time', {'seconds': 20});
+    fx.activate('time_freeze', {'seconds': 10});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('games.fx.extraTime'), findsNothing);
@@ -305,7 +325,7 @@ void main() {
     expect(tester.widget<FxPop>(find.byType(FxPop)).timeline, isNotNull);
     expect(tester.binding.transientCallbackCount, 1);
     await tester.pump(const Duration(milliseconds: 350));
-    fx.activate('extra_heart', {'lives': 1}, Offset.zero);
+    fx.activate('extra_heart', {'lives': 1});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 950));
     expect(find.text('games.fx.timeFreeze'), findsNothing);
@@ -325,13 +345,11 @@ void main() {
         ),
       ),
     );
-    effects.activate('extra_time', {}, null);
+    effects.activate('extra_time', {});
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    effects.activate('translate_hint', {
-      'translation': 'a long translation',
-    }, null);
+    effects.activate('translate_hint', {'translation': 'a long translation'});
     await tester.pump();
     await tester.pump();
     final hint = find.textContaining('a long translation');
@@ -357,7 +375,7 @@ void main() {
         ),
       ),
     );
-    fx.activate('translate_hint', {'translation': 'example ' * 45}, null);
+    fx.activate('translate_hint', {'translation': 'example ' * 45});
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('example'), findsOneWidget);
@@ -370,7 +388,7 @@ void main() {
     expect(find.textContaining('example'), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
     await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
-    fx.activate('skip_token', {}, null);
+    fx.activate('skip_token', {});
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     expect(FxFrameMonitor.instance.activeEffects, greaterThan(0));
@@ -400,10 +418,11 @@ void main() {
         ),
       ),
     );
-    fx.activate('skip_token', {}, null);
+    fx.activate('skip_token', {});
     await tester.pump();
     await tester.pump();
     expect(find.text('games.fx.skip_token'), findsOneWidget);
+    expect(find.byType(ItemActivation), findsNothing);
     expect(find.byType(Image), findsNothing);
     expect(fx.pausesCountdown, isFalse);
     await tester.tap(find.text('next'));
