@@ -2168,7 +2168,7 @@
     "luckyCloverActive": "ラッキークローバー発動中",
     "shieldActive": "シールド発動中",
     "resultTitle": "{game} — 結果",
-    "dailyXpToday": "本日 {current}/{cap} XP",
+    "dailyXpToday": "本日 {current} XP",
     "weeklyXp": "今週 {xp}",
     "percentToNextLevel": "次のレベルまで{percent}%",
     "fillBlankChallenge": "穴埋め問題を5問完了する",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "研究のための短い問題です。",
     "cardPostTitle": "最終テストの準備ができました",
     "cardPostBody": "研究を完了してすべての答えを確認しましょう。"
+  },
+  "levelRewards": {
+    "title": "レベル報酬",
+    "subtitle": "レベル {level} → {nextLevel} · 合計 {xp} XP",
+    "xpToNext": "次のレベルまで {xp} XP",
+    "gems": "{gems} ジェム",
+    "xpRequired": "{xp} XP から",
+    "claim": "受け取る",
+    "claimed": "{gems} ジェムをウォレットに追加しました",
+    "claimFailed": "報酬を受け取れませんでした。もう一度お試しください。",
+    "loadError": "レベル報酬を読み込めませんでした。",
+    "retry": "再試行"
   }
 }

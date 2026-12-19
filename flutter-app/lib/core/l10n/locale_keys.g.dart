@@ -1719,4 +1719,14 @@ abstract class LocaleKeys {
   static const lesson_review_skippedLabel = 'lesson.review.skippedLabel';
   static const lesson_review_empty = 'lesson.review.empty';
   static const lesson_review_showAnswers = 'lesson.review.showAnswers';
+  static const levelRewards_title = 'levelRewards.title';
+  static const levelRewards_subtitle = 'levelRewards.subtitle';
+  static const levelRewards_xpToNext = 'levelRewards.xpToNext';
+  static const levelRewards_gems = 'levelRewards.gems';
+  static const levelRewards_xpRequired = 'levelRewards.xpRequired';
+  static const levelRewards_claim = 'levelRewards.claim';
+  static const levelRewards_claimed = 'levelRewards.claimed';
+  static const levelRewards_claimFailed = 'levelRewards.claimFailed';
+  static const levelRewards_loadError = 'levelRewards.loadError';
+  static const levelRewards_retry = 'levelRewards.retry';
 }

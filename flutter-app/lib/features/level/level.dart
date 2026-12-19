@@ -23,8 +23,10 @@ export 'presentation/providers/proficiency_provider.dart';
 
 // Data sources
 export 'data/datasources/proficiency_data_source.dart';
+export 'data/datasources/level_rewards_data_source.dart';
 
 // Widgets
 export 'presentation/widgets/level_widgets.dart';
+export 'presentation/widgets/level_rewards_sheet.dart';
 export 'presentation/widgets/proficiency_radar_chart.dart';
 export 'presentation/widgets/proficiency_card.dart';

@@ -233,7 +233,6 @@ class _GamesHubScreenState extends State<GamesHubScreen>
 
     final profile = provider.xpProfile;
     final dailyXp = provider.dailyXpToday;
-    final dailyCap = dailyXp + provider.dailyCapRemaining;
 
     return Container(
       padding: EdgeInsets.all(AppSpacing.lg),
@@ -270,7 +269,7 @@ class _GamesHubScreenState extends State<GamesHubScreen>
               Flexible(
                 child: Text(
                   'games.dailyXpToday'.tr(
-                    namedArgs: {'current': '$dailyXp', 'cap': '$dailyCap'},
+                    namedArgs: {'current': '$dailyXp'},
                   ),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.textGrey,

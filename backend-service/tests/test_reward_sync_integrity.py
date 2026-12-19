@@ -264,7 +264,7 @@ async def test_reconciliation_does_not_treat_an_unconfirmed_attempt_as_credited_
     assert test_user.total_xp == 500
 
 
-async def test_client_source_detail_cannot_hide_xp_from_daily_cap(
+async def test_client_source_detail_cannot_hide_xp_from_the_daily_total(
     async_client, db_session, auth_headers, test_user
 ):
     from app.services.xp_service import get_daily_xp
@@ -286,12 +286,12 @@ async def test_client_source_detail_cannot_hide_xp_from_daily_cap(
     assert response.json()['xp_awarded'] == 10
     assert await get_daily_xp(test_user.id, db_session) == 500
 
-    capped = await async_client.post('/api/v1/xp/award', headers=auth_headers, json={
-        'source': 'news', 'source_id': 'over-cap', 'base_xp': 10,
+    more = await async_client.post('/api/v1/xp/award', headers=auth_headers, json={
+        'source': 'news', 'source_id': 'past-old-cap', 'base_xp': 10,
         'source_detail': 'server_reward:any',
     })
-    assert capped.status_code == 200, capped.text
-    assert capped.json()['xp_awarded'] == 0
+    assert more.status_code == 200, more.text
+    assert more.json()['xp_awarded'] == 10
 
 
 @pytest.mark.parametrize('source', ['lesson', 'daily_challenge'])

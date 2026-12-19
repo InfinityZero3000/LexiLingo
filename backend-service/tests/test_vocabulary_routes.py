@@ -742,12 +742,11 @@ class TestSubmitReview:
         assert word.total_reviews == 3 and word.total_xp_earned == paid[0]
 
     @pytest.mark.asyncio
-    async def test_review_xp_stops_at_the_daily_cap(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
+    async def test_review_xp_is_not_cut_by_a_daily_cap(self, async_client, auth_headers, db_session, test_user, test_vocabulary):
         from app.models.games import XPTransaction
         from app.models.vocabulary import UserVocabulary
-        from app.services.xp_service import DAILY_XP_CAP
         db_session.add(XPTransaction(
-            user_id=test_user.id, amount=DAILY_XP_CAP - 4, base_amount=DAILY_XP_CAP - 4,
+            user_id=test_user.id, amount=496, base_amount=496,
             source="news", source_id="earlier", counts_toward_daily_cap=True,
         ))
         word = UserVocabulary(user_id=test_user.id, vocabulary_id=test_vocabulary.id)
@@ -756,7 +755,7 @@ class TestSubmitReview:
         response = await async_client.post(
             f"{BASE}/review/{word.id}", headers=auth_headers, json={"quality": 5, "time_spent_ms": 2000},
         )
-        assert response.json()["xp_awarded"] == 4
+        assert response.json()["xp_awarded"] > 4
 
     @pytest.mark.asyncio
     async def test_missing_quality_returns_422(self, auth_client):

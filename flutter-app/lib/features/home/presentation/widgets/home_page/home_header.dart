@@ -34,6 +34,7 @@ class HomeHeader extends StatelessWidget {
             LearnerRoute.push(context, (_) => const NotificationsPage());
           },
           onAvatarTap: () => Navigator.of(context).pushNamed('/profile'),
+          onXpTap: () => LevelRewardsSheet.show(context),
         );
       },
     );

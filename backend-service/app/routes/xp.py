@@ -31,7 +31,6 @@ from app.services.xp_service import (
     award_xp_transaction,
     capped_duration_seconds,
     get_daily_activity_xp,
-    get_daily_xp,
     get_streak_days,
 )
 from app.crud.gamification import LeaderboardCRUD
@@ -42,7 +41,6 @@ router = APIRouter(prefix="/xp", tags=["XP System"])
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
-DAILY_XP_CAP = 500          # Max XP per day (anti-grind)
 MIN_GAME_DURATION = 5       # Minimum seconds for a valid game (anti-cheat)
 MAX_SINGLE_AWARD = 200      # Max XP in a single award
 
@@ -83,7 +81,7 @@ class XPAwardResponse(BaseModel):
     multiplier: float
     new_total_xp: int
     daily_xp_today: int
-    daily_cap_remaining: int
+    daily_cap_remaining: int | None = None
     leveled_up: bool
     old_level: int
     new_level: int
@@ -102,17 +100,13 @@ class XPProfileResponse(BaseModel):
     xp_for_next_level: int
     current_xp_in_level: int
     daily_xp_today: int
-    daily_cap_remaining: int
+    daily_cap_remaining: int | None = None
     streak_days: int
     best_streak: int
     recent_transactions: list
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-
-async def _get_daily_xp(user_id: uuid.UUID, db: AsyncSession) -> int:
-    """XP counted against today's cap."""
-    return await get_daily_xp(user_id, db)
 
 
 def _calculate_streak_multiplier(streak_days: int) -> float:
@@ -144,7 +138,6 @@ async def award_xp(
     Anti-cheat checks:
     - Duration must be ≥ MIN_GAME_DURATION seconds (for game sources)
     - XP capped per source type
-    - Daily XP cap: 500 XP/day
     - Duplicate source_id prevention (same session can't earn twice)
 
     Streak bonus:
@@ -178,7 +171,6 @@ async def award_xp(
         source_id=body.source_id,
         source_detail=body.source_detail,
         duration_seconds=body.duration_seconds,
-        daily_xp_loader=_get_daily_xp,
         streak_loader=_get_streak_days,
     )
     await unlock_after_activity(db, current_user.id)
@@ -198,7 +190,6 @@ async def get_xp_profile(
     total_xp = current_user.total_xp or 0
 
     level_info = get_numeric_level_progress(total_xp)
-    daily_xp = await _get_daily_xp(user_id, db)
     streak_days = await _get_streak_days(user_id, db)
 
     # Best streak
@@ -237,7 +228,7 @@ async def get_xp_profile(
         xp_for_next_level=level_info.xp_for_next_level,
         current_xp_in_level=level_info.current_xp_in_level,
         daily_xp_today=await get_daily_activity_xp(user_id, db),
-        daily_cap_remaining=max(0, DAILY_XP_CAP - daily_xp),
+        daily_cap_remaining=None,
         streak_days=streak_days,
         best_streak=best_streak,
         recent_transactions=recent,

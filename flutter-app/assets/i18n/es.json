@@ -2168,7 +2168,7 @@
     "luckyCloverActive": "Trébol de la suerte activo",
     "shieldActive": "Escudo activo",
     "resultTitle": "{game} — Resultado",
-    "dailyXpToday": "{current}/{cap} XP hoy",
+    "dailyXpToday": "{current} XP hoy",
     "weeklyXp": "{xp} esta semana",
     "percentToNextLevel": "{percent}% para el siguiente nivel",
     "fillBlankChallenge": "Completa 5 preguntas de rellenar huecos",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "Unas preguntas rápidas para el estudio.",
     "cardPostTitle": "Tu prueba final está lista",
     "cardPostBody": "Termina el estudio y ve todas tus respuestas."
+  },
+  "levelRewards": {
+    "title": "Recompensas de nivel",
+    "subtitle": "Nivel {level} → {nextLevel} · {xp} XP en total",
+    "xpToNext": "{xp} XP para el siguiente nivel",
+    "gems": "{gems} gemas",
+    "xpRequired": "desde {xp} XP",
+    "claim": "Reclamar",
+    "claimed": "+{gems} gemas añadidas a tu cartera",
+    "claimFailed": "No se pudo reclamar la recompensa. Inténtalo de nuevo.",
+    "loadError": "No se pudieron cargar las recompensas.",
+    "retry": "Reintentar"
   }
 }

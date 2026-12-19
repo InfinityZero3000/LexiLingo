@@ -33214,6 +33214,32 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::LevelRewardsSheet::showModalBottomSheet::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "LevelRewardsSheet",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 0,
+      "line": 21,
+      "category": "eligible",
+      "group": 1,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
     }
   ],
   "boundaries": [

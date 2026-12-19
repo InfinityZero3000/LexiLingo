@@ -2304,7 +2304,7 @@
     "luckyCloverActive": "Cỏ bốn lá đang hoạt động",
     "shieldActive": "Khiên đang hoạt động",
     "resultTitle": "{game} — Kết quả",
-    "dailyXpToday": "{current}/{cap} XP hôm nay",
+    "dailyXpToday": "{current} XP hôm nay",
     "weeklyXp": "{xp} tuần này",
     "percentToNextLevel": "{percent}% đến cấp tiếp theo",
     "fillBlankChallenge": "Hoàn thành 5 câu điền vào chỗ trống",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "Vài câu hỏi nhanh cho nghiên cứu.",
     "cardPostTitle": "Bài kiểm tra cuối đã sẵn sàng",
     "cardPostBody": "Hoàn thành nghiên cứu và xem toàn bộ đáp án."
+  },
+  "levelRewards": {
+    "title": "Phần thưởng level",
+    "subtitle": "Cấp {level} → {nextLevel} · {xp} XP tổng cộng",
+    "xpToNext": "Còn {xp} XP để lên cấp",
+    "gems": "{gems} gems",
+    "xpRequired": "từ {xp} XP",
+    "claim": "Nhận",
+    "claimed": "+{gems} gems đã vào ví",
+    "claimFailed": "Không nhận được phần thưởng. Thử lại nhé.",
+    "loadError": "Không tải được phần thưởng level.",
+    "retry": "Thử lại"
   }
 }

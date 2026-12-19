@@ -91,6 +91,7 @@ class PersonalizedGreetingHeader extends StatelessWidget {
   final int notificationCount;
   final VoidCallback? onNotificationTap;
   final VoidCallback? onAvatarTap;
+  final VoidCallback? onXpTap;
 
   const PersonalizedGreetingHeader({
     super.key,
@@ -100,6 +101,7 @@ class PersonalizedGreetingHeader extends StatelessWidget {
     this.notificationCount = 0,
     this.onNotificationTap,
     this.onAvatarTap,
+    this.onXpTap,
   });
 
   @override
@@ -172,7 +174,7 @@ class PersonalizedGreetingHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          _XpPill(xp: totalXP),
+          _XpPill(xp: totalXP, onTap: onXpTap),
           const SizedBox(width: 8),
           _NotificationBell(count: notificationCount, onTap: onNotificationTap),
         ],
@@ -256,16 +258,17 @@ class _AvatarRingState extends State<_AvatarRing>
 }
 
 class _XpPill extends StatelessWidget {
-  const _XpPill({required this.xp});
+  const _XpPill({required this.xp, this.onTap});
 
   final int? xp;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final fg = isDark ? AppColors.orange : AppColors.warningDark;
-    return Container(
+    final pill = Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: 4,
@@ -293,6 +296,18 @@ class _XpPill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    if (onTap == null) return pill;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTapTarget),
+          child: Center(widthFactor: 1, child: pill),
+        ),
       ),
     );
   }

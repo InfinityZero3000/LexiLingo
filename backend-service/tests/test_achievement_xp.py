@@ -48,7 +48,7 @@ async def test_unlock_pays_xp_once_and_every_ledger_agrees(db_session, test_user
     assert paid == daily == weekly == test_user.total_xp == 40
 
 
-async def test_streak_and_daily_cap_do_not_distort_the_advertised_amount(db_session, test_user):
+async def test_streak_does_not_distort_the_advertised_amount(db_session, test_user):
     from app.models.progress import Streak
     from datetime import date
 
@@ -79,7 +79,7 @@ async def test_a_large_achievement_unlocks_and_pays_exactly_once(db_session, tes
     assert paid == test_user.total_xp == xp
 
 
-async def test_achievement_xp_does_not_use_up_the_daily_cap(db_session, test_user):
+async def test_achievement_xp_is_not_counted_as_capped_daily_xp(db_session, test_user):
     achievement = await _achievement(db_session, 600)
     await AchievementCheckerService(db_session)._unlock_achievement(test_user.id, achievement)
     await db_session.commit()
@@ -88,7 +88,7 @@ async def test_achievement_xp_does_not_use_up_the_daily_cap(db_session, test_use
     result = await award_xp_transaction(
         db=db_session, user=test_user, source="news", base_xp=15, source_id="n-1"
     )
-    assert result.xp_awarded == 15 and result.daily_cap_remaining == 485
+    assert result.xp_awarded == 15
 
 
 async def test_zero_xp_achievement_writes_no_transaction(db_session, test_user):

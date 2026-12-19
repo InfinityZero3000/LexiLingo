@@ -88,7 +88,6 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
   double get levelProgress => _xpProfile?.levelProgressPercent ?? 0;
   int get streakDays => _xpProfile?.streakDays ?? 0;
   int get dailyXpToday => _xpProfile?.dailyXpToday ?? 0;
-  int get dailyCapRemaining => _xpProfile?.dailyCapRemaining ?? 500;
 
   // ── Level Selection ───────────────────────────────────────────────────────
 
