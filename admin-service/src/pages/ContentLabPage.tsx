@@ -1,4 +1,6 @@
 import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { useSubmitLock } from "../lib/useSubmitLock";
+import { RangeField } from "../components/RangeField";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -79,6 +81,7 @@ export const ContentLabPage = () => {
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [tests, setTests] = useState<TestExam[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const lock = useSubmitLock();
   const [loading, setLoading] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -220,6 +223,7 @@ export const ContentLabPage = () => {
 
   const handleCreateGrammar = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!lock.begin()) return;
     try {
       const payload = {
         title: grammarForm.title,
@@ -238,6 +242,8 @@ export const ContentLabPage = () => {
       await loadAll();
     } catch (err: any) {
       setError(err?.message || (editingGrammarId ? "Cập nhật grammar thất bại" : "Tạo grammar thất bại"));
+    } finally {
+      lock.end();
     }
   };
 
@@ -284,6 +290,7 @@ export const ContentLabPage = () => {
       setTriedSave(true);
       return;
     }
+    if (!lock.begin()) return;
     try {
       const options = choices.map((o) => o.trim()).filter(Boolean);
       const payload = {
@@ -304,6 +311,8 @@ export const ContentLabPage = () => {
       await loadAll();
     } catch (err: any) {
       setError(err?.message || (editingQuestionId ? "Cập nhật question thất bại" : "Tạo question thất bại"));
+    } finally {
+      lock.end();
     }
   };
 
@@ -327,6 +336,7 @@ export const ContentLabPage = () => {
 
   const handleCreateTest = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!lock.begin()) return;
     try {
       const payload = {
         title: testForm.title,
@@ -346,6 +356,8 @@ export const ContentLabPage = () => {
       await loadAll();
     } catch (err: any) {
       setError(err?.message || (editingTestId ? "Cập nhật test exam thất bại" : "Tạo test exam thất bại"));
+    } finally {
+      lock.end();
     }
   };
 
@@ -588,7 +600,7 @@ export const ContentLabPage = () => {
                 onChange={(tags) => setGrammarForm({ ...grammarForm, tags })}
               />
               <div className="form-row">
-                <button className="primary-button" type="submit">{editingGrammarId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingGrammarId ? "Cập nhật" : "Tạo"}</button>
                 {editingGrammarId && (
                   <button className="ghost-button" type="button" onClick={handleCancelGrammar}>Huỷ</button>
                 )}
@@ -734,7 +746,7 @@ export const ContentLabPage = () => {
                 onChange={(tags) => setQuestionForm({ ...questionForm, tags })}
               />
               <div className="form-row">
-                <button className="primary-button" type="submit">{editingQuestionId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingQuestionId ? "Cập nhật" : "Tạo"}</button>
                 {editingQuestionId && (
                   <button className="ghost-button" type="button" onClick={handleCancelQuestion}>Huỷ</button>
                 )}
@@ -836,22 +848,8 @@ export const ContentLabPage = () => {
                 </select>
               </label>
               <div className="form-row">
-                <label>
-                  Duration (min)
-                  <input
-                    type="number"
-                    value={testForm.duration_minutes}
-                    onChange={(e) => setTestForm({ ...testForm, duration_minutes: Number(e.target.value) })}
-                  />
-                </label>
-                <label>
-                  Passing score
-                  <input
-                    type="number"
-                    value={testForm.passing_score}
-                    onChange={(e) => setTestForm({ ...testForm, passing_score: Number(e.target.value) })}
-                  />
-                </label>
+                <RangeField label="Duration (min)" value={testForm.duration_minutes} min={5} max={180} step={5} hardMax={600} onChange={(n) => setTestForm({ ...testForm, duration_minutes: n })} />
+                <RangeField label="Passing score" value={testForm.passing_score} min={0} max={100} unit="%" onChange={(n) => setTestForm({ ...testForm, passing_score: n })} />
               </div>
               <QuestionPicker
                 key={editingTestId ?? "new"}
@@ -869,7 +867,7 @@ export const ContentLabPage = () => {
                 Publish
               </label>
               <div className="form-row">
-                <button className="primary-button" type="submit">{editingTestId ? "Cập nhật" : "Tạo"}</button>
+                <button className="primary-button" type="submit" disabled={lock.busy}>{lock.busy ? "Đang lưu…" : editingTestId ? "Cập nhật" : "Tạo"}</button>
                 {editingTestId && (
                   <button className="ghost-button" type="button" onClick={handleCancelTest}>Huỷ</button>
                 )}

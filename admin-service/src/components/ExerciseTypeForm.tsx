@@ -1,4 +1,5 @@
 import { useRemoveFromForm } from "../lib/useRemoveFromForm";
+import { RangeField } from "./RangeField";
 import React, { useState } from "react";
 import { ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import {
@@ -62,14 +63,7 @@ const CommonFields = ({
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Points</label>
-        <input
-          type="number"
-          className={inputCls}
-          min={0}
-          value={value.points}
-          onChange={(e) => onChange({ ...value, points: Number(e.target.value) })}
-        />
+        <RangeField label="Points" value={value.points} min={0} max={100} hardMax={1000} onChange={(n) => onChange({ ...value, points: n })} />
       </div>
     </div>
   </>

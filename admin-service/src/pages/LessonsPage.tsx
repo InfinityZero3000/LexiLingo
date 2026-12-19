@@ -1,4 +1,5 @@
 import { useCourses, useLessons, useUnits } from "../lib/useCurriculum";
+import { RangeField } from "../components/RangeField";
 import { BulkBar, useRowSelection } from "../components/BulkActions";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -567,18 +568,9 @@ export const LessonsPage = () => {
                 {t.lessons.order}
                 <input type="number" min={0} value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })} />
               </label>
-              <label>
-                {t.lessons.xpReward}
-                <input type="number" min={0} value={form.xp_reward} onChange={(e) => setForm({ ...form, xp_reward: Number(e.target.value) })} />
-              </label>
-              <label>
-                {t.lessons.passThresholdLabel}
-                <input type="number" min={0} max={100} value={form.pass_threshold} onChange={(e) => setForm({ ...form, pass_threshold: Number(e.target.value) })} />
-              </label>
-              <label>
-                {t.lessons.durationMinutesLabel}
-                <input type="number" min={1} max={120} value={form.estimated_minutes} onChange={(e) => setForm({ ...form, estimated_minutes: Number(e.target.value) })} />
-              </label>
+              <RangeField label={t.lessons.xpReward} value={form.xp_reward} min={0} max={200} hardMax={10000} onChange={(n) => setForm({ ...form, xp_reward: n })} />
+              <RangeField label={t.lessons.passThresholdLabel} value={form.pass_threshold} min={0} max={100} unit="%" onChange={(n) => setForm({ ...form, pass_threshold: n })} />
+              <RangeField label={t.lessons.durationMinutesLabel} value={form.estimated_minutes} min={1} max={120} onChange={(n) => setForm({ ...form, estimated_minutes: n })} />
             </div>
             <div className="table-actions">
               <button className="ghost-button" type="button" onClick={() => setShowForm(false)}>{t.common.cancel}</button>

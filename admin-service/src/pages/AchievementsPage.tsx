@@ -1,4 +1,5 @@
 import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { RangeField } from "../components/RangeField";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
@@ -764,14 +765,8 @@ export const AchievementsPage = () => {
               </label>
             </div>
             <div className="form-row">
-              <label>
-                {t.achievements.xpRewardLabel}
-                <input type="number" min={0} value={form.xp_reward} onChange={(e) => changeField("xp_reward", Number(e.target.value))} />
-              </label>
-              <label>
-                {t.achievements.gemsRewardLabel}
-                <input type="number" min={0} value={form.gems_reward} onChange={(e) => changeField("gems_reward", Number(e.target.value))} />
-              </label>
+              <RangeField label={t.achievements.xpRewardLabel} value={form.xp_reward} min={0} max={1000} hardMax={100000} onChange={(n) => changeField("xp_reward", n)} />
+              <RangeField label={t.achievements.gemsRewardLabel} value={form.gems_reward} min={0} max={1000} hardMax={100000} onChange={(n) => changeField("gems_reward", n)} />
             </div>
             <label className="checkbox">
               <input

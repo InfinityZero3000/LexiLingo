@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { RangeField } from "../RangeField";
 import { ShieldCheck, Sparkles, Upload, X } from "lucide-react";
 
 import {
@@ -810,17 +811,5 @@ function NumberField({
   onChange,
   disabled = false,
 }: NumberFieldProps) {
-  return (
-    <label className="content-agent-field">
-      {label}
-      <input
-        max={max}
-        min={min}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-        type="number"
-        value={value}
-      />
-    </label>
-  );
+  return <RangeField label={label} value={value} min={min} max={Math.max(max, min)} disabled={disabled} onChange={onChange} />;
 }
