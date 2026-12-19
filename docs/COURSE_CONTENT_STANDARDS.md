@@ -341,5 +341,14 @@ Kết quả đến nay:
 | IELTS Preparation (B1) | 13% | 150 câu viết lại, `level_fit` 3,7%, 8/8 kiểm tra cổng đạt | AI (tác giả) duyệt; giải mù độc lập 85/86 khớp, 1 câu đã sửa và giải mù lại |
 | IELTS Foundation (A1) | 20% | 141 câu viết lại, `level_fit` 6,8%, 8/8 kiểm tra cổng đạt | codex 4 vòng, giải mù 67/67 khớp |
 | IELTS General Training (B2) | 21% | 87 câu viết lại, `level_fit` fits, 8/8 kiểm tra cổng đạt | codex 3 vòng + 1 lượt nhỏ (68/87 → 62/68 → 22/24 → 11/12), giải mù 51/51 khớp sau khi sửa 3 câu `MULTI` |
+| IELTS Academic (C1) | 31% | 151 câu viết lại, `level_fit` fits (≥ 10% từ B2+), 8/8 kiểm tra cổng đạt | codex trên **bản nháp** (4 vòng), giải mù 80/80 khớp; prod chỉ ghi một lần |
+| IELTS Starter (A2) | 39% | 125 câu viết lại, `level_fit` 4,6% (trước 19,7%), 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng), giải mù 61/61 khớp |
 
-Còn lại theo thứ tự tỉ lệ đạt: Band 6.0–6.5 22%, Academic 31%, Starter 39%. Âm thanh nghe (TTS) chưa ai nghe thử; nói và viết không được chấm điểm.
+Quy trình từ Academic: review và giải mù chạy trên **file nháp**, sửa đến khi sạch rồi mới ghi prod
+một lần (ghi nhiều lần làm mọi bài về `needs_review` mỗi vòng). Lỗi hay gặp, nên tránh ngay từ khi viết:
+câu sửa lỗi gõ tay phải nói đổi từ hoặc thì nào (luật `item-rules-v2`), câu điền từ phải có ngữ cảnh loại
+được đáp án thứ hai, câu đúng/sai không cần kiến thức ngoài đề, một phương án nhiễu dài ≥ 2/3 đáp án đúng,
+khóa C1 cần ≥ 10% từ B2 trở lên (đoạn đọc lặp theo từng câu nên nâng đoạn đọc là hiệu quả nhất).
+32 câu sửa lỗi của Writing Mastery và Preparation đã được thêm chỉ dẫn; 7 bài `needs_review` ở ba khóa nhỏ đã
+review lại và duyệt (còn `level_fit` của English Grammar Foundations ở sát ngưỡng, đã có từ trước).
+Các khóa cũ còn lại (`legacy`) chưa viết lại; thứ tự theo tỉ lệ đạt thấp nhất.
