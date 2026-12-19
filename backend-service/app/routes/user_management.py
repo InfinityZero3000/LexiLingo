@@ -932,7 +932,7 @@ async def send_gift_to_user(
     Send a gift to a user from Admin.
     Allows gifting Gems, Course enrollment, Avatars, or other Shop Items.
     """
-    if user_id == admin.id:
+    if user_id == admin.id and admin.role_level < 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot gift to your own account"
