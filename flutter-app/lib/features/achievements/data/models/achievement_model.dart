@@ -84,6 +84,7 @@ class UserAchievementModel extends UserAchievementEntity {
 class UnlockedAchievementModel extends UnlockedAchievement {
   const UnlockedAchievementModel({
     required super.id,
+    super.slug,
     required super.name,
     required super.description,
     super.badgeIcon,
@@ -97,6 +98,7 @@ class UnlockedAchievementModel extends UnlockedAchievement {
   factory UnlockedAchievementModel.fromJson(Map<String, dynamic> json) {
     return UnlockedAchievementModel(
       id: json['id']?.toString() ?? '',
+      slug: json['slug']?.toString(),
       name: json['name'] ?? '',
       description: json['description'] ?? '',
       badgeIcon: json['badge_icon'],
@@ -108,20 +110,5 @@ class UnlockedAchievementModel extends UnlockedAchievement {
     );
   }
 
-  /// Convert to AchievementEntity for display
-  AchievementEntity toEntity() {
-    return AchievementEntity(
-      id: id,
-      name: name,
-      description: description,
-      conditionType: '',
-      conditionValue: 0,
-      badgeIcon: badgeIcon,
-      badgeColor: badgeColor,
-      category: category,
-      xpReward: xpReward,
-      gemsReward: gemsReward,
-      rarity: rarity,
-    );
-  }
+  AchievementEntity toEntity() => this;
 }

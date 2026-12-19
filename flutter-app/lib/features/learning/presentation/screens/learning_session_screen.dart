@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
@@ -103,6 +104,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
       if (!mounted) return;
       switch (choice) {
         case OutOfHeartsChoice.refilled:
+          if (learning.currentAttempt?.attemptId == attemptId) {
+            ItemActivation.show(context, 'heart_refill');
+          }
           if (learning.isCurrentAnswered) learning.nextExercise();
         case OutOfHeartsChoice.restart:
           await learning.restartLesson();
@@ -140,12 +144,14 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     } catch (_) {}
     if (!mounted) return;
     final attemptId = learning.currentAttempt?.attemptId;
+    var packEffects = const <String, dynamic>{};
     final added = await showOutOfHintsSheet(
       context,
       ownedPacks: gamification.ownedHintPacks,
       packPrice: gamification.hintPackItem?.priceGems,
       gems: gamification.gems,
       onRefill: () async {
+        packEffects = gamification.hintPackEffects;
         final left = await gamification.refillLessonHints(
           lessonAttemptId: attemptId,
         );
@@ -156,7 +162,10 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
         return true;
       },
     );
-    if (added && mounted) await _onHintTap();
+    if (added && mounted && learning.currentAttempt?.attemptId == attemptId) {
+      ItemActivation.show(context, 'hint_pack', packEffects);
+      await _onHintTap();
+    }
   }
 
   bool _blockedByHearts(LearningProvider provider) {

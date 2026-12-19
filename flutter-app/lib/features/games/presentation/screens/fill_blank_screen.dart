@@ -104,6 +104,7 @@ class _FillBlankScreenState extends State<FillBlankScreen> {
       // Nothing counts down behind a sheet, a dialog or another page.
       if (ModalRoute.of(context)?.isCurrent == false) return;
       if (_powerUpPending || _grading) return;
+      if (_fx.pausesCountdown) return;
       if (_freezeLeft > 0) {
         setState(() => _freezeLeft--);
         if (_freezeLeft == 0) _fx.expire(ShopItemEntity.effectTimeFreeze);

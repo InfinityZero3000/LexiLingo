@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
@@ -230,6 +231,7 @@ class _ShopScreenState extends State<ShopScreen>
     if (!mounted) return;
     setState(() => _usingItemId = null);
     if (used) {
+      ItemActivation.show(context, item.effectType, item.effects);
       AppNotifier.success('shop.inventoryUsed'.tr());
     } else {
       AppNotifier.error('games.powerUpFailed'.tr());
