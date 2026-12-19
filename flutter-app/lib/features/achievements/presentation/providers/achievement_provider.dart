@@ -156,9 +156,23 @@ class AchievementProvider with ChangeNotifier {
       final unlocked = await repository.checkAllAchievements();
       if (epoch != _epoch) return [];
       if (unlocked.isNotEmpty) {
-        _recentlyUnlocked = unlocked;
-        // Reload my achievements to update the list
+        // The check response may only have a UUID. Reuse the refreshed
+        // collection's stable slug to select the same art as the profile.
         await loadMyAchievements();
+        if (epoch != _epoch) return [];
+        final catalog = {
+          for (final a in _allAchievements) a.id: a,
+          for (final a in _myAchievements) a.achievement.id: a.achievement,
+        };
+        _recentlyUnlocked = [
+          for (final reward in unlocked)
+            if (catalog[reward.id] case final entry?)
+              reward.withArtwork(entry)
+            else
+              reward,
+        ];
+        notifyListeners();
+        return _recentlyUnlocked;
       }
       return unlocked;
     } catch (e) {

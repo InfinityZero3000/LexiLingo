@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -139,6 +140,9 @@ class PowerUpEffects {
     _ => answer,
   };
 
+  /// Sampled by game timers before either normal or frozen seconds are spent.
+  bool get pausesCountdown => _stage.currentState?._activating ?? false;
+
   Widget wrap(Widget child) => _Stage(key: _stage, child: child);
   void activate(String type, Map<String, dynamic> data, Offset? from) {
     _stage.currentState?.play(
@@ -161,7 +165,7 @@ class _Stage extends StatefulWidget {
   State<_Stage> createState() => _StageState();
 }
 
-/// Only the newest visual survives. Gameplay never waits on the clock and
+/// Only the newest visual survives. A tap skips the burst and
 /// pending layout callbacks cannot resurrect a previous question's effect.
 class _StageState extends State<_Stage> with TickerProviderStateMixin {
   AnimationController? _clock;
@@ -177,10 +181,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
   bool _ending = false;
-  bool _bannerBelow = true;
   bool _lite = false;
   DateTime? _last;
   bool _moving = false;
+
+  // Only the full-screen burst holds the timer and swallows the first tap:
+  // sparks, rapid reuse and lingering hints leave the game interactive.
+  bool get _activating => _moving && !_ending && !_lite;
 
   Offset? _position(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
@@ -275,16 +282,23 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           : fallback;
       _from = origin == null ? fallback : box.globalToLocal(origin);
       if (!_from.isFinite) _from = fallback;
-      _bannerBelow = _to.dy < size.height * .5;
       _ending = ending;
       _lite = rapid || FxPolicy.isLite;
       _asset = _lite || ending ? null : asset;
       _moving = !FxPolicy.reduced(context);
       if (!_moving && ending) return;
-      final flightMs = ending ? 380 : (rapid ? 460 : 720);
-      final totalMs = label == null
-          ? flightMs
-          : (label.length > 28 ? 2200 : 1350);
+      final fullScreen = _moving && !ending && !_lite;
+      final flightMs = switch ((fullScreen, ending, rapid)) {
+        (true, _, _) => ItemActivation.duration.inMilliseconds,
+        (_, true, _) => 380,
+        (_, _, true) => 460,
+        _ => 720,
+      };
+      final totalMs = switch (label) {
+        null => flightMs,
+        _ when label.length > 28 => 2200,
+        _ => fullScreen ? flightMs : 1350,
+      };
       _clock?.dispose();
       final clock = _clock =
           AnimationController(
@@ -339,12 +353,26 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (visible && _text != null && FxPolicy.reduced(context))
-          Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => clear(),
-          ),
-        if (visible && _moving)
+        if (visible && _moving && !_ending && !_lite)
+          ItemActivation(
+            key: ValueKey(_generation),
+            type: type,
+            timeline: _flight!,
+            icon: _asset == null
+                ? Center(
+                    child: Icon(Icons.star_rounded, size: 90, color: accent),
+                  )
+                : Image.asset(
+                    _asset!,
+                    errorBuilder: (_, _, _) => Center(
+                      child: SizedBox.square(
+                        dimension: 52,
+                        child: CustomPaint(painter: PowerUpGlyph(type, accent)),
+                      ),
+                    ),
+                  ),
+          )
+        else if (visible && _moving)
           Positioned.fromRect(
             rect: _bounds,
             child: IgnorePointer(
@@ -360,62 +388,52 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                     _ending,
                     _lite,
                     _sparks,
-                    _asset != null,
                   ),
-                  child: _asset == null
-                      ? null
-                      : _FlyingItem(
-                          clock: _flight!,
-                          type: type,
-                          asset: _asset!,
-                          from: _from - _bounds.topLeft,
-                          to: _to - _bounds.topLeft,
-                        ),
                 ),
               ),
             ),
           ),
         if (visible && _text != null)
-          IgnorePointer(
-            child: SafeArea(
+          SafeArea(
+            minimum: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Padding(
+              padding: const EdgeInsets.only(
+                top: kToolbarHeight + AppSpacing.sm,
+              ),
               child: Align(
-                alignment: _bannerBelow
-                    ? const Alignment(0, .65)
-                    : const Alignment(0, -.65),
-                child: FractionallySizedBox(
-                  widthFactor: .86,
-                  child: Center(
-                    heightFactor: 1,
-                    child: Semantics(
-                      liveRegion: true,
-                      label: _text,
-                      excludeSemantics: true,
-                      child: FxPop(
-                        eventId: 'use:$type:$_generation',
-                        animateInitial: true,
-                        timeline: _banner,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: AppRadius.pillAll,
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Semantics(
+                    liveRegion: true,
+                    label: _text,
+                    excludeSemantics: true,
+                    child: FxPop(
+                      eventId: 'use:$type:$_generation',
+                      animateInitial: true,
+                      strength: .06,
+                      timeline: _banner,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.sm,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                              vertical: AppSpacing.sm,
-                            ),
-                            child: Text(
-                              _text!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(
-                                    color: ink,
-                                    fontWeight: FontWeight.w800,
-                                    decoration: TextDecoration.none,
-                                  ),
-                            ),
+                          child: Text(
+                            _text!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  color: ink,
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.none,
+                                ),
                           ),
                         ),
                       ),
@@ -425,57 +443,16 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
               ),
             ),
           ),
-      ],
-    );
-  }
-}
-
-/// Decode the same cached icon as the tray once, outside the frame builder.
-class _FlyingItem extends StatelessWidget {
-  const _FlyingItem({
-    required this.clock,
-    required this.type,
-    required this.asset,
-    required this.from,
-    required this.to,
-  });
-  final Animation<double> clock;
-  final String type, asset;
-  final Offset from, to;
-
-  @override
-  Widget build(BuildContext context) {
-    const side = 52.0;
-    return Align(
-      alignment: Alignment.topLeft,
-      child: AnimatedBuilder(
-        animation: clock,
-        child: Image.asset(
-          asset,
-          width: side,
-          height: side,
-          excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => SizedBox.square(
-            dimension: side,
-            child: CustomPaint(
-              painter: PowerUpGlyph(type, powerUpAccentColor(type)),
-            ),
+        // The first tap skips the animation without submitting an obscured
+        // answer. Static feedback leaves the game interactive.
+        if (visible && _text != null)
+          Listener(
+            behavior: _activating
+                ? HitTestBehavior.opaque
+                : HitTestBehavior.translucent,
+            onPointerDown: (_) => clear(),
           ),
-        ),
-        builder: (_, child) {
-          final pose = powerUpPose(type, from, to, clock.value);
-          return Transform.translate(
-            offset: pose.center - const Offset(side / 2, side / 2),
-            child: Transform.rotate(
-              angle: pose.angle,
-              child: Transform.scale(
-                scale: pose.scale,
-                child: Opacity(opacity: pose.opacity, child: child),
-              ),
-            ),
-          );
-        },
-      ),
+      ],
     );
   }
 }
@@ -491,13 +468,12 @@ class _FlightPainter extends CustomPainter {
     this.ending,
     this.lite,
     this.sparks,
-    this.hasSprite,
   ) : super(repaint: clock);
   final Animation<double> clock;
   final String type;
   final Color accent, ink;
   final Offset from, to;
-  final bool ending, lite, hasSprite;
+  final bool ending, lite;
   final int sparks;
   @override
   void paint(Canvas canvas, Size size) => drawPowerUpFlight(
@@ -511,7 +487,7 @@ class _FlightPainter extends CustomPainter {
     ending: ending,
     lite: lite,
     sparks: sparks,
-    hasSprite: hasSprite,
+    hasSprite: false,
   );
   @override
   bool shouldRepaint(_FlightPainter old) =>
@@ -523,7 +499,6 @@ class _FlightPainter extends CustomPainter {
       to != old.to ||
       ending != old.ending ||
       lite != old.lite ||
-      hasSprite != old.hasSprite ||
       sparks != old.sparks;
 }
 

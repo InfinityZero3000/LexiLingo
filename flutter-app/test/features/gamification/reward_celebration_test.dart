@@ -1,0 +1,227 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/achievements/domain/entities/unlocked_achievement.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_unlock_overlay.dart';
+import 'package:lexilingo_app/features/gamification/presentation/screens/league_ceremony_screen.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/rank_up_dialog.dart';
+import 'package:lottie/lottie.dart';
+
+Future<BuildContext> _home(WidgetTester tester) async {
+  await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+  return tester.element(find.byType(Scaffold));
+}
+
+void _expectBurst(WidgetTester tester, String asset) {
+  final player = tester.widget<LottieBuilder>(find.byType(LottieBuilder));
+  expect((player.lottie as AssetLottie).assetName, asset);
+  expect(player.repeat, isFalse);
+  expect(player.controller, isNotNull);
+}
+
+Future<void> _continue(WidgetTester tester) async {
+  final button = find.byType(FilledButton);
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+  await tester.pump();
+}
+
+void main() {
+  test('both ceremony assets decode as vector animations', () {
+    for (final name in ['rank-rise', 'badge-unlock']) {
+      final bytes = File('animation/$name.json').readAsBytesSync();
+      final composition = LottieComposition.parseJsonBytes(bytes);
+      expect(composition.layers, isNotEmpty);
+      expect(composition.images, isEmpty);
+      expect(composition.duration, greaterThan(Duration.zero));
+    }
+  });
+
+  testWidgets('equal, aliased, unknown and lower ranks never celebrate', (
+    tester,
+  ) async {
+    final context = await _home(tester);
+    for (final (oldRank, newRank) in [
+      (' GOLD ', 'gold'),
+      ('diamond', 'sapphire'),
+      ('sapphire', 'diamond'),
+      ('unknown', 'gold'),
+      ('bronze', 'unknown'),
+      ('master', 'ruby'),
+    ]) {
+      final done = RankUpDialog.show(
+        context,
+        oldRank: oldRank,
+        newRank: newRank,
+      );
+      await tester.pump();
+      expect(
+        find.byType(RankUpDialog),
+        findsNothing,
+        reason: '$oldRank to $newRank',
+      );
+      await done;
+    }
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('rank art stays after a single reveal, reduced=$reduced', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final done = RankUpDialog.show(
+        await _home(tester),
+        oldRank: 'silver',
+        newRank: 'gold',
+      );
+      await tester.pump();
+      if (reduced) {
+        expect(find.byType(LottieBuilder), findsNothing);
+        expect(FxFrameMonitor.instance.activeEffects, 0);
+      } else {
+        _expectBurst(tester, 'animation/rank-rise.json');
+      }
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(find.byType(LottieBuilder), findsNothing);
+      expect(
+        find.image(const AssetImage('assets/ranking/3-gold.png')),
+        findsOneWidget,
+      );
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+      await _continue(tester);
+      await done;
+      expect(find.byType(RankUpDialog), findsNothing);
+    });
+  }
+
+  for (final type in LeagueCeremonyType.values) {
+    testWidgets('weekly ${type.name} can be closed on a short viewport', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 350));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final promotion = type == LeagueCeremonyType.promotion;
+      var continued = 0;
+      final done = LeagueCeremonyScreen.show(
+        await _home(tester),
+        previousLeague: promotion ? 'sapphire' : 'master',
+        newLeague: 'amethyst',
+        type: type,
+        onContinue: () => continued++,
+      );
+      await tester.pump();
+      if (promotion) {
+        _expectBurst(tester, 'animation/rank-rise.json');
+      } else {
+        expect(find.byType(LottieBuilder), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+      await _continue(tester);
+      await tester.pumpAndSettle();
+      await done;
+      expect(continued, 1);
+      expect(find.byType(LeagueCeremonyScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('badge queue replaces real art and skips zero rewards', (
+    tester,
+  ) async {
+    var dismissed = 0;
+    final done = AchievementUnlockOverlay.show(
+      await _home(tester),
+      achievements: [
+        for (final id in ['game_champion', 'week_warrior'])
+          UnlockedAchievement(
+            id: id,
+            name: id,
+            description: 'Personal best',
+            category: 'games',
+            rarity: 'epic',
+            xpReward: 0,
+            gemsReward: 0,
+          ),
+      ],
+      onDismiss: () => dismissed++,
+    );
+    await tester.pump();
+    final first = find.image(
+      const AssetImage('assets/badges/game-champion.png'),
+    );
+    expect(first, findsOneWidget);
+    expect(find.byType(FxCount), findsNothing);
+    _expectBurst(tester, 'animation/badge-unlock.json');
+    await _continue(tester);
+    expect(first, findsNothing);
+    expect(
+      find.image(const AssetImage('assets/badges/streak7.png')),
+      findsOneWidget,
+    );
+    expect(dismissed, 0);
+    _expectBurst(tester, 'animation/badge-unlock.json');
+    await _continue(tester);
+    await tester.pumpAndSettle();
+    await done;
+    expect(dismissed, 1);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+  });
+
+  testWidgets('screen readers can finish reading before advancing', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          accessibleNavigation: true,
+          disableAnimations: true,
+        );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    var dismissals = 0;
+    final done = AchievementUnlockOverlay.show(
+      await _home(tester),
+      achievements: const [
+        UnlockedAchievement(
+          id: 'week_warrior',
+          name: 'Seven days',
+          description: 'Study every day',
+          category: 'streak',
+          rarity: 'rare',
+          xpReward: 75,
+          gemsReward: 0,
+        ),
+      ],
+      onDismiss: () => dismissals++,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(dismissals, 0);
+    expect(find.text('Seven days'), findsOneWidget);
+    expect(find.byType(LottieBuilder), findsNothing);
+    await _continue(tester);
+    await done;
+    expect(dismissals, 1);
+  });
+
+  testWidgets('an empty badge queue never opens a route', (tester) async {
+    final done = AchievementUnlockOverlay.show(
+      await _home(tester),
+      achievements: const [],
+      onDismiss: () {},
+    );
+    await tester.pump();
+    expect(find.byType(AchievementUnlockOverlay), findsNothing);
+    expect(tester.takeException(), isNull);
+    await done;
+  });
+}

@@ -160,13 +160,15 @@ class AchievementBadge extends StatelessWidget {
         maxHeightDiskCache: cacheSidePx,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholder: (_, __) => const Center(
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: LottieLoadingWidget.tiny(),
-          ),
-        ),
+        placeholder: (_, __) => MediaQuery.disableAnimationsOf(context)
+            ? _buildNewStyleBadge(context)
+            : const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: LottieLoadingWidget.tiny(),
+                ),
+              ),
         errorWidget: (context, url, error) {
           // Fallback to local asset or generated badge
           final lookupKey = (achievement.slug ?? achievement.id).trim();

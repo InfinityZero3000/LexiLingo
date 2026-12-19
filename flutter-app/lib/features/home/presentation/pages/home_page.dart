@@ -45,6 +45,8 @@ class _HomePageNewState extends State<HomePageNew> {
   LevelProvider? _levelProvider;
   StreakProvider? _streakProvider;
   bool _isDailyRewardDialogShowing = false;
+  bool _pendingDailyReward = false;
+  bool _presentingMilestone = false;
 
   @override
   void initState() {
@@ -91,44 +93,67 @@ class _HomePageNewState extends State<HomePageNew> {
     if (streak != null &&
         streak.isDailyRewardAvailable &&
         !_isDailyRewardDialogShowing) {
+      if (_presentingMilestone) {
+        _pendingDailyReward = true;
+        return;
+      }
       _isDailyRewardDialogShowing = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        showDailyRewardDialog(context, streakProvider).then((_) {
+        showDailyRewardDialog(context, streakProvider).whenComplete(() {
           _isDailyRewardDialogShowing = false;
+          _onLevelProviderChange();
         });
       });
     }
   }
 
   void _onLevelProviderChange() {
-    final levelProvider = _levelProvider;
-    if (levelProvider == null || !mounted) return;
-
-    if (levelProvider.showLevelUpDialog) {
-      levelProvider.dismissLevelUpDialog();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        LevelUpDialog.show(
-          context,
-          newLevel: levelProvider.displayLevel,
-          xpAwarded: levelProvider.displayXpForNextLevel,
-        );
-      });
+    final level = _levelProvider;
+    if (!mounted ||
+        level == null ||
+        _presentingMilestone ||
+        _isDailyRewardDialogShowing ||
+        (!level.showLevelUpDialog && !level.showRankUpDialog)) {
+      return;
     }
 
-    if (levelProvider.showRankUpDialog) {
-      final oldRank = levelProvider.previousRank;
-      levelProvider.dismissRankUpDialog();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || oldRank == null) return;
-        RankUpDialog.show(
-          context,
-          newRank: levelProvider.rank,
-          oldRank: oldRank,
-        );
-      });
-    }
+    // Dismissing either flag synchronously notifies this same listener.
+    // Present one route at a time, then drain any remaining milestone.
+    _presentingMilestone = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        if (level.showLevelUpDialog) {
+          level.dismissLevelUpDialog();
+          await LevelUpDialog.show(
+            context,
+            newLevel: level.displayLevel,
+            xpAwarded: level.displayXpForNextLevel,
+          );
+        } else if (level.showRankUpDialog) {
+          final oldRank = level.previousRank;
+          level.dismissRankUpDialog();
+          if (oldRank != null) {
+            await RankUpDialog.show(
+              context,
+              newRank: level.rank,
+              oldRank: oldRank,
+            );
+          }
+        }
+      } finally {
+        _presentingMilestone = false;
+        if (mounted) {
+          _onLevelProviderChange();
+          if (_pendingDailyReward && !_presentingMilestone) {
+            _pendingDailyReward = false;
+            _onStreakProviderChange();
+          }
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override

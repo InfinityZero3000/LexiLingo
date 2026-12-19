@@ -114,6 +114,38 @@ void main() {
       },
     );
 
+    test(
+      'unlock uses matching artwork without changing earned rewards',
+      () async {
+        final repo = _ScriptedRepo()
+          ..checkResult = (Completer<List<UnlockedAchievement>>()
+            ..complete([_unlocked()]))
+          ..mine = [_mine('other'), _mine('u', slug: 'game_champion')];
+        final provider = AchievementProvider(repository: repo);
+        final unlocked = await provider.checkAchievements();
+        expect(unlocked.single.slug, 'game_champion');
+        expect(unlocked.single.name, 'u');
+        expect(unlocked.single.xpReward, _unlocked().xpReward);
+        expect(provider.recentlyUnlocked, unlocked);
+      },
+    );
+
+    test('reset during artwork refresh discards a pending unlock', () async {
+      final mine = Completer<List<UserAchievementEntity>>();
+      final repo = _ScriptedRepo()
+        ..checkResult = (Completer<List<UnlockedAchievement>>()
+          ..complete([_unlocked()]))
+        ..mineQueue = [mine];
+      final provider = AchievementProvider(repository: repo);
+      final pending = provider.checkAchievements();
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.mineQueue, isEmpty);
+      provider.reset();
+      mine.complete([_mine('u')]);
+      expect(await pending, isEmpty);
+      expect(provider.recentlyUnlocked, isEmpty);
+    });
+
     test('a late check or unlock after reset leaves no popup behind', () async {
       final repo = _ScriptedRepo();
       final provider = AchievementProvider(repository: repo);
@@ -153,11 +185,12 @@ void main() {
   });
 }
 
-UserAchievementEntity _mine(String id) => UserAchievementEntity(
+UserAchievementEntity _mine(String id, {String? slug}) => UserAchievementEntity(
   id: id,
   achievement: AchievementEntity(
     id: id,
     name: id,
+    slug: slug,
     description: '',
     conditionType: 'x',
     conditionValue: 1,
@@ -202,7 +235,7 @@ UnlockedAchievement _unlocked() => const UnlockedAchievement(
   description: '',
   category: 'lesson',
   rarity: 'common',
-  xpReward: 0,
+  xpReward: 35,
   gemsReward: 0,
 );
 

@@ -152,13 +152,15 @@ class FxBurst extends StatelessWidget {
     this.animateInitial = false,
     this.timeline,
     this.priority = FxMilestonePriority.session
-  }) : _composed = false;
+  }) : _composed = false, _behind = false;
   const FxBurst._stage({
     required this.child,
     required this.eventId,
     required this.priority,
-    required this.timeline
-  }) : kind = FxKind.milestone,
+    required this.timeline,
+    required bool behind,
+  }) : _behind = behind,
+       kind = FxKind.milestone,
        tone = FxTone.warning,
        animateInitial = true,
        _composed = true;
@@ -166,7 +168,7 @@ class FxBurst extends StatelessWidget {
   final Object? eventId;
   final FxKind kind;
   final FxTone tone;
-  final bool animateInitial, _composed;
+  final bool animateInitial, _composed, _behind;
   final Animation<double>? timeline;
   final FxMilestonePriority priority;
 
@@ -185,17 +187,21 @@ class FxBurst extends StatelessWidget {
     priority: kind == FxKind.milestone ? priority : null,
     monitor: !_composed,
     haptic: kind == FxKind.micro ? null : FxHaptic.reward,
-    builder: (context, clock, lease) => CustomPaint(
-      foregroundPainter: clock == kAlwaysCompleteAnimation ? null : _Fan(
+    builder: (context, clock, lease) {
+      final fan = clock == kAlwaysCompleteAnimation ? null : _Fan(
         clock,
         lease,
         _seed(eventId!),
         tone.resolve(context),
         kind,
         (FxPolicy.particleCap(kind) * FxPolicy.density(context)).round()
-      ),
-      child: child
-    )
+      );
+      return CustomPaint(
+        painter: _behind ? fan : null,
+        foregroundPainter: _behind ? null : fan,
+        child: child,
+      );
+    }
   );
 }
 
