@@ -36,7 +36,7 @@ void main() {
       fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
       await tester.pump();
       await tester.pump(); // Start the ticker created after layout.
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 500));
       final burst = find.byType(ItemActivation);
       expect(tester.getSize(burst), size);
       expect(tester.widget<ItemActivation>(burst).icon, isA<Image>());
@@ -92,7 +92,7 @@ void main() {
   });
 
   testWidgets(
-    'only the 1200 ms burst pauses the clock, even with a long hint',
+    'only the 1600 ms burst pauses the clock, even with a long hint',
     (tester) async {
       final fx = PowerUpEffects();
       await tester.pumpWidget(MaterialApp(home: fx.wrap(const Scaffold())));
@@ -101,7 +101,7 @@ void main() {
       }, Offset.zero);
       await tester.pump();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1190));
+      await tester.pump(const Duration(milliseconds: 1590));
       expect(find.byType(ItemActivation), findsOneWidget);
       expect(fx.pausesCountdown, isTrue);
       await tester.pump(const Duration(milliseconds: 20));
@@ -109,7 +109,7 @@ void main() {
       expect(fx.pausesCountdown, isFalse);
       expect(find.byType(FxPop), findsOneWidget);
       expect(FxFrameMonitor.instance.activeEffects, 0);
-      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pump(const Duration(milliseconds: 700));
       expect(find.byType(FxPop), findsNothing);
     },
   );

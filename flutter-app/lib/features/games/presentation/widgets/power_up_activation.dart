@@ -288,7 +288,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       if (!_moving && ending) return;
       final fullScreen = _moving && !ending && !_lite;
       final flightMs = switch ((fullScreen, ending, rapid)) {
-        (true, _, _) => 1200,
+        (true, _, _) => ItemActivation.duration.inMilliseconds,
         (_, true, _) => 380,
         (_, _, true) => 460,
         _ => 720,
