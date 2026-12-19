@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/features/notifications/presentation/widgets/push_permission_card.dart';
@@ -310,16 +311,20 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: LinearProgressIndicator(
+                            child: LearningProgressMotion(
+                              scopeId: (widget.lessonId, provider.currentAttempt?.attemptId),
                               value: provider.progress,
-                              minHeight: 10,
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                AppColorRoles.primary(
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark,
+                              builder: (context, fraction) => LinearProgressIndicator(
+                                value: fraction,
+                                minHeight: 10,
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  AppColorRoles.primary(
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark,
+                                  ),
                                 ),
                               ),
                             ),
