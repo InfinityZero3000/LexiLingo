@@ -1,13 +1,11 @@
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
-import 'package:lexilingo_app/features/home/presentation/widgets/home_ui_components.dart' show homeMotion;
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/theme/app_tactile_theme.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/widgets/glassmorphic_components.dart'
-    as glass;
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/home/presentation/widgets/home_page/daily_goal_sheet.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
@@ -118,7 +116,8 @@ class StreakGoalStrip extends StatelessWidget {
                                                     },
                                                   ),
                                                   maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                   style: theme
                                                       .textTheme
                                                       .titleMedium
@@ -159,9 +158,12 @@ class StreakGoalStrip extends StatelessWidget {
                                               ),
                                         ),
                                         const SizedBox(height: 8),
-                                        _WeekDots(
-                                          activity: weekly,
-                                          isDark: isDark,
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: _WeekDots(
+                                            activity: weekly,
+                                            isDark: isDark,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -180,49 +182,63 @@ class StreakGoalStrip extends StatelessWidget {
                       endIndent: 12,
                       color: theme.colorScheme.outlineVariant,
                     ),
-                    Semantics(
-                      button: true,
-                      liveRegion: home.hasDailyXP,
-                      label: 'home.dailyGoalSemantics'.tr(
-                        namedArgs: {
-                          'earned': '$earnedXP',
-                          'goal': '$goalXP',
-                          'percent': '${(percentage * 100).round()}',
-                        },
-                      ),
-                      child: InkWell(
-                        borderRadius: const BorderRadius.horizontal(
-                          right: Radius.circular(AppRadius.lg),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 128),
+                      child: Semantics(
+                        button: true,
+                        liveRegion: home.hasDailyXP,
+                        label: 'home.dailyGoalSemantics'.tr(
+                          namedArgs: {
+                            'earned': '$earnedXP',
+                            'goal': '$goalXP',
+                            'percent': '${(percentage * 100).round()}',
+                          },
                         ),
-                        onTap: () => showDailyGoalSheet(context, home),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                            vertical: AppSpacing.md,
+                        child: InkWell(
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(AppRadius.lg),
                           ),
-                          child: ExcludeSemantics(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _GoalRing(
-                                  percentage: percentage,
-                                  isDark: isDark,
-                                ),
-                                const SizedBox(height: 6),
-                                FxCount(
-                                  value: home.hasDailyXP ? earnedXP : null,
-                                  eventId: earnedXP,
-                                  builder: (_, value) => Text(
-                                    '$value/$goalXP XP',
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: percentage >= 1
-                                          ? _success(isDark)
-                                          : AppColorRoles.primaryDeep(isDark),
+                          onTap: () => showDailyGoalSheet(context, home),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
+                            ),
+                            child: ExcludeSemantics(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _GoalRing(
+                                    key: ValueKey((
+                                      DateUtils.dateOnly(DateTime.now()),
+                                      goalXP,
+                                      home.hasDailyXP,
+                                    )),
+                                    percentage: percentage,
+                                    isDark: isDark,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  FxCount(
+                                    value: home.hasDailyXP ? earnedXP : null,
+                                    eventId: earnedXP,
+                                    builder: (_, value) => FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '$value/$goalXP XP',
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: percentage >= 1
+                                                  ? _success(isDark)
+                                                  : AppColorRoles.primaryDeep(
+                                                      isDark,
+                                                    ),
+                                            ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -350,7 +366,7 @@ class _WeekDots extends StatelessWidget {
 }
 
 class _GoalRing extends StatelessWidget {
-  const _GoalRing({required this.percentage, required this.isDark});
+  const _GoalRing({super.key, required this.percentage, required this.isDark});
 
   final double percentage;
   final bool isDark;
@@ -361,35 +377,47 @@ class _GoalRing extends StatelessWidget {
     final done = percentage >= 1;
     final accent = AppColorRoles.primary(isDark);
     final success = StreakGoalStrip._success(isDark);
-    final successDeep = isDark ? AppColors.successNeon : AppColors.greenSuccess;
-
-    // A small pop the moment the goal completes — keyed on `done`, so it
-    // fires once per transition and never loops.
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(done),
-      tween: Tween(begin: done ? 0.8 : 1, end: 1),
-      duration: homeMotion(context, 500),
-      curve: Curves.elasticOut,
-      builder: (context, scale, child) =>
-          Transform.scale(scale: scale, child: child),
-      child: glass.AnimatedProgressRing(
-        progress: percentage,
-        size: 56,
-        strokeWidth: 6,
-        duration: homeMotion(context, 800),
-        backgroundColor: (done ? success : accent).withValues(alpha: 0.15),
-        gradientColors: done
-            ? [success, successDeep]
-            : AppColorRoles.primaryGradient(isDark),
-        child: done
-            ? Icon(Icons.check_rounded, color: success, size: 24)
-            : Text(
-                '${(percentage * 100).round()}%',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColorRoles.primaryDeep(isDark),
+    final color = done ? success : accent;
+    return FxBurst(
+      eventId: done ? 'daily-goal-complete' : null,
+      kind: FxKind.micro,
+      tone: FxTone.success,
+      child: LearningProgressMotion(
+        scopeId: 'goal',
+        value: percentage,
+        builder: (context, fraction) => SizedBox.square(
+          dimension: 56,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: CircularProgressIndicator(
+                  value: fraction,
+                  strokeWidth: 6,
+                  strokeCap: StrokeCap.round,
+                  color: color,
+                  backgroundColor: color.withValues(alpha: .15),
                 ),
               ),
+              if (done)
+                Icon(Icons.check_rounded, color: success, size: 24)
+              else
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${(fraction * 100).round()}%',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColorRoles.primaryDeep(isDark),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
