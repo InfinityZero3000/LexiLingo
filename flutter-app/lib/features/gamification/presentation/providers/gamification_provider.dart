@@ -71,6 +71,7 @@ class GamificationProvider extends ChangeNotifier {
   int _inventoryRequest = 0;
   String? _inventoryError;
   final Set<String> _usingInventoryIds = {};
+  bool isUsingInventory(String id) => _usingInventoryIds.contains(id);
 
   List<InventoryItemEntity> get inventory => _inventory;
 
@@ -191,9 +192,16 @@ class GamificationProvider extends ChangeNotifier {
   /// previous account and is dropped.
   int _epoch = 0;
 
+  @override
+  void dispose() {
+    _epoch++;
+    super.dispose();
+  }
+
   /// Drops every per-user value so the next account never sees the last one's.
   void reset() {
     _epoch++;
+    _usingInventoryIds.clear();
     _walletRequest++;
     _walletFreshness.invalidate();
     _inventoryFreshness.invalidate();
@@ -555,10 +563,12 @@ class GamificationProvider extends ChangeNotifier {
     String? gameItemId,
     List<String?>? scrambleSlots,
     String? lessonAttemptId,
+    bool refreshInBackground = false,
   }) async {
     // The shop card and the inventory sheet can both ask for the same copy.
     if (!_usingInventoryIds.add(inventoryId)) return null;
     final epoch = _epoch;
+    var refreshing = false;
     try {
       final effects = await _repository.useItem(
         inventoryId,
@@ -567,7 +577,21 @@ class GamificationProvider extends ChangeNotifier {
         scrambleSlots: scrambleSlots,
         lessonAttemptId: lessonAttemptId,
       );
-      if (effects != null && epoch == _epoch) await loadInventory();
+      if (effects != null && epoch == _epoch) {
+        final refresh = loadInventory();
+        if (refreshInBackground) {
+          // Let the game apply the confirmed effect now. Keep the inventory
+          // ID locked until its quantity has been reconciled.
+          refreshing = true;
+          unawaited(refresh.whenComplete(() {
+            if (epoch != _epoch) return;
+            _usingInventoryIds.remove(inventoryId);
+            notifyListeners();
+          }));
+        } else {
+          await refresh;
+        }
+      }
       return epoch == _epoch ? effects : null;
     } catch (e) {
       debugPrint('Error using item: $e');
@@ -575,7 +599,7 @@ class GamificationProvider extends ChangeNotifier {
       if (epoch == _epoch) unawaited(loadInventory());
       return null;
     } finally {
-      _usingInventoryIds.remove(inventoryId);
+      if (!refreshing && epoch == _epoch) _usingInventoryIds.remove(inventoryId);
     }
   }
 
@@ -602,6 +626,7 @@ class GamificationProvider extends ChangeNotifier {
         ? null
         : await useItemWithEffects(
             owned.id,
+            refreshInBackground: true,
             gameSessionId: gameSessionId,
             gameItemId: gameItemId,
             scrambleSlots: scrambleSlots,

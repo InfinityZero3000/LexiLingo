@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_powerup_tray.dart';
@@ -26,9 +29,13 @@ class _FakeRepository implements GamificationRepository {
   List<String?>? lastScrambleSlots;
   String? lastPurchasedItemId;
   bool failInventoryAfterPurchase = false;
+  Completer<void>? consumption;
+  Completer<void>? refresh;
+  int useCalls = 0;
 
   @override
   Future<List<InventoryItemEntity>> getInventory() async {
+    if (refresh != null) await refresh!.future;
     if (failInventoryAfterPurchase && lastPurchasedItemId != null) {
       throw Exception('offline');
     }
@@ -43,7 +50,9 @@ class _FakeRepository implements GamificationRepository {
     List<String?>? scrambleSlots,
     String? lessonAttemptId,
   }) async {
+    useCalls++;
     lastUsedInventoryId = inventoryId;
+    if (consumption != null) await consumption!.future;
     lastScrambleSlots = scrambleSlots;
     return useItemEffects;
   }
@@ -132,6 +141,63 @@ void main() {
     priceGems: 10,
     iconUrl: '',
     effectType: ShopItemEntity.effectTimeFreeze,
+  );
+
+  testWidgets(
+    'confirmed use plays while inventory is pending, without a spinner or repeat charge',
+    (tester) async {
+      final repo = _FakeRepository(
+        items: [
+          _powerUpItem(
+            id: 'a',
+            itemType: ShopItemEntity.effectTimeFreeze,
+            quantity: 2,
+          ),
+        ],
+        useItemEffects: const {'seconds': 10},
+      );
+      final provider = GamificationProvider(repository: repo);
+      await provider.loadInventory();
+      final fx = PowerUpEffects();
+      await tester.pumpWidget(
+        _wrap(
+          provider,
+          GamePowerUpTray(
+            feedback: fx,
+            availableTypes: const [ShopItemEntity.effectTimeFreeze],
+            onUse: (_, _) => true,
+          ),
+        ),
+      );
+      await tester.pump();
+      repo.consumption = Completer<void>();
+      repo.refresh = Completer<void>();
+      final button = find.byKey(const ValueKey('owned_a'));
+      await tester.tap(button);
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: button,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(ItemActivation), findsNothing);
+      repo.consumption!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ItemActivation), findsOneWidget);
+      expect(provider.isLoadingInventory, isTrue);
+      expect(provider.isUsingInventory('a'), isTrue);
+      expect(await provider.useItemWithEffects('a'), isNull);
+      expect(repo.useCalls, 1);
+      repo.refresh!.complete();
+      await tester.pump();
+      expect(provider.isUsingInventory('a'), isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(ItemActivation), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
   );
 
   test('quick-buy uses an owned copy instead of selling another', () async {

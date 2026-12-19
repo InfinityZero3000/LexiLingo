@@ -1,13 +1,56 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 
+class _SlowBundle extends CachingAssetBundle {
+  final bytes = Completer<ByteData>();
+
+  @override
+  Future<ByteData> load(String key) => bytes.future;
+}
+
 void main() {
+  testWidgets('cold and failed game assets still paint a full-screen burst', (
+    tester,
+  ) async {
+    final bundle = _SlowBundle();
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: bundle,
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: ItemActivation(
+            type: 'slow_test',
+            timeline: AlwaysStoppedAnimation(.3),
+            icon: null,
+            fallbackColor: Colors.blue,
+          ),
+        ),
+      ),
+    );
+    final painted = find.descendant(
+      of: find.byType(ItemActivation),
+      matching: find.byType(CustomPaint),
+    );
+    expect(painted, findsOneWidget);
+    expect(
+      tester.getSize(painted),
+      tester.getSize(find.byType(ItemActivation)),
+    );
+    bundle.bytes.completeError(StateError('offline'));
+    await tester.pump();
+    await tester.pump();
+    expect(painted, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('all consumable types and bundles have a one-shot composition', () {
     for (final type in ShopItemEntity.appSupportedTypes) {
       if (type == ShopItemEntity.effectAvatar) continue;

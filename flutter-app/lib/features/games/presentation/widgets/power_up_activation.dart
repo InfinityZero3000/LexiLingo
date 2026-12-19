@@ -358,6 +358,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             key: ValueKey(_generation),
             type: type,
             timeline: _flight!,
+            fallbackColor: accent,
             icon: _asset == null
                 ? Center(
                     child: Icon(Icons.star_rounded, size: 90, color: accent),
