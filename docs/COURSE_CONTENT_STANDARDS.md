@@ -343,6 +343,8 @@ Kết quả đến nay:
 | IELTS General Training (B2) | 21% | 87 câu viết lại, `level_fit` fits, 8/8 kiểm tra cổng đạt | codex 3 vòng + 1 lượt nhỏ (68/87 → 62/68 → 22/24 → 11/12), giải mù 51/51 khớp sau khi sửa 3 câu `MULTI` |
 | IELTS Academic (C1) | 31% | 151 câu viết lại, `level_fit` fits (≥ 10% từ B2+), 8/8 kiểm tra cổng đạt | codex trên **bản nháp** (4 vòng), giải mù 80/80 khớp; prod chỉ ghi một lần |
 | IELTS Starter (A2) | 39% | 125 câu viết lại, `level_fit` 4,6% (trước 19,7%), 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng), giải mù 61/61 khớp |
+| English for Beginners (A1) | 59% | 120 câu viết lại, `level_fit` 5,1%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 99 → 118 → 120/120 sau sửa), giải mù 56/56 khớp |
+| Everyday English (A2) | 46% | 120 câu viết lại, `level_fit` 3,5%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 98 → 114 → sửa nốt), giải mù 62/62 khớp |
 
 Quy trình từ Academic: review và giải mù chạy trên **file nháp**, sửa đến khi sạch rồi mới ghi prod
 một lần (ghi nhiều lần làm mọi bài về `needs_review` mỗi vòng). Lỗi hay gặp, nên tránh ngay từ khi viết:
@@ -351,4 +353,4 @@ câu sửa lỗi gõ tay phải nói đổi từ hoặc thì nào (luật `item-
 khóa C1 cần ≥ 10% từ B2 trở lên (đoạn đọc lặp theo từng câu nên nâng đoạn đọc là hiệu quả nhất).
 32 câu sửa lỗi của Writing Mastery và Preparation đã được thêm chỉ dẫn; 7 bài `needs_review` ở ba khóa nhỏ đã
 review lại và duyệt (còn `level_fit` của English Grammar Foundations ở sát ngưỡng, đã có từ trước).
-Các khóa cũ còn lại (`legacy`) chưa viết lại; thứ tự theo tỉ lệ đạt thấp nhất.
+Còn `legacy`: Advanced English Mastery, Upper-Intermediate, Pre-Intermediate và Business English Professional (mỗi khóa 15 bài). Lỗi lặp lại nhiều nhất ở bản viết lại thứ hai trở đi: đề viết thiếu "In English" (nay luôn ghi rõ) và lời giải thích dạng "X is plural" không đặt trong dấu nháy (trông như mẫu lỗi).
