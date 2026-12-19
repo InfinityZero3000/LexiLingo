@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
@@ -12,11 +13,13 @@ class CelebrationOverlay extends StatefulWidget {
   final bool show;
   final VoidCallback? onComplete;
   final Duration duration;
+  final Widget Function(Animation<double>)? effectBuilder;
 
   const CelebrationOverlay({
     super.key,
     required this.child,
     this.show = false,
+    this.effectBuilder,
     this.onComplete,
     this.duration = const Duration(seconds: 4),
   });
@@ -87,12 +90,19 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
       if (_controller != null)
         Positioned.fill(
           child: IgnorePointer(
-            child: Lottie.asset(
-              'animation/Confetti.json',
-              controller: _controller,
-              fit: BoxFit.cover,
-              repeat: false,
-            ),
+            child:
+                widget.effectBuilder?.call(_controller!) ??
+                Lottie.asset(
+                  'animation/Confetti.json',
+                  controller: _controller,
+                  fit: BoxFit.cover,
+                  repeat: false,
+                  frameBuilder: (_, child, loaded) => loaded == null
+                      ? MotionPulse(_controller!, color: Colors.amber)
+                      : child,
+                  errorBuilder: (_, _, _) =>
+                      MotionPulse(_controller!, color: Colors.amber),
+                ),
           ),
         ),
     ],
@@ -204,10 +214,14 @@ class _CelebrationScreenState extends State<CelebrationScreen> {
                   child: ElevatedButton(
                     onPressed: widget.onContinue,
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.lg,
+                      ),
                       backgroundColor: theme.colorScheme.primary,
                       foregroundColor: theme.colorScheme.onPrimary,
-                      shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.mdAll,
+                      ),
                     ),
                     child: Text(
                       'Continue',

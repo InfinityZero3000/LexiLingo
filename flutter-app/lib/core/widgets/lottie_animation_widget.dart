@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
+import 'celebration_widget.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
@@ -162,6 +165,45 @@ class LottieAnimationWidget extends StatelessWidget {
     this.duration,
   }) : animation = LottieAnimation.flame;
 
+  Widget _placeholder() {
+    final sz = Size(width ?? 80, height ?? 80);
+    Widget fallback;
+    switch (animation) {
+      case LottieAnimation.pulseLoader:
+      case LottieAnimation.spinningDots:
+      case LottieAnimation.sandyLoading:
+        fallback = Center(
+          child: SizedBox(
+            width: sz.shortestSide * 0.6,
+            height: sz.shortestSide * 0.6,
+            child: const CircularProgressIndicator(strokeWidth: 3),
+          ),
+        );
+      case LottieAnimation.successCheck:
+        fallback = Icon(
+          Icons.check_circle_rounded,
+          size: sz.shortestSide,
+          color: AppColors.greenSuccess,
+        );
+      case LottieAnimation.heartbeat:
+        fallback = Icon(
+          Icons.favorite_rounded,
+          size: sz.shortestSide,
+          color: AppColors.error,
+        );
+      case LottieAnimation.starBurst:
+      case LottieAnimation.levelUpOrbit:
+        fallback = Icon(
+          Icons.star_rounded,
+          size: sz.shortestSide,
+          color: AppColors.warning,
+        );
+      default:
+        fallback = const SizedBox.shrink();
+    }
+    return SizedBox(width: sz.width, height: sz.height, child: fallback);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Lottie.asset(
@@ -175,51 +217,16 @@ class LottieAnimationWidget extends StatelessWidget {
       onLoaded: onLoaded,
       frameRate: const FrameRate(60),
       renderCache: RenderCache.raster,
-      errorBuilder: (context, error, stackTrace) {
-        final sz = Size(width ?? 80, height ?? 80);
-        Widget fallback;
-        switch (animation) {
-          case LottieAnimation.pulseLoader:
-          case LottieAnimation.spinningDots:
-          case LottieAnimation.sandyLoading:
-            fallback = Center(
-              child: SizedBox(
-                width: sz.shortestSide * 0.6,
-                height: sz.shortestSide * 0.6,
-                child: const CircularProgressIndicator(strokeWidth: 3),
-              ),
-            );
-          case LottieAnimation.successCheck:
-            fallback = Icon(
-              Icons.check_circle_rounded,
-              size: sz.shortestSide,
-              color: AppColors.greenSuccess,
-            );
-          case LottieAnimation.heartbeat:
-            fallback = Icon(
-              Icons.favorite_rounded,
-              size: sz.shortestSide,
-              color: AppColors.error,
-            );
-          case LottieAnimation.starBurst:
-          case LottieAnimation.levelUpOrbit:
-            fallback = Icon(
-              Icons.star_rounded,
-              size: sz.shortestSide,
-              color: AppColors.warning,
-            );
-          default:
-            fallback = const SizedBox.shrink();
-        }
-        return SizedBox(width: sz.width, height: sz.height, child: fallback);
-      },
+      frameBuilder: (_, child, loaded) =>
+          loaded == null ? _placeholder() : child,
+      errorBuilder: (_, _, _) => _placeholder(),
     );
   }
 }
 
 /// Animated Success Dialog
 /// Shows a success animation with optional message
-class AnimatedSuccessDialog extends StatelessWidget {
+class AnimatedSuccessDialog extends StatefulWidget {
   final String? title;
   final String? message;
   final VoidCallback? onDismiss;
@@ -240,6 +247,7 @@ class AnimatedSuccessDialog extends StatelessWidget {
     String? message,
     Duration autoCloseDuration = const Duration(seconds: 2),
   }) async {
+    MotionAssets.warm(context, [LottieAnimation.successCheck.path]);
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -252,15 +260,33 @@ class AnimatedSuccessDialog extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Auto close after duration
-    Future.delayed(autoCloseDuration, () {
-      if (context.mounted) {
+  State<AnimatedSuccessDialog> createState() => _AnimatedSuccessDialogState();
+}
+
+class _AnimatedSuccessDialogState extends State<AnimatedSuccessDialog> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.autoCloseDuration, () {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
         Navigator.of(context).pop();
-        onDismiss?.call();
+        widget.onDismiss?.call();
       }
     });
+  }
 
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.title;
+    final message = widget.message;
     return Dialog(
       backgroundColor: Colors.transparent,
       child: Container(
@@ -276,7 +302,7 @@ class AnimatedSuccessDialog extends StatelessWidget {
             if (title != null) ...[
               const SizedBox(height: 16),
               Text(
-                title!,
+                title,
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
@@ -286,7 +312,7 @@ class AnimatedSuccessDialog extends StatelessWidget {
             if (message != null) ...[
               const SizedBox(height: 8),
               Text(
-                message!,
+                message,
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
@@ -300,7 +326,7 @@ class AnimatedSuccessDialog extends StatelessWidget {
 
 /// Animated Celebration Overlay
 /// Full screen celebration with star burst
-class StarBurstOverlay extends StatefulWidget {
+class StarBurstOverlay extends StatelessWidget {
   final Widget child;
   final bool showCelebration;
   final VoidCallback? onAnimationComplete;
@@ -313,50 +339,23 @@ class StarBurstOverlay extends StatefulWidget {
   });
 
   @override
-  State<StarBurstOverlay> createState() => _StarBurstOverlayState();
-}
-
-class _StarBurstOverlayState extends State<StarBurstOverlay> {
-  bool _showAnimation = false;
-
-  @override
-  void didUpdateWidget(StarBurstOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.showCelebration && !oldWidget.showCelebration) {
-      _triggerAnimation();
-    }
-  }
-
-  void _triggerAnimation() {
-    setState(() => _showAnimation = true);
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (mounted) {
-        setState(() => _showAnimation = false);
-        widget.onAnimationComplete?.call();
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        widget.child,
-        if (_showAnimation)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Center(
-                child: Lottie.asset(
-                  LottieAnimation.starBurst.path,
-                  width: 200,
-                  height: 200,
-                  repeat: false,
-                  renderCache: RenderCache.raster,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => CelebrationOverlay(
+    show: showCelebration,
+    duration: const Duration(milliseconds: 1500),
+    onComplete: onAnimationComplete,
+    effectBuilder: (clock) => Center(
+      child: SizedBox.square(
+        dimension: 200,
+        child: Lottie.asset(
+          LottieAnimation.starBurst.path,
+          controller: clock,
+          repeat: false,
+          frameBuilder: (_, child, loaded) =>
+              loaded == null ? MotionPulse(clock, color: Colors.amber) : child,
+          errorBuilder: (_, _, _) => MotionPulse(clock, color: Colors.amber),
+        ),
+      ),
+    ),
+    child: child,
+  );
 }

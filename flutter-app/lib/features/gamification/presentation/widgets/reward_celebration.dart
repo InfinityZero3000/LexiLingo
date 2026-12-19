@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,16 @@ enum RewardMoment { rank, badge, demotion }
 /// A single, finite reveal. The backdrop follows the medal, even in a short
 /// landscape viewport or when large text pushes the content into a scroller.
 class RewardCelebration extends StatelessWidget {
+  static String _path(RewardMoment moment) => moment == RewardMoment.rank
+      ? 'animation/rank-rise.json'
+      : 'animation/badge-unlock.json';
+
+  static void warm(BuildContext context, RewardMoment moment) {
+    if (moment != RewardMoment.demotion) {
+      MotionAssets.warm(context, [_path(moment)]);
+    }
+  }
+
   const RewardCelebration({
     super.key,
     required this.moment,
@@ -262,13 +273,15 @@ class _MedalLight extends StatelessWidget {
                     if (burst)
                       RepaintBoundary(
                         child: Lottie.asset(
-                          moment == RewardMoment.rank
-                              ? 'animation/rank-rise.json'
-                              : 'animation/badge-unlock.json',
+                          RewardCelebration._path(moment),
                           controller: clock,
                           repeat: false,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          frameBuilder: (_, child, loaded) => loaded == null
+                              ? MotionPulse(clock, color: accent)
+                              : child,
+                          errorBuilder: (_, _, _) =>
+                              MotionPulse(clock, color: accent),
                         ),
                       ),
                   ],

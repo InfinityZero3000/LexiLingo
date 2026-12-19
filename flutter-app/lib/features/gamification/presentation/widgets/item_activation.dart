@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -24,13 +25,8 @@ class ItemActivation extends StatelessWidget {
 
   static String _path(String type) => 'animation/use-$type.json';
 
-  static Future<void> prepare(String type) async {
-    try {
-      await AssetLottie(_path(type)).load();
-    } catch (_) {
-      // A later activation can retry. Missing art never blocks gameplay.
-    }
-  }
+  static void warm(BuildContext context, Iterable<String?> types) =>
+      MotionAssets.warm(context, types.whereType<String>().map(_path));
 
   static Widget bundleBurst() =>
       const _OneShot(type: 'bundle', asset: null, route: null, onDone: null);
@@ -193,6 +189,7 @@ class _OneShotState extends State<_OneShot>
     }
     return ItemActivation(
       timeline: _clock,
+      fallbackColor: const Color(0xff9162ff),
       type: widget.type,
       icon: widget.asset == null
           ? null

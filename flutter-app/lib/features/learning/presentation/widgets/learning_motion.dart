@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lottie/lottie.dart';
@@ -20,6 +21,9 @@ enum LearningCue {
   const LearningCue(this.name, this.ms);
   final String name;
   final int ms;
+  String get path => 'animation/$name.json';
+  static void warm(BuildContext context, Iterable<LearningCue> cues) =>
+      MotionAssets.warm(context, cues.map((cue) => cue.path));
   Duration get duration => Duration(milliseconds: ms);
 }
 
@@ -126,12 +130,28 @@ class CueArt extends StatelessWidget {
     this.clock, {
     super.key,
     required this.size,
-    this.fallback = const SizedBox.shrink(),
+    this.fallback,
   });
   final LearningCue cue;
   final Animation<double> clock;
   final double size;
-  final Widget fallback;
+  final Widget? fallback;
+
+  Widget get placeholder =>
+      fallback ??
+      MotionPulse(
+        clock,
+        color: cue == LearningCue.lost ? Colors.redAccent : Colors.amber,
+        icon: switch (cue) {
+          LearningCue.correct => Icons.check_circle_rounded,
+          LearningCue.lost => Icons.heart_broken_rounded,
+          LearningCue.unlock => Icons.lock_open_rounded,
+          LearningCue.enrolled => Icons.menu_book_rounded,
+          LearningCue.five ||
+          LearningCue.ten => Icons.local_fire_department_rounded,
+          _ => Icons.emoji_events_rounded,
+        },
+      );
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
@@ -140,10 +160,12 @@ class CueArt extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: Lottie.asset(
-            'animation/${cue.name}.json',
+            cue.path,
             controller: clock,
             repeat: false,
-            errorBuilder: (_, _, _) => fallback,
+            frameBuilder: (_, child, loaded) =>
+                loaded == null ? placeholder : child,
+            errorBuilder: (_, _, _) => placeholder,
           ),
         ),
       ),

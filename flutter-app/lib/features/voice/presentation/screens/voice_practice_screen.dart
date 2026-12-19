@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:io';
@@ -99,6 +100,10 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
   }
 
   Future<void> _startRecording() async {
+    MotionAssets.warm(context, [
+      LottieAnimation.pulseLoader.path,
+      LottieAnimation.successCheck.path,
+    ]);
     if (_phraseController.text.trim().isEmpty) {
       _showError('voice.enterPhraseFirst'.tr());
       return;

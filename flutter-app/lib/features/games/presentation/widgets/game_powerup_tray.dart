@@ -77,15 +77,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
       if (mounted) {
         context.read<GamificationProvider>().ensureInventoryLoaded();
         // Start after first paint. At most two fetches, just this game.
-        final queue = widget.availableTypes.toSet().iterator;
-        Future<void> warm() async {
-          while (mounted && !FxPolicy.reduced(context) && !FxPolicy.isLite &&
-              queue.moveNext()) {
-            await ItemActivation.prepare(queue.current);
-          }
-        }
-        unawaited(warm());
-        unawaited(warm());
+        ItemActivation.warm(context, widget.availableTypes);
       }
     });
   }
@@ -405,7 +397,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
     final itemType = widget.itemType;
     if (!FxPolicy.reduced(context) && !FxPolicy.isLite) {
       // A tap can overtake the preload queue. Lottie coalesces equal keys.
-      unawaited(ItemActivation.prepare(itemType));
+      ItemActivation.warm(context, [itemType]);
     }
     final onUsed = widget.onUsed;
     final box = context.findRenderObject();

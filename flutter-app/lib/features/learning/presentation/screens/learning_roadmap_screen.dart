@@ -133,6 +133,11 @@ class _LearningRoadmapScreenState extends State<LearningRoadmapScreen>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        LearningCue.warm(context, [
+          LearningCue.correct,
+          LearningCue.unlock,
+          LearningCue.unit,
+        ]);
         context.read<LearningProvider>().loadRoadmap(widget.courseId);
       }
     });
