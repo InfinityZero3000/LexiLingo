@@ -72,6 +72,11 @@ class _RecordingVocabularyRepository extends Fake
   }
 
   @override
+  Future<Either<Failure, List<UserVocabularyEntity>>> getDeckItems(
+    String deckId,
+  ) async => Right(due);
+
+  @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDueVocabulary({
     int limit = 20,
   }) async {
@@ -210,6 +215,51 @@ void main() {
       vocabularyRepository: repository,
       finishWait: finishWait,
     );
+
+    test(
+      'deck completion waits for the last confirmed write and resets',
+      () async {
+        final repository = _RecordingVocabularyRepository()
+          ..due = [due('a')]
+          ..submitGate = Completer<void>();
+        final provider = build(repository);
+        addTearDown(provider.dispose);
+        await provider.startDeckSession(deckId: 'test');
+        final observed = <bool>[];
+        provider.addListener(() => observed.add(provider.completedDeck));
+
+        final saving = provider.submitReview(ReviewQuality.good);
+        await Future<void>.delayed(Duration.zero);
+        expect(provider.completedDeck, isFalse);
+        repository.submitGate!.complete();
+        await saving;
+        expect(provider.completedDeck, isTrue);
+        expect(provider.currentSession!.totalXpEarned, 5);
+        await provider.startReviewSession();
+        expect(provider.completedDeck, isFalse);
+        expect(observed.first, isFalse);
+      },
+    );
+
+    for (final scenario in ['limited', 'failed', 'missing']) {
+      test('a $scenario deck finishes only the session', () async {
+        final repository = _RecordingVocabularyRepository()
+          ..due = [due('a'), due('b', word: 'other')];
+        if (scenario == 'failed') repository.failSubmits = 10;
+        if (scenario == 'missing') repository.missingItems.add('other');
+        final provider = build(repository);
+        addTearDown(provider.dispose);
+        await provider.startDeckSession(
+          deckId: 'test',
+          limit: scenario == 'limited' ? 1 : 2,
+        );
+        while (provider.currentSession!.currentCard != null) {
+          await provider.submitReview(ReviewQuality.good);
+        }
+        expect(provider.currentSession!.isCompleted, isTrue);
+        expect(provider.completedDeck, isFalse);
+      });
+    }
 
     test('shows the next card before the server has answered', () async {
       final repository = _RecordingVocabularyRepository()

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,11 @@ class FlashcardReviewScreen extends StatefulWidget {
 class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _slideController;
-  bool _submitting = false;
+  ReviewQuality? _selected;
+  bool get _submitting => _selected != null;
+  bool get _static => FxPolicy.reduced(context) || FxPolicy.isLite;
+  DateTime? _finishing;
+  bool _showingSummary = false;
 
   @override
   void initState() {
@@ -41,6 +46,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
 
     // Start review session
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<FlashcardProvider>();
       if (!provider.hasSession) {
         provider.startReviewSession();
@@ -57,48 +63,83 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
   Future<void> _handleReview(ReviewQuality quality) async {
     // The buttons only lock once the provider is loading, which is after the
     // card has flown out; a second tap in that window rated the card twice.
-    if (_submitting) return;
-    _submitting = true;
     final provider = context.read<FlashcardProvider>();
-
+    final session = provider.currentSession;
+    if (_submitting ||
+        !provider.isCardFlipped ||
+        session?.currentCard == null) {
+      return;
+    }
+    final epoch = provider.resetEpoch;
+    setState(() => _selected = quality);
     try {
-      await _slideController.forward();
-      await provider.submitReview(quality);
-
-      if (provider.currentSession?.isCompleted ?? false) {
-        if (mounted) {
-          if (provider.unsavedCount > 0) {
-            AppNotifier.warning(
-              'flashcard.unsavedResults'.tr(
-                namedArgs: {'count': '${provider.unsavedCount}'},
-              ),
-            );
-          }
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) =>
-                  SessionCompleteScreen(session: provider.currentSession!),
-            ),
-          );
-        }
+      if (!_static) await _slideController.forward(from: 0).orCancel;
+      if (!mounted ||
+          provider.isStale(epoch) ||
+          session!.startedAt != provider.currentSession?.startedAt ||
+          session.currentCard != provider.currentSession?.currentCard ||
+          ModalRoute.of(context)?.isActive == false) {
         return;
       }
-      if (mounted) _slideController.reset();
+      await provider.submitReview(quality);
+      if (mounted &&
+          !provider.isStale(epoch) &&
+          provider.currentSession?.startedAt == session.startedAt) {
+        _finishing = session.startedAt;
+      }
+    } on TickerCanceled {
+      // Disposed during the exit.
     } finally {
-      _submitting = false;
+      if (mounted) {
+        _slideController.reset();
+        setState(() => _selected = null);
+      }
     }
   }
 
-  void _openSpeakingPractice() {
+  void _finish(FlashcardProvider provider, ReviewSessionEntity session) {
+    if (!mounted ||
+        _showingSummary ||
+        ModalRoute.isCurrentOf(context) == false ||
+        provider.currentSession?.startedAt != session.startedAt) {
+      return;
+    }
+    _showingSummary = true;
+    if (provider.unsavedCount > 0) {
+      AppNotifier.warning(
+        'flashcard.unsavedResults'.tr(
+          namedArgs: {'count': '${provider.unsavedCount}'},
+        ),
+      );
+    }
+    final deck = provider.completedDeck;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) =>
+            SessionCompleteScreen(session: session, completedDeck: deck),
+      ),
+    );
+  }
+
+  Future<void> _openSpeakingPractice() async {
+    if (_submitting) return;
     final provider = context.read<FlashcardProvider>();
-    Navigator.of(context).push(
+    final session = provider.currentSession;
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ChangeNotifierProvider.value(
           value: provider,
-          child: const VocabularySpeakingPracticeScreen(),
+          child: const VocabularySpeakingPracticeScreen(returnToDeck: true),
         ),
       ),
     );
+    // A speaking review can complete the same deck. This route owns the summary.
+    if (mounted &&
+        ModalRoute.isCurrentOf(context) == true &&
+        session?.startedAt == provider.currentSession?.startedAt &&
+        provider.currentSession?.isCompleted == true) {
+      setState(() => _finishing = session?.startedAt);
+    }
   }
 
   @override
@@ -227,6 +268,17 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
                   child: CircularProgressIndicator(strokeWidth: 3),
                 );
               }
+              // A dialog can cover the route while the final save settles.
+              // Resume only when this screen owns navigation again.
+              if (!_submitting &&
+                  !provider.isSaving &&
+                  !_showingSummary &&
+                  session.startedAt == _finishing &&
+                  ModalRoute.isCurrentOf(context) != false) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _finish(provider, session),
+                );
+              }
               return Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -242,61 +294,94 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
               );
             }
 
-            return SafeArea(
-              child: Column(
-                children: [
-                  // Session Header (Progress, Stats)
-                  SessionHeader(session: session),
-
-                  // Flashcard on its pile — fixed position, never shifts
-                  // when the buttons appear.
-                  Expanded(
-                    child: Align(
-                      alignment: const Alignment(0, -0.15),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 28),
-                        child: ReviewDeck(
-                          behind: session.remainingCards - 1,
-                          exit: _slideController,
-                          child: FlashcardWidget(
-                            // A new word gets a new widget, face up. Reusing
-                            // the old one flipped it back over 600ms and
-                            // showed the new word's answer on the way.
-                            key: ValueKey(currentCard.userVocabulary.id),
-                            card: currentCard,
-                            isFlipped: provider.isCardFlipped,
-                            onTap: () {
-                              provider.flipCard();
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Review Quality Buttons — always occupies space to keep card fixed
-                  Visibility(
-                    visible: provider.isCardFlipped,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: AnimatedSlide(
+            final card = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+              child: ReviewDeck(
+                behind: session.remainingCards - 1,
+                exit: _slideController,
+                child: FlashcardWidget(
+                  key: ValueKey((
+                    session.startedAt,
+                    currentCard.userVocabulary.id,
+                  )),
+                  card: currentCard,
+                  isFlipped: provider.isCardFlipped,
+                  onTap: () {
+                    if (!_submitting) provider.flipCard();
+                  },
+                ),
+              ),
+            );
+            final buttons = ReviewQualityButtons(
+              onQualitySelected: _handleReview,
+              selected: _selected,
+              isLoading: provider.isLoading || _submitting,
+            );
+            final ratings = Visibility(
+              visible: provider.isCardFlipped,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: _static
+                  ? buttons
+                  : AnimatedSlide(
                       offset: provider.isCardFlipped
                           ? Offset.zero
-                          : const Offset(0, 0.3),
-                      duration: const Duration(milliseconds: 300),
+                          : const Offset(0, .12),
+                      duration: const Duration(milliseconds: 210),
                       curve: Curves.easeOutCubic,
                       child: AnimatedOpacity(
-                        opacity: provider.isCardFlipped ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 250),
-                        child: ReviewQualityButtons(
-                          onQualitySelected: _handleReview,
-                          isLoading: provider.isLoading,
-                        ),
+                        opacity: provider.isCardFlipped ? 1 : 0,
+                        duration: const Duration(milliseconds: 160),
+                        child: buttons,
                       ),
                     ),
-                  ),
-                ],
+            );
+            return SafeArea(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final compact =
+                      box.maxHeight < 540 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 20;
+                  final header = SessionHeader(session: session);
+                  if (compact) {
+                    return Column(
+                      children: [
+                        header,
+                        Expanded(
+                          child: SingleChildScrollView(
+                            key: ValueKey((
+                              session.startedAt,
+                              session.reviewedCards,
+                            )),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height:
+                                      box.maxHeight.clamp(260.0, 390.0) * .8,
+                                  child: card,
+                                ),
+                                ratings,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [
+                      header,
+                      Expanded(
+                        child: Align(
+                          alignment: const Alignment(0, -.15),
+                          child: card,
+                        ),
+                      ),
+                      ratings,
+                    ],
+                  );
+                },
               ),
             );
           },
@@ -308,19 +393,19 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
   void _showExitDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('flashcard.exitReviewTitle'.tr()),
         content: Text('flashcard.exitReviewMessage'.tr()),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text('common.cancel'.tr()),
           ),
           TextButton(
             onPressed: () {
               final provider = context.read<FlashcardProvider>();
               provider.endSession();
-              Navigator.of(context).pop(); // Close dialog
+              Navigator.of(dialogContext).pop(); // Close dialog
               Navigator.of(context).pop(); // Close screen
             },
             child: Text(

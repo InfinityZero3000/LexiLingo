@@ -20,22 +20,22 @@ Future<void> openTodayPlanTask(BuildContext context, TodayPlanTask task) async {
       await Navigator.of(context).pushNamed('/vocabulary/review');
       return;
     case TodayPlanDestination.courseList:
-      LearnerRoute.push(context, (_) => const CourseListScreen());
+      await LearnerRoute.push(context, (_) => const CourseListScreen());
       return;
     case TodayPlanDestination.games:
-      Navigator.of(context).pushNamed('/games');
+      await Navigator.of(context).pushNamed('/games');
       return;
     case TodayPlanDestination.lexi:
-      Navigator.of(context).pushNamed('/lexi');
+      await Navigator.of(context).pushNamed('/lexi');
       return;
     case TodayPlanDestination.voice:
-      LearnerRoute.push(context, (_) => const VoicePracticeScreen());
+      await LearnerRoute.push(context, (_) => const VoicePracticeScreen());
       return;
     case TodayPlanDestination.news:
-      Navigator.of(context).pushNamed('/news');
+      await Navigator.of(context).pushNamed('/news');
       return;
     case TodayPlanDestination.podcast:
-      Navigator.of(context).pushNamed('/podcast');
+      await Navigator.of(context).pushNamed('/podcast');
       return;
   }
 }

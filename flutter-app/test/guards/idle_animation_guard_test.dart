@@ -10,8 +10,6 @@ const _allowed = <String, String>{
       'spinner, dots, heartbeat: shown only while loading or active',
   'lib/core/widgets/glassmorphic_components.dart':
       'flame and shimmer: shown only while active or loading',
-  'lib/features/home/presentation/widgets/home_ui_components.dart':
-      'SkeletonLoader: only while content loads',
   'lib/features/lexi_chat/presentation/widgets/duplex_voice_panel.dart':
       'live voice session',
   'lib/features/lexi_chat/presentation/widgets/lexi_typing_indicator.dart':

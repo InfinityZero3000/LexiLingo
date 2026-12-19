@@ -24,10 +24,13 @@ class QuizReviewScreen extends StatefulWidget {
 }
 
 class _QuizReviewScreenState extends State<QuizReviewScreen> {
+  bool _ready = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<QuizProvider>();
       if (!provider.hasSession && !provider.isLoading) {
         (widget.sessionStarter ?? (p) => p.startQuizSession())(provider);
@@ -36,20 +39,34 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
   }
 
   Future<void> _handleAdvance(QuizProvider provider) async {
+    if (!provider.isAnswered || provider.isComplete) return;
     final wasLast = provider.currentQuestionNumber >= provider.totalQuestions;
     provider.next();
     if (wasLast) {
       await provider.finishPending();
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => SessionCompleteScreen(
-            session: provider.buildSummary(),
-            isQuiz: true,
-          ),
-        ),
-      );
+      if (mounted && provider.isComplete) setState(() => _ready = true);
     }
+  }
+
+  void _finish(QuizProvider provider) {
+    if (!mounted ||
+        !_ready ||
+        !provider.isComplete ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _ready = false;
+    final summary = provider.buildSummary();
+    final deck = provider.completedDeck;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => SessionCompleteScreen(
+          session: summary,
+          completedDeck: deck,
+          isQuiz: true,
+        ),
+      ),
+    );
   }
 
   @override
@@ -97,6 +114,14 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
             }
 
             final question = provider.currentQuestion;
+            if (provider.isComplete) {
+              if (_ready && ModalRoute.isCurrentOf(context) != false) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _finish(provider),
+                );
+              }
+              return Center(child: Text('flashcard.savingResults'.tr()));
+            }
             if (question == null) {
               return Center(child: Text('vocabQuiz.empty'.tr()));
             }

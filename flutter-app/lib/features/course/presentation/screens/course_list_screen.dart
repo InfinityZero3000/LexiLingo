@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
@@ -1466,21 +1467,23 @@ class _HorizontalCourseCard extends StatelessWidget {
                       const SizedBox(height: 5),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.pill),
-                        child: LinearProgressIndicator(
-                          value: ((course.userProgress ?? 0) / 100).clamp(
-                            0.0,
-                            1.0,
-                          ),
-                          backgroundColor: isDark
-                              ? AppColors.grey700
-                              : AppColors.grey200,
-                          minHeight: 5,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            _getProgressColor(
-                              course.userProgress ?? 0,
-                              isDark: isDark,
-                            ),
-                          ),
+                        child: LearningProgressMotion(
+                          scopeId: course.id,
+                          value: (course.userProgress ?? 0) / 100,
+                          builder: (context, fraction) =>
+                              LinearProgressIndicator(
+                                value: fraction,
+                                backgroundColor: isDark
+                                    ? AppColors.grey700
+                                    : AppColors.grey200,
+                                minHeight: 5,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  _getProgressColor(
+                                    course.userProgress ?? 0,
+                                    isDark: isDark,
+                                  ),
+                                ),
+                              ),
                         ),
                       ),
                     ],
@@ -1628,7 +1631,7 @@ class _HorizontalCourseCard extends StatelessWidget {
           Text(
             progress >= 100
                 ? 'course.completed'.tr()
-                : '${progress.toStringAsFixed(0)}%',
+                : '${LearningProgressMotion.percentLabel(progress)}%',
             style: _chipStyle(context, compact)?.copyWith(
               color: _getProgressColor(
                 progress,

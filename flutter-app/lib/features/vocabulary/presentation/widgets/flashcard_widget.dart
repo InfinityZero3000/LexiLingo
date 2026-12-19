@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -44,10 +45,21 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
     );
   }
 
+  bool get _static => FxPolicy.reduced(context) || FxPolicy.isLite;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_static) _flipController.value = widget.isFlipped ? 1 : 0;
+  }
+
   @override
   void didUpdateWidget(FlashcardWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isFlipped != oldWidget.isFlipped) {
+    if (widget.card.userVocabulary.id != oldWidget.card.userVocabulary.id ||
+        _static) {
+      _flipController.value = widget.isFlipped ? 1 : 0;
+    } else if (widget.isFlipped != oldWidget.isFlipped) {
       if (widget.isFlipped) {
         _flipController.forward();
       } else {
@@ -64,6 +76,10 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
 
   @override
   Widget build(BuildContext context) {
+    // Build each visible face at most once per widget update. Building both
+    // up front could start the hidden audio prompt.
+    Widget? front;
+    Widget? back;
     return GestureDetector(
       onTap: widget.onTap,
       child: RepaintBoundary(
@@ -78,14 +94,20 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, 0.001) // Perspective
-                ..rotateY(angle),
+                ..rotateY(angle)
+                ..scaleByDouble(
+                  1 - .045 * sin(angle),
+                  1 - .045 * sin(angle),
+                  1,
+                  1,
+                ),
               child: isBackVisible
                   ? Transform(
                       alignment: Alignment.center,
                       transform: Matrix4.identity()..rotateY(pi),
-                      child: _buildCardBack(),
+                      child: back ??= RepaintBoundary(child: _buildCardBack()),
                     )
-                  : _buildCardFront(),
+                  : (front ??= RepaintBoundary(child: _buildCardFront())),
             );
           },
         ),
@@ -117,134 +139,145 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
         horizontal: AppSpacing.xl,
         vertical: AppSpacing.xl,
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CefrBadge(
-            level: vocabulary.difficultyLevel,
-            size: CefrBadgeSize.large,
-          ),
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                CefrBadge(
+                  level: vocabulary.difficultyLevel,
+                  size: CefrBadgeSize.large,
+                ),
 
-          const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-          if (hasGeneralTag) ...[
-            // Hidden word placeholder for audio questions
-            Expanded(
-              child: Center(
-                child: Column(
+                if (hasGeneralTag) ...[
+                  // Hidden word placeholder for audio questions
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 90,
+                          height: 90,
+                          decoration: BoxDecoration(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SpeakIconButton(
+                            text: vocabulary.word,
+                            size: 48,
+                            color: Theme.of(context).colorScheme.primary,
+                            autoplay: true,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'vocabulary.audioQuestionHint'.tr(),
+                          style: Theme.of(context).textTheme.bodyLarge!
+                              .copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant
+                                    .withValues(alpha: 0.7),
+                                fontWeight: FontWeight.w500,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  // Word
+                  Text(
+                    vocabulary.word,
+                    style: const TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Pronunciation with Speak Button
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (vocabulary.pronunciation != null)
+                        Flexible(
+                          child: Text(
+                            vocabulary.pronunciation!,
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      // TTS Speak Button
+                      SpeakIconButton(
+                        text: vocabulary.word,
+                        size: 24,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Part of speech
+                  Text(
+                    vocabulary.partOfSpeech,
+                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                // Tap hint
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: SpeakIconButton(
-                        text: vocabulary.word,
-                        size: 48,
-                        color: Theme.of(context).colorScheme.primary,
-                        autoplay: true,
-                      ),
+                    Icon(
+                      Icons.touch_app,
+                      size: 20,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'vocabulary.audioQuestionHint'.tr(),
-                      style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                        fontWeight: FontWeight.w500,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'vocabulary.tapToReveal'.tr(),
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ],
                 ),
-              ),
-            ),
-          ] else ...[
-            // Word
-            Text(
-              vocabulary.word,
-              style: const TextStyle(
-                fontSize: 38,
-                fontWeight: FontWeight.bold,
-                letterSpacing: -0.5,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-
-            const SizedBox(height: 16),
-
-            // Pronunciation with Speak Button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (vocabulary.pronunciation != null)
-                  Text(
-                    vocabulary.pronunciation!,
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                const SizedBox(width: 8),
-                // TTS Speak Button
-                SpeakIconButton(
-                  text: vocabulary.word,
-                  size: 24,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
               ],
             ),
-
-            const SizedBox(height: 8),
-
-            // Part of speech
-            Text(
-              vocabulary.partOfSpeech,
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-
-            const Spacer(),
-          ],
-
-          // Tap hint
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.touch_app,
-                size: 20,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'vocabulary.tapToReveal'.tr(),
-                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -299,15 +332,17 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (vocabulary.pronunciation != null)
-                          Text(
-                            vocabulary.pronunciation!,
-                            style: Theme.of(context).textTheme.bodyLarge!
-                                .copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                  fontStyle: FontStyle.italic,
-                                ),
+                          Flexible(
+                            child: Text(
+                              vocabulary.pronunciation!,
+                              style: Theme.of(context).textTheme.bodyLarge!
+                                  .copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                            ),
                           ),
                         const SizedBox(width: 8),
                         SpeakIconButton(

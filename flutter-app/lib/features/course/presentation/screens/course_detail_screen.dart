@@ -1,3 +1,5 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/network/course_network_image.dart';
@@ -244,6 +246,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                     if (course.isEnrolled == true) ...[
                       const SizedBox(height: AppSpacing.lg),
                       _ProgressPanel(
+                        courseId: course.id,
                         percent: course.userProgress ?? 0,
                         onRoadmap: () => Navigator.push(
                           context,
@@ -402,7 +405,21 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     BuildContext context,
     CourseProvider provider,
   ) async {
-    await StartLearningLauncher.open(context, courseId: widget.courseId);
+    final before = provider.courseDetail;
+    final joining =
+        before?.id == widget.courseId && before?.isEnrolled == false;
+    await StartLearningLauncher.open(
+      context,
+      courseId: widget.courseId,
+      sessionBuilder: (target) => LearningSessionScreen(
+        courseId: target.courseId,
+        lessonId: target.firstLessonId,
+        newlyEnrolled:
+            joining &&
+            !target.alreadyEnrolled &&
+            target.courseId == widget.courseId,
+      ),
+    );
     if (!mounted) return;
     provider.loadCourseDetail(widget.courseId);
   }
@@ -579,14 +596,29 @@ class _DetailError extends StatelessWidget {
 class _ProgressPanel extends StatelessWidget {
   final double percent;
   final VoidCallback onRoadmap;
-  const _ProgressPanel({required this.percent, required this.onRoadmap});
+  final String courseId;
+  const _ProgressPanel({
+    required this.courseId,
+    required this.percent,
+    required this.onRoadmap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    return LearningProgressMotion(
+      scopeId: courseId,
+      value: percent / 100,
+      builder: _buildPanel,
+    );
+  }
+
+  Widget _buildPanel(BuildContext context, double fraction) {
+    final displayedPercent = LearningProgressMotion.percentLabel(
+      fraction * 100,
+    );
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final accent = AppColorRoles.primary(isDark);
-    final fraction = (percent / 100).clamp(0.0, 1.0);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -617,7 +649,7 @@ class _ProgressPanel extends StatelessWidget {
                         strokeCap: StrokeCap.round,
                       ),
                       Text(
-                        '${percent.toStringAsFixed(0)}%',
+                        '$displayedPercent%',
                         style: theme.textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: accent,
@@ -640,7 +672,7 @@ class _ProgressPanel extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         'course.userProgressPercent'.tr(
-                          namedArgs: {'percent': percent.toStringAsFixed(0)},
+                          namedArgs: {'percent': displayedPercent},
                         ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -945,7 +977,15 @@ class _LessonTile extends StatelessWidget {
       color: isNext ? primary.withValues(alpha: isDark ? 0.08 : 0.05) : null,
       child: ListTile(
         minTileHeight: kMinTapTarget + 8,
-        leading: _lessonIcon(context, isLocked, isCompleted, isDark),
+        leading: FxPop(
+          key: ValueKey((courseId, lesson.id)),
+          eventId: isCompleted
+              ? 'done'
+              : isLocked
+              ? null
+              : 'open',
+          child: _lessonIcon(context, isLocked, isCompleted, isDark),
+        ),
         title: Text(
           lesson.title,
           style: theme.textTheme.bodyLarge?.copyWith(

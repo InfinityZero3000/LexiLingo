@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -11,7 +15,7 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 enum _MistakeFilter { all, unreviewed, reviewed }
 
-class MistakeNotebookPage extends StatefulWidget {
+class MistakeNotebookPage extends StatelessWidget {
   final MistakeNotebookRepository repository;
 
   const MistakeNotebookPage({
@@ -20,14 +24,105 @@ class MistakeNotebookPage extends StatefulWidget {
   });
 
   @override
-  State<MistakeNotebookPage> createState() => _MistakeNotebookPageState();
+  Widget build(BuildContext context) {
+    final id = context.select<AuthProvider?, String?>(
+      (auth) => auth?.currentUser?.id,
+    );
+    return _Notebook(key: ValueKey(id), repository: repository);
+  }
 }
 
-class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
+class _Notebook extends StatefulWidget {
+  const _Notebook({super.key, required this.repository});
+  final MistakeNotebookRepository repository;
+  @override
+  State<_Notebook> createState() => _MistakeNotebookPageState();
+}
+
+class _MistakeNotebookPageState extends State<_Notebook> {
   List<MistakeNotebookEntry> _entries = const [];
   _MistakeFilter _filter = _MistakeFilter.all;
   bool _isLoading = true;
   bool _loadFailed = false;
+  int _request = 0;
+  final _pending = <String>{};
+  Object? _cleared;
+  GlobalKey<SliverAnimatedListState> _list = GlobalKey();
+  String? get _learner => context.read<AuthProvider?>()?.currentUser?.id;
+
+  void _filterBy(_MistakeFilter filter) {
+    if (_filter == filter) return;
+    setState(() {
+      _filter = filter;
+      _list = GlobalKey();
+    });
+  }
+
+  // Keep the outgoing row in its original slot while the remaining rows
+  // move up. A refresh that also changes membership starts a fresh sliver.
+  void _replaceEntries(List<MistakeNotebookEntry> entries, String? marked) {
+    final pending = _entries.where((e) => !e.isReviewed);
+    final reviewed = {
+      for (final e in entries)
+        if (e.isReviewed) e.id: e,
+    };
+    if (entries.isEmpty || reviewed.length != entries.length) {
+      _cleared = null;
+    } else if (marked != null &&
+        pending.any((e) => e.id == marked) &&
+        pending.every((e) => reviewed.containsKey(e.id))) {
+      _cleared = (marked, reviewed[marked]!.reviewCount);
+    }
+    final before = _filteredEntries;
+    _entries = entries;
+    final after = _filteredEntries;
+    final list = _list.currentState;
+    final ids = after.map((e) => e.id).toList();
+    if (listEquals(before.map((e) => e.id).toList(), ids)) return;
+    if (_filter != _MistakeFilter.all &&
+        list != null &&
+        !FxPolicy.reduced(context) &&
+        !FxPolicy.isLite) {
+      final leaving = _filter == _MistakeFilter.unreviewed
+          ? reviewed
+          : {
+              for (final e in entries)
+                if (!e.isReviewed) e.id: e,
+            };
+      final remaining = [
+        for (final e in before)
+          if (!leaving.containsKey(e.id)) e.id,
+      ];
+      if (listEquals(remaining, ids)) {
+        for (int i = before.length - 1; i >= 0; i--) {
+          final row = leaving[before[i].id];
+          if (row == null) continue;
+          list.removeItem(
+            i,
+            (_, animation) => ExcludeSemantics(
+              child: IgnorePointer(
+                child: SizeTransition(
+                  sizeFactor: animation.drive(
+                    CurveTween(
+                      curve: const Interval(0, .65, curve: Curves.easeInOut),
+                    ),
+                  ),
+                  axisAlignment: -1,
+                  child: FadeTransition(
+                    opacity: animation,
+                    child: _card(row, departing: true),
+                  ),
+                ),
+              ),
+            ),
+            duration: const Duration(milliseconds: 380),
+          );
+        }
+        return;
+      }
+    }
+    _list = GlobalKey();
+  }
 
   @override
   void initState() {
@@ -35,7 +130,9 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
     _loadEntries();
   }
 
-  Future<void> _loadEntries({bool showSpinner = true}) async {
+  Future<void> _loadEntries({bool showSpinner = true, String? marked}) async {
+    final request = ++_request;
+    final learner = _learner;
     if (showSpinner && _entries.isEmpty) setState(() => _isLoading = true);
     var failed = false;
     var entries = _entries;
@@ -44,32 +141,67 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
     } catch (_) {
       failed = true;
     }
-    if (!mounted) return;
+    if (!mounted || request != _request || learner != _learner) return;
+    if (failed &&
+        entries.isNotEmpty &&
+        ModalRoute.isCurrentOf(context) != false) {
+      AppNotifier.error(
+        'errors.loadFailed'.tr(),
+        actionLabel: 'common.retry'.tr(),
+        onAction: () {
+          if (mounted && learner == _learner) _loadEntries(showSpinner: false);
+        },
+      );
+    }
     setState(() {
-      _entries = entries;
+      if (!failed) _replaceEntries(entries, marked);
       _loadFailed = failed && entries.isEmpty;
       _isLoading = false;
     });
   }
 
-  Future<void> _mutate(Future<void> Function() change) async {
+  Future<void> _mutate(
+    String id,
+    Future<void> Function() change, {
+    bool reviewing = false,
+  }) async {
+    if (!_pending.add(id)) return;
+    final learner = _learner;
     try {
-      await change();
-    } catch (_) {
-      if (!mounted) return;
-      AppNotifier.error('errors.submitFailed'.tr());
+      try {
+        await change();
+      } catch (_) {
+        if (!mounted || learner != _learner) return;
+        reviewing = false;
+        AppNotifier.error('errors.submitFailed'.tr());
+      }
+      if (mounted && learner == _learner) {
+        await _loadEntries(showSpinner: false, marked: reviewing ? id : null);
+      }
+    } finally {
+      _pending.remove(id);
     }
-    if (!mounted) return;
-    await _loadEntries(showSpinner: false);
   }
 
-  Future<void> _markReviewed(String id) =>
-      _mutate(() => widget.repository.markReviewed(id));
-
-  Future<void> _reopen(String id) =>
-      _mutate(() => widget.repository.reopen(id));
+  Widget _card(MistakeNotebookEntry entry, {bool departing = false}) => Padding(
+    key: ValueKey(entry.id),
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: _MistakeCard(
+      entry: entry,
+      departing: departing,
+      onMarkReviewed: () => _mutate(
+        entry.id,
+        () => widget.repository.markReviewed(entry.id),
+        reviewing: true,
+      ),
+      onReopen: () =>
+          _mutate(entry.id, () => widget.repository.reopen(entry.id)),
+      onDelete: () => _deleteEntry(entry),
+    ),
+  );
 
   Future<void> _deleteEntry(MistakeNotebookEntry entry) async {
+    final learner = _learner;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -90,9 +222,9 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
         ],
       ),
     );
-    if (shouldDelete != true) return;
+    if (!mounted || learner != _learner || shouldDelete != true) return;
 
-    await _mutate(() => widget.repository.delete(entry.id));
+    await _mutate(entry.id, () => widget.repository.delete(entry.id));
   }
 
   List<MistakeNotebookEntry> get _filteredEntries {
@@ -112,6 +244,7 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
 
   @override
   Widget build(BuildContext context) {
+    final rows = _filteredEntries;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -132,33 +265,50 @@ class _MistakeNotebookPageState extends State<MistakeNotebookPage> {
             ? _NotebookError(onRetry: _loadEntries)
             : RefreshIndicator(
                 onRefresh: () => _loadEntries(showSpinner: false),
-                child: ListView(
+                child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  children: [
-                    _NotebookHeader(
-                      total: _entries.length,
-                      unreviewed: _unreviewedCount,
-                      reviewed: _reviewedCount,
-                    ),
-                    const SizedBox(height: 14),
-                    _FilterRow(
-                      selected: _filter,
-                      onChanged: (filter) => setState(() => _filter = filter),
-                    ),
-                    const SizedBox(height: 14),
-                    if (_filteredEntries.isEmpty)
-                      _NotebookEmptyState(hasAnyEntry: _entries.isNotEmpty)
-                    else
-                      for (final entry in _filteredEntries) ...[
-                        _MistakeCard(
-                          entry: entry,
-                          onMarkReviewed: () => _markReviewed(entry.id),
-                          onReopen: () => _reopen(entry.id),
-                          onDelete: () => _deleteEntry(entry),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _NotebookHeader(
+                              cleared: _cleared,
+                              total: _entries.length,
+                              unreviewed: _unreviewedCount,
+                              reviewed: _reviewedCount,
+                            ),
+                            const SizedBox(height: 14),
+                            _FilterRow(selected: _filter, onChanged: _filterBy),
+                          ],
                         ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: _filter != _MistakeFilter.all
+                          ? SliverAnimatedList(
+                              key: _list,
+                              initialItemCount: rows.length,
+                              itemBuilder: (_, index, animation) =>
+                                  _card(rows[index]),
+                            )
+                          : SliverList.list(
+                              children: [for (final row in rows) _card(row)],
+                            ),
+                    ),
+                    if (rows.isEmpty)
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverToBoxAdapter(
+                          child: _NotebookEmptyState(
+                            hasAnyEntry: _entries.isNotEmpty,
+                          ),
+                        ),
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 ),
               ),
@@ -201,7 +351,9 @@ class _NotebookError extends StatelessWidget {
 }
 
 class _NotebookHeader extends StatelessWidget {
+  final Object? cleared;
   const _NotebookHeader({
+    required this.cleared,
     required this.total,
     required this.unreviewed,
     required this.reviewed,
@@ -228,10 +380,17 @@ class _NotebookHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              AppIconTile(
-                icon: PhosphorIconsFill.notebook,
-                color: accent,
-                size: 46,
+              FxBurst(
+                eventId: cleared,
+                kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
+                tone: FxTone.success,
+                child: AppIconTile(
+                  icon: total > 0 && unreviewed == 0
+                      ? Icons.task_alt_rounded
+                      : PhosphorIconsFill.notebook,
+                  color: accent,
+                  size: 46,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -262,21 +421,21 @@ class _NotebookHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: _HeaderMetric(
-                  value: '$total',
+                  value: total,
                   label: 'mistakeNotebook.total'.tr(),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _HeaderMetric(
-                  value: '$unreviewed',
+                  value: unreviewed,
                   label: 'mistakeNotebook.toReview'.tr(),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _HeaderMetric(
-                  value: '$reviewed',
+                  value: reviewed,
                   label: 'mistakeNotebook.reviewed'.tr(),
                 ),
               ),
@@ -291,7 +450,7 @@ class _NotebookHeader extends StatelessWidget {
 class _HeaderMetric extends StatelessWidget {
   const _HeaderMetric({required this.value, required this.label});
 
-  final String value;
+  final int value;
   final String label;
 
   @override
@@ -307,13 +466,18 @@ class _HeaderMetric extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+          FxCount(
+            value: value,
+            eventId: value,
+            semanticLabel: '$label $value',
+            builder: (context, count) => Text(
+              '$count',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -450,12 +614,14 @@ class _NotebookEmptyState extends StatelessWidget {
 class _MistakeCard extends StatelessWidget {
   const _MistakeCard({
     required this.entry,
+    required this.departing,
     required this.onMarkReviewed,
     required this.onReopen,
     required this.onDelete,
   });
 
   final MistakeNotebookEntry entry;
+  final bool departing;
   final VoidCallback onMarkReviewed;
   final VoidCallback onReopen;
   final VoidCallback onDelete;
@@ -510,10 +676,13 @@ class _MistakeCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Text(
-                dateText,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColorRoles.textSecondary(isDark),
+              Flexible(
+                child: Text(
+                  dateText,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColorRoles.textSecondary(isDark),
+                  ),
                 ),
               ),
             ],
@@ -557,21 +726,28 @@ class _MistakeCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          Row(
+          Wrap(
+            spacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (entry.isReviewed) ...[
-                Flexible(child: _ReviewedPill(reviewCount: entry.reviewCount)),
-                const SizedBox(width: AppSpacing.sm),
+              FxPop(
+                animateInitial: departing,
+                eventId: entry.isReviewed
+                    ? (entry.id, entry.reviewCount)
+                    : null,
+                strength: .08,
+                child: entry.isReviewed
+                    ? _ReviewedPill(reviewCount: entry.reviewCount)
+                    : OutlinedButton(
+                        onPressed: onMarkReviewed,
+                        child: Text('mistakeNotebook.markReviewed'.tr()),
+                      ),
+              ),
+              if (entry.isReviewed && !departing)
                 TextButton(
                   onPressed: onReopen,
                   child: Text('mistakeNotebook.reopen'.tr()),
                 ),
-              ] else
-                OutlinedButton(
-                  onPressed: onMarkReviewed,
-                  child: Text('mistakeNotebook.markReviewed'.tr()),
-                ),
-              const Spacer(),
               IconButton(
                 tooltip: 'mistakeNotebook.delete'.tr(),
                 onPressed: onDelete,

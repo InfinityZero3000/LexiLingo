@@ -12,13 +12,20 @@ class FxCelebrationStage extends StatelessWidget {
     this.priority = FxMilestonePriority.session,
     this.animateInitial = false,
     this.timeline,
+    this.duration,
     this.heroBuilder,
+    this.artBuilder,
     this.onComplete,
   });
   final Widget hero, body;
+  final Duration? duration;
 
-  /// Compose custom artwork with the stage's existing timeline and hero.
-  final Widget Function(Animation<double> clock, Widget hero)? heroBuilder;
+  /// Wraps the burst and hero, so artwork can sit behind and around them.
+  final Widget Function(Animation<double> clock, Widget foreground)?
+  heroBuilder;
+
+  /// Replaces the hero inside the pop while the burst is live.
+  final Widget Function(Animation<double> clock, Widget hero)? artBuilder;
   final Object? eventId;
   final FxIntensity intensity;
   final FxMilestonePriority priority;
@@ -31,12 +38,12 @@ class FxCelebrationStage extends StatelessWidget {
     eventId: eventId,
     animateInitial: animateInitial,
     timeline: timeline,
-    duration: Duration(
-      milliseconds: intensity == FxIntensity.grand ? 1450 : 1100,
-    ),
+    duration:
+        duration ??
+        Duration(milliseconds: intensity == FxIntensity.grand ? 1450 : 1100),
     haptic: FxHaptic.reward,
     onComplete: onComplete,
-    builder: (_, clock, _) {
+    builder: (_, clock, lease) {
       final active = clock == kAlwaysCompleteAnimation ? null : eventId;
       Animation<double> slice(double start, double end) =>
           clock.drive(CurveTween(curve: Interval(start, end)));
@@ -51,7 +58,15 @@ class FxCelebrationStage extends StatelessWidget {
           eventId: active,
           timeline: slice(0, .32),
           strength: intensity == FxIntensity.grand ? .28 : .18,
-          child: hero,
+          child: active == null || artBuilder == null
+              ? hero
+              : lease == null
+              ? artBuilder!(clock, hero)
+              : ListenableBuilder(
+                  listenable: lease,
+                  builder: (_, _) =>
+                      lease.isActive ? artBuilder!(clock, hero) : hero,
+                ),
         ),
       );
       return Column(

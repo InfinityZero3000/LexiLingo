@@ -20,11 +20,13 @@ class SessionCompleteScreen extends StatefulWidget {
   /// Only a quiz has an answer key. Other sessions can mix self-ratings
   /// and speaking practice, so a percentage would be misleading.
   final bool isQuiz;
+  final bool completedDeck;
 
   const SessionCompleteScreen({
     super.key,
     required this.session,
     this.isQuiz = false,
+    this.completedDeck = false,
   });
 
   @override
@@ -61,7 +63,8 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
       final streakProvider = context.read<StreakProvider>();
       await streakProvider.updateStreak();
       if (!mounted || _sessionId != id) return;
-      if (streakProvider.milestoneJustReached) {
+      if (ModalRoute.isCurrentOf(context) != false &&
+          streakProvider.milestoneJustReached) {
         await StreakMilestoneOverlay.show(
           context,
           scope: _milestones.currentState,
@@ -75,6 +78,8 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    final fullDeck =
+        widget.completedDeck && session.isCompleted && session.totalCards > 0;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: FxMilestoneScope(
@@ -91,17 +96,32 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                       child: FxCelebrationStage(
                         eventId: _eventId,
                         animateInitial: true,
+                        intensity: fullDeck && !FxPolicy.isLite
+                            ? FxIntensity.grand
+                            : FxIntensity.standard,
                         hero: Container(
                           width: AppSpacing.xxl * 3,
                           height: AppSpacing.xxl * 3,
                           decoration: BoxDecoration(
-                            color: context.status.success.withValues(alpha: 0.2),
+                            color: context.status.success.withValues(
+                              alpha: 0.2,
+                            ),
                             shape: BoxShape.circle,
                           ),
                           child: Center(
                             child: IconTheme(
-                              data: const IconThemeData(size: AppSpacing.xl * 2),
-                              child: FxPop.checkmark(eventId: _eventId),
+                              data: const IconThemeData(
+                                size: AppSpacing.xl * 2,
+                              ),
+                              child: fullDeck
+                                  ? Icon(
+                                      Icons.style_rounded,
+                                      color: context.status.success,
+                                    )
+                                  : Icon(
+                                      Icons.check_rounded,
+                                      color: context.status.success,
+                                    ),
                             ),
                           ),
                         ),
@@ -126,7 +146,9 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                                   : 'flashcard.greatJobMotivation'.tr(),
                               style: TextStyle(
                                 fontSize: 18,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -158,9 +180,7 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                               vertical: AppSpacing.lg,
                             ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.md,
-                              ),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                           ),
                           child: Text('flashcard.backToLibrary'.tr()),
@@ -178,9 +198,7 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                               vertical: AppSpacing.lg,
                             ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.md,
-                              ),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                             ),
                           ),
                           child: Text('flashcard.reviewMore'.tr()),
@@ -244,9 +262,7 @@ class ReviewSessionStats extends StatelessWidget {
             label: 'flashcard.correctAnswers'.tr(),
             countTo: session.correctCount,
             subtitle: 'flashcard.accuracySubtitle'.tr(
-              namedArgs: {
-                'percent': session.accuracy.toStringAsFixed(1),
-              },
+              namedArgs: {'percent': session.accuracy.toStringAsFixed(1)},
             ),
             color: context.status.success,
           ),
