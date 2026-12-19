@@ -336,9 +336,9 @@ Kết quả đến nay:
 
 | Khoá | Tỉ lệ đạt trước | Sau | Reviewer |
 |---|---|---|---|
-| IELTS Writing Mastery (B1) | 10% | 120 câu viết lại, `level_fit` 3,9% | AI (tác giả), chưa giải mù độc lập |
-| IELTS Preparation (B1) | 13% | 150 câu viết lại, `level_fit` 4,0% | AI (tác giả), chưa giải mù độc lập |
+| IELTS Writing Mastery (B1) | 10% | 120 câu viết lại, `level_fit` 3,9%, 8/8 kiểm tra cổng đạt | AI (tác giả) duyệt; giải mù độc lập 56/58 khớp, 2 câu `MULTI` đã sửa và giải mù lại |
+| IELTS Preparation (B1) | 13% | 150 câu viết lại, `level_fit` 3,7%, 8/8 kiểm tra cổng đạt | AI (tác giả) duyệt; giải mù độc lập 85/86 khớp, 1 câu đã sửa và giải mù lại |
 | IELTS Foundation (A1) | 20% | 141 câu viết lại, `level_fit` 6,8%, 8/8 kiểm tra cổng đạt | codex 4 vòng, giải mù 67/67 khớp |
+| IELTS General Training (B2) | 21% | 87 câu viết lại, `level_fit` fits, 8/8 kiểm tra cổng đạt | codex 3 vòng + 1 lượt nhỏ (68/87 → 62/68 → 22/24 → 11/12), giải mù 51/51 khớp sau khi sửa 3 câu `MULTI` |
 
-Còn lại theo thứ tự tỉ lệ đạt: General Training 21%, Band 6.0–6.5 22%, Academic 31%,
-Starter 39%. Âm thanh nghe (TTS) chưa ai nghe thử; nói và viết không được chấm điểm.
+Còn lại theo thứ tự tỉ lệ đạt: Band 6.0–6.5 22%, Academic 31%, Starter 39%. Âm thanh nghe (TTS) chưa ai nghe thử; nói và viết không được chấm điểm.
