@@ -866,7 +866,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     switch (exercise.type) {
       case ExerciseType.multipleChoice:
       case ExerciseType.trueFalse:
-        return QuizWidget(
+        final quiz = QuizWidget(
           key: ValueKey(exercise.id),
           exercise: exercise,
           onAnswer: (answer) => provider.submitAnswer(answer),
@@ -875,6 +875,21 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
           isCorrect: provider.isCurrentCorrect,
         );
 
+        // Fade only the incoming choice card, never retain a second player
+        // or text field while the question changes.
+        final instant =
+            provider.currentExerciseIndex == 0 ||
+            exercise.audioUrl != null ||
+            FxPolicy.reduced(context) ||
+            FxPolicy.isLite;
+        return TweenAnimationBuilder<double>(
+          key: ValueKey(exercise.id),
+          tween: Tween(begin: instant ? 1.0 : .75, end: 1),
+          duration: instant ? Duration.zero : const Duration(milliseconds: 150),
+          builder: (_, opacity, child) =>
+              Opacity(opacity: opacity, child: child),
+          child: quiz,
+        );
       case ExerciseType.fillInBlank:
       case ExerciseType.translate:
         return LessonContentWidget(
@@ -1099,9 +1114,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
                   heroBuilder: (clock, fallback) {
                     final cue = _reward;
                     if (cue == null || FxPolicy.isLite) return fallback;
-                    return SizedBox.square(
-                      dimension: 120,
-                      child: CueArt(cue, clock, size: 120, fallback: fallback),
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: () => setState(() => _celebrationEvent = null),
+                      child: CueArt(cue, clock, size: 140, fallback: fallback),
                     );
                   },
                   hero: Stack(

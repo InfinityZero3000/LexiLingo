@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
+import 'package:lexilingo_app/features/learning/presentation/widgets/quiz_widget.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/course_roadmap.dart';
@@ -80,6 +82,48 @@ CourseRoadmap road(
 }
 
 void main() {
+  testWidgets(
+    'grading a new instance of the same question preserves the wrong selection and reveals the explanation',
+    (tester) async {
+      final question = Exercise(
+        id: 'q1',
+        type: ExerciseType.multipleChoice,
+        question: 'Pick a word',
+        options: const ['one', 'two'],
+        correctAnswer: '',
+      );
+      final revealed = question.revealed(
+        correctAnswer: 'two',
+        explanation: 'Two is correct.',
+      );
+      Widget buildQuiz(Exercise item, bool? correct) => MaterialApp(
+        home: Scaffold(
+          body: QuizWidget(
+            exercise: item,
+            onAnswer: (_) {},
+            isAnswered: item != question,
+            userAnswer: 'one',
+            isCorrect: correct,
+          ),
+        ),
+      );
+      await tester.pumpWidget(buildQuiz(question, null));
+      await tester.pumpWidget(buildQuiz(revealed, null));
+      expect(find.text('Two is correct.'), findsNothing);
+      await tester.pumpWidget(buildQuiz(revealed, false));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byIcon(Icons.cancel), findsWidgets);
+      final explanation = find.text('Two is correct.');
+      expect(explanation, findsOneWidget);
+      final opacity = find.ancestor(
+        of: explanation,
+        matching: find.byType(Opacity),
+      );
+      expect(tester.widget<Opacity>(opacity.first).opacity, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('rounding cannot announce premature completion', () {
     for (final n in [-2.0, 0.0, 20.0, 99.6, 99.999, double.nan]) {
       expect(LearningProgressMotion.percentLabel(n), isNot('100'));

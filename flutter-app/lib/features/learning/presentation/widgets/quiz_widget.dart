@@ -29,42 +29,23 @@ class QuizWidget extends StatefulWidget {
   State<QuizWidget> createState() => _QuizWidgetState();
 }
 
-class _QuizWidgetState extends State<QuizWidget>
-    with SingleTickerProviderStateMixin {
+class _QuizWidgetState extends State<QuizWidget> {
   String? _selectedAnswer;
-  late AnimationController _animationController;
-  late Animation<double> _animation;
 
   @override
   void initState() {
     super.initState();
     _selectedAnswer = widget.userAnswer;
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _animation = CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeInOut,
-    );
   }
 
   @override
   void didUpdateWidget(QuizWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isAnswered && !oldWidget.isAnswered) {
-      _animationController.forward();
+    // The server reveals a new Exercise instance with the same question ID.
+    if (oldWidget.exercise.id != widget.exercise.id ||
+        oldWidget.userAnswer != widget.userAnswer) {
+      _selectedAnswer = widget.userAnswer;
     }
-    if (widget.exercise != oldWidget.exercise) {
-      _selectedAnswer = null;
-      _animationController.reset();
-    }
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   @override
@@ -144,10 +125,10 @@ class _QuizWidgetState extends State<QuizWidget>
           ...widget.exercise.options!.map((option) {
             final isSelected = _selectedAnswer == option;
             final isCorrectAnswer = widget.exercise.correctAnswer == option;
-            final showResult = widget.isAnswered;
+            final showResult = widget.isAnswered && widget.isCorrect != null;
             final isStruck =
                 !showResult && LessonHintScope.isStruck(context, option);
-            final tapDisabled = showResult || isStruck;
+            final tapDisabled = widget.isAnswered || isStruck;
 
             Color? backgroundColor;
             Color textColor = palette.textPrimary;
@@ -241,10 +222,18 @@ class _QuizWidgetState extends State<QuizWidget>
           }),
 
           // Explanation (shown after answering)
-          if (widget.isAnswered && widget.exercise.explanation != null) ...[
+          if (widget.isAnswered &&
+              widget.isCorrect != null &&
+              widget.exercise.explanation != null) ...[
             const SizedBox(height: 24),
-            FadeTransition(
-              opacity: _animation,
+            TweenAnimationBuilder<double>(
+              key: ValueKey(widget.exercise.id),
+              tween: Tween(begin: 0, end: 1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              builder: (_, opacity, child) =>
+                  Opacity(opacity: opacity, child: child),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: widget.isCorrect!
@@ -268,17 +257,19 @@ class _QuizWidgetState extends State<QuizWidget>
                                 : scheme.onErrorContainer,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            widget.isCorrect!
-                                ? 'learning.correct'.tr()
-                                : 'vocabQuiz.incorrect'.tr(),
-                            style: Theme.of(context).textTheme.bodyLarge!
-                                .copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: widget.isCorrect!
-                                      ? status.onSuccessContainer
-                                      : scheme.onErrorContainer,
-                                ),
+                          Flexible(
+                            child: Text(
+                              widget.isCorrect!
+                                  ? 'learning.correct'.tr()
+                                  : 'vocabQuiz.incorrect'.tr(),
+                              style: Theme.of(context).textTheme.bodyLarge!
+                                  .copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: widget.isCorrect!
+                                        ? status.onSuccessContainer
+                                        : scheme.onErrorContainer,
+                                  ),
+                            ),
                           ),
                         ],
                       ),
