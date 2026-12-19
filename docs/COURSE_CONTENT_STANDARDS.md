@@ -346,6 +346,11 @@ Kết quả đến nay:
 | IELTS Starter (A2) | 39% | 125 câu viết lại, `level_fit` 4,6% (trước 19,7%), 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng), giải mù 61/61 khớp |
 | English for Beginners (A1) | 59% | 120 câu viết lại, `level_fit` 5,1%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 99 → 118 → 120/120 sau sửa), giải mù 56/56 khớp |
 | Everyday English (A2) | 46% | 120 câu viết lại, `level_fit` 3,5%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 98 → 114 → sửa nốt), giải mù 62/62 khớp |
+| Pre-Intermediate English (B1) | legacy | 90 câu viết lại, `level_fit` 2,4%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (rubric A1 dùng nhầm ở vòng đầu, bỏ; rồi 2 vòng B1: 53/54 + 26/30), giải mù 48/48 khớp |
+| Upper-Intermediate English (B2) | legacy | 90 câu viết lại, `level_fit` 0,3%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (4 vòng: 41/54 + 31/36 → 47/54 + 33/36 → 51/54 + 35/36 → sửa nốt), giải mù 54/54 khớp |
+| Business English Professional (B2) | legacy | 90 câu viết lại, `level_fit` 0,6%, 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 68/90 → 86/90 → sửa nốt), giải mù 56/56 khớp |
+| Advanced English Mastery (C2) | legacy | 90 câu viết lại, `level_fit` fits (11,5% từ C1 trở lên; bản đầu chỉ 2,5%), 8/8 kiểm tra cổng đạt | codex trên bản nháp (3 vòng: 67/90 → 81/90 → sửa nốt), giải mù 67/67 khớp |
+| English Grammar Foundations (A1) | `level_fit` too_hard | 12 câu viết lại (2 bài), `level_fit` 4,9%, 8/8 kiểm tra cổng đạt | codex 2 vòng, giải mù 7/7 khớp |
 
 Quy trình từ Academic: review và giải mù chạy trên **file nháp**, sửa đến khi sạch rồi mới ghi prod
 một lần (ghi nhiều lần làm mọi bài về `needs_review` mỗi vòng). Lỗi hay gặp, nên tránh ngay từ khi viết:
@@ -353,5 +358,30 @@ câu sửa lỗi gõ tay phải nói đổi từ hoặc thì nào (luật `item-
 được đáp án thứ hai, câu đúng/sai không cần kiến thức ngoài đề, một phương án nhiễu dài ≥ 2/3 đáp án đúng,
 khóa C1 cần ≥ 10% từ B2 trở lên (đoạn đọc lặp theo từng câu nên nâng đoạn đọc là hiệu quả nhất).
 32 câu sửa lỗi của Writing Mastery và Preparation đã được thêm chỉ dẫn; 7 bài `needs_review` ở ba khóa nhỏ đã
-review lại và duyệt (còn `level_fit` của English Grammar Foundations ở sát ngưỡng, đã có từ trước).
-Còn `legacy`: Advanced English Mastery, Upper-Intermediate, Pre-Intermediate và Business English Professional (mỗi khóa 15 bài). Lỗi lặp lại nhiều nhất ở bản viết lại thứ hai trở đi: đề viết thiếu "In English" (nay luôn ghi rõ) và lời giải thích dạng "X is plural" không đặt trong dấu nháy (trông như mẫu lỗi).
+review lại và duyệt.
+
+Sau đợt này không còn bài `legacy`: 281 bài `approved`, cả 19 khoá đã xuất bản qua 8/8 kiểm tra `course_readiness`
+(`audit_course_content.py`: "fully playable"). Mọi khoá đều do AI duyệt (`reviewed_by` trống); chưa có người đọc lại.
+
+Khóa C2 cần đoạn đọc dày từ C1/C2 (từ điển CEFR chỉ khớp dạng gốc: `critic` có, `critics` không), nên khi
+viết ở cấp này hãy dùng dạng gốc và đo `near_or_above_share` bằng chạy thử `course_level_fit_remote` trước khi ghi.
+
+Lỗi lặp lại nhiều nhất: đề viết thiếu "In English" (nay luật `item-rules-v3` chặn; 8 đề cũ đã được thêm), lời giải
+thích dạng "X is plural" không đặt trong dấu nháy, câu điền từ không loại được đáp án thứ hai, câu sắp xếp có hai thứ tự tự nhiên.
+
+### 10.1 Kiểm tra âm thanh (2026-12-20)
+
+102 câu `dictation` / `listen_and_choose` của 9 khoá viết lại được tổng hợp bằng Piper (`en_US-lessac-medium`, 22 kHz,
+dài 0,8–3,7 s, không lỗi), rồi nhận dạng lại bằng Whisper `base.en`: 75/102 khớp từng chữ; 27 câu còn lại chỉ lệch
+chuẩn hoá (số "9" thay "nine", "$12", "I'm" thay "I am") và hai chỗ Whisper nghe nhầm ("leaves" → "leads",
+"farming" → "forming"). Chưa ai nghe thử bằng tai. Hệ quả cho người học: bộ chấm gõ tay (`_answers_match`) chỉ bỏ dấu
+câu, hoa/thường và dấu gạch nối, **không đổi số sang chữ và không mở rộng dạng rút gọn**, nên đề dictation phải ghi
+"Write numbers as words" (đã có) và không dùng dạng rút gọn trong đáp án.
+
+### 10.2 Vì sao nói và viết không có điểm
+
+Là quyết định đã ghi (CLAUDE.md, `UNMEASURED_SKILLS`): không có gì trên máy chủ chấm nói hay viết khách quan, nên không
+ghi điểm kỹ năng. Nói (`speaking_repeat`, `pronunciation_practice`) chấm độ giống văn bản đã nhận dạng (ngưỡng 0,85)
+và chỉ tính hoạt động; STT trên prod đang tắt (`STT_ENABLED=false`). Viết tự do (`short_writing_answer`) qua
+`grade_free_form`: chỉ kiểm tra là tiếng Anh, có mang nghĩa mẫu hay dùng từ được nêu, và không ghi `concept_id`. Đổi
+điều này là quyết định sản phẩm, không phải sửa lỗi.
