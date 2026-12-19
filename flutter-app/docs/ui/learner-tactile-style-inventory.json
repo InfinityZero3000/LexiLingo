@@ -33950,6 +33950,110 @@
           "intermediateFill": null
         }
       }
+    },
+    {
+      "id": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart::_RewardCount::BoxDecoration::0",
+      "path": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart",
+      "entryPoint": "surface",
+      "symbol": "_RewardCount",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 226,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/reward_celebration.dart::RewardCelebration::BoxDecoration::0",
+      "path": "lib/features/gamification/presentation/widgets/reward_celebration.dart",
+      "entryPoint": "surface",
+      "symbol": "RewardCelebration",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 43,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/reward_celebration.dart::RewardCelebration::BoxDecoration::1",
+      "path": "lib/features/gamification/presentation/widgets/reward_celebration.dart",
+      "entryPoint": "surface",
+      "symbol": "RewardCelebration",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 112,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/gamification/presentation/widgets/reward_celebration.dart::RewardCelebration::DecoratedBox::0",
+      "path": "lib/features/gamification/presentation/widgets/reward_celebration.dart",
+      "entryPoint": "surface",
+      "symbol": "RewardCelebration",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 42,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
     }
   ],
   "boundaries": [
