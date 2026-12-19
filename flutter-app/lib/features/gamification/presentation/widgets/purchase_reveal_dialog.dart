@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -53,7 +54,7 @@ class _PurchaseReveal extends StatelessWidget {
     final count = item.contents.fold(0, (sum, part) => sum + part.quantity);
     final next = _next(item);
 
-    return SafeArea(
+    final content = SafeArea(
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
@@ -148,6 +149,17 @@ class _PurchaseReveal extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (item.effectType != ShopItemEntity.effectBundle) return content;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!FxPolicy.reduced(context) && !FxPolicy.isLite)
+          ItemActivation.bundleBurst()
+        else
+          const SizedBox.shrink(),
+        content,
+      ],
     );
   }
 

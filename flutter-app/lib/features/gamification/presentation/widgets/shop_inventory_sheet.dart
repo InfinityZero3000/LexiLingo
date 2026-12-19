@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
@@ -155,6 +156,9 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
     setState(() => _usingId = entry.id);
     final used = await context.read<GamificationProvider>().useItem(entry.id);
     if (!mounted) return;
+    if (used) {
+      ItemActivation.show(context, entry.item.effectType, entry.item.effects);
+    }
     setState(() {
       _resultId = '${entry.id}:${++_attempt}';
       _usingId = null;
