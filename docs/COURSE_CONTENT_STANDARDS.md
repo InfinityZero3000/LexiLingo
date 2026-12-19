@@ -283,7 +283,7 @@ Trước mọi lệnh `--fix-*`, dump bảng `lessons` vào `.deploy/`.
 | Khoá | Khai báo | Kết luận | Ghi chú |
 |---|---|---|---|
 | Advanced English Mastery | C2 | too_easy | 67% từ A1/A2, chỉ ~4% C1/C2 |
-| IELTS Foundation Band 3–4 | A1 | too_hard | 42% từ trên A1; band 3–4 tương đương khoảng A2 |
+| IELTS Foundation Band 3–4 | A1 | too_hard | 42% từ trên A1; band 3–4 tương đương khoảng A2. **Đã viết lại 2026-12-19: 7% (fits)**, xem §10 |
 | IELTS Starter 4–5 | A2 | too_hard | 20% từ trên A2; band 4–5 khoảng B1 |
 | Daily Vocabulary Starter, English Grammar Foundations | A1 | too_hard (sát ngưỡng) | Từ mục tiêu như tên người trong gia đình được CEFR-J xếp trên A1 |
 | 10 khoá còn lại | | fits | |
@@ -309,3 +309,36 @@ Các điểm còn mở:
 9. **15 khoá lớn có bản JSON trong `backend-service/content/courses/`** (không phải "chỉ có
    trên DB"); sau khi bù nhãn trên prod, xuất lại bằng `export_course_content.py` để repo
    khớp. Concept coverage prod 2026-12-18: 2,0% (23/1.151, chỉ khoá do content agent tạo).
+
+---
+
+## 10. Viết lại khoá cũ (từ 2026-12-19)
+
+Review 1.341 bài của 16 khoá cũ (codex, rubric theo từng dạng bài): chỉ 35% đạt. Khoá có tỉ lệ
+đạt dưới ~50% được **viết lại cả khoá, không vá từng câu**; tên bài, unit, nhãn `skill` và
+outcome "You can …" giữ nguyên, chỉ thay nội dung câu. Mỗi khoá phải qua 5 thước trước khi bài
+nào được `approved`:
+
+| # | Thước | Ngưỡng | Đo bằng |
+|---|---|---|---|
+| G1 | Dạng bài | 0 lỗi `exercise_shape_problems`; mỗi bài ≥ 3 dạng, ≥ 1 câu sản sinh | script, trước khi ghi |
+| G2 | Đúng cấp | luật `item_rules` (đề, đoạn đọc, từ trên cấp, gợi ý chữ cho câu gõ) không cảnh báo; `level_fit` ≤ 15% | `/internal/content-lint`, `/internal/cefr-profile` |
+| G3 | Một đáp án đúng | lượt giải mù khớp 100% câu trắc nghiệm ở **phiên bản hiện tại** của câu; câu sửa sau lượt đó giải mù lại | reviewer độc lập, không thấy khoá |
+| G4 | Rubric từng câu | KEY / TF / GAP / MATCH / ARRANGE / WRITING / EXPLANATION / LEVEL; lặp đến khi 0 lỗi, tối đa 3 vòng rồi báo cáo | reviewer độc lập |
+| G5 | Cổng xuất bản | cả 8 kiểm tra của `course_readiness` đạt, không waiver | `course_readiness` |
+
+Quy tắc: dấu `verified` chỉ ghi sau lượt giải mù có thật và chỉ cho câu giải mù khớp (câu
+`listen_and_choose` là âm thanh nên không giải mù được); `reviewed_by` để trống nghĩa là duyệt
+bằng AI và phải nói rõ khi báo cáo; mọi lần ghi prod có bản sao lưu trong `.deploy/` và script
+chạy lại được. Cấp A1 đo được: dùng từ trong bảng CEFR, đề ≤ 20 từ, đoạn đọc ≤ 60 từ (tính cả câu hỏi).
+
+Kết quả đến nay:
+
+| Khoá | Tỉ lệ đạt trước | Sau | Reviewer |
+|---|---|---|---|
+| IELTS Writing Mastery (B1) | 10% | 120 câu viết lại, `level_fit` 3,9% | AI (tác giả), chưa giải mù độc lập |
+| IELTS Preparation (B1) | 13% | 150 câu viết lại, `level_fit` 4,0% | AI (tác giả), chưa giải mù độc lập |
+| IELTS Foundation (A1) | 20% | 141 câu viết lại, `level_fit` 6,8%, 8/8 kiểm tra cổng đạt | codex 4 vòng, giải mù 67/67 khớp |
+
+Còn lại theo thứ tự tỉ lệ đạt: General Training 21%, Band 6.0–6.5 22%, Academic 31%,
+Starter 39%. Âm thanh nghe (TTS) chưa ai nghe thử; nói và viết không được chấm điểm.
