@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/reward_celebration.dart';
 import 'package:lexilingo_app/features/achievements/presentation/theme/achievement_palette.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -26,6 +27,10 @@ class AchievementUnlockOverlay extends StatefulWidget {
     required List<UnlockedAchievement> achievements,
     required VoidCallback onDismiss,
   }) {
+    if (achievements.isEmpty) {
+      onDismiss();
+      return Future.value();
+    }
     trackProductEvent(
       'achievement_unlock_overlay_shown',
       source: 'achievements',
@@ -67,7 +72,21 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
     super.initState();
     _deadline = createTicker((elapsed) {
       if (elapsed >= widget.displayDuration) _next();
-    })..start();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Screen readers and overlaid routes need time to finish. Start a fresh
+    // deadline on return instead of dismissing an unseen badge.
+    if (_dismissed ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        ModalRoute.isCurrentOf(context) == false) {
+      _deadline.stop();
+    } else if (!_deadline.isActive) {
+      _deadline.start();
+    }
   }
 
   void _next() {
@@ -75,7 +94,7 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
     _deadline.stop();
     if (_current < widget.achievements.length - 1) {
       setState(() => _current++);
-      _deadline.start();
+      if (!MediaQuery.accessibleNavigationOf(context)) _deadline.start();
     } else {
       _dismissed = true;
       widget.onDismiss();
@@ -91,225 +110,151 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final achievement = widget.achievements[_current];
-    final eventId = 'achv:${achievement.id}';
-    final rarityColor = _rarityColor(achievement.rarity);
-
+    if (widget.achievements.isEmpty) return const SizedBox.shrink();
+    final award = widget.achievements[_current];
+    final eventId = 'achv:${award.id}';
+    final accent = switch (award.rarity.toLowerCase()) {
+      'legendary' => AchievementPalette.legendary,
+      'epic' => const Color(0xffba83ff),
+      'rare' => const Color(0xff56bdff),
+      _ => AppColors.accentMint,
+    };
+    final theme = Theme.of(context).textTheme;
+    final hasRewards = award.xpReward > 0 || award.gemsReward > 0;
+    final action = widget.achievements.length > 1
+        ? 'achievements.tapToContinueCount'.tr(
+            namedArgs: {
+              'current': '${_current + 1}',
+              'total': '${widget.achievements.length}',
+            },
+          )
+        : 'achievements.tapToContinue'.tr();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
       onTap: _next,
-      child: Material(
-        color: Colors.transparent,
-        child: Center(
-          child: SingleChildScrollView(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 40),
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.surfaceDarkElevated
-                    : AppColors.textInverted,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                boxShadow: [
-                  BoxShadow(
-                    color: rarityColor.withValues(alpha: 0.3),
-                    blurRadius: 30,
-                    spreadRadius: 4,
-                  ),
-                ],
-                border: Border.all(
-                  color: rarityColor.withValues(alpha: 0.4),
-                  width: 1.5,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Rarity label
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: rarityColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(
-                      achievement.rarity.toUpperCase(),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: rarityColor,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  FxCelebrationStage(
-                    key: ValueKey(eventId),
-                    eventId: eventId,
-                    animateInitial: true,
-                    priority: FxMilestonePriority.achievement,
-                    intensity: FxIntensity.grand,
-                    hero: Container(
-                      width: 88,
-                      height: 88,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: rarityColor.withValues(alpha: 0.15),
-                        border: Border.all(
-                          color: rarityColor.withValues(alpha: 0.4),
-                          width: 2,
-                        ),
-                      ),
-                      child: Icon(
-                        _categoryIcon(achievement.category),
-                        color: rarityColor,
-                        size: 40,
-                      ),
-                    ),
-                    body: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // "Achievement Unlocked!" label
-                        Text(
-                          'achievements.achievementUnlocked'.tr(),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColorRoles.textMuted(isDark),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-
-                        // Achievement name
-                        Text(
-                          achievement.name,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: AppColorRoles.textPrimary(isDark),
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-
-                        // Description
-                        Text(
-                          achievement.description,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColorRoles.textMuted(isDark),
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Rewards row
-                        if (achievement.xpReward > 0 || achievement.gemsReward > 0)
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (achievement.xpReward > 0) ...[
-                                const Icon(
-                                  Icons.star_rounded,
-                                  color: AppColors.warning,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                FxCount(
-                                  eventId: eventId,
-                                  value: achievement.xpReward,
-                                  animateInitial: true,
-                                  semanticLabel: '+${achievement.xpReward} XP',
-                                  builder: (_, count) => Text(
-                                    '+$count XP',
-                                    style: Theme.of(context).textTheme.bodyMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.warning,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                              if (achievement.xpReward > 0 &&
-                                  achievement.gemsReward > 0)
-                                const SizedBox(width: AppSpacing.lg),
-                              if (achievement.gemsReward > 0) ...[
-                                const Icon(
-                                  Icons.diamond_rounded,
-                                  color: AppColors.purple,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                FxCount(
-                                  eventId: eventId,
-                                  value: achievement.gemsReward,
-                                  animateInitial: true,
-                                  semanticLabel: 'achievements.gemsReward'.tr(namedArgs: {'gems': '${achievement.gemsReward}'}),
-                                  builder: (_, count) => Text(
-                                    'achievements.gemsReward'.tr(
-                                      namedArgs: {
-                                        'gems': '$count',
-                                      },
-                                    ),
-                                    style: Theme.of(context).textTheme.bodyMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.purple,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        const SizedBox(height: 20),
-
-                        // Tap to continue hint
-                        Text(
-                          widget.achievements.length > 1
-                              ? 'achievements.tapToContinueCount'.tr(
-                                  namedArgs: {
-                                    'current': '${_current + 1}',
-                                    'total': '${widget.achievements.length}',
-                                  },
-                                )
-                              : 'achievements.tapToContinue'.tr(),
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColorRoles.textMuted(
-                              isDark,
-                            ).withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+      child: RewardCelebration(
+        key: ValueKey(_current),
+        moment: RewardMoment.badge,
+        eventId: eventId,
+        accent: accent,
+        heading: 'achievements.achievementUnlocked'.tr(),
+        emblem: (side) =>
+            AchievementBadge(achievement: award, isUnlocked: true, size: side),
+        details: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              award.rarityDisplayName.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: theme.labelLarge?.copyWith(
+                color: Color.lerp(accent, Colors.white, .35),
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
               ),
             ),
-          ),
+            const SizedBox(height: 6),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                award.name,
+                textAlign: TextAlign.center,
+                style: theme.headlineMedium?.copyWith(
+                  color: Colors.white,
+                  height: 1.2,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            if (award.description.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                award.description,
+                textAlign: TextAlign.center,
+                style: theme.bodyLarge?.copyWith(
+                  color: const Color(0xffd8e3fa),
+                  height: 1.4,
+                ),
+              ),
+            ],
+            if (hasRewards) ...[
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  if (award.xpReward > 0)
+                    _RewardCount(eventId: eventId, amount: award.xpReward),
+                  if (award.gemsReward > 0)
+                    _RewardCount(
+                      eventId: eventId,
+                      amount: award.gemsReward,
+                      gems: true,
+                    ),
+                ],
+              ),
+            ],
+          ],
         ),
+        action: action,
+        onContinue: _next,
       ),
     );
   }
+}
 
-  Color _rarityColor(String rarity) => switch (rarity.toLowerCase()) {
-    'legendary' => AchievementPalette.legendary,
-    'epic' => AppColors.purple,
-    'rare' => AppColors.cefrB,
-    _ => AppColors.cefrA,
-  };
+class _RewardCount extends StatelessWidget {
+  const _RewardCount({
+    required this.eventId,
+    required this.amount,
+    this.gems = false,
+  });
+  final String eventId;
+  final int amount;
+  final bool gems;
 
-  IconData _categoryIcon(String category) => switch (category.toLowerCase()) {
-    'streak' => Icons.local_fire_department_rounded,
-    'lessons' => Icons.school_rounded,
-    'social' => Icons.people_rounded,
-    'games' => Icons.sports_esports_rounded,
-    'vocabulary' => Icons.menu_book_rounded,
-    'learning' => Icons.psychology_rounded,
-    _ => Icons.emoji_events_rounded,
-  };
+  String label(int count) => gems
+      ? 'achievements.gemsReward'.tr(namedArgs: {'gems': '$count'})
+      : '+$count XP';
+
+  @override
+  Widget build(BuildContext context) {
+    final color = gems ? const Color(0xff8ceeff) : const Color(0xffffdf76);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        border: Border.all(color: color.withValues(alpha: .3)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            gems ? Icons.diamond_rounded : Icons.bolt_rounded,
+            color: color,
+            size: 23,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: FxCount(
+              eventId: eventId,
+              value: amount,
+              animateInitial: true,
+              semanticLabel: label(amount),
+              builder: (context, count) => Text(
+                label(count),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

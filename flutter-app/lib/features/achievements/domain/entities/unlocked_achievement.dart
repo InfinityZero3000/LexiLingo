@@ -1,23 +1,36 @@
-class UnlockedAchievement {
-  final String id;
-  final String name;
-  final String description;
-  final String? badgeIcon;
-  final String? badgeColor;
-  final String category;
-  final String rarity;
-  final int xpReward;
-  final int gemsReward;
+import 'achievement_entity.dart';
 
+/// A reward event can arrive before the catalog or without its badge slug.
+class UnlockedAchievement extends AchievementEntity {
   const UnlockedAchievement({
-    required this.id,
-    required this.name,
-    required this.description,
-    this.badgeIcon,
-    this.badgeColor,
-    required this.category,
-    required this.rarity,
-    required this.xpReward,
-    required this.gemsReward,
+    required super.id,
+    super.slug,
+    required super.name,
+    required super.description,
+    super.badgeIcon,
+    super.badgeColor,
+    required super.category,
+    required super.rarity,
+    required super.xpReward,
+    required super.gemsReward,
+    super.conditionType = '',
+    super.conditionValue = 0,
   });
+
+  /// The unlock response owns the rewards. Match artwork by ID, never title.
+  UnlockedAchievement withArtwork(AchievementEntity entry) =>
+      UnlockedAchievement(
+        id: id,
+        slug: slug ?? entry.slug,
+        name: name,
+        description: description,
+        badgeIcon: badgeIcon ?? entry.badgeIcon,
+        badgeColor: badgeColor ?? entry.badgeColor,
+        category: category,
+        rarity: rarity,
+        xpReward: xpReward,
+        gemsReward: gemsReward,
+        conditionType: entry.conditionType,
+        conditionValue: entry.conditionValue,
+      );
 }
