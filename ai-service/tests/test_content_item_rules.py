@@ -277,3 +277,47 @@ async def test_an_item_the_judge_skipped_is_asked_again_before_it_is_judged():
 
     assert kept == items and stats["agreed"] == 2
     assert "Q0" not in prompts[1] and "Q1" in prompts[1]
+
+
+TYPED_FIX = {
+    "ui_type": "grammar_correction",
+    "question": "Correct the error: 'She go to work.' -> '{blank}'",
+    "options": [],
+    "correct_answer": "She goes to work.",
+}
+
+
+def _lint(**change):
+    from api.services.content_agent.item_rules import lint_item
+
+    return lint_item({**TYPED_FIX, **change}, level="B1", targets=[])
+
+
+def test_a_typed_correction_must_say_what_to_change():
+    blocking, _ = _lint()
+    assert any("which word or tense" in problem for problem in blocking)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Change 'go' to the correct form. Correct the error: 'She go to work.' -> '{blank}'",
+        "Use the present simple. Correct the error: 'She go to work.' -> '{blank}'",
+        "Remove one word. Correct the error: 'She do go to work.' -> '{blank}'",
+    ],
+)
+def test_a_scoped_typed_correction_passes(question):
+    assert not any("which word or tense" in problem for problem in _lint(question=question)[0])
+
+
+def test_words_inside_the_quoted_sentence_do_not_count_as_a_scope():
+    blocking, _ = _lint(question="Correct the error: 'Change the word to go.' -> '{blank}'")
+    assert any("which word or tense" in problem for problem in blocking)
+
+
+def test_a_correction_with_options_is_not_asked_for_a_scope():
+    item = {**TYPED_FIX, "options": ["She goes to work.", "She go to work.", "She going to work."]}
+    from api.services.content_agent.item_rules import lint_item
+
+    blocking, _ = lint_item(item, level="B1", targets=[])
+    assert not any("which word or tense" in problem for problem in blocking)
