@@ -205,7 +205,7 @@ def to_exercise(item: dict, passage: str) -> dict:
 
 
 def gap_exercise(passage: str) -> dict | None:
-    """One typed gap from the passage's own words: answer verbatim, first letter and length shown
+    """One typed gap from the passage's own words: answer verbatim, first two letters and length shown
     so that a near word ("motion" for "movement") does not also fit. A middling lowercase word, not the longest
     and never a name ("Solanum" was a gap once)."""
     for sentence in SENTENCE.split(passage):
@@ -220,7 +220,7 @@ def gap_exercise(passage: str) -> dict | None:
                     "type": base_type_for("fill_in_the_blank"),
                     "question": (
                         f'{sentence.replace(candidate, "{blank}", 1)} '
-                        f'(starts with "{candidate[0].lower()}", {len(candidate)} letters)'
+                        f'(starts with "{candidate[:2].lower()}", {len(candidate)} letters)'
                     ),
                     "options": [],
                     "correct_answer": candidate,
