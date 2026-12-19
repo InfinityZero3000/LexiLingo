@@ -212,7 +212,7 @@ async def test_llm_lesson_mixes_code_built_and_model_written_exercises():
     assert lesson.generation_mode == "llm"
     assert lesson.model == "gemini-2.5-flash" and lesson.prompt_version == "mission-v2"
     assert lesson.verification["method"] == "blind-answer-v2"
-    assert lesson.verification["rules"] == "item-rules-v1"
+    assert lesson.verification["rules"] == "item-rules-v2"
     assert lesson.verification["status"] == "verified" and not lesson.verification["dropped"]
     assert not any("template fallback" in w for w in generator.warnings)
 

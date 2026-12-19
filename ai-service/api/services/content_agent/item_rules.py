@@ -13,7 +13,7 @@ from api.services.cefr_lexicon import lookup
 from api.services.content_agent.policies import PRODUCTION_UI_TYPES
 from api.services.content_agent.word_sheet import _above_level, _tokens, _uses
 
-RULES_VERSION = "item-rules-v1"
+RULES_VERSION = "item-rules-v2"
 
 # Types where the learner picks an option; the fill types show buttons when given any.
 CHOICE_UI_TYPES = frozenset(
@@ -58,6 +58,13 @@ _ARTICLE_GAP = re.compile(r"\b(a|an)\s+\{blank\}", re.I)
 # "{blank}" is the one placeholder the app draws; a model also writes "{doc}" around a word.
 _LEFT_PLACEHOLDER = re.compile(r"\{(?!blank\})[^{}]*\}")
 _FIRST_LETTERS_HINT = re.compile(r"\bstarts with\b", re.I)
+# A typed correction has one answer only when the instruction says what to change:
+# "Change 'has' to the right form", "Remove one word", "Use the present simple".
+_CORRECTION_SCOPE = re.compile(
+    r"\b(change|replace|add|remove|delete|move|swap|use the|correct the (verb|word|form|tense|preposition|spelling)|one word|two words)\b",
+    re.I,
+)
+_QUOTED_TEXT = re.compile(r"(?<![A-Za-z])'.*?'(?![A-Za-z])|\".*?\"|[\u2018\u201c].*?[\u2019\u201d]")
 _CONTRACTION = re.compile(r"(n't|'(s|re|ve|ll|d|m))$")
 # What the instruction says is not what the item tests.
 _INSTRUCTION_WORDS = frozenset(
@@ -131,6 +138,10 @@ def item_problems(
     if typed_ok and not options and ui_type in ("fill_in_the_blank", "dialogue_completion"):
         if not _FIRST_LETTERS_HINT.search(question):
             blocking.append("a typed gap needs options or the answer's first letters")
+
+    if typed_ok and not options and ui_type == "grammar_correction":
+        if not _CORRECTION_SCOPE.search(_QUOTED_TEXT.sub(" ", question)):
+            blocking.append("a typed correction must say which word or tense to change")
 
     if any(_LEFT_PLACEHOLDER.search(text) for text in (question, *options)):
         blocking.append("only {blank} may stand in braces")

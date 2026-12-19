@@ -149,7 +149,7 @@ và `scripts/generate_exercises_ai.py` (backend `exercise_generation.verify_exer
 Giới hạn: người giải là cùng một model, nên lỗi kiến thức chung của model không bị bắt.
 Đây là lưới lọc đáp án sai/mơ hồ, không thay người duyệt.
 
-### 5.3 Luật viết câu hỏi (`item-rules-v1`, `content_agent/item_rules.py`)
+### 5.3 Luật viết câu hỏi (`item-rules-v2`, `content_agent/item_rules.py`)
 
 Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng luật riêng của app.
 
@@ -162,6 +162,7 @@ Phần máy kiểm được của Haladyna, Downing và Rodriguez (2002) cộng 
 | Bài viết có `{blank}`; câu không chứa từ nào của bài (chỉ content agent) | |
 | Còn chỗ giữ chỗ trong ngoặc nhọn khác `{blank}` | |
 | Câu điền gõ tay không có phương án và không gợi ý chữ đầu (qua `content-lint`) | |
+| Câu sửa lỗi gõ tay không nói đổi từ hay thì nào (ví dụ "Change 'has' to the correct form", "Remove one word"), qua `content-lint` (`item-rules-v2`) | |
 
 - Content agent chạy luật lên câu model viết và sinh lại câu bị chặn (tối đa 2 lần).
 - Backend gọi `/internal/content-lint` (`AI_ADMIN_API_KEY`) cho admin AI draft, script batch
