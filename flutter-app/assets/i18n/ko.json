@@ -2016,6 +2016,7 @@
     "exploreTitle": "영어 비디오",
     "channelsTitle": "영어 학습 채널",
     "browseByCategory": "카테고리별로 찾아보기",
+    "cachedVideos": "최근 캐시된 동영상",
     "noVideos": "동영상을 찾을 수 없습니다.",
     "couldNotOpen": "YouTube를 열 수 없습니다. 복사된 URL: {url}",
     "urlCopied": "복사된 동영상 URL: {url}",

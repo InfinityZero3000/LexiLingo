@@ -2152,6 +2152,7 @@
     "exploreTitle": "Video tiếng Anh",
     "channelsTitle": "Kênh học tiếng Anh",
     "browseByCategory": "Duyệt theo danh mục",
+    "cachedVideos": "Video đã tải gần đây (dữ liệu lưu đệm)",
     "noVideos": "Không tìm thấy video",
     "couldNotOpen": "Không thể mở YouTube. Đã sao chép URL: {url}",
     "urlCopied": "Đã sao chép URL video: {url}",

@@ -2016,6 +2016,7 @@
     "exploreTitle": "Vídeos en inglés",
     "channelsTitle": "Canales de aprendizaje de inglés",
     "browseByCategory": "Navegar por categoría",
+    "cachedVideos": "Videos guardados recientemente en caché",
     "noVideos": "No se encontraron vídeos",
     "couldNotOpen": "No se pudo abrir YouTube. URL copiada: {url}",
     "urlCopied": "URL del vídeo copiada: {url}",

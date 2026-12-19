@@ -277,6 +277,8 @@ async def youtube_pool_status(
     return {
         "channels": pool["channels"],
         "videos": len(pool["videos"]),
+        "discovery_status": pool["status"],
+        "fallback_videos": len(pool["fallback_videos"]),
         "captioned": sum(v["has_captions"] for v in pool["videos"]),
         "events": dict(counts.all()),
     }

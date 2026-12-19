@@ -18,10 +18,16 @@ String youTubeProxiedUrl(String url) {
   return url;
 }
 
-String _thumbnailOf(YouTubeVideo video) => youTubeProxiedUrl(
+String youTubeThumbnailUrl(YouTubeVideo video) => youTubeProxiedUrl(
   video.thumbnailUrl.isNotEmpty
       ? video.thumbnailUrl
+      : video.thumbnailMedium.isNotEmpty
+      ? video.thumbnailMedium
       : 'https://img.youtube.com/vi/${video.videoId}/mqdefault.jpg',
+);
+
+String youTubeFallbackThumbnailUrl(YouTubeVideo video) => youTubeProxiedUrl(
+  'https://img.youtube.com/vi/${video.videoId}/mqdefault.jpg',
 );
 
 /// 16:9 frame with a play mark and the video's CEFR level.
@@ -34,14 +40,23 @@ class YouTubeThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     final blank = ColoredBox(color: primary.withValues(alpha: 0.12));
+    final primaryUrl = youTubeThumbnailUrl(video);
+    final fallbackUrl = youTubeFallbackThumbnailUrl(video);
     return Stack(
       fit: StackFit.expand,
       children: [
         CachedNetworkImage(
-          imageUrl: _thumbnailOf(video),
+          imageUrl: primaryUrl,
           fit: BoxFit.cover,
           placeholder: (_, _) => blank,
-          errorWidget: (_, _, _) => blank,
+          errorWidget: (_, _, _) => primaryUrl == fallbackUrl
+              ? blank
+              : CachedNetworkImage(
+                  imageUrl: fallbackUrl,
+                  fit: BoxFit.cover,
+                  placeholder: (_, _) => blank,
+                  errorWidget: (_, _, _) => blank,
+                ),
         ),
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -304,11 +319,9 @@ class YouTubeChannelAvatar extends StatelessWidget {
     return _diameter + 8 + scaler.scale(12) * 1.3 * 2 + 4;
   }
 
-  /// Only proxied or YouTube-channel image URLs are known to load.
-  bool get _hasImage =>
-      channel.thumbnail.isNotEmpty &&
-      (channel.thumbnail.contains('/podcasts/proxy/') ||
-          channel.thumbnail.contains('/ytc/'));
+  // Modern YouTube avatars can use yt3.ggpht.com and googleusercontent
+  // paths other than /ytc/. Route every non-empty URL through the image proxy.
+  bool get _hasImage => channel.thumbnail.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -340,7 +353,11 @@ class YouTubeChannelAvatar extends StatelessWidget {
                             dimension: _diameter - 10,
                             child: _hasImage
                                 ? CachedNetworkImage(
-                                    imageUrl: channel.thumbnail,
+                                    imageUrl: youTubeProxiedUrl(
+                                      channel.thumbnail,
+                                    ),
+                                    placeholder: (_, _) =>
+                                        _Initial(initial: initial),
                                     fit: BoxFit.cover,
                                     errorWidget: (_, _, _) =>
                                         _Initial(initial: initial),

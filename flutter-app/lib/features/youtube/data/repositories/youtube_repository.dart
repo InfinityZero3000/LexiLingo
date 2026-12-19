@@ -25,6 +25,18 @@ class YouTubeRepository {
   Future<Map<String, dynamic>>? _pending;
   Map<String, dynamic>? _snapshot;
   DateTime? _loadedAt;
+  bool _refreshRequested = false;
+
+  /// Bypass the short snapshot TTL on explicit retry/pull-to-refresh, while
+  /// keeping the last good response available if the network is down.
+  void invalidateDiscovery() => _refreshRequested = true;
+
+  String? get discoveryStatus => _snapshot?['status'] as String?;
+
+  List<YouTubeVideo> get fallbackVideos =>
+      (_snapshot?['fallback_videos'] as List? ?? const [])
+          .map((v) => YouTubeVideo.fromJson(v as Map<String, dynamic>))
+          .toList();
 
   Future<Map<String, dynamic>> _discovery() =>
       _pending ??= _readDiscovery().whenComplete(() => _pending = null);
@@ -34,8 +46,13 @@ class YouTubeRepository {
     final age = _loadedAt == null
         ? null
         : DateTime.now().difference(_loadedAt!);
-    if (previous != null && age != null) {
-      final ttl = (previous['videos'] as List).isEmpty
+    final refresh = _refreshRequested;
+    _refreshRequested = false;
+    if (!refresh && previous != null && age != null) {
+      final ttl =
+          (previous['videos'] as List).isEmpty ||
+              previous['status'] == 'partial' ||
+              previous['status'] == 'stale'
           ? const Duration(seconds: 30)
           : const Duration(minutes: 30);
       if (age < ttl) return previous;
@@ -45,7 +62,10 @@ class YouTubeRepository {
       _checkResponse(response);
       final data =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      if (data['channels'] is! List || data['videos'] is! List) {
+      if (data['channels'] is! List ||
+          data['videos'] is! List ||
+          (data['fallback_videos'] != null &&
+              data['fallback_videos'] is! List)) {
         throw const FormatException('Invalid discovery snapshot');
       }
       _loadedAt = DateTime.now();
@@ -100,7 +120,8 @@ class YouTubeRepository {
         ).replace(queryParameters: params);
         final response = await _get(uri);
         _checkResponse(response);
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        return jsonDecode(utf8.decode(response.bodyBytes))
+            as Map<String, dynamic>;
       },
     );
 
@@ -133,7 +154,8 @@ class YouTubeRepository {
         ).replace(queryParameters: {'lang': lang});
         final response = await _get(uri);
         _checkResponse(response);
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final body =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         if (body['status'] == 'unavailable') {
           throw StateError('captions unavailable');
         }
@@ -192,7 +214,8 @@ class YouTubeRepository {
               'examples': <String>[],
             };
           }
-          return jsonDecode(response.body) as Map<String, dynamic>;
+          return jsonDecode(utf8.decode(response.bodyBytes))
+              as Map<String, dynamic>;
         },
       );
       if (data == null) return WordTranslation(word: cleanWord);
@@ -226,7 +249,8 @@ class YouTubeRepository {
         ).replace(queryParameters: params);
         final response = await _get(uri);
         _checkResponse(response);
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        return jsonDecode(utf8.decode(response.bodyBytes))
+            as Map<String, dynamic>;
       },
     );
 
