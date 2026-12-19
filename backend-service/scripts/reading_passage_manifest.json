@@ -1,5 +1,5 @@
 {
-  "_comment": "Pinned open-licence passage sources for scripts/generate_reading_lessons.py. Simple English Wikipedia text is CC BY-SA 4.0; each entry is fixed to an oldid revision. Nothing outside this list is ever fetched. Checked 2026-12-18: robots.txt allows /wiki/<title>?oldid= for the bot user agent.",
+  "_comment": "Pinned open-licence passage sources for scripts/generate_reading_lessons.py. Simple English Wikipedia text is CC BY-SA 4.0; each entry is fixed to an oldid revision. Nothing outside this list is ever fetched. Everyday-topic pages (birthday, bread, swimming, friend, teacher, cake, chocolate) added 2026-12-19 for A2: the first 40-50 words of each measure 0-11% above A2 on the level service. Checked 2026-12-18: robots.txt allows /wiki/<title>?oldid= for the bot user agent.",
   "passages": [
     {
       "id": "swp-honey-bee",
@@ -63,6 +63,62 @@
       "site": "simple.wikipedia.org",
       "title": "Library",
       "revision": 10901378,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-birthday",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Birthday",
+      "revision": 11028872,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-bread",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Bread",
+      "revision": 11079902,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-swimming",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Swimming",
+      "revision": 10274228,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-friend",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Friend",
+      "revision": 10900178,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-teacher",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Teacher",
+      "revision": 11095966,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-cake",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Cake",
+      "revision": 10935739,
+      "license_id": "CC-BY-SA-4.0"
+    },
+    {
+      "id": "swp-chocolate",
+      "kind": "wikipedia",
+      "site": "simple.wikipedia.org",
+      "title": "Chocolate",
+      "revision": 11064652,
       "license_id": "CC-BY-SA-4.0"
     }
   ]

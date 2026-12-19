@@ -1,4 +1,5 @@
 """Reading lessons from a pinned passage: every item is answerable from, and quotes, the excerpt."""
+import re
 import argparse
 import sys
 from pathlib import Path
@@ -141,6 +142,12 @@ def test_the_typed_gap_blanks_one_word_of_the_passage_and_shows_its_first_letter
     assert gap and gap["question"].count("{blank}") == 1 and 'starts with "' in gap["question"]
     assert gap["correct_answer"] in PASSAGE and not exercise_shape_problems(gap)
     assert rl.gap_exercise("Short one.") is None
+    assert re.search(r'starts with "[a-z]{2}"', gap["question"])  # one letter let "towards" pass for "through"
+
+
+def test_a_gap_is_never_a_name():
+    gap = rl.gap_exercise("A potato is a vegetable, the Solanum tuberosum, with Andean roots and big green leaves.")
+    assert gap and gap["correct_answer"] not in {"Solanum", "Andean"} and gap["correct_answer"].islower()
 
 
 def test_the_manifest_holds_only_pinned_simple_english_revisions():

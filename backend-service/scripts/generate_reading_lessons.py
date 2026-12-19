@@ -143,6 +143,7 @@ async def run(args: argparse.Namespace, chat_factory=None, db=None) -> dict:
             log(f"\n{fields['title']} ({len(exercises)} exercises)\n{fields['description']}")
             # Every question repeats the excerpt in front of its own text; show it once.
             lead = os.path.commonprefix([e["question"] for e in exercises[:-1]])
+            lead = lead[: lead.rfind(" ") + 1]
             log(f"EXCERPT: {lead.strip()}")
             for e in exercises:
                 log(f"  [{e['ui_type']}] {e['question'][len(lead):].strip() if e['question'].startswith(lead) else e['question']}"
