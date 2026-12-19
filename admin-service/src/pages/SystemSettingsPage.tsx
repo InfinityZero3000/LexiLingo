@@ -7,6 +7,7 @@ import { StatusPill } from "../components/StatusPill";
 import { TagInput } from "../components/TagInput";
 import { useAuth } from "../components/AuthProvider";
 import { getSystemInfo } from "../lib/adminApi";
+import { RangeField } from "../components/RangeField";
 import { GemLimitsConfig, getGemLimits, updateGemLimits } from "../lib/gemLimitsApi";
 import {
   DIGEST_INTERVALS,
@@ -117,7 +118,7 @@ const GemLimitsPanel = () => {
         >
           <div className="form-grid">
             {LIMIT_FIELDS.map((field) => (
-              <label
+              <div
                 key={field}
                 className="ud-field"
                 style={{
@@ -127,18 +128,15 @@ const GemLimitsPanel = () => {
                   border: "1px solid var(--line)",
                 }}
               >
-                <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
-                  {t.settings.gemFields[field]}
-                </span>
-                <input
-                  type="number"
+                <RangeField
+                  label={t.settings.gemFields[field]}
+                  value={Number(form[field] ?? 0)}
                   min={field.startsWith("budget") ? 0 : 1}
-                  value={form[field] ?? ""}
-                  onChange={(e) => { setSaved(false); setForm({ ...form, [field]: e.target.value }); }}
-                  required
-                  style={{ background: "var(--panel)" }}
+                  max={field === "item_max_qty" ? 1000 : 1_000_000}
+                  presets={field === "item_max_qty" ? [10, 100, 1000] : [500, 10000, 100000, 1000000]}
+                  onChange={(n) => { setSaved(false); setForm({ ...form, [field]: String(n) }); }}
                 />
-              </label>
+              </div>
             ))}
           </div>
           {error && <div className="form-error" role="alert">{error}</div>}

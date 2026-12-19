@@ -223,7 +223,7 @@ describe("UserDetailModal", () => {
     await screen.findByText("Personal info");
     fireEvent.click(await screen.findByRole("tab", { name: "Send gift" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "course" } });
-    fireEvent.change(screen.getByLabelText("Reason for the gift"), { target: { value: "welcome back" } });
+    fireEvent.change(screen.getByLabelText("Message to the learner"), { target: { value: "welcome back" } });
     const form = (await screen.findByText("Choose a course")).closest("form") as HTMLFormElement;
     fireEvent.submit(form);
     expect((await screen.findByRole("alert")).textContent).toBe("Please choose a course");
@@ -236,7 +236,7 @@ describe("UserDetailModal", () => {
     await screen.findByText("Personal info");
     fireEvent.click(await screen.findByRole("tab", { name: "Send gift" }));
     expect(await screen.findByText("Up to 500 gems per gift · 1,850/2,000 gems left today")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Reason for the gift"), { target: { value: "support goodwill" } });
+    fireEvent.change(screen.getByLabelText("Message to the learner"), { target: { value: "support goodwill" } });
     fireEvent.click(await screen.findByRole("button", { name: "Send gift" }));
     expect((await screen.findByRole("status")).textContent).toBe("Gift sent: 100 Gems");
     expect(api.giftToUser).toHaveBeenCalledWith("u1", { gift_type: "gems", amount: 100, reason: "support goodwill" });
@@ -246,8 +246,8 @@ describe("UserDetailModal", () => {
     mount();
     await screen.findByText("Personal info");
     fireEvent.click(await screen.findByRole("tab", { name: "Send gift" }));
-    const form = (await screen.findByLabelText("Reason for the gift")).closest("form") as HTMLFormElement;
-    fireEvent.change(screen.getByLabelText("Reason for the gift"), { target: { value: "hi" } });
+    const form = (await screen.findByLabelText("Message to the learner")).closest("form") as HTMLFormElement;
+    fireEvent.change(screen.getByLabelText("Message to the learner"), { target: { value: "hi" } });
     fireEvent.submit(form);
     expect((await screen.findByRole("alert")).textContent).toBe("Please enter a reason (min. 5 characters)");
     expect(api.giftToUser).not.toHaveBeenCalled();
