@@ -1,10 +1,9 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/new_deck_composer.dart';
-import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -21,12 +20,18 @@ Future<void> showQuickSaveWordSheet(
   String? translation,
   String? partOfSpeech,
 }) async {
-  await showModalBottomSheet(
+  final host = ModalRoute.of(context);
+  final vocab = context.read<VocabProvider>();
+  final epoch = vocab.resetEpoch;
+  final outcome = await showModalBottomSheet<_SaveOutcome>(
+    sheetAnimationStyle: FxPolicy.reduced(context)
+        ? AnimationStyle.noAnimation
+        : null,
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _QuickSaveWordSheet(
-      hostContext: context,
+      epoch: epoch,
       word: word,
       sourceType: sourceType,
       sourceReference: sourceReference,
@@ -36,10 +41,58 @@ Future<void> showQuickSaveWordSheet(
       partOfSpeech: partOfSpeech,
     ),
   );
+  if (outcome == null ||
+      !context.mounted ||
+      host?.isCurrent == false ||
+      vocab.isStale(epoch)) {
+    return;
+  }
+
+  // Only the host owns the notice. The sheet may already be unmounted.
+  final message = outcome.message;
+  if (outcome.partial) {
+    AppNotifier.warning(message);
+  } else if (outcome.duplicate) {
+    AppNotifier.info(message);
+  } else {
+    AppNotifier.success(message);
+  }
+}
+
+class _SaveOutcome {
+  const _SaveOutcome(this.result, this.added, this.requested);
+  final QuickSaveVocabularyResult result;
+  final int added;
+  final int requested;
+
+  bool get partial => added < requested;
+  bool get duplicate =>
+      result.alreadyInCollection && !result.reviewScheduled && requested == 0;
+
+  IconData get icon {
+    if (partial) return Icons.warning_amber_rounded;
+    if (added > 0) return Icons.collections_bookmark_rounded;
+    if (result.alreadyInCollection) return Icons.event_repeat_rounded;
+    return Icons.bookmark_added_rounded;
+  }
+
+  String get message {
+    final word = result.normalizedWord;
+    final saved = added > 0
+        ? 'vocabulary.savedToCollections'.tr(args: [word, '$added'])
+        : result.alreadyInCollection && result.reviewScheduled
+        ? 'vocabulary.resavedForReview'.tr()
+        : result.alreadyInCollection
+        ? 'vocabulary.alreadyInVocabulary'.tr(args: [word])
+        : result.createdNewItem
+        ? 'vocabulary.savedNewWord'.tr(args: [word])
+        : 'vocabulary.savedWord'.tr(args: [word]);
+    return partial ? "$saved · ${'vocabulary.addToDeckFailed'.tr()}" : saved;
+  }
 }
 
 class _QuickSaveWordSheet extends StatefulWidget {
-  final BuildContext hostContext;
+  final int epoch;
   final String word;
   final String sourceType;
   final String? sourceReference;
@@ -49,7 +102,7 @@ class _QuickSaveWordSheet extends StatefulWidget {
   final String? partOfSpeech;
 
   const _QuickSaveWordSheet({
-    required this.hostContext,
+    required this.epoch,
     required this.word,
     required this.sourceType,
     this.sourceReference,
@@ -67,17 +120,19 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
   final _selectedDeckIds = <String>{};
   bool _isSaving = false;
   bool _isCreating = false;
-  UiText? _error;
+  int _failures = 0;
+  _SaveOutcome? _outcome;
 
   Future<void> _saveWord() async {
-    if (_isSaving) return;
+    final vocab = context.read<VocabProvider>();
+    final epoch = widget.epoch;
+    if (_isSaving || vocab.isStale(epoch)) return;
+    final decks = _selectedDeckIds.toList();
 
     setState(() {
       _isSaving = true;
-      _error = null;
     });
 
-    final vocab = context.read<VocabProvider>();
     try {
       final service = sl<QuickSaveVocabularyService>();
       final result = await service.quickSaveWord(
@@ -93,41 +148,63 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
       var addedToDecks = 0;
       final userVocabId = result.userVocabularyId;
       if (userVocabId != null) {
-        for (final deckId in _selectedDeckIds) {
-          if (await vocab.addWordToDeck(deckId, userVocabId)) addedToDecks++;
+        for (final deckId in decks) {
+          if (vocab.isStale(epoch)) return;
+          try {
+            if (await vocab.addWordToDeck(deckId, userVocabId)) addedToDecks++;
+          } catch (_) {
+            // The word is already saved. Keep trying the remaining decks.
+          }
         }
       }
-      final deckFailed = addedToDecks < _selectedDeckIds.length;
-
-      if (!mounted) return;
-      Navigator.of(context).pop();
-
-      final message = deckFailed
-          ? 'vocabulary.addToDeckFailed'.tr()
-          : addedToDecks > 0
-          ? 'vocabulary.savedToCollections'.tr(
-              args: [result.normalizedWord, '$addedToDecks'],
-            )
-          : result.alreadyInCollection && result.reviewScheduled
-          ? 'vocabulary.resavedForReview'.tr()
-          : result.alreadyInCollection
-          ? 'vocabulary.alreadyInVocabulary'.tr(args: [result.normalizedWord])
-          : result.createdNewItem
-          ? 'vocabulary.savedNewWord'.tr(args: [result.normalizedWord])
-          : 'vocabulary.savedWord'.tr(args: [result.normalizedWord]);
-
-      if (!widget.hostContext.mounted) return;
-      (deckFailed ? AppNotifier.error : AppNotifier.success)(message);
-    } catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          vocab.isStale(epoch) ||
+          ModalRoute.of(context)?.isActive == false) {
+        return;
+      }
+      final outcome = _SaveOutcome(result, addedToDecks, decks.length);
+      // Play during the sheet's reverse transition, with no extra wait.
+      setState(() => _outcome = outcome);
+      if (ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop(outcome);
+      }
+    } catch (_) {
+      if (!mounted ||
+          vocab.isStale(epoch) ||
+          ModalRoute.of(context)?.isActive == false) {
+        return;
+      }
       setState(() {
         _isSaving = false;
-        _error = UiText.key('errors.saveFailed');
+        _failures++;
       });
-
-      if (!widget.hostContext.mounted) return;
-      AppNotifier.error('vocabulary.saveWordFailed'.tr());
     }
+  }
+
+  Widget _saving(BuildContext context) {
+    final outcome = _outcome;
+    if (outcome == null) {
+      return FxPolicy.reduced(context) || FxPolicy.isLite
+          ? const Icon(Icons.hourglass_top_rounded)
+          : const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            );
+    }
+    if (outcome.duplicate) return const Icon(Icons.check_rounded);
+    final icon = FxPop(
+      eventId: outcome,
+      animateInitial: true,
+      child: Icon(outcome.icon),
+    );
+    if (outcome.partial || FxPolicy.isLite) return icon;
+    return FxBurst(
+      eventId: outcome,
+      animateInitial: true,
+      kind: FxKind.micro,
+      tone: FxTone.success,
+      child: icon,
+    );
   }
 
   @override
@@ -136,7 +213,21 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    final decks = context.watch<VocabProvider>().decks;
+    final vocab = context.watch<VocabProvider>();
+    final stale = vocab.isStale(widget.epoch);
+    if (stale || _outcome != null) {
+      if (ModalRoute.isCurrentOf(context) == true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && ModalRoute.isCurrentOf(context) == true) {
+            Navigator.of(
+              context,
+            ).pop(vocab.isStale(widget.epoch) ? null : _outcome);
+          }
+        });
+      }
+      if (stale) return const SizedBox.shrink();
+    }
+    final decks = vocab.decks;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -251,13 +342,20 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
                   onCancel: () => setState(() => _isCreating = false),
                 ),
               ],
-              if (_error != null) ...[
+              if (_failures > 0 && !_isSaving) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _error!.resolve(),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.error,
-                    fontWeight: FontWeight.w500,
+                Semantics(
+                  liveRegion: true,
+                  child: FxNudge(
+                    eventId: _failures,
+                    animateInitial: true,
+                    child: Text(
+                      'vocabulary.saveWordFailed'.tr(),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.error,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -277,11 +375,7 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
                     child: FilledButton(
                       onPressed: _isSaving ? null : _saveWord,
                       child: _isSaving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: LottieLoadingWidget.tiny(),
-                            )
+                          ? _saving(context)
                           : Text('vocabulary.saveWord'.tr()),
                     ),
                   ),
