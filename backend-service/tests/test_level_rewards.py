@@ -69,3 +69,66 @@ async def test_a_level_without_a_reward_is_404(async_client, auth_headers, db_se
 @pytest.mark.asyncio
 async def test_requires_login(async_client):
     assert (await async_client.get(BASE)).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_badges_use_catalog_and_ownership_without_awarding(
+    async_client, auth_headers, db_session, test_user, admin_user
+):
+    from app.models.gamification import Achievement, UserAchievement
+
+    def badge(level, hidden=False):
+        return Achievement(
+            name=f"Level {level}", slug=f"level_{level}", description=f"Reach level {level}",
+            condition_type="numeric_level", condition_value=level,
+            category="level", rarity="rare", xp_reward=40, gems_reward=20,
+            is_hidden=hidden,
+        )
+
+    normal = badge(25)
+    badge_only = badge(100)
+    secret = badge(300, hidden=True)
+    earned_secret = badge(500, hidden=True)
+    unrelated = Achievement(
+        name="XP 25", slug="xp_25", description="Reach 25 XP",
+        condition_type="xp_earned", condition_value=25, category="xp",
+    )
+    db_session.add_all([normal, badge_only, secret, earned_secret, unrelated])
+    await db_session.flush()
+    db_session.add_all([
+        UserAchievement(user_id=test_user.id, achievement_id=normal.id),
+        UserAchievement(user_id=test_user.id, achievement_id=earned_secret.id),
+        UserAchievement(user_id=admin_user.id, achievement_id=secret.id),
+    ])
+    await _reach(db_session, test_user, 25)
+    response = await async_client.get(BASE, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["data"]["level_badges"]
+    assert [row["achievement"]["slug"] for row in rows] == [
+        "level_25", "level_100", "level_500",
+    ]
+    assert [row["is_unlocked"] for row in rows] == [True, False, True]
+    assert rows[1]["xp_required"] == total_xp_for_level(100)
+    assert rows[0]["achievement"]["gems_reward"] == 20
+    assert _by_level(response.json())[25]["status"] == "claimable"
+    assert await db_session.scalar(select(func.count(UserRewardGrant.id))) == 0
+    assert await db_session.scalar(select(func.count(UserAchievement.id))) == 3
+
+
+@pytest.mark.asyncio
+async def test_stale_numeric_level_cannot_create_or_hide_reward(
+    async_client, auth_headers, db_session, test_user
+):
+    await _reach(db_session, test_user, 4)
+    test_user.numeric_level = 99
+    await db_session.commit()
+    response = await async_client.get(BASE, headers=auth_headers)
+    assert response.json()["data"]["numeric_level"] == 4
+    assert _by_level(response.json())[5]["status"] == "locked"
+    assert (await async_client.post(f"{BASE}/5/claim", headers=auth_headers)).status_code == 422
+    await _reach(db_session, test_user, 5)
+    test_user.numeric_level = 1
+    await db_session.commit()
+    response = await async_client.get(BASE, headers=auth_headers)
+    assert _by_level(response.json())[5]["status"] == "claimable"
+    assert (await async_client.post(f"{BASE}/5/claim", headers=auth_headers)).status_code == 200

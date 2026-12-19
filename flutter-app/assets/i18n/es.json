@@ -3577,7 +3577,7 @@
     "cardPostBody": "Termina el estudio y ve todas tus respuestas."
   },
   "levelRewards": {
-    "title": "Recompensas de nivel",
+    "title": "Progreso de niveles",
     "subtitle": "Nivel {level} → {nextLevel} · {xp} XP en total",
     "xpToNext": "{xp} XP para el siguiente nivel",
     "gems": "{gems} gemas",
@@ -3586,6 +3586,27 @@
     "claimed": "+{gems} gemas añadidas a tu cartera",
     "claimFailed": "No se pudo reclamar la recompensa. Inténtalo de nuevo.",
     "loadError": "No se pudieron cargar las recompensas.",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "currentLevel": "Nivel actual",
+    "totalXp": "{xp} XP en total",
+    "nextLevel": "Siguiente: nivel {level}",
+    "nextBadge": "Próxima insignia",
+    "badgeAtLevel": "Insignia del nivel {level}",
+    "badgeRemaining": "Nivel {level} · faltan {xp} XP",
+    "ready": "Listo para reclamar",
+    "upcoming": "Próximos hitos",
+    "completed": "Hitos completados",
+    "received": "Reclamado",
+    "xpRemaining": "Faltan {xp} XP",
+    "badgeAutomatic": "Se desbloquea al alcanzar este nivel",
+    "badgeUnlocked": "Desbloqueado",
+    "badgePending": "Nivel alcanzado · desbloqueo pendiente",
+    "alreadyClaimed": "Ya reclamado",
+    "badgesUnavailable": "No se pudieron cargar las insignias.",
+    "empty": "Todavía no hay hitos.",
+    "locked": "Bloqueado",
+    "badgeBonus": "Bono de insignia: +{xp} XP · +{gems} gemas",
+    "allMilestones": "Todos los hitos",
+    "badgesOnly": "Insignias"
   }
 }

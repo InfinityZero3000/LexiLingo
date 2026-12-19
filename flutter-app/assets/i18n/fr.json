@@ -3577,7 +3577,7 @@
     "cardPostBody": "Terminez l'étude et voyez toutes vos réponses."
   },
   "levelRewards": {
-    "title": "Récompenses de niveau",
+    "title": "Parcours des niveaux",
     "subtitle": "Niveau {level} → {nextLevel} · {xp} XP au total",
     "xpToNext": "{xp} XP avant le niveau suivant",
     "gems": "{gems} gemmes",
@@ -3586,6 +3586,27 @@
     "claimed": "+{gems} gemmes ajoutées à ton portefeuille",
     "claimFailed": "Impossible de récupérer la récompense. Réessaie.",
     "loadError": "Impossible de charger les récompenses.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "currentLevel": "Niveau actuel",
+    "totalXp": "{xp} XP au total",
+    "nextLevel": "Suivant : niveau {level}",
+    "nextBadge": "Prochain badge",
+    "badgeAtLevel": "Badge du niveau {level}",
+    "badgeRemaining": "Niveau {level} · encore {xp} XP",
+    "ready": "À récupérer",
+    "upcoming": "Prochaines étapes",
+    "completed": "Étapes terminées",
+    "received": "Récupéré",
+    "xpRemaining": "Encore {xp} XP",
+    "badgeAutomatic": "Se débloque automatiquement à ce niveau",
+    "badgeUnlocked": "Débloqué",
+    "badgePending": "Niveau atteint · déblocage en attente",
+    "alreadyClaimed": "Déjà récupéré",
+    "badgesUnavailable": "Impossible de charger les badges.",
+    "empty": "Aucune étape disponible.",
+    "locked": "Verrouillé",
+    "badgeBonus": "Bonus du badge : +{xp} XP · +{gems} gemmes",
+    "allMilestones": "Toutes les étapes",
+    "badgesOnly": "Badges"
   }
 }

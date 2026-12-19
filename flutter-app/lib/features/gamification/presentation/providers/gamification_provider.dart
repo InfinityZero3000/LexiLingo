@@ -192,6 +192,9 @@ class GamificationProvider extends ChangeNotifier {
   /// previous account and is dropped.
   int _epoch = 0;
 
+  /// Identifies the account associated with an in-flight wallet action.
+  int get sessionEpoch => _epoch;
+
   @override
   void dispose() {
     _epoch++;
