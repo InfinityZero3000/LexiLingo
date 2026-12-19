@@ -42,3 +42,16 @@ def test_pair_answers_must_be_complete_but_not_ordered():
     correct = "happy:vui vẻ, sad:buồn bã"
     assert _answers_match("sad:buồn bã, happy:vui vẻ", correct, "matching", "match_word_to_meaning")
     assert not _answers_match("happy:vui vẻ", correct, "matching", "match_word_to_meaning")
+
+
+def test_dictation_accepts_a_contraction_for_its_full_form_and_back():
+    assert _answers_match("I'm not convinced", "I am not convinced", "fill_blank", "dictation")
+    assert _answers_match("I am not convinced", "I'm not convinced", "fill_blank", "dictation")
+    assert _answers_match("They don\u2019t know", "They do not know", "fill_blank", "dictation")
+    assert _answers_match("We can't go", "We cannot go", "fill_blank", "dictation")
+    assert _answers_match("It won't work", "It will not work", "fill_blank", "dictation")
+    assert not _answers_match("I'm not convinced", "I am convinced", "fill_blank", "dictation")
+
+
+def test_a_contraction_stays_the_answer_when_the_task_is_about_it():
+    assert not _answers_match("did not", "didn't", "fill_blank", "grammar_correction")
