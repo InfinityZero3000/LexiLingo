@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/navigation/reload_on_return.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -404,7 +405,21 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     BuildContext context,
     CourseProvider provider,
   ) async {
-    await StartLearningLauncher.open(context, courseId: widget.courseId);
+    final before = provider.courseDetail;
+    final joining =
+        before?.id == widget.courseId && before?.isEnrolled == false;
+    await StartLearningLauncher.open(
+      context,
+      courseId: widget.courseId,
+      sessionBuilder: (target) => LearningSessionScreen(
+        courseId: target.courseId,
+        lessonId: target.firstLessonId,
+        newlyEnrolled:
+            joining &&
+            !target.alreadyEnrolled &&
+            target.courseId == widget.courseId,
+      ),
+    );
     if (!mounted) return;
     provider.loadCourseDetail(widget.courseId);
   }
@@ -598,7 +613,9 @@ class _ProgressPanel extends StatelessWidget {
   }
 
   Widget _buildPanel(BuildContext context, double fraction) {
-    final displayedPercent = (fraction * 100).toStringAsFixed(0);
+    final displayedPercent = LearningProgressMotion.percentLabel(
+      fraction * 100,
+    );
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final accent = AppColorRoles.primary(isDark);
@@ -960,7 +977,15 @@ class _LessonTile extends StatelessWidget {
       color: isNext ? primary.withValues(alpha: isDark ? 0.08 : 0.05) : null,
       child: ListTile(
         minTileHeight: kMinTapTarget + 8,
-        leading: _lessonIcon(context, isLocked, isCompleted, isDark),
+        leading: FxPop(
+          key: ValueKey((courseId, lesson.id)),
+          eventId: isCompleted
+              ? 'done'
+              : isLocked
+              ? null
+              : 'open',
+          child: _lessonIcon(context, isLocked, isCompleted, isDark),
+        ),
         title: Text(
           lesson.title,
           style: theme.textTheme.bodyLarge?.copyWith(
