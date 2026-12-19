@@ -75,8 +75,12 @@ async def test_gift_needs_a_reason_and_cannot_target_yourself(db, admin, learner
 
 @pytest.mark.asyncio
 async def test_gift_over_the_per_action_cap_is_refused_and_leaves_no_ledger_row(db, admin, learner):
+    await ledger.update_gem_limits(
+        ledger.GemLimitsUpdate(gift_max_admin=500),
+        _request(), SimpleNamespace(id=admin.id, username="root", role_level=2), db,
+    )
     with pytest.raises(HTTPException) as err:
-        await _gift(db, admin, learner, settings.ADMIN_GIFT_MAX_GEMS + 1)
+        await _gift(db, admin, learner, 501)
     await db.rollback()
     assert err.value.status_code == 400
     assert (await db.execute(select(AdminGemGrant))).scalars().all() == []

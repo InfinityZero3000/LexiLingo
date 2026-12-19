@@ -72,6 +72,22 @@ class TestAdminGifting:
         assert "support goodwill" in notif.body
         assert notif.type == "system"
 
+    async def test_gift_gems_up_to_one_million(
+        self, async_client: AsyncClient, admin_headers: dict, test_user: User
+    ):
+        url = f"/api/v1/admin/users/{test_user.id}/gift"
+        over = await async_client.post(
+            url, headers=admin_headers,
+            json={"gift_type": "gems", "reason": "too many gems", "amount": 1_000_001},
+        )
+        assert over.status_code == 422
+
+        top = await async_client.post(
+            url, headers=admin_headers,
+            json={"gift_type": "gems", "reason": "load test gift", "amount": 1_000_000},
+        )
+        assert top.status_code == 200, top.text
+
     async def test_gift_course(
         self,
         async_client: AsyncClient,

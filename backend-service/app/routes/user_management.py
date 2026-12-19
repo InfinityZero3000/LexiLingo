@@ -916,7 +916,7 @@ class GiftRequest(BaseModel):
     gift_type: GiftType
     course_id: Optional[UUID] = None
     shop_item_id: Optional[UUID] = None
-    amount: Optional[int] = Field(None, ge=1, le=100000, description="Number of gems or item quantity")
+    amount: Optional[int] = Field(None, ge=1, le=1_000_000, description="Number of gems or item quantity")
     reason: str = Field(..., min_length=5, max_length=300, description="Why this gift is being given")
 
 

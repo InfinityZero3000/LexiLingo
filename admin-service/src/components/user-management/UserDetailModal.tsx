@@ -28,6 +28,7 @@ import { UserWalletPanel } from './UserWalletPanel';
 import { UserPremiumPanel } from './UserPremiumPanel';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../AuthProvider';
+import { RangeField } from '../RangeField';
 
 type UserUpdateData = ApiUserUpdateData;
 type UserDetailView = Awaited<ReturnType<typeof getUserDetail>>;
@@ -229,6 +230,19 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
   const shopItemsList = shopItemsData?.data || [];
   const avatarsList = shopItemsList.filter(item => item.item_type === 'avatar');
   const consumablesList = shopItemsList.filter(item => item.item_type !== 'avatar');
+
+  const amountMax = giftType === 'gems'
+    ? Math.max(1, Math.min(gemLimits?.usage?.max_per_action ?? 1_000_000, gemLimits?.usage?.remaining_today ?? 1_000_000))
+    : Math.max(1, gemLimits?.usage?.item_gift_max_qty ?? 100);
+  const pickedName = (list: { id: string; name?: string; title?: string }[], id: string) => {
+    const hit = list.find((x) => x.id === id);
+    return hit?.name ?? hit?.title ?? '…';
+  };
+  const previewDesc =
+    giftType === 'gems' ? `${amount} Gems`
+    : giftType === 'course' ? `Khóa học: ${pickedName(coursesList, selectedCourseId)}`
+    : giftType === 'avatar' ? `1x ${pickedName(avatarsList, selectedShopItemId)}`
+    : `${amount}x ${pickedName(consumablesList, selectedShopItemId)}`;
 
   const switchTab = (tab: typeof activeTab) => {
     setActiveTab(tab);
@@ -611,29 +625,38 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                 )}
 
                 {(giftType === 'gems' || giftType === 'shop_item') && (
-                  <label className="ud-field">
-                    {giftType === 'gems' ? t.userDetail.amountGems : t.userDetail.amountItems}
-                    <input
-                      type="number"
-                      min={1}
-                      value={amount}
-                      onChange={(e) => setAmount(Math.max(1, parseInt(e.target.value) || 1))}
-                      required
-                    />
-                  </label>
+                  <RangeField
+                    label={giftType === 'gems' ? t.userDetail.amountGems : t.userDetail.amountItems}
+                    value={amount}
+                    min={1}
+                    max={amountMax}
+                    onChange={setAmount}
+                    presets={giftType === 'gems' ? [100, 1000, 10000, 100000, 1000000] : [1, 5, 10, 50, 100]}
+                  />
                 )}
 
                 <label className="ud-field">
                   {t.userDetail.giftReason}
-                  <input
-                    type="text"
+                  <textarea
                     value={reason}
                     maxLength={300}
+                    rows={3}
                     onChange={(e) => setReason(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+                    }}
                     placeholder={t.userDetail.giftReasonHint}
                     required
+                    minLength={5}
                   />
                 </label>
+                <span className="ud-hint" aria-hidden="true">{reason.length}/300</span>
+
+                <div className="gift-preview" aria-label={t.userDetail.giftPreview}>
+                  <span className="ud-hint">{t.userDetail.giftPreview}</span>
+                  <strong>{t.userDetail.giftPreviewTitle}</strong>
+                  <p>{t.userDetail.giftPreviewBody.replace('{desc}', previewDesc).replace('{note}', reason.trim() || '…')}</p>
+                </div>
 
                 {gemLimits?.usage && (
                   <p className="text-muted" role="note">
