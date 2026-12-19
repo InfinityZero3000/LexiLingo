@@ -1516,96 +1516,6 @@
       "status": "inventoried"
     },
     {
-      "id": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart::AchievementUnlockOverlay::showGeneralDialog::0",
-      "path": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart",
-      "entryPoint": "overlay",
-      "symbol": "AchievementUnlockOverlay",
-      "callKind": "showGeneralDialog",
-      "ordinal": 0,
-      "line": 28,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart::_AchievementUnlockOverlayState::BoxDecoration::0",
-      "path": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart",
-      "entryPoint": "surface",
-      "symbol": "_AchievementUnlockOverlayState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 120,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart::_AchievementUnlockOverlayState::BoxDecoration::1",
-      "path": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart",
-      "entryPoint": "surface",
-      "symbol": "_AchievementUnlockOverlayState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 146,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart::_AchievementUnlockOverlayState::BoxDecoration::2",
-      "path": "lib/features/achievements/presentation/widgets/achievement_unlock_overlay.dart",
-      "entryPoint": "surface",
-      "symbol": "_AchievementUnlockOverlayState",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 166,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::0",
       "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
       "entryPoint": "surface",
@@ -1613,110 +1523,6 @@
       "callKind": "BoxDecoration",
       "ordinal": 0,
       "line": 207,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::1",
-      "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
-      "entryPoint": "surface",
-      "symbol": "AchievementBadge",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 265,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::2",
-      "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
-      "entryPoint": "surface",
-      "symbol": "AchievementBadge",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 288,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::3",
-      "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
-      "entryPoint": "surface",
-      "symbol": "AchievementBadge",
-      "callKind": "BoxDecoration",
-      "ordinal": 3,
-      "line": 321,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::4",
-      "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
-      "entryPoint": "surface",
-      "symbol": "AchievementBadge",
-      "callKind": "BoxDecoration",
-      "ordinal": 4,
-      "line": 367,
       "category": "eligible",
       "group": 3,
       "status": "inventoried",
@@ -5218,58 +5024,6 @@
       }
     },
     {
-      "id": "lib/features/games/presentation/screens/fill_blank_screen.dart::_FillBlankScreenState::BoxDecoration::1",
-      "path": "lib/features/games/presentation/screens/fill_blank_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_FillBlankScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 498,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/fill_blank_screen.dart::_FillBlankScreenState::BoxDecoration::2",
-      "path": "lib/features/games/presentation/screens/fill_blank_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_FillBlankScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 527,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/games/presentation/screens/fill_blank_screen.dart::_FillBlankScreenState::MaterialPageRoute::0",
       "path": "lib/features/games/presentation/screens/fill_blank_screen.dart",
       "entryPoint": "imperativeRoute",
@@ -5850,58 +5604,6 @@
       }
     },
     {
-      "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_GrammarQuizScreenState::BoxDecoration::1",
-      "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GrammarQuizScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 519,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_GrammarQuizScreenState::BoxDecoration::2",
-      "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_GrammarQuizScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 552,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_GrammarQuizScreenState::MaterialPageRoute::0",
       "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
       "entryPoint": "imperativeRoute",
@@ -5924,32 +5626,6 @@
       "category": "eligible",
       "group": 5,
       "status": "inventoried"
-    },
-    {
-      "id": "lib/features/games/presentation/screens/grammar_quiz_screen.dart::_TimerWidget::BoxDecoration::0",
-      "path": "lib/features/games/presentation/screens/grammar_quiz_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_TimerWidget",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 631,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
     },
     {
       "id": "lib/features/games/presentation/screens/hangman_screen.dart::_HangmanScreenState::BoxDecoration::0",
@@ -6106,32 +5782,6 @@
       }
     },
     {
-      "id": "lib/features/games/presentation/screens/matching_game_screen.dart::_ColumnList::BoxDecoration::0",
-      "path": "lib/features/games/presentation/screens/matching_game_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_ColumnList",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 530,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/games/presentation/screens/matching_game_screen.dart::_MatchingGameScreenState::MaterialPageRoute::0",
       "path": "lib/features/games/presentation/screens/matching_game_screen.dart",
       "entryPoint": "imperativeRoute",
@@ -6154,32 +5804,6 @@
       "category": "eligible",
       "group": 5,
       "status": "inventoried"
-    },
-    {
-      "id": "lib/features/games/presentation/screens/matching_game_screen.dart::_TimerChip::BoxDecoration::0",
-      "path": "lib/features/games/presentation/screens/matching_game_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_TimerChip",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 569,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
     },
     {
       "id": "lib/features/games/presentation/screens/spelling_bee_screen.dart::_SpellingBeeScreenState::BoxDecoration::0",
@@ -6362,32 +5986,6 @@
       }
     },
     {
-      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_TimerDisplay::BoxDecoration::0",
-      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_TimerDisplay",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 583,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_TranslationBanner::BoxDecoration::0",
       "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
       "entryPoint": "surface",
@@ -6464,18 +6062,6 @@
           "intermediateFill": null
         }
       }
-    },
-    {
-      "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::MaterialPageRoute::0",
-      "path": "lib/features/games/presentation/screens/word_scramble_screen.dart",
-      "entryPoint": "imperativeRoute",
-      "symbol": "_WordScrambleScreenState",
-      "callKind": "MaterialPageRoute",
-      "ordinal": 0,
-      "line": 311,
-      "category": "eligible",
-      "group": 5,
-      "status": "inventoried"
     },
     {
       "id": "lib/features/games/presentation/screens/word_scramble_screen.dart::_WordScrambleScreenState::showDialog::0",
@@ -7502,162 +7088,6 @@
       }
     },
     {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_LeagueCeremonyScreenState::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_LeagueCeremonyScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 168,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_LeagueCeremonyScreenState::BoxDecoration::1",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_LeagueCeremonyScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 236,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_LeagueCeremonyScreenState::BoxDecoration::2",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_LeagueCeremonyScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 255,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_LeagueCeremonyScreenState::BoxDecoration::3",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_LeagueCeremonyScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 3,
-      "line": 334,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_LeagueCeremonyScreenState::DecoratedBox::0",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_LeagueCeremonyScreenState",
-      "callKind": "DecoratedBox",
-      "ordinal": 0,
-      "line": 333,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart::_StatusChip::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/screens/league_ceremony_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_StatusChip",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 420,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::BoxDecoration::0",
       "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
       "entryPoint": "surface",
@@ -7665,58 +7095,6 @@
       "callKind": "BoxDecoration",
       "ordinal": 0,
       "line": 128,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::BoxDecoration::1",
-      "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_ShopScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 1,
-      "line": 137,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::BoxDecoration::2",
-      "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
-      "entryPoint": "surface",
-      "symbol": "_ShopScreenState",
-      "callKind": "BoxDecoration",
-      "ordinal": 2,
-      "line": 230,
       "category": "eligible",
       "group": 3,
       "status": "inventoried",
@@ -7793,30 +7171,6 @@
       "callKind": "showDialog",
       "ordinal": 0,
       "line": 116,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::showDialog::1",
-      "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
-      "entryPoint": "overlay",
-      "symbol": "_ShopScreenState",
-      "callKind": "showDialog",
-      "ordinal": 1,
-      "line": 220,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
-      "id": "lib/features/gamification/presentation/screens/shop_screen.dart::_ShopScreenState::showDialog::2",
-      "path": "lib/features/gamification/presentation/screens/shop_screen.dart",
-      "entryPoint": "overlay",
-      "symbol": "_ShopScreenState",
-      "callKind": "showDialog",
-      "ordinal": 2,
-      "line": 297,
       "category": "eligible",
       "group": 3,
       "status": "inventoried"
@@ -9070,148 +8424,6 @@
       }
     },
     {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::RankUpDialog::showGeneralDialog::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "overlay",
-      "symbol": "RankUpDialog",
-      "callKind": "showGeneralDialog",
-      "ordinal": 0,
-      "line": 26,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried"
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::_AmbientBackground::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "surface",
-      "symbol": "_AmbientBackground",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 254,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::_AmbientBackground::DecoratedBox::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "surface",
-      "symbol": "_AmbientBackground",
-      "callKind": "DecoratedBox",
-      "ordinal": 0,
-      "line": 253,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::_RankHero::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "surface",
-      "symbol": "_RankHero",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 383,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::_RankUpDialogState::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "surface",
-      "symbol": "_RankUpDialogState",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 107,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart::_RankUpMessage::BoxDecoration::0",
-      "path": "lib/features/gamification/presentation/widgets/rank_up_dialog.dart",
-      "entryPoint": "surface",
-      "symbol": "_RankUpMessage",
-      "callKind": "BoxDecoration",
-      "ordinal": 0,
-      "line": 423,
-      "category": "eligible",
-      "group": 3,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
       "id": "lib/features/gamification/presentation/widgets/shop_item_card.dart::ShopItemCard::BoxDecoration::0",
       "path": "lib/features/gamification/presentation/widgets/shop_item_card.dart",
       "entryPoint": "surface",
@@ -9531,32 +8743,6 @@
       "callKind": "Card",
       "ordinal": 1,
       "line": 197,
-      "category": "eligible",
-      "group": 1,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/home/presentation/pages/home_page.dart::_HomePageNewState::Card::2",
-      "path": "lib/features/home/presentation/pages/home_page.dart",
-      "entryPoint": "surface",
-      "symbol": "_HomePageNewState",
-      "callKind": "Card",
-      "ordinal": 2,
-      "line": 201,
       "category": "eligible",
       "group": 1,
       "status": "inventoried",
@@ -27760,32 +26946,6 @@
       "callKind": "BoxDecoration",
       "ordinal": 0,
       "line": 71,
-      "category": "eligible",
-      "group": 1,
-      "status": "inventoried",
-      "colors": {
-        "light": {
-          "accent": "0xFF000000",
-          "fill": "0xFFFFFFFF",
-          "pageBackground": "0xFFFFFFFF",
-          "intermediateFill": null
-        },
-        "dark": {
-          "accent": "0xFFFFFFFF",
-          "fill": "0xFF121212",
-          "pageBackground": "0xFF121212",
-          "intermediateFill": null
-        }
-      }
-    },
-    {
-      "id": "lib/features/home/presentation/pages/home_page.dart::_HomePageNewState::Card::3",
-      "path": "lib/features/home/presentation/pages/home_page.dart",
-      "entryPoint": "surface",
-      "symbol": "_HomePageNewState",
-      "callKind": "Card",
-      "ordinal": 3,
-      "line": 211,
       "category": "eligible",
       "group": 1,
       "status": "inventoried",

@@ -34,6 +34,7 @@ class RewardCelebration extends StatelessWidget {
     final isBadge = moment == RewardMoment.badge;
     final muted = moment == RewardMoment.demotion;
     final highlight = Color.lerp(accent, Colors.white, .36)!;
+    // A fixed night sky in both themes: the medal art is lit for a dark ground.
     const ink = Color(0xff0c1230);
     final sky = Color.lerp(ink, accent, muted ? .06 : .11)!;
     final theme = Theme.of(context).textTheme;
