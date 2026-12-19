@@ -3577,7 +3577,7 @@
     "cardPostBody": "完成研究并查看所有答案。"
   },
   "levelRewards": {
-    "title": "等级奖励",
+    "title": "等级之旅",
     "subtitle": "{level} 级 → {nextLevel} 级 · 共 {xp} XP",
     "xpToNext": "距下一级还需 {xp} XP",
     "gems": "{gems} 宝石",
@@ -3586,6 +3586,27 @@
     "claimed": "+{gems} 宝石已存入钱包",
     "claimFailed": "无法领取奖励，请重试。",
     "loadError": "无法加载等级奖励。",
-    "retry": "重试"
+    "retry": "重试",
+    "currentLevel": "当前等级",
+    "totalXp": "累计 {xp} XP",
+    "nextLevel": "下一等级：{level}",
+    "nextBadge": "下一个徽章",
+    "badgeAtLevel": "{level} 级徽章",
+    "badgeRemaining": "{level} 级 · 还需 {xp} XP",
+    "ready": "可领取",
+    "upcoming": "后续里程碑",
+    "completed": "已完成的里程碑",
+    "received": "已领取",
+    "xpRemaining": "还需 {xp} XP",
+    "badgeAutomatic": "达到此等级自动解锁",
+    "badgeUnlocked": "已解锁",
+    "badgePending": "已达到等级 · 等待解锁",
+    "alreadyClaimed": "奖励已领取",
+    "badgesUnavailable": "无法加载徽章信息。",
+    "empty": "暂无里程碑。",
+    "locked": "未解锁",
+    "badgeBonus": "徽章奖励：+{xp} XP · +{gems} 宝石",
+    "allMilestones": "全部里程碑",
+    "badgesOnly": "徽章"
   }
 }

@@ -3577,7 +3577,7 @@
     "cardPostBody": "研究を完了してすべての答えを確認しましょう。"
   },
   "levelRewards": {
-    "title": "レベル報酬",
+    "title": "レベルの軌跡",
     "subtitle": "レベル {level} → {nextLevel} · 合計 {xp} XP",
     "xpToNext": "次のレベルまで {xp} XP",
     "gems": "{gems} ジェム",
@@ -3586,6 +3586,27 @@
     "claimed": "{gems} ジェムをウォレットに追加しました",
     "claimFailed": "報酬を受け取れませんでした。もう一度お試しください。",
     "loadError": "レベル報酬を読み込めませんでした。",
-    "retry": "再試行"
+    "retry": "再試行",
+    "currentLevel": "現在のレベル",
+    "totalXp": "合計 {xp} XP",
+    "nextLevel": "次：レベル {level}",
+    "nextBadge": "次のバッジ",
+    "badgeAtLevel": "レベル {level} バッジ",
+    "badgeRemaining": "レベル {level} · あと {xp} XP",
+    "ready": "受け取り可能",
+    "upcoming": "今後のマイルストーン",
+    "completed": "達成済み",
+    "received": "受け取り済み",
+    "xpRemaining": "あと {xp} XP",
+    "badgeAutomatic": "このレベルで自動解除",
+    "badgeUnlocked": "解除済み",
+    "badgePending": "レベル到達 · 解除待ち",
+    "alreadyClaimed": "受け取り済みです",
+    "badgesUnavailable": "バッジ情報を取得できません。",
+    "empty": "マイルストーンはまだありません。",
+    "locked": "ロック中",
+    "badgeBonus": "バッジ報酬：+{xp} XP · +{gems} ジェム",
+    "allMilestones": "すべての目標",
+    "badgesOnly": "バッジ"
   }
 }

@@ -1729,4 +1729,25 @@ abstract class LocaleKeys {
   static const levelRewards_claimFailed = 'levelRewards.claimFailed';
   static const levelRewards_loadError = 'levelRewards.loadError';
   static const levelRewards_retry = 'levelRewards.retry';
+  static const levelRewards_currentLevel = 'levelRewards.currentLevel';
+  static const levelRewards_totalXp = 'levelRewards.totalXp';
+  static const levelRewards_nextLevel = 'levelRewards.nextLevel';
+  static const levelRewards_nextBadge = 'levelRewards.nextBadge';
+  static const levelRewards_badgeAtLevel = 'levelRewards.badgeAtLevel';
+  static const levelRewards_badgeRemaining = 'levelRewards.badgeRemaining';
+  static const levelRewards_ready = 'levelRewards.ready';
+  static const levelRewards_upcoming = 'levelRewards.upcoming';
+  static const levelRewards_completed = 'levelRewards.completed';
+  static const levelRewards_received = 'levelRewards.received';
+  static const levelRewards_xpRemaining = 'levelRewards.xpRemaining';
+  static const levelRewards_badgeAutomatic = 'levelRewards.badgeAutomatic';
+  static const levelRewards_badgeUnlocked = 'levelRewards.badgeUnlocked';
+  static const levelRewards_badgePending = 'levelRewards.badgePending';
+  static const levelRewards_alreadyClaimed = 'levelRewards.alreadyClaimed';
+  static const levelRewards_badgesUnavailable = 'levelRewards.badgesUnavailable';
+  static const levelRewards_empty = 'levelRewards.empty';
+  static const levelRewards_locked = 'levelRewards.locked';
+  static const levelRewards_badgeBonus = 'levelRewards.badgeBonus';
+  static const levelRewards_allMilestones = 'levelRewards.allMilestones';
+  static const levelRewards_badgesOnly = 'levelRewards.badgesOnly';
 }

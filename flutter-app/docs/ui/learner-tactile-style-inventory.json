@@ -33222,9 +33222,217 @@
       "symbol": "LevelRewardsSheet",
       "callKind": "showModalBottomSheet",
       "ordinal": 0,
-      "line": 21,
+      "line": 24,
       "category": "eligible",
       "group": 1,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_LevelRewardsSheetState::BoxDecoration::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_LevelRewardsSheetState",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 253,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_LevelRewardsSheetState::BoxDecoration::1",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_LevelRewardsSheetState",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 400,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_LevelHero::BoxDecoration::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_LevelHero",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 455,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF145BA8",
+          "pageBackground": "0xFF145BA8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF145BA8",
+          "pageBackground": "0xFF145BA8",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_LevelHero::BoxDecoration::1",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_LevelHero",
+      "callKind": "BoxDecoration",
+      "ordinal": 1,
+      "line": 471,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF145BA8",
+          "pageBackground": "0xFF145BA8",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF145BA8",
+          "pageBackground": "0xFF145BA8",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_NextBadge::BoxDecoration::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_NextBadge",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 583,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_MilestoneRow::BoxDecoration::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_MilestoneRow",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 804,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_BadgeRow::BoxDecoration::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_BadgeRow",
+      "callKind": "BoxDecoration",
+      "ordinal": 0,
+      "line": 939,
+      "category": "eligible",
+      "group": 2,
+      "status": "inventoried",
+      "colors": {
+        "light": {
+          "accent": "0xFF000000",
+          "fill": "0xFFFFFFFF",
+          "pageBackground": "0xFFFFFFFF",
+          "intermediateFill": null
+        },
+        "dark": {
+          "accent": "0xFFFFFFFF",
+          "fill": "0xFF121212",
+          "pageBackground": "0xFF121212",
+          "intermediateFill": null
+        }
+      }
+    },
+    {
+      "id": "lib/features/level/presentation/widgets/level_rewards_sheet.dart::_LevelRewardsSheetState::DecoratedBox::0",
+      "path": "lib/features/level/presentation/widgets/level_rewards_sheet.dart",
+      "entryPoint": "surface",
+      "symbol": "_LevelRewardsSheetState",
+      "callKind": "DecoratedBox",
+      "ordinal": 0,
+      "line": 399,
+      "category": "eligible",
+      "group": 2,
       "status": "inventoried",
       "colors": {
         "light": {

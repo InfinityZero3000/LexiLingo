@@ -6,14 +6,16 @@ The grant row and the wallet entry commit or roll back together. GET never pays.
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud.gamification import WalletCRUD
+from app.models.gamification import Achievement, UserAchievement
 from app.models.reward_grant import UserRewardGrant
 from app.models.user import User
-from app.services.level_service import total_xp_for_level
+from app.schemas.gamification import AchievementResponse
+from app.services.level_service import calculate_numeric_level, total_xp_for_level
 from app.services.xp_service import invalidate_reward_caches, lock_reward_user
 
 LEVEL_REWARDS: dict[int, int] = {
@@ -42,12 +44,46 @@ def _state(level: int, current: int, claimed: set[int]) -> str:
     return "claimable" if level <= current else "locked"
 
 
+async def _level_badges(db: AsyncSession, user_id: UUID) -> list[dict]:
+    """Read the actual catalog and ownership; never grant rewards on GET.
+
+    Hidden achievements remain secret until earned by this particular learner.
+    """
+    rows = await db.execute(
+        select(Achievement, UserAchievement.id)
+        .outerjoin(
+            UserAchievement,
+            and_(
+                UserAchievement.achievement_id == Achievement.id,
+                UserAchievement.user_id == user_id,
+            ),
+        )
+        .where(
+            Achievement.condition_type == "numeric_level",
+            Achievement.condition_value >= 1,
+            or_(Achievement.is_hidden.is_(False), UserAchievement.id.is_not(None)),
+        )
+        .order_by(Achievement.condition_value, Achievement.name)
+    )
+    return [
+        {
+            "achievement": AchievementResponse.model_validate(achievement).model_dump(mode="json"),
+            "xp_required": total_xp_for_level(achievement.condition_value),
+            "is_unlocked": unlocked_id is not None,
+        }
+        for achievement, unlocked_id in rows
+    ]
+
+
 async def level_rewards_overview(db: AsyncSession, user: User) -> dict:
-    current = user.numeric_level or 1
+    total_xp = user.total_xp or 0
+    # XP, not a potentially stale cached numeric_level, determines eligibility.
+    current = calculate_numeric_level(total_xp)
     claimed = await _claimed_levels(db, user.id)
     return {
         "numeric_level": current,
-        "total_xp": user.total_xp or 0,
+        "total_xp": total_xp,
+        "level_badges": await _level_badges(db, user.id),
         "rewards": [
             {
                 "level": level,
@@ -65,7 +101,7 @@ async def claim_level_reward(db: AsyncSession, user: User, level: int) -> dict:
     if gems is None:
         raise HTTPException(404, "No reward at this level")
     user = await lock_reward_user(db, user)
-    if (user.numeric_level or 1) < level:
+    if (user.total_xp or 0) < total_xp_for_level(level):
         raise HTTPException(422, "Reach this level to claim its reward")
     grant_id = await db.scalar(
         insert(UserRewardGrant)
