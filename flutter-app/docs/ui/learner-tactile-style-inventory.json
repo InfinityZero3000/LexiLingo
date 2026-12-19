@@ -11253,25 +11253,25 @@
       }
     },
     {
-      "id": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart::_ZigzagRoadmap::MaterialPageRoute::0",
+      "id": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart::_ZigzagRoadmapState::MaterialPageRoute::0",
       "path": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart",
       "entryPoint": "imperativeRoute",
-      "symbol": "_ZigzagRoadmap",
+      "symbol": "_ZigzagRoadmapState",
       "callKind": "MaterialPageRoute",
       "ordinal": 0,
-      "line": 281,
+      "line": 418,
       "category": "eligible",
       "group": 2,
       "status": "inventoried"
     },
     {
-      "id": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart::_ZigzagRoadmap::Navigator.push::0",
+      "id": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart::_ZigzagRoadmapState::Navigator.push::0",
       "path": "lib/features/learning/presentation/screens/learning_roadmap_screen.dart",
       "entryPoint": "imperativeRoute",
-      "symbol": "_ZigzagRoadmap",
+      "symbol": "_ZigzagRoadmapState",
       "callKind": "Navigator.push",
       "ordinal": 0,
-      "line": 279,
+      "line": 416,
       "category": "eligible",
       "group": 2,
       "status": "inventoried"

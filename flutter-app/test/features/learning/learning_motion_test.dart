@@ -286,7 +286,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(host(false));
-    await tester.pump(LearningCue.lesson.duration);
+    // The first frame only starts the ticker; the next one plays it out.
+    await tester.pump();
+    await tester.pump(
+      LearningCue.lesson.duration + const Duration(milliseconds: 50),
+    );
     await tester.pump();
     expect(find.byType(CueArt), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -75,7 +75,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = _provider = context.read<LearningProvider>();
-      final detail = context.read<CourseProvider>().courseDetail;
+      final detail = context.read<CourseProvider?>()?.courseDetail;
       if (detail?.id == widget.courseId) _initialPercent = detail?.userProgress;
       _initialRoadmap = provider.courseRoadmap;
       provider.startLesson(widget.courseId, widget.lessonId);
