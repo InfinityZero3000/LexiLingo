@@ -208,6 +208,7 @@ class LottieAnimationWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Lottie.asset(
       animation.path,
+      key: ValueKey(animation),
       width: width,
       height: height,
       fit: fit,

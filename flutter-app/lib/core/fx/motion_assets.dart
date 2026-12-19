@@ -15,7 +15,7 @@ abstract final class MotionAssets {
           !FxPolicy.reduced(context) &&
           queue.moveNext()) {
         try {
-          await AssetLottie(queue.current).load();
+          await AssetLottie(queue.current).load(context: context);
         } catch (_) {
           // Rendering has a native fallback and can retry on demand.
         }

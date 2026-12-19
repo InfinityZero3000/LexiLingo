@@ -161,6 +161,7 @@ class CueArt extends StatelessWidget {
           dimension: size,
           child: Lottie.asset(
             cue.path,
+            key: ValueKey(cue),
             controller: clock,
             repeat: false,
             frameBuilder: (_, child, loaded) =>

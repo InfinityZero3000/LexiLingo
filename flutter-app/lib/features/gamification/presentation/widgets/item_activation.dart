@@ -78,6 +78,7 @@ class ItemActivation extends StatelessWidget {
           children: [
             Lottie.asset(
               _path(type),
+              key: ValueKey(type),
               frameBuilder: (_, child, composition) =>
                   composition == null ? _fallback() : child,
               controller: timeline,
