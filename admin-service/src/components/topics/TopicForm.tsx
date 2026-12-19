@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { RangeField } from "../RangeField";
 import { Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { useConfirm } from "../ConfirmDialog";
@@ -179,16 +180,7 @@ export const TopicForm = ({
             {DIFFICULTIES.map((level) => <option key={level} value={level}>{level}</option>)}
           </select>
         </label>
-        <label>
-          Minutes
-          <input
-            type="number"
-            min={5}
-            max={60}
-            value={form.estimated_minutes}
-            onChange={(e) => patch({ estimated_minutes: Number(e.target.value) })}
-          />
-        </label>
+        <RangeField label="Minutes" value={form.estimated_minutes} min={5} max={60} step={5} onChange={(n) => patch({ estimated_minutes: n })} />
       </div>
 
       <div className="form-row">

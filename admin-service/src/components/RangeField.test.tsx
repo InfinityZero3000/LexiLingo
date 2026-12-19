@@ -33,3 +33,20 @@ describe("RangeField", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["1k", "50k"]);
   });
 });
+
+describe("RangeField ranges", () => {
+  it("spreads a 0-based wide range on a log track and snaps decimals to the step", () => {
+    const seen: number[] = [];
+    render(<RangeField label="Mult" value={1.1} min={1.1} max={5} step={0.1} onChange={(n) => seen.push(n)} />);
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "600" } });
+    expect(seen).toEqual([3.4]);
+  });
+
+  it("lets the number box exceed the slider max up to hardMax", () => {
+    const seen: number[] = [];
+    render(<RangeField label="XP" value={10} min={0} max={1000} hardMax={100000} onChange={(n) => seen.push(n)} />);
+    const box = screen.getByLabelText("XP") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "5000" } });
+    expect(seen).toEqual([5000]);
+  });
+});

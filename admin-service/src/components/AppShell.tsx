@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useCtrlEnterSubmit } from "../lib/useCtrlEnterSubmit";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
 import { Role } from "../lib/auth";
@@ -36,6 +37,7 @@ export const AppShell = ({
   const [pageKey, setPageKey] = useState(0);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const { pathname } = useLocation();
+  useCtrlEnterSubmit();
 
   const normalizedFilter = navFilter.trim().toLowerCase();
   const visibleNavItems = normalizedFilter

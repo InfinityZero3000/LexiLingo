@@ -642,9 +642,6 @@ export default function UserDetailModal({ userId, onClose }: UserDetailModalProp
                     maxLength={300}
                     rows={3}
                     onChange={(e) => setReason(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
-                    }}
                     placeholder={t.userDetail.giftReasonHint}
                     required
                     minLength={5}

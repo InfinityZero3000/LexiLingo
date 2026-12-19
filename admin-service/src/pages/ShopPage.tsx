@@ -1,4 +1,5 @@
 import { BulkBar, useRowSelection } from "../components/BulkActions";
+import { RangeField } from "../components/RangeField";
 import { describeDeletionError, fillText } from "../lib/deletion";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Dialog } from "../components/Dialog";
@@ -531,10 +532,7 @@ export const ShopPage = () => {
               <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
             </label>
             <div className="form-row">
-              <label>
-                {t.shop.priceRequired}
-                <input type="number" min={0} value={form.price_gems} onChange={(e) => setForm({ ...form, price_gems: Number(e.target.value) })} required />
-              </label>
+              <RangeField label={t.shop.priceRequired} value={form.price_gems} min={0} max={10000} hardMax={1_000_000} presets={[0, 50, 100, 500, 1000]} onChange={(n) => setForm({ ...form, price_gems: n })} />
               <label>
                 {t.shop.stockQuantity}
                 <input
@@ -572,6 +570,15 @@ export const ShopPage = () => {
                         </select>
                       ) : param.kind === "str" ? (
                         <input value={String(value ?? "")} onChange={(e) => setValue(e.target.value)} />
+                      ) : param.min !== null && param.max !== null ? (
+                        <RangeField
+                          label={key}
+                          value={Number(value)}
+                          min={param.min}
+                          max={param.max}
+                          step={param.kind === "int" ? 1 : 0.05}
+                          onChange={setValue}
+                        />
                       ) : (
                         <input
                           type="number"
