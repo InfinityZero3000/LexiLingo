@@ -2304,7 +2304,7 @@
     "luckyCloverActive": "Lucky Clover Active",
     "shieldActive": "Shield Active",
     "resultTitle": "{game} — Result",
-    "dailyXpToday": "{current}/{cap} XP today",
+    "dailyXpToday": "{current} XP today",
     "weeklyXp": "{xp} this week",
     "percentToNextLevel": "{percent}% to next level",
     "fillBlankChallenge": "Complete 5 Fill in the Blank questions",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "A few quick questions for the study.",
     "cardPostTitle": "Your final test is ready",
     "cardPostBody": "Finish the study and see all your answers."
+  },
+  "levelRewards": {
+    "title": "Level rewards",
+    "subtitle": "Level {level} → {nextLevel} · {xp} XP total",
+    "xpToNext": "{xp} XP to the next level",
+    "gems": "{gems} gems",
+    "xpRequired": "from {xp} XP",
+    "claim": "Claim",
+    "claimed": "+{gems} gems added to your wallet",
+    "claimFailed": "Could not claim this reward. Try again.",
+    "loadError": "Could not load level rewards.",
+    "retry": "Retry"
   }
 }

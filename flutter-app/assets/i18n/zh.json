@@ -2168,7 +2168,7 @@
     "luckyCloverActive": "幸运四叶草生效中",
     "shieldActive": "护盾生效中",
     "resultTitle": "{game} — 结果",
-    "dailyXpToday": "今日 {current}/{cap} XP",
+    "dailyXpToday": "今日 {current} XP",
     "weeklyXp": "本周 {xp}",
     "percentToNextLevel": "距离下一等级 {percent}%",
     "fillBlankChallenge": "完成 5 道填空题",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "几道研究用的小题。",
     "cardPostTitle": "期末测试已准备好",
     "cardPostBody": "完成研究并查看所有答案。"
+  },
+  "levelRewards": {
+    "title": "等级奖励",
+    "subtitle": "{level} 级 → {nextLevel} 级 · 共 {xp} XP",
+    "xpToNext": "距下一级还需 {xp} XP",
+    "gems": "{gems} 宝石",
+    "xpRequired": "从 {xp} XP 起",
+    "claim": "领取",
+    "claimed": "+{gems} 宝石已存入钱包",
+    "claimFailed": "无法领取奖励，请重试。",
+    "loadError": "无法加载等级奖励。",
+    "retry": "重试"
   }
 }

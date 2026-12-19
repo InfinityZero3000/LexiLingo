@@ -2168,7 +2168,7 @@
     "luckyCloverActive": "Trèfle porte-bonheur actif",
     "shieldActive": "Bouclier actif",
     "resultTitle": "{game} — Résultat",
-    "dailyXpToday": "{current}/{cap} XP aujourd'hui",
+    "dailyXpToday": "{current} XP aujourd'hui",
     "weeklyXp": "{xp} cette semaine",
     "percentToNextLevel": "{percent}% avant le niveau suivant",
     "fillBlankChallenge": "Terminez 5 questions à trous",
@@ -3574,5 +3574,17 @@
     "cardPracticeBody": "Quelques questions rapides pour l'étude.",
     "cardPostTitle": "Votre test final est prêt",
     "cardPostBody": "Terminez l'étude et voyez toutes vos réponses."
+  },
+  "levelRewards": {
+    "title": "Récompenses de niveau",
+    "subtitle": "Niveau {level} → {nextLevel} · {xp} XP au total",
+    "xpToNext": "{xp} XP avant le niveau suivant",
+    "gems": "{gems} gemmes",
+    "xpRequired": "dès {xp} XP",
+    "claim": "Récupérer",
+    "claimed": "+{gems} gemmes ajoutées à ton portefeuille",
+    "claimFailed": "Impossible de récupérer la récompense. Réessaie.",
+    "loadError": "Impossible de charger les récompenses.",
+    "retry": "Réessayer"
   }
 }

@@ -134,7 +134,7 @@ def test_split_multiplier_recovers_streak_and_item_parts(stored, streak_days, ex
 
 
 @pytest.mark.asyncio
-async def test_a_game_that_earns_nothing_does_not_claim_the_cap_was_reached():
+async def test_a_game_that_earns_nothing_reports_no_cap():
     user = _make_user()
     db = _make_db(_result(scalar_one_or_none=user), _result(scalar_one_or_none=None))
 
@@ -145,11 +145,10 @@ async def test_a_game_that_earns_nothing_does_not_claim_the_cap_was_reached():
             source="game",
             base_xp=0,
             source_id="game-session-nothing",
-            daily_xp_loader=AsyncMock(return_value=11),
             streak_loader=AsyncMock(return_value=1),
         )
 
-    assert (result.xp_awarded, result.daily_cap_remaining) == (0, 489)
+    assert (result.xp_awarded, result.daily_cap_remaining) == (0, None)
     assert "cap" not in result.message.lower()
 
 
@@ -179,7 +178,6 @@ async def test_repeat_sensitive_source_requires_source_id(source: str) -> None:
             source=source,
             base_xp=10,
             source_id=None,
-            daily_xp_loader=AsyncMock(return_value=0),
             streak_loader=AsyncMock(return_value=0),
         )
 
@@ -221,7 +219,6 @@ async def test_daily_challenge_requires_source_id() -> None:
             source="daily_challenge",
             base_xp=50,
             source_id=None,
-            daily_xp_loader=AsyncMock(return_value=0),
             streak_loader=AsyncMock(return_value=0),
         )
 
@@ -240,7 +237,6 @@ async def test_unsupported_source_raises_400() -> None:
             user=user,
             source="cheat",
             base_xp=10,
-            daily_xp_loader=AsyncMock(return_value=0),
             streak_loader=AsyncMock(return_value=0),
         )
 

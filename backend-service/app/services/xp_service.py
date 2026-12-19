@@ -23,7 +23,6 @@ from app.services.level_service import (
 from app.services.rank_service import apply_rank_info_to_user, calculate_rank, rank_proficiency_level
 
 
-DAILY_XP_CAP = 500
 MAX_SINGLE_AWARD = 200
 STREAK_MULTIPLIERS = {3: 1.2, 7: 1.5, 30: 2.0}
 XP_SOURCE_CAPS = {
@@ -35,8 +34,7 @@ XP_SOURCE_CAPS = {
     "lesson": 50,
     "daily_challenge": 50,
 }
-# Paid exactly as advertised: no per-award ceiling, no streak bonus, and outside
-# the daily cap, which exists to stop grinding and an unlock cannot be ground.
+# Paid exactly as advertised: no per-award ceiling and no streak bonus.
 UNCAPPED_SOURCES: frozenset[str] = frozenset({"achievement"})
 # Sources where the same activity must never be awarded twice.
 # source_id is required for these to enforce idempotency via the DB partial unique index.
@@ -54,7 +52,7 @@ class XPAwardResult:
     multiplier: float
     new_total_xp: int
     daily_xp_today: int
-    daily_cap_remaining: int
+    daily_cap_remaining: int | None
     leveled_up: bool
     old_level: int
     new_level: int
@@ -253,9 +251,6 @@ async def record_xp_reward(
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="XP already awarded for this activity.")
-    if counts_toward_daily_cap:
-        # The row is still written at 0: it is what makes a replay idempotent.
-        amount = min(amount, max(0, DAILY_XP_CAP - await get_daily_xp(user.id, db)))
     old_xp = user.total_xp or 0
     new_xp = old_xp + amount
     leveled_up, old_level, new_level = check_numeric_level_up(old_xp, new_xp)
@@ -294,9 +289,6 @@ async def award_xp_transaction(
     duration_seconds: int | None = None,
     commit: bool = True,
     item_multiplier: float | None = None,
-    daily_xp_loader: Callable[
-        [uuid.UUID, AsyncSession], Awaitable[int]
-    ] = get_daily_xp,
     streak_loader: Callable[
         [uuid.UUID, AsyncSession], Awaitable[int]
     ] = get_streak_days,
@@ -335,8 +327,6 @@ async def award_xp_transaction(
             )
 
     streak_days = await streak_loader(user.id, db)
-    daily_xp_today = await daily_xp_loader(user.id, db)
-    cap_remaining = max(0, DAILY_XP_CAP - daily_xp_today)
     streak_multiplier = 1.0
     item_boost = 1.0
     if uncapped:
@@ -355,7 +345,7 @@ async def award_xp_transaction(
         streak_multiplier = calculate_streak_multiplier(streak_days)
         item_boost = max(1.0, item_multiplier)
         multiplier = streak_multiplier * item_boost
-        xp_awarded = min(int(capped_base_xp * multiplier), cap_remaining)
+        xp_awarded = int(capped_base_xp * multiplier)
 
     old_xp = locked_user.total_xp or 0
     old_level = locked_user.numeric_level or 1
@@ -369,8 +359,7 @@ async def award_xp_transaction(
             item_multiplier=item_boost,
             new_total_xp=old_xp,
             daily_xp_today=await get_daily_activity_xp(user.id, db),
-            # Nothing earned is not the same as nothing left to earn.
-            daily_cap_remaining=cap_remaining,
+            daily_cap_remaining=None,
             leveled_up=False,
             old_level=old_level,
             new_level=old_level,
@@ -378,11 +367,7 @@ async def award_xp_transaction(
             level_progress_percent=progress.level_progress_percent,
             xp_for_next_level=progress.xp_for_next_level,
             streak_days=streak_days,
-            message=(
-                "No XP earned this time."
-                if cap_remaining
-                else "Daily XP cap (500) reached. Come back tomorrow!"
-            ),
+            message="No XP earned this time.",
         )
 
     new_xp = old_xp + xp_awarded
@@ -446,7 +431,7 @@ async def award_xp_transaction(
         item_multiplier=item_boost,
         new_total_xp=new_xp,
         daily_xp_today=daily.xp_earned,
-        daily_cap_remaining=max(0, cap_remaining - xp_awarded),
+        daily_cap_remaining=None,
         leveled_up=leveled_up,
         old_level=calculated_old_level,
         new_level=new_level,
@@ -493,7 +478,7 @@ async def get_existing_xp_award(
         item_multiplier=item_boost,
         new_total_xp=total_xp,
         daily_xp_today=daily_xp_today,
-        daily_cap_remaining=max(0, DAILY_XP_CAP - daily_xp_today),
+        daily_cap_remaining=None,
         leveled_up=bool(transaction.leveled_up),
         old_level=transaction.level_before or progress.numeric_level,
         new_level=transaction.level_after or progress.numeric_level,

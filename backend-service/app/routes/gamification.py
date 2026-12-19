@@ -42,6 +42,7 @@ from app.schemas.response import ApiResponse
 from app.core.shop_catalog import BUNDLE_PACKS
 from app.services.rank_service import apply_rank_info_to_user, calculate_rank, rank_proficiency_level
 from app.services.starter_reward_service import StarterRewardService
+from app.services import level_rewards as level_rewards_service
 
 router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
@@ -293,6 +294,27 @@ async def mark_starter_reward_seen(
         message="Starter reward acknowledged",
         data=grant is not None,
     )
+
+@router.get("/level-rewards", response_model=ApiResponse[dict])
+async def get_level_rewards(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Milestone levels, the gems each pays and whether it can be claimed."""
+    data = await level_rewards_service.level_rewards_overview(db, current_user)
+    return ApiResponse(success=True, message="Level rewards retrieved", data=data)
+
+
+@router.post("/level-rewards/{level}/claim", response_model=ApiResponse[dict])
+async def claim_level_reward(
+    level: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Claim one milestone once; a repeat pays nothing."""
+    data = await level_rewards_service.claim_level_reward(db, current_user, level)
+    return ApiResponse(success=True, message="Level reward processed", data=data)
+
 
 @router.get("/wallet", response_model=ApiResponse[WalletResponse])
 async def get_my_wallet(

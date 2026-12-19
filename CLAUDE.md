@@ -203,7 +203,7 @@ the version that last wrote them, so mixed versions in one table are expected.
 - **Lessons, vocabulary reviews and challenge claims pay through `record_xp_reward`**
   (`xp_service`), which locks the user, writes the ledger row, the lifetime total and
   `record_daily_activity` in the caller's transaction (the caller commits).
-  `XPTransaction.counts_toward_daily_cap` keeps each source's cap policy; clients cannot
+  `XPTransaction.counts_toward_daily_cap` is now only a ledger label (there is no daily XP cap since 2026-12-19; per-award `XP_SOURCE_CAPS` and `MAX_SINGLE_AWARD` remain); clients cannot
   set it, and `/xp/award` refuses `lesson` and `daily_challenge`. Flutter refreshes built
   providers after a progress mutation through `ProgressRefreshCoordinator`; the contract
   and the historical repair tool are in `docs/xp-progress-sync.md`.
@@ -246,17 +246,18 @@ the version that last wrote them, so mixed versions in one table are expected.
 - **Achievements pay their `xp_reward` through `award_xp_transaction`** as `achievement`,
   an `UNCAPPED_SOURCES` member: server-only (`/xp/award` refuses it), `source_id` = achievement
   id, no per-award ceiling (catalog goes to 1000), no streak bonus, not counted by
-  `get_daily_xp`, so it never uses up the 500/day cap, and it does not credit the streak.
+  `get_daily_xp`, and it does not credit the streak.
   Unlocks before 2026-11-27 were never paid and are not backfilled.
 - **The day's streak is credited where activity is recorded**: `award_xp_transaction`
   calls `update_user_streak` for every capped award that earns XP; `POST /progress/streak/update`
   only credits a day that already holds XP, a passed lesson or a review. A failed lesson
   records nothing and runs no achievement checks. `daily_xp_today` is
-  `DailyActivity.xp_earned` (every source); `daily_cap_remaining` counts capped transactions.
+  `DailyActivity.xp_earned` (every source); `daily_cap_remaining` is always `null` (no daily cap).
   A replayed lesson completion reports the lesson's current `pass_threshold`.
 - **Placement scores above chance** (`chance_corrected_percentage`): blind guessing lands
   at A1; answering one question twice is a 422. `PLACEMENT_LEVEL_THRESHOLDS` apply to the
   corrected percentage.
+- **Level milestone gems** (`services/level_rewards.py`, `GET /gamification/level-rewards`, `POST …/{level}/claim`): `LEVEL_REWARDS` maps numeric level → gems, claimed by the learner from the Home XP pill sheet. One `UserRewardGrant` (`level_reward:<n>`) per level under the user lock, gems through `WalletCRUD.add_gems`; GET never pays.
 - **There is exactly one XP endpoint: `POST /xp/award`.** `POST /users/me/xp`
   took any `amount` the client sent with no cap, no dedup and no audit row; it
   was deleted (2026-10-01) and no client had ever called it.

@@ -135,10 +135,11 @@ class TestCalculateStreakMultiplier:
 class TestXPConstants:
     """Tests for XP system constants."""
 
-    def test_daily_xp_cap_is_positive(self):
-        from app.routes.xp import DAILY_XP_CAP
-        assert DAILY_XP_CAP > 0
-        assert DAILY_XP_CAP == 500
+    def test_there_is_no_daily_xp_cap(self):
+        import app.routes.xp as xp_routes
+        import app.services.xp_service as xp_service
+        assert not hasattr(xp_routes, "DAILY_XP_CAP")
+        assert not hasattr(xp_service, "DAILY_XP_CAP")
 
     def test_min_game_duration_is_positive(self):
         from app.routes.xp import MIN_GAME_DURATION
@@ -237,7 +238,7 @@ class TestAwardXP:
         assert response.json()["xp_awarded"] == 30
 
     @pytest.mark.asyncio
-    async def test_daily_cap_returns_zero_xp(self, async_client, auth_headers, db_session, test_user):
+    async def test_a_day_past_500_xp_keeps_earning(self, async_client, auth_headers, db_session, test_user):
         from datetime import datetime, timezone
         from app.models.games import XPTransaction
         from app.models.progress import DailyActivity
@@ -247,12 +248,12 @@ class TestAwardXP:
         await db_session.commit()
         response = await async_client.post(
             f"{BASE}/award", headers=auth_headers,
-            json={"source": "book", "source_id": "capped-book", "base_xp": 20},
+            json={"source": "book", "source_id": "past-old-cap", "base_xp": 20},
         )
         assert response.status_code == 200, response.text
         data = response.json()
-        assert data["xp_awarded"] == data["daily_cap_remaining"] == 0
-        assert "tomorrow" in data["message"].lower() or "cap" in data["message"].lower()
+        assert data["xp_awarded"] == 20
+        assert data["daily_cap_remaining"] is None
 
     @pytest.mark.asyncio
     async def test_level_up_is_reported(self, async_client, auth_headers, db_session, test_user):
@@ -279,11 +280,8 @@ class TestXPProfile:
 
     @pytest.mark.asyncio
     async def test_returns_profile_structure(self, auth_client: AsyncClient):
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
+        with patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
              patch("app.routes.xp.get_numeric_level_progress") as mock_level_info:
-
-            mock_daily.return_value = 50
             mock_streak.return_value = 3
             mock_level_info.return_value = MagicMock(
                 numeric_level=1,
@@ -306,13 +304,11 @@ class TestXPProfile:
             assert field in data, f"Missing field: {field}"
 
     @pytest.mark.asyncio
-    async def test_daily_cap_remaining_calculated_correctly(self, auth_client: AsyncClient):
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp.get_daily_activity_xp", new_callable=AsyncMock, return_value=200), \
+    async def test_profile_reports_no_daily_cap(self, auth_client: AsyncClient):
+        with patch("app.routes.xp.get_daily_activity_xp", new_callable=AsyncMock, return_value=200), \
              patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
              patch("app.routes.xp.get_numeric_level_progress") as mock_level_info:
 
-            mock_daily.return_value = 200
             mock_streak.return_value = 0
             mock_level_info.return_value = MagicMock(
                 numeric_level=1,
@@ -325,17 +321,13 @@ class TestXPProfile:
 
         assert response.status_code == 200
         data = response.json()
-        # daily_cap_remaining should be 500 - 200 = 300
         assert data["daily_xp_today"] == 200
-        assert data["daily_cap_remaining"] == 300
+        assert data["daily_cap_remaining"] is None
 
     @pytest.mark.asyncio
     async def test_recent_transactions_is_list(self, auth_client: AsyncClient):
-        with patch("app.routes.xp._get_daily_xp", new_callable=AsyncMock) as mock_daily, \
-             patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
+        with patch("app.routes.xp._get_streak_days", new_callable=AsyncMock) as mock_streak, \
              patch("app.routes.xp.get_numeric_level_progress") as mock_level_info:
-
-            mock_daily.return_value = 0
             mock_streak.return_value = 0
             mock_level_info.return_value = MagicMock(
                 numeric_level=1,
