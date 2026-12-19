@@ -75,8 +75,9 @@ async def claim_level_reward(db: AsyncSession, user: User, level: int) -> dict:
     )
     if grant_id is None:
         wallet = await WalletCRUD.get_or_create_wallet(db, user.id, commit=False)
+        balance = wallet.gems
         await db.rollback()
-        return {"level": level, "gems_awarded": 0, "already_claimed": True, "gems": wallet.gems}
+        return {"level": level, "gems_awarded": 0, "already_claimed": True, "gems": balance}
     wallet, _ = await WalletCRUD.add_gems(
         db, user.id, gems, source="level_reward", description=_key(level), commit=False
     )

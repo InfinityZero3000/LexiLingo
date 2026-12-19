@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
 import 'package:lexilingo_app/features/level/data/datasources/level_rewards_data_source.dart';
@@ -56,7 +57,6 @@ class _LevelRewardsSheetState extends State<LevelRewardsSheet> {
 
   Future<void> _claim(LevelReward reward) async {
     if (_claiming != null) return;
-    final messenger = ScaffoldMessenger.of(context);
     final gamification = context.read<GamificationProvider>();
     setState(() => _claiming = reward.level);
     try {
@@ -76,18 +76,12 @@ class _LevelRewardsSheetState extends State<LevelRewardsSheet> {
         );
       });
       if (paid > 0) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'levelRewards.claimed'.tr(namedArgs: {'gems': '$paid'}),
-            ),
-          ),
+        AppNotifier.success(
+          'levelRewards.claimed'.tr(namedArgs: {'gems': '$paid'}),
         );
       }
     } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('levelRewards.claimFailed'.tr())),
-      );
+      AppNotifier.error('levelRewards.claimFailed'.tr());
     } finally {
       if (mounted) setState(() => _claiming = null);
     }

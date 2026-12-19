@@ -35,6 +35,7 @@ async def test_overview_marks_reached_levels_claimable(async_client, auth_header
 @pytest.mark.asyncio
 async def test_claim_pays_once(async_client, auth_headers, db_session, test_user):
     await _reach(db_session, test_user, 5)
+    user_id = test_user.id
     first = await async_client.post(f"{BASE}/5/claim", headers=auth_headers)
     again = await async_client.post(f"{BASE}/5/claim", headers=auth_headers)
     assert first.status_code == again.status_code == 200, first.text
@@ -42,7 +43,7 @@ async def test_claim_pays_once(async_client, auth_headers, db_session, test_user
     assert again.json()["data"]["gems_awarded"] == 0
     assert again.json()["data"]["already_claimed"] is True
     assert again.json()["data"]["gems"] == first.json()["data"]["gems"]
-    wallet = await WalletCRUD.get_or_create_wallet(db_session, test_user.id)
+    wallet = await WalletCRUD.get_or_create_wallet(db_session, user_id)
     assert wallet.gems == LEVEL_REWARDS[5]
     assert await db_session.scalar(
         select(func.count(WalletTransaction.id)).where(WalletTransaction.source == "level_reward")
