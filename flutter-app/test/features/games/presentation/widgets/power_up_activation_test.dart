@@ -245,6 +245,40 @@ void main() {
     }
   });
 
+  testWidgets('a rapid reuse leaves the clock running and the next tap live', (
+    tester,
+  ) async {
+    final fx = PowerUpEffects();
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: fx.wrap(
+          Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => taps++,
+                child: const Text('answer'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    fx.activate('extra_time', {'seconds': 20}, Offset.zero);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    fx.activate('time_freeze', {'seconds': 10}, Offset.zero);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(ItemActivation), findsNothing);
+    expect(fx.pausesCountdown, isFalse);
+    await tester.tap(find.text('answer'));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
   testWidgets('rapid replacements cancel pending frames and old dismissals', (
     tester,
   ) async {

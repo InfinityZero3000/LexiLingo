@@ -144,26 +144,26 @@ class _LearningSessionScreenState extends State<LearningSessionScreen> {
     } catch (_) {}
     if (!mounted) return;
     final attemptId = learning.currentAttempt?.attemptId;
-    var hintsAdded = 0;
+    var packEffects = const <String, dynamic>{};
     final added = await showOutOfHintsSheet(
       context,
       ownedPacks: gamification.ownedHintPacks,
       packPrice: gamification.hintPackItem?.priceGems,
       gems: gamification.gems,
       onRefill: () async {
+        packEffects = gamification.hintPackEffects;
         final left = await gamification.refillLessonHints(
           lessonAttemptId: attemptId,
         );
         if (left == null) return false;
         if (learning.currentAttempt?.attemptId == attemptId) {
-          hintsAdded = left;
           learning.hintsRefilled(left);
         }
         return true;
       },
     );
     if (added && mounted && learning.currentAttempt?.attemptId == attemptId) {
-      ItemActivation.show(context, 'hint_pack', {'quantity': hintsAdded});
+      ItemActivation.show(context, 'hint_pack', packEffects);
       await _onHintTap();
     }
   }

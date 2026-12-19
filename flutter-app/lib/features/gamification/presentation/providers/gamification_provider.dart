@@ -451,6 +451,12 @@ class GamificationProvider extends ChangeNotifier {
     return cheapest;
   }
 
+  /// Effects of the pack a refill would use: an owned one, else the one on sale.
+  Map<String, dynamic> get hintPackEffects =>
+      (_ownedOf(ShopItemEntity.effectHintRefill)?.item ?? hintPackItem)
+          ?.effects ??
+      const {};
+
   /// Hint Packs already in the inventory, across stacks.
   int get ownedHintPacks => _inventory
       .where(

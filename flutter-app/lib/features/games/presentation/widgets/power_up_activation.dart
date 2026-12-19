@@ -185,8 +185,9 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   DateTime? _last;
   bool _moving = false;
 
-  // Expiry sparks, static feedback and lingering hints never hold the timer.
-  bool get _activating => _moving && !_ending;
+  // Only the full-screen burst holds the timer and swallows the first tap:
+  // sparks, rapid reuse and lingering hints leave the game interactive.
+  bool get _activating => _moving && !_ending && !_lite;
 
   Offset? _position(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
