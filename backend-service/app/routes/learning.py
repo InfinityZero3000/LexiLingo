@@ -1096,6 +1096,26 @@ def _normalize_answer(answer: any, question_type: str) -> str:
     return ans_str
 
 
+_CONTRACTIONS = [
+    (re.compile(r"\bwon't\b"), "will not"), (re.compile(r"\bcan't\b|\bcannot\b"), "can not"),
+    (re.compile(r"\bshan't\b"), "shall not"), (re.compile(r"(\w)n't\b"), r"\1 not"),
+    (re.compile(r"\bi'm\b"), "i am"), (re.compile(r"(\w)'re\b"), r"\1 are"),
+    (re.compile(r"(\w)'ve\b"), r"\1 have"), (re.compile(r"(\w)'ll\b"), r"\1 will"),
+]
+
+
+def _expand_contractions(text: str) -> str:
+    """Spoken "I'm" and "I am" sound the same, so dictation takes either. 's and 'd stay: they are ambiguous."""
+    text = text.replace("\u2019", "'")
+    for pattern, full in _CONTRACTIONS:
+        text = pattern.sub(full, text)
+    return text
+
+
+# Dictation is graded on what was heard; elsewhere a contraction can be the point of the question.
+_HEARD_TYPES = {"dictation", "listen_and_choose"}
+
+
 def _hyphen_forms(text: str) -> set[str]:
     """A typed answer reads the same with a hyphen as a space or closed up."""
     return {
@@ -1144,6 +1164,8 @@ def _answers_match(
     if question_type in _FREE_TEXT_QUESTION_TYPES:
         raw_user = unicodedata.normalize("NFC", str(user_answer or "")).lower()
         raw_correct = unicodedata.normalize("NFC", str(correct_answer or "")).lower()
+        if str(ui_type or "").lower() in _HEARD_TYPES:
+            raw_user, raw_correct = _expand_contractions(raw_user), _expand_contractions(raw_correct)
         return bool(
             {_normalize_answer(f, question_type) for f in _hyphen_forms(raw_user)}
             & {_normalize_answer(f, question_type) for f in _hyphen_forms(raw_correct)}
