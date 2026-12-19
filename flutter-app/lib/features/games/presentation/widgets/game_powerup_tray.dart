@@ -102,7 +102,6 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
   Future<void> _apply(
     String type,
     Map<String, dynamic> effects,
-    Offset? origin,
     bool Function() current,
   ) async {
     if (!current()) return;
@@ -113,7 +112,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
     final applied = await widget.onUse(type, effects);
     if (!current()) return;
     if (applied) {
-      widget.feedback.activate(type, effects, origin);
+      widget.feedback.activate(type, effects);
     } else {
       AppNotifier.error('games.powerUpFailed'.tr());
     }
@@ -143,7 +142,7 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
         ),
       );
       final effects = appliedEffects;
-      if (effects != null) await _apply(itemType, effects, null, current);
+      if (effects != null) await _apply(itemType, effects, current);
     } finally {
       onPendingChanged?.call(false);
       if (mounted) setState(() => _using = false);
@@ -281,14 +280,17 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                         item: entry.owned.first.item,
                         unavailable: unavailable,
                         quantity: entry.quantity,
-                        enabled: widget.enabled && !_using && !unavailable &&
+                        enabled:
+                            widget.enabled &&
+                            !_using &&
+                            !unavailable &&
                             !provider.isUsingInventory(entry.owned.first.id),
                         gameSessionId: widget.gameSessionId,
                         gameItemId: widget.gameItemId,
                         scrambleSlots: _slotsFor(entry.type),
                         tryBeginUse: _beginUse,
-                        onUsed: (type, effects, origin) =>
-                            _apply(type, effects, origin, current),
+                        onUsed: (type, effects) =>
+                            _apply(type, effects, current),
                         onUsePendingChanged: (pending) {
                           if (mounted && !pending) {
                             setState(() => _using = false);
@@ -359,11 +361,7 @@ class _PowerUpButton extends StatefulWidget {
   final String? gameSessionId;
   final String? gameItemId;
   final List<String?>? scrambleSlots;
-  final Future<void> Function(
-    String itemType,
-    Map<String, dynamic> effects,
-    Offset? origin,
-  )
+  final Future<void> Function(String itemType, Map<String, dynamic> effects)
   onUsed;
   final ValueChanged<bool>? onUsePendingChanged;
   final bool Function() tryBeginUse;
@@ -400,10 +398,6 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
       ItemActivation.warm(context, [itemType]);
     }
     final onUsed = widget.onUsed;
-    final box = context.findRenderObject();
-    final origin = box is RenderBox && box.hasSize
-        ? box.localToGlobal(box.size.center(Offset.zero))
-        : null;
     final onPendingChanged = widget.onUsePendingChanged;
     onPendingChanged?.call(true);
     try {
@@ -417,7 +411,7 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
             scrambleSlots: widget.scrambleSlots,
           );
       if (effects != null) {
-        await onUsed(itemType, effects, origin);
+        await onUsed(itemType, effects);
       } else if (mounted) {
         AppNotifier.error('games.powerUpFailed'.tr());
       }
@@ -484,7 +478,11 @@ class _PowerUpButtonState extends State<_PowerUpButton> {
                           duration: MediaQuery.disableAnimationsOf(context)
                               ? Duration.zero
                               : const Duration(milliseconds: 100),
-                          child: _powerUpIcon(widget.itemType, widget.item.effects, 28),
+                          child: _powerUpIcon(
+                            widget.itemType,
+                            widget.item.effects,
+                            28,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 3),

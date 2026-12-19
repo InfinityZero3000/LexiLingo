@@ -26,11 +26,9 @@ DeferredFailure classifyDeferredFailure(Object error, {required bool isWeb}) {
 /// Loads a `deferred as` library, then builds the page that lives in it.
 ///
 /// On the web each deferred library is its own JS chunk, fetched here on first
-/// use; elsewhere `loadLibrary` completes at once. Chunk names are not
-/// content-hashed, so a tab opened before a deploy can never load the new
-/// chunks. The first failure is retried once on its own; after that the page
-/// says the app was updated and offers a full reload, the only thing that fixes
-/// it. Keep pages on the sign-up path out of deferred libraries.
+/// use. Production pins chunks by content and retains two earlier releases.
+/// Retry transient failures before offering a manual reload for older tabs.
+/// Never discard in-progress work by automatically reloading the browser.
 class DeferredPage extends StatefulWidget {
   const DeferredPage({
     super.key,

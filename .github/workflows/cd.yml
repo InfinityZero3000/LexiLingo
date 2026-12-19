@@ -77,8 +77,8 @@ jobs:
           printf '%s\n' "$changed"
           # This file holds the build config (API URLs, env), so editing it changes both
           # builds; #814 changed only the web API URL here and shipped nothing.
-          grep -qE '^(flutter-app/|\.github/workflows/cd\.yml$)' <<<"$changed" && echo "web=true" >> "$GITHUB_OUTPUT"
-          grep -qE '^(admin-service/|\.github/workflows/cd\.yml$)' <<<"$changed" && echo "admin=true" >> "$GITHUB_OUTPUT"
+          grep -qE '^(flutter-app/|\.github/workflows/cd\.yml$|\.github/scripts/restore-parts\.sh$)' <<<"$changed" && echo "web=true" >> "$GITHUB_OUTPUT"
+          grep -qE '^(admin-service/|\.github/workflows/cd\.yml$|\.github/scripts/restore-parts\.sh$)' <<<"$changed" && echo "admin=true" >> "$GITHUB_OUTPUT"
           true
 
   # ──────────────────────────────────────────────
@@ -165,6 +165,15 @@ jobs:
       - name: Fingerprint fonts so they can be cached as immutable
         run: python3 scripts/fingerprint_web_fonts.py build/web
 
+      - name: Restore the last two production web chunk sets
+        if: needs.changes.outputs.prod_flag == '--prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ../.github/scripts/restore-parts.sh web
+
+      - name: Pin deferred JavaScript to this Flutter build
+        run: python3 scripts/version_web_chunks.py build/web --archive build/current-parts --previous "$RUNNER_TEMP/production-web-parts/previous"
+
       - name: Verify vocabulary collection API compatibility
         run: |
           if grep -Fq 'vocabulary/collection?limit=1000' build/web/main.dart.js; then
@@ -207,6 +216,16 @@ jobs:
         run: |
           url="$(vercel deploy --prebuilt ${PROD_FLAG:+"$PROD_FLAG"} --token "$VERCEL_TOKEN")"
           echo "Deployed: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save this production generation for the next deployment
+        if: needs.changes.outputs.prod_flag == '--prod'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-web-parts
+          path: flutter-app/build/current-parts/
+          overwrite: true
+          retention-days: 30
+          if-no-files-found: error
 
   # ──────────────────────────────────────────────
   # Admin Dashboard → Vercel
@@ -258,6 +277,12 @@ jobs:
           PROD_FLAG: ${{ needs.changes.outputs.prod_flag }}
         run: vercel build ${PROD_FLAG:+"$PROD_FLAG"} --token "$VERCEL_TOKEN"
 
+      - name: Keep previous production Vite chunks available to open admin tabs
+        if: needs.changes.outputs.prod_flag == '--prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ../.github/scripts/restore-parts.sh admin
+
       - name: Deploy to Vercel (prebuilt)
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -267,6 +292,16 @@ jobs:
         run: |
           url="$(vercel deploy --prebuilt ${PROD_FLAG:+"$PROD_FLAG"} --token "$VERCEL_TOKEN")"
           echo "Deployed: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save this production generation for the next deployment
+        if: needs.changes.outputs.prod_flag == '--prod'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-admin-parts
+          path: ${{ runner.temp }}/production-admin-parts/current/
+          overwrite: true
+          retention-days: 30
+          if-no-files-found: error
 
   # Backend and ai-service images are built by the `images` job in ci.yml,
   # after the tests pass, and deployed by scripts/auto-deploy.sh on the VPS.

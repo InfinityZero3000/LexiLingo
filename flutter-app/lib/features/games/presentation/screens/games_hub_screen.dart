@@ -1,3 +1,6 @@
+import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
+import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
+import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -82,6 +85,13 @@ class _GamesHubScreenState extends State<GamesHubScreen>
   }
 
   void _navigateToGame(BuildContext context, GameType gameType) {
+    // Overlap the selected game's first requests with route and question loading.
+    final types = gamePowerUpsFor(gameType);
+    const skip = ShopItemEntity.effectSkipToken;
+    ItemActivation.warm(context, [
+      if (types.contains(skip)) skip,
+      ...types.where((type) => type != skip).take(2),
+    ]);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => gameScreenFor(gameType)),

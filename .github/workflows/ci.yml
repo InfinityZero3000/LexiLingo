@@ -541,7 +541,10 @@ jobs:
 
       - name: Build web (release), the build CD ships
         if: steps.changed.outputs.web == 'true'
-        run: flutter build web --release --no-pub
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_version_web_chunks.py'
+          flutter build web --release --no-pub
+          python3 scripts/version_web_chunks.py build/web
 
       # Only when dependencies or the Android project change: plugin upgrades
       # raise minSdk, AGP, Kotlin or Gradle requirements that nothing else

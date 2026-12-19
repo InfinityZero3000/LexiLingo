@@ -15,6 +15,7 @@ class ItemActivation extends StatelessWidget {
     required this.timeline,
     required this.icon,
     this.fallbackColor,
+    this.lightweight = false,
   });
 
   static const duration = Duration(milliseconds: 1600);
@@ -22,6 +23,7 @@ class ItemActivation extends StatelessWidget {
   final Animation<double> timeline;
   final Widget? icon;
   final Color? fallbackColor;
+  final bool lightweight;
 
   static String _path(String type) => 'animation/use-$type.json';
 
@@ -42,7 +44,7 @@ class ItemActivation extends StatelessWidget {
     if (route?.isCurrent == false || type == null) return;
     final overlay = Overlay.of(context, rootOverlay: true);
     _current[overlay]?.call();
-    if (FxPolicy.reduced(context) || FxPolicy.isLite) return;
+    if (FxPolicy.reduced(context)) return;
     final asset = shopItemAsset(type, effects);
     if (asset == null) return;
 
@@ -76,16 +78,20 @@ class ItemActivation extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Lottie.asset(
-              _path(type),
-              key: ValueKey(type),
-              frameBuilder: (_, child, composition) =>
-                  composition == null ? _fallback() : child,
-              controller: timeline,
-              repeat: false,
-              fit: BoxFit.fill,
-              errorBuilder: (_, _, _) => _fallback(),
-            ),
+            if (lightweight)
+              _fallback()
+            else
+              Lottie.asset(
+                _path(type),
+                key: ValueKey(type),
+                frameBuilder: (_, child, composition) =>
+                    composition == null ? _fallback() : child,
+                controller: timeline,
+                repeat: false,
+                frameRate: FrameRate.composition,
+                fit: BoxFit.fill,
+                errorBuilder: (_, _, _) => _fallback(),
+              ),
             if (icon != null)
               Center(
                 child: FractionallySizedBox(
@@ -190,6 +196,7 @@ class _OneShotState extends State<_OneShot>
     }
     return ItemActivation(
       timeline: _clock,
+      lightweight: FxPolicy.isLite,
       fallbackColor: const Color(0xff9162ff),
       type: widget.type,
       icon: widget.asset == null

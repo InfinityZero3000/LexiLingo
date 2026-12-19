@@ -130,31 +130,19 @@ class PowerUpEffects {
   final protection = GlobalKey();
   final progress = GlobalKey();
 
-  GlobalKey _target(String type) => switch (type) {
-    'extra_time' || 'time_freeze' => clock,
-    'extra_heart' => lives,
-    'translate_hint' => translation,
-    'score_multiplier' => multiplier,
-    'mistake_shield' || 'lucky_clover' => protection,
-    'pair_swap' => progress,
-    _ => answer,
-  };
-
   /// Sampled by game timers before either normal or frozen seconds are spent.
   bool get pausesCountdown => _stage.currentState?._activating ?? false;
 
   Widget wrap(Widget child) => _Stage(key: _stage, child: child);
-  void activate(String type, Map<String, dynamic> data, Offset? from) {
+  void activate(String type, Map<String, dynamic> data) {
     _stage.currentState?.play(
       type,
-      _target(type),
       powerUpActivationLabel(type, data),
-      from,
       asset: shopItemAsset(type, data),
     );
   }
 
-  void expire(String type) => _stage.currentState?.expire(type, _target(type));
+  void expire(String type) => _stage.currentState?.expire(type);
   void reset() => _stage.currentState?.clear();
 }
 
@@ -165,36 +153,21 @@ class _Stage extends StatefulWidget {
   State<_Stage> createState() => _StageState();
 }
 
-/// Only the newest visual survives. A tap skips the burst and
+/// Only the newest visual survives. A tap dismisses the burst and
 /// pending layout callbacks cannot resurrect a previous question's effect.
 class _StageState extends State<_Stage> with TickerProviderStateMixin {
   AnimationController? _clock;
   Animation<double>? _flight;
   Animation<double>? _banner;
   VoidCallback? _endMonitor;
-  Rect _bounds = Rect.zero;
-  int _sparks = 0;
   int _generation = 0;
   String? _text;
   String? _type;
   String? _asset;
-  Offset _from = Offset.zero;
-  Offset _to = Offset.zero;
-  bool _ending = false;
-  bool _lite = false;
-  DateTime? _last;
   bool _moving = false;
+  bool _lite = false;
 
-  // Only the full-screen burst holds the timer and swallows the first tap:
-  // sparks, rapid reuse and lingering hints leave the game interactive.
-  bool get _activating => _moving && !_ending && !_lite;
-
-  Offset? _position(GlobalKey key) {
-    final box = key.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final point = box.localToGlobal(box.size.center(Offset.zero));
-    return point.isFinite ? point : null;
-  }
+  bool get _activating => _moving;
 
   void _stopFlight() {
     _endMonitor?.call();
@@ -216,7 +189,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
     if (FxPolicy.reduced(context)) {
       _stopFlight();
       _banner = null;
-      if (_ending) clear();
     }
   }
 
@@ -240,65 +212,26 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
     }
   }
 
-  void expire(String type, GlobalKey key) {
-    if (_moving || FxPolicy.reduced(context)) return;
-    final point = _position(key);
-    if (point != null && (_type == null || _type == type)) {
-      play(type, key, null, point);
-    }
+  void expire(String type) {
+    if (!_moving && _type == type) clear();
   }
 
-  void play(
-    String type,
-    GlobalKey key,
-    String? label,
-    Offset? origin, {
-    String? asset,
-  }) {
+  void play(String type, String label, {String? asset}) {
     if (ModalRoute.isCurrentOf(context) == false) return;
     clear();
     final generation = _generation;
-    final ending = label == null;
-    if (!ending) FxPolicy.haptic(FxHaptic.reward);
+    FxPolicy.haptic(FxHaptic.reward);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
           generation != _generation ||
           ModalRoute.isCurrentOf(context) == false) {
         return;
       }
-      final box = context.findRenderObject();
-      if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return;
-      final now = DateTime.now();
-      final rapid =
-          _last != null &&
-          now.difference(_last!) < const Duration(milliseconds: 550);
-      _last = now;
-      final size = box.size;
-      final target = ending ? origin : _position(key);
-      final point = target == null ? null : box.globalToLocal(target);
-      final fallback = Offset(size.width * .5, size.height * .37);
-      _to = point != null && (Offset.zero & size).contains(point)
-          ? point
-          : fallback;
-      _from = origin == null ? fallback : box.globalToLocal(origin);
-      if (!_from.isFinite) _from = fallback;
-      _ending = ending;
-      _lite = rapid || FxPolicy.isLite;
-      _asset = _lite || ending ? null : asset;
+      _lite = FxPolicy.isLite;
+      _asset = asset;
       _moving = !FxPolicy.reduced(context);
-      if (!_moving && ending) return;
-      final fullScreen = _moving && !ending && !_lite;
-      final flightMs = switch ((fullScreen, ending, rapid)) {
-        (true, _, _) => ItemActivation.duration.inMilliseconds,
-        (_, true, _) => 380,
-        (_, _, true) => 460,
-        _ => 720,
-      };
-      final totalMs = switch (label) {
-        null => flightMs,
-        _ when label.length > 28 => 2200,
-        _ => fullScreen ? flightMs : 1350,
-      };
+      final flightMs = ItemActivation.duration.inMilliseconds;
+      final totalMs = label.length > 28 ? 2200 : (_moving ? flightMs : 1350);
       _clock?.dispose();
       final clock = _clock =
           AnimationController(
@@ -309,13 +242,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           });
       clock.duration = Duration(milliseconds: totalMs);
       if (_moving) {
-        _sparks =
-            (FxPolicy.particleCap(FxKind.reward, lite: _lite) *
-                    FxPolicy.density(context))
-                .round();
-        _bounds = Rect.fromPoints(_from, _to)
-            .inflate(AppSpacing.xxl * 3 + AppSpacing.lg)
-            .intersect(Offset.zero & size);
         _flight = clock.drive(
           CurveTween(curve: Interval(0, flightMs / totalMs)),
         );
@@ -353,12 +279,13 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (visible && _moving && !_ending && !_lite)
+        if (visible && _moving)
           ItemActivation(
             key: ValueKey(_generation),
             type: type,
             timeline: _flight!,
             fallbackColor: accent,
+            lightweight: _lite,
             icon: _asset == null
                 ? Center(
                     child: Icon(Icons.star_rounded, size: 90, color: accent),
@@ -372,27 +299,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
-          )
-        else if (visible && _moving)
-          Positioned.fromRect(
-            rect: _bounds,
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _FlightPainter(
-                    _flight!,
-                    type,
-                    accent,
-                    ink,
-                    _from - _bounds.topLeft,
-                    _to - _bounds.topLeft,
-                    _ending,
-                    _lite,
-                    _sparks,
-                  ),
-                ),
-              ),
-            ),
           ),
         if (visible && _text != null)
           SafeArea(
@@ -458,51 +364,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   }
 }
 
-class _FlightPainter extends CustomPainter {
-  _FlightPainter(
-    this.clock,
-    this.type,
-    this.accent,
-    this.ink,
-    this.from,
-    this.to,
-    this.ending,
-    this.lite,
-    this.sparks,
-  ) : super(repaint: clock);
-  final Animation<double> clock;
-  final String type;
-  final Color accent, ink;
-  final Offset from, to;
-  final bool ending, lite;
-  final int sparks;
-  @override
-  void paint(Canvas canvas, Size size) => drawPowerUpFlight(
-    canvas,
-    type,
-    accent,
-    ink,
-    from,
-    to,
-    clock.value,
-    ending: ending,
-    lite: lite,
-    sparks: sparks,
-    hasSprite: false,
-  );
-  @override
-  bool shouldRepaint(_FlightPainter old) =>
-      clock != old.clock ||
-      type != old.type ||
-      accent != old.accent ||
-      ink != old.ink ||
-      from != old.from ||
-      to != old.to ||
-      ending != old.ending ||
-      lite != old.lite ||
-      sparks != old.sparks;
-}
-
 class PowerUpGlyph extends CustomPainter {
   const PowerUpGlyph(this.type, this.ink);
   final String type;
@@ -512,7 +373,7 @@ class PowerUpGlyph extends CustomPainter {
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(size.shortestSide / 48);
-    drawPowerUp(canvas, type, ink, 0);
+    drawPowerUp(canvas, type, ink);
     canvas.restore();
   }
 
