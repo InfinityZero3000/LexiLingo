@@ -525,9 +525,33 @@ app.mount(
 
 # Serve uploaded/imported media files
 import os
+import re as _re
 _media_dir = "/app/data/media"
+_CONTENT_ADDRESSED_NAME = _re.compile(
+    r"^(?:[0-9a-f]{32}|[0-9a-f-]{36}-[0-9a-f]{12})\.[a-z0-9]+$"
+)
+
+
+class _MediaFiles(StaticFiles):
+    """Uploads are named by a random id and never rewritten, so a learner's
+    device (and Cloudflare) may keep them for a year; any other name keeps a
+    short lifetime because a script may replace the file in place. ETag and
+    Last-Modified from StaticFiles still allow a cheap 304 afterwards."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            name = path.rsplit("/", 1)[-1]
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable"
+                if _CONTENT_ADDRESSED_NAME.match(name)
+                else "public, max-age=3600"
+            )
+        return response
+
+
 if os.path.isdir(_media_dir):
-    app.mount("/media", StaticFiles(directory=_media_dir), name="media")
+    app.mount("/media", _MediaFiles(directory=_media_dir), name="media")
 
 
 @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)

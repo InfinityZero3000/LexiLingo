@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="flutter-app/assets/logo/logo_1.png" alt="LexiLingo Logo" width="180" />
+<img src="flutter-app/design-sources/logo/logo_1.png" alt="LexiLingo Logo" width="180" />
 
 # LexiLingo
 

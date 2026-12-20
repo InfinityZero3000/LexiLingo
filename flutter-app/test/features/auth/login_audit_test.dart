@@ -123,7 +123,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final banner = find.byWidgetPredicate(
-        (widget) => widget is Image && widget.image is NetworkImage,
+        (widget) =>
+            widget is Image &&
+            widget.image is ResizeImage &&
+            (widget.image as ResizeImage).imageProvider is AssetImage,
       );
       expect(tester.widget<Image>(banner).alignment, const Alignment(0, -0.25));
       expect(tester.getSize(banner).height, greaterThan(100));

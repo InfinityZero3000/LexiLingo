@@ -274,20 +274,14 @@ class _WelcomePageState extends State<WelcomePage>
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  _buildAvatar(
-                                    'https://lh3.googleusercontent.com/aida-public/AB6AXuAueXEdJeOZP5A67AihhrKDRfhgW8loPOC8jRC2TVq4eYU7UGPToFFwKjwji8yJCkd9mLJ6NVYtLxlxvwjenledwX8QGN0skcWfziNqe-suZMfvNeSsviHWd72OZkgCUWZpzskPpX7ibik2bF2aHwGdMGWSWHcu11-Z3XUAfGKYQVkdrDc9teq34cTsWYFv-KSCEsOJ8McOBldBez5n-gIcve820LP33S1bgUjI89FXKibiWinvy40_o8ccXdOtt_3LxZDni5bAM_I',
-                                  ),
+                                  _buildAvatar(0),
                                   Transform.translate(
                                     offset: const Offset(-10, 0),
-                                    child: _buildAvatar(
-                                      'https://lh3.googleusercontent.com/aida-public/AB6AXuCUJVqOVKOza-lu-MYOLBITNBKO9yp182dMoHgnnuOmLtMbkZ0Er6cVCea5-Q3UqnAqM6FDM-DWURgu7CckXI6dU0lhYSBfL7P19wFwrmpYhkXHmF0nVOxKoww9oQm7YAjZZTquShpE4baE5nvSmSO7HD26DC6G_V00Trxecp8a7MLdcPn_u88CynqhkLE96mviJCUIoQK3bc_WO2nDZGt5CRYI0hL0r_LPwh9so8XN_NETyH4ILKxZKYm4qOEJVdP9G3GmIP8od5M',
-                                    ),
+                                    child: _buildAvatar(1),
                                   ),
                                   Transform.translate(
                                     offset: const Offset(-20, 0),
-                                    child: _buildAvatar(
-                                      'https://lh3.googleusercontent.com/aida-public/AB6AXuDh8w9mHRMsKUobp8aWGqHZ6LXaOhoFOEUKCtsCii3VAtwJ1dru5bV3TQmgY2th7h3XUiqCgytuEmX0QpvJuw7SGDjbFRMYnrIhUJGoPGjveUPiBOtBsJb_EzeFHClWbFIeLtFDAyIQAiYAYTGyu4qy3j9Pm7Vc9LUpvzFWn5Evm_DrjsioVgYlxaZFwso-vTgvsdnPYB2vreATNgeOVQPxS1DFpbXSUSFQ7RuF5oO20KOeONIEz5PEDrxZ09B_mm7RNbGAy_HdUHE',
-                                    ),
+                                    child: _buildAvatar(2),
                                   ),
                                   Flexible(
                                     child: Text(
@@ -355,27 +349,25 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
-  Widget _buildAvatar(String url) {
+  static const _avatarTints = [
+    Color(0xFF30E8E8),
+    Color(0xFFFFB84D),
+    Color(0xFF8C7BFF),
+  ];
+
+  Widget _buildAvatar(int index) {
     return Container(
       width: 32,
       height: 32,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
+        color: _avatarTints[index % _avatarTints.length].withValues(alpha: 0.3),
+        shape: BoxShape.circle,
         border: Border.all(
           color: Theme.of(context).colorScheme.surface,
           width: 1.5,
         ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Image.network(
-        url,
-        excludeFromSemantics: true,
-        fit: BoxFit.cover,
-        errorBuilder: (context, _, __) => const ColoredBox(
-          color: Color(0x2230E8E8),
-          child: Icon(Icons.person, size: 18),
-        ),
-      ),
+      child: const Icon(Icons.person, size: 18),
     );
   }
 }
