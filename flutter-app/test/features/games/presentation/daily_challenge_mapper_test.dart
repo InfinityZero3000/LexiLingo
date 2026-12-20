@@ -37,9 +37,10 @@ void main() {
   test('only quests a game can advance are game challenges', () {
     DailyChallengeEntity quest(String id, String category) =>
         _challenge(id: id, title: id, description: id, category: category);
-    for (final id in ['grammar_drill', 'listening_drill', 'earn_xp']) {
+    for (final id in ['grammar_drill', 'earn_xp']) {
       expect(isGameDailyChallenge(quest(id, 'skill')), isTrue, reason: id);
     }
+    expect(isGameDailyChallenge(quest('listening_drill', 'skill')), isFalse);
     for (final id in ['review_flashcards', 'review_vocab', 'new_words']) {
       expect(
         isGameDailyChallenge(quest(id, 'vocabulary')),

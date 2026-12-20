@@ -9,10 +9,9 @@ String _haystack(DailyChallengeEntity challenge) => [
   challenge.icon,
 ].join(' ').toLowerCase();
 
-/// Only these quests move when a game is played: the skill drills read
-/// SkillDailyStat and XP comes from the game itself. Vocabulary review, new
-/// words and content quests are counted from other tables.
-const _gameQuestIds = {'grammar_drill', 'listening_drill', 'earn_xp'};
+/// Mirrors GAME_TYPE_SKILL in the proficiency service. Even Spelling Bee
+/// measures vocabulary, so no current game advances a listening drill.
+const _gameQuestIds = {'grammar_drill', 'earn_xp'};
 
 bool isGameDailyChallenge(DailyChallengeEntity challenge) =>
     _gameQuestIds.contains(challenge.id);
@@ -24,6 +23,8 @@ String localizedChallengeDescription(DailyChallengeEntity challenge) {
 }
 
 GameType gameTypeForDailyChallenge(DailyChallengeEntity challenge) {
+  // Stable quest IDs take precedence over localized descriptions.
+  if (challenge.id == 'grammar_drill') return GameType.grammarQuiz;
   final haystack = _haystack(challenge);
 
   if (haystack.contains('grammar')) return GameType.grammarQuiz;

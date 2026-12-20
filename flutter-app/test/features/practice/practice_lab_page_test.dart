@@ -40,7 +40,7 @@ class _DataSource implements ProficiencyDataSource {
 class _StatsRepository extends Fake implements VocabularyRepository {
   _StatsRepository(this.due);
 
-  final int due;
+  int due;
 
   @override
   Future<Either<Failure, Map<String, dynamic>>> getVocabularyStats() async =>
@@ -81,10 +81,11 @@ void main() {
   Future<void> pumpLab(
     WidgetTester tester,
     ProficiencyProfile profile, {
+    double width = 375,
     double height = 812,
     double textScale = 1,
   }) async {
-    tester.view.physicalSize = Size(375, height);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -110,6 +111,9 @@ void main() {
               supportedLocales: context.supportedLocales,
               localizationsDelegates: context.localizationDelegates,
               home: const PracticeLabPage(),
+              routes: {
+                '/vocabulary/review': (_) => const Scaffold(body: BackButton()),
+              },
             ),
           ),
         ),
@@ -143,11 +147,43 @@ void main() {
     await pumpLab(
       tester,
       _profile([for (final skill in SkillType.values) _score(skill)]),
+      width: 320,
       textScale: 2,
     );
 
+    await tester.scrollUntilVisible(find.text('All skill labs'), 400);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'desktop keeps the catalog and updates suggestions after review',
+    (tester) async {
+      final stats = _StatsRepository(5);
+      vocab_di.getIt.registerSingleton<VocabularyRepository>(stats);
+      addTearDown(() => vocab_di.getIt.reset());
+      await pumpLab(tester, _profile([]), width: 1440, height: 900);
+
+      final catalog = tester.getTopLeft(find.text('All skill labs'));
+      final suggestions = tester.getTopRight(find.text('Recommended practice'));
+      expect(catalog.dx, greaterThan(suggestions.dx));
+      final vocabulary = find.text('Vocabulary');
+      expect(vocabulary, findsNWidgets(2));
+      final pick = vocabulary.first;
+      expect(tester.getTopLeft(pick).dx, lessThan(catalog.dx));
+
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      stats.due = 0;
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(vocabulary, findsOneWidget);
+      expect(
+        tester.getTopLeft(vocabulary).dx,
+        greaterThanOrEqualTo(catalog.dx),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('measured weaknesses show their real count', (tester) async {
     await pumpLab(
@@ -217,5 +253,28 @@ void main() {
       expect(find.text('Vocabulary'), findsOneWidget);
       expect(find.text('Recommended practice'), findsOneWidget);
     });
+  });
+
+  testWidgets('a self-selected level is never shown as an earned badge', (
+    tester,
+  ) async {
+    await pumpLab(
+      tester,
+      ProficiencyProfile.fromJson({
+        'user_id': 'u1',
+        'assessed_level': 'C2',
+        'certified_level': 'A1',
+        'level_verified': false,
+      }),
+    );
+    expect(
+      find.textContaining('not yet verified (certified A1)'),
+      findsOneWidget,
+    );
+    expect(
+      find.image(const AssetImage('assets/badges/cefr-c2.png')),
+      findsNothing,
+    );
+    expect(find.text('CEFR  C2'), findsNothing);
   });
 }

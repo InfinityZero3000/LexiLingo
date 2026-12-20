@@ -5,15 +5,10 @@ import 'package:lexilingo_app/features/gamification/presentation/screens/shop_sc
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
-import 'package:lexilingo_app/features/games/presentation/widgets/xp_progress_bar.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/streak_indicator.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/game_card.dart';
 import 'package:lexilingo_app/features/games/presentation/widgets/daily_challenge_card.dart';
@@ -25,66 +20,43 @@ import 'package:lexilingo_app/features/progress/presentation/providers/daily_cha
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 
-/// Main games hub screen — entry point for all English games.
-///
-/// Displays XP progress, streak, daily XP cap, level selector, game grid,
-/// and a leaderboard preview.
 class GamesHubScreen extends StatefulWidget {
   const GamesHubScreen({super.key});
-
   @override
   State<GamesHubScreen> createState() => _GamesHubScreenState();
 }
 
-class _GamesHubScreenState extends State<GamesHubScreen>
-    with TickerProviderStateMixin {
+class _GamesHubScreenState extends State<GamesHubScreen> {
   static const _levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-
-  // Podium animation (skill: ui-ux-pro-max → staggered rise)
-  late AnimationController _podiumController;
-  late Animation<double> _anim2nd;
-  late Animation<double> _anim1st;
-  late Animation<double> _anim3rd;
+  bool _refreshing = false;
+  bool _claiming = false;
 
   @override
   void initState() {
     super.initState();
-    _podiumController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _anim2nd = CurvedAnimation(
-      parent: _podiumController,
-      curve: const Interval(0.0, 0.85, curve: Curves.easeOutBack),
-    );
-    _anim1st = CurvedAnimation(
-      parent: _podiumController,
-      curve: const Interval(0.15, 1.0, curve: Curves.easeOutBack),
-    );
-    _anim3rd = CurvedAnimation(
-      parent: _podiumController,
-      curve: const Interval(0.05, 0.90, curve: Curves.easeOutBack),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final p = context.read<GamesProvider>();
-      p.loadXPProfile();
-      p.loadLeaderboard();
-      context.read<DailyChallengesProvider>().loadChallenges(
-        maxAge: kPassiveReloadWindow,
-      );
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) _podiumController.forward();
-      });
+      if (mounted) _reload(passive: true);
     });
   }
 
-  @override
-  void dispose() {
-    _podiumController.dispose();
-    super.dispose();
+  Future<void> _reload({bool passive = false}) async {
+    if (_refreshing || _claiming) return;
+    setState(() => _refreshing = true);
+    final games = context.read<GamesProvider>();
+    try {
+      await Future.wait([
+        games.loadXPProfile(),
+        games.loadLeaderboard(),
+        context.read<DailyChallengesProvider>().loadChallenges(
+          maxAge: passive ? kPassiveReloadWindow : null,
+        ),
+      ]);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
-  void _navigateToGame(BuildContext context, GameType gameType) {
+  Future<void> _navigateToGame(BuildContext context, GameType gameType) async {
     // Overlap the selected game's first requests with route and question loading.
     final types = gamePowerUpsFor(gameType);
     const skip = ShopItemEntity.effectSkipToken;
@@ -92,603 +64,456 @@ class _GamesHubScreenState extends State<GamesHubScreen>
       if (types.contains(skip)) skip,
       ...types.where((type) => type != skip).take(2),
     ]);
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => gameScreenFor(gameType)),
     );
+    if (mounted) await _reload();
+  }
+
+  Future<void> _claim(
+    progress.DailyChallengeEntity quest,
+    DailyChallengesProvider provider,
+  ) async {
+    if (_claiming || provider.isLoading || provider.isRewardClaimed(quest.id)) {
+      return;
+    }
+    setState(() => _claiming = true);
+    try {
+      final ok = await provider.claimReward(quest.id);
+      if (!mounted) return;
+      if (ok) {
+        AppNotifier.success('dailyChallenges.rewardClaimed'.tr());
+        final games = context.read<GamesProvider>();
+        await Future.wait([
+          provider.refresh(),
+          games.loadXPProfile(),
+          games.loadLeaderboard(),
+        ]);
+      } else if (provider.errorMessage != null) {
+        AppNotifier.error(provider.errorMessage!);
+      }
+    } finally {
+      if (mounted) setState(() => _claiming = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = isDark ? AppColors.textInverted : AppColors.textDark;
+    final games = context.watch<GamesProvider>();
+    final challenges = context.watch<DailyChallengesProvider>();
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-      body: Consumer2<GamesProvider, DailyChallengesProvider>(
-        builder: (context, provider, challengesProvider, _) {
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1180),
-              child: CustomScrollView(
-                slivers: [
-                  _buildAppBar(provider, titleColor),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: AppSpacing.lg),
-                          _buildXpHeader(provider),
-                          const SizedBox(height: AppSpacing.sm),
-                          const XpBoostChip(),
-                          const SizedBox(height: AppSpacing.lg),
-                          _buildDailyChallenge(context, challengesProvider),
-                          const SizedBox(height: 20),
-                          _buildLevelPicker(provider),
-                          const SizedBox(height: 20),
-                          _buildSectionTitle(
-                            'gamesHub.gamesSectionTitle'.tr(),
-                            titleColor,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _buildGameGrid(context, provider),
-                          const SizedBox(height: AppSpacing.xl),
-                          _buildSectionTitle(
-                            'gamesHub.leaderboardSectionTitle'.tr(),
-                            titleColor,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _buildLeaderboard(provider),
-                          const SizedBox(height: AppSpacing.xxl),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  SliverAppBar _buildAppBar(GamesProvider provider, Color titleColor) {
-    return SliverAppBar(
-      floating: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      elevation: 0,
-      title: Text(
-        'gamesHub.title'.tr(),
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: titleColor,
-          fontWeight: FontWeight.bold,
+      appBar: AppBar(
+        title: Text(
+          'gamesHub.title'.tr(),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
-      ),
-      actions: [
-        IconButton(
-          tooltip: 'shop.title'.tr(),
-          onPressed: () {
-            Navigator.push(
+        actions: [
+          IconButton(
+            tooltip: 'shop.title'.tr(),
+            onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const ShopScreen()),
-            );
-          },
-          icon: Icon(Icons.storefront_rounded, color: titleColor),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.md),
-          child: StreakIndicator(
-            streakDays: provider.xpProfile?.streakDays,
-            compact: true,
+            ),
+            icon: const Icon(Icons.storefront_rounded),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: StreakIndicator(
+              streakDays: games.xpProfile?.streakDays,
+              compact: true,
+            ),
+          ),
+        ],
+      ),
+      body: ContentWidth(
+        child: SafeArea(
+          top: false,
+          child: RefreshIndicator(
+            onRefresh: _reload,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final scale = MediaQuery.textScalerOf(context).scale(1);
+                  final wide = box.maxWidth >= 865 && scale <= 1.35;
+                  final panel = _challenge(challenges);
+                  final overview = _xp(games);
+                  final board = _board(games);
+                  final catalog = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      Text(
+                        'gamesHub.difficultyLabel'.tr(),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      _difficulty(games),
+                      if (wide)
+                        Text(
+                          'gamesHub.gamesSectionTitle'.tr(),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      _grid(),
+                    ],
+                  );
+                  if (wide) {
+                    return Row(
+                      spacing: 22,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 65,
+                          child: Column(
+                            spacing: 18,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [overview, catalog],
+                          ),
+                        ),
+                        Expanded(
+                          flex: 35,
+                          child: Column(
+                            spacing: 16,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [if (panel != null) panel, board],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: [
+                      overview,
+                      if (panel != null) panel,
+                      catalog,
+                      board,
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 
-  Widget _buildXpHeader(GamesProvider provider) {
-    if (provider.isLoading && provider.xpProfile == null) {
-      return Shimmer.fromColors(
-        baseColor: AppColors.grey200,
-        highlightColor: AppColors.grey100,
-        child: Container(
-          height: 120,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-        ),
+  Widget _xp(GamesProvider games) {
+    final profile = games.xpProfile;
+    final text = Theme.of(context).textTheme;
+    if (profile == null) {
+      if (games.xpProfileError != null) {
+        return _retry('gamesHub.xpLoadError'.tr());
+      }
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 26),
+        child: LinearProgressIndicator(),
       );
     }
-
-    if (provider.error != null && provider.xpProfile == null) {
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.error.withValues(alpha: 0.4),
-          ),
-        ),
-        child: Row(
+    final fmt = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).languageCode,
+    );
+    final needed = profile.xpForNextLevel;
+    final earned = profile.currentXpInLevel;
+    const gold = Color(0xffffd36b);
+    return Material(
+      color: const Color(0xff163e79),
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                'gamesHub.xpLoadError'.tr(),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onErrorContainer,
+            Row(
+              spacing: 12,
+              children: [
+                Image.asset(
+                  'assets/badges/game-champion.png',
+                  width: 72,
+                  height: 72,
+                  cacheWidth: 168,
+                  excludeFromSemantics: true,
                 ),
-              ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        'games.levelDisplay'.tr(
+                          namedArgs: {'level': '${profile.numericLevel}'},
+                        ),
+                        style: text.headlineSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'games.dailyXpToday'.tr(
+                          namedArgs: {
+                            'current': fmt.format(profile.dailyXpToday),
+                          },
+                        ),
+                        style: text.titleSmall?.copyWith(
+                          color: gold,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: _refreshing || _claiming ? null : _reload,
+                  tooltip: 'common.refresh'.tr(),
+                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              color: Theme.of(context).colorScheme.error,
-              onPressed: () => provider.loadXPProfile(),
+            LinearProgressIndicator(
+              value: needed > 0 ? (earned / needed).clamp(0.0, 1.0) : 0,
+              minHeight: 9,
+              borderRadius: BorderRadius.circular(8),
+              backgroundColor: Colors.white24,
+              color: gold,
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'profile.xpProgress'.tr(
+                    namedArgs: {
+                      'current': fmt.format(earned),
+                      'total': fmt.format(needed),
+                    },
+                  ),
+                  style: text.labelLarge?.copyWith(color: Colors.white),
+                ),
+                const XpBoostChip(),
+                Text(
+                  "${'profile.totalXp'.tr()}  ${fmt.format(profile.totalXp)}",
+                  style: text.labelMedium?.copyWith(color: Colors.white),
+                ),
+              ],
             ),
           ],
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _retry(String message) => Wrap(
+    spacing: 10,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(message),
+      TextButton(
+        onPressed: _refreshing ? null : _reload,
+        child: Text('common.retry'.tr()),
+      ),
+    ],
+  );
+
+  Widget? _challenge(DailyChallengesProvider provider) {
+    final quests = provider.challenges.where(isGameDailyChallenge).toList();
+    if (quests.isEmpty) {
+      if (provider.isLoading) return const LinearProgressIndicator();
+      if (provider.errorMessage != null) return _retry(provider.errorMessage!);
+      return null;
     }
-
-    final profile = provider.xpProfile;
-    final dailyXp = provider.dailyXpToday;
-
-    return Container(
-      padding: EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          XPProgressBar(
-            totalXp: profile?.totalXp ?? 0,
-            numericLevel: profile?.numericLevel ?? 1,
-            progressPercent: profile?.levelProgressPercent ?? 0,
-            xpForNextLevel: profile?.xpForNextLevel ?? 100,
-            currentXpInLevel: profile?.currentXpInLevel ?? 0,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.bolt_rounded,
-                color: AppColors.textGrey,
-                size: 16,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  'games.dailyXpToday'.tr(
-                    namedArgs: {'current': '$dailyXp'},
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textGrey,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    // A ready reward must not be hidden behind an unfinished drill.
+    final quest = quests.firstWhere(
+      (q) => q.isCompleted && !provider.isRewardClaimed(q.id),
+      orElse: () =>
+          quests.firstWhere((q) => !q.isCompleted, orElse: () => quests.first),
+    );
+    return DailyChallengeCard(
+      challenge: quest,
+      claimed: provider.isRewardClaimed(quest.id),
+      onTap: _claiming || provider.isLoading
+          ? null
+          : () => quest.isCompleted
+                ? _claim(quest, provider)
+                : _navigateToGame(context, gameTypeForDailyChallenge(quest)),
     );
   }
 
-  progress.DailyChallengeEntity? _selectDailyChallenge(
-    DailyChallengesProvider provider,
-  ) {
-    final playable = provider.challenges.where(isGameDailyChallenge).toList();
-    if (playable.isEmpty) return null;
-    return playable.firstWhere(
-      (challenge) => !challenge.isCompleted,
-      orElse: () => playable.first,
-    );
-  }
-
-  Future<void> _handleDailyChallengeTap(
-    progress.DailyChallengeEntity challenge,
-    DailyChallengesProvider provider,
-  ) async {
-    if (challenge.isCompleted) {
-      final claimed = await provider.claimReward(challenge.id);
-      if (!mounted) return;
-      if (claimed) {
-        AppNotifier.success('dailyChallenges.rewardClaimed'.tr());
-        await provider.refresh();
-      }
-      return;
-    }
-
-    _navigateToGame(context, gameTypeForDailyChallenge(challenge));
-  }
-
-  Widget _buildDailyChallenge(
-    BuildContext context,
-    DailyChallengesProvider challengesProvider,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = isDark ? AppColors.textInverted : AppColors.textDark;
-    final selectedChallenge = _selectDailyChallenge(challengesProvider);
-    final challenge = selectedChallenge != null
-        ? toGameDailyChallenge(selectedChallenge)
-        : DailyChallenge(
-            gameType: GameType.fillBlank.apiKey,
-            description: 'games.fillBlankChallenge'.tr(),
-            bonusMultiplier: 2,
-            completed: false,
-            resetsAt: DateTime.now().add(const Duration(days: 1)),
-          );
-    final rewardClaimable =
-        selectedChallenge?.isCompleted == true &&
-        !challengesProvider.isRewardClaimed(selectedChallenge!.id);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionTitle('gamesHub.dailyChallengeLabel'.tr(), titleColor),
-        const SizedBox(height: AppSpacing.sm),
-        if (challengesProvider.isLoading && selectedChallenge == null)
-          Shimmer.fromColors(
-            baseColor: AppColors.grey200,
-            highlightColor: AppColors.grey100,
-            child: Container(
-              height: 88,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-            ),
-          )
-        else
-          DailyChallengeCard(
-            challenge: challenge,
-            allowCompletedTap: rewardClaimable,
-            onTap: () {
-              if (selectedChallenge != null) {
-                _handleDailyChallengeTap(selectedChallenge, challengesProvider);
-                return;
-              }
-              _navigateToGame(context, GameType.fillBlank);
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildLevelPicker(GamesProvider provider) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = isDark
-        ? AppColors.textInverted.withValues(alpha: 0.7)
-        : AppColors.textGrey;
-    final unselectedLabel = isDark
-        ? AppColors.textInverted
-        : AppColors.textDark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'gamesHub.difficultyLabel'.tr(),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: titleColor,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: _levels.map((level) {
-              final selected = provider.selectedLevel == level;
-              return Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: ChoiceChip(
-                  label: Text(level),
-                  selected: selected,
-                  onSelected: (_) => provider.setLevel(level),
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(
-                    color: selected ? AppColors.textInverted : unselectedLabel,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    side: BorderSide(
-                      color: selected ? AppColors.primary : AppColors.grey300,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSectionTitle(String title, Color titleColor) {
-    return Text(
-      title,
-      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.bold,
-        color: titleColor,
-      ),
-    );
-  }
-
-  Widget _buildGameGrid(BuildContext context, GamesProvider provider) {
+  Widget _difficulty(GamesProvider games) {
+    final theme = Theme.of(context);
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final crossAxisCount = adaptiveColumns(width);
-
-        return GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.85,
-          ),
-          itemCount: GameType.values.length,
-          itemBuilder: (context, index) {
-            final type = GameType.values[index];
-            return GameCard(
-              gameType: type,
-              onTap: () => _navigateToGame(context, type),
-            );
-          },
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final columns = box.maxWidth >= scale * 270 ? 6 : 3;
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final level in _levels)
+              SizedBox(
+                width: (box.maxWidth - (columns - 1) * 6) / columns,
+                child: Semantics(
+                  selected: games.selectedLevel == level,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      backgroundColor: games.selectedLevel == level
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.surface,
+                      foregroundColor: games.selectedLevel == level
+                          ? theme.colorScheme.onPrimary
+                          : theme.colorScheme.onSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () => games.setLevel(level),
+                    child: Text(level),
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildLeaderboard(GamesProvider provider) {
-    final board = provider.leaderboard;
-    if (board.isEmpty) {
-      return Container(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        child: Center(
-          child: Text(
-            'gamesHub.noLeaderboardData'.tr(),
-            style: TextStyle(color: AppColors.textGrey),
-          ),
-        ),
-      );
-    }
-
-    final top3 = board.take(3).toList();
-    final first = top3.isNotEmpty ? top3[0] : null;
-    final second = top3.length > 1 ? top3[1] : null;
-    final third = top3.length > 2 ? top3[2] : null;
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        20,
-        AppSpacing.md,
-        AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
+  Widget _grid() => LayoutBuilder(
+    builder: (context, box) {
+      final sized = box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+      final count = sized >= 570
+          ? 3
+          : sized >= 280
+          ? 2
+          : 1;
+      return Column(
+        spacing: 12,
         children: [
-          // Podium: 2nd | 1st | 3rd (staggered rise animation)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (second != null)
-                Expanded(
-                  child: _buildPodiumColumn(second, 1, 72, AppColors.silver),
-                ),
-              if (second != null) const SizedBox(width: AppSpacing.sm),
-              if (first != null)
-                Expanded(
-                  child: _buildPodiumColumn(first, 0, 104, AppColors.gold),
-                ),
-              if (third != null) const SizedBox(width: AppSpacing.sm),
-              if (third != null)
-                Expanded(
-                  child: _buildPodiumColumn(third, 2, 56, AppColors.bronze),
-                ),
-            ],
-          ),
-          // 4th–8th entries below podium
-          if (board.length > 3) ...[
-            const SizedBox(height: AppSpacing.lg),
-            const Divider(height: 1),
-            ...board.skip(3).take(5).toList().asMap().entries.map((e) {
-              final user = e.value;
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-              final usernameColor = isDark
-                  ? AppColors.textInverted
-                  : AppColors.textDark;
-              return ListTile(
-                dense: true,
-                leading: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: const BoxDecoration(
-                    color: AppColors.grey200,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${e.key + 4}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textGrey,
+          for (int i = 0; i < GameType.values.length; i += count)
+            IntrinsicHeight(
+              child: Row(
+                spacing: 12,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final type in GameType.values.skip(i).take(count))
+                    Expanded(
+                      child: GameCard(
+                        gameType: type,
+                        onTap: () => _navigateToGame(context, type),
                       ),
                     ),
-                  ),
-                ),
-                title: Text(
-                  user.shownName,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: usernameColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                trailing: Text(
-                  'games.weeklyXp'.tr(namedArgs: {'xp': '${user.weeklyXp}'}),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// Single podium column: avatar + name + XP + platform block.
-  ///
-  /// [rank] 0 = 1st (gold), 1 = 2nd (silver), 2 = 3rd (bronze).
-  Widget _buildPodiumColumn(
-    LeaderboardUser user,
-    int rank,
-    double podiumHeight,
-    Color color,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final anims = [_anim1st, _anim2nd, _anim3rd];
-    final anim = anims[rank];
-    const rankLabels = ['1st', '2nd', '3rd'];
-    const medalColors = [AppColors.gold, AppColors.silver, AppColors.bronze];
-    final textColor = rank == 0
-        ? GamePalette.goldOnLight
-        : color.withValues(alpha: 0.85);
-    final usernameColor = isDark ? AppColors.textInverted : AppColors.textDark;
-
-    return AnimatedBuilder(
-      animation: anim,
-      builder: (context, child) => Opacity(
-        opacity: anim.value.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, (1.0 - anim.value) * 60),
-          child: child,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.workspace_premium_rounded,
-            size: 24,
-            color: medalColors[rank],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: color.withValues(alpha: 0.15),
-              border: Border.all(color: color, width: 2),
-            ),
-            child: Center(
-              child: Text(
-                user.shownName.isNotEmpty
-                    ? user.shownName[0].toUpperCase()
-                    : '?',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            user.shownName,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: usernameColor,
-            ),
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'games.weeklyXp'.tr(namedArgs: {'xp': '${user.weeklyXp}'}),
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: AppColors.textGrey),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: double.infinity,
-            height: podiumHeight,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [color, color.withValues(alpha: 0.75)],
-              ),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.sm),
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              rankLabels[rank],
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.surfaceLight,
-                shadows: [
-                  Shadow(
-                    color: Theme.of(
-                      context,
-                    ).shadowColor.withValues(alpha: 0.26),
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                  ),
                 ],
               ),
             ),
-          ),
         ],
+      );
+    },
+  );
+
+  Widget _board(GamesProvider games) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+    final users = games.leaderboard.take(8);
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Row(
+              spacing: 10,
+              children: [
+                const Icon(Icons.emoji_events_rounded, color: Colors.amber),
+                Expanded(
+                  child: Text(
+                    'gamesHub.leaderboardSectionTitle'.tr(),
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (games.leaderboardError != null)
+              _retry(games.leaderboardError!)
+            else if (users.isEmpty)
+              if (_refreshing)
+                const LinearProgressIndicator()
+              else
+                Text('gamesHub.noLeaderboardData'.tr()),
+            for (final user in users)
+              Row(
+                spacing: 10,
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: switch (user.rank) {
+                      1 => const Color(0xffffd36b),
+                      2 => const Color(0xffdae2ee),
+                      3 => const Color(0xffffbc94),
+                      _ => scheme.surfaceContainerHighest,
+                    },
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${user.rank}',
+                        style: text.labelLarge?.copyWith(
+                          color: user.rank <= 3
+                              ? Colors.black87
+                              : scheme.onSurface,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          user.shownName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'games.weeklyXp'.tr(
+                            namedArgs: {'xp': '${user.weeklyXp} XP'},
+                          ),
+                          style: text.labelMedium?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
