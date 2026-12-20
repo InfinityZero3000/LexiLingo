@@ -142,6 +142,14 @@ class AchievementBadge extends StatelessWidget {
     return _buildClassicBadge(context);
   }
 
+  // Grid (50) and profile (64) share one cache key per bundled badge.
+  // Detail and celebration views keep the full 384 px source.
+  int? _thumbnailWidth(BuildContext context) {
+    if (size > 64) return null;
+    final pixels = (64 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    return pixels < 384 ? pixels : null;
+  }
+
   /// Build badge from network URL (CDN or backend)
   Widget _buildNetworkBadge(BuildContext context, String imageUrl) {
     final cacheSidePx = (size * 2).round();
@@ -176,6 +184,7 @@ class AchievementBadge extends StatelessWidget {
           if (assetPath != null) {
             return Image.asset(
               assetPath,
+              cacheWidth: _thumbnailWidth(context),
               width: size,
               height: size,
               errorBuilder: (_, __, ___) => _buildNewStyleBadge(context),
@@ -193,6 +202,7 @@ class AchievementBadge extends StatelessWidget {
       context,
       Image.asset(
         assetPath,
+        cacheWidth: _thumbnailWidth(context),
         width: size,
         height: size,
         fit: BoxFit.contain,

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
 import 'package:lexilingo_app/features/achievements/domain/entities/achievement_entity.dart';
 import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
@@ -29,8 +30,18 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     super.initState();
     _badgeShineController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3000),
+      // Previously only the first 62% of three seconds painted anything.
+      duration: const Duration(milliseconds: 1860),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FxPolicy.reduced(context) || FxPolicy.isLite) {
+      _badgeShineController.stop();
+      _shinePlayed = true;
+    }
   }
 
   @override
@@ -45,12 +56,24 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     if (_shinePlayed) return;
     _shinePlayed = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _badgeShineController.forward();
+      if (mounted && !FxPolicy.reduced(context) && !FxPolicy.isLite) {
+        _badgeShineController.forward();
+      }
     });
   }
 
   bool _isVisible(UserAchievementEntity badge) =>
       badge.achievement.category.toLowerCase() != 'xp';
+
+  // Generated badges paint their own sweep.
+  bool _hasImage(UserAchievementEntity badge) {
+    final achievement = badge.achievement;
+    return resolveBadgeImage(
+          slug: achievement.slug ?? achievement.id,
+          badgeIcon: achievement.badgeIcon,
+        ).kind !=
+        BadgeImageKind.none;
+  }
 
   /// Build empty badges placeholder
   Widget _buildEmptyBadges() {
@@ -79,7 +102,11 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
   Widget _buildBadgeItemFromEntity(UserAchievementEntity badge) {
     final achievement = badge.achievement;
     const badgeSize = 64.0;
-    final badgeMask = _buildBadgeShineMask(badge, badgeSize);
+    final art = AchievementBadge(
+      achievement: achievement,
+      isUnlocked: true,
+      size: badgeSize,
+    );
 
     return Tooltip(
       message: '${achievement.name}\n${badge.unlockedTimeAgo}',
@@ -88,57 +115,9 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
           SizedBox(
             width: badgeSize,
             height: badgeSize,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                AchievementBadge(
-                  achievement: achievement,
-                  isUnlocked: true,
-                  size: badgeSize,
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: _badgeShineController,
-                      builder: (context, child) {
-                        // Smaller sweep portion => longer idle pause per cycle.
-                        const sweepPortion = 0.62;
-                        final progress = _badgeShineController.value;
-                        if (progress == 0 || progress >= sweepPortion) {
-                          return const SizedBox.shrink();
-                        }
-                        final position = lerpDouble(
-                          -1.6,
-                          1.6,
-                          Curves.easeInOut.transform(progress / sweepPortion),
-                        )!;
-
-                        return ShaderMask(
-                          // Apply shine only where the badge image has alpha.
-                          blendMode: BlendMode.srcIn,
-                          shaderCallback: (bounds) {
-                            return LinearGradient(
-                              begin: Alignment(position - 0.45, -1.0),
-                              end: Alignment(position + 0.45, 1.0),
-                              colors: [
-                                AppColors.surfaceLight.withValues(alpha: 0),
-                                AppColors.surfaceLight.withValues(alpha: 0.06),
-                                AppColors.surfaceLight.withValues(alpha: 0.56),
-                                AppColors.surfaceLight.withValues(alpha: 0.06),
-                                AppColors.surfaceLight.withValues(alpha: 0),
-                              ],
-                              stops: const [0.0, 0.42, 0.5, 0.58, 1.0],
-                            ).createShader(bounds);
-                          },
-                          child: child,
-                        );
-                      },
-                      child: badgeMask,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: _hasImage(badge)
+                ? _BadgeSweep(controller: _badgeShineController, child: art)
+                : art,
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -153,36 +132,6 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     );
   }
 
-  /// Only supplies the alpha the shine is masked with; the badge itself, or
-  /// its placeholder, is drawn by [AchievementBadge] underneath.
-  Widget _buildBadgeShineMask(UserAchievementEntity badge, double badgeSize) {
-    final achievement = badge.achievement;
-    final image = resolveBadgeImage(
-      slug: achievement.slug ?? achievement.id,
-      badgeIcon: achievement.badgeIcon,
-    );
-    switch (image.kind) {
-      case BadgeImageKind.asset:
-        return Image.asset(
-          image.value!,
-          width: badgeSize,
-          height: badgeSize,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        );
-      case BadgeImageKind.network:
-        return Image.network(
-          image.value!,
-          width: badgeSize,
-          height: badgeSize,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        );
-      case BadgeImageKind.none:
-        return const SizedBox.shrink();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Consumer<ProfileProvider>(
@@ -190,7 +139,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
         final badges = provider.recentBadges;
         final isLoading = provider.isLoadingBadges;
         final visibleBadges = badges.where(_isVisible).toList();
-        if (visibleBadges.isNotEmpty) _playShineOnce();
+        if (!_shinePlayed && visibleBadges.any(_hasImage)) _playShineOnce();
 
         return Column(
           children: [
@@ -261,4 +210,55 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
       },
     );
   }
+}
+
+class _BadgeSweep extends StatefulWidget {
+  const _BadgeSweep({required this.controller, required this.child});
+
+  final AnimationController controller;
+  final Widget child;
+
+  @override
+  State<_BadgeSweep> createState() => _BadgeSweepState();
+}
+
+class _BadgeSweepState extends State<_BadgeSweep> {
+  // Keep the image stream mounted while inserting/removing the shader layer.
+  final _artKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.controller,
+    child: KeyedSubtree(key: _artKey, child: widget.child),
+    builder: (context, child) {
+      if (!widget.controller.isAnimating ||
+          FxPolicy.reduced(context) ||
+          FxPolicy.isLite) {
+        return child!;
+      }
+      final position = lerpDouble(
+        -1.6,
+        1.6,
+        Curves.easeInOut.transform(widget.controller.value),
+      )!;
+      // Paint onto the badge's own alpha. A second mask image would
+      // decode another bitmap (or download a CDN badge again).
+      return ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment(position - 0.45, -1.0),
+          end: Alignment(position + 0.45, 1.0),
+          colors: [
+            AppColors.surfaceLight.withValues(alpha: 0),
+            AppColors.surfaceLight.withValues(alpha: 0.06),
+            AppColors.surfaceLight.withValues(alpha: 0.56),
+            AppColors.surfaceLight.withValues(alpha: 0.06),
+            AppColors.surfaceLight.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.42, 0.5, 0.58, 1.0],
+        ).createShader(bounds),
+        child: child,
+      );
+    },
+  );
 }

@@ -72,6 +72,105 @@ Widget _host(_FakeRepository repository) =>
     MaterialApp(home: MistakeNotebookPage(repository: repository));
 
 void main() {
+  testWidgets('an unrelated parent rebuild retains the notebook and filter', (
+    tester,
+  ) async {
+    final repo = _FakeRepository();
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, update) {
+            rebuild = update;
+            return MistakeNotebookPage(repository: repo);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('mistakeNotebook.filterReviewed'));
+    await tester.pumpAndSettle();
+    final host = find.byType(MistakeNotebookPage);
+    final scaffold = find.byType(Scaffold);
+    final before = tester.widget(host);
+    final element = tester.element(scaffold);
+    final widget = tester.widget(scaffold);
+
+    rebuild(() {});
+    await tester.pump();
+    expect(tester.widget(host), isNot(same(before)));
+    expect(tester.element(scaffold), same(element));
+    expect(tester.widget(scaffold), same(widget));
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsOneWidget);
+    expect(find.text('Pick one'), findsNothing);
+    expect(repo.loads, 1);
+  });
+
+  testWidgets('a replacement repository loads a fresh unfiltered notebook', (
+    tester,
+  ) async {
+    final first = _FakeRepository();
+    final second = _FakeRepository();
+    second.entries[0] = _entry.copyWith(question: 'Replacement question');
+    await tester.pumpWidget(_host(first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('mistakeNotebook.filterReviewed'));
+    await tester.pumpAndSettle();
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsOneWidget);
+
+    await tester.pumpWidget(_host(second));
+    await tester.pumpAndSettle();
+    expect(first.loads, 1);
+    expect(second.loads, 1);
+    expect(find.text('Replacement question'), findsOneWidget);
+    expect(find.text('Pick one'), findsNothing);
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsNothing);
+  });
+
+  testWidgets('theme and text scale still reach the retained notebook', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepository();
+    final dark = ThemeData.dark();
+    var changed = false;
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, update) {
+            rebuild = update;
+            return Theme(
+              data: changed ? dark : ThemeData.light(),
+              child: MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(changed ? 2 : 1)),
+                child: MistakeNotebookPage(repository: repo),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final question = find.text('Pick one');
+    final height = tester.getSize(question).height;
+    final scaffold = find.byType(Scaffold);
+    final element = tester.element(scaffold);
+    rebuild(() => changed = true);
+    await tester.pumpAndSettle();
+    expect(tester.element(scaffold), same(element));
+    expect(
+      tester.widget<Scaffold>(scaffold).backgroundColor,
+      dark.scaffoldBackgroundColor,
+    );
+    expect(tester.getSize(question).height, greaterThan(height));
+    expect(repo.loads, 1);
+  });
+
   testWidgets(
     'rapid reviews serialize writes and only refresh the local list',
     (tester) async {

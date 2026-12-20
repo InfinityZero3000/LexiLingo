@@ -16,7 +16,7 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 enum _MistakeFilter { all, unreviewed, reviewed }
 
-class MistakeNotebookPage extends StatelessWidget {
+class MistakeNotebookPage extends StatefulWidget {
   final MistakeNotebookRepository repository;
 
   const MistakeNotebookPage({
@@ -25,11 +25,27 @@ class MistakeNotebookPage extends StatelessWidget {
   });
 
   @override
+  State<MistakeNotebookPage> createState() => _NotebookHostState();
+}
+
+class _NotebookHostState extends State<MistakeNotebookPage> {
+  _Notebook? _page;
+  Locale? _locale;
+
+  @override
   Widget build(BuildContext context) {
     final id = context.select<AuthProvider?, String?>(
       (auth) => auth?.currentUser?.id,
     );
-    return _Notebook(key: ValueKey(id), repository: repository);
+    // Keep the mounted subtree on unrelated parent updates. A new learner
+    // or repository needs a fresh state, a locale change only a rebuild.
+    final key = ValueKey((id, widget.repository));
+    final locale = Localizations.localeOf(context);
+    if (_page?.key != key || _locale != locale) {
+      _locale = locale;
+      _page = _Notebook(key: key, repository: widget.repository);
+    }
+    return _page!;
   }
 }
 
@@ -81,14 +97,13 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     _entries = entries;
     _reviewed = reviewed.length;
     _allRows = null;
+    // Only animated filters need to compare membership or remove rows.
+    if (_filter == _MistakeFilter.all) return;
     final after = _filteredEntries;
     final list = _list.currentState;
     final ids = after.map((e) => e.id).toList();
     if (listEquals(before.map((e) => e.id).toList(), ids)) return;
-    if (_filter != _MistakeFilter.all &&
-        list != null &&
-        !FxPolicy.reduced(context) &&
-        !FxPolicy.isLite) {
+    if (list != null && !FxPolicy.reduced(context) && !FxPolicy.isLite) {
       final leaving = _filter == _MistakeFilter.unreviewed
           ? reviewed
           : {
@@ -185,7 +200,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     bool reviewing = false,
   }) async {
     if (!_pending.add(id)) return;
-    if (reviewing && _entries.where((e) => !e.isReviewed).take(2).length == 1) {
+    if (reviewing && _entries.length - _reviewed == 1) {
       EngagementCue.cleared.warm(context);
     }
     final auth = context.read<AuthProvider?>();
@@ -278,13 +293,15 @@ class _MistakeNotebookPageState extends State<_Notebook> {
   // Retain the index and builder while an ancestor rebuilds with unchanged
   // data. Keys keep row state attached to the same entry after a reorder.
   SliverChildBuilderDelegate _buildRows(List<MistakeNotebookEntry> rows) {
-    final positions = <Key, int>{
-      for (var i = 0; i < rows.length; i++) ValueKey(rows[i].id): i,
+    // Flutter needs the reverse lookup only when reconciling a new list.
+    late final positions = <String, int>{
+      for (var i = 0; i < rows.length; i++) rows[i].id: i,
     };
     return SliverChildBuilderDelegate(
       (_, index) => _card(rows[index]),
       childCount: rows.length,
-      findChildIndexCallback: (key) => positions[key],
+      findChildIndexCallback: (key) =>
+          key is ValueKey<String> ? positions[key.value] : null,
     );
   }
 
