@@ -27,6 +27,7 @@ from api.services.grader_benchmark import (  # noqa: E402
     spearman,
     stratified_sample,
 )
+from api.services.writing_features import predict  # noqa: E402
 from api.services.lesson_grader import LessonGradeRequest, grade_lesson  # noqa: E402
 
 CRITERION_COLUMNS = {
@@ -83,7 +84,11 @@ def write_dump(path: Path, sample: list[dict[str, Any]], graded: list[dict[str, 
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(
-            ["text_id", "words", "human_overall", "human_vocabulary", "ai_score", "abstain_reason", "subscores"]
+            [
+                "text_id", "words", "human_overall", "human_vocabulary", "human_grammar",
+                "human_cohesion", "ai_score", "abstain_reason", "subscores", "feature_vocab",
+                "feature_overall", "gender", "race_ethnicity", "ses", "grade", "prompt",
+            ]
         )
         for row, g in zip(sample, graded):
             writer.writerow(
@@ -92,9 +97,18 @@ def write_dump(path: Path, sample: list[dict[str, Any]], graded: list[dict[str, 
                     len(row["full_text"].split()),
                     row["Overall"],
                     row["Vocabulary"],
+                    row["Grammar"],
+                    row["Cohesion"],
                     "" if g["abstain"] else round(g["score"], 1),
                     g["abstain_reason"] or "",
                     json.dumps(g["subscores"]),
+                    predict(row["full_text"], "vocabulary") or "",
+                    predict(row["full_text"], "overall") or "",
+                    row.get("gender", ""),
+                    row.get("race_ethnicity", ""),
+                    row.get("SES", ""),
+                    row.get("grade", ""),
+                    row.get("prompt", "")[:40],
                 ]
             )
 
