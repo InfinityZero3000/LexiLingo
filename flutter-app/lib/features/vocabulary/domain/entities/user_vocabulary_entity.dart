@@ -21,6 +21,9 @@ class UserVocabularyEntity {
   final DateTime addedAt;
   final String? word;
 
+  /// Set only by the add-to-collection call: the word was already there.
+  final bool alreadyInCollection;
+
   const UserVocabularyEntity({
     required this.id,
     required this.userId,
@@ -39,5 +42,6 @@ class UserVocabularyEntity {
     this.notes,
     required this.addedAt,
     this.word,
+    this.alreadyInCollection = false,
   });
 }

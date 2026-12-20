@@ -21,6 +21,7 @@ class UserVocabularyModel extends UserVocabularyEntity {
     super.notes,
     required super.addedAt,
     super.word,
+    super.alreadyInCollection,
   });
 
   /// Create from JSON (API response)
@@ -46,6 +47,7 @@ class UserVocabularyModel extends UserVocabularyEntity {
       notes: json['notes'] as String?,
       addedAt: DateTime.parse(json['added_at'] as String),
       word: vocabularyItem?['word'] as String?,
+      alreadyInCollection: json['already_in_collection'] == true,
     );
   }
 
@@ -91,6 +93,7 @@ class UserVocabularyModel extends UserVocabularyEntity {
       notes: notes,
       addedAt: addedAt,
       word: word,
+      alreadyInCollection: alreadyInCollection,
     );
   }
 

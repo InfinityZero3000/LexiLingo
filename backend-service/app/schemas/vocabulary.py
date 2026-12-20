@@ -167,6 +167,12 @@ class QuickSaveVocabularyRequest(BaseModel):
         return v.lower() if isinstance(v, str) else v
 
 
+class AddToCollectionResponse(UserVocabularyResponse):
+    """Collection add result; `already_in_collection` is true when nothing was added."""
+
+    already_in_collection: bool = False
+
+
 class AddToDeckResponse(UserVocabularyResponse):
     """Deck add result; `already_in_deck` is true when nothing was added."""
 
