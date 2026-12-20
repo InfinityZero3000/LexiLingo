@@ -29,5 +29,17 @@ void main() {
 
       expect(model.word, isNull);
     });
+
+    test('knows when the add found the word already collected', () {
+      final added = UserVocabularyModel.fromJson(baseJson());
+      final again = UserVocabularyModel.fromJson({
+        ...baseJson(),
+        'already_in_collection': true,
+      });
+
+      expect(added.alreadyInCollection, isFalse);
+      expect(again.alreadyInCollection, isTrue);
+      expect(again.toEntity().alreadyInCollection, isTrue);
+    });
   });
 }

@@ -140,12 +140,21 @@ class _AllWordsViewState extends State<AllWordsView> {
     if (_saving.contains(item.id)) return;
     setState(() => _saving.add(item.id));
     try {
-      await widget.dataSource.addToCollection(item.id, source: 'library');
+      final saved = await widget.dataSource.addToCollection(
+        item.id,
+        source: 'library',
+      );
       if (!mounted) return;
       setState(() => _savedNow.add(item.id));
-      AppNotifier.success(
-        'vocabulary.wordSaved'.tr(namedArgs: {'word': item.word}),
-      );
+      if (saved.alreadyInCollection) {
+        AppNotifier.info(
+          'vocabulary.alreadyInVocabulary'.tr(args: [item.word]),
+        );
+      } else {
+        AppNotifier.success(
+          'vocabulary.wordSaved'.tr(namedArgs: {'word': item.word}),
+        );
+      }
       context.read<VocabProvider>().loadWords();
     } catch (_) {
       AppNotifier.error('vocabulary.failedToSaveWord'.tr());
