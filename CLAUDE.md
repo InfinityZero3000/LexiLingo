@@ -290,6 +290,10 @@ the version that last wrote them, so mixed versions in one table are expected.
   (`lesson_grader.py`: writing = 4-criterion CEFR rubric with quoted evidence; speaking = `100 x (1 - WER)` of a
   server transcript against the sentence read aloud, i.e. intelligibility, not pronunciation or fluency) and stores
   the result on `QuestionAttempt.productive_grade`. An unreachable or unsure grader stores `abstain`, never a score.
+  Agreement with people is measured by `scripts/productive_grade_labels.py` (export a blind two-rater sheet, then
+  `evaluate`: MAE, quadratic weighted kappa, false passes with Wilson bound; needs 60+ labels, and ~190 human-failed
+  samples before the 2% false-pass gate can pass) and coverage/abstain rate is in `/admin/analytics/learning-outcomes`
+  as `productive_grading`. Only writing can be labelled: no audio is kept for read-aloud.
   Nothing reads the grade yet and `UNMEASURED_SKILLS` is unchanged: promote it to evidence (weight ~0.25, never into
   `weighted_overall` or the exam) only after it agrees with human labels on a held-out set.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
