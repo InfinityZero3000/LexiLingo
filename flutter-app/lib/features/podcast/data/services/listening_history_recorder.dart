@@ -73,7 +73,10 @@ class ListeningHistoryRecorder with ResetEpoch {
   }) {
     _podcastTitle = podcastTitle;
     _artworkUrl = artworkUrl;
-    if (_episode?.guid == episode.guid) return;
+    if (_episode?.guid == episode.guid &&
+        _episode?.feedUrl == episode.feedUrl) {
+      return;
+    }
 
     _episode = episode;
     _position = Duration.zero;
@@ -81,14 +84,19 @@ class ListeningHistoryRecorder with ResetEpoch {
     _lastTick = Duration.zero;
     _listenedMs = 0;
     _duration = Duration(seconds: episode.durationSeconds);
-    final guid = episode.guid;
     final trackEpoch = resetEpoch;
     _queue = _queue
         .then((_) async {
           if (isStale(trackEpoch)) return;
-          final before = await _repository.getListeningHistory(guid);
+          final before = await _repository.getListeningHistory(
+            episode.guid,
+            feedUrl: episode.feedUrl,
+          );
           // Only carry the total forward if nothing was counted meanwhile.
-          if (before != null && _episode?.guid == guid && _listenedMs == 0) {
+          if (!isStale(trackEpoch) &&
+              before != null &&
+              identical(_episode, episode) &&
+              _listenedMs == 0) {
             _listenedMs = before.totalListenedSeconds * 1000;
           }
         })

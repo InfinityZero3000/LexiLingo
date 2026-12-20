@@ -68,6 +68,12 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
 
   // ── Source loading ────────────────────────────────────────────────────────
 
+  bool hasEpisode(PodcastEpisode episode) {
+    final current = mediaItem.value;
+    return current?.id == episode.guid &&
+        current?.extras?['feedUrl'] == episode.feedUrl;
+  }
+
   /// Load and prepare [episode] for playback.
   ///
   /// Resolves the audio source: prefers a downloaded [localPath] if the file
@@ -81,7 +87,7 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
     String podcastTitle = '',
     String artworkUrl = '',
   }) async {
-    if (mediaItem.value?.id == episode.guid &&
+    if (hasEpisode(episode) &&
         _player.processingState != ProcessingState.idle) {
       return false;
     }
@@ -90,6 +96,7 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
         : artworkUrl;
     final item = MediaItem(
       id: episode.guid,
+      extras: {'feedUrl': episode.feedUrl},
       title: episode.title,
       artist: podcastTitle.isEmpty ? null : podcastTitle,
       album: podcastTitle,
@@ -105,7 +112,7 @@ class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
       unawaited(
         cachePodcastArtwork(art).then((uri) {
           final current = mediaItem.value;
-          if (uri != null && current != null && current.id == item.id) {
+          if (uri != null && current != null && hasEpisode(episode)) {
             mediaItem.add(current.copyWith(artUri: uri));
           }
         }),
