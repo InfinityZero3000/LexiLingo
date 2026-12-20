@@ -4,7 +4,8 @@ import 'package:flutter/widgets.dart';
 ///
 /// Side padding rather than Align + ConstrainedBox: the child keeps the exact
 /// constraints it had (a Scaffold body is laid out loose, a bottom bar must not
-/// grow to full height), and below [maxWidth] it is returned untouched.
+/// grow to full height). Keep the same parent when the window crosses a
+/// breakpoint, otherwise Flutter discards the state of the entire subtree.
 class ContentWidth extends StatelessWidget {
   static const double reading = 760;
   static const double wide = 1180;
@@ -31,9 +32,10 @@ class ContentWidth extends StatelessWidget {
           ? 640.0
           : maxWidth;
       final extra = constraints.maxWidth - limit;
-      if (!extra.isFinite || extra <= 0) return child;
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: extra / 2),
+        padding: EdgeInsets.symmetric(
+          horizontal: extra.isFinite && extra > 0 ? extra / 2 : 0,
+        ),
         child: child,
       );
     },

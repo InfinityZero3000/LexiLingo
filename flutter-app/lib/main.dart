@@ -684,14 +684,18 @@ class _TouchTargets extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width >= ContentWidth.touchLayoutBelow) {
-      return child;
-    }
+    // Keep the navigator under the same parent when moving between phone
+    // and rail layouts, including when a text field or dialog has focus.
+    final theme = Theme.of(context);
+    final compact =
+        MediaQuery.sizeOf(context).width < ContentWidth.touchLayoutBelow;
     return Theme(
-      data: Theme.of(context).copyWith(
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        visualDensity: VisualDensity.standard,
-      ),
+      data: compact
+          ? theme.copyWith(
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
+            )
+          : theme,
       child: child,
     );
   }
