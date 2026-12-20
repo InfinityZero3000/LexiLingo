@@ -13,12 +13,14 @@ class BookPageView extends StatelessWidget {
     required this.margins,
     required this.color,
     required this.onLookup,
+    this.controlsVisible = false,
   });
 
   final BookScreenPage page;
   final BookLayoutSpec spec;
   final String runningHead;
   final int folio;
+  final bool controlsVisible;
   final EdgeInsets margins;
   final Color color;
   final void Function(String word) onLookup;
@@ -37,12 +39,15 @@ class BookPageView extends StatelessWidget {
           left: margins.left,
           right: margins.right,
           top: margins.top - 36,
-          child: Text(
-            runningHead,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: small,
+          child: Opacity(
+            opacity: controlsVisible ? 0 : 1,
+            child: Text(
+              runningHead,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: small,
+            ),
           ),
         ),
         Positioned(
@@ -66,7 +71,10 @@ class BookPageView extends StatelessWidget {
           left: margins.left,
           right: margins.right,
           bottom: margins.bottom - 34,
-          child: Text('$folio', textAlign: TextAlign.center, style: small),
+          child: Opacity(
+            opacity: controlsVisible ? 0 : 1,
+            child: Text('$folio', textAlign: TextAlign.center, style: small),
+          ),
         ),
       ],
     );

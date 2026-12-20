@@ -131,7 +131,10 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-final _footer = find.textContaining(RegExp(r'^Page \d+ / \d+$'));
+final _footer = find.descendant(
+  of: find.byType(AnimatedPositioned),
+  matching: find.textContaining(RegExp(r'^Page \d+ / \d+$')),
+);
 
 /// The footer counts screens, not the fixed-size pages progress is kept in.
 ({int current, int total}) _screens(WidgetTester tester) {
@@ -445,6 +448,58 @@ void main() {
 
     expect(_provider.bookmarkOffset(_provider.bookmarks.single), isPositive);
   });
+
+  testWidgets('the reading guide jumps to a chapter and back to a bookmark', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      size: const Size(1366, 850),
+      text:
+          'Chapter I\n\n${List.filled(1500, 'sea').join(' ')}\n\n'
+          'Chapter II\n\n${List.filled(500, 'whale').join(' ')}',
+    );
+    await tester.tap(find.byTooltip('Add bookmark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Chapter II'));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, greaterThan(1));
+    expect(find.byTooltip('Add bookmark'), findsOneWidget);
+
+    await tester.tap(find.widgetWithIcon(ListTile, Icons.bookmark_rounded));
+    await tester.pumpAndSettle();
+    expect(_screens(tester).current, 1);
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+  });
+
+  testWidgets(
+    'repeated reflow preserves the exact phone page without recording new turns',
+    (tester) async {
+      await _pump(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+        await tester.pumpAndSettle();
+      }
+      final original = _screens(tester);
+      final saved = _repo.savedProgress.length;
+      for (final size in [
+        const Size(1366, 850),
+        const Size(844, 390),
+        const Size(1050, 760),
+        const Size(375, 812),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(LinearProgressIndicator),
+          size.width >= 960 ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      expect(_screens(tester), original);
+      expect(_repo.savedProgress, hasLength(saved));
+    },
+  );
 
   testWidgets('the running head names the chapter being read', (tester) async {
     final chapter2 = List.filled(300, 'whale').join(' ');
