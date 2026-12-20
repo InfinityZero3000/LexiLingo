@@ -57,6 +57,15 @@ void registerLearningModule() {
       getCourseRoadmapUseCase: sl<GetCourseRoadmapUseCase>(),
       getLessonContentUseCase: sl<GetLessonContentUseCase>(),
       requestHintUseCase: sl<RequestHintUseCase>(),
+      spokenGradeUploader:
+          ({required attemptId, required questionId, required audio}) async {
+            await sl<ApiClient>().postMultipart(
+              '/learning/attempts/$attemptId/questions/$questionId/spoken-grade',
+              fileField: 'audio',
+              fileBytes: audio,
+              filename: 'answer.wav',
+            );
+          },
     ),
   );
 }

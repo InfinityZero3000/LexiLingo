@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_entity.dart';
@@ -19,6 +20,7 @@ class SpeakingRepeatWidget extends StatefulWidget {
   final bool isAnswered;
   final String? userAnswer;
   final bool? isCorrect;
+  final ValueChanged<Uint8List>? onAudio;
 
   const SpeakingRepeatWidget({
     super.key,
@@ -28,6 +30,7 @@ class SpeakingRepeatWidget extends StatefulWidget {
     required this.isAnswered,
     this.userAnswer,
     this.isCorrect,
+    this.onAudio,
   });
 
   @override
@@ -105,6 +108,7 @@ class _SpeakingRepeatWidgetState extends State<SpeakingRepeatWidget> {
             isAnswered: widget.isAnswered,
             onApproved: widget.onAnswer,
             onAttempt: widget.onInputChanged,
+            onAudio: widget.onAudio,
             primaryColor: colors.primary,
             secondaryTextColor: colors.textSecondary,
           ),

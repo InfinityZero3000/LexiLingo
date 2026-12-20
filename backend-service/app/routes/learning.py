@@ -8,7 +8,7 @@ import re
 import unicodedata
 from typing import List, Optional
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -58,6 +58,11 @@ from app.schemas.progress import (
 )
 from app.schemas.course import LessonContentResponse, Exercise, ExerciseOption
 from app.services.lesson_hints import build_hint, hint_kind, hints_remaining
+from app.services.lesson_productive_grading import (
+    build_grading_request,
+    grade_in_background,
+    grading_enabled,
+)
 from app.services.option_order import learner_option_order
 from app.schemas.response import ApiResponse
 from app.services import check_achievements_for_user, unit_milestones
@@ -698,6 +703,7 @@ def _generate_demo_exercises(lesson_title: str) -> List[Exercise]:
 async def submit_answer(
     attempt_id: UUID,
     request: AnswerSubmitRequest,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> ApiResponse[AnswerSubmitResponse]:
@@ -809,8 +815,22 @@ async def submit_answer(
     attempt.score = int((attempt.correct_answers / attempt.total_questions) * 100)
     attempt.xp_earned += xp
     attempt.time_spent_ms += request.time_spent_ms
-    
+
+    shadow_request = None
+    if grading_enabled() and isinstance(request.user_answer, str):
+        exercise = _resolved_exercises(lesson).get(str(request.question_id))
+        if exercise is not None and _is_free_form_writing(exercise.get("ui_type")):
+            course = await db.get(Course, lesson.course_id)
+            shadow_request = build_grading_request(
+                exercise=exercise,
+                question_id=str(request.question_id),
+                cefr=str(course.level) if course else "A1",
+                answer_text=request.user_answer,
+            )
+
     await db.commit()
+    if shadow_request is not None:
+        background.add_task(grade_in_background, qa.id, shadow_request)
     
     return ApiResponse(
         success=True,
@@ -826,6 +846,63 @@ async def submit_answer(
             current_score=float(attempt.score)
         )
     )
+
+
+SPOKEN_GRADE_MAX_BYTES = 5 * 1024 * 1024
+
+
+@router.post(
+    "/attempts/{attempt_id}/questions/{question_id}/spoken-grade",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def submit_spoken_grade(
+    attempt_id: UUID,
+    question_id: str,
+    background: BackgroundTasks,
+    audio: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Shadow-grade the recording behind an already-submitted spoken answer.
+
+    Nothing here changes the answer, XP or any skill score; the grade is only stored.
+    """
+    if not grading_enabled():
+        return {"accepted": False}
+    row = (await db.execute(
+        select(LessonAttempt, Lesson, QuestionAttempt)
+        .join(Lesson, Lesson.id == LessonAttempt.lesson_id)
+        .join(QuestionAttempt, QuestionAttempt.lesson_attempt_id == LessonAttempt.id)
+        .where(
+            LessonAttempt.id == attempt_id,
+            LessonAttempt.user_id == current_user.id,
+            QuestionAttempt.question_id == question_id,
+        )
+        .order_by(QuestionAttempt.attempt_number.desc())
+        .limit(1)
+    )).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Answer not found")
+    _, lesson, qa = row
+    exercise = _resolved_exercises(lesson).get(question_id)
+    if exercise is None or (exercise.get("ui_type") or "").lower() not in _PROMPT_IS_ANSWER_UI_TYPES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Not a spoken exercise")
+    if qa.productive_grade is not None:
+        return {"accepted": False}
+    data = await audio.read(SPOKEN_GRADE_MAX_BYTES + 1)
+    if not data or len(data) > SPOKEN_GRADE_MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Recording is empty or too long")
+    course = await db.get(Course, lesson.course_id)
+    spoken_exercise = {**exercise, "correct_answer": exercise.get("correct_answer") or exercise.get("question")}
+    request = build_grading_request(
+        exercise=spoken_exercise,
+        question_id=question_id,
+        cefr=str(course.level) if course else "A1",
+        audio=data,
+        skill="speaking",
+    )
+    background.add_task(grade_in_background, qa.id, request)
+    return {"accepted": True}
 
 
 @router.post("/attempts/{attempt_id}/hint", response_model=ApiResponse[LessonHintResponse])

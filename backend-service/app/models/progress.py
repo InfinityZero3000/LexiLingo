@@ -261,6 +261,10 @@ class QuestionAttempt(Base):
     # AI context
     confidence_score: Mapped[float] = mapped_column(Float, nullable=True)  # 0.0-1.0
     difficulty_rating: Mapped[str] = mapped_column(String(20), nullable=True)  # easy, medium, hard
+
+    productive_grade: Mapped[dict | None] = mapped_column(PortableJSON, nullable=True)
+    productive_graded_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
+    productive_grade_consumed_at: Mapped[datetime | None] = mapped_column(TZDateTime, nullable=True)
     
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=lambda: datetime.now(timezone.utc))
     
