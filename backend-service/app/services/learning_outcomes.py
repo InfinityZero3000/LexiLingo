@@ -19,6 +19,7 @@ from app.services.learning_effectiveness_eval import (
     error_recurrence_by_attempt,
     weekly_delayed_retention,
 )
+from app.services.productive_grade_eval import productive_grading_report
 
 
 def _population():
@@ -72,4 +73,5 @@ async def learning_outcomes_report(
         ],
         "err_k": {str(k): v for k, v in error_recurrence_by_attempt(objective).items()},
         "source_data_since": source_since.isoformat() if source_since else None,
+        "productive_grading": await productive_grading_report(db, since, until),
     }
