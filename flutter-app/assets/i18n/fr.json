@@ -2393,6 +2393,8 @@
     "flipCard": "Retourner la carte",
     "addWordFirst": "Veuillez d'abord ajouter ce mot à votre collection.",
     "addToDeckSuccess": "Ajouté à \"{}\" avec succès",
+    "alreadyInDeck": "Déjà dans « {} ».",
+    "alreadyInCollections": "« {} » est déjà dans {} de vos collections.",
     "addToDeckFailed": "Échec de l'ajout au paquet",
     "exampleLabel": "Exemple",
     "cardBack": "Verso",

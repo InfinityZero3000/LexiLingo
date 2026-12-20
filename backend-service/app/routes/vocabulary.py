@@ -52,6 +52,7 @@ from app.schemas.vocabulary import (
     UserVocabularyListResponse,
     QuickSaveVocabularyRequest,
     QuickSaveVocabularyResponse,
+    AddToDeckResponse,
     ReviewSubmission,
     ReviewResponse,
     PronunciationEvaluationResponse,
@@ -1012,7 +1013,7 @@ async def get_deck_items(
     return result
 
 
-@router.post("/decks/{deck_id}/items", response_model=UserVocabularyResponse)
+@router.post("/decks/{deck_id}/items", response_model=AddToDeckResponse)
 async def add_to_deck(
     deck_id: uuid.UUID,
     request_data: AddToDeckRequest,
@@ -1052,14 +1053,16 @@ async def add_to_deck(
             detail="Not authorized to use this vocabulary item"
         )
         
-    await vocabulary_crud.add_to_deck(
+    _, created = await vocabulary_crud.add_to_deck(
         db,
         deck_id=deck_id,
         user_vocabulary_id=request_data.user_vocabulary_id,
         order=request_data.order
     )
-    
-    return user_vocab
+
+    return AddToDeckResponse.model_validate(user_vocab).model_copy(
+        update={"already_in_deck": not created}
+    )
 
 
 @router.delete("/decks/{deck_id}", response_model=MessageResponse)

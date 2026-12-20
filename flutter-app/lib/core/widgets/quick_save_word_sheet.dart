@@ -60,19 +60,31 @@ Future<void> showQuickSaveWordSheet(
 }
 
 class _SaveOutcome {
-  const _SaveOutcome(this.result, this.added, this.requested);
+  const _SaveOutcome(
+    this.result,
+    this.added,
+    this.requested, {
+    this.alreadyThere = 0,
+  });
   final QuickSaveVocabularyResult result;
   final int added;
   final int requested;
+  final int alreadyThere;
 
-  bool get partial => added < requested;
+  bool get partial => added + alreadyThere < requested;
   bool get duplicate =>
-      result.alreadyInCollection && !result.reviewScheduled && requested == 0;
+      !partial &&
+      added == 0 &&
+      (alreadyThere > 0 ||
+          (result.alreadyInCollection &&
+              !result.reviewScheduled &&
+              requested == 0));
 
   IconData get icon {
     if (partial) return Icons.warning_amber_rounded;
     if (added > 0) return Icons.collections_bookmark_rounded;
-    if (result.alreadyInCollection) return Icons.event_repeat_rounded;
+    if (alreadyThere > 0 || result.alreadyInCollection)
+      return Icons.event_repeat_rounded;
     return Icons.bookmark_added_rounded;
   }
 
@@ -80,6 +92,8 @@ class _SaveOutcome {
     final word = result.normalizedWord;
     final saved = added > 0
         ? 'vocabulary.savedToCollections'.tr(args: [word, '$added'])
+        : alreadyThere > 0
+        ? 'vocabulary.alreadyInCollections'.tr(args: [word, '$alreadyThere'])
         : result.alreadyInCollection && result.reviewScheduled
         ? 'vocabulary.resavedForReview'.tr()
         : result.alreadyInCollection
@@ -146,12 +160,20 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
       );
 
       var addedToDecks = 0;
+      var alreadyInDecks = 0;
       final userVocabId = result.userVocabularyId;
       if (userVocabId != null) {
         for (final deckId in decks) {
           if (vocab.isStale(epoch)) return;
           try {
-            if (await vocab.addWordToDeck(deckId, userVocabId)) addedToDecks++;
+            switch (await vocab.addWordToDeck(deckId, userVocabId)) {
+              case DeckAddResult.added:
+                addedToDecks++;
+              case DeckAddResult.alreadyInDeck:
+                alreadyInDecks++;
+              case DeckAddResult.failed:
+                break;
+            }
           } catch (_) {
             // The word is already saved. Keep trying the remaining decks.
           }
@@ -162,7 +184,12 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
           ModalRoute.of(context)?.isActive == false) {
         return;
       }
-      final outcome = _SaveOutcome(result, addedToDecks, decks.length);
+      final outcome = _SaveOutcome(
+        result,
+        addedToDecks,
+        decks.length,
+        alreadyThere: alreadyInDecks,
+      );
       // Play during the sheet's reverse transition, with no extra wait.
       setState(() => _outcome = outcome);
       if (ModalRoute.isCurrentOf(context) == true) {

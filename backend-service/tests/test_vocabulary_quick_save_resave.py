@@ -313,3 +313,19 @@ async def test_saved_word_keeps_its_first_source_and_lists_deck_membership(clien
     assert item["source_type"] == "news"
     assert item["in_deck"] is False
     assert item["vocabulary"]["is_basic"] is False
+
+
+@pytest.mark.asyncio
+async def test_adding_a_word_to_a_deck_twice_says_it_was_already_there(client):
+    saved = await _save(client)
+    user_vocab_id = saved["user_vocabulary"]["id"]
+    deck = await client.post("/api/v1/vocabulary/decks", params={"name": "Fruit"})
+    assert deck.status_code == 201, deck.text
+    url = f"/api/v1/vocabulary/decks/{deck.json()['id']}/items"
+
+    first = await client.post(url, json={"user_vocabulary_id": user_vocab_id})
+    second = await client.post(url, json={"user_vocabulary_id": user_vocab_id})
+
+    assert first.status_code == 200 and first.json()["already_in_deck"] is False
+    assert second.status_code == 200 and second.json()["already_in_deck"] is True
+    assert second.json()["id"] == user_vocab_id
