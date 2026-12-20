@@ -260,13 +260,13 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                     NewDeckComposer(
                       onCancel: () => setSheetState(() => composing = false),
                       onCreated: (deck) async {
-                        final success = await vocabProvider.addWordToDeck(
+                        final added = await vocabProvider.addWordToDeck(
                           deck.id,
                           userVocabId,
                         );
                         if (!context.mounted) return;
                         Navigator.pop(context);
-                        if (success) {
+                        if (added != DeckAddResult.failed) {
                           AppNotifier.success(
                             'vocabulary.addToDeckSuccess'.tr(args: [deck.name]),
                           );
@@ -324,11 +324,19 @@ class _VocabWordDetailSheetState extends State<_VocabWordDetailSheet>
                                 color: Theme.of(context).colorScheme.primary,
                               ),
                               onPressed: () async {
-                                final success = await vocabProvider
-                                    .addWordToDeck(deck.id, userVocabId);
+                                final added = await vocabProvider.addWordToDeck(
+                                  deck.id,
+                                  userVocabId,
+                                );
                                 if (context.mounted) {
                                   Navigator.pop(context);
-                                  if (success) {
+                                  if (added == DeckAddResult.alreadyInDeck) {
+                                    AppNotifier.info(
+                                      'vocabulary.alreadyInDeck'.tr(
+                                        args: [deck.name],
+                                      ),
+                                    );
+                                  } else if (added == DeckAddResult.added) {
                                     AppNotifier.success(
                                       'vocabulary.addToDeckSuccess'.tr(
                                         args: [deck.name],

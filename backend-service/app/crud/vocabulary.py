@@ -944,8 +944,8 @@ class VocabularyCRUD:
         deck_id: uuid.UUID,
         user_vocabulary_id: uuid.UUID,
         order: int = 0
-    ) -> VocabularyDeckItem:
-        """Add vocabulary to a deck (idempotent)"""
+    ) -> tuple[VocabularyDeckItem, bool]:
+        """Add vocabulary to a deck (idempotent); returns (item, created)."""
         # Check if already in deck
         result = await db.execute(
             select(VocabularyDeckItem).where(
@@ -957,7 +957,7 @@ class VocabularyCRUD:
         )
         existing = result.scalar_one_or_none()
         if existing:
-            return existing
+            return existing, False
         
         # Add to deck
         deck_item = VocabularyDeckItem(
@@ -970,7 +970,7 @@ class VocabularyCRUD:
         await db.commit()
         await db.refresh(deck_item)
         
-        return deck_item
+        return deck_item, True
 
     async def remove_from_deck(
         self,

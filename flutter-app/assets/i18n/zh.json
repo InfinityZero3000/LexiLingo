@@ -2393,6 +2393,8 @@
     "flipCard": "翻转卡片",
     "addWordFirst": "请先将这个单词添加到您的收藏中。",
     "addToDeckSuccess": "已成功添加到 \"{}\"",
+    "alreadyInDeck": "已在“{}”中。",
+    "alreadyInCollections": "“{}”已在 {} 个收藏集中。",
     "addToDeckFailed": "添加到牌组失败",
     "exampleLabel": "示例",
     "cardBack": "背面",
