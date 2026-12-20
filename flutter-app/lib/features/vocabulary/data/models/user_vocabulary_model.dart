@@ -1,3 +1,4 @@
+import 'vocabulary_item_model.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
 
 /// User Vocabulary Model (Data Layer)
@@ -21,11 +22,13 @@ class UserVocabularyModel extends UserVocabularyEntity {
     super.notes,
     required super.addedAt,
     super.word,
+    super.item,
   });
 
   /// Create from JSON (API response)
   factory UserVocabularyModel.fromJson(Map<String, dynamic> json) {
-    final vocabularyItem = json['vocabulary'] as Map<String, dynamic>?;
+    final nested = json['vocabulary'];
+    final vocabularyItem = nested is Map<String, dynamic> ? nested : null;
     return UserVocabularyModel(
       id: json['id'] as String,
       userId: json['user_id'] as String,
@@ -45,8 +48,35 @@ class UserVocabularyModel extends UserVocabularyEntity {
       totalXpEarned: (json['total_xp_earned'] as int?) ?? 0,
       notes: json['notes'] as String?,
       addedAt: DateTime.parse(json['added_at'] as String),
-      word: vocabularyItem?['word'] as String?,
+      word: vocabularyItem?['word'] is String
+          ? vocabularyItem!['word'] as String
+          : null,
+      item: _readItem(vocabularyItem, json['vocabulary_id']),
     );
+  }
+
+  // A stale or partial nested record must never bind the wrong card to a
+  // learner's review id. Keep the original detail lookup as the fallback.
+  static VocabularyItemModel? _readItem(
+    Map<String, dynamic>? data,
+    Object? id,
+  ) {
+    if (data == null || data['id'] != id) return null;
+    try {
+      final record = VocabularyItemModel.fromJson(data);
+      if (record.word.trim().isEmpty || record.definition.trim().isEmpty) {
+        return null;
+      }
+      // fromJson uses a lazy cast for tags. Reject bad values before review.
+      if (data['tags'] case final List tags) {
+        if (tags.any((tag) => tag is! String)) return null;
+      }
+      return record;
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
   }
 
   /// Convert to JSON (API request)
@@ -91,6 +121,7 @@ class UserVocabularyModel extends UserVocabularyEntity {
       notes: notes,
       addedAt: addedAt,
       word: word,
+      item: item,
     );
   }
 

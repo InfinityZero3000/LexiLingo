@@ -1,3 +1,4 @@
+import 'review_card_loader.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:math';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -5,7 +6,6 @@ import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/quiz_question_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
-import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_due_vocabulary_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/submit_review_usecase.dart';
@@ -68,6 +68,7 @@ class QuizProvider extends ChangeNotifier {
       _wordCount > 0 &&
       _wordProgress.values.every((word) => word.confirmed);
   int _totalXpEarned = 0;
+  int _generation = 0;
 
   // Getters
   bool get isLoading => _isLoading;
@@ -94,6 +95,7 @@ class QuizProvider extends ChangeNotifier {
   /// Load due words and build the question deck.
   Future<void> startQuizSession({int wordTarget = _defaultWordTarget}) async {
     _reset();
+    final generation = _generation;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -103,6 +105,7 @@ class QuizProvider extends ChangeNotifier {
         GetDueVocabularyParams(limit: wordTarget * 2),
       );
 
+      if (generation != _generation) return;
       await dueResult.fold(
         (failure) async {
           _errorMessage = UiText.failure(failure);
@@ -118,11 +121,13 @@ class QuizProvider extends ChangeNotifier {
           }
 
           final selected = dueList.take(wordTarget).toList();
-          final cards = await _loadCards(selected);
+          final cards = await loadReviewCards(vocabularyRepository, selected);
+          if (generation != _generation) return;
           await _finalizeWithCards(cards);
         },
       );
     } catch (e) {
+      if (generation != _generation) return;
       debugPrint('Unexpected vocabulary error: $e');
       _errorMessage = UiText.key('flashcard.unexpectedError');
       _isLoading = false;
@@ -136,12 +141,14 @@ class QuizProvider extends ChangeNotifier {
     int limit = _defaultWordTarget,
   }) async {
     _reset();
+    final generation = _generation;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final result = await vocabularyRepository.getDeckItems(deckId);
+      if (generation != _generation) return;
       await result.fold(
         (failure) async {
           _errorMessage = UiText.failure(failure);
@@ -156,11 +163,16 @@ class QuizProvider extends ChangeNotifier {
             return;
           }
           _deckSize = deckItems.length;
-          final cards = await _loadCards(deckItems.take(limit).toList());
+          final cards = await loadReviewCards(
+            vocabularyRepository,
+            deckItems.take(limit).toList(),
+          );
+          if (generation != _generation) return;
           await _finalizeWithCards(cards);
         },
       );
     } catch (e) {
+      if (generation != _generation) return;
       debugPrint('Unexpected vocabulary error: $e');
       _errorMessage = UiText.key('flashcard.unexpectedError');
       _isLoading = false;
@@ -175,6 +187,7 @@ class QuizProvider extends ChangeNotifier {
     int limit = _defaultWordTarget,
   }) async {
     _reset();
+    final generation = _generation;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -184,6 +197,7 @@ class QuizProvider extends ChangeNotifier {
         tag: tag,
         limit: limit,
       );
+      if (generation != _generation) return;
       await result.fold(
         (failure) async {
           _errorMessage = UiText.failure(failure);
@@ -204,6 +218,7 @@ class QuizProvider extends ChangeNotifier {
         },
       );
     } catch (e) {
+      if (generation != _generation) return;
       debugPrint('Unexpected vocabulary error: $e');
       _errorMessage = UiText.key('flashcard.unexpectedError');
       _isLoading = false;
@@ -221,7 +236,9 @@ class QuizProvider extends ChangeNotifier {
       return;
     }
 
+    final generation = _generation;
     final pool = await _loadDistractorPool(cards);
+    if (generation != _generation) return;
     _buildQuestions(cards, pool);
 
     if (_questions.isEmpty) {
@@ -236,22 +253,6 @@ class QuizProvider extends ChangeNotifier {
     _questionStartTime = DateTime.now();
     _isLoading = false;
     notifyListeners();
-  }
-
-  Future<List<ReviewCardEntity>> _loadCards(
-    List<UserVocabularyEntity> userVocabs,
-  ) async {
-    final futures = userVocabs.map((uv) async {
-      final result = await vocabularyRepository.getVocabularyItem(
-        uv.vocabularyId,
-      );
-      return result.fold<ReviewCardEntity?>(
-        (failure) => null,
-        (item) => ReviewCardEntity(userVocabulary: uv, vocabularyItem: item),
-      );
-    });
-    final results = await Future.wait(futures);
-    return results.whereType<ReviewCardEntity>().toList();
   }
 
   /// Master items used as wrong-answer choices. Falls back to the quiz cards
@@ -427,11 +428,13 @@ class QuizProvider extends ChangeNotifier {
   /// Await any in-flight review submissions so the summary reflects all XP.
   Future<void> finishPending() async {
     if (_pendingSubmits.isEmpty) return;
-    await Future.wait(_pendingSubmits);
-    _pendingSubmits.clear();
+    final submitted = List.of(_pendingSubmits);
+    await Future.wait(submitted);
+    _pendingSubmits.removeWhere(submitted.contains);
   }
 
   Future<void> _submitWord(_WordProgress progress) async {
+    final generation = _generation;
     final quality = _qualityFor(progress);
     final result = await submitReviewUseCase(
       SubmitReviewParams(
@@ -444,6 +447,7 @@ class QuizProvider extends ChangeNotifier {
     result.fold(
       (failure) => debugPrint('Quiz review submit failed: ${failure.message}'),
       (review) {
+        if (generation != _generation) return;
         progress.confirmed = true;
         _totalXpEarned += review.xpEarned;
       },
@@ -484,6 +488,7 @@ class QuizProvider extends ChangeNotifier {
   }
 
   void _reset() {
+    _generation++;
     _questions = [];
     _currentIndex = 0;
     _selectedIndex = null;

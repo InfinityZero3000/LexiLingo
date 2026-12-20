@@ -263,15 +263,20 @@ class VocabularyRemoteDataSourceImpl implements VocabularyRemoteDataSource {
   Future<List<UserVocabularyModel>> getDueVocabulary({int limit = 20}) async {
     try {
       final cacheKey = 'due_vocab_v2_$limit';
-      final cached = await LocalCacheService.instance.getOrFetchList(
-        key: cacheKey,
-        type: 'flashcard',
-        fetchFn: () async {
-          final response = await apiClient.get('/vocabulary/due?limit=$limit');
-          final List<dynamic> items = response['items'] as List<dynamic>;
-          return items;
-        },
-      );
+      Future<List<dynamic>> fetch() async {
+        final response = await apiClient.get('/vocabulary/due?limit=$limit');
+        return response['items'] as List<dynamic>;
+      }
+
+      // A just-graded card can leave the due list before the coalesced
+      // progress reload has invalidated its six-hour cache.
+      final cached = apiClient.progressCoordinator?.hasPendingReview == true
+          ? await fetch()
+          : await LocalCacheService.instance.getOrFetchList(
+              key: cacheKey,
+              type: 'flashcard',
+              fetchFn: fetch,
+            );
       return (cached ?? [])
           .map(
             (json) =>

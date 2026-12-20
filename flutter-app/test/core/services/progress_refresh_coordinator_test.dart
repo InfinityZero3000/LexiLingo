@@ -213,10 +213,12 @@ void main() {
   );
 
   group('refresh budget', () {
-    test(
+    testWidgets(
       'a 37-card review session cannot rerun the pass for every card',
-      () async {
+      (tester) async {
+        coordinator.dispose();
         coordinator = ProgressRefreshCoordinator(
+          now: tester.binding.clock.now,
           burstWindow: const Duration(milliseconds: 300),
         )..setSession('learner');
         var loads = 0;
@@ -224,13 +226,14 @@ void main() {
           loads++;
           await Future<void>.delayed(const Duration(milliseconds: 5));
         });
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
         final epoch = coordinator.sessionEpoch;
         loads = 0;
 
         for (var card = 0; card < 37; card++) {
           coordinator.mutationCommitted(sessionEpoch: epoch);
-          await Future<void>.delayed(const Duration(milliseconds: 4));
+          await tester.pump(const Duration(milliseconds: 4));
         }
 
         expect(
@@ -240,7 +243,7 @@ void main() {
         );
         expect(coordinator.needsRefresh, isTrue);
 
-        await Future<void>.delayed(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 450));
         expect(
           coordinator.needsRefresh,
           isFalse,

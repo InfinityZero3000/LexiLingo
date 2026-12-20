@@ -134,35 +134,44 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
     });
 
     try {
-      final service = sl<QuickSaveVocabularyService>();
-      final result = await service.quickSaveWord(
-        word: widget.word,
-        sourceType: widget.sourceType,
-        sourceReference: widget.sourceReference,
-        contextSentence: widget.contextSentence,
-        definition: widget.definition,
-        translation: widget.translation,
-        partOfSpeech: widget.partOfSpeech,
-      );
+      Future<_SaveOutcome?> save() async {
+        final service = sl<QuickSaveVocabularyService>();
+        final result = await service.quickSaveWord(
+          word: widget.word,
+          sourceType: widget.sourceType,
+          sourceReference: widget.sourceReference,
+          contextSentence: widget.contextSentence,
+          definition: widget.definition,
+          translation: widget.translation,
+          partOfSpeech: widget.partOfSpeech,
+        );
 
-      var addedToDecks = 0;
-      final userVocabId = result.userVocabularyId;
-      if (userVocabId != null) {
-        for (final deckId in decks) {
-          if (vocab.isStale(epoch)) return;
-          try {
-            if (await vocab.addWordToDeck(deckId, userVocabId)) addedToDecks++;
-          } catch (_) {
-            // The word is already saved. Keep trying the remaining decks.
+        var addedToDecks = 0;
+        final userVocabId = result.userVocabularyId;
+        if (userVocabId != null) {
+          for (final deckId in decks) {
+            if (vocab.isStale(epoch)) return null;
+            try {
+              if (await vocab.addWordToDeck(deckId, userVocabId)) {
+                addedToDecks++;
+              }
+            } catch (_) {
+              // The word is already saved. Keep trying the remaining decks.
+            }
           }
         }
+        return _SaveOutcome(result, addedToDecks, decks.length);
       }
-      if (!mounted ||
+
+      final outcome = decks.isEmpty
+          ? await save()
+          : await vocab.batchDeckUpdates(save);
+      if (outcome == null ||
+          !mounted ||
           vocab.isStale(epoch) ||
           ModalRoute.of(context)?.isActive == false) {
         return;
       }
-      final outcome = _SaveOutcome(result, addedToDecks, decks.length);
       // Play during the sheet's reverse transition, with no extra wait.
       setState(() => _outcome = outcome);
       if (ModalRoute.isCurrentOf(context) == true) {

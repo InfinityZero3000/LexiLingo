@@ -1,3 +1,5 @@
+import 'vocabulary_item_entity.dart';
+
 /// Vocabulary status enumeration
 enum VocabularyStatus { learning, reviewing, mastered, archived }
 
@@ -21,6 +23,9 @@ class UserVocabularyEntity {
   final DateTime addedAt;
   final String? word;
 
+  /// Complete item returned by due/deck reads. Legacy cache entries may omit it.
+  final VocabularyItemEntity? item;
+
   const UserVocabularyEntity({
     required this.id,
     required this.userId,
@@ -39,5 +44,6 @@ class UserVocabularyEntity {
     this.notes,
     required this.addedAt,
     this.word,
+    this.item,
   });
 }

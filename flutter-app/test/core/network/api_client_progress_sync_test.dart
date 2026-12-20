@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/network_info.dart';
+import 'package:lexilingo_app/core/services/database_helper.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
+import 'package:lexilingo_app/features/vocabulary/data/datasources/vocabulary_remote_datasource.dart';
+import 'package:sqflite/sqflite.dart';
 
 class _Online implements NetworkInfo {
   @override
@@ -33,6 +38,132 @@ void main() {
         progressCoordinator: coordinator,
         client: MockClient(handler),
       );
+
+  testWidgets(
+    'review writes invalidate immediately and share one fixed reload window',
+    (tester) async {
+      final writes = <String>[];
+      final api = client((request) async {
+        writes.add(request.url.pathSegments.last);
+        return http.Response('{}', 200);
+      });
+      final reads = <int>[];
+      coordinator.attach(() async => reads.add(coordinator.revision));
+      await tester.pump();
+      final before = coordinator.revision;
+      expect(reads, [before]);
+
+      await api.post('/vocabulary/review/first');
+      expect(coordinator.revision, before + 1);
+      expect(coordinator.needsRefresh, isTrue);
+      await tester.pump(const Duration(milliseconds: 900));
+      await api.post('/vocabulary/review/second');
+      expect(coordinator.revision, before + 2);
+      expect(writes, ['first', 'second']);
+      await tester.pump(const Duration(milliseconds: 99));
+      expect(reads, [before]);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(reads, [before, before + 2]);
+      expect(coordinator.needsRefresh, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(reads, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'reopening review before the delayed reload bypasses stale due cards',
+    (tester) async {
+      final previous = databaseFactoryOrNull;
+      SqflitePlugin.registerWith();
+      var cacheReads = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('com.tekartik.sqflite'),
+        (call) async {
+          if (call.method == 'getDatabasesPath') return '/test';
+          if (call.method == 'openDatabase') return 1;
+          if (call.method != 'query') return null;
+          if (!((call.arguments as Map)['sql'] as String).contains(
+            'api_cache',
+          )) {
+            return [
+              {'user_version': 8},
+            ];
+          }
+          cacheReads++;
+          return [
+            {
+              'updated_at': DateTime.now().toIso8601String(),
+              'data': jsonEncode([
+                {
+                  'id': 'graded',
+                  'user_id': 'learner',
+                  'vocabulary_id': '1',
+                  'status': 'learning',
+                  'next_review_date': '2026-01-01',
+                  'added_at': '2026-01-01',
+                },
+              ]),
+            },
+          ];
+        },
+      );
+      addTearDown(() async {
+        await DatabaseHelper.instance.close();
+        databaseFactoryOrNull = previous;
+      });
+      final calls = <String>[];
+      final api = client((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        return http.Response(
+          request.method == 'GET' ? '{"items":[]}' : '{}',
+          200,
+        );
+      });
+      final source = VocabularyRemoteDataSourceImpl(apiClient: api);
+      var reloads = 0;
+      coordinator.attach(() async => reloads++);
+      await tester.pump();
+      expect((await source.getDueVocabulary()).single.id, 'graded');
+      expect(calls, isEmpty);
+      await api.post('/vocabulary/review/graded');
+      expect(coordinator.hasPendingReview, isTrue);
+      await tester.pump(const Duration(milliseconds: 999));
+      expect(await source.getDueVocabulary(), isEmpty);
+      expect(calls, [
+        'POST /api/v1/vocabulary/review/graded',
+        'GET /api/v1/vocabulary/due',
+      ]);
+      expect(cacheReads, 1);
+      expect(reloads, 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(reloads, 2);
+      expect(coordinator.hasPendingReview, isFalse);
+    },
+  );
+
+  testWidgets('manual refresh and learner changes bypass deferred reviews', (
+    tester,
+  ) async {
+    final api = client((_) async => http.Response('{}', 200));
+    final reads = <String?>[];
+    coordinator.attach(() async => reads.add(coordinator.sessionUserId));
+    await tester.pump();
+    await api.post('/vocabulary/review/first');
+    expect(reads, ['learner']);
+    await coordinator.refresh();
+    expect(coordinator.hasPendingReview, isFalse);
+    expect(reads, ['learner', 'learner']);
+
+    await api.post('/vocabulary/review/second');
+    expect(coordinator.hasPendingReview, isTrue);
+    coordinator.setSession('other');
+    expect(coordinator.hasPendingReview, isFalse);
+    await tester.pump();
+    expect(reads, ['learner', 'learner', 'other']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(reads, hasLength(3));
+    expect(coordinator.needsRefresh, isFalse);
+  });
 
   test(
     'unit and game awards invalidate shared roadmap and wallet progress',
@@ -153,23 +284,20 @@ void main() {
     },
   );
 
-  test(
-    'signing out while a read is loading still cancels it',
-    () async {
-      final response = Completer<http.Response>();
-      final started = Completer<void>();
-      final api = client((_) {
-        started.complete();
-        return response.future;
-      });
-      final read = api.get('/proficiency/me');
-      final rejected = expectLater(read, throwsException);
-      await started.future;
-      coordinator.setSession(null);
-      response.complete(http.Response('{"level":"A1"}', 200));
-      await rejected;
-    },
-  );
+  test('signing out while a read is loading still cancels it', () async {
+    final response = Completer<http.Response>();
+    final started = Completer<void>();
+    final api = client((_) {
+      started.complete();
+      return response.future;
+    });
+    final read = api.get('/proficiency/me');
+    final rejected = expectLater(read, throwsException);
+    await started.future;
+    coordinator.setSession(null);
+    response.complete(http.Response('{"level":"A1"}', 200));
+    await rejected;
+  });
 
   test(
     'an account change before connectivity resolves never dispatches a write',

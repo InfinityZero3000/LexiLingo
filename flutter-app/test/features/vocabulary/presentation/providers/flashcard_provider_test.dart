@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/features/vocabulary/data/models/user_vocabulary_model.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabulary_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
@@ -17,6 +18,7 @@ class _RecordingVocabularyRepository extends Fake
   bool failDueLookup = false;
   Completer<void>? submitGate;
   int failSubmits = 0;
+  final detailReads = <String>[];
   final missingItems = <String>{};
   Completer<void>? itemGate;
   final sent = <String>[];
@@ -65,6 +67,7 @@ class _RecordingVocabularyRepository extends Fake
   Future<Either<Failure, VocabularyItemEntity>> getVocabularyItem(
     String id,
   ) async {
+    detailReads.add(id);
     await itemGate?.future;
     return missingItems.contains(id)
         ? const Left(ServerFailure('gone'))
@@ -216,6 +219,77 @@ void main() {
       finishWait: finishWait,
     );
 
+    UserVocabularyEntity embedded(String id, [Map<String, dynamic>? patch]) =>
+        UserVocabularyModel.fromJson({
+          'id': 'uv-$id',
+          'user_id': 'user-1',
+          'vocabulary_id': id,
+          'status': 'reviewing',
+          'next_review_date': '2026-06-09',
+          'added_at': '2026-06-08',
+          'vocabulary': {
+            'id': id,
+            'word': 'word-$id',
+            'definition': 'meaning-$id',
+            'part_of_speech': 'noun',
+            'difficulty_level': 'B1',
+            'created_at': '2026-06-01',
+            ...?patch,
+          },
+        }).toEntity();
+
+    test(
+      '50 embedded cards cross batches in order without detail reads',
+      () async {
+        final repo = _RecordingVocabularyRepository()
+          ..due = [for (var i = 0; i < 50; i++) embedded('v$i')];
+        final provider = build(repo);
+        addTearDown(provider.dispose);
+        await provider.startReviewSession();
+
+        for (final row in repo.due) {
+          final card = provider.currentSession!.currentCard!;
+          expect(card.userVocabulary.id, row.id);
+          expect(card.vocabularyItem.word, 'word-${row.vocabularyId}');
+          await provider.submitReview(ReviewQuality.good);
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(repo.detailReads, isEmpty);
+        expect(repo.sent, repo.due.map((row) => row.id));
+        expect(provider.currentSession!.totalXpEarned, 250);
+        expect(provider.currentSession!.isCompleted, isTrue);
+      },
+    );
+
+    test(
+      'only invalid deck rows fall back to the learner’s vocabulary id',
+      () async {
+        for (final patch in [
+          {'id': 'other'},
+          {'definition': null},
+          {'created_at': 'invalid'},
+          {
+            'tags': [42],
+          },
+        ]) {
+          final repo = _RecordingVocabularyRepository()
+            ..due = [
+              embedded('v0'),
+              embedded('vocabulary-1', patch),
+              embedded('v2'),
+            ];
+          final provider = build(repo);
+          addTearDown(provider.dispose);
+          await provider.startDeckSession(deckId: 'deck');
+          expect(repo.detailReads, ['vocabulary-1'], reason: '$patch');
+          expect(
+            provider.currentSession!.cards.map((c) => c.vocabularyItem.word),
+            ['word-v0', 'discover', 'word-v2'],
+          );
+        }
+      },
+    );
+
     test(
       'deck completion waits for the last confirmed write and resets',
       () async {
@@ -355,6 +429,44 @@ void main() {
       expect(repository.attemptedReviewIds.toSet(), hasLength(2));
       provider.dispose();
     });
+
+    for (final failures in [0, 1]) {
+      test(
+        'late final rating stays in its original session ($failures retries)',
+        () async {
+          final repo = _RecordingVocabularyRepository()
+            ..due = [due('old')]
+            ..failSubmits = failures
+            ..submitGate = Completer<void>();
+          final provider = build(repo);
+          addTearDown(provider.dispose);
+          await provider.startReviewSession();
+          final old = provider.submitReview(ReviewQuality.good);
+          await Future<void>.delayed(Duration.zero);
+          expect(provider.isSaving, isTrue);
+          expect(repo.attemptedReviewIds, hasLength(1));
+
+          repo.due = [due('new')];
+          await provider.startDeckSession(deckId: 'new-deck');
+          expect(provider.isSaving, isFalse);
+          repo.submitGate!.complete();
+          await old;
+          expect(repo.sent, ['old']);
+          expect(repo.attemptedReviewIds, hasLength(failures + 1));
+          expect(repo.attemptedReviewIds.toSet(), hasLength(1));
+          final next = provider.currentSession!;
+          expect(next.currentCard!.userVocabulary.id, 'new');
+          expect(next.totalXpEarned, 0);
+          expect(next.completedAt, isNull);
+          expect(provider.completedDeck, isFalse);
+
+          await provider.submitReview(ReviewQuality.easy);
+          expect(repo.sent, ['old', 'new']);
+          expect(provider.currentSession!.totalXpEarned, 5);
+          expect(provider.completedDeck, isTrue);
+        },
+      );
+    }
 
     test(
       'ratings still queued at sign-out are never sent as the next account',
