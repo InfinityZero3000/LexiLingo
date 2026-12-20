@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -861,54 +862,56 @@ class _QuickFilterBar extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: SizedBox(
         height: 40,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          children: [
-            // "All" pill
-            _QuickPill(
-              label: 'course.langAll'.tr(),
-              isSelected: !provider.hasActiveFilters,
-              color: AppColorRoles.primary(
-                Theme.of(context).brightness == Brightness.dark,
-              ),
-              onTap: () {
-                if (provider.hasActiveFilters) {
-                  provider.clearFilters();
-                }
-              },
-            ),
-            const SizedBox(width: 8),
-
-            // "My Enrollments" pill
-            _QuickPill(
-              label: 'course.myEnrollments'.tr(),
-              icon: Icons.school_rounded,
-              isSelected: enrolledOnly,
-              color: AppColors.orange,
-              onTap: () {
-                provider.setClientFilters(enrolledOnly: !enrolledOnly);
-              },
-            ),
-            const SizedBox(width: 8),
-
-            // CEFR level pills
-            for (final lvl in _cefrLevels) ...[
+        child: HorizontalShelf(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            children: [
+              // "All" pill
               _QuickPill(
-                label: courseLevelBadgeLabel(lvl),
-                isSelected: selectedLevel?.toUpperCase() == lvl,
-                color: courseLevelColor(
-                  lvl,
-                  isDark: Theme.of(context).brightness == Brightness.dark,
+                label: 'course.langAll'.tr(),
+                isSelected: !provider.hasActiveFilters,
+                color: AppColorRoles.primary(
+                  Theme.of(context).brightness == Brightness.dark,
                 ),
                 onTap: () {
-                  final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
-                  provider.filterByLevel(next);
+                  if (provider.hasActiveFilters) {
+                    provider.clearFilters();
+                  }
                 },
               ),
               const SizedBox(width: 8),
+
+              // "My Enrollments" pill
+              _QuickPill(
+                label: 'course.myEnrollments'.tr(),
+                icon: Icons.school_rounded,
+                isSelected: enrolledOnly,
+                color: AppColors.orange,
+                onTap: () {
+                  provider.setClientFilters(enrolledOnly: !enrolledOnly);
+                },
+              ),
+              const SizedBox(width: 8),
+
+              // CEFR level pills
+              for (final lvl in _cefrLevels) ...[
+                _QuickPill(
+                  label: courseLevelBadgeLabel(lvl),
+                  isSelected: selectedLevel?.toUpperCase() == lvl,
+                  color: courseLevelColor(
+                    lvl,
+                    isDark: Theme.of(context).brightness == Brightness.dark,
+                  ),
+                  onTap: () {
+                    final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
+                    provider.filterByLevel(next);
+                  },
+                ),
+                const SizedBox(width: 8),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1115,34 +1118,36 @@ class _CategorySection extends StatelessWidget {
         // Horizontal Course List
         SizedBox(
           height: listHeight + _shadowTop + _shadowBottom,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.fromLTRB(
-              isCompactMobile ? 10 : AppSpacing.md,
-              _shadowTop,
-              isCompactMobile ? 10 : AppSpacing.md,
-              _shadowBottom,
+          child: HorizontalShelf(
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.fromLTRB(
+                isCompactMobile ? 10 : AppSpacing.md,
+                _shadowTop,
+                isCompactMobile ? 10 : AppSpacing.md,
+                _shadowBottom,
+              ),
+              itemCount: courses.length,
+              itemExtent: cardWidth + 8,
+              cacheExtent: 400,
+              itemBuilder: (context, index) {
+                final course = courses[index];
+                // Scope Hero tag to this section to keep Hero tags unique.
+                final heroTag = 'discovery-course-image-$categoryId-${course.id}';
+                return RepaintBoundary(
+                  child: _HorizontalCourseCard(
+                    key: ValueKey(heroTag),
+                    course: course,
+                    categorySlug: categorySlug,
+                    heroTag: heroTag,
+                    compact: isCompactMobile,
+                    cardWidth: cardWidth,
+                    onTap: (fallbackThumbnailUrl) =>
+                        onCourseTap(course, heroTag, fallbackThumbnailUrl),
+                  ),
+                );
+              },
             ),
-            itemCount: courses.length,
-            itemExtent: cardWidth + 8,
-            cacheExtent: 400,
-            itemBuilder: (context, index) {
-              final course = courses[index];
-              // Scope Hero tag to this section to keep Hero tags unique.
-              final heroTag = 'discovery-course-image-$categoryId-${course.id}';
-              return RepaintBoundary(
-                child: _HorizontalCourseCard(
-                  key: ValueKey(heroTag),
-                  course: course,
-                  categorySlug: categorySlug,
-                  heroTag: heroTag,
-                  compact: isCompactMobile,
-                  cardWidth: cardWidth,
-                  onTap: (fallbackThumbnailUrl) =>
-                      onCourseTap(course, heroTag, fallbackThumbnailUrl),
-                ),
-              );
-            },
           ),
         ),
       ],

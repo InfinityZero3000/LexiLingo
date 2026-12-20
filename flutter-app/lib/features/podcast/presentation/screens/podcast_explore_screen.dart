@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
@@ -79,14 +81,16 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Consumer<PodcastProvider>(
-          builder: (context, provider, _) => CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(child: _buildHeader(context)),
-              SliverToBoxAdapter(child: _buildSearchField(context)),
-              ..._buildBody(context, provider),
-            ],
+      body: ContentWidth(
+        child: SafeArea(
+          child: Consumer<PodcastProvider>(
+            builder: (context, provider, _) => CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: _buildHeader(context)),
+                SliverToBoxAdapter(child: _buildSearchField(context)),
+                ..._buildBody(context, provider),
+              ],
+            ),
           ),
         ),
       ),
@@ -303,14 +307,16 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
         SliverToBoxAdapter(
           child: SizedBox(
             height: _ContinueTile.heightOf(context),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: provider.continueListening.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
-              itemBuilder: (context, i) => _ContinueTile(
-                history: provider.continueListening[i],
-                onTap: () => _resume(provider.continueListening[i]),
+            child: HorizontalShelf(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: provider.continueListening.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
+                itemBuilder: (context, i) => _ContinueTile(
+                  history: provider.continueListening[i],
+                  onTap: () => _resume(provider.continueListening[i]),
+                ),
               ),
             ),
           ),
@@ -329,15 +335,17 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
         SliverToBoxAdapter(
           child: SizedBox(
             height: _FollowedTile.heightOf(context),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: followed.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
-              itemBuilder: (context, i) => _FollowedTile(
-                follow: followed[i],
-                onTap: () =>
-                    _openDetail(_resolveFollowed(categories, followed[i])),
+            child: HorizontalShelf(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: followed.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.md),
+                itemBuilder: (context, i) => _FollowedTile(
+                  follow: followed[i],
+                  onTap: () =>
+                      _openDetail(_resolveFollowed(categories, followed[i])),
+                ),
               ),
             ),
           ),
@@ -356,19 +364,21 @@ class _PodcastExploreScreenState extends State<PodcastExploreScreen> {
         SliverToBoxAdapter(
           child: SizedBox(
             height: PodcastCard.rowHeight(context),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: category.podcasts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.lg),
-              itemBuilder: (context, i) {
-                final podcast = category.podcasts[i];
-                return PodcastCard(
-                  podcast: podcast,
-                  isFollowed: _isFollowed(provider, podcast.feedUrl),
-                  onTap: () => _openDetail(podcast),
-                );
-              },
+            child: HorizontalShelf(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: category.podcasts.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.lg),
+                itemBuilder: (context, i) {
+                  final podcast = category.podcasts[i];
+                  return PodcastCard(
+                    podcast: podcast,
+                    isFollowed: _isFollowed(provider, podcast.feedUrl),
+                    onTap: () => _openDetail(podcast),
+                  );
+                },
+              ),
             ),
           ),
         ),

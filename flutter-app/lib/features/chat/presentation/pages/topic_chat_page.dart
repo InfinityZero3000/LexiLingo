@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'dart:async';
@@ -607,29 +608,31 @@ class _TopicChatPageState extends State<TopicChatPage> {
       padding: EdgeInsets.symmetric(
         vertical: isCompact ? AppSpacing.xs : AppSpacing.sm,
       ),
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        itemCount: prompts.length,
-        itemBuilder: (context, index) {
-          final prompt = prompts[index];
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: ActionChip(
-              label: Text(prompt, style: Theme.of(context).textTheme.bodySmall),
-              onPressed: () => _sendMessage(prompt),
-              backgroundColor: isDark
-                  ? AppColors.surfaceDarkInk
-                  : Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                side: BorderSide(
-                  color: AppColorRoles.primary(isDark).withValues(alpha: 0.3),
+      child: HorizontalShelf(
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          itemCount: prompts.length,
+          itemBuilder: (context, index) {
+            final prompt = prompts[index];
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: ActionChip(
+                label: Text(prompt, style: Theme.of(context).textTheme.bodySmall),
+                onPressed: () => _sendMessage(prompt),
+                backgroundColor: isDark
+                    ? AppColors.surfaceDarkInk
+                    : Theme.of(context).colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  side: BorderSide(
+                    color: AppColorRoles.primary(isDark).withValues(alpha: 0.3),
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

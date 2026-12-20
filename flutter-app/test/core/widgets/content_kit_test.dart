@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +148,32 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('a mouse drag scrolls chips without selecting one', (
+      tester,
+    ) async {
+      final picked = <int>[];
+      await tester.pumpWidget(
+        _host(
+          ContentChipBar(
+            labels: List.generate(16, (i) => 'Topic $i'),
+            selected: 0,
+            onSelected: picked.add,
+          ),
+        ),
+      );
+      await tester.drag(
+        find.byType(ContentChipBar),
+        const Offset(-260, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+      );
+      expect(picked, isEmpty);
+    });
+
     testWidgets('chips are at least 44 logical px tall', (tester) async {
       await tester.pumpWidget(
         _host(
@@ -234,21 +260,85 @@ void main() {
   });
 
   group('ContentCarousel', () {
-    Widget carousel(int count, {Duration every = const Duration(seconds: 5)}) =>
-        _host(
-          SizedBox(
-            width: 300,
-            child: ContentCarousel(
-              count: count,
-              height: 80,
-              autoAdvance: every,
-              itemBuilder: (_, i) => Center(child: Text('page $i')),
-            ),
-          ),
-        );
+    Widget carousel(
+      int count, {
+      double width = 300,
+      Duration every = const Duration(seconds: 5),
+    }) => _host(
+      SizedBox(
+        width: width,
+        child: ContentCarousel(
+          count: count,
+          height: 80,
+          autoAdvance: every,
+          itemBuilder: (_, i) => Center(child: Text('page $i')),
+        ),
+      ),
+    );
 
     int dot(WidgetTester t) =>
         t.widget<ContentDots>(find.byType(ContentDots)).index;
+
+    testWidgets('desktop arrows appear at 620 and wrap in both directions', (
+      tester,
+    ) async {
+      await tester.pumpWidget(carousel(3, width: 619));
+      final labels = MaterialLocalizations.of(
+        tester.element(find.byType(ContentCarousel)),
+      );
+      final previous = find.byTooltip(labels.previousPageTooltip);
+      final next = find.byTooltip(labels.nextPageTooltip);
+      expect(previous, findsNothing);
+      expect(next, findsNothing);
+
+      await tester.pumpWidget(carousel(3, width: 620));
+      expect(find.byType(IconButton), findsNWidgets(2));
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(dot(tester), 2);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(dot(tester), 0);
+
+      await tester.pumpWidget(carousel(1, width: 620));
+      expect(find.byType(IconButton), findsNothing);
+    });
+
+    testWidgets('reduced motion stops autoplay but buttons jump immediately', (
+      tester,
+    ) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(carousel(3, width: 760));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(dot(tester), 0);
+      final labels = MaterialLocalizations.of(
+        tester.element(find.byType(ContentCarousel)),
+      );
+      await tester.tap(find.byTooltip(labels.nextPageTooltip));
+      await tester.pump();
+      expect(dot(tester), 1);
+    });
+
+    testWidgets('hover pauses autoplay until the pointer exits', (
+      tester,
+    ) async {
+      await tester.pumpWidget(carousel(3, width: 760));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(find.byType(PageView)));
+      addTearDown(mouse.removePointer);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(dot(tester), 0);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(dot(tester), 1);
+    });
 
     testWidgets('moves on by itself and wraps to the first page', (
       tester,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/streak_provider.dart';
 import 'package:lexilingo_app/features/gamification/presentation/providers/gamification_provider.dart';
@@ -234,30 +235,32 @@ class _DailyRewardDialogContentState extends State<_DailyRewardDialogContent>
                   // 7-day reward tracker horizontal list. The padding leaves
                   // room for the active card's scale, border and glow, which
                   // the scroll view would otherwise clip.
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(7, (index) {
-                        final isActive = index == dayIndex;
-                        final isClaimed =
-                            index < dayIndex || (claimed && index == dayIndex);
-                        final isLocked = index > dayIndex;
-                        final gems = _rewardsCycle[index];
+                  HorizontalShelf(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(7, (index) {
+                          final isActive = index == dayIndex;
+                          final isClaimed =
+                              index < dayIndex || (claimed && index == dayIndex);
+                          final isLocked = index > dayIndex;
+                          final gems = _rewardsCycle[index];
 
-                        return _buildRewardDayCard(
-                          dayNumber: index + 1,
-                          gems: gems,
-                          isActive: isActive && !claimed,
-                          isClaimed: isClaimed,
-                          isLocked: isLocked,
-                          isDark: isDark,
-                        );
-                      }),
+                          return _buildRewardDayCard(
+                            dayNumber: index + 1,
+                            gems: gems,
+                            isActive: isActive && !claimed,
+                            isClaimed: isClaimed,
+                            isLocked: isLocked,
+                            isDark: isDark,
+                          );
+                        }),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),

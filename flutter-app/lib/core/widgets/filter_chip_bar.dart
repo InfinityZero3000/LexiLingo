@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'horizontal_shelf.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 class FilterOption<T> {
@@ -29,32 +30,34 @@ class FilterChipBar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: Row(
-        children: [
-          for (final option in options) ...[
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinTapTarget),
-              child: Center(
-                child: ChoiceChip(
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  avatar: option.icon == null
-                      ? null
-                      : Icon(option.icon, size: 18),
-                  label: Text(option.label),
-                  selected: option.value == selected,
-                  showCheckmark: true,
-                  onSelected: (isOn) => onSelected(
-                    isOn ? option.value : (allowClear ? null : option.value),
+    return HorizontalShelf(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: Row(
+          children: [
+            for (final option in options) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kMinTapTarget),
+                child: Center(
+                  child: ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    avatar: option.icon == null
+                        ? null
+                        : Icon(option.icon, size: 18),
+                    label: Text(option.label),
+                    selected: option.value == selected,
+                    showCheckmark: true,
+                    onSelected: (isOn) => onSelected(
+                      isOn ? option.value : (allowClear ? null : option.value),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.sm),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
