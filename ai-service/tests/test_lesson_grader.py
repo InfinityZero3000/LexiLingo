@@ -129,6 +129,7 @@ def test_prompt_injection_is_delimited_as_learner_data() -> None:
         (_WRITING_PROMPT + " Yes.", "prompt_copy"),
         ("cycling cycling cycling cycling cycling", "stuffing"),
         ("cycling fitness cycling fitness cycling fitness", "stuffing"),
+        (" ".join(["cycling fitness running swimming"] * 15), "stuffing"),
         ("Yes.", "near_empty"),
     ],
 )

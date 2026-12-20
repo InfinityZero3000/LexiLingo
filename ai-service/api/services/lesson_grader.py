@@ -18,6 +18,7 @@ from api.services.trace_cag.evaluation_agent import EvaluationAgent
 
 GRADER_VERSION = "lesson-grader-v1"
 PASS_SCORE = 70.0
+_LONG_ANSWER_WORDS = 40
 _MIN_STT_CONFIDENCE = 0.35
 _WRITING_TIMEOUT = 25.0
 _SPEAKING_TIMEOUT = 50.0
@@ -130,7 +131,8 @@ def _writing_flags(answer: str, prompt: str) -> list[str]:
     counts = Counter(words)
     if counts.most_common(1)[0][1] >= max(3, 0.5 * len(words)):
         return ["stuffing"]
-    if len(words) >= 6 and len(counts) <= len(words) / 3:
+    distinct_floor = 1 / 3 if len(words) < _LONG_ANSWER_WORDS else 1 / 5
+    if len(words) >= 6 and len(counts) <= len(words) * distinct_floor:
         return ["stuffing"]
     return []
 

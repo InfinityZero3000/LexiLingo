@@ -268,6 +268,7 @@ the version that last wrote them, so mixed versions in one table are expected.
   mis-credited. Games map through `GAME_TYPE_SKILL`, never by splitting the
   game_type string. Label new content; `scripts/backfill_content_skill.py`
   reports and fixes unlabelled rows.
+- **The writing grader is benchmarked offline against human-scored essays** (`ai-service/scripts/benchmark_writing_grader.py`, ELLIPSE corpus, CC BY 4.0, 1-5 holistic and analytic scores): Spearman, per-criterion Spearman, abstain rate, and perturbed copies (shuffled, repeated, vowel-less) that must drop or abstain. It spends Groq quota, so `--run` is required. ELLIPSE essays are ~250 words by US students, not lesson-length answers: read it as a rank-order sanity check, never as the promotion gate, which still needs LexiLingo's own human labels.
 - **Chat counts as activity through the observation channel.** ai-service tags one
   anchor observation per turn with `skill`/`score`/`difficulty_level`;
   `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into a
