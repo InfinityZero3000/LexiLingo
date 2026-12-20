@@ -121,11 +121,8 @@ void main() {
     await _reveal(tester, find.text('Huy hiệu tiếp theo'));
     expect(find.text('Huy hiệu cấp 25'), findsWidgets);
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName.endsWith('lv25.png'),
+      find.image(
+        ResizeImage(const AssetImage('assets/badges/lv25.png'), width: 64),
       ),
       findsWidgets,
     );
