@@ -190,6 +190,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
       // Pick up where the learner left off.
       final history = await _podcastRepository.getListeningHistory(
         widget.episode.guid,
+        feedUrl: widget.episode.feedUrl,
       );
       // A finished episode has history with no resume point: start it over.
       // listenProgress is only the fallback for episodes with no history yet
@@ -201,7 +202,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
                 : null);
       // The learner may have left, or started another episode, while the
       // history was loading; seeking then would jump the wrong audio.
-      if (!mounted) return;
+      if (!mounted || !_handler!.hasEpisode(widget.episode)) return;
       if (resume != null) await _handler!.seek(Duration(seconds: resume));
     } catch (e) {
       debugPrint('PodcastPlayerScreen: failed to load audio: $e');

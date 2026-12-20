@@ -31,7 +31,7 @@ class BookDetailScreen extends StatefulWidget {
 
 class _BookDetailScreenState extends State<BookDetailScreen> {
   /// Scroll depth at which the bar turns from clear-over-cover to solid.
-  static const _collapseAt = 240.0;
+  static const _collapseAt = 150.0;
 
   final _scrollController = ScrollController();
   bool _collapsed = false;
@@ -43,6 +43,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     // BookOpenScreen restores progress before showing the detail screen.
     // Load reader settings so they're ready when we enter the reader
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<BookProvider>();
       provider.loadReaderSettings();
       provider.loadSavedBooks();
@@ -66,103 +67,130 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
     return Scaffold(
       body: ContentWidth(
-        child: Stack(
-          children: [
-            SingleChildScrollView(
-              controller: _scrollController,
-              child: Column(
-                children: [
-                  _Header(book: book),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      20,
-                      AppSpacing.xl,
-                      20,
-                      40,
-                    ),
-                    child: Consumer<BookProvider>(
-                      builder: (context, provider, _) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _Actions(book: book, provider: provider),
-                          if (_hasProgress(provider)) ...[
-                            const SizedBox(height: AppSpacing.xl),
-                            _ProgressCard(progress: provider.currentProgress!),
-                          ],
-                          if (book.description.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.xl),
-                            Text(
-                              'books.about'.tr(),
-                              style: Theme.of(context).textTheme.sectionTitle
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Text(
-                              book.description,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    height: 1.6,
-                                    color: contentMuted(context),
-                                  ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Consumer<BookProvider>(
-              builder: (context, provider, _) {
-                final saved = provider.isBookSaved(book.id);
-                return ContentTopBar(
-                  title: book.title,
-                  collapsed: _collapsed,
-                  actionsBuilder: (iconColor) => [
-                    IconButton(
-                      onPressed: () => provider.toggleSaveBook(book),
-                      tooltip: saved
-                          ? 'books.unsaveBook'.tr()
-                          : 'books.saveBook'.tr(),
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(48),
-                      ),
-                      icon: Icon(
-                        saved
-                            ? PhosphorIconsFill.heart
-                            : PhosphorIconsBold.heart,
-                        color: saved
-                            ? Theme.of(context).colorScheme.primary
-                            : iconColor,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final wide =
+                bounds.maxWidth >= 880 &&
+                MediaQuery.textScalerOf(context).scale(1) <= 1.35;
+            return Stack(
+              children: [
+                SingleChildScrollView(
+                  controller: _scrollController,
+                  child: _body(context, book, wide),
+                ),
+                Consumer<BookProvider>(
+                  builder: (context, provider, _) {
+                    final saved = provider.isBookSaved(book.id);
+                    return ContentTopBar(
+                      title: wide ? 'books.library'.tr() : book.title,
+                      collapsed: wide || _collapsed,
+                      actionsBuilder: (iconColor) => [
+                        IconButton(
+                          onPressed: () => provider.toggleSaveBook(book),
+                          tooltip: saved
+                              ? 'books.unsaveBook'.tr()
+                              : 'books.saveBook'.tr(),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(48),
+                          ),
+                          icon: Icon(
+                            saved
+                                ? PhosphorIconsFill.heart
+                                : PhosphorIconsBold.heart,
+                            color: saved
+                                ? Theme.of(context).colorScheme.primary
+                                : iconColor,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  bool _hasProgress(BookProvider provider) =>
-      provider.currentProgress != null &&
-      provider.currentProgress!.totalPages > 0;
+  Widget _body(BuildContext context, Book book, bool wide) {
+    final header = _Header(book: book, wide: wide);
+    final details = Consumer<BookProvider>(
+      builder: (context, provider, _) {
+        final progress = provider.currentProgress;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (progress != null &&
+                progress.totalPages > 0 &&
+                progress.bookId == book.id) ...[
+              _ProgressCard(progress: progress),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            _Actions(book: book, provider: provider),
+            if (book.description.trim().isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xl),
+              Text(
+                'books.about'.tr(),
+                style: Theme.of(
+                  context,
+                ).textTheme.sectionTitle?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                book.description,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  height: 1.65,
+                  color: contentMuted(context),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+    return SafeArea(
+      top: false,
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 4, child: header),
+                Expanded(
+                  flex: 6,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      36,
+                      MediaQuery.paddingOf(context).top + 72,
+                      36,
+                      40,
+                    ),
+                    child: details,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                header,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+                  child: details,
+                ),
+              ],
+            ),
+    );
+  }
 }
-
-// ──────────────────────────────────────
-//  Header
-// ──────────────────────────────────────
 
 class _Header extends StatelessWidget {
   final Book book;
 
-  const _Header({required this.book});
+  final bool wide;
+  const _Header({required this.book, required this.wide});
 
   static const _onScrim = Color(0xE6FFFFFF);
-  static const _cover = Size(150, 225);
 
   @override
   Widget build(BuildContext context) {
@@ -178,107 +206,157 @@ class _Header extends StatelessWidget {
       if (book.wordCount > 0)
         (
           PhosphorIconsBold.textAa,
-          'books.wordCountK'.tr(
-            namedArgs: {'count': (book.wordCount / 1000).toStringAsFixed(0)},
-          ),
+          book.wordCount < 1000
+              ? 'vocabulary.wordCount'.tr(
+                  namedArgs: {'count': '${book.wordCount}'},
+                )
+              : 'books.wordCountK'.tr(
+                  namedArgs: {
+                    'count': (book.wordCount / 1000).toStringAsFixed(0),
+                  },
+                ),
         ),
       (PhosphorIconsBold.translate, book.language.toUpperCase()),
     ];
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ContentBackdrop(
-            url: book.coverUrl,
-            fallback: BookJacket(title: book.title),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final compact =
+            !wide &&
+            bounds.maxWidth >= 350 &&
+            MediaQuery.textScalerOf(context).scale(1) <= 1.25;
+        final width = wide
+            ? 200.0
+            : compact
+            ? 108.0
+            : 124.0;
+        final cover = ExcludeSemantics(
+          child: book.coverUrl.isEmpty
+              ? Image.asset(
+                  'assets/badges/reading-scholar.png',
+                  width: width,
+                  height: width,
+                  cacheWidth: 420,
+                )
+              : BookCover(book: book, width: width, height: width * 1.5),
+        );
+        final align = compact ? TextAlign.start : TextAlign.center;
+        final info = Column(
+          crossAxisAlignment: compact
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            if (book.coverUrl.isEmpty) ...[
+              CefrBadge(
+                level: book.cefrLevel,
+                size: CefrBadgeSize.large,
+                onColored: true,
+              ),
+              const SizedBox(height: 10),
+            ],
+            Text(
+              book.title,
+              textAlign: align,
+              style: contentDisplay(
+                context,
+                size: wide ? 28 : 22,
+                color: AppColors.onGradient,
+              ),
+            ),
+            if (book.author.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                book.author,
+                textAlign: align,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: _onScrim),
+              ),
+            ],
+            if (book.subject.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                book.subject,
+                textAlign: align,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: _onScrim),
+              ),
+            ],
+          ],
+        );
+        return ClipRRect(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(wide ? 32 : 24),
           ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, top, 20, 28),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              children: [
-                BookCover(
-                  book: book,
-                  width: _cover.width,
-                  height: _cover.height,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: book.coverUrl.isEmpty
+                    ? const ColoredBox(color: Color(0xFF17355E))
+                    : ContentBackdrop(url: book.coverUrl),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  top + (wide ? 30 : 8),
+                  20,
+                  wide ? 32 : 22,
                 ),
-                const SizedBox(height: AppSpacing.xl),
-                Text(
-                  book.title,
-                  textAlign: TextAlign.center,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: contentDisplay(
-                    context,
-                    size: 24,
-                    color: AppColors.onGradient,
-                  ),
-                ),
-                if (book.author.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    book.author,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: _onScrim),
-                  ),
-                ],
-                if (book.subject.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    book.subject,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Color(0xB3FFFFFF),
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 16,
-                  runSpacing: 8,
-                  children: [
-                    CefrBadge(
-                      level: book.cefrLevel,
-                      size: CefrBadgeSize.medium,
-                      onColored: true,
-                    ),
-                    for (final (icon, label) in stats)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    children: [
+                      if (compact)
+                        Row(
+                          children: [
+                            cover,
+                            const SizedBox(width: 18),
+                            Expanded(child: info),
+                          ],
+                        )
+                      else ...[
+                        cover,
+                        const SizedBox(height: 20),
+                        info,
+                      ],
+                      const SizedBox(height: 20),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 16,
+                        runSpacing: 10,
                         children: [
-                          Icon(icon, size: 16, color: _onScrim),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            label,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodySmall?.copyWith(color: _onScrim),
-                          ),
+                          for (final (icon, label) in stats)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(icon, size: 16, color: _onScrim),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: _onScrim),
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
-                  ],
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-// ──────────────────────────────────────
 //  Actions
 // ──────────────────────────────────────
 
@@ -291,7 +369,10 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = provider.currentProgress;
-    final started = progress != null && progress.currentPage > 0;
+    final started =
+        progress != null &&
+        progress.bookId == book.id &&
+        (progress.currentPage > 0 || (progress.textOffset ?? 0) > 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -397,10 +478,7 @@ class _Actions extends StatelessWidget {
     );
     return isDownloaded
         ? button
-        : PremiumGate(
-            borderRadius: AppRadius.mdAll,
-            child: button,
-          );
+        : PremiumGate(borderRadius: AppRadius.mdAll, child: button);
   }
 }
 
@@ -416,7 +494,11 @@ class _ProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final percent = (progress.readingProgress * 100).round().clamp(0, 100);
+    final page = (progress.currentPage + 1).clamp(1, progress.totalPages);
+    final ratio = progress.readingProgress.isFinite
+        ? progress.readingProgress.clamp(0.0, 1.0)
+        : 0.0;
+    final percent = (ratio * 100).round();
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -431,6 +513,14 @@ class _ProgressCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                Image.asset(
+                  'assets/badges/reading-explorer.png',
+                  width: 38,
+                  height: 38,
+                  cacheWidth: 100,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'books.readingProgress'.tr(),
@@ -452,8 +542,9 @@ class _ProgressCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(3),
               child: LinearProgressIndicator(
-                value: progress.readingProgress.clamp(0.0, 1.0),
-                minHeight: 6,
+                value: ratio,
+                semanticsLabel: 'books.readingProgress'.tr(),
+                minHeight: 9,
                 color: scheme.primary,
                 backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
               ),
@@ -462,7 +553,7 @@ class _ProgressCard extends StatelessWidget {
             Text(
               'books.pageProgress'.tr(
                 namedArgs: {
-                  'current': '${progress.currentPage + 1}',
+                  'current': '$page',
                   'total': '${progress.totalPages}',
                 },
               ),

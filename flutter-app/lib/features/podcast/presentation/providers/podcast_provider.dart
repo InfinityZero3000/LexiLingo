@@ -154,13 +154,13 @@ class PodcastProvider extends ChangeNotifier with ResetEpoch {
     List<PodcastEpisode> episodes,
   ) async {
     try {
-      final byGuid = {
+      final byEpisode = {
         for (final h in await _repository.getRecentListening())
-          h.episodeGuid: h,
+          (h.feedUrl, h.episodeGuid): h,
       };
       return [
         for (final e in episodes)
-          if (byGuid[e.guid] case final h?)
+          if (byEpisode[(e.feedUrl, e.guid)] case final h?)
             e.copyWith(
               listenProgress: h.lastPositionSeconds,
               isCompleted: h.completed,
@@ -281,7 +281,10 @@ class PodcastProvider extends ChangeNotifier with ResetEpoch {
   void _patchEpisode(PodcastEpisode updated) {
     _currentEpisodes = [
       for (final ep in _currentEpisodes)
-        if (ep.guid == updated.guid) updated else ep,
+        if (ep.guid == updated.guid && ep.feedUrl == updated.feedUrl)
+          updated
+        else
+          ep,
     ];
     notifyListeners();
   }

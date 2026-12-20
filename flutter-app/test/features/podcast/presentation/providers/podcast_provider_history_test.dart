@@ -68,6 +68,27 @@ void main() {
     expect(b.listenProgress, 0, reason: 'never played');
   });
 
+  test(
+    'a reused GUID cannot import completion from a different feed',
+    () async {
+      final otherFeed = ListeningHistory(
+        episodeGuid: 'a',
+        feedUrl: 'feed://b',
+        lastPositionSeconds: 590,
+        durationSeconds: 600,
+        completed: true,
+        updatedAt: DateTime(2026, 10, 24),
+      );
+      final provider = PodcastProvider(
+        repository: _Repo(history: [_history('a', position: 120), otherFeed]),
+      );
+      await provider.loadEpisodes(_podcast);
+      final episode = provider.currentEpisodes.firstWhere((e) => e.guid == 'a');
+      expect(episode.listenProgress, 120);
+      expect(episode.isCompleted, isFalse);
+    },
+  );
+
   test('a finished episode is marked completed in the list', () async {
     final provider = PodcastProvider(
       repository: _Repo(history: [_history('a', position: 590, done: true)]),
