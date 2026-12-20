@@ -16,7 +16,6 @@ import '../widgets/audio_player_controls.dart';
 import '../widgets/player_header.dart';
 import '../widgets/transcript_panel.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 /// Full podcast player screen.
 ///
@@ -58,6 +57,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   bool _transcriptLoading = false;
   String? _transcript;
   bool _transcriptExpanded = false;
+  bool _notesExpanded = false;
   bool _handlerInitializing = false;
   bool _loadError = false;
 
@@ -265,11 +265,13 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      backgroundColor: scheme.surfaceContainerLow,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppColors.onGradient,
+        systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        backgroundColor: scheme.surfaceContainerLow,
+        foregroundColor: scheme.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -280,169 +282,314 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
         ),
         title: Text(
           'podcast.nowPlaying'.tr().toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w600,
             letterSpacing: 1.6,
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        child: ContentWidth(
-          maxWidth: ContentWidth.reading,
-          child: Column(
-            children: [
-              PlayerHeader(
-                title: widget.episode.title,
-                podcastTitle: widget.podcastTitle,
-                artworkUrl: widget.artworkUrl,
-                level: widget.episode.cefrLevel ?? 'B1',
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.xxl),
-                child: Column(
-                  children: [
-                    if (_handler == null)
-                      if (!_loadError)
-                        const Padding(
-                          padding: EdgeInsets.all(AppSpacing.xxl),
-                          child: LottieLoadingWidget.medium(),
-                        )
-                      else
-                        const SizedBox.shrink()
-                    else
-                      AudioPlayerControls(
-                        onPlay: _handler!.play,
-                        onPause: _handler!.pause,
-                        onSkipBack: _skipBack,
-                        onSkipForward: _skipForward,
-                        onSpeedChange: _changeSpeed,
-                        onSeek: _handler!.seek,
-                        onSleepTimerSet: (duration) =>
-                            _handler!.setSleepTimer(duration),
-                        isPlaying: _isPlaying,
-                        playbackSpeed: _playbackSpeed,
-                        position: _position,
-                        duration: _duration,
-                        episodeTitle: widget.episode.title,
-                        artworkUrl: widget.artworkUrl,
-                        sleepTimerSecondsRemaining: _sleepTimerSecondsRemaining,
-                      ),
-                    if (_loadError) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: scheme.errorContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                          ),
-                          child: Row(
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide =
+                box.maxWidth >= 940 &&
+                box.maxHeight >= 480 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 22;
+            final study = _studyPanel(scheme, wide: wide);
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: wide ? ContentWidth.wide : 600,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: SingleChildScrollView(
+                          primary: false,
+                          child: Column(
                             children: [
-                              Expanded(
-                                child: Text(
-                                  'podcast.audioLoadFailed'.tr(),
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: scheme.onErrorContainer,
-                                        height: 1.4,
-                                      ),
-                                ),
+                              PlayerHeader(
+                                title: widget.episode.title,
+                                podcastTitle: widget.podcastTitle,
+                                artworkUrl:
+                                    widget.episode.imageUrl?.isNotEmpty == true
+                                    ? widget.episode.imageUrl!
+                                    : widget.artworkUrl,
+                                level: widget.episode.cefrLevel ?? '',
+                                compact: true,
                               ),
-                              TextButton(
-                                onPressed: _retryLoad,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: scheme.onErrorContainer,
-                                  minimumSize: const Size(44, 44),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 14,
+                                  bottom: 20,
                                 ),
-                                child: Text(
-                                  'common.retry'.tr(),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Column(
+                                  children: [
+                                    _transport(scheme),
+                                    const SizedBox(height: 20),
+                                    if (!wide) study,
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
+                      if (wide) ...[
+                        const SizedBox(width: 22),
+                        Expanded(
+                          flex: 6,
+                          child: SingleChildScrollView(
+                            primary: false,
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: study,
+                          ),
+                        ),
+                      ],
                     ],
-                    const SizedBox(height: 20),
-                    _buildTranscriptSection(),
-                  ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  // ──────────────────────────────────────
-  //  Transcript section (collapsible)
-  // ──────────────────────────────────────
-
-  Widget _buildTranscriptSection() {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _studyPanel(ColorScheme scheme, {required bool wide}) {
+    final notes = widget.episode.description.trim();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: scheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            side: BorderSide(color: scheme.outlineVariant),
-          ),
-          child: InkWell(
-            onTap: () =>
-                setState(() => _transcriptExpanded = !_transcriptExpanded),
-            customBorder: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
+        if (!wide) ...[
+          _buildTranscriptSection(wide: false),
+          const SizedBox(height: 14),
+        ],
+        if (notes.isNotEmpty) ...[
+          Material(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(22),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: 14,
-              ),
-              child: Row(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    PhosphorIconsBold.subtitles,
-                    size: 20,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'podcast.transcriptLabel'.tr(),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Icon(Icons.graphic_eq_rounded, color: scheme.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.podcastTitle.isEmpty
+                              ? 'podcast.pageTitle'.tr()
+                              : widget.podcastTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  Icon(
-                    _transcriptExpanded
-                        ? PhosphorIconsBold.caretUp
-                        : PhosphorIconsBold.caretDown,
-                    size: 18,
-                    color: contentMuted(context),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      const limit = 5;
+                      final style = Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(
+                            height: 1.65,
+                            color: scheme.onSurfaceVariant,
+                          );
+                      // A short description may still span many lines on a
+                      // narrow screen with accessibility text enabled.
+                      final measure = TextPainter(
+                        text: TextSpan(text: notes, style: style),
+                        textDirection: Directionality.of(context),
+                        textScaler: MediaQuery.textScalerOf(context),
+                        locale: Localizations.localeOf(context),
+                        maxLines: limit,
+                        ellipsis: '…',
+                      )..layout(maxWidth: box.maxWidth);
+                      final overflows = measure.didExceedMaxLines;
+                      measure.dispose();
+                      if (!overflows) return Text(notes, style: style);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            notes,
+                            style: style,
+                            maxLines: _notesExpanded ? null : limit,
+                            overflow: _notesExpanded
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                          ),
+                          TextButton(
+                            onPressed: () => setState(
+                              () => _notesExpanded = !_notesExpanded,
+                            ),
+                            child: Text(
+                              (_notesExpanded
+                                      ? 'podcast.showLess'
+                                      : 'podcast.showMore')
+                                  .tr(),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
             ),
           ),
+          const SizedBox(height: 16),
+        ],
+        if (wide) _buildTranscriptSection(wide: true),
+      ],
+    );
+  }
+
+  Widget _transport(ColorScheme scheme) => Column(
+    children: [
+      if (_handler == null)
+        if (!_loadError)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.xxl),
+            child: LottieLoadingWidget.medium(),
+          )
+        else
+          const SizedBox.shrink()
+      else
+        AudioPlayerControls(
+          onPlay: _handler!.play,
+          onPause: _handler!.pause,
+          onSkipBack: _skipBack,
+          onSkipForward: _skipForward,
+          onSpeedChange: _changeSpeed,
+          onSeek: _handler!.seek,
+          onSleepTimerSet: (duration) => _handler!.setSleepTimer(duration),
+          isPlaying: _isPlaying,
+          playbackSpeed: _playbackSpeed,
+          position: _position,
+          duration: _duration,
+          episodeTitle: widget.episode.title,
+          artworkUrl: widget.artworkUrl,
+          sleepTimerSecondsRemaining: _sleepTimerSecondsRemaining,
         ),
-        if (_transcriptExpanded) ...[
-          const SizedBox(height: AppSpacing.md),
+      if (_loadError) ...[
+        const SizedBox(height: AppSpacing.md),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'podcast.audioLoadFailed'.tr(),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onErrorContainer,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _retryLoad,
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.onErrorContainer,
+                    minimumSize: const Size(44, 44),
+                  ),
+                  child: Text(
+                    'common.retry'.tr(),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ],
+  );
+  // ──────────────────────────────────────
+  //  Transcript section (collapsible)
+  // ──────────────────────────────────────
+
+  Widget _buildTranscriptSection({required bool wide}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        if (!wide)
+          Material(
+            color: scheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
+            child: InkWell(
+              onTap: () =>
+                  setState(() => _transcriptExpanded = !_transcriptExpanded),
+              customBorder: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      PhosphorIconsBold.subtitles,
+                      size: 20,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'podcast.transcriptLabel'.tr(),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _transcriptExpanded
+                          ? PhosphorIconsBold.caretUp
+                          : PhosphorIconsBold.caretDown,
+                      size: 18,
+                      color: contentMuted(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (wide || _transcriptExpanded) ...[
+          if (!wide) const SizedBox(height: AppSpacing.md),
           TranscriptPanel(
             transcript: _transcript,
             isLoading: _transcriptLoading,
             onGenerateTranscript: _generateTranscript,
-            showHeading: false,
+            showHeading: wide,
+            sourceReference: widget.episode.guid,
           ),
         ],
       ],
@@ -450,6 +597,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   }
 
   Future<void> _generateTranscript() async {
+    if (_transcriptLoading) return;
     setState(() => _transcriptLoading = true);
     try {
       final transcript = await _podcastRepository.generateTranscript(

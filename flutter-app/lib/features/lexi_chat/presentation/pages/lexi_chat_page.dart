@@ -421,10 +421,17 @@ class _LexiChatPageState extends State<LexiChatPage>
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-    if (context.read<LexiChatProvider>().isSending) return;
-    _controller.clear();
-
     final provider = context.read<LexiChatProvider>();
+    if (provider.isSending || provider.isLoading) return;
+    if (provider.session == null) {
+      await provider.startSession(_userId);
+      if (!mounted ||
+          provider.session == null ||
+          _controller.text.trim() != text) {
+        return;
+      }
+    }
+    _controller.clear();
     final pending = provider.sendMessageStreaming(text, userId: _userId);
     _scrollToBottom();
     await pending;
@@ -432,6 +439,7 @@ class _LexiChatPageState extends State<LexiChatPage>
   }
 
   Future<void> _sendQuickReply(String text) async {
+    if (_isVoiceActive || _showVoicePanel) return;
     if (context.read<LexiChatProvider>().isSending) return;
     _controller.text = text;
     await _sendMessage();
@@ -661,49 +669,131 @@ class _LexiChatPageState extends State<LexiChatPage>
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
 
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: _buildSessionDrawer(isDark),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? [AppColors.surfaceDarkInk, AppColors.backgroundDark]
-                : [AppColors.backgroundLight, AppColors.grey50],
-          ),
-        ),
-        // MainScreen extends its body behind the bottom nav, so the nav and home
-        // indicator height arrive here as bottom padding. With the keyboard up the
-        // nav is hidden behind it and that padding is just a gap above it.
-        child: SafeArea(
-          bottom: MediaQuery.viewInsetsOf(context).bottom == 0,
-          child: Column(
-            children: [
-              _buildHeader(isDark),
-              Expanded(
-                child: ContentWidth(
-                  maxWidth: ContentWidth.reading,
-                  child: _buildMessageList(isDark),
-                ),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final wide =
+            bounds.maxWidth >= 960 &&
+            bounds.maxHeight >= 540 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 22;
+        final drawerOpen = _scaffoldKey.currentState?.isDrawerOpen ?? false;
+        if (wide && drawerOpen) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _scaffoldKey.currentState?.closeDrawer(),
+          );
+        }
+        return Scaffold(
+          key: _scaffoldKey,
+          drawerEnableOpenDragGesture: !wide,
+          drawer: Drawer(child: _sessionPanel(isDark, inline: false)),
+          body: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isDark
+                    ? [AppColors.surfaceDarkInk, AppColors.backgroundDark]
+                    : [AppColors.backgroundLight, AppColors.grey50],
               ),
-              ListenableBuilder(
-                listenable: _voiceSignals,
-                builder: (_, __) => ContentWidth(
-                  maxWidth: ContentWidth.reading,
-                  child: _buildInputBar(isDark),
-                ),
+            ),
+            // MainScreen extends its body behind the bottom nav, so the nav and home
+            // indicator height arrive here as bottom padding. With the keyboard up the
+            // nav is hidden behind it and that padding is just a gap above it.
+            child: SafeArea(
+              bottom: MediaQuery.viewInsetsOf(context).bottom == 0,
+              child: LayoutBuilder(
+                builder: (context, area) {
+                  final compact = area.maxHeight < 330;
+                  final colors = Theme.of(context).colorScheme;
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1280),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: wide ? 300 : 0,
+                            child: wide
+                                ? Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      16,
+                                      0,
+                                      16,
+                                    ),
+                                    child: Material(
+                                      color: colors.surface,
+                                      clipBehavior: Clip.antiAlias,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(24),
+                                        side: BorderSide(
+                                          color: colors.outlineVariant,
+                                        ),
+                                      ),
+                                      child: _sessionPanel(
+                                        isDark,
+                                        inline: true,
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.all(wide ? 16 : 0),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  wide ? 24 : 0,
+                                ),
+                                child: Column(
+                                  children: [
+                                    if (area.maxHeight >= 185)
+                                      _buildHeader(isDark, wide),
+                                    Expanded(
+                                      child: Center(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: ContentWidth.reading,
+                                          ),
+                                          child: _buildMessageList(isDark),
+                                        ),
+                                      ),
+                                    ),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: ContentWidth.reading,
+                                        maxHeight:
+                                            area.maxHeight *
+                                            (compact ? .75 : .60),
+                                      ),
+                                      child: SingleChildScrollView(
+                                        reverse: true,
+                                        primary: false,
+                                        child: ListenableBuilder(
+                                          listenable: _voiceSignals,
+                                          builder: (_, __) =>
+                                              _buildInputBar(isDark, compact),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  // ── Minimalist Header ────────────────────────────────────────────────────
-  Widget _buildHeader(bool isDark) {
+  Widget _buildHeader(bool isDark, bool wide) {
     final iconColor = isDark
         ? AppColors.textOnDarkSecondary
         : Theme.of(context).colorScheme.onSurface;
@@ -733,13 +823,26 @@ class _LexiChatPageState extends State<LexiChatPage>
                   : Theme.of(context).colorScheme.onSurface,
               onPressed: () => Navigator.of(context).pop(),
             ),
-          IconButton(
-            icon: Icon(Icons.menu_rounded, color: iconColor, size: 22),
-            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-            tooltip: 'lexiChat.tooltipSessionHistory'.tr(),
-          ),
+          if (!wide)
+            IconButton(
+              icon: Icon(Icons.menu_rounded, color: iconColor, size: 22),
+              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+              tooltip: 'lexiChat.tooltipSessionHistory'.tr(),
+            ),
           const SizedBox(width: AppSpacing.xs),
-          // Title
+          if (!_isStarter(context.watch<LexiChatProvider>().messages) &&
+              (wide ||
+                  (widget.titleSlot == null &&
+                      MediaQuery.sizeOf(context).width >= 365)))
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Image.asset(
+                'assets/badges/conversation-champion.png',
+                width: 38,
+                height: 38,
+                excludeFromSemantics: true,
+              ),
+            ),
           Expanded(
             child:
                 widget.titleSlot ??
@@ -749,6 +852,8 @@ class _LexiChatPageState extends State<LexiChatPage>
                   children: [
                     Text(
                       'lexiChat.title'.tr(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.heading?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: isDark
@@ -768,6 +873,8 @@ class _LexiChatPageState extends State<LexiChatPage>
                             provider.isLexiThinking || provider.isLexiTyping;
                         return Text(
                           status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: isActive
@@ -840,209 +947,237 @@ class _LexiChatPageState extends State<LexiChatPage>
               );
             },
           ),
-          IconButton(
-            icon: Icon(Icons.add_comment_outlined, color: iconColor, size: 22),
-            onPressed: () =>
-                context.read<LexiChatProvider>().createNewSession(_userId),
-            tooltip: 'lexiChat.tooltipNewChat'.tr(),
-          ),
+          if (!wide)
+            IconButton(
+              icon: Icon(
+                Icons.add_comment_outlined,
+                color: iconColor,
+                size: 22,
+              ),
+              onPressed: _sessionBusy(context.watch<LexiChatProvider>())
+                  ? null
+                  : () => context.read<LexiChatProvider>().createNewSession(
+                      _userId,
+                    ),
+              tooltip: 'lexiChat.tooltipNewChat'.tr(),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildSessionDrawer(bool isDark) {
-    return Drawer(
-      child: SafeArea(
-        child: Consumer<LexiChatProvider>(
-          builder: (context, provider, _) {
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'lexiChat.sessionsDrawerTitle'.tr(),
-                          style: Theme.of(context).textTheme.sectionTitle
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? AppColors.textOnDarkPrimary
-                                    : Theme.of(context).colorScheme.onSurface,
-                              ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_rounded),
-                        onPressed: () async {
-                          Navigator.pop(context);
-                          await provider.createNewSession(_userId);
-                        },
-                        tooltip: 'lexiChat.tooltipNewSession'.tr(),
-                      ),
-                    ],
-                  ),
+  bool _sessionBusy(LexiChatProvider chat) =>
+      chat.isSending ||
+      chat.isLoading ||
+      chat.isLoadingMoreMessages ||
+      chat.isLexiResponding ||
+      _isVoiceActive ||
+      _showVoicePanel;
+
+  bool _isStarter(List<LexiMessage> messages) =>
+      messages.isEmpty ||
+      (messages.length == 1 && messages.single.id == 'greeting');
+
+  Widget _sessionPanel(bool isDark, {required bool inline}) {
+    return SafeArea(
+      child: Consumer<LexiChatProvider>(
+        builder: (context, provider, _) {
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.sm,
                 ),
-                const Divider(height: 1),
-                Expanded(
-                  child: provider.sessions.isEmpty
-                      ? Center(
-                          child: Text(
-                            'lexiChat.noSessions'.tr(),
-                            style: TextStyle(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'lexiChat.sessionsDrawerTitle'.tr(),
+                        style: Theme.of(context).textTheme.sectionTitle
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
                               color: isDark
-                                  ? AppColors.textOnDarkMuted
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                  ? AppColors.textOnDarkPrimary
+                                  : Theme.of(context).colorScheme.onSurface,
                             ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_rounded),
+                      onPressed: _sessionBusy(provider)
+                          ? null
+                          : () async {
+                              if (!inline) {
+                                _scaffoldKey.currentState?.closeDrawer();
+                              }
+                              await provider.createNewSession(_userId);
+                            },
+                      tooltip: 'lexiChat.tooltipNewSession'.tr(),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: provider.sessions.isEmpty
+                    ? Center(
+                        child: Text(
+                          'lexiChat.noSessions'.tr(),
+                          style: TextStyle(
+                            color: isDark
+                                ? AppColors.textOnDarkMuted
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                           ),
-                        )
-                      : Builder(
-                          builder: (_) {
-                            final sessions = provider.sessions;
-                            return ListView.builder(
-                              itemCount: sessions.length,
-                              itemBuilder: (context, index) {
-                                final s = sessions[index];
-                                final selected =
-                                    provider.session?.sessionId == s.sessionId;
-                                return ListTile(
-                                  selected: selected,
-                                  selectedTileColor: AppColorRoles.primary(
-                                    isDark,
-                                  ).withValues(alpha: 0.08),
-                                  title: Text(
-                                    s.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                        ),
+                      )
+                    : Builder(
+                        builder: (_) {
+                          final sessions = provider.sessions;
+                          return ListView.builder(
+                            padding: const EdgeInsets.all(8),
+                            itemCount: sessions.length,
+                            itemBuilder: (context, index) {
+                              final s = sessions[index];
+                              final selected =
+                                  provider.session?.sessionId == s.sessionId;
+                              return ListTile(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                selected: selected,
+                                contentPadding: const EdgeInsets.only(
+                                  left: 14,
+                                  right: 4,
+                                ),
+                                selectedTileColor: AppColorRoles.primary(
+                                  isDark,
+                                ).withValues(alpha: 0.08),
+                                title: Text(
+                                  s.title,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  s.updatedAt.toLocal().toString().substring(
+                                    0,
+                                    16,
                                   ),
-                                  subtitle: Text(
-                                    s.updatedAt.toLocal().toString().substring(
-                                      0,
-                                      16,
-                                    ),
-                                  ),
-                                  onTap: () async {
-                                    Navigator.pop(context);
-                                    await provider.selectSession(s);
-                                  },
-                                  trailing: PopupMenuButton<String>(
-                                    onSelected: (value) async {
-                                      if (value == 'rename') {
-                                        final controller =
-                                            TextEditingController(
-                                              text: s.title,
-                                            );
-                                        final renamed =
-                                            await showDialog<String>(
-                                              context: context,
-                                              builder: (_) => AlertDialog(
-                                                title: Text(
-                                                  'lexiChat.renameSessionTitle'
-                                                      .tr(),
-                                                ),
-                                                content: TextField(
-                                                  controller: controller,
-                                                ),
-                                                actions: [
-                                                  TextButton(
-                                                    style: TextButton.styleFrom(
-                                                      minimumSize: const Size(
-                                                        kMinTapTarget,
-                                                        kMinTapTarget,
-                                                      ),
-                                                    ),
-                                                    onPressed: () =>
-                                                        Navigator.pop(context),
-                                                    child: Text(
-                                                      'lexiChat.cancelButton'
-                                                          .tr(),
-                                                    ),
-                                                  ),
-                                                  FilledButton(
-                                                    onPressed: () =>
-                                                        Navigator.pop(
-                                                          context,
-                                                          controller.text
-                                                              .trim(),
-                                                        ),
-                                                    child: Text(
-                                                      'lexiChat.saveButton'
-                                                          .tr(),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                        if (renamed != null &&
-                                            renamed.isNotEmpty) {
-                                          await provider.renameSession(
-                                            s.sessionId,
-                                            renamed,
-                                          );
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                onTap: _sessionBusy(provider)
+                                    ? null
+                                    : () async {
+                                        if (!inline) {
+                                          _scaffoldKey.currentState
+                                              ?.closeDrawer();
                                         }
-                                      }
-                                      if (value == 'delete') {
-                                        await provider.deleteSession(
+                                        await provider.selectSession(s);
+                                      },
+                                trailing: PopupMenuButton<String>(
+                                  enabled: !_sessionBusy(provider),
+                                  onSelected: (value) async {
+                                    if (value == 'rename') {
+                                      final controller = TextEditingController(
+                                        text: s.title,
+                                      );
+                                      final renamed = await showDialog<String>(
+                                        context: context,
+                                        builder: (_) => AlertDialog(
+                                          title: Text(
+                                            'lexiChat.renameSessionTitle'.tr(),
+                                          ),
+                                          content: TextField(
+                                            controller: controller,
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              style: TextButton.styleFrom(
+                                                minimumSize: const Size(
+                                                  kMinTapTarget,
+                                                  kMinTapTarget,
+                                                ),
+                                              ),
+                                              onPressed: () =>
+                                                  Navigator.pop(context),
+                                              child: Text(
+                                                'lexiChat.cancelButton'.tr(),
+                                              ),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () => Navigator.pop(
+                                                context,
+                                                controller.text.trim(),
+                                              ),
+                                              child: Text(
+                                                'lexiChat.saveButton'.tr(),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (renamed != null &&
+                                          renamed.isNotEmpty) {
+                                        await provider.renameSession(
                                           s.sessionId,
+                                          renamed,
                                         );
                                       }
-                                    },
-                                    itemBuilder: (_) => [
-                                      PopupMenuItem(
-                                        value: 'rename',
-                                        child: Text(
-                                          'lexiChat.renameAction'.tr(),
-                                        ),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text(
-                                          'lexiChat.deleteAction'.tr(),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.speed_rounded),
-                  title: Text('lexiChat.voiceSpeed'.tr()),
-                  trailing: Text(
-                    provider.ttsSpeedLabel,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: AppColorRoles.primary(isDark),
-                      fontWeight: FontWeight.w700,
-                    ),
+                                    }
+                                    if (value == 'delete') {
+                                      await provider.deleteSession(s.sessionId);
+                                    }
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 'rename',
+                                      child: Text('lexiChat.renameAction'.tr()),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('lexiChat.deleteAction'.tr()),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.speed_rounded),
+                title: Text('lexiChat.voiceSpeed'.tr()),
+                trailing: Text(
+                  provider.ttsSpeedLabel,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColorRoles.primary(isDark),
+                    fontWeight: FontWeight.w700,
                   ),
-                  enabled: provider.ttsEnabled,
-                  onTap: provider.cycleTtsSpeed,
                 ),
-                ListTile(
-                  leading: const Icon(Icons.psychology_alt_rounded),
-                  title: Text('lexiChat.memory.entry'.tr()),
-                  onTap: () {
-                    Navigator.pop(context);
-                    LexiMemorySheet.show(this.context);
-                  },
-                ),
-              ],
-            );
-          },
-        ),
+                enabled: provider.ttsEnabled,
+                onTap: provider.cycleTtsSpeed,
+              ),
+              ListTile(
+                leading: const Icon(Icons.psychology_alt_rounded),
+                title: Text('lexiChat.memory.entry'.tr()),
+                onTap: () {
+                  if (!inline) _scaffoldKey.currentState?.closeDrawer();
+                  LexiMemorySheet.show(this.context);
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1053,20 +1188,22 @@ class _LexiChatPageState extends State<LexiChatPage>
       builder: (context, provider, _) {
         if (provider.isLoading) {
           return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LottieLoadingWidget.medium(),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'lexiChat.startingConversation'.tr(),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isDark
-                        ? AppColors.textOnDarkMuted
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LottieLoadingWidget.medium(),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'lexiChat.startingConversation'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isDark
+                          ? AppColors.textOnDarkMuted
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         }
@@ -1076,6 +1213,101 @@ class _LexiChatPageState extends State<LexiChatPage>
             .toList(growable: false);
         final isResponding = provider.isLexiResponding;
 
+        if (provider.session == null && provider.error != null) {
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(provider.error!, textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => provider.restoreLatestSession(_userId),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text('common.retry'.tr()),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        if (_isStarter(messages) && !isResponding) {
+          final colors = Theme.of(context).colorScheme;
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  children: [
+                    Image.asset(
+                      'assets/badges/conversation-champion.png',
+                      width: 86,
+                      height: 86,
+                      excludeFromSemantics: true,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'lexiChat.statusIdle'.tr(),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (messages.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        child: Text(
+                          messages.first.content,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                height: 1.55,
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    for (final (i, label) in _quickReplies.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: colors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                            side: BorderSide(color: colors.outlineVariant),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            leading: Icon(
+                              const [
+                                Icons.forum_outlined,
+                                Icons.spellcheck_rounded,
+                                Icons.bolt_rounded,
+                              ][i],
+                              color: colors.primary,
+                            ),
+                            title: Text(
+                              label,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            trailing: Icon(
+                              Icons.north_east_rounded,
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                            onTap: _sessionBusy(provider)
+                                ? null
+                                : () => _sendQuickReply(_quickReplyPrompts[i]),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return ListView.builder(
           controller: _scrollController,
           padding: const EdgeInsets.symmetric(
@@ -1139,7 +1371,7 @@ class _LexiChatPageState extends State<LexiChatPage>
   }
 
   // ── Minimalist Input Bar ────────────────────────────────────────────────
-  Widget _buildInputBar(bool isDark) {
+  Widget _buildInputBar(bool isDark, bool compact) {
     if (_showVoicePanel) return _buildVoicePanelBar();
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -1238,7 +1470,9 @@ class _LexiChatPageState extends State<LexiChatPage>
                 ],
               ),
             ),
-          if (!_isVoiceActive) ...[
+          if (!_isVoiceActive &&
+              !compact &&
+              !_isStarter(context.watch<LexiChatProvider>().messages)) ...[
             Consumer<LexiChatProvider>(
               builder: (context, chat, _) {
                 final last = chat.messages.isEmpty ? null : chat.messages.last;
@@ -1314,7 +1548,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                     focusNode: _focusNode,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendMessage(),
-                    maxLines: 4,
+                    maxLines: compact ? 1 : 4,
                     minLines: 1,
                     inputFormatters: chatInputFormatters,
                     buildCounter: buildChatInputCounter,
@@ -1325,6 +1559,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                     ),
                     decoration: InputDecoration(
                       hintText: 'lexiChat.inputHint'.tr(),
+                      hintMaxLines: 1,
                       hintStyle: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(
                             color: isDark

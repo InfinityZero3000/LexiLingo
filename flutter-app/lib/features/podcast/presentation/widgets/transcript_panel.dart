@@ -58,10 +58,12 @@ class TranscriptPanel extends StatelessWidget {
                       color: scheme.primary,
                     ),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      'podcast.transcriptLabel'.tr(),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        'podcast.transcriptLabel'.tr(),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -188,7 +190,10 @@ class TranscriptPanel extends StatelessWidget {
             FilledButton.icon(
               onPressed: onGenerateTranscript,
               icon: const Icon(PhosphorIconsBold.sparkle, size: 18),
-              label: Text('podcast.generateTranscript'.tr()),
+              label: Text(
+                'podcast.generateTranscript'.tr(),
+                textAlign: TextAlign.center,
+              ),
               style: FilledButton.styleFrom(
                 minimumSize: const Size(44, 44),
                 textStyle: Theme.of(
