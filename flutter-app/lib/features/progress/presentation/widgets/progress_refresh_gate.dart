@@ -44,7 +44,10 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     widget.coordinator.addListener(_changed);
-    widget.coordinator.attach(_reload);
+    widget.coordinator.attach(
+      _reload,
+      reloadReviews: () => _reload(reviewsOnly: true),
+    );
   }
 
   void _changed() {
@@ -99,7 +102,7 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
     );
   }
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool reviewsOnly = false}) async {
     final epoch = widget.coordinator.sessionEpoch;
     // Due cards and cached leaderboards are learner projections too.
     Object? cacheError;
@@ -109,7 +112,7 @@ class _ProgressRefreshGateState extends State<ProgressRefreshGate>
       cacheError = error;
     }
     if (!mounted || epoch != widget.coordinator.sessionEpoch) return;
-    await UserSessionSync.refreshProgress(context);
+    await UserSessionSync.refreshProgress(context, reviewsOnly: reviewsOnly);
     if (cacheError != null) {
       throw StateError('Progress cache invalidation failed');
     }

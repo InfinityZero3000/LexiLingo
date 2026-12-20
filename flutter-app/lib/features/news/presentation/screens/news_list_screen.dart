@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
@@ -321,15 +322,18 @@ class _NewsListScreenState extends State<NewsListScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.network(
-                        article.imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: cefrColor.withValues(alpha: 0.1),
-                          child: Icon(
-                            Icons.article_rounded,
-                            size: 48,
-                            color: cefrColor,
+                      ThumbnailLayout(
+                        builder: (cacheWidth) => Image.network(
+                          article.imageUrl,
+                          cacheWidth: cacheWidth,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: cefrColor.withValues(alpha: 0.1),
+                            child: Icon(
+                              Icons.article_rounded,
+                              size: 48,
+                              color: cefrColor,
+                            ),
                           ),
                         ),
                       ),

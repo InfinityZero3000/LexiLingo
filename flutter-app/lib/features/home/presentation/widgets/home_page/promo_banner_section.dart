@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -65,11 +66,14 @@ class PromoBannerSection extends StatelessWidget {
                           ),
                           child: AspectRatio(
                             aspectRatio: 16 / 7,
-                            child: CachedNetworkImage(
-                              imageUrl: banner.imageUrl,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) =>
-                                  const SizedBox.shrink(),
+                            child: ThumbnailLayout(
+                              builder: (cacheWidth) => CachedNetworkImage(
+                                imageUrl: banner.imageUrl,
+                                memCacheWidth: cacheWidth,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) =>
+                                    const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),

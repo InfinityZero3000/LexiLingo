@@ -1,24 +1,34 @@
 import '../../domain/entities/review_session_entity.dart';
 import '../../domain/entities/user_vocabulary_entity.dart';
+import '../../domain/entities/vocabulary_item_entity.dart';
 import '../../domain/repositories/vocabulary_repository.dart';
 
-/// Preserve the server's ordering, including when only a few rows need IO.
+/// Resolve each missing item once per batch. Never cache learner rows or
+/// carry items across sessions. Two cards can share a word but not a rating.
 Future<List<ReviewCardEntity>> loadReviewCards(
   VocabularyRepository repository,
   List<UserVocabularyEntity> rows,
 ) async {
-  final cards = await Future.wait(
-    rows.map((row) async {
-      final embedded = row.item;
-      final item = embedded != null && embedded.id == row.vocabularyId
-          ? embedded
-          : (await repository.getVocabularyItem(
-              row.vocabularyId,
-            )).fold((_) => null, (value) => value);
-      return item == null
-          ? null
-          : ReviewCardEntity(userVocabulary: row, vocabularyItem: item);
-    }),
-  );
-  return cards.whereType<ReviewCardEntity>().toList();
+  final items = <String, VocabularyItemEntity>{
+    for (final row in rows)
+      if (row.item != null && row.item!.id == row.vocabularyId)
+        row.vocabularyId: row.item!,
+  };
+  final missing = {
+    for (final row in rows)
+      if (!items.containsKey(row.vocabularyId)) row.vocabularyId,
+  };
+  if (missing.isNotEmpty) {
+    await Future.wait(
+      missing.map((id) async {
+        final result = await repository.getVocabularyItem(id);
+        result.forEach((item) => items[id] = item);
+      }),
+    );
+  }
+  return [
+    for (final row in rows)
+      if (items[row.vocabularyId] case final item?)
+        ReviewCardEntity(userVocabulary: row, vocabularyItem: item),
+  ];
 }

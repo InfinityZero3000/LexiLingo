@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -83,11 +84,14 @@ class GameCard extends StatelessWidget {
             children: [
               // Background Image
               if (_bgImages[gameType] != null)
-                Image.network(
-                  _bgImages[gameType]!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      const SizedBox.shrink(),
+                ThumbnailLayout(
+                  builder: (cacheWidth) => Image.network(
+                    _bgImages[gameType]!,
+                    cacheWidth: cacheWidth,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
                 ),
               // Gradient Overlay
               Container(

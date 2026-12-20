@@ -32,7 +32,7 @@ class _FakeRepository extends MistakeNotebookRepository {
   }
 
   @override
-  Future<void> markReviewed(String id) async {
+  Future<List<MistakeNotebookEntry>> markReviewed(String id) async {
     marks++;
     await pending?.future;
     if (failMutation) throw StateError('write failed');
@@ -41,17 +41,20 @@ class _FakeRepository extends MistakeNotebookRepository {
       reviewedAt: DateTime(2026),
       reviewCount: 1,
     );
+    return sortMistakes(entries);
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<List<MistakeNotebookEntry>> delete(String id) async {
     entries.removeWhere((entry) => entry.id == id);
+    return sortMistakes(entries);
   }
 
   @override
-  Future<void> reopen(String id) async {
+  Future<List<MistakeNotebookEntry>> reopen(String id) async {
     final index = entries.indexWhere((entry) => entry.id == id);
     entries[index] = entries[index].copyWith(clearReviewedAt: true);
+    return sortMistakes(entries);
   }
 }
 
@@ -172,7 +175,7 @@ void main() {
   });
 
   testWidgets(
-    'rapid reviews serialize writes and only refresh the local list',
+    'rapid reviews publish committed rows without reading the list again',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1;
@@ -200,13 +203,13 @@ void main() {
       expect(repo.marks, 2);
       expect(repo.entries.map((entry) => entry.reviewCount), [1, 1]);
       expect(find.text('mistakeNotebook.reopen'), findsNWidgets(2));
-      expect(repo.localLoads, 2);
+      expect(repo.localLoads, 0);
       expect(repo.loads, 1);
 
       await tester.tap(find.byTooltip('common.refresh'));
       await tester.pumpAndSettle();
       expect(repo.loads, 2);
-      expect(repo.localLoads, 2);
+      expect(repo.localLoads, 0);
       expect(FxFrameMonitor.instance.activeEffects, 0);
     },
   );

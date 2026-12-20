@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
 import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.dart';
@@ -55,11 +56,13 @@ class ShopItemIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pixels = ThumbnailLayout.decodeWidth(context, size);
     final asset = shopItemAsset(item.effectType, item.effects);
     final bundled = asset == null
         ? fallback
         : Image.asset(
             asset,
+            cacheWidth: pixels != null && pixels < 256 ? pixels : null,
             width: size,
             height: size,
             errorBuilder: (_, _, _) => fallback,
@@ -68,6 +71,7 @@ class ShopItemIcon extends StatelessWidget {
     if (custom.kind != BadgeImageKind.network) return bundled;
     return Image.network(
       custom.value!,
+      cacheWidth: pixels,
       width: size,
       height: size,
       fit: BoxFit.contain,

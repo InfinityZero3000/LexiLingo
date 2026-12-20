@@ -1,6 +1,8 @@
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/services/user_scope_service.dart';
@@ -69,34 +71,33 @@ class MistakeNotebookRepository {
     await _syncOrQueue({'type': 'upsert', 'entry': nextEntry.toJson()});
   }
 
-  Future<void> markReviewed(String id) async {
+  // Return the persisted ordering to the caller. Reading preferences again
+  // would decode and sort the entire notebook twice for a single action.
+  Future<List<MistakeNotebookEntry>> markReviewed(String id) async {
     final entries = (await _getLocalEntries()).toList();
     final index = entries.indexWhere((entry) => entry.id == id);
-    if (index == -1) return;
+    if (index == -1) return entries;
 
     entries[index] = entries[index].copyWith(
       reviewedAt: DateTime.now(),
       reviewCount: entries[index].reviewCount + 1,
     );
-    await _saveEntries(sortMistakes(entries));
-    await _syncOrQueue({'type': 'review', 'id': id});
+    return _commit(sortMistakes(entries), 'review', id);
   }
 
-  Future<void> reopen(String id) async {
+  Future<List<MistakeNotebookEntry>> reopen(String id) async {
     final entries = (await _getLocalEntries()).toList();
     final index = entries.indexWhere((entry) => entry.id == id);
-    if (index == -1) return;
+    if (index == -1) return entries;
 
     entries[index] = entries[index].copyWith(clearReviewedAt: true);
-    await _saveEntries(sortMistakes(entries));
-    await _syncOrQueue({'type': 'reopen', 'id': id});
+    return _commit(sortMistakes(entries), 'reopen', id);
   }
 
-  Future<void> delete(String id) async {
+  Future<List<MistakeNotebookEntry>> delete(String id) async {
     final entries = (await _getLocalEntries()).toList();
     entries.removeWhere((entry) => entry.id == id);
-    await _saveEntries(entries);
-    await _syncOrQueue({'type': 'delete', 'id': id});
+    return _commit(entries, 'delete', id);
   }
 
   Future<void> clearReviewed() async {
@@ -122,7 +123,10 @@ class MistakeNotebookRepository {
 
   Future<List<MistakeNotebookEntry>> _getLocalEntries() async {
     final prefs = await _prefsFactory();
-    final raw = prefs.getString(await _scopedKey(_storageKey));
+    return _decodeEntries(prefs.getString(await _scopedKey(_storageKey)));
+  }
+
+  List<MistakeNotebookEntry> _decodeEntries(String? raw) {
     if (raw == null || raw.isEmpty) return const [];
 
     try {
@@ -139,12 +143,28 @@ class MistakeNotebookRepository {
     }
   }
 
-  Future<void> _saveEntries(List<MistakeNotebookEntry> entries) async {
+  Future<({SharedPreferences prefs, String key, String raw})> _saveEntries(
+    List<MistakeNotebookEntry> entries,
+  ) async {
     final prefs = await _prefsFactory();
-    await prefs.setString(
-      await _scopedKey(_storageKey),
-      jsonEncode(entries.map((entry) => entry.toJson()).toList()),
-    );
+    final key = await _scopedKey(_storageKey);
+    final raw = jsonEncode(entries.map((entry) => entry.toJson()).toList());
+    await prefs.setString(key, raw);
+    return (prefs: prefs, key: key, raw: raw);
+  }
+
+  Future<List<MistakeNotebookEntry>> _commit(
+    List<MistakeNotebookEntry> entries,
+    String type,
+    String id,
+  ) async {
+    final saved = await _saveEntries(entries);
+    await _syncOrQueue({'type': type, 'id': id});
+    // A different route or web tab can write while the server is responding.
+    // Decode again only if the same learner's stored snapshot changed.
+    if (kIsWeb) await saved.prefs.reload();
+    final current = saved.prefs.getString(saved.key);
+    return current == saved.raw ? entries : _decodeEntries(current);
   }
 
   Future<void> _syncOrQueue(Map<String, dynamic> op) async {

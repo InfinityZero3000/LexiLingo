@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -45,18 +46,22 @@ class YouTubeThumbnail extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        CachedNetworkImage(
-          imageUrl: primaryUrl,
-          fit: BoxFit.cover,
-          placeholder: (_, _) => blank,
-          errorWidget: (_, _, _) => primaryUrl == fallbackUrl
-              ? blank
-              : CachedNetworkImage(
-                  imageUrl: fallbackUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (_, _) => blank,
-                  errorWidget: (_, _, _) => blank,
-                ),
+        ThumbnailLayout(
+          builder: (cacheWidth) => CachedNetworkImage(
+            imageUrl: primaryUrl,
+            memCacheWidth: cacheWidth,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => blank,
+            errorWidget: (_, _, _) => primaryUrl == fallbackUrl
+                ? blank
+                : CachedNetworkImage(
+                    imageUrl: fallbackUrl,
+                    memCacheWidth: cacheWidth,
+                    fit: BoxFit.cover,
+                    placeholder: (_, _) => blank,
+                    errorWidget: (_, _, _) => blank,
+                  ),
+          ),
         ),
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -353,6 +358,10 @@ class YouTubeChannelAvatar extends StatelessWidget {
                             dimension: _diameter - 10,
                             child: _hasImage
                                 ? CachedNetworkImage(
+                                    memCacheWidth: ThumbnailLayout.decodeWidth(
+                                      context,
+                                      _diameter - 10,
+                                    ),
                                     imageUrl: youTubeProxiedUrl(
                                       channel.thumbnail,
                                     ),

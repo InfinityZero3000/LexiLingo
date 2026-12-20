@@ -239,6 +239,86 @@ void main() {
         }).toEntity();
 
     test(
+      'partial rows share a lookup but keep separate ratings in order',
+      () async {
+        final repo = _RecordingVocabularyRepository()
+          ..due = [due('first'), embedded('other'), due('last')];
+        final provider = build(repo);
+        addTearDown(provider.dispose);
+
+        await provider.startReviewSession();
+        expect(repo.detailReads, ['vocabulary-1']);
+        final cards = provider.currentSession!.cards;
+        expect(cards.map((card) => card.userVocabulary.id), [
+          'first',
+          'uv-other',
+          'last',
+        ]);
+        expect(cards.map((card) => card.vocabularyItem.word), [
+          'discover',
+          'word-other',
+          'discover',
+        ]);
+        for (final _ in cards) {
+          await provider.submitReview(ReviewQuality.good);
+        }
+        expect(repo.sent, ['first', 'uv-other', 'last']);
+      },
+    );
+
+    test(
+      'a later embedded deck item resolves earlier partial rows locally',
+      () async {
+        final repo = _RecordingVocabularyRepository()
+          ..due = [due('first'), embedded('other'), embedded('vocabulary-1')];
+        final provider = build(repo);
+        addTearDown(provider.dispose);
+
+        await provider.startDeckSession(deckId: 'deck');
+        expect(repo.detailReads, isEmpty);
+        final cards = provider.currentSession!.cards;
+        expect(cards.map((card) => card.userVocabulary.id), [
+          'first',
+          'uv-other',
+          'uv-vocabulary-1',
+        ]);
+        expect(cards.map((card) => card.vocabularyItem.word), [
+          'word-vocabulary-1',
+          'word-other',
+          'word-vocabulary-1',
+        ]);
+      },
+    );
+
+    test(
+      'a shared failure skips only its own rows and retries next session',
+      () async {
+        final repo = _RecordingVocabularyRepository()
+          ..missingItems.add('vocabulary-1')
+          ..due = [embedded('a'), due('first'), embedded('b'), due('last')];
+        final provider = build(repo);
+        addTearDown(provider.dispose);
+
+        await provider.startReviewSession();
+        expect(repo.detailReads, ['vocabulary-1']);
+        expect(provider.currentSession!.totalCards, 2);
+        expect(provider.currentSession!.cards.map((c) => c.userVocabulary.id), [
+          'uv-a',
+          'uv-b',
+        ]);
+
+        repo
+          ..missingItems.clear()
+          ..due = [due('fresh')];
+        await provider.startReviewSession();
+        expect(repo.detailReads, ['vocabulary-1', 'vocabulary-1']);
+        final card = provider.currentSession!.cards.single;
+        expect(card.userVocabulary.id, 'fresh');
+        expect(card.vocabularyItem.word, 'discover');
+      },
+    );
+
+    test(
       '50 embedded cards cross batches in order without detail reads',
       () async {
         final repo = _RecordingVocabularyRepository()

@@ -160,18 +160,14 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     });
   }
 
-  Future<void> _loadEntries({
-    bool showSpinner = true,
-    String? marked,
-    bool localOnly = false,
-  }) async {
+  Future<void> _loadEntries({bool showSpinner = true}) async {
     final request = ++_request;
     final learner = _learner;
     if (showSpinner && _entries.isEmpty) setState(() => _isLoading = true);
     var failed = false;
     var entries = _entries;
     try {
-      entries = await widget.repository.getEntries(localOnly: localOnly);
+      entries = await widget.repository.getEntries();
     } catch (_) {
       failed = true;
     }
@@ -188,7 +184,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
       );
     }
     setState(() {
-      if (!failed) _replaceEntries(entries, marked);
+      if (!failed) _replaceEntries(entries, null);
       _loadFailed = failed && entries.isEmpty;
       _isLoading = false;
     });
@@ -196,7 +192,8 @@ class _MistakeNotebookPageState extends State<_Notebook> {
 
   Future<void> _mutate(
     String id,
-    Future<void> Function(MistakeNotebookRepository) change, {
+    Future<List<MistakeNotebookEntry>> Function(MistakeNotebookRepository)
+    change, {
     bool reviewing = false,
   }) async {
     if (!_pending.add(id)) return;
@@ -214,21 +211,17 @@ class _MistakeNotebookPageState extends State<_Notebook> {
         await previous;
         // A back gesture cancels presentation, not an accepted review.
         if (learner != auth?.currentUser?.id) return;
-        var saved = false;
+        final List<MistakeNotebookEntry> updated;
         try {
-          await change(repository);
-          saved = true;
+          updated = await change(repository);
         } catch (_) {
           if (!mounted || learner != _learner) return;
           AppNotifier.error('errors.submitFailed'.tr());
+          await _loadEntries(showSpinner: false);
+          return;
         }
-        if (mounted && learner == _learner) {
-          await _loadEntries(
-            showSpinner: false,
-            localOnly: saved,
-            marked: saved && reviewing ? id : null,
-          );
-        }
+        if (!mounted || learner != _learner) return;
+        setState(() => _replaceEntries(updated, reviewing ? id : null));
       } finally {
         _pending.remove(id);
       }
