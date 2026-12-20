@@ -5,6 +5,16 @@ import 'package:lexilingo_app/features/progress/domain/entities/weekly_progress_
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
+String _weekday(BuildContext context, DailyProgressEntity day) {
+  final language = Localizations.localeOf(context).languageCode;
+  if (language == 'vi') {
+    return day.date.weekday == DateTime.sunday
+        ? 'CN'
+        : 'T${day.date.weekday + 1}';
+  }
+  return DateFormat.E(language == 'en' ? 'en_US' : language).format(day.date);
+}
+
 /// 7-day XP trend line chart using fl_chart.
 class XpLineChart extends StatelessWidget {
   final WeeklyProgressEntity weeklyProgress;
@@ -83,15 +93,23 @@ class XpLineChart extends StatelessWidget {
                   }
                   return Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      days[i].day,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: days[i].isToday
-                            ? primary
-                            : AppColorRoles.textMuted(isDark),
-                        fontWeight: days[i].isToday
-                            ? FontWeight.w700
-                            : FontWeight.normal,
+                    child: SizedBox(
+                      width: 34,
+                      height: 18,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _weekday(context, days[i]),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: days[i].isToday
+                                    ? primary
+                                    : AppColorRoles.textMuted(isDark),
+                                fontWeight: days[i].isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                        ),
                       ),
                     ),
                   );
@@ -218,15 +236,23 @@ class LessonsBarChart extends StatelessWidget {
                   }
                   return Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      days[i].day,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: days[i].isToday
-                            ? primary
-                            : AppColorRoles.textMuted(isDark),
-                        fontWeight: days[i].isToday
-                            ? FontWeight.w700
-                            : FontWeight.normal,
+                    child: SizedBox(
+                      width: 34,
+                      height: 18,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _weekday(context, days[i]),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: days[i].isToday
+                                    ? primary
+                                    : AppColorRoles.textMuted(isDark),
+                                fontWeight: days[i].isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                        ),
                       ),
                     ),
                   );
@@ -295,50 +321,77 @@ class WeekActivityHeatmap extends StatelessWidget {
     final days = weeklyProgress.weekProgress;
     final primary = AppColorRoles.primary(isDark);
 
+    final peak = weeklyProgress.maxDailyXP;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: days.map((day) {
-        final intensity = day.progressPercentage;
-        final hasActivity = day.hasActivity;
+        final intensity = peak > 0 ? day.xpEarned / peak : 0.0;
+        // The weekly endpoint counts active days by positive XP.
+        final hasActivity = day.xpEarned > 0;
 
         return Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: hasActivity
-                        ? primary.withValues(
-                            alpha: (0.2 + intensity * 0.7).clamp(0.2, 0.9),
-                          )
-                        : (isDark
-                              ? AppColors.onGradient.withValues(alpha: 0.07)
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.shadow.withValues(alpha: 0.05)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${day.xpEarned}',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Tooltip(
+                  message:
+                      '${MaterialLocalizations.of(context).formatShortDate(day.date)} · ${day.xpEarned} XP',
+                  child: AnimatedContainer(
+                    width: double.infinity,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: hasActivity
+                          ? primary.withValues(
+                              alpha: (0.2 + intensity * 0.7).clamp(0.2, 0.9),
+                            )
+                          : (isDark
+                                ? AppColors.onGradient.withValues(alpha: 0.07)
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.shadow.withValues(alpha: 0.05)),
 
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: day.isToday
-                        ? Border.all(color: primary, width: 2)
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: day.isToday
+                          ? Border.all(color: primary, width: 2)
+                          : null,
+                    ),
+                    child: day.goalMet
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: intensity > .65
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : Theme.of(context).colorScheme.onSurface,
+                          )
                         : null,
                   ),
-                  child: day.goalMet
-                      ? Icon(Icons.check_rounded, size: 14, color: primary)
-                      : null,
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  day.day.substring(0, 1),
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: day.isToday
-                        ? FontWeight.w700
-                        : FontWeight.normal,
-                    color: day.isToday
-                        ? primary
-                        : AppColorRoles.textMuted(isDark),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _weekday(context, day),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontWeight: day.isToday
+                          ? FontWeight.w700
+                          : FontWeight.normal,
+                      color: day.isToday
+                          ? primary
+                          : AppColorRoles.textMuted(isDark),
+                    ),
                   ),
                 ),
               ],

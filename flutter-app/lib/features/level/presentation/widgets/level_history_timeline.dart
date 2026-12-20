@@ -56,7 +56,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
         children: [
           Text(
             'profile.levelJourney'.tr(),
-            style: theme.textTheme.titleSmall?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -103,11 +103,12 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
     final next = provider.nextLevel;
     // The exam starts above the certified level, not the working one.
     final certified = _cefrOrder.indexOf(provider.certifiedLevel.toUpperCase());
-    final target = next != null && certified >= 0 && certified < _cefrOrder.length - 1
+    final target =
+        next != null && certified >= 0 && certified < _cefrOrder.length - 1
         ? _cefrOrder[certified + 1]
         : null;
 
-    return Column(
+    final journey = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
@@ -139,16 +140,56 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
           color: _lastColor(theme.colorScheme, history, steps),
         ),
         const SizedBox(height: 10),
-        if (target != null)
-          _ReadyRow(level: target, onTake: _takeTest)
-        else
+        if (!provider.levelVerified) ...[
           Text(
-            'profile.levelTestRule'.tr(),
+            'profile.levelUnverifiedValue'.tr(
+              namedArgs: {
+                'level': provider.assessedLevel,
+                'certified': provider.certifiedLevel,
+              },
+            ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: 10),
+        ],
       ],
+    );
+    final action = target != null
+        ? FilledButton.icon(
+            key: ValueKey('level-exam-$target'),
+            onPressed: _takeTest,
+            icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
+            label: Text(
+              'profile.levelTestReady'.tr(namedArgs: {'level': target}),
+            ),
+          )
+        : Text(
+            'profile.levelTestRule'.tr(),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth >=
+            680 * MediaQuery.textScalerOf(context).scale(1)) {
+          return Row(
+            spacing: 20,
+            children: [
+              Expanded(flex: 2, child: journey),
+              Flexible(
+                child: Align(alignment: Alignment.centerRight, child: action),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [journey, action],
+        );
+      },
     );
   }
 
@@ -315,42 +356,6 @@ class _LastChange extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ReadyRow extends StatelessWidget {
-  const _ReadyRow({required this.level, required this.onTake});
-
-  final String level;
-  final VoidCallback onTake;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.only(left: 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'profile.levelTestReady'.tr(namedArgs: {'level': level}),
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: onTake,
-            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-            child: Text('profile.levelTestTake'.tr()),
-          ),
-        ],
-      ),
     );
   }
 }
