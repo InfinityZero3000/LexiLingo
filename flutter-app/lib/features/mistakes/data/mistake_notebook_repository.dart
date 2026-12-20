@@ -24,8 +24,13 @@ class MistakeNotebookRepository {
        _remoteDataSource = remoteDataSource,
        _syncEnabled = syncEnabled;
 
-  Future<List<MistakeNotebookEntry>> getEntries() async {
+  Future<List<MistakeNotebookEntry>> getEntries({
+    bool localOnly = false,
+  }) async {
     final localEntries = await _getLocalEntries();
+    // Writes persist the complete sorted snapshot before sync or enqueue.
+    // Only opening and explicit refresh need to fetch every remote page.
+    if (localOnly) return localEntries;
     final remote = _remote;
     if (remote == null) return localEntries;
 
@@ -37,7 +42,7 @@ class MistakeNotebookRepository {
       )).where((entry) => !pendingIds.contains(entry.id)).toList();
       final merged = _mergeEntries(localEntries, remoteEntries);
       await _saveEntries(merged);
-      return sortMistakes(merged);
+      return merged;
     } catch (_) {
       return localEntries;
     }

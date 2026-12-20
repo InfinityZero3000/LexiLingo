@@ -24,7 +24,6 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   int _lastTabIndex = 0;
-  bool _didPrecacheRankingAssets = false;
   bool _isLoadingInitialRankTab = true;
   LeaderboardEntryEntity? _selectedLeaderboardEntry;
 
@@ -46,24 +45,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
     _tabController.addListener(_onTabChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadInitialRankTab();
+      if (mounted) _loadInitialRankTab();
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-
-    if (_didPrecacheRankingAssets) return;
-    _didPrecacheRankingAssets = true;
-
-    precacheImage(
-      const AssetImage('assets/ranking/honor-ranking.webp'),
-      context,
-    );
-    for (final league in _leagues) {
-      precacheImage(AssetImage(rankVisualDataFor(league).assetPath), context);
-    }
   }
 
   Future<void> _loadInitialRankTab() async {
@@ -276,6 +259,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                               height: layout.artHeight,
                               child: Image.asset(
                                 'assets/ranking/honor-ranking.webp',
+                                // Compact layouts never request the podium artwork.
+                                cacheWidth:
+                                    (constraints.maxWidth *
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ))
+                                        .ceil()
+                                        .clamp(1, 941),
                                 fit: BoxFit.fitWidth,
                                 alignment: Alignment.topCenter,
                                 filterQuality: FilterQuality.medium,

@@ -112,8 +112,15 @@ class RankAssetIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = rankVisualDataFor(rank);
+    // Quantize small variants to avoid a distinct decode for each icon size.
+    final pixels = size * iconScale * MediaQuery.devicePixelRatioOf(context);
     final icon = Image.asset(
       data.assetPath,
+      cacheWidth: pixels <= 64
+          ? 64
+          : pixels <= 128
+          ? 128
+          : null,
       width: size,
       height: size,
       fit: BoxFit.contain,
