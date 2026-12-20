@@ -86,6 +86,7 @@ class _ProficiencyRadarChartState extends State<ProficiencyRadarChart>
           child: CustomPaint(
             size: Size(widget.size, widget.size),
             painter: _RadarChartPainter(
+              fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
               scores: widget.scores,
               progress: _animation.value,
               fillColor: widget.fillColor,
@@ -115,7 +116,9 @@ class _RadarChartPainter extends CustomPainter {
   final Color gridColor;
   final Color labelColor;
 
+  final String? fontFamily;
   _RadarChartPainter({
+    required this.fontFamily,
     required this.scores,
     required this.progress,
     required this.fillColor,
@@ -302,6 +305,7 @@ class _RadarChartPainter extends CustomPainter {
         text: TextSpan(
           text: scoreText,
           style: TextStyle(
+            fontFamily: fontFamily,
             color: strokeColor,
             fontSize: 12,
             fontWeight: FontWeight.bold,
@@ -315,6 +319,7 @@ class _RadarChartPainter extends CustomPainter {
         text: TextSpan(
           text: entries[i].key,
           style: TextStyle(
+            fontFamily: fontFamily,
             color: labelColor,
             fontSize: 10,
             fontWeight: FontWeight.w500,
@@ -349,6 +354,10 @@ class _RadarChartPainter extends CustomPainter {
   bool shouldRepaint(covariant _RadarChartPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.scores != scores ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.labelColor != labelColor ||
+        oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.fontFamily != fontFamily ||
         oldDelegate.fillColor != fillColor;
   }
 }

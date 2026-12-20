@@ -32,7 +32,7 @@ class _BadgeRepo implements AchievementRepository {
   final badges = Completer<List<UserAchievementEntity>>();
 
   @override
-  Future<List<UserAchievementEntity>> getRecentBadges({int limit = 4}) =>
+  Future<List<UserAchievementEntity>> getMyAchievements() =>
       badges.future;
 
   @override

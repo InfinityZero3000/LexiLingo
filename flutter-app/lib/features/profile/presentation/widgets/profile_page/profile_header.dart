@@ -1,5 +1,5 @@
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
-import 'package:lexilingo_app/core/widgets/tap_target.dart';
+import 'level_progress_card.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/features/gamification/gamification.dart';
@@ -29,45 +29,6 @@ String formatMemberSince(BuildContext context, DateTime? createdAt) {
   );
 }
 
-IconData tierIcon(String tierCode) {
-  switch (tierCode) {
-    case 'A1':
-      return Icons.eco;
-    case 'A2':
-      return Icons.spa;
-    case 'B1':
-      return Icons.bolt;
-    case 'B2':
-      return Icons.rocket_launch;
-    case 'C1':
-      return Icons.workspace_premium;
-    case 'C2':
-      return Icons.diamond;
-    default:
-      return Icons.star;
-  }
-}
-
-Color tierColor(BuildContext context, String tierCode) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  switch (tierCode) {
-    case 'A1':
-      return context.status.success;
-    case 'A2':
-      return AppColors.teal;
-    case 'B1':
-      return AppColorRoles.primary(isDark);
-    case 'B2':
-      return AppColorRoles.primaryDeep(isDark);
-    case 'C1':
-      return AppColors.purple;
-    case 'C2':
-      return context.status.warning;
-    default:
-      return AppColorRoles.primary(isDark);
-  }
-}
-
 class ProfileHeader extends StatelessWidget {
   final UserEntity? user;
   final VoidCallback onProfileEdited;
@@ -78,430 +39,181 @@ class ProfileHeader extends StatelessWidget {
     required this.onProfileEdited,
   });
 
+  Future<void> _edit(BuildContext context) async {
+    final changed = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+    );
+    if (changed == true && context.mounted) onProfileEdited();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final accent = AppColorRoles.primary(isDark);
-    return Consumer<LevelProvider>(
-      builder: (context, levelProvider, child) {
-        // Use numeric level progress, not CEFR-based
-        final progress = levelProvider.displayLevelProgress;
-
-        return Container(
-          margin: const EdgeInsets.all(AppSpacing.lg),
-          child: Stack(
-            children: [
-              // Glassmorphic Background Card
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        (isDark
-                                ? accent
-                                : Theme.of(context).colorScheme.primary)
-                            .withValues(alpha: 0.15),
-                        (isDark
-                                ? accent
-                                : Theme.of(context).colorScheme.primary)
-                            .withValues(alpha: 0.1),
-                        AppColors.surfaceLight.withValues(alpha: 0.05),
-                      ],
+    final level = context.watch<LevelProvider>();
+    final cefr = level.proficiencyLevel;
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    glass.AnimatedProgressRing(
+                      progress: LevelCalculator.numericLevelProgressPercent(
+                        level.totalXp,
+                      ),
+                      size: 72,
+                      strokeWidth: 4,
+                      gradientColors: [accent, AppColors.purple],
+                      child: ClipOval(
+                        child: NetworkAvatarImage(
+                          imageUrl: user?.avatarUrl,
+                          fit: BoxFit.cover,
+                          width: 62,
+                          height: 62,
+                          fallback: ColoredBox(
+                            color: theme.colorScheme.primaryContainer,
+                            child: SizedBox.square(
+                              dimension: 62,
+                              child: Icon(
+                                Icons.person_rounded,
+                                size: 34,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surface.withValues(alpha: 0.2),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            (isDark
-                                    ? accent
-                                    : Theme.of(context).colorScheme.primary)
-                                .withValues(alpha: 0.12),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      // Avatar with animated progress ring
-                      Stack(
-                        alignment: Alignment.center,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Progress Ring
-                          glass.AnimatedProgressRing(
-                            progress: progress,
-                            size: 104,
-                            strokeWidth: 5,
-                            gradientColors: [
-                              isDark
-                                  ? accent
-                                  : Theme.of(context).colorScheme.primary,
-
-                              isDark
-                                  ? accent
-                                  : Theme.of(context).colorScheme.primary,
-
-                              AppColors.purple,
-                            ],
-                            child: Container(
-                              width: 88,
-                              height: 88,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surface.withValues(alpha: 0.5),
-                                  width: 2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        (isDark
-                                                ? accent
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary)
-                                            .withValues(alpha: 0.3),
-                                    blurRadius: 16,
-                                    spreadRadius: 3,
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: NetworkAvatarImage(
-                                  imageUrl: user?.avatarUrl,
-                                  fit: BoxFit.cover,
-                                  width: 88,
-                                  height: 88,
-                                  fallback: Container(
-                                    color:
-                                        (isDark
-                                                ? accent
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary)
-                                            .withValues(alpha: 0.2),
-                                    child: Icon(
-                                      Icons.person,
-                                      size: 40,
-                                      color: isDark
-                                          ? accent
-                                          : Theme.of(
-                                              context,
-                                            ).colorScheme.primary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      // User Name, with the verified tick beside it
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              user?.displayName ?? 'profile.guestUser'.tr(),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: -0.5,
-                                  ),
-                            ),
-                          ),
-                          if (user?.isVerified == true) ...[
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.verified,
-                              size: 22,
-                              color: accent,
-                              semanticLabel: 'profile.emailVerified'.tr(),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Email
-                      if (user != null)
-                        Text(
-                          user!.email,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppColorRoles.textSecondary(isDark),
-                              ),
-                        ),
-                      // Unverified: say so here, and lead to the resend button.
-                      if (user != null && !user!.isVerified) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        TapTarget(
-                          onTap: () async {
-                            final result = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const EditProfileScreen(),
-                              ),
-                            );
-                            if (result == true) onProfileEdited();
-                          },
-                          child: StatusPill(
-                            label: 'profile.emailNotVerified'.tr(),
-                            tone: StatusTone.warning,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.md),
-                      // Level Badge + CEFR Proficiency Badge
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          // Numeric Level badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: AppSpacing.sm,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: AppColorRoles.primaryGradient(isDark),
-                              ),
-                              borderRadius: BorderRadius.circular(AppRadius.lg),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      (isDark
-                                              ? accent
-                                              : Theme.of(
-                                                  context,
-                                                ).colorScheme.primary)
-                                          .withValues(alpha: 0.4),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.workspace_premium_rounded,
-                                  color: AppColors.surfaceLight,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'profile.level'.tr(
-                                    namedArgs: {
-                                      'level': '${levelProvider.displayLevel}',
-                                    },
-                                  ),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: AppColors.surfaceLight,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // CEFR Proficiency Badge. The level name
-                          // moved to a tooltip so badges fit cleanly.
-                          Tooltip(
-                            message: levelProvider.proficiencyName,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.md,
-                                vertical: AppSpacing.sm,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tierColor(
-                                  context,
-                                  levelProvider.proficiencyLevel,
-                                ).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.lg,
-                                ),
-                                border: Border.all(
-                                  color: tierColor(
-                                    context,
-                                    levelProvider.proficiencyLevel,
-                                  ).withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    tierIcon(levelProvider.proficiencyLevel),
-                                    size: 14,
-                                    color: tierColor(
-                                      context,
-                                      levelProvider.proficiencyLevel,
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  Text(
-                                    levelProvider.proficiencyLevel,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: tierColor(
-                                            context,
-                                            levelProvider.proficiencyLevel,
-                                          ),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                  ),
-                                  // Chosen, not yet confirmed by a test.
-                                  if (!levelProvider.levelVerified) ...[
-                                    const SizedBox(width: AppSpacing.xs),
-                                    Tooltip(
-                                      message: 'profile.levelUnverifiedValue'
-                                          .tr(
-                                            namedArgs: {
-                                              'level': levelProvider
-                                                  .proficiencyLevel,
-                                              'certified':
-                                                  levelProvider.certifiedLevel,
-                                            },
-                                          ),
-                                      child: Icon(
-                                        Icons.help_outline_rounded,
-                                        size: 14,
-                                        color: tierColor(
-                                          context,
-                                          levelProvider.proficiencyLevel,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        formatMemberSince(context, user?.createdAt),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColorRoles.textSecondary(isDark),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      // Edit Profile Button
-                      TapTarget(
-                        onTap: () async {
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const EditProfileScreen(),
-                            ),
-                          );
-                          if (result == true) {
-                            onProfileEdited(); // Refresh after edit
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: AppSpacing.sm,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: AppColorRoles.primaryGradient(isDark),
-                            ),
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                            boxShadow: [
-                              BoxShadow(
-                                color:
-                                    (isDark
-                                            ? accent
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.primary)
-                                        .withValues(alpha: 0.3),
-                                blurRadius: 8,
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          Row(
                             children: [
-                              Icon(
-                                Icons.edit,
-                                color: AppColors.surfaceLight,
-                                size: 14,
-                              ),
-                              SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'profile.editProfile'.tr(),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: AppColors.surfaceLight,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                  maxLines: 1,
+                                  user?.displayName ?? 'profile.guestUser'.tr(),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -.4,
+                                  ),
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              if (user?.isVerified == true) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.verified,
+                                  size: 18,
+                                  color: accent,
+                                  semanticLabel: 'profile.emailVerified'.tr(),
+                                ),
+                              ],
                             ],
                           ),
+                          if (user != null)
+                            Text(
+                              user!.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColorRoles.textSecondary(isDark),
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            formatMemberSince(context, user?.createdAt),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'profile.editProfile'.tr(),
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: () => _edit(context),
+                    ),
+                  ],
+                ),
+                if (user != null && !user!.isVerified)
+                  TextButton(
+                    onPressed: () => _edit(context),
+                    child: StatusPill(
+                      label: 'profile.emailNotVerified'.tr(),
+                      tone: StatusTone.warning,
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Tooltip(
+                      message: level.rankName,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LeaderboardScreen(),
+                          ),
+                        ),
+                        child: RankAssetIcon(
+                          rank: level.rank,
+                          size: 56,
+                          decorated: false,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      // Social Stats Row
-                      const SocialStatsRow(),
-                    ],
-                  ),
-                ),
-              ),
-              // Rank image at top right
-              Positioned(
-                top: 12,
-                right: 12,
-                child: Tooltip(
-                  message: levelProvider.rankName,
-                  child: TapTarget(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const LeaderboardScreen(),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            level.rankName,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            level.levelVerified
+                                ? 'CEFR $cefr'
+                                : 'profile.levelUnverifiedValue'.tr(
+                                    namedArgs: {
+                                      'level': cefr,
+                                      'certified': level.certifiedLevel,
+                                    },
+                                  ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: RankAssetIcon(
-                      rank: levelProvider.rank,
-                      size: 40,
-                      decorated: false,
-                    ),
-                  ),
+                  ],
                 ),
-              ),
-            ],
+                const Divider(height: 24),
+                const SocialStatsRow(),
+              ],
+            ),
           ),
-        );
-      },
+          const ProfileXpStrip(),
+        ],
+      ),
     );
   }
 }
