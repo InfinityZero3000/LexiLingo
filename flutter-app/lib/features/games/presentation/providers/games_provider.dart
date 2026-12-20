@@ -51,6 +51,9 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
 
   // ── XP/Profile State ──────────────────────────────────────────────────────
   XPProfile? _xpProfile;
+  int _profileRequest = 0;
+  String? _xpProfileError;
+  String? get xpProfileError => _xpProfileError;
   XPAwardResult? _lastXPResult;
   GameAwardStatus _awardStatus = GameAwardStatus.idle;
   String? _awardError;
@@ -98,20 +101,21 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
 
   // ── Load XP Profile ───────────────────────────────────────────────────────
 
+  // The hub may refresh in the background while a game is already running.
+  // Never publish profile failures into the active game's loading state.
   Future<void> loadXPProfile() async {
-    final epoch = resetEpoch;
-    _setLoading(true);
+    final request = ++_profileRequest;
+    _xpProfileError = null;
+    notifyListeners();
     try {
       final loaded = await _repository.getXPProfile();
-      if (isStale(epoch)) return;
+      if (request != _profileRequest) return;
       _xpProfile = loaded;
-      _error = null;
     } catch (e) {
-      if (isStale(epoch)) return;
-      _error = userErrorText(e);
-    } finally {
-      if (!isStale(epoch)) _setLoading(false);
+      if (request != _profileRequest) return;
+      _xpProfileError = userErrorText(e);
     }
+    notifyListeners();
   }
 
   // ── Load Leaderboard ──────────────────────────────────────────────────────
@@ -421,6 +425,8 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
         );
       }
       if (_xpProfile != null) {
+        _profileRequest++;
+        _xpProfileError = null;
         _xpProfile = _xpProfile!.copyWith(
           totalXp: result.newTotalXp,
           numericLevel: result.newLevel,
@@ -483,6 +489,8 @@ class GamesProvider extends ChangeNotifier with ResetEpoch {
     _spellingBee = null;
     _grammarQuiz = null;
     _hangman = null;
+    _profileRequest++;
+    _xpProfileError = null;
     _xpProfile = null;
     _leaderboard = [];
     _currentUserLeaderboard = null;
