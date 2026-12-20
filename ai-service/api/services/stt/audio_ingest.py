@@ -9,6 +9,28 @@ from api.services.stt.errors import STTErrorCode, STTProtocolError
 
 HEADER = struct.Struct(">BBIQ")
 
+_AUDIO_MAGIC: dict[bytes, str] = {
+    b"RIFF": ".wav",
+    b"fLaC": ".flac",
+    b"OggS": ".ogg",
+    b"\x1a\x45\xdf\xa3": ".webm",
+    b"ID3": ".mp3",
+    b"\xff\xfb": ".mp3",
+    b"\xff\xf3": ".mp3",
+    b"\xff\xf2": ".mp3",
+}
+
+
+def validate_audio_magic(header: bytes) -> bool:
+    """Return True if header bytes match a known audio format signature."""
+    for magic in _AUDIO_MAGIC:
+        if header[: len(magic)] == magic:
+            return True
+    # M4A/MP4 ftyp box: bytes 4-8 are 'ftyp'
+    if len(header) >= 8 and header[4:8] == b"ftyp":
+        return True
+    return False
+
 
 @dataclass(frozen=True)
 class AudioFrame:

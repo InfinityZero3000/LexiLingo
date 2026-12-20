@@ -34,6 +34,7 @@ from api.services.stt.audio_ingest import (
     SequenceStatus,
     classify_sequence,
     parse_audio_frame,
+    validate_audio_magic as _validate_audio_magic,
 )
 from api.services.stt.errors import STTErrorCode, STTProtocolError
 from api.services.stt.runtime import get_stt_config, get_stt_sessions
@@ -41,28 +42,6 @@ from api.services.stt.schemas import ResumeMessage, StartMessage, normalize_stt_
 from api.services.stt_service import get_stt_service
 
 router = APIRouter()
-
-_AUDIO_MAGIC: dict[bytes, str] = {
-    b"RIFF": ".wav",
-    b"fLaC": ".flac",
-    b"OggS": ".ogg",
-    b"\x1a\x45\xdf\xa3": ".webm",
-    b"ID3": ".mp3",
-    b"\xff\xfb": ".mp3",
-    b"\xff\xf3": ".mp3",
-    b"\xff\xf2": ".mp3",
-}
-
-def _validate_audio_magic(header: bytes) -> bool:
-    """Return True if header bytes match a known audio format signature."""
-    for magic in _AUDIO_MAGIC:
-        if header[: len(magic)] == magic:
-            return True
-    # M4A/MP4 ftyp box: bytes 4-8 are 'ftyp'
-    if len(header) >= 8 and header[4:8] == b"ftyp":
-        return True
-    return False
-
 
 async def _websocket_user_id(websocket: WebSocket) -> str | None:
     # Tokens must come via Authorization header only — query params appear in access logs.

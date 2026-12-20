@@ -138,6 +138,30 @@ Return exactly this JSON shape and nothing else:
 }}"""
 
 
+async def request_groq_grade(
+    payload: dict[str, Any], *, grader: str, timeout_seconds: float
+) -> str:
+    api_key = await get_available_groq_key(estimated_tokens=3000)
+    if not api_key:
+        raise RuntimeError(f"No Groq API key available for {grader} grading")
+
+    # _throttled_post_json returns the httpx Response, not parsed JSON,
+    # despite the name.
+    response = await _throttled_post_json(
+        provider="groq",
+        url=_GROQ_URL,
+        payload=payload,
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=timeout_seconds,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"Groq returned {response.status_code}: {response.text[:300]}"
+        )
+    content = response.json()["choices"][0]["message"]["content"]
+    return content
+
+
 async def grade_submission(
     *,
     skill: str,
@@ -161,10 +185,6 @@ async def grade_submission(
     model = os.getenv("IELTS_GRADER_MODEL") or os.getenv(
         "CONTENT_AGENT_GROQ_MODEL", "qwen/qwen3.8-27b"
     )
-    api_key = await get_available_groq_key(estimated_tokens=3000)
-    if not api_key:
-        raise RuntimeError("No Groq API key available for IELTS grading")
-
     payload = {
         "model": model,
         "messages": [
@@ -185,21 +205,9 @@ async def grade_submission(
         "max_tokens": 1500,
     }
 
-    # _throttled_post_json returns the httpx Response, not parsed JSON,
-    # despite the name.
-    response = await _throttled_post_json(
-        provider="groq",
-        url=_GROQ_URL,
-        payload=payload,
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=timeout_seconds,
+    parsed = json.loads(
+        await request_groq_grade(payload, grader="IELTS", timeout_seconds=timeout_seconds)
     )
-    if response.status_code != 200:
-        raise RuntimeError(
-            f"Groq returned {response.status_code}: {response.text[:300]}"
-        )
-    content = response.json()["choices"][0]["message"]["content"]
-    parsed = json.loads(content)
 
     criteria_keys = WRITING_CRITERIA if skill == "writing" else SPEAKING_CRITERIA
     raw_criteria = parsed.get("criteria") or {}
