@@ -38,6 +38,8 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
   static const _collapseAt = 220.0;
 
   final _scrollController = ScrollController();
+  final _feedKey = GlobalKey();
+  final _filter = TextEditingController();
   bool _descriptionExpanded = false;
   bool _followLoading = false;
   bool _collapsed = false;
@@ -47,13 +49,17 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
     super.initState();
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<PodcastProvider>().loadEpisodes(widget.podcast);
+      if (!mounted) return;
+      context.read<PodcastProvider>()
+        ..loadEpisodes(widget.podcast)
+        ..loadFollowedPodcasts();
     });
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _filter.dispose();
     super.dispose();
   }
 
@@ -66,12 +72,20 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
     if (_followLoading) return;
     setState(() => _followLoading = true);
     try {
-      await context.read<PodcastProvider>().toggleFollow(widget.podcast);
+      final provider = context.read<PodcastProvider>();
+      final wasFollowed = provider.followedPodcasts.any(
+        (f) => f.feedUrl == widget.podcast.feedUrl,
+      );
+      await provider.toggleFollow(widget.podcast);
       if (!mounted) return;
       final isNowFollowed = context
           .read<PodcastProvider>()
           .followedPodcasts
           .any((f) => f.feedUrl == widget.podcast.feedUrl);
+      if (isNowFollowed == wasFollowed) {
+        AppNotifier.error('common.error'.tr());
+        return;
+      }
       AppNotifier.info(
         isNowFollowed
             ? 'podcast.followingSnack'.tr(
@@ -82,6 +96,8 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
               ),
         duration: const Duration(seconds: 2),
       );
+    } catch (_) {
+      if (mounted) AppNotifier.error('common.error'.tr());
     } finally {
       if (mounted) setState(() => _followLoading = false);
     }
@@ -96,54 +112,96 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
             final isFollowed = provider.followedPodcasts.any(
               (f) => f.feedUrl == widget.podcast.feedUrl,
             );
-            final episodes = provider.currentEpisodes;
-            final episodeCount = episodes.isNotEmpty
-                ? episodes.length
-                : widget.podcast.episodeCount;
-
-            return Stack(
-              children: [
-                CustomScrollView(
+            final active =
+                provider.currentPodcast?.feedUrl == widget.podcast.feedUrl;
+            final episodes = active
+                ? provider.currentEpisodes
+                : const <PodcastEpisode>[];
+            final query = _filter.text.trim().toLowerCase();
+            final visible = query.isEmpty
+                ? episodes
+                : episodes
+                      .where((e) => e.title.toLowerCase().contains(query))
+                      .toList();
+            return LayoutBuilder(
+              builder: (context, bounds) {
+                final wide =
+                    bounds.maxWidth >= 900 &&
+                    MediaQuery.textScalerOf(context).scale(1) <= 1.35;
+                final header = _Header(
+                  desktop: wide,
+                  podcast: widget.podcast,
+                  isFollowed: isFollowed,
+                  followLoading: _followLoading,
+                  expanded: _descriptionExpanded,
+                  onToggleExpanded: () => setState(
+                    () => _descriptionExpanded = !_descriptionExpanded,
+                  ),
+                  onToggleFollow: _toggleFollow,
+                  onPlayLatest: episodes.isEmpty
+                      ? null
+                      : () => _openPlayer(episodes.first),
+                );
+                final bar = ContentTopBar(
+                  title: wide ? 'podcast.pageTitle'.tr() : widget.podcast.title,
+                  collapsed: wide || _collapsed,
+                );
+                final feed = CustomScrollView(
+                  key: _feedKey,
                   controller: _scrollController,
                   slivers: [
-                    SliverToBoxAdapter(
-                      child: _Header(
-                        podcast: widget.podcast,
-                        isFollowed: isFollowed,
-                        followLoading: _followLoading,
-                        expanded: _descriptionExpanded,
-                        onToggleExpanded: () => setState(
-                          () => _descriptionExpanded = !_descriptionExpanded,
-                        ),
-                        onToggleFollow: _toggleFollow,
-                        onPlayLatest: episodes.isEmpty
-                            ? null
-                            : () => _openPlayer(episodes.first),
-                      ),
+                    if (!wide) SliverToBoxAdapter(child: header),
+                    _episodeHeader(
+                      wide: wide,
+                      showFilter: episodes.length >= 6,
+                      count:
+                          !active ||
+                              provider.isLoading ||
+                              provider.error != null
+                          ? widget.podcast.episodeCount
+                          : visible.length,
                     ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          0,
-                          AppSpacing.xl,
-                          0,
-                          AppSpacing.md,
+                    if (visible.isEmpty && episodes.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: EmptyStateWidget(
+                          icon: PhosphorIconsBold.magnifyingGlass,
+                          iconSize: 44,
+                          title: 'emptyState.noResults'.tr(),
+                          actionLabel: 'common.clear'.tr(),
+                          onAction: () => setState(_filter.clear),
                         ),
-                        child: ContentSectionHeader(
-                          title: 'podcast.episodeCount'.tr(
-                            namedArgs: {'count': '$episodeCount'},
-                          ),
-                        ),
-                      ),
-                    ),
-                    ..._buildEpisodes(provider),
+                      )
+                    else
+                      ..._buildEpisodes(provider, visible, active),
                   ],
-                ),
-                ContentTopBar(
-                  title: widget.podcast.title,
-                  collapsed: _collapsed,
-                ),
-              ],
+                );
+                if (!wide) return Stack(children: [feed, bar]);
+                return SafeArea(
+                  top: false,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 4,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            SingleChildScrollView(
+                              primary: false,
+                              child: header,
+                            ),
+                            bar,
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 6,
+                        child: SafeArea(bottom: false, child: feed),
+                      ),
+                    ],
+                  ),
+                );
+              },
             );
           },
         ),
@@ -151,10 +209,55 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
     );
   }
 
-  List<Widget> _buildEpisodes(PodcastProvider provider) {
-    final episodes = provider.currentEpisodes;
+  Widget _episodeHeader({
+    required bool wide,
+    required bool showFilter,
+    required int count,
+  }) {
+    return SliverToBoxAdapter(
+      key: const ValueKey('episode-search'),
+      child: Padding(
+        padding: EdgeInsets.only(top: wide ? 32 : 20, bottom: 14),
+        child: Column(
+          children: [
+            ContentSectionHeader(
+              title: 'podcast.episodeCount'.tr(namedArgs: {'count': '$count'}),
+            ),
+            if (showFilter || _filter.text.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                child: TextField(
+                  controller: _filter,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'common.search'.tr(),
+                    prefixIcon: const Icon(
+                      PhosphorIconsBold.magnifyingGlass,
+                      size: 20,
+                    ),
+                    suffixIcon: _filter.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'common.clear'.tr(),
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => setState(_filter.clear),
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    if (provider.isLoading) {
+  List<Widget> _buildEpisodes(
+    PodcastProvider provider,
+    List<PodcastEpisode> episodes,
+    bool active,
+  ) {
+    if (!active || provider.isLoading) {
       return [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
@@ -233,6 +336,7 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
 // ──────────────────────────────────────
 
 class _Header extends StatelessWidget {
+  final bool desktop;
   final Podcast podcast;
   final bool isFollowed;
   final bool followLoading;
@@ -242,6 +346,7 @@ class _Header extends StatelessWidget {
   final VoidCallback? onPlayLatest;
 
   const _Header({
+    required this.desktop,
     required this.podcast,
     required this.isFollowed,
     required this.followLoading,
@@ -251,90 +356,107 @@ class _Header extends StatelessWidget {
     required this.onPlayLatest,
   });
 
-  static const _artwork = 176.0;
   static const _onScrim = Color(0xE6FFFFFF);
 
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top + 56;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ContentBackdrop(
-            url: podcast.artworkUrl,
-            fallback: ColoredBox(
-              color: Theme.of(context).colorScheme.primaryContainer,
-            ),
+    final artwork = desktop ? 216.0 : 124.0;
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: podcast.artworkUrl.isEmpty
+                ? const ColoredBox(color: Color(0xFF154451))
+                : ContentBackdrop(url: podcast.artworkUrl),
           ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, top, 20, AppSpacing.xl),
-          child: Column(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 12),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, top + (desktop ? 32 : 4), 20, 24),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x44000000),
+                          blurRadius: 20,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      child: SizedBox.square(
+                        dimension: artwork,
+                        child: podcast.artworkUrl.isEmpty
+                            ? Image.asset(
+                                'assets/badges/podcast-explorer.png',
+                                cacheWidth: 440,
+                                excludeFromSemantics: true,
+                              )
+                            : ContentImage(url: podcast.artworkUrl),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    podcast.title,
+                    textAlign: TextAlign.center,
+                    style: contentDisplay(
+                      context,
+                      size: desktop ? 28 : 22,
+                      color: AppColors.onGradient,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      CefrBadge(
+                        level: podcast.cefrLevel,
+                        size: CefrBadgeSize.medium,
+                        onColored: true,
+                      ),
+                      if (podcast.author.isNotEmpty)
+                        Text(
+                          podcast.author,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyMedium?.copyWith(color: _onScrim),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _Actions(
+                    isFollowed: isFollowed,
+                    followLoading: followLoading,
+                    onToggleFollow: onToggleFollow,
+                    onPlayLatest: onPlayLatest,
+                  ),
+                  if (podcast.description.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _Description(
+                      text: podcast.description,
+                      expanded: expanded,
+                      onToggle: onToggleExpanded,
                     ),
                   ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  child: SizedBox.square(
-                    dimension: _artwork,
-                    child: ContentImage(url: podcast.artworkUrl),
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(height: 20),
-              Text(
-                podcast.title,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: contentDisplay(context, color: AppColors.onGradient),
-              ),
-              if (podcast.author.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  podcast.author,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: _onScrim),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              CefrBadge(
-                level: podcast.cefrLevel,
-                size: CefrBadgeSize.medium,
-                onColored: true,
-              ),
-              const SizedBox(height: 20),
-              _Actions(
-                isFollowed: isFollowed,
-                followLoading: followLoading,
-                onToggleFollow: onToggleFollow,
-                onPlayLatest: onPlayLatest,
-              ),
-              if (podcast.description.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                _Description(
-                  text: podcast.description,
-                  expanded: expanded,
-                  onToggle: onToggleExpanded,
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -419,35 +541,48 @@ class _Description extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          maxLines: expanded ? null : 3,
-          overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: _Header._onScrim,
-            height: 1.5,
-          ),
-        ),
-        TextButton(
-          onPressed: onToggle,
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.onGradient,
-            minimumSize: const Size(44, 44),
-          ),
-          child: Text(
-            expanded ? 'podcast.showLess'.tr() : 'podcast.showMore'.tr(),
-            // The theme's bodySmall carries its own dark colour, which beat
-            // the button's foregroundColor and left this 1.1:1 on the header.
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.onGradient,
-              fontWeight: FontWeight.w700,
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: _Header._onScrim, height: 1.5);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final measure = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 3,
+        )..layout(maxWidth: bounds.maxWidth);
+        final truncated = measure.didExceedMaxLines;
+        measure.dispose();
+        return Column(
+          children: [
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              maxLines: expanded ? null : 3,
+              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: style,
             ),
-          ),
-        ),
-      ],
+            if (truncated)
+              TextButton(
+                onPressed: onToggle,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.onGradient,
+                  minimumSize: const Size(44, 44),
+                ),
+                child: Text(
+                  expanded ? 'podcast.showLess'.tr() : 'podcast.showMore'.tr(),
+                  // The theme's bodySmall carries its own dark colour, which beat
+                  // the button's foregroundColor and left this 1.1:1 on the header.
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.onGradient,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
