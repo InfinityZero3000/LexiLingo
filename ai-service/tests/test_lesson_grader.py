@@ -219,3 +219,40 @@ def test_overlong_speaking_abstains() -> None:
         result = asyncio.run(lesson_grader.grade_lesson(body, audio=audio))
 
     assert result.abstain and result.abstain_reason == "too_long" and result.score == 0
+
+
+def _reply_with(excerpts: dict[str, str], flags: list[str] | None = None) -> str:
+    rubric = {name: {"score": 2, "excerpt": quote} for name, quote in excerpts.items()}
+    return json.dumps({"criteria": rubric, "confidence": 0.8, "flags": flags or []})
+
+
+def _grade_with(reply: str, answer: str) -> Any:
+    with patch.object(lesson_grader, "request_groq_grade", autospec=True, return_value=reply):
+        return asyncio.run(lesson_grader.grade_lesson(_request(answer_text=answer)))
+
+
+_ESSAY = (
+    "I think students should explore jobs early because they can learn what they like. "
+    "Many schools have partner ships with companies, and it is a good chance to see work."
+)
+
+
+def test_long_excerpt_and_curly_quotes_are_accepted() -> None:
+    answer = "I don’t think it is hard.\nIt helps me a lot because I can learn new things."
+    quotes = {name: "I don't think it is hard. It helps me a lot because I can learn" for name in _RUBRIC}
+    assert not _grade_with(_reply_with(quotes), answer).abstain
+    assert not _grade_with(_reply_with({n: _ESSAY for n in _RUBRIC}), _ESSAY).abstain
+
+
+def test_excerpt_with_one_corrected_word_is_accepted_but_invention_is_not() -> None:
+    answer = "In my opinion it has change people's style of living in many ways today."
+    fixed = {name: "it has changed people's style of living" for name in _RUBRIC}
+    assert not _grade_with(_reply_with(fixed), answer).abstain
+    invented = {name: "technology is a wonderful invention" for name in _RUBRIC}
+    assert _grade_with(_reply_with(invented), answer).abstain_reason == "malformed_model_output"
+
+
+def test_model_stuffing_flag_on_real_prose_is_ignored() -> None:
+    quotes = {name: "it is a good chance to see work" for name in _RUBRIC}
+    result = _grade_with(_reply_with(quotes, ["stuffing"]), _ESSAY)
+    assert not result.abstain and result.score > 0

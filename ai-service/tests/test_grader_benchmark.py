@@ -3,6 +3,9 @@ import pytest
 from api.services.grader_benchmark import (
     agreement_summary,
     average_ranks,
+    bootstrap_ci,
+    quadratic_weighted_kappa,
+    score_band,
     perturbation_summary,
     shuffle_words,
     spearman,
@@ -48,3 +51,21 @@ def test_shuffle_words_keeps_the_same_words() -> None:
     shuffled = shuffle_words(text, 1)
     assert sorted(shuffled.split()) == sorted(text.split())
     assert shuffled == shuffle_words(text, 1)
+
+
+def test_score_band_maps_zero_to_hundred_onto_one_to_five() -> None:
+    assert [score_band(v) for v in (0, 24, 50, 76, 100)] == [1, 2, 3, 4, 5]
+
+
+def test_qwk_perfect_chance_and_empty() -> None:
+    assert quadratic_weighted_kappa([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]) == pytest.approx(1.0)
+    assert quadratic_weighted_kappa([1, 5, 1, 5], [5, 1, 5, 1]) < 0
+    assert quadratic_weighted_kappa([], []) is None
+    assert quadratic_weighted_kappa([3, 3, 3], [3, 3, 3]) is None
+
+
+def test_bootstrap_ci_brackets_the_estimate_and_needs_enough_pairs() -> None:
+    pairs = [(float(i), float(i) + (i % 3)) for i in range(40)]
+    low, high = bootstrap_ci(pairs, spearman, resamples=300)
+    assert low <= spearman([a for a, _ in pairs], [b for _, b in pairs]) <= high
+    assert bootstrap_ci(pairs[:5], spearman) is None

@@ -20,6 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.services.grader_benchmark import (  # noqa: E402
     PERTURBATIONS,
     agreement_summary,
+    bootstrap_ci,
+    quadratic_weighted_kappa,
+    score_band,
     perturbation_summary,
     spearman,
     stratified_sample,
@@ -72,8 +75,34 @@ async def grade(text: str, prompt: str, cefr: str, index: int) -> dict[str, Any]
     return (await grade_lesson(body)).model_dump(by_alias=True)
 
 
+def first_words(text: str, count: int) -> str:
+    return " ".join(text.split()[:count])
+
+
+def write_dump(path: Path, sample: list[dict[str, Any]], graded: list[dict[str, Any]]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            ["text_id", "words", "human_overall", "human_vocabulary", "ai_score", "abstain_reason", "subscores"]
+        )
+        for row, g in zip(sample, graded):
+            writer.writerow(
+                [
+                    row["text_id_kaggle"],
+                    len(row["full_text"].split()),
+                    row["Overall"],
+                    row["Vocabulary"],
+                    "" if g["abstain"] else round(g["score"], 1),
+                    g["abstain_reason"] or "",
+                    json.dumps(g["subscores"]),
+                ]
+            )
+
+
 async def run(args: argparse.Namespace, rows: list[dict[str, Any]]) -> dict[str, Any]:
     sample = stratified_sample(rows, args.n, args.seed, lambda r: round(r["Overall"]))
+    if args.short:
+        sample = [{**r, "full_text": first_words(r["full_text"], args.short)} for r in sample]
     gate = asyncio.Semaphore(args.concurrency)
 
     async def one(text: str, prompt: str, index: int) -> dict[str, Any]:
@@ -104,6 +133,15 @@ async def run(args: argparse.Namespace, rows: list[dict[str, Any]]) -> dict[str,
         degraded[name] = [None if g["abstain"] else g["score"] for g in results]
     base = [None if originals[i]["abstain"] else originals[i]["score"] for i, _ in strong]
 
+    if args.dump:
+        write_dump(args.dump, sample, list(originals))
+    ai_scores = [a for a, _ in pairs]
+    human_scores = [h for _, h in pairs]
+    interval = bootstrap_ci(pairs, spearman)
+    kappa = quadratic_weighted_kappa(
+        [score_band(a) for a in ai_scores], [round(h) for h in human_scores]
+    )
+
     reasons: dict[str, int] = {}
     for g in originals:
         if g["abstain"]:
@@ -113,6 +151,9 @@ async def run(args: argparse.Namespace, rows: list[dict[str, Any]]) -> dict[str,
         "abstained": sum(1 for g in originals if g["abstain"]),
         "abstain_reasons": reasons,
         "agreement_overall": agreement_summary(pairs),
+        "spearman_ci95": interval,
+        "qwk_5_bands": kappa,
+        "short_words": args.short or None,
         "criterion_spearman": criteria,
         "perturbations": perturbation_summary(base, degraded),
         "grader_version": originals[0]["grader_version"] if originals else None,
@@ -131,6 +172,8 @@ def main() -> None:
     parser.add_argument("--delay", type=float, default=6.0)
     parser.add_argument("--run", action="store_true", help="call the grader (spends quota)")
     parser.add_argument("--output-json", type=Path)
+    parser.add_argument("--dump", type=Path, help="write one CSV row per essay")
+    parser.add_argument("--short", type=int, default=0, help="keep only the first N words")
     args = parser.parse_args()
 
     if args.run:
