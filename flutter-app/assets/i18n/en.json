@@ -3577,7 +3577,7 @@
     "cardPostBody": "Finish the study and see all your answers."
   },
   "levelRewards": {
-    "title": "Level rewards",
+    "title": "Level journey",
     "subtitle": "Level {level} → {nextLevel} · {xp} XP total",
     "xpToNext": "{xp} XP to the next level",
     "gems": "{gems} gems",
@@ -3586,6 +3586,27 @@
     "claimed": "+{gems} gems added to your wallet",
     "claimFailed": "Could not claim this reward. Try again.",
     "loadError": "Could not load level rewards.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "currentLevel": "Current level",
+    "totalXp": "{xp} XP total",
+    "nextLevel": "Next: level {level}",
+    "nextBadge": "Next badge",
+    "badgeAtLevel": "Level {level} badge",
+    "badgeRemaining": "Level {level} · {xp} XP to unlock",
+    "ready": "Ready to claim",
+    "upcoming": "Upcoming milestones",
+    "completed": "Completed milestones",
+    "received": "Claimed",
+    "xpRemaining": "{xp} XP to go",
+    "badgeAutomatic": "Unlocks automatically at this level",
+    "badgeUnlocked": "Unlocked",
+    "badgePending": "Level reached · awaiting unlock",
+    "alreadyClaimed": "Already claimed",
+    "badgesUnavailable": "Badge details unavailable.",
+    "empty": "No milestones available yet.",
+    "locked": "Locked",
+    "badgeBonus": "Badge bonus: +{xp} XP · +{gems} gems",
+    "allMilestones": "All milestones",
+    "badgesOnly": "Badges"
   }
 }

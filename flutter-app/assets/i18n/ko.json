@@ -3577,7 +3577,7 @@
     "cardPostBody": "연구를 마치고 모든 정답을 확인하세요."
   },
   "levelRewards": {
-    "title": "레벨 보상",
+    "title": "레벨 여정",
     "subtitle": "레벨 {level} → {nextLevel} · 총 {xp} XP",
     "xpToNext": "다음 레벨까지 {xp} XP",
     "gems": "젬 {gems}개",
@@ -3586,6 +3586,27 @@
     "claimed": "젬 {gems}개가 지갑에 추가되었어요",
     "claimFailed": "보상을 받지 못했어요. 다시 시도해 주세요.",
     "loadError": "레벨 보상을 불러올 수 없어요.",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "currentLevel": "현재 레벨",
+    "totalXp": "총 {xp} XP",
+    "nextLevel": "다음: 레벨 {level}",
+    "nextBadge": "다음 배지",
+    "badgeAtLevel": "레벨 {level} 배지",
+    "badgeRemaining": "레벨 {level} · {xp} XP 남음",
+    "ready": "받을 수 있는 보상",
+    "upcoming": "다음 목표",
+    "completed": "완료한 목표",
+    "received": "수령 완료",
+    "xpRemaining": "{xp} XP 남음",
+    "badgeAutomatic": "이 레벨에 도달하면 자동 해제",
+    "badgeUnlocked": "해제 완료",
+    "badgePending": "레벨 도달 · 해제 대기",
+    "alreadyClaimed": "이미 받은 보상입니다",
+    "badgesUnavailable": "배지 정보를 불러올 수 없습니다.",
+    "empty": "아직 목표가 없습니다.",
+    "locked": "잠김",
+    "badgeBonus": "배지 보너스: +{xp} XP · +{gems} 젬",
+    "allMilestones": "모든 목표",
+    "badgesOnly": "배지"
   }
 }

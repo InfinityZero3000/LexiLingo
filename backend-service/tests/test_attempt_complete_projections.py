@@ -205,6 +205,34 @@ async def test_achievement_account_projection_preserves_null_to_zero() -> None:
         await engine.dispose()
 
 
+async def test_numeric_level_badge_uses_xp_not_stale_level_projection() -> None:
+    from app.services.level_service import total_xp_for_level
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    not_reached, reached = uuid.uuid4(), uuid.uuid4()
+    threshold = total_xp_for_level(25)
+    try:
+        async with engine.begin() as connection:
+            await connection.exec_driver_sql(
+                "CREATE TABLE users (id CHAR(36) PRIMARY KEY, total_xp INTEGER, numeric_level INTEGER)"
+            )
+            await connection.exec_driver_sql(
+                "INSERT INTO users VALUES (?, ?, ?), (?, ?, ?)",
+                (str(not_reached), threshold - 1, 99, str(reached), threshold, 1),
+            )
+        async with async_sessionmaker(engine)() as db:
+            checker = AchievementCheckerService(db)
+            badge = Achievement(condition_type="numeric_level", condition_value=25)
+            low = await checker._get_user_stats(not_reached, ["numeric_level"])
+            high = await checker._get_user_stats(reached, ["numeric_level"])
+            assert low["numeric_level"] == 24
+            assert high["numeric_level"] == 25
+            assert not await checker._evaluate_condition(not_reached, badge, low)
+            assert await checker._evaluate_condition(reached, badge, high)
+    finally:
+        await engine.dispose()
+
+
 async def test_postgres_projection_compiles_guarded_jsonb_with_text_key() -> None:
     db = MagicMock(spec=AsyncSession)
     db.get_bind.return_value.dialect.name = "postgresql"

@@ -24,6 +24,7 @@ from app.models.proficiency import SkillDailyStat, SkillType
 from app.models.ielts import IeltsAttempt
 from app.models.mistake import MistakeNotebookEntry
 from app.services.cefr_level_service import CEFR_LEVELS
+from app.services.level_service import calculate_numeric_level
 from app.services.xp_service import (
     award_xp_transaction,
     invalidate_reward_caches,
@@ -323,14 +324,18 @@ class AchievementCheckerService:
             stats["vocab_reviewed"] = result.scalar() or 0
 
         if need_xp or need_level:
-            columns = []
+            # Match level-reward eligibility: the persisted numeric_level is a
+            # projection, and may be stale after a repair or legacy XP import.
+            row = (await self.db.execute(
+                select(User.total_xp).where(User.id == user_id)
+            )).first()
+            total_xp = row[0] if row else None
             if need_xp:
-                columns.append(User.total_xp)
+                stats["total_xp"] = total_xp or 0
             if need_level:
-                columns.append(User.numeric_level)
-            row = (await self.db.execute(select(*columns).where(User.id == user_id))).first()
-            for index, column in enumerate(columns):
-                stats[column.key] = (row[index] if row else None) or 0
+                stats["numeric_level"] = (
+                    calculate_numeric_level(total_xp) if total_xp is not None else 0
+                )
 
         if need_games:
             result = await self.db.execute(

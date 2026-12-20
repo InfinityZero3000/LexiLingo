@@ -3577,7 +3577,7 @@
     "cardPostBody": "Hoàn thành nghiên cứu và xem toàn bộ đáp án."
   },
   "levelRewards": {
-    "title": "Phần thưởng level",
+    "title": "Hành trình cấp độ",
     "subtitle": "Cấp {level} → {nextLevel} · {xp} XP tổng cộng",
     "xpToNext": "Còn {xp} XP để lên cấp",
     "gems": "{gems} gems",
@@ -3586,6 +3586,27 @@
     "claimed": "+{gems} gems đã vào ví",
     "claimFailed": "Không nhận được phần thưởng. Thử lại nhé.",
     "loadError": "Không tải được phần thưởng level.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "currentLevel": "Cấp độ hiện tại",
+    "totalXp": "{xp} XP tổng cộng",
+    "nextLevel": "Tiếp theo: cấp {level}",
+    "nextBadge": "Huy hiệu tiếp theo",
+    "badgeAtLevel": "Huy hiệu cấp {level}",
+    "badgeRemaining": "Cấp {level} · còn {xp} XP để mở khóa",
+    "ready": "Sẵn sàng nhận",
+    "upcoming": "Các mốc tiếp theo",
+    "completed": "Đã hoàn thành",
+    "received": "Đã nhận",
+    "xpRemaining": "Còn {xp} XP",
+    "badgeAutomatic": "Tự mở khóa khi đạt cấp này",
+    "badgeUnlocked": "Đã mở khóa",
+    "badgePending": "Đã đạt cấp · đang chờ mở khóa",
+    "alreadyClaimed": "Phần thưởng đã được nhận",
+    "badgesUnavailable": "Chưa tải được thông tin huy hiệu.",
+    "empty": "Chưa có mốc phần thưởng.",
+    "locked": "Chưa mở khóa",
+    "badgeBonus": "Thưởng huy hiệu: +{xp} XP · +{gems} gems",
+    "allMilestones": "Tất cả mốc",
+    "badgesOnly": "Huy hiệu"
   }
 }
