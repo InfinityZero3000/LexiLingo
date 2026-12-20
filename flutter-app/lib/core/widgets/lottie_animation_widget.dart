@@ -8,17 +8,11 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 /// Available Lottie animations in the app
 enum LottieAnimation {
-  /// Welcome animation for login/onboarding
-  welcome('animation/Welcome.json'),
-
   /// Sandy loading animation
   sandyLoading('animation/Sandy Loading.json'),
 
   /// Confetti celebration
   confetti('animation/Confetti.json'),
-
-  /// Live Love Learn animation
-  liveLoveLearn('animation/Live Love Learn.json'),
 
   /// Pulse loader animation (custom)
   pulseLoader('animation/PulseLoader.json'),
@@ -36,13 +30,7 @@ enum LottieAnimation {
   starBurst('animation/StarBurst.json'),
 
   /// Level-up orbit celebration (custom)
-  levelUpOrbit('animation/LevelUpOrbit.json'),
-
-  /// Fire loop animation (streaks)
-  fire('animation/Fire.json'),
-
-  /// Flame loop animation (high streaks)
-  flame('animation/Flame.json');
+  levelUpOrbit('animation/LevelUpOrbit.json');
 
   final String path;
   const LottieAnimation(this.path);
@@ -138,32 +126,6 @@ class LottieAnimationWidget extends StatelessWidget {
     this.onLoaded,
     this.duration,
   }) : animation = LottieAnimation.pulseLoader;
-
-  /// Quick constructor for the fire loop (streaks)
-  const LottieAnimationWidget.fire({
-    super.key,
-    this.width = 60,
-    this.height = 60,
-    this.fit = BoxFit.contain,
-    this.repeat = true,
-    this.reverse = false,
-    this.controller,
-    this.onLoaded,
-    this.duration,
-  }) : animation = LottieAnimation.fire;
-
-  /// Quick constructor for the flame loop (high streaks)
-  const LottieAnimationWidget.flame({
-    super.key,
-    this.width = 60,
-    this.height = 60,
-    this.fit = BoxFit.contain,
-    this.repeat = true,
-    this.reverse = false,
-    this.controller,
-    this.onLoaded,
-    this.duration,
-  }) : animation = LottieAnimation.flame;
 
   Widget _placeholder() {
     final sz = Size(width ?? 80, height ?? 80);

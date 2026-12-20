@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A bundled image is a download on the web and decoded memory everywhere.
@@ -11,6 +12,50 @@ const _defaultLimit = 400 * 1024;
 const _allowed = <String, String>{};
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'runtime motion assets fit in 1 MiB and exclude design sources',
+    () async {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final assets = manifest.listAssets();
+      expect(
+        assets.where((path) => path.startsWith('design-sources/')),
+        isEmpty,
+      );
+      for (final name in ['Fire', 'Flame', 'Live Love Learn', 'Welcome']) {
+        expect(
+          File('design-sources/animation/$name.json').existsSync(),
+          isTrue,
+        );
+        expect(assets, isNot(contains('animation/$name.json')));
+      }
+
+      final motion = assets.where((path) => path.startsWith('animation/'));
+      expect(
+        motion,
+        containsAll([
+          'animation/word-saved.json',
+          'animation/word-mastered.json',
+          'animation/deck-complete.json',
+          'animation/daily-goal-complete.json',
+          'animation/mistakes-cleared.json',
+          'animation/lesson-complete.json',
+          'animation/rank-rise.json',
+          'animation/badge-unlock.json',
+          'animation/use-reveal_hint.json',
+        ]),
+      );
+      var bytes = 0;
+      for (final path in motion) {
+        final size = (await rootBundle.load(path)).lengthInBytes;
+        expect(size, greaterThan(0), reason: path);
+        bytes += size;
+      }
+      expect(bytes, lessThanOrEqualTo(1024 * 1024));
+    },
+  );
+
   final dirs = RegExp(
     r'^\s+- ((?:assets|animation)/\S*/)$',
     multiLine: true,
