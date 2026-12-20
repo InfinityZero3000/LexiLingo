@@ -12,62 +12,69 @@ class QuickActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
+    final actions = [
+      _QuickActionButton(
+        icon: Icons.store,
+        label: 'profile.shop'.tr(),
+        color: AppColors.orange,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ShopScreen()),
+        ),
       ),
+      _QuickActionButton(
+        icon: Icons.leaderboard,
+        label: 'profile.ranks'.tr(),
+        color: context.status.success,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+        ),
+      ),
+      _QuickActionButton(
+        icon: Icons.people,
+        label: 'profile.friends'.tr(),
+        color: AppColorRoles.primary(
+          Theme.of(context).brightness == Brightness.dark,
+        ),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SocialScreen()),
+        ),
+      ),
+      _QuickActionButton(
+        icon: Icons.insights_rounded,
+        label: 'profile.progress'.tr(),
+        color: AppColors.purple,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MyProgressScreen()),
+        ),
+      ),
+    ];
+    Widget line(List<Widget> buttons) => IntrinsicHeight(
       child: Row(
-        children: [
-          _QuickActionButton(
-            icon: Icons.store,
-            label: 'profile.shop'.tr(),
-            color: AppColors.orange,
-            gradient: AppColors.warmGradient,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ShopScreen()),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          _QuickActionButton(
-            icon: Icons.leaderboard,
-            label: 'profile.ranks'.tr(),
-            color: context.status.success,
-
-            gradient: AppColors.successGradient,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          _QuickActionButton(
-            icon: Icons.people,
-            label: 'profile.friends'.tr(),
-            color: AppColorRoles.primary(
-              Theme.of(context).brightness == Brightness.dark,
-            ),
-            gradient: Theme.of(context).brightness == Brightness.dark
-                ? AppColors.primaryGradientDark
-                : AppColors.indigoGradient,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SocialScreen()),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          _QuickActionButton(
-            icon: Icons.insights_rounded,
-            label: 'profile.progress'.tr(),
-            color: AppColors.purple,
-            gradient: AppColors.purpleGradient,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyProgressScreen()),
-            ),
-          ),
-        ],
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: buttons,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final compact =
+              bounds.maxWidth < 320 * MediaQuery.textScalerOf(context).scale(1);
+          return compact
+              ? Column(
+                  spacing: 6,
+                  children: [
+                    line(actions.sublist(0, 2)),
+                    line(actions.sublist(2)),
+                  ],
+                )
+              : line(actions);
+        },
       ),
     );
   }
@@ -77,56 +84,47 @@ class _QuickActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  final List<Color> gradient;
+
   final VoidCallback onTap;
 
   const _QuickActionButton({
     required this.icon,
     required this.label,
     required this.color,
-    required this.gradient,
+
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: gradient,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.3),
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                color: Theme.of(context).colorScheme.surface,
-                size: 24,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.surface,
-                  fontWeight: FontWeight.w600,
+      child: Material(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 3),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 19,
+                  backgroundColor: color.withValues(alpha: .13),
+                  child: Icon(icon, color: color, size: 22),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

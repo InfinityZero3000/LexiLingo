@@ -142,10 +142,10 @@ class AchievementBadge extends StatelessWidget {
     return _buildClassicBadge(context);
   }
 
-  // Grid (50) and profile (64) share one cache key per bundled badge.
+  // Grid (50) and profile showcase (72) share one cache key per bundled badge.
   // Detail and celebration views keep the full 384 px source.
   int? _thumbnailWidth(BuildContext context) {
-    if (size > 64) return null;
+    if (size > 72) return null;
     final pixels = (64 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return pixels < 384 ? pixels : null;
   }

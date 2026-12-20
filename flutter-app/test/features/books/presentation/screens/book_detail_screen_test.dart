@@ -36,7 +36,8 @@ class _Entitlements implements EntitlementService {
   Future<bool> fetchCached({String entitlementId = 'premium'}) async => premium;
 
   @override
-  Future<bool?> fetchActive({String entitlementId = 'premium'}) async => premium;
+  Future<bool?> fetchActive({String entitlementId = 'premium'}) async =>
+      premium;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -175,6 +176,14 @@ void main() {
       expect(find.text('EN'), findsOneWidget);
     });
 
+    testWidgets('short books show an exact word count', (tester) async {
+      await _pump(
+        tester,
+        book: const Book(id: 'b2', title: 'Poetry', wordCount: 350),
+      );
+      expect(find.text('350 words'), findsOneWidget);
+    });
+
     testWidgets('leaves out stats and subject the book does not have', (
       tester,
     ) async {
@@ -227,6 +236,61 @@ void main() {
       );
       expect(bar.value, closeTo(0.42, 1e-9));
     });
+
+    testWidgets('a saved position on page one still offers Continue', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        progress: const UserBook(bookId: 'b1', textOffset: 88, totalPages: 12),
+      );
+      expect(find.text('Continue'), findsOneWidget);
+      expect(find.text('Page 1 of 12'), findsOneWidget);
+    });
+
+    testWidgets('a stale page is bounded by the current total', (tester) async {
+      await _pump(
+        tester,
+        progress: _started.copyWith(currentPage: 115, readingProgress: 1.15),
+      );
+      expect(find.text('Page 100 of 100'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        1,
+      );
+    });
+
+    testWidgets(
+      'the actions move beside the book on desktop and back below it on mobile',
+      (tester) async {
+        const phone = Size(390, 844);
+        await _pump(tester, progress: _started, size: phone);
+        final author = find.text('Lewis Carroll');
+        final action = find.text('Continue');
+        for (final size in [phone, const Size(1280, 800), phone]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Page 43 of 100'), findsOneWidget);
+          if (size == phone) {
+            expect(
+              tester.getBottomLeft(author).dy,
+              lessThan(tester.getTopLeft(action).dy),
+            );
+          } else {
+            expect(
+              tester.getTopRight(author).dx,
+              lessThan(tester.getTopLeft(action).dx),
+            );
+          }
+        }
+      },
+    );
 
     testWidgets('the read button opens the reader on this book', (
       tester,

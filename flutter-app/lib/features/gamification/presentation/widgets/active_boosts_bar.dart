@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/shop_inventory_sheet.dart';
 import 'dart:async';
 
@@ -76,15 +77,17 @@ class _ActiveBoostsBarState extends State<ActiveBoostsBar> {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: boosts.map((boost) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: _BoostPill(boost: boost),
-                    );
-                  }).toList(),
+              HorizontalShelf(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: boosts.map((boost) {
+                      return Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
+                        child: _BoostPill(boost: boost),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ),
             ],

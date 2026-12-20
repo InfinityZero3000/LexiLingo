@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../theme/app_tokens.dart';
 import 'app_back_button.dart';
+import 'horizontal_shelf.dart';
 
 /// Scrims and text laid over artwork: fixed in both themes, because the image
 /// underneath does not follow the theme.
@@ -416,6 +417,8 @@ class _ContentCarouselState extends State<ContentCarousel> {
   final _controller = PageController(viewportFraction: 0.92);
   Timer? _timer;
   int _index = 0;
+  bool _hovered = false;
+  bool _focused = false;
 
   @override
   void initState() {
@@ -438,54 +441,104 @@ class _ContentCarouselState extends State<ContentCarousel> {
 
   void _schedule() {
     _timer?.cancel();
-    if (widget.count < 2) return;
-    _timer = Timer.periodic(widget.autoAdvance, (_) => _advance());
+    if (widget.count < 2 || _hovered || _focused) return;
+    _timer = Timer.periodic(widget.autoAdvance, (_) {
+      if (!mounted ||
+          !TickerMode.of(context) ||
+          MediaQuery.disableAnimationsOf(context)) {
+        return;
+      }
+      _move(1);
+    });
   }
 
-  void _advance() {
-    if (!mounted ||
-        !_controller.hasClients ||
-        !TickerMode.of(context) ||
-        MediaQuery.disableAnimationsOf(context)) {
+  void _move(int delta) {
+    if (!_controller.hasClients || widget.count < 2) return;
+    final target = (_index.clamp(0, widget.count - 1) + delta) % widget.count;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpToPage(target);
       return;
     }
     _controller.animateToPage(
-      (_index + 1) % widget.count,
+      target,
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeInOut,
+    );
+  }
+
+  Widget _controls(BuildContext context, BoxConstraints constraints) {
+    final dots = ContentDots(
+      count: widget.count,
+      index: _index.clamp(0, widget.count - 1),
+    );
+    if (constraints.maxWidth < 620) {
+      return Padding(padding: const EdgeInsets.only(top: 12), child: dots);
+    }
+    final labels = MaterialLocalizations.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          tooltip: labels.previousPageTooltip,
+          onPressed: () => _move(-1),
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: dots),
+        ),
+        IconButton(
+          tooltip: labels.nextPageTooltip,
+          onPressed: () => _move(1),
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.count == 0) return const SizedBox.shrink();
-    final index = _index.clamp(0, widget.count - 1);
-
-    return Column(
-      children: [
-        SizedBox(
-          height: widget.height,
-          child: NotificationListener<ScrollStartNotification>(
-            onNotification: (n) {
-              if (n.dragDetails != null) _schedule();
-              return false;
-            },
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: widget.count,
-              onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: widget.itemBuilder(context, i),
+    return MouseRegion(
+      onEnter: (_) {
+        _hovered = true;
+        _schedule();
+      },
+      onExit: (_) {
+        _hovered = false;
+        _schedule();
+      },
+      child: Focus(
+        canRequestFocus: false,
+        onFocusChange: (focused) {
+          _focused = focused;
+          _schedule();
+        },
+        child: Column(
+          children: [
+            SizedBox(
+              height: widget.height,
+              child: NotificationListener<ScrollStartNotification>(
+                onNotification: (n) {
+                  if (n.dragDetails != null) _schedule();
+                  return false;
+                },
+                child: HorizontalShelf(
+                  child: PageView.builder(
+                    controller: _controller,
+                    itemCount: widget.count,
+                    onPageChanged: (i) => setState(() => _index = i),
+                    itemBuilder: (context, i) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: widget.itemBuilder(context, i),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+            if (widget.count > 1) LayoutBuilder(builder: _controls),
+          ],
         ),
-        if (widget.count > 1) ...[
-          const SizedBox(height: 12),
-          ContentDots(count: widget.count, index: index),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -565,45 +618,47 @@ class ContentChipBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: labels.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final on = i == selected;
-          return Semantics(
-            button: true,
-            selected: on,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => onSelected(i),
-                borderRadius: AppRadius.xlAll,
-                child: AnimatedContainer(
-                  duration: _motion(context, 200),
-                  curve: Curves.easeOut,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: on ? scheme.primary : scheme.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(
-                      color: on ? scheme.primary : scheme.outlineVariant,
+      child: HorizontalShelf(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: labels.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) {
+            final on = i == selected;
+            return Semantics(
+              button: true,
+              selected: on,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => onSelected(i),
+                  borderRadius: AppRadius.xlAll,
+                  child: AnimatedContainer(
+                    duration: _motion(context, 200),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    decoration: BoxDecoration(
+                      color: on ? scheme.primary : scheme.surface,
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      border: Border.all(
+                        color: on ? scheme.primary : scheme.outlineVariant,
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    labels[i],
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: on ? scheme.onPrimary : scheme.onSurface,
+                    child: Text(
+                      labels[i],
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: on ? scheme.onPrimary : scheme.onSurface,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

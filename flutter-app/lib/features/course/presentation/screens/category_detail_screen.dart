@@ -1,8 +1,9 @@
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/app_surface.dart';
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -525,22 +526,24 @@ class _Toolbar extends StatelessWidget {
           Expanded(
             child: SizedBox(
               height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: CourseSortOption.values.length,
-                separatorBuilder: (_, __) =>
-                    const SizedBox(width: AppSpacing.sm),
-                itemBuilder: (context, index) {
-                  final option = CourseSortOption.values[index];
-                  return ChoiceChip(
-                    selected: option == sortOption,
-                    onSelected: (_) => onSort(option),
-                    avatar: Icon(option.icon, size: 16),
-                    label: Text(option.label.tr()),
-                    selectedColor: accent.withValues(alpha: 0.16),
-                    showCheckmark: false,
-                  );
-                },
+              child: HorizontalShelf(
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: CourseSortOption.values.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final option = CourseSortOption.values[index];
+                    return ChoiceChip(
+                      selected: option == sortOption,
+                      onSelected: (_) => onSort(option),
+                      avatar: Icon(option.icon, size: 16),
+                      label: Text(option.label.tr()),
+                      selectedColor: accent.withValues(alpha: 0.16),
+                      showCheckmark: false,
+                    );
+                  },
+                ),
               ),
             ),
           ),

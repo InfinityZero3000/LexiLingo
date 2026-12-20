@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -97,11 +98,13 @@ class _LexiSuggestionBarState extends State<LexiSuggestionBar> {
 
     return SizedBox(
       height: TapTargetBox.applies(context) ? 48 : 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
-        itemBuilder: (_, i) => chips[i],
+      child: HorizontalShelf(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: chips.length,
+          separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+          itemBuilder: (_, i) => chips[i],
+        ),
       ),
     );
   }

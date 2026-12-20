@@ -10,20 +10,29 @@ class _MemoryRepo extends PodcastRepository {
   final existing = <String, ListeningHistory>{};
 
   @override
-  Future<ListeningHistory?> getListeningHistory(String episodeGuid) async =>
-      existing[episodeGuid];
+  Future<ListeningHistory?> getListeningHistory(
+    String episodeGuid, {
+    String? feedUrl,
+  }) async {
+    final entry = existing[episodeGuid];
+    return feedUrl == null || entry?.feedUrl == feedUrl ? entry : null;
+  }
 
   @override
   Future<void> saveListeningHistory(ListeningHistory history) async =>
       saved.add(history);
 }
 
-PodcastEpisode _episode(String guid, {int duration = 100}) => PodcastEpisode(
+PodcastEpisode _episode(
+  String guid, {
+  int duration = 100,
+  String feedUrl = 'feed://a',
+}) => PodcastEpisode(
   guid: guid,
   title: 'Episode $guid',
   audioUrl: 'https://x/$guid.mp3',
   durationSeconds: duration,
-  feedUrl: 'feed://a',
+  feedUrl: feedUrl,
 );
 
 Duration _s(int s) => Duration(seconds: s);
@@ -199,6 +208,33 @@ void main() {
       expect(repo.saved.last.totalListenedSeconds, 3);
       expect(repo.saved.last.podcastTitle, 'Renamed');
     });
+
+    test(
+      'switching feeds with the same GUID ignores the first pending total',
+      () async {
+        repo.existing['g1'] = ListeningHistory(
+          episodeGuid: 'g1',
+          feedUrl: 'feed://a',
+          totalListenedSeconds: 100,
+          updatedAt: DateTime(2026, 10, 1),
+        );
+        start();
+        recorder.track(
+          episode: _episode('g1', feedUrl: 'feed://b'),
+          podcastTitle: 'Show B',
+          artworkUrl: '',
+        );
+        await recorder.flush();
+        recorder
+          ..onPosition(_s(1))
+          ..onPlaying(false);
+        await recorder.flush();
+
+        expect(repo.saved.last.feedUrl, 'feed://b');
+        expect(repo.saved.last.episode?.feedUrl, 'feed://b');
+        expect(repo.saved.last.totalListenedSeconds, 1);
+      },
+    );
 
     test('switching episode starts a fresh count and a fresh place', () async {
       start(guid: 'a');

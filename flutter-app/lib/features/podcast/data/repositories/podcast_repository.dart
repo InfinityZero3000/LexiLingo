@@ -227,10 +227,17 @@ class PodcastRepository {
         .toList();
   }
 
-  /// Get listening history for a specific episode, or null if never played.
-  Future<ListeningHistory?> getListeningHistory(String episodeGuid) async {
+  /// RSS GUIDs can repeat across feeds. Legacy callers without a feed get
+  /// the newest matching entry.
+  Future<ListeningHistory?> getListeningHistory(
+    String episodeGuid, {
+    String? feedUrl,
+  }) async {
     for (final h in await getRecentListening()) {
-      if (h.episodeGuid == episodeGuid) return h;
+      if (h.episodeGuid == episodeGuid &&
+          (feedUrl == null || feedUrl == h.feedUrl)) {
+        return h;
+      }
     }
     return null;
   }
@@ -240,7 +247,11 @@ class PodcastRepository {
     final all = await getRecentListening();
     final next = [
       history,
-      ...all.where((h) => h.episodeGuid != history.episodeGuid),
+      ...all.where(
+        (h) =>
+            h.episodeGuid != history.episodeGuid ||
+            h.feedUrl != history.feedUrl,
+      ),
     ].take(historyCap);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(await _k(_historyKey), [
@@ -249,12 +260,17 @@ class PodcastRepository {
   }
 
   /// Forget one episode, e.g. when the learner dismisses its card.
-  Future<void> removeListeningHistory(String episodeGuid) async {
+  Future<void> removeListeningHistory(
+    String episodeGuid, {
+    String? feedUrl,
+  }) async {
     final all = await getRecentListening();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(await _k(_historyKey), [
       for (final h in all)
-        if (h.episodeGuid != episodeGuid) jsonEncode(h.toJson()),
+        if (h.episodeGuid != episodeGuid ||
+            (feedUrl != null && feedUrl != h.feedUrl))
+          jsonEncode(h.toJson()),
     ]);
   }
 

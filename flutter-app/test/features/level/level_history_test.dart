@@ -308,7 +308,7 @@ void main() {
       await pump(tester, provider);
 
       expect(find.text('profile.levelTestReady'), findsOneWidget);
-      expect(find.text('profile.levelTestTake'), findsOneWidget);
+      expect(find.byKey(const ValueKey('level-exam-A2')), findsOneWidget);
       expect(find.text('profile.levelTestRule'), findsNothing);
     });
 
@@ -334,20 +334,21 @@ void main() {
       await pump(tester, provider);
     }
 
-    testWidgets('the test row follows the certified level, not the working one', (
-      tester,
-    ) async {
-      // Working B2, certified A1: the exam starts at A2.
-      await pumpWithLevels(tester, assessed: 'B2', certified: 'A1');
+    testWidgets(
+      'the test row follows the certified level, not the working one',
+      (tester) async {
+        // Working B2, certified A1: the exam starts at A2.
+        await pumpWithLevels(tester, assessed: 'B2', certified: 'A1');
 
-      expect(find.text('profile.levelTestReady'), findsOneWidget);
-      expect(find.text('profile.levelTestTake'), findsOneWidget);
-    });
+        expect(find.text('profile.levelTestReady'), findsOneWidget);
+        expect(find.byKey(const ValueKey('level-exam-A2')), findsOneWidget);
+      },
+    );
 
     testWidgets('no test row once the certified level is C2', (tester) async {
       await pumpWithLevels(tester, assessed: 'C2', certified: 'C2');
 
-      expect(find.text('profile.levelTestTake'), findsNothing);
+      expect(find.text('profile.levelTestReady'), findsNothing);
       expect(find.text('profile.levelTestRule'), findsOneWidget);
     });
 

@@ -3,28 +3,30 @@ import 'package:lexilingo_app/features/podcast/data/repositories/podcast_reposit
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-PodcastEpisode _episode(String guid) => PodcastEpisode(
-  guid: guid,
-  title: 'Episode $guid',
-  audioUrl: 'https://x/$guid.mp3',
-  durationSeconds: 600,
-  feedUrl: 'feed://a',
-);
+PodcastEpisode _episode(String guid, {String feedUrl = 'feed://a'}) =>
+    PodcastEpisode(
+      guid: guid,
+      title: 'Episode $guid',
+      audioUrl: 'https://x/$guid.mp3',
+      durationSeconds: 600,
+      feedUrl: feedUrl,
+    );
 
 ListeningHistory _entry(
   String guid, {
+  String feedUrl = 'feed://a',
   int position = 120,
   bool completed = false,
   int minute = 0,
   bool snapshot = true,
 }) => ListeningHistory(
   episodeGuid: guid,
-  feedUrl: 'feed://a',
+  feedUrl: feedUrl,
   lastPositionSeconds: position,
   durationSeconds: 600,
   completed: completed,
   updatedAt: DateTime(2026, 10, 23, 8, minute),
-  episode: snapshot ? _episode(guid) : null,
+  episode: snapshot ? _episode(guid, feedUrl: feedUrl) : null,
   podcastTitle: 'Show',
 );
 
@@ -57,6 +59,26 @@ void main() {
     expect(all, hasLength(1));
     expect(all.single.lastPositionSeconds, 90);
   });
+
+  test(
+    'saving, reading and removing a reused GUID stay scoped to its feed',
+    () async {
+      await repo.saveListeningHistory(_entry('id', position: 42));
+      await repo.saveListeningHistory(
+        _entry('id', feedUrl: 'feed://b', position: 99, minute: 1),
+      );
+
+      expect(await repo.getRecentListening(), hasLength(2));
+      final first = await repo.getListeningHistory('id', feedUrl: 'feed://a');
+      final second = await repo.getListeningHistory('id', feedUrl: 'feed://b');
+      expect(first?.lastPositionSeconds, 42);
+      expect(second?.lastPositionSeconds, 99);
+
+      await repo.removeListeningHistory('id', feedUrl: 'feed://b');
+      expect(await repo.getListeningHistory('id', feedUrl: 'feed://b'), isNull);
+      expect((await repo.getRecentListening()).single.feedUrl, 'feed://a');
+    },
+  );
 
   test('most recently updated comes first', () async {
     await repo.saveListeningHistory(_entry('old', minute: 1));

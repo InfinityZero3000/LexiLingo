@@ -1,14 +1,16 @@
+import 'package:lexilingo_app/core/navigation/learner_route.dart';
+import 'package:lexilingo_app/features/course/presentation/screens/course_detail_screen.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/level/presentation/widgets/level_history_timeline.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/progress_provider.dart';
-import 'package:lexilingo_app/features/progress/presentation/widgets/progress_card.dart';
+import 'package:lexilingo_app/features/progress/domain/entities/user_progress_entity.dart';
+import 'package:lexilingo_app/features/progress/presentation/providers/content_activity_provider.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/course_progress_card.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/content_activity_tab.dart';
 import 'package:lexilingo_app/features/progress/presentation/widgets/xp_line_chart.dart';
@@ -26,7 +28,9 @@ class MyProgressScreen extends StatefulWidget {
 }
 
 class _MyProgressScreenState extends State<MyProgressScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 4, vsync: this);
+
   @override
   void initState() {
     super.initState();
@@ -36,6 +40,7 @@ class _MyProgressScreenState extends State<MyProgressScreen>
 
   @override
   void dispose() {
+    _tabs.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -55,13 +60,25 @@ class _MyProgressScreenState extends State<MyProgressScreen>
       context.read<HomeProvider>().loadWeeklyProgress(),
       proficiency.loadProfile(maxAge: kPassiveReloadWindow),
       proficiency.loadHistory(force: true),
+      if (_tabs.index == 3)
+        context.read<ContentActivityProvider>().load(force: true),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('progress.title'.tr()), centerTitle: true),
+      appBar: AppBar(
+        title: Text(
+          'progress.title'.tr(),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        centerTitle: true,
+      ),
       body: ContentWidth(
         child: Consumer<ProgressProvider>(
           builder: (context, progressProvider, child) {
@@ -120,121 +137,81 @@ class _MyProgressScreenState extends State<MyProgressScreen>
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Overall Stats
-                    ProgressCard(
-                      title: 'progress.overallStatistics'.tr(),
-                      icon: Icons.analytics,
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    final wide =
+                        bounds.maxWidth >= 840 &&
+                        MediaQuery.textScalerOf(context).scale(1) <= 1.35;
+                    final charts = _WeeklyOverviewSection(controller: _tabs);
+                    final totals = _Totals(summary, wide: wide);
+                    final theme = Theme.of(context);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 16,
                       children: [
-                        _buildStatRow(
-                          context,
-                          'profile.totalXp'.tr(),
-                          summary.totalXp.toString(),
-                          Icons.star,
-                        ),
-                        const Divider(),
-                        _buildStatRow(
-                          context,
-                          'progress.coursesEnrolledStat'.tr(),
-                          summary.coursesEnrolled.toString(),
-                          Icons.school,
-                        ),
-                        const Divider(),
-                        _buildStatRow(
-                          context,
-                          'progress.coursesCompletedStat'.tr(),
-                          summary.coursesCompleted.toString(),
-                          Icons.check_circle,
-                        ),
-                        const Divider(),
-                        _buildStatRow(
-                          context,
-                          'progress.lessonsCompletedStat'.tr(),
-                          summary.lessonsCompleted.toString(),
-                          Icons.done_all,
-                        ),
-                        const Divider(),
-                        _buildStatRow(
-                          context,
-                          'profile.currentStreak'.tr(),
-                          'profile.daysCount'.tr(
-                            namedArgs: {'count': '${summary.currentStreak}'},
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 18,
+                            children: [
+                              Expanded(flex: 3, child: charts),
+                              Expanded(flex: 2, child: totals),
+                            ],
+                          )
+                        else ...[
+                          charts,
+                          totals,
+                        ],
+                        const LevelHistoryTimeline(),
+                        Text(
+                          'progress.courseProgressTitle'.tr(),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
-                          Icons.local_fire_department,
                         ),
-                        const Divider(),
-                        _buildStatRow(
-                          context,
-                          'profile.longestStreak'.tr(),
-                          'profile.daysCount'.tr(
-                            namedArgs: {'count': '${summary.longestStreak}'},
-                          ),
-                          Icons.military_tech,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: AppSpacing.xl),
-
-                    const LevelHistoryTimeline(),
-
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // Weekly Overview Charts
-                    _WeeklyOverviewSection(),
-
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // Course Progress
-                    Text(
-                      'progress.courseProgressTitle'.tr(),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    if (courseProgressList.isEmpty)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xl),
-                          child: Center(
+                        if (courseProgressList.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
                             child: Column(
+                              spacing: 10,
                               children: [
                                 Icon(
-                                  Icons.inbox,
-                                  size: 48,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  Icons.auto_stories_outlined,
+                                  size: 36,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
-                                const SizedBox(height: AppSpacing.sm),
                                 Text(
                                   'profile.noEnrolledCoursesYet'.tr(),
-                                  style: Theme.of(context).textTheme.bodyLarge,
+                                  textAlign: TextAlign.center,
                                 ),
                               ],
                             ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 18,
+                            runSpacing: 12,
+                            children: [
+                              for (final course in courseProgressList)
+                                SizedBox(
+                                  width: wide
+                                      ? (bounds.maxWidth - 18) / 2
+                                      : bounds.maxWidth,
+                                  child: CourseProgressCard(
+                                    courseProgress: course,
+                                    onTap: () => LearnerRoute.push(
+                                      context,
+                                      (_) => CourseDetailScreen(
+                                        courseId: course.courseId,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        ),
-                      )
-                    else
-                      ...courseProgressList.map((courseProgress) {
-                        return CourseProgressCard(
-                          courseProgress: courseProgress,
-                          onTap: () {
-                            // Navigate to course detail
-                            Navigator.pushNamed(
-                              context,
-                              '/course-detail',
-                              arguments: courseProgress.courseId,
-                            );
-                          },
-                        );
-                      }),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
             );
@@ -243,138 +220,296 @@ class _MyProgressScreenState extends State<MyProgressScreen>
       ),
     );
   }
+}
 
-  Widget _buildStatRow(
-    BuildContext context,
-    String label,
-    String value,
-    IconData icon,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
-          SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.primary,
+/// Lifetime statistics use the progress summary, never the seven-day totals.
+class _Totals extends StatelessWidget {
+  const _Totals(this.summary, {required this.wide});
+  final bool wide;
+  final UserProgressSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final numbers = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).languageCode,
+    );
+    String days(int count) =>
+        'profile.daysCount'.tr(namedArgs: {'count': numbers.format(count)});
+    final rows = [
+      (
+        Icons.school_outlined,
+        'progress.coursesEnrolledStat'.tr(),
+        numbers.format(summary.coursesEnrolled),
+      ),
+      (
+        Icons.workspace_premium_outlined,
+        'progress.coursesCompletedStat'.tr(),
+        numbers.format(summary.coursesCompleted),
+      ),
+      (
+        Icons.menu_book_rounded,
+        'progress.lessonsCompletedStat'.tr(),
+        numbers.format(summary.lessonsCompleted),
+      ),
+      (
+        Icons.local_fire_department_rounded,
+        'profile.currentStreak'.tr(),
+        days(summary.currentStreak),
+      ),
+      (
+        Icons.emoji_events_outlined,
+        'profile.longestStreak'.tr(),
+        days(summary.longestStreak),
+      ),
+    ];
+    return Material(
+      borderRadius: BorderRadius.circular(22),
+      color: const Color(0xff103d77),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: wide ? 22 : 12,
+          children: [
+            Text(
+              'progress.overallStatistics'.tr(),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-        ],
+            Semantics(
+              label:
+                  "${'profile.totalXp'.tr()} ${numbers.format(summary.totalXp)}",
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    color: Color(0xffffd36b),
+                    size: 32,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${numbers.format(summary.totalXp)} XP',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Colors.white24),
+            for (final (icon, label, value) in rows)
+              Row(
+                children: [
+                  Icon(icon, size: 19, color: const Color(0xffacd8ff)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 5,
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xffe1efff),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    fit: FlexFit.tight,
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Weekly overview section showing XP trend and lessons bar chart.
-class _WeeklyOverviewSection extends StatefulWidget {
-  const _WeeklyOverviewSection();
-
-  @override
-  State<_WeeklyOverviewSection> createState() => _WeeklyOverviewSectionState();
-}
-
-class _WeeklyOverviewSectionState extends State<_WeeklyOverviewSection>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 4, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
+class _WeeklyOverviewSection extends StatelessWidget {
+  const _WeeklyOverviewSection({required this.controller});
+  final TabController controller;
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = AppColorRoles.primary(isDark);
-
-    return Consumer<HomeProvider>(
-      builder: (context, homeProvider, _) {
-        final weekly = homeProvider.weeklyProgress;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final theme = Theme.of(context);
+    final home = context.watch<HomeProvider>();
+    final weekly = home.weeklyProgress;
+    final error = home.weeklyError;
+    final pending = home.isLoadingWeekly;
+    final hasResults =
+        weekly.totalXP > 0 ||
+        weekly.totalLessons > 0 ||
+        weekly.totalStudyTime > 0 ||
+        weekly.daysActive > 0;
+    final hideNumbers = !hasResults && (pending || error != null);
+    final format = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).languageCode,
+    );
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(22),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
-            Text(
-              'progress.weeklyOverview'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'progress.weeklySummary'.tr(
-                namedArgs: {
-                  'xp': '${weekly.totalXP}',
-                  'lessons': '${weekly.totalLessons}',
-                  'days': '${weekly.daysActive}',
-                },
-              ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColorRoles.textMuted(isDark),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.surfaceDarkMuted : AppColors.grey100,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: TabBar(
-                controller: _tabController,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                indicator: BoxDecoration(
-                  color: primary,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'progress.weeklyOverview'.tr(),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                labelColor: AppColors.surfaceLight,
-                unselectedLabelColor: AppColorRoles.textMuted(isDark),
-                labelStyle: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-                isScrollable: false,
-                labelPadding: EdgeInsets.zero,
-                tabs: [
-                  const Tab(text: 'XP'),
-                  Tab(text: 'progress.tabLessons'.tr()),
-                  Tab(text: 'progress.tabActivity'.tr()),
-                  Tab(text: 'progress.tabContent'.tr()),
+                if (!hideNumbers)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'contentActivity.minutes'.tr(
+                            namedArgs: {
+                              'value': format.format(weekly.totalStudyTime),
+                            },
+                          ),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            if (!hideNumbers)
+              Text(
+                'progress.weeklySummary'.tr(
+                  namedArgs: {
+                    'xp': format.format(weekly.totalXP),
+                    'lessons': format.format(weekly.totalLessons),
+                    'days': '${weekly.daysActive}',
+                  },
+                ),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            if (error != null)
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    hasResults ? 'progress.syncRetry'.tr() : error,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => home.loadWeeklyProgress(),
+                    child: Text('common.retry'.tr()),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            SizedBox(
-              height: 200,
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  XpLineChart(weeklyProgress: weekly),
-                  LessonsBarChart(weeklyProgress: weekly),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: WeekActivityHeatmap(weeklyProgress: weekly),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final scroll =
+                    bounds.maxWidth <
+                    380 * MediaQuery.textScalerOf(context).scale(1);
+                return Material(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: TabBar(
+                      controller: controller,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerColor: Colors.transparent,
+                      indicator: ShapeDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                      labelColor: theme.colorScheme.onPrimary,
+                      unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                      labelStyle: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      isScrollable: scroll,
+                      tabAlignment: scroll
+                          ? TabAlignment.start
+                          : TabAlignment.fill,
+                      labelPadding: EdgeInsets.symmetric(
+                        horizontal: scroll ? 12 : 3,
+                      ),
+                      tabs: [
+                        const Tab(text: 'XP'),
+                        Tab(text: 'progress.tabLessons'.tr()),
+                        Tab(text: 'progress.tabActivity'.tr()),
+                        Tab(text: 'progress.tabContent'.tr()),
+                      ],
+                    ),
                   ),
+                );
+              },
+            ),
+            SizedBox(
+              height: 206,
+              child: TabBarView(
+                controller: controller,
+                children: [
+                  if (hideNumbers)
+                    for (int i = 0; i < 3; i++)
+                      Center(
+                        child: pending
+                            ? const CircularProgressIndicator()
+                            : Icon(
+                                Icons.cloud_off_outlined,
+                                color: theme.colorScheme.outline,
+                              ),
+                      )
+                  else ...[
+                    XpLineChart(weeklyProgress: weekly),
+                    LessonsBarChart(weeklyProgress: weekly),
+                    Center(child: WeekActivityHeatmap(weeklyProgress: weekly)),
+                  ],
                   const ContentActivityTab(),
                 ],
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }

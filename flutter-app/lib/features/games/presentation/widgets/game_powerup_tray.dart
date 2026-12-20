@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -257,65 +258,67 @@ class _GamePowerUpTrayState extends State<GamePowerUpTray> {
                     46 +
                     AppSpacing.sm +
                     MediaQuery.textScalerOf(context).scale(16),
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  // Leave room for the badges inside the clipped viewport.
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.sm,
-                    right: AppSpacing.sm,
-                  ),
-                  itemCount: entries.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(width: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final entry = entries[index];
-                    final unavailable = widget.disabledTypes.contains(
-                      entry.type,
-                    );
-                    if (entry.owned.isNotEmpty && entry.quantity > 0) {
-                      return _PowerUpButton(
-                        key: ValueKey('owned_${entry.owned.first.id}'),
-                        itemType: entry.type,
-                        inventoryId: entry.owned.first.id,
-                        item: entry.owned.first.item,
-                        unavailable: unavailable,
-                        quantity: entry.quantity,
-                        enabled:
-                            widget.enabled &&
-                            !_using &&
-                            !unavailable &&
-                            !provider.isUsingInventory(entry.owned.first.id),
-                        gameSessionId: widget.gameSessionId,
-                        gameItemId: widget.gameItemId,
-                        scrambleSlots: _slotsFor(entry.type),
-                        tryBeginUse: _beginUse,
-                        onUsed: (type, effects) =>
-                            _apply(type, effects, current),
-                        onUsePendingChanged: (pending) {
-                          if (mounted && !pending) {
-                            setState(() => _using = false);
-                          }
-                          onUsePendingChanged?.call(pending);
-                        },
+                child: HorizontalShelf(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    // Leave room for the badges inside the clipped viewport.
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.sm,
+                      right: AppSpacing.sm,
+                    ),
+                    itemCount: entries.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final entry = entries[index];
+                      final unavailable = widget.disabledTypes.contains(
+                        entry.type,
                       );
-                    }
+                      if (entry.owned.isNotEmpty && entry.quantity > 0) {
+                        return _PowerUpButton(
+                          key: ValueKey('owned_${entry.owned.first.id}'),
+                          itemType: entry.type,
+                          inventoryId: entry.owned.first.id,
+                          item: entry.owned.first.item,
+                          unavailable: unavailable,
+                          quantity: entry.quantity,
+                          enabled:
+                              widget.enabled &&
+                              !_using &&
+                              !unavailable &&
+                              !provider.isUsingInventory(entry.owned.first.id),
+                          gameSessionId: widget.gameSessionId,
+                          gameItemId: widget.gameItemId,
+                          scrambleSlots: _slotsFor(entry.type),
+                          tryBeginUse: _beginUse,
+                          onUsed: (type, effects) =>
+                              _apply(type, effects, current),
+                          onUsePendingChanged: (pending) {
+                            if (mounted && !pending) {
+                              setState(() => _using = false);
+                            }
+                            onUsePendingChanged?.call(pending);
+                          },
+                        );
+                      }
 
-                    final displayName = powerUpDisplayName(
-                      entry.type,
-                      fallbackName: entry.catalog?.name,
-                      effects: entry.catalog?.effects ?? const {},
-                    );
-                    return _UnownedPowerUpSlot(
-                      key: ValueKey('slot_${entry.type}'),
-                      itemType: entry.type,
-                      itemName: displayName,
-                      effects: entry.catalog?.effects ?? const {},
-                      priceGems: entry.catalog?.priceGems,
-                      unavailable: unavailable,
-                      enabled: widget.enabled && !_using && !unavailable,
-                      onTap: () => _openQuickBuy(entry.type),
-                    );
-                  },
+                      final displayName = powerUpDisplayName(
+                        entry.type,
+                        fallbackName: entry.catalog?.name,
+                        effects: entry.catalog?.effects ?? const {},
+                      );
+                      return _UnownedPowerUpSlot(
+                        key: ValueKey('slot_${entry.type}'),
+                        itemType: entry.type,
+                        itemName: displayName,
+                        effects: entry.catalog?.effects ?? const {},
+                        priceGems: entry.catalog?.priceGems,
+                        unavailable: unavailable,
+                        enabled: widget.enabled && !_using && !unavailable,
+                        onTap: () => _openQuickBuy(entry.type),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],

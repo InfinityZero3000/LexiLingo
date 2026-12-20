@@ -35,7 +35,8 @@ const _podcast = Podcast(
       'A long description of the show. '
       'It goes on and on. '
       'More words here. '
-      'Even more words so it needs three lines at least on a phone.',
+      'An extra sentence so the summary is still truncated with Lexend. '
+      'Even more words so it needs more than three lines on a phone.',
   feedUrl: 'feed://one',
   episodeCount: 3,
   cefrLevel: 'B1',
@@ -83,6 +84,12 @@ class _FakeRepo extends PodcastRepository {
   }
 }
 
+class _FollowFailure extends _FakeRepo {
+  @override
+  Future<void> followPodcast(Podcast podcast) async =>
+      throw Exception('storage unavailable');
+}
+
 String _historyJson(String guid, {int position = 200, bool done = false}) =>
     jsonEncode(
       ListeningHistory(
@@ -105,6 +112,7 @@ Future<void> _pump(
   Size size = const Size(375, 812),
   double textScale = 1,
   bool settle = true,
+  Podcast podcast = _podcast,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   tester.view.physicalSize = size;
@@ -135,7 +143,7 @@ Future<void> _pump(
               ).copyWith(textScaler: TextScaler.linear(textScale)),
               child: child!,
             ),
-            home: const PodcastDetailScreen(podcast: _podcast),
+            home: PodcastDetailScreen(podcast: podcast),
           ),
         ),
       ),
@@ -185,6 +193,75 @@ void main() {
       expect(find.byType(EpisodeTile), findsNWidgets(3));
     });
 
+    testWidgets(
+      'resize moves the episode list beside the show without refetching',
+      (tester) async {
+        const phone = Size(390, 844);
+        final repo = _FakeRepo(episodes: threeEpisodes);
+        await _pump(tester, repo, size: phone);
+        final host = find.text('Host One');
+        final firstEpisode = find.text('Episode 1');
+        for (final size in [phone, const Size(1280, 800), phone]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(repo.loads, 1);
+          if (size == phone) {
+            expect(
+              tester.getBottomLeft(host).dy,
+              lessThan(tester.getTopLeft(firstEpisode).dy),
+            );
+          } else {
+            expect(
+              tester.getTopRight(host).dx,
+              lessThan(tester.getTopLeft(firstEpisode).dx),
+            );
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'a long feed filters locally by title and restores episodes when cleared',
+      (tester) async {
+        final repo = _FakeRepo(
+          episodes: [for (var i = 1; i <= 6; i++) _episode(i)],
+        );
+        await _pump(tester, repo, size: const Size(1280, 800));
+        final field = find.byType(TextField);
+        expect(field, findsOneWidget);
+        await tester.enterText(field, '  ePiSoDe 6  ');
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 6'), findsOneWidget);
+        expect(find.text('Episode 1'), findsNothing);
+        expect(find.byType(EpisodeTile), findsOneWidget);
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(field).controller!.text,
+          '  ePiSoDe 6  ',
+        );
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+        tester.view.physicalSize = const Size(1280, 800);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, 'no match');
+        await tester.pumpAndSettle();
+        expect(find.byType(EpisodeTile), findsNothing);
+        expect(field, findsOneWidget);
+        expect(find.text('No Results Found'), findsOneWidget);
+        await tester.tap(find.byTooltip('Clear'));
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 1'), findsOneWidget);
+        expect(repo.loads, 1);
+      },
+    );
+
     testWidgets('the show-more toggle is light text on the dark header', (
       tester,
     ) async {
@@ -215,6 +292,23 @@ void main() {
       expect(find.text('30% listened'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+    });
+
+    testWidgets('a short description has no redundant expansion control', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _FakeRepo(episodes: threeEpisodes),
+        podcast: const Podcast(
+          id: 'p1',
+          title: 'Show One',
+          feedUrl: 'feed://one',
+          description: 'Hello',
+        ),
+      );
+      expect(find.text('Hello'), findsOneWidget);
+      expect(find.text('Show more'), findsNothing);
     });
 
     testWidgets('the description folds and unfolds', (tester) async {
@@ -251,6 +345,17 @@ void main() {
 
       await tester.tap(find.text('Following'));
       await tester.pumpAndSettle();
+      expect(find.text('Follow'), findsOneWidget);
+      expect(_provider.followedPodcasts, isEmpty);
+    });
+
+    testWidgets('a failed follow never reports a successful unfollow', (
+      tester,
+    ) async {
+      await _pump(tester, _FollowFailure());
+      await tester.tap(find.text('Follow'));
+      await tester.pumpAndSettle();
+      expect(find.text('An error occurred'), findsOneWidget);
       expect(find.text('Follow'), findsOneWidget);
       expect(_provider.followedPodcasts, isEmpty);
     });

@@ -24,10 +24,13 @@ class _Profile extends ChangeNotifier implements ProfileProvider {
   bool get isLoadingBadges => false;
 
   @override
-  final List<UserAchievementEntity> recentBadges;
+  String? get badgesError => null;
+
+  @override
+  final List<UserAchievementEntity> unlockedBadges;
 
   _Profile(bool includeGenerated)
-    : recentBadges = [
+    : unlockedBadges = [
         UserAchievementEntity(
           achievement: _badge,
           id: 'award',
@@ -98,6 +101,7 @@ void main() {
       final grid = await image(50, 3);
       expect((grid as ResizeImage).width, 192);
       expect(await image(64, 3), grid);
+      expect(await image(72, 3), grid);
       expect((await image(50, 1.5) as ResizeImage).width, 96);
       expect(
         await image(100, 3),

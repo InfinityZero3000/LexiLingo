@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
@@ -234,57 +235,59 @@ class _StorySelectionPageState extends State<StorySelectionPage> {
   }
 
   Widget _buildFilterChips(ThemeData theme, bool isDark) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          _buildChip(
-            'storySelection.filterAll'.tr(),
-            _selectedDifficulty == null,
-            () {
-              setState(() => _selectedDifficulty = null);
-            },
-            theme,
-            isDark,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          _buildChip(
-            'storySelection.filterBeginner'.tr(),
-            _selectedDifficulty == DifficultyLevel.A1 ||
-                _selectedDifficulty == DifficultyLevel.A2,
-            () {
-              setState(() => _selectedDifficulty = DifficultyLevel.A1);
-            },
-            theme,
-            isDark,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          _buildChip(
-            'storySelection.filterIntermediate'.tr(),
-            _selectedDifficulty == DifficultyLevel.B1 ||
-                _selectedDifficulty == DifficultyLevel.B2,
-            () {
-              setState(() => _selectedDifficulty = DifficultyLevel.B1);
-            },
-            theme,
-            isDark,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          _buildChip(
-            'storySelection.filterAdvanced'.tr(),
-            _selectedDifficulty == DifficultyLevel.C1 ||
-                _selectedDifficulty == DifficultyLevel.C2,
-            () {
-              setState(() => _selectedDifficulty = DifficultyLevel.C1);
-            },
-            theme,
-            isDark,
-          ),
-        ],
+    return HorizontalShelf(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          children: [
+            _buildChip(
+              'storySelection.filterAll'.tr(),
+              _selectedDifficulty == null,
+              () {
+                setState(() => _selectedDifficulty = null);
+              },
+              theme,
+              isDark,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _buildChip(
+              'storySelection.filterBeginner'.tr(),
+              _selectedDifficulty == DifficultyLevel.A1 ||
+                  _selectedDifficulty == DifficultyLevel.A2,
+              () {
+                setState(() => _selectedDifficulty = DifficultyLevel.A1);
+              },
+              theme,
+              isDark,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _buildChip(
+              'storySelection.filterIntermediate'.tr(),
+              _selectedDifficulty == DifficultyLevel.B1 ||
+                  _selectedDifficulty == DifficultyLevel.B2,
+              () {
+                setState(() => _selectedDifficulty = DifficultyLevel.B1);
+              },
+              theme,
+              isDark,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _buildChip(
+              'storySelection.filterAdvanced'.tr(),
+              _selectedDifficulty == DifficultyLevel.C1 ||
+                  _selectedDifficulty == DifficultyLevel.C2,
+              () {
+                setState(() => _selectedDifficulty = DifficultyLevel.C1);
+              },
+              theme,
+              isDark,
+            ),
+          ],
+        ),
       ),
     );
   }

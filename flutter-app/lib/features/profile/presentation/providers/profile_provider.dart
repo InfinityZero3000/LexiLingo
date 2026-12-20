@@ -34,7 +34,7 @@ class ProfileProvider with ChangeNotifier {
   // State
   UserStatsEntity? _stats;
   List<WeeklyActivityEntity> _weeklyActivity = [];
-  List<UserAchievementEntity> _recentBadges = [];
+  List<UserAchievementEntity> _unlocked = [];
   bool _isLoadingStats = false;
   bool _isLoadingActivity = false;
   bool _isLoadingBadges = false;
@@ -45,7 +45,10 @@ class ProfileProvider with ChangeNotifier {
   // Getters
   UserStatsEntity? get stats => _stats;
   List<WeeklyActivityEntity> get weeklyActivity => _weeklyActivity;
-  List<UserAchievementEntity> get recentBadges => _recentBadges;
+  List<UserAchievementEntity> get recentBadges =>
+      _unlocked.take(_recentBadgesLimit).toList(growable: false);
+  List<UserAchievementEntity> get unlockedBadges =>
+      List.unmodifiable(_unlocked);
   bool get isLoadingStats => _isLoadingStats;
   bool get isLoadingActivity => _isLoadingActivity;
   bool get isLoadingBadges => _isLoadingBadges;
@@ -53,7 +56,7 @@ class ProfileProvider with ChangeNotifier {
   String? get activityError => _activityError;
   String? get badgesError => _badgesError;
   bool get hasStats => _stats != null;
-  bool get hasBadges => _recentBadges.isNotEmpty;
+  bool get hasBadges => _unlocked.isNotEmpty;
 
   /// Load user statistics
   Future<void> loadStats() async {
@@ -109,7 +112,7 @@ class ProfileProvider with ChangeNotifier {
   /// Following agent-skills/gamification-achievement-badges pattern
   Future<void> loadRecentBadges() async {
     if (getRecentBadgesUseCase == null) {
-      _recentBadges = [];
+      _unlocked = [];
       return;
     }
 
@@ -120,11 +123,9 @@ class ProfileProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final badges = await getRecentBadgesUseCase!.call(
-        limit: _recentBadgesLimit,
-      );
+      final badges = await getRecentBadgesUseCase!.showcase();
       if (epoch != _epoch || request != _badgesRequest) return;
-      _recentBadges = badges.take(_recentBadgesLimit).toList();
+      _unlocked = badges;
       _isLoadingBadges = false;
       notifyListeners();
     } catch (e) {
@@ -153,7 +154,7 @@ class ProfileProvider with ChangeNotifier {
     _epoch++;
     _stats = null;
     _weeklyActivity = [];
-    _recentBadges = [];
+    _unlocked = [];
     _isLoadingStats = false;
     _isLoadingActivity = false;
     _isLoadingBadges = false;

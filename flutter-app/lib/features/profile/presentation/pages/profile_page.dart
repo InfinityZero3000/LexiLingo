@@ -15,7 +15,6 @@ import 'package:lexilingo_app/features/level/level.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/admin_panel_tile.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/learning_stats_section.dart';
-import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/level_progress_card.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/profile_header.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/quick_actions_row.dart';
 import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/recent_badges_section.dart';
@@ -38,6 +37,8 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  // Preserve the in-progress selection when the column count changes.
+  final _showcaseKey = GlobalKey();
   Future<void>? _profileLoad;
   DateTime? _lastSuccessfulLoad;
   String? _loadedUserId;
@@ -277,13 +278,19 @@ class _ProfilePageState extends State<ProfilePage> {
                         button: true,
                         hint: unavailable ? 'common.retry'.tr() : null,
                         excludeSemantics: true,
-                        child: Text(
-                          gems?.toString() ?? '—',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppColors.surfaceLight,
-                                fontWeight: FontWeight.bold,
-                              ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 64),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              gems?.toString() ?? '—',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppColors.surfaceLight,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -333,37 +340,75 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
-                children: [
-                  // Profile Header
-                  ProfileHeader(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide =
+                      box.maxWidth >= 880 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 19;
+                  final identity = ProfileHeader(
                     user: user,
                     onProfileEdited: () => _loadData(force: true),
-                  ),
-
-                  // Quick Actions (Shop, Leaderboard, Social, Wallet)
-                  const QuickActionsRow(),
-
-                  // Level Progress Card
-                  const ProfileLevelProgressCard(),
-
-                  // AI Proficiency Assessment (radar chart)
-                  const ProficiencyCard(),
-
-                  // Learning Stats
-                  const LearningStatsSection(),
-
-                  // Weekly Activity
-                  const WeeklyActivitySection(),
-
-                  // Recent Badges
-                  const RecentBadgesSection(),
-
-                  // Admin Panel shortcut (only for authorised accounts)
-                  if (_isAdminUser(user))
-                    AdminPanelTile(onTap: _openAdminPanel),
-                ],
+                  );
+                  final badges = RecentBadgesSection(
+                    key: _showcaseKey,
+                    userId: user?.id,
+                  );
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: wide
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 5, child: identity),
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    flex: 6,
+                                    child: Column(
+                                      children: [
+                                        const QuickActionsRow(),
+                                        badges,
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                children: [
+                                  identity,
+                                  const QuickActionsRow(),
+                                  badges,
+                                ],
+                              ),
+                      ),
+                      if (wide)
+                        const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: ProficiencyCard()),
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                children: [
+                                  WeeklyActivitySection(),
+                                  LearningStatsSection(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        const WeeklyActivitySection(),
+                        const ProficiencyCard(),
+                        const LearningStatsSection(),
+                      ],
+                      if (_isAdminUser(user))
+                        AdminPanelTile(onTap: _openAdminPanel),
+                    ],
+                  );
+                },
               ),
             ),
           ),

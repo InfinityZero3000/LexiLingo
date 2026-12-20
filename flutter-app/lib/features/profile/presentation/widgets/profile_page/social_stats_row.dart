@@ -7,7 +7,7 @@ import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-/// Social stats row showing XP, followers, following
+/// Learning totals and current streak
 class SocialStatsRow extends StatelessWidget {
   const SocialStatsRow({super.key});
 
@@ -46,44 +46,48 @@ class SocialStatsRow extends StatelessWidget {
           );
         }
 
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            AnimatedSocialStat(
-              value: '${stats.totalVocabularyReviewed}',
-              label: 'profile.words'.tr(),
-              icon: Icons.spellcheck_rounded,
-              color: context.status.success,
+        final items = [
+          AnimatedSocialStat(
+            value: '${stats.totalVocabularyReviewed}',
+            label: 'profile.words'.tr(),
+            icon: Icons.spellcheck_rounded,
+            color: context.status.success,
+          ),
+          AnimatedSocialStat(
+            value: '${stats.totalLessonsCompleted}',
+            label: 'profile.lessons'.tr(),
+            icon: Icons.menu_book,
+            color: AppColorRoles.primary(
+              Theme.of(context).brightness == Brightness.dark,
             ),
-            Container(
-              height: 40,
-              width: 1,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
-            AnimatedSocialStat(
-              value: '${stats.totalLessonsCompleted}',
-              label: 'profile.lessons'.tr(),
-              icon: Icons.menu_book,
-              color: AppColorRoles.primary(
-                Theme.of(context).brightness == Brightness.dark,
+          ),
+          AnimatedSocialStat(
+            value: '${stats.currentStreak}',
+            label: 'profile.dayStreak'.tr(),
+            icon: Icons.local_fire_department,
+            color: AppColors.dangerGradient[0],
+          ),
+        ];
+        return LayoutBuilder(
+          builder: (context, bounds) {
+            if (bounds.maxWidth <
+                245 * MediaQuery.textScalerOf(context).scale(1)) {
+              return Column(spacing: 12, children: items);
+            }
+            return IntrinsicHeight(
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0)
+                      const VerticalDivider(width: 8, indent: 6, endIndent: 6),
+                    Expanded(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: items[i]),
+                    ),
+                  ],
+                ],
               ),
-            ),
-            Container(
-              height: 40,
-              width: 1,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
-            AnimatedSocialStat(
-              value: '${stats.currentStreak}',
-              label: 'profile.dayStreak'.tr(),
-              icon: Icons.local_fire_department,
-              color: AppColors.dangerGradient[0],
-            ),
-          ],
+            );
+          },
         );
       },
     );

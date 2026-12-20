@@ -386,8 +386,10 @@ class _SavedHistory extends _Recorder {
   final saved = <ListeningHistory>[];
 
   @override
-  Future<ListeningHistory?> getListeningHistory(String episodeGuid) async =>
-      null;
+  Future<ListeningHistory?> getListeningHistory(
+    String episodeGuid, {
+    String? feedUrl,
+  }) async => null;
 
   @override
   Future<void> saveListeningHistory(ListeningHistory history) async =>

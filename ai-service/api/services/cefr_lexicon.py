@@ -42,6 +42,10 @@ def _lexicon() -> Mapping[str, str]:
     return lexicon
 
 
+def lexicon_available() -> bool:
+    return bool(_lexicon())
+
+
 def _candidates(word: str) -> Iterable[str]:
     """Plausible base forms, most specific first (the backend's measure, kept identical)."""
     yield word
