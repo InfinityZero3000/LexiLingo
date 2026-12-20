@@ -53,8 +53,15 @@ class GameCard extends StatelessWidget {
                     cacheWidth: 160,
                     excludeFromSemantics: true,
                   ),
-                  const Spacer(),
-                  if (bestScore != null) Flexible(child: Text('$bestScore')),
+                  if (bestScore == null)
+                    const Spacer()
+                  else
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('$bestScore'),
+                      ),
+                    ),
                   Icon(
                     Icons.play_circle_fill_rounded,
                     size: 28,
@@ -63,24 +70,30 @@ class GameCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 5,
-                children: [
-                  Text(
-                    gameType.displayName,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+              // The hub uses intrinsic rows. In a fixed-height cell the
+              // title and description share whatever space the art leaves.
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${gameType.displayName}\n',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          height: 1.6,
+                        ),
+                      ),
+                      TextSpan(
+                        text: gameType.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    gameType.description,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
+                  overflow: TextOverflow.fade,
+                ),
               ),
             ],
           ),
