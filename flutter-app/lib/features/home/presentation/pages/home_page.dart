@@ -42,6 +42,14 @@ class HomePageNew extends StatefulWidget {
 }
 
 class _HomePageNewState extends State<HomePageNew> {
+  // Reparent existing sections on resize without refetching recommendations
+  // or restarting a banner, next lesson or word-of-the-day request.
+  final _sectionKeys = <Type, GlobalKey>{};
+  Widget _keep(Widget child) => KeyedSubtree(
+    key: _sectionKeys.putIfAbsent(child.runtimeType, () => GlobalKey()),
+    child: child,
+  );
+
   LevelProvider? _levelProvider;
   StreakProvider? _streakProvider;
   bool _isDailyRewardDialogShowing = false;
@@ -214,18 +222,24 @@ class _HomePageNewState extends State<HomePageNew> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1180),
-                    child: StaggeredList(
-                      itemDelay: const Duration(milliseconds: 55),
-                      itemDuration: const Duration(milliseconds: 460),
-                      slideOffset: 22,
-                      children: [
-                        const HomeHeader(),
-                        const EmailVerificationSync(),
-                        const NextUpHero(),
-                        const StreakGoalStrip(),
-                        const LearningEvalHomeCard(),
-                        ProgressChipsRow(showShopEntry: !locked),
-                        Padding(
+                    child: LayoutBuilder(
+                      builder: (context, bounds) {
+                        final wide =
+                            bounds.maxWidth >= 918 &&
+                            MediaQuery.textScalerOf(context).scale(1) <= 1.25;
+                        final next = _keep(const NextUpHero());
+                        final streak = _keep(const StreakGoalStrip());
+                        final evaluation = _keep(const LearningEvalHomeCard());
+                        final chips = _keep(
+                          ProgressChipsRow(showShopEntry: !locked),
+                        );
+                        final word = _keep(const WordOfDayCard());
+                        final recommendations = _keep(
+                          const RecommendationSection(RecSurface.home),
+                        );
+                        final promo = _keep(const PromoBannerSection());
+                        final discover = _keep(const DiscoverSection());
+                        final actions = Padding(
                           padding: const EdgeInsets.only(top: 16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,12 +249,61 @@ class _HomePageNewState extends State<HomePageNew> {
                               QuickActionsGrid(lockSecondary: locked),
                             ],
                           ),
-                        ),
-                        const WordOfDayCard(),
-                        const RecommendationSection(RecSurface.home),
-                        const PromoBannerSection(),
-                        const DiscoverSection(),
-                      ],
+                        );
+                        return StaggeredList(
+                          itemDelay: const Duration(milliseconds: 55),
+                          itemDuration: const Duration(milliseconds: 460),
+                          slideOffset: 22,
+                          children: [
+                            const HomeHeader(),
+                            const EmailVerificationSync(),
+                            if (wide)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 60,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        next,
+                                        actions,
+                                        recommendations,
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    flex: 40,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        streak,
+                                        chips,
+                                        evaluation,
+                                        word,
+                                        promo,
+                                        discover,
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              next,
+                              streak,
+                              evaluation,
+                              chips,
+                              actions,
+                              word,
+                              recommendations,
+                              promo,
+                              discover,
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),

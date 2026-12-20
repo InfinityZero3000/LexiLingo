@@ -1,5 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_kit.dart';
@@ -137,23 +139,25 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
         if (!didPop && _showSavedBooks) _toggleSavedBooks();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: Consumer<BookProvider>(
-            builder: (context, provider, _) => RefreshIndicator(
-              onRefresh: _refresh,
-              child: CustomScrollView(
-                key: ValueKey((_showSavedBooks, _isSearchMode)),
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(child: _buildHeader(context)),
-                  if (_isSearchMode)
-                    SliverToBoxAdapter(child: _buildSearchField(context)),
-                  ...(_showSavedBooks
-                      ? _buildSavedBooks(provider)
-                      : _isSearchMode
-                      ? _buildSearchResults(provider)
-                      : _buildLibrary(context, provider)),
-                ],
+        body: ContentWidth(
+          child: SafeArea(
+            child: Consumer<BookProvider>(
+              builder: (context, provider, _) => RefreshIndicator(
+                onRefresh: _refresh,
+                child: CustomScrollView(
+                  key: ValueKey((_showSavedBooks, _isSearchMode)),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(child: _buildHeader(context)),
+                    if (_isSearchMode)
+                      SliverToBoxAdapter(child: _buildSearchField(context)),
+                    ...(_showSavedBooks
+                        ? _buildSavedBooks(provider)
+                        : _isSearchMode
+                        ? _buildSearchResults(provider)
+                        : _buildLibrary(context, provider)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -434,18 +438,20 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
       SliverToBoxAdapter(
         child: SizedBox(
           height: BookCard.rowHeight(context),
-          child: ListView.separated(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: books.length + (loadingMore ? 1 : 0),
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.lg),
-            itemBuilder: (context, i) {
-              if (i == books.length) {
-                return const Center(child: LottieLoadingWidget.tiny());
-              }
-              return BookCard(book: books[i], onTap: () => _openBook(books[i]));
-            },
+          child: HorizontalShelf(
+            child: ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: books.length + (loadingMore ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.lg),
+              itemBuilder: (context, i) {
+                if (i == books.length) {
+                  return const Center(child: LottieLoadingWidget.tiny());
+                }
+                return BookCard(book: books[i], onTap: () => _openBook(books[i]));
+              },
+            ),
           ),
         ),
       ),

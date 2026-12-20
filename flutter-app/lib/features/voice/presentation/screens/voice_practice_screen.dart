@@ -1,5 +1,6 @@
-import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
+import 'package:lexilingo_app/core/fx/motion_assets.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -529,34 +530,36 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
           },
         ),
         const SizedBox(height: AppSpacing.md),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: _samplePhrases.take(4).map((phrase) {
-              final selected = phrase == selectedPhrase;
-              return Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: ActionChip(
-                  label: Text(phrase),
-                  avatar: selected ? const Icon(Icons.check, size: 16) : null,
-                  backgroundColor: selected
-                      ? Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.12)
-                      : Theme.of(context).cardColor,
-                  side: BorderSide.none,
-                  onPressed: _isRecording || _isBusy
-                      ? null
-                      : () {
-                          setState(() {
-                            _phraseController.text = phrase;
-                            _lastRecordingAudioData = null;
-                          });
-                          voiceProvider.clearResults();
-                        },
-                ),
-              );
-            }).toList(),
+        HorizontalShelf(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: _samplePhrases.take(4).map((phrase) {
+                final selected = phrase == selectedPhrase;
+                return Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: ActionChip(
+                    label: Text(phrase),
+                    avatar: selected ? const Icon(Icons.check, size: 16) : null,
+                    backgroundColor: selected
+                        ? Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: 0.12)
+                        : Theme.of(context).cardColor,
+                    side: BorderSide.none,
+                    onPressed: _isRecording || _isBusy
+                        ? null
+                        : () {
+                            setState(() {
+                              _phraseController.text = phrase;
+                              _lastRecordingAudioData = null;
+                            });
+                            voiceProvider.clearResults();
+                          },
+                  ),
+                );
+              }).toList(),
+            ),
           ),
         ),
       ],

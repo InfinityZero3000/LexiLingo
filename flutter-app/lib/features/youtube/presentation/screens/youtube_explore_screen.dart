@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:lexilingo_app/features/course/presentation/providers/course_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
@@ -160,40 +162,42 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
         if (!didPop) _onBackPressed();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context),
-              _buildSearchField(context),
-              Expanded(
-                child: Consumer<YouTubeProvider>(
-                  builder: (context, provider, _) {
-                    if (provider.searchQuery.isNotEmpty) {
-                      return _buildSearchResults(provider);
-                    }
-                    return Column(
-                      children: [
-                        _buildTabBar(context),
-                        Expanded(
-                          child: TabBarView(
-                            controller: _tabController,
-                            children: [
-                              RefreshIndicator(
-                                onRefresh: _reloadDiscovery,
-                                child: _buildHome(provider),
-                              ),
-                              _buildRecommendationsTab(provider),
-                              _buildSavedTab(provider),
-                              _buildHistoryTab(provider),
-                            ],
+        body: ContentWidth(
+          child: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(context),
+                _buildSearchField(context),
+                Expanded(
+                  child: Consumer<YouTubeProvider>(
+                    builder: (context, provider, _) {
+                      if (provider.searchQuery.isNotEmpty) {
+                        return _buildSearchResults(provider);
+                      }
+                      return Column(
+                        children: [
+                          _buildTabBar(context),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                RefreshIndicator(
+                                  onRefresh: _reloadDiscovery,
+                                  child: _buildHome(provider),
+                                ),
+                                _buildRecommendationsTab(provider),
+                                _buildSavedTab(provider),
+                                _buildHistoryTab(provider),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -421,25 +425,27 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
           SliverToBoxAdapter(
             child: SizedBox(
               height: YouTubeChannelAvatar.rowHeight(context),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: provider.channels.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpacing.md),
-                itemBuilder: (context, i) {
-                  final channel = provider.channels[i];
-                  return YouTubeChannelAvatar(
-                    channel: channel,
-                    onTap: () {
-                      _debounce?.cancel();
-                      provider.loadChannelVideos(
-                        channel.id,
-                        channelName: channel.name,
-                      );
-                    },
-                  );
-                },
+              child: HorizontalShelf(
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: provider.channels.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.md),
+                  itemBuilder: (context, i) {
+                    final channel = provider.channels[i];
+                    return YouTubeChannelAvatar(
+                      channel: channel,
+                      onTap: () {
+                        _debounce?.cancel();
+                        provider.loadChannelVideos(
+                          channel.id,
+                          channelName: channel.name,
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -518,19 +524,21 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
           SliverToBoxAdapter(
             child: SizedBox(
               height: YouTubeShelfCard.rowHeight(context),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: provider.fallbackVideos.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpacing.lg),
-                itemBuilder: (context, i) {
-                  final video = provider.fallbackVideos[i];
-                  return YouTubeShelfCard(
-                    video: video,
-                    onTap: () => _openVideo(video),
-                  );
-                },
+              child: HorizontalShelf(
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: provider.fallbackVideos.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.lg),
+                  itemBuilder: (context, i) {
+                    final video = provider.fallbackVideos[i];
+                    return YouTubeShelfCard(
+                      video: video,
+                      onTap: () => _openVideo(video),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -552,15 +560,17 @@ class _YouTubeExploreScreenState extends State<YouTubeExploreScreen>
           SliverToBoxAdapter(
             child: SizedBox(
               height: YouTubeShelfCard.rowHeight(context),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: shelf.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpacing.lg),
-                itemBuilder: (context, i) => YouTubeShelfCard(
-                  video: shelf[i],
-                  onTap: () => _openVideo(shelf[i], recommended: true),
+              child: HorizontalShelf(
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: shelf.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.lg),
+                  itemBuilder: (context, i) => YouTubeShelfCard(
+                    video: shelf[i],
+                    onTap: () => _openVideo(shelf[i], recommended: true),
+                  ),
                 ),
               ),
             ),

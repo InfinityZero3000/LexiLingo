@@ -1,6 +1,7 @@
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -1251,35 +1252,37 @@ class _LexiChatPageState extends State<LexiChatPage>
                 }
                 return SizedBox(
                   height: TapTargetBox.applies(context) ? 48 : 34,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _quickReplies.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final text = _quickReplies[index];
-                      return ActionChip(
-                        label: Text(text, overflow: TextOverflow.ellipsis),
-                        onPressed: () =>
-                            _sendQuickReply(_quickReplyPrompts[index]),
-                        labelStyle: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(
-                              color: isDark
-                                  ? AppColors.textOnDarkSecondary
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                            ),
-                        side: BorderSide(
-                          color: isDark
-                              ? AppColors.surfaceDarkChat
-                              : AppColors.chatBgLight,
-                        ),
-                        backgroundColor: isDark
-                            ? AppColors.surfaceDarkInk
-                            : AppColors.backgroundLight,
-                      );
-                    },
+                  child: HorizontalShelf(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _quickReplies.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(width: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        final text = _quickReplies[index];
+                        return ActionChip(
+                          label: Text(text, overflow: TextOverflow.ellipsis),
+                          onPressed: () =>
+                              _sendQuickReply(_quickReplyPrompts[index]),
+                          labelStyle: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: isDark
+                                    ? AppColors.textOnDarkSecondary
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                              ),
+                          side: BorderSide(
+                            color: isDark
+                                ? AppColors.surfaceDarkChat
+                                : AppColors.chatBgLight,
+                          ),
+                          backgroundColor: isDark
+                              ? AppColors.surfaceDarkInk
+                              : AppColors.backgroundLight,
+                        );
+                      },
+                    ),
                   ),
                 );
               },

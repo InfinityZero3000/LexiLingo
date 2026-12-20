@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/services/progress_refresh_coordinator.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
@@ -48,7 +49,7 @@ class MainScreen extends StatefulWidget {
   static double bottomBarClearance(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    if (width >= 840) return bottomPadding + 24;
+    if (width >= ContentWidth.touchLayoutBelow) return bottomPadding + 24;
     // Scaffold(extendBody: true) already folds the floating bottom bar's full
     // height into MediaQuery.padding.bottom; only add a small breathing gap
     // when that bar inset is present.
@@ -114,8 +115,9 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
-    if (route != null)
+    if (route != null) {
       AppNavigationService.routeObserver.subscribe(this, route);
+    }
   }
 
   @override
@@ -249,19 +251,24 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final useRail = width >= 840;
+    final useRail = width >= ContentWidth.touchLayoutBelow;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
       extendBody: true,
-      body: useRail
-          ? Row(
-              children: [
-                _buildNavigationRail(context, width),
-                Expanded(child: _buildPageStack()),
-              ],
+      // Keep the stack in the same child slot across every window resize.
+      // The mounted Lexi session, course search and tab scroll offsets survive.
+      body: Row(
+        children: [
+          if (useRail)
+            PrimaryScrollController.none(
+              child: _buildNavigationRail(context, width),
             )
-          : _buildPageStack(),
+          else
+            const SizedBox.shrink(),
+          Expanded(child: _buildPageStack()),
+        ],
+      ),
       bottomNavigationBar: useRail ? null : _buildBottomNavigationBar(context),
     );
   }
@@ -305,34 +312,92 @@ class _MainScreenState extends State<MainScreen> with RouteAware {
   Widget _buildNavigationRail(BuildContext context, double width) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = Theme.of(context).colorScheme.surface;
-    final extended = width >= 1100;
-
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // Leave 1000 px for the wide grid when labels appear.
+    final extended =
+        width >= 1210 && MediaQuery.textScalerOf(context).scale(1) <= 1.4;
+    final railWidth = extended ? 210.0 : 78.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
-        border: Border(
-          right: BorderSide(
+        border: BorderDirectional(
+          end: BorderSide(
             color: isDark ? AppColors.surfaceDarkMuted : AppColors.slate200,
           ),
         ),
       ),
       child: SafeArea(
-        child: NavigationRail(
-          selectedIndex: _currentIndex,
-          extended: extended,
-          minExtendedWidth: 190,
-          labelType: extended
-              ? NavigationRailLabelType.none
-              : NavigationRailLabelType.selected,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            for (final tab in _tabs)
-              NavigationRailDestination(
-                icon: Icon(tab.icon),
-                selectedIcon: Icon(tab.activeIcon),
-                label: Text(tab.label.tr()),
-              ),
-          ],
+        child: SizedBox(
+          width: railWidth,
+          child: NavigationRail(
+            key: ValueKey(extended),
+            scrollable: true,
+            leadingAtTop: false,
+            backgroundColor: Colors.transparent,
+            selectedIndex: _currentIndex,
+            extended: extended,
+            minExtendedWidth: 210,
+            minWidth: 72,
+            labelType: NavigationRailLabelType.none,
+            leading: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: extended
+                  ? Image.asset(
+                      'assets/out-app/lexilingo-text.png',
+                      width: 152,
+                      height: 50,
+                      fit: BoxFit.contain,
+                      cacheWidth: 360,
+                      semanticLabel: 'LexiLingo',
+                    )
+                  : Icon(
+                      PhosphorIconsFill.graduationCap,
+                      size: 30,
+                      color: scheme.primary,
+                      semanticLabel: 'LexiLingo',
+                    ),
+            ),
+            useIndicator: true,
+            indicatorColor: scheme.primaryContainer,
+            selectedIconTheme: IconThemeData(
+              color: scheme.onPrimaryContainer,
+              size: 24,
+            ),
+            unselectedIconTheme: IconThemeData(
+              color: scheme.onSurfaceVariant,
+              size: 23,
+            ),
+            selectedLabelTextStyle: theme.textTheme.titleSmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w800,
+            ),
+            unselectedLabelTextStyle: theme.textTheme.titleSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+            onDestinationSelected: _selectTab,
+            destinations: [
+              for (final tab in _tabs)
+                NavigationRailDestination(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  icon: Tooltip(
+                    message: tab.label.tr(),
+                    excludeFromSemantics: true,
+                    child: Icon(tab.icon),
+                  ),
+                  selectedIcon: Tooltip(
+                    message: tab.label.tr(),
+                    excludeFromSemantics: true,
+                    child: Icon(tab.activeIcon),
+                  ),
+                  label: Text(
+                    tab.label.tr(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

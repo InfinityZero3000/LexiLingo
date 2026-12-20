@@ -1,7 +1,8 @@
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
@@ -108,24 +109,26 @@ class _SittingViewState extends State<_SittingView> {
           title: Text(_skillLabel(section.skill)),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  for (var i = 0; i < sections.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        right: AppSpacing.sm,
-                        bottom: 8,
+            child: HorizontalShelf(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < sections.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          right: AppSpacing.sm,
+                          bottom: 8,
+                        ),
+                        child: ChoiceChip(
+                          label: Text(_skillLabel(sections[i].skill)),
+                          selected: i == index,
+                          onSelected: (_) => setState(() => _sectionIndex = i),
+                        ),
                       ),
-                      child: ChoiceChip(
-                        label: Text(_skillLabel(sections[i].skill)),
-                        selected: i == index,
-                        onSelected: (_) => setState(() => _sectionIndex = i),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

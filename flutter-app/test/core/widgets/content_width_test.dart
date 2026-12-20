@@ -46,6 +46,32 @@ void main() {
     );
   });
 
+  testWidgets('an edited draft survives changes in reading width', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 800);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ContentWidth(
+            maxWidth: ContentWidth.reading,
+            child: TextField(),
+          ),
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'My draft');
+    for (final (window, content) in [(768, 640), (1100, 760), (375, 375)]) {
+      tester.view.physicalSize = Size(window.toDouble(), 800);
+      await tester.pump();
+      expect(tester.getSize(field).width, content);
+      expect(find.text('My draft'), findsOneWidget);
+    }
+  });
+
   test('adaptiveColumns breakpoints', () {
     expect(adaptiveColumns(679), 2);
     expect(adaptiveColumns(680), 3);

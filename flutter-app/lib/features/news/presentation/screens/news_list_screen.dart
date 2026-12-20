@@ -1,5 +1,6 @@
-import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/content_width.dart';
+import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -226,47 +227,49 @@ class _NewsListScreenState extends State<NewsListScreen> {
 
     return SizedBox(
       height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        children: provider.categories.map((cat) {
-          final isSelected = provider.selectedCategory == cat.id;
-          return Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: FilterChip(
-              selected: isSelected,
-              showCheckmark: false,
-              avatar: Icon(
-                categoryIcons[cat.id] ?? Icons.article_rounded,
-                size: 16,
-                color: isSelected
-                    ? AppColors.onGradient
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              label: Text(
-                cat.label,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      child: HorizontalShelf(
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          children: provider.categories.map((cat) {
+            final isSelected = provider.selectedCategory == cat.id;
+            return Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: FilterChip(
+                selected: isSelected,
+                showCheckmark: false,
+                avatar: Icon(
+                  categoryIcons[cat.id] ?? Icons.article_rounded,
+                  size: 16,
                   color: isSelected
                       ? AppColors.onGradient
-                      : (isDark
-                            ? AppColors.onGradient.withValues(alpha: 0.7)
-                            : Theme.of(context).colorScheme.onSurface),
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-              ),
-              backgroundColor: isDark
-                  ? AppColors.onGradient.withValues(alpha: 0.06)
-                  : AppColors.grey100,
-              selectedColor: Theme.of(context).colorScheme.primary,
+                label: Text(
+                  cat.label,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: isSelected
+                        ? AppColors.onGradient
+                        : (isDark
+                              ? AppColors.onGradient.withValues(alpha: 0.7)
+                              : Theme.of(context).colorScheme.onSurface),
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+                backgroundColor: isDark
+                    ? AppColors.onGradient.withValues(alpha: 0.06)
+                    : AppColors.grey100,
+                selectedColor: Theme.of(context).colorScheme.primary,
 
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                side: BorderSide.none,
+                onSelected: (_) => provider.selectCategory(cat.id),
               ),
-              side: BorderSide.none,
-              onSelected: (_) => provider.selectCategory(cat.id),
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
