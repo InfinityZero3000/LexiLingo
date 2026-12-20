@@ -43,31 +43,26 @@ class FxCelebrationStage extends StatelessWidget {
         Duration(milliseconds: intensity == FxIntensity.grand ? 1450 : 1100),
     haptic: FxHaptic.reward,
     onComplete: onComplete,
-    builder: (_, clock, lease) {
+    builder: (_, clock, _) {
       final active = clock == kAlwaysCompleteAnimation ? null : eventId;
       Animation<double> slice(double start, double end) =>
           clock.drive(CurveTween(curve: Interval(start, end)));
       final rise = slice(.22, .60);
+      Widget pop(Widget content) => FxPop._stage(
+        eventId: active,
+        timeline: slice(0, .32),
+        strength: intensity == FxIntensity.grand ? .28 : .18,
+        child: content,
+      );
       final foreground = FxBurst._stage(
-        // Keep the center of an illustrated reward clear during takeoff.
         behind: heroBuilder != null,
         eventId: active,
         priority: priority,
-        timeline: slice(.12, .95),
-        child: FxPop._stage(
-          eventId: active,
-          timeline: slice(0, .32),
-          strength: intensity == FxIntensity.grand ? .28 : .18,
-          child: active == null || artBuilder == null
-              ? hero
-              : lease == null
-              ? artBuilder!(clock, hero)
-              : ListenableBuilder(
-                  listenable: lease,
-                  builder: (_, _) =>
-                      lease.isActive ? artBuilder!(clock, hero) : hero,
-                ),
-        ),
+        timeline: slice(.12, artBuilder == null ? .95 : 1),
+        artBuilder: artBuilder == null
+            ? null
+            : (_, _) => pop(artBuilder!(clock, hero)),
+        child: pop(hero),
       );
       return Column(
         mainAxisSize: MainAxisSize.min,

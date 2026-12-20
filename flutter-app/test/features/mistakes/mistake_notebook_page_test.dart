@@ -13,19 +13,26 @@ class _FakeRepository extends MistakeNotebookRepository {
   bool failLoad = false;
   bool failMutation = false;
   int loads = 0;
+  int localLoads = 0;
   int marks = 0;
   Completer<void>? pending;
   final List<MistakeNotebookEntry> entries = [_entry];
 
   @override
-  Future<List<MistakeNotebookEntry>> getEntries() async {
-    loads++;
+  Future<List<MistakeNotebookEntry>> getEntries({
+    bool localOnly = false,
+  }) async {
+    if (localOnly) {
+      localLoads++;
+    } else {
+      loads++;
+    }
     if (failLoad) throw StateError('storage unavailable');
     return sortMistakes(List.of(entries));
   }
 
   @override
-  Future<void> markReviewed(String id) async {
+  Future<List<MistakeNotebookEntry>> markReviewed(String id) async {
     marks++;
     await pending?.future;
     if (failMutation) throw StateError('write failed');
@@ -34,17 +41,20 @@ class _FakeRepository extends MistakeNotebookRepository {
       reviewedAt: DateTime(2026),
       reviewCount: 1,
     );
+    return sortMistakes(entries);
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<List<MistakeNotebookEntry>> delete(String id) async {
     entries.removeWhere((entry) => entry.id == id);
+    return sortMistakes(entries);
   }
 
   @override
-  Future<void> reopen(String id) async {
+  Future<List<MistakeNotebookEntry>> reopen(String id) async {
     final index = entries.indexWhere((entry) => entry.id == id);
     entries[index] = entries[index].copyWith(clearReviewedAt: true);
+    return sortMistakes(entries);
   }
 }
 
@@ -65,6 +75,217 @@ Widget _host(_FakeRepository repository) =>
     MaterialApp(home: MistakeNotebookPage(repository: repository));
 
 void main() {
+  testWidgets('an unrelated parent rebuild retains the notebook and filter', (
+    tester,
+  ) async {
+    final repo = _FakeRepository();
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (_, update) {
+            rebuild = update;
+            return MistakeNotebookPage(repository: repo);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('mistakeNotebook.filterReviewed'));
+    await tester.pumpAndSettle();
+    final host = find.byType(MistakeNotebookPage);
+    final scaffold = find.byType(Scaffold);
+    final before = tester.widget(host);
+    final element = tester.element(scaffold);
+    final widget = tester.widget(scaffold);
+
+    rebuild(() {});
+    await tester.pump();
+    expect(tester.widget(host), isNot(same(before)));
+    expect(tester.element(scaffold), same(element));
+    expect(tester.widget(scaffold), same(widget));
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsOneWidget);
+    expect(find.text('Pick one'), findsNothing);
+    expect(repo.loads, 1);
+  });
+
+  testWidgets('a replacement repository loads a fresh unfiltered notebook', (
+    tester,
+  ) async {
+    final first = _FakeRepository();
+    final second = _FakeRepository();
+    second.entries[0] = _entry.copyWith(question: 'Replacement question');
+    await tester.pumpWidget(_host(first));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('mistakeNotebook.filterReviewed'));
+    await tester.pumpAndSettle();
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsOneWidget);
+
+    await tester.pumpWidget(_host(second));
+    await tester.pumpAndSettle();
+    expect(first.loads, 1);
+    expect(second.loads, 1);
+    expect(find.text('Replacement question'), findsOneWidget);
+    expect(find.text('Pick one'), findsNothing);
+    expect(find.text('mistakeNotebook.emptyFilterTitle'), findsNothing);
+  });
+
+  testWidgets('theme and text scale still reach the retained notebook', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepository();
+    final dark = ThemeData.dark();
+    var changed = false;
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, update) {
+            rebuild = update;
+            return Theme(
+              data: changed ? dark : ThemeData.light(),
+              child: MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(changed ? 2 : 1)),
+                child: MistakeNotebookPage(repository: repo),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final question = find.text('Pick one');
+    final height = tester.getSize(question).height;
+    final scaffold = find.byType(Scaffold);
+    final element = tester.element(scaffold);
+    rebuild(() => changed = true);
+    await tester.pumpAndSettle();
+    expect(tester.element(scaffold), same(element));
+    expect(
+      tester.widget<Scaffold>(scaffold).backgroundColor,
+      dark.scaffoldBackgroundColor,
+    );
+    expect(tester.getSize(question).height, greaterThan(height));
+    expect(repo.loads, 1);
+  });
+
+  testWidgets(
+    'rapid reviews publish committed rows without reading the list again',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeRepository()..pending = Completer<void>();
+      repo.entries.add(
+        _entry.copyWith(
+          id: 'm2',
+          question: 'Pick two',
+          createdAt: DateTime(2025),
+        ),
+      );
+      await tester.pumpWidget(_host(repo));
+      await tester.pumpAndSettle();
+      final actions = find.text('mistakeNotebook.markReviewed');
+      await tester.tap(actions.first);
+      await tester.tap(actions.last);
+      await tester.pump();
+      expect(repo.marks, 1);
+      expect(repo.localLoads, 0);
+      expect(actions, findsNWidgets(2));
+
+      repo.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(repo.marks, 2);
+      expect(repo.entries.map((entry) => entry.reviewCount), [1, 1]);
+      expect(find.text('mistakeNotebook.reopen'), findsNWidgets(2));
+      expect(repo.localLoads, 0);
+      expect(repo.loads, 1);
+
+      await tester.tap(find.byTooltip('common.refresh'));
+      await tester.pumpAndSettle();
+      expect(repo.loads, 2);
+      expect(repo.localLoads, 0);
+      expect(FxFrameMonitor.instance.activeEffects, 0);
+    },
+  );
+
+  testWidgets('back keeps accepted reviews for two different rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeRepository()..pending = Completer<void>();
+    repo.entries.add(
+      _entry.copyWith(
+        id: 'm2',
+        question: 'Pick two',
+        createdAt: DateTime(2025),
+      ),
+    );
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigator, home: const SizedBox()),
+    );
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => MistakeNotebookPage(repository: repo)),
+    );
+    await tester.pumpAndSettle();
+    final actions = find.text('mistakeNotebook.markReviewed');
+    await tester.tap(actions.first);
+    await tester.tap(actions.last);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MistakeNotebookPage), findsNothing);
+    expect(repo.marks, 1);
+
+    repo.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.marks, 2);
+    expect(repo.entries.map((entry) => entry.reviewCount), [1, 1]);
+    expect(repo.localLoads, 0);
+    expect(repo.loads, 1);
+    expect(FxFrameMonitor.instance.activeEffects, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('all entries use a lazy delegate with stable row positions', (
+    tester,
+  ) async {
+    final repo = _FakeRepository();
+    for (var i = 2; i <= 500; i++) {
+      repo.entries.add(
+        _entry.copyWith(
+          id: 'm$i',
+          question: 'Question $i',
+          createdAt: _entry.createdAt.subtract(Duration(minutes: i)),
+        ),
+      );
+    }
+    await tester.pumpWidget(_host(repo));
+    await tester.pumpAndSettle();
+
+    SliverChildDelegate delegate() =>
+        tester.widget<SliverList>(find.byType(SliverList)).delegate;
+    expect(delegate(), isA<SliverChildBuilderDelegate>());
+    expect(delegate().estimatedChildCount, 500);
+    expect(delegate().findIndexByKey(const ValueKey('m1')), 0);
+    expect(find.text('Question 500'), findsNothing);
+    final mark = find.text('mistakeNotebook.markReviewed').first;
+    await tester.ensureVisible(mark);
+    await tester.pumpAndSettle();
+    await tester.tap(mark);
+    await tester.pumpAndSettle();
+    expect(delegate().findIndexByKey(const ValueKey('m1')), 499);
+    expect(delegate().findIndexByKey(const ValueKey('m2')), 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('deleting the last pending entry does not celebrate a review', (
     tester,
   ) async {

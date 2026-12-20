@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/l10n/relative_time.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
@@ -177,11 +178,14 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                       fit: StackFit.expand,
                       children: [
                         if (widget.article.imageUrl.isNotEmpty)
-                          Image.network(
-                            widget.article.imageUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: cefrColor.withValues(alpha: 0.2),
+                          ThumbnailLayout(
+                            builder: (cacheWidth) => Image.network(
+                              widget.article.imageUrl,
+                              cacheWidth: cacheWidth,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: cefrColor.withValues(alpha: 0.2),
+                              ),
                             ),
                           )
                         else

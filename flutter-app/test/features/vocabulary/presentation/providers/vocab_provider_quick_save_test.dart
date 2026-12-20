@@ -309,6 +309,186 @@ void main() {
     },
   );
 
+  for (final failures in [
+    <int>{},
+    {2},
+    {0, 1, 2, 3, 4},
+  ]) {
+    test(
+      'five destinations, ${failures.length} failed: refresh once after writes',
+      () async {
+        final calls = <String>[];
+        final client = ApiClient(
+          baseUrl: 'http://test.local',
+          networkInfo: _AlwaysConnectedNetworkInfo(),
+          enableLogging: false,
+          client: MockClient((request) async {
+            final path = request.url.path;
+            calls.add('${request.method} $path');
+            if (path == '/vocabulary/collection/quick-save') {
+              return http.Response('{"user_vocabulary":{"id":"saved"}}', 201);
+            }
+            if (path == '/vocabulary/decks') return http.Response('[]', 200);
+            if (path == '/vocabulary/collection') {
+              return http.Response(
+                jsonEncode({
+                  'items': [
+                    {
+                      'id': 'saved',
+                      'in_deck': failures.length < 5,
+                      'vocabulary': {'word': 'fern'},
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            final index = int.parse(request.url.pathSegments[2]);
+            if (failures.contains(index)) {
+              return http.Response('{"detail":"full"}', 400);
+            }
+            return http.Response('{}', 201);
+          }),
+        );
+        final service = QuickSaveVocabularyService(apiClient: client);
+        addTearDown(service.dispose);
+        final repo = _EmptyVocabRepository();
+        final provider = VocabProvider(
+          getWordsUseCase: GetWordsUseCase(repo),
+          addWordUseCase: AddWordUseCase(repo),
+          apiClient: client,
+          quickSaveService: service,
+        );
+        addTearDown(provider.dispose);
+        final added = await provider.batchDeckUpdates(() async {
+          final saved = await service.quickSaveWord(
+            word: 'fern',
+            sourceType: 'news',
+          );
+          return [
+            for (var i = 0; i < 5; i++)
+              if (await provider.addWordToDeck('$i', saved.userVocabularyId!) ==
+                  DeckAddResult.added)
+                i,
+          ];
+        });
+        await _waitUntil(() => provider.words.isNotEmpty);
+        expect(added, [
+          for (var i = 0; i < 5; i++)
+            if (!failures.contains(i)) i,
+        ]);
+        expect(provider.words.single.inDeck, added.isNotEmpty);
+        expect(calls, [
+          'POST /vocabulary/collection/quick-save',
+          for (var i = 0; i < 5; i++) 'POST /vocabulary/decks/$i/items',
+          if (added.isNotEmpty) 'GET /vocabulary/decks',
+          'GET /vocabulary/collection',
+        ]);
+      },
+    );
+  }
+
+  test(
+    'duplicates never count as additions or trigger extra reads in a batch',
+    () async {
+      final calls = <String>[];
+      final client = ApiClient(
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+        client: MockClient((request) async {
+          final path = request.url.path;
+          calls.add(path);
+          if (path.endsWith('/existing/items')) {
+            return http.Response('{"already_in_deck":true}', 200);
+          }
+          if (path == '/vocabulary/decks') return http.Response('[]', 200);
+          if (path == '/vocabulary/collection') {
+            return http.Response('{"items":[]}', 200);
+          }
+          return http.Response('{"already_in_deck":false}', 201);
+        }),
+      );
+      final repo = _EmptyVocabRepository();
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: client,
+      );
+      addTearDown(provider.dispose);
+      await provider.batchDeckUpdates(() async {
+        expect(
+          await provider.addWordToDeck('existing', 'uv'),
+          DeckAddResult.alreadyInDeck,
+        );
+      });
+      expect(calls, ['/vocabulary/decks/existing/items']);
+      calls.clear();
+      await provider.batchDeckUpdates(() async {
+        expect(await provider.addWordToDeck('new', 'uv'), DeckAddResult.added);
+        expect(
+          await provider.addWordToDeck('existing', 'uv'),
+          DeckAddResult.alreadyInDeck,
+        );
+        expect(calls, hasLength(2));
+      });
+      await _waitUntil(() => !provider.isLoading);
+      expect(calls, [
+        '/vocabulary/decks/new/items',
+        '/vocabulary/decks/existing/items',
+        '/vocabulary/decks',
+        '/vocabulary/collection',
+      ]);
+    },
+  );
+
+  test(
+    'reset during a deck write drops the old refresh and releases batching',
+    () async {
+      final calls = <String>[];
+      late VocabProvider provider;
+      final client = ApiClient(
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+        client: MockClient((request) async {
+          calls.add(request.url.path);
+          if (request.url.path.endsWith('/second/items')) provider.reset();
+          return http.Response('{}', 200);
+        }),
+      );
+      final repo = _EmptyVocabRepository();
+      provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: client,
+      );
+      addTearDown(provider.dispose);
+      await provider.batchDeckUpdates(() async {
+        expect(
+          await provider.addWordToDeck('first', 'old'),
+          DeckAddResult.added,
+        );
+        expect(
+          await provider.addWordToDeck('second', 'old'),
+          DeckAddResult.failed,
+        );
+      });
+      expect(calls, [
+        '/vocabulary/decks/first/items',
+        '/vocabulary/decks/second/items',
+      ]);
+      calls.clear();
+      expect(await provider.addWordToDeck('next', 'new'), DeckAddResult.added);
+      await _waitUntil(() => !provider.isLoading);
+      expect(calls, [
+        '/vocabulary/decks/next/items',
+        '/vocabulary/decks',
+        '/vocabulary/collection',
+      ]);
+    },
+  );
+
   test('reloads backend collection after a global quick-save event', () async {
     var saved = false;
     final apiClient = ApiClient(

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
@@ -15,7 +16,7 @@ import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 enum _MistakeFilter { all, unreviewed, reviewed }
 
-class MistakeNotebookPage extends StatelessWidget {
+class MistakeNotebookPage extends StatefulWidget {
   final MistakeNotebookRepository repository;
 
   const MistakeNotebookPage({
@@ -24,11 +25,27 @@ class MistakeNotebookPage extends StatelessWidget {
   });
 
   @override
+  State<MistakeNotebookPage> createState() => _NotebookHostState();
+}
+
+class _NotebookHostState extends State<MistakeNotebookPage> {
+  _Notebook? _page;
+  Locale? _locale;
+
+  @override
   Widget build(BuildContext context) {
     final id = context.select<AuthProvider?, String?>(
       (auth) => auth?.currentUser?.id,
     );
-    return _Notebook(key: ValueKey(id), repository: repository);
+    // Keep the mounted subtree on unrelated parent updates. A new learner
+    // or repository needs a fresh state, a locale change only a rebuild.
+    final key = ValueKey((id, widget.repository));
+    final locale = Localizations.localeOf(context);
+    if (_page?.key != key || _locale != locale) {
+      _locale = locale;
+      _page = _Notebook(key: key, repository: widget.repository);
+    }
+    return _page!;
   }
 }
 
@@ -45,7 +62,10 @@ class _MistakeNotebookPageState extends State<_Notebook> {
   bool _isLoading = true;
   bool _loadFailed = false;
   int _request = 0;
+  int _reviewed = 0;
+  SliverChildBuilderDelegate? _allRows;
   final _pending = <String>{};
+  Future<void> _writes = Future<void>.value();
   Object? _cleared;
   GlobalKey<SliverAnimatedListState> _list = GlobalKey();
   String? get _learner => context.read<AuthProvider?>()?.currentUser?.id;
@@ -75,14 +95,15 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     }
     final before = _filteredEntries;
     _entries = entries;
+    _reviewed = reviewed.length;
+    _allRows = null;
+    // Only animated filters need to compare membership or remove rows.
+    if (_filter == _MistakeFilter.all) return;
     final after = _filteredEntries;
     final list = _list.currentState;
     final ids = after.map((e) => e.id).toList();
     if (listEquals(before.map((e) => e.id).toList(), ids)) return;
-    if (_filter != _MistakeFilter.all &&
-        list != null &&
-        !FxPolicy.reduced(context) &&
-        !FxPolicy.isLite) {
+    if (list != null && !FxPolicy.reduced(context) && !FxPolicy.isLite) {
       final leaving = _filter == _MistakeFilter.unreviewed
           ? reviewed
           : {
@@ -130,7 +151,16 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     _loadEntries();
   }
 
-  Future<void> _loadEntries({bool showSpinner = true, String? marked}) async {
+  Future<void> _refresh({bool showSpinner = true}) {
+    final learner = _learner;
+    return _writes = _writes.then((_) async {
+      if (mounted && learner == _learner) {
+        await _loadEntries(showSpinner: showSpinner);
+      }
+    });
+  }
+
+  Future<void> _loadEntries({bool showSpinner = true}) async {
     final request = ++_request;
     final learner = _learner;
     if (showSpinner && _entries.isEmpty) setState(() => _isLoading = true);
@@ -149,12 +179,12 @@ class _MistakeNotebookPageState extends State<_Notebook> {
         'errors.loadFailed'.tr(),
         actionLabel: 'common.retry'.tr(),
         onAction: () {
-          if (mounted && learner == _learner) _loadEntries(showSpinner: false);
+          if (mounted && learner == _learner) _refresh(showSpinner: false);
         },
       );
     }
     setState(() {
-      if (!failed) _replaceEntries(entries, marked);
+      if (!failed) _replaceEntries(entries, null);
       _loadFailed = failed && entries.isEmpty;
       _isLoading = false;
     });
@@ -162,25 +192,42 @@ class _MistakeNotebookPageState extends State<_Notebook> {
 
   Future<void> _mutate(
     String id,
-    Future<void> Function() change, {
+    Future<List<MistakeNotebookEntry>> Function(MistakeNotebookRepository)
+    change, {
     bool reviewing = false,
   }) async {
     if (!_pending.add(id)) return;
-    final learner = _learner;
-    try {
-      try {
-        await change();
-      } catch (_) {
-        if (!mounted || learner != _learner) return;
-        reviewing = false;
-        AppNotifier.error('errors.submitFailed'.tr());
-      }
-      if (mounted && learner == _learner) {
-        await _loadEntries(showSpinner: false, marked: reviewing ? id : null);
-      }
-    } finally {
-      _pending.remove(id);
+    if (reviewing && _entries.length - _reviewed == 1) {
+      EngagementCue.cleared.warm(context);
     }
+    final auth = context.read<AuthProvider?>();
+    final learner = auth?.currentUser?.id;
+    final repository = widget.repository;
+    // These writes update one shared local snapshot. Serialize distinct
+    // rows so two taps cannot overwrite each other while reading preferences.
+    final previous = _writes;
+    Future<void> apply() async {
+      try {
+        await previous;
+        // A back gesture cancels presentation, not an accepted review.
+        if (learner != auth?.currentUser?.id) return;
+        final List<MistakeNotebookEntry> updated;
+        try {
+          updated = await change(repository);
+        } catch (_) {
+          if (!mounted || learner != _learner) return;
+          AppNotifier.error('errors.submitFailed'.tr());
+          await _loadEntries(showSpinner: false);
+          return;
+        }
+        if (!mounted || learner != _learner) return;
+        setState(() => _replaceEntries(updated, reviewing ? id : null));
+      } finally {
+        _pending.remove(id);
+      }
+    }
+
+    await (_writes = apply());
   }
 
   Widget _card(MistakeNotebookEntry entry, {bool departing = false}) => Padding(
@@ -191,11 +238,10 @@ class _MistakeNotebookPageState extends State<_Notebook> {
       departing: departing,
       onMarkReviewed: () => _mutate(
         entry.id,
-        () => widget.repository.markReviewed(entry.id),
+        (repo) => repo.markReviewed(entry.id),
         reviewing: true,
       ),
-      onReopen: () =>
-          _mutate(entry.id, () => widget.repository.reopen(entry.id)),
+      onReopen: () => _mutate(entry.id, (repo) => repo.reopen(entry.id)),
       onDelete: () => _deleteEntry(entry),
     ),
   );
@@ -224,7 +270,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     );
     if (!mounted || learner != _learner || shouldDelete != true) return;
 
-    await _mutate(entry.id, () => widget.repository.delete(entry.id));
+    await _mutate(entry.id, (repo) => repo.delete(entry.id));
   }
 
   List<MistakeNotebookEntry> get _filteredEntries {
@@ -237,10 +283,20 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     };
   }
 
-  int get _unreviewedCount =>
-      _entries.where((entry) => !entry.isReviewed).length;
-
-  int get _reviewedCount => _entries.where((entry) => entry.isReviewed).length;
+  // Retain the index and builder while an ancestor rebuilds with unchanged
+  // data. Keys keep row state attached to the same entry after a reorder.
+  SliverChildBuilderDelegate _buildRows(List<MistakeNotebookEntry> rows) {
+    // Flutter needs the reverse lookup only when reconciling a new list.
+    late final positions = <String, int>{
+      for (var i = 0; i < rows.length; i++) rows[i].id: i,
+    };
+    return SliverChildBuilderDelegate(
+      (_, index) => _card(rows[index]),
+      childCount: rows.length,
+      findChildIndexCallback: (key) =>
+          key is ValueKey<String> ? positions[key.value] : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -252,7 +308,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
         actions: [
           IconButton(
             tooltip: 'common.refresh'.tr(),
-            onPressed: () => _loadEntries(),
+            onPressed: () => _refresh(),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -264,7 +320,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
             : _loadFailed
             ? _NotebookError(onRetry: _loadEntries)
             : RefreshIndicator(
-                onRefresh: () => _loadEntries(showSpinner: false),
+                onRefresh: () => _refresh(showSpinner: false),
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
@@ -277,8 +333,8 @@ class _MistakeNotebookPageState extends State<_Notebook> {
                             _NotebookHeader(
                               cleared: _cleared,
                               total: _entries.length,
-                              unreviewed: _unreviewedCount,
-                              reviewed: _reviewedCount,
+                              unreviewed: _entries.length - _reviewed,
+                              reviewed: _reviewed,
                             ),
                             const SizedBox(height: 14),
                             _FilterRow(selected: _filter, onChanged: _filterBy),
@@ -295,9 +351,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
                               itemBuilder: (_, index, animation) =>
                                   _card(rows[index]),
                             )
-                          : SliverList.list(
-                              children: [for (final row in rows) _card(row)],
-                            ),
+                          : SliverList(delegate: _allRows ??= _buildRows(rows)),
                     ),
                     if (rows.isEmpty)
                       SliverPadding(
@@ -382,6 +436,8 @@ class _NotebookHeader extends StatelessWidget {
             children: [
               FxBurst(
                 eventId: cleared,
+                duration: EngagementCue.cleared.duration,
+                artBuilder: EngagementCue.cleared.art,
                 kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
                 tone: FxTone.success,
                 child: AppIconTile(

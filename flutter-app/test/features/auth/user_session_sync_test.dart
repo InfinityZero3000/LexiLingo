@@ -12,6 +12,7 @@ import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart
 import 'package:lexilingo_app/features/course/domain/usecases/get_enrolled_courses_usecase.dart';
 import 'package:lexilingo_app/features/home/presentation/providers/home_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
+import 'package:lexilingo_app/features/learning/presentation/providers/learning_provider.dart';
 import 'package:lexilingo_app/features/profile/presentation/providers/profile_provider.dart';
 import 'package:lexilingo_app/features/user/domain/entities/user_stats_entity.dart';
 import 'package:lexilingo_app/features/user/domain/entities/weekly_activity_entity.dart';
@@ -116,14 +117,33 @@ class _Api extends Fake implements ApiClient {
   }
 }
 
+class _LoadedRoadmap extends Fake
+    with ChangeNotifier
+    implements LearningProvider {
+  int calls = 0;
+
+  @override
+  String? get roadmapError => null;
+
+  @override
+  Future<void> refreshRoadmap() async {
+    calls++;
+  }
+}
+
 class _NoCourses extends Fake implements GetCoursesUseCase {}
 
 class _NoEnrolled extends Fake implements GetEnrolledCoursesUseCase {
+  int calls = 0;
+
   @override
   Future<Either<Failure, (List<CourseEntity>, int)>> call({
     int page = 1,
     int pageSize = 20,
-  }) async => const Right((<CourseEntity>[], 0));
+  }) async {
+    calls++;
+    return const Right((<CourseEntity>[], 0));
+  }
 }
 
 class _UserStatsRepository extends Fake implements UserRepository {
@@ -158,6 +178,7 @@ class _UserStatsRepository extends Fake implements UserRepository {
 
 void main() {
   late _Repository repository;
+  late _NoEnrolled enrolled;
   late _Api api;
   late ProgressProvider progress;
   late StreakProvider streak;
@@ -166,10 +187,15 @@ void main() {
   late ContentActivityProvider content;
   late BuildContext context;
 
-  Future<void> pumpScope(WidgetTester tester) async {
+  Future<void> pumpScope(
+    WidgetTester tester, {
+    LearningProvider? learning,
+  }) async {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
+          if (learning != null)
+            ChangeNotifierProvider<LearningProvider>.value(value: learning),
           ChangeNotifierProvider.value(value: progress),
           ChangeNotifierProvider.value(value: streak),
           ChangeNotifierProvider.value(value: home),
@@ -189,6 +215,7 @@ void main() {
   setUp(() {
     UserSessionSync.debugResetBuildTracking();
     repository = _Repository();
+    enrolled = _NoEnrolled();
     api = _Api();
     progress = ProgressProvider(
       getMyProgressUseCase: GetMyProgressUseCase(repository),
@@ -197,7 +224,7 @@ void main() {
     streak = StreakProvider(repository: repository);
     home = HomeProvider(
       getCoursesUseCase: _NoCourses(),
-      getEnrolledCoursesUseCase: _NoEnrolled(),
+      getEnrolledCoursesUseCase: enrolled,
       getWeeklyProgressUseCase: GetWeeklyProgressUseCase(repository),
     );
     level = LevelProvider(apiClient: api);
@@ -262,6 +289,31 @@ void main() {
       expect(coordinator.lastError, isNotNull);
       coordinator.dispose();
       profile.dispose();
+    },
+  );
+
+  testWidgets(
+    'review refresh updates XP and roadmap streak without reading enrollments',
+    (tester) async {
+      final learning = _LoadedRoadmap();
+      await pumpScope(tester, learning: learning);
+      await UserSessionSync.refreshProgress(context);
+      expect(enrolled.calls, 1);
+      expect(learning.calls, 1);
+      expect(home.weeklyProgress.totalXP, 104);
+
+      repository.weeklyXp = 109;
+      await UserSessionSync.refreshProgress(context, reviewsOnly: true);
+      expect(enrolled.calls, 1);
+      expect(repository.weeklyCalls, 2);
+      expect(learning.calls, 2);
+      expect(home.weeklyProgress.totalXP, 109);
+
+      repository.weeklyXp = 120;
+      await UserSessionSync.refreshProgress(context);
+      expect(enrolled.calls, 2);
+      expect(repository.weeklyCalls, 3);
+      expect(home.weeklyProgress.totalXP, 120);
     },
   );
 

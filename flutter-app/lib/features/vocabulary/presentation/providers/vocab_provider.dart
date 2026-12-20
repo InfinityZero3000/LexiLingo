@@ -75,7 +75,11 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   }) : _apiClient = apiClient,
        _quickSaveService = quickSaveService {
     _savedWordsSubscription = _quickSaveService?.savedWords.listen((_) {
-      unawaited(loadWords());
+      if (_deckBatches > 0) {
+        _wordsDirty = true;
+      } else {
+        unawaited(loadWords());
+      }
     });
   }
 
@@ -247,6 +251,8 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
 
   void reset() {
     bumpResetEpoch();
+    _deckBatches = 0;
+    _wordsDirty = _decksDirty = false;
     _mastery.clear();
     _localWords = [];
     _revision = null;
@@ -496,11 +502,14 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
       }
       _errorMessage = null;
     } catch (e) {
+      if (isStale(epoch)) return;
       _errorMessage = UiText.key('errors.loadFailed');
       debugPrint('Failed to load decks: $e');
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!isStale(epoch)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -542,23 +551,52 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
+  int _deckBatches = 0;
+  bool _wordsDirty = false;
+  bool _decksDirty = false;
+
+  /// A quick save also emits a savedWords event before the deck writes.
+  /// Refresh once after the last write, even if some destinations failed.
+  Future<T> batchDeckUpdates<T>(Future<T> Function() write) async {
+    final epoch = resetEpoch;
+    _deckBatches++;
+    try {
+      return await write();
+    } finally {
+      if (!isStale(epoch) && --_deckBatches == 0) {
+        final decks = _decksDirty;
+        final words = _wordsDirty;
+        _decksDirty = _wordsDirty = false;
+        if (decks) await loadDecks();
+        if (words && !isStale(epoch)) unawaited(loadWords());
+      }
+    }
+  }
+
   Future<DeckAddResult> addWordToDeck(
     String deckId,
     String userVocabularyId,
   ) async {
     if (_apiClient == null) return DeckAddResult.failed;
+    final epoch = resetEpoch;
     try {
       final response = await _apiClient.post(
         '/vocabulary/decks/$deckId/items',
         body: {'user_vocabulary_id': userVocabularyId},
       );
+      if (isStale(epoch)) return DeckAddResult.failed;
       if (response['already_in_deck'] == true) {
         return DeckAddResult.alreadyInDeck;
       }
-      await loadDecks();
-      unawaited(loadWords()); // refresh the "not in a deck" filter
+      if (_deckBatches > 0) {
+        _decksDirty = _wordsDirty = true;
+      } else {
+        await loadDecks();
+        if (!isStale(epoch)) unawaited(loadWords());
+      }
       return DeckAddResult.added;
     } catch (e) {
+      if (isStale(epoch)) return DeckAddResult.failed;
       _errorMessage = UiText.key('vocabulary.addToDeckFailed');
       debugPrint('Failed to add word to deck: $e');
       return DeckAddResult.failed;

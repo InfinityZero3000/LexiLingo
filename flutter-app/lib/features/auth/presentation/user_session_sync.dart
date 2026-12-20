@@ -239,7 +239,10 @@ abstract final class UserSessionSync {
 
   /// Refresh only providers already built by a page or session bootstrap.
   /// Lazy pages read from the server on their first load instead.
-  static Future<void> refreshProgress(BuildContext context) async {
+  static Future<void> refreshProgress(
+    BuildContext context, {
+    bool reviewsOnly = false,
+  }) async {
     // One request replaces ~9 of the reads below.
     await primeBootstrap();
     if (!context.mounted) return;
@@ -262,8 +265,11 @@ abstract final class UserSessionSync {
 
     load<AuthProvider>((p) => p.refreshCurrentUser(), (p) => p.errorMessage);
     load<HomeProvider>(
-      (p) => Future.wait([p.loadWeeklyProgress(), p.loadEnrolledCourses()]),
-      (p) => p.weeklyError ?? p.enrolledError,
+      (p) => Future.wait([
+        p.loadWeeklyProgress(),
+        if (!reviewsOnly) p.loadEnrolledCourses(),
+      ]),
+      (p) => p.weeklyError ?? (reviewsOnly ? null : p.enrolledError),
     );
     load<ProfileProvider>(
       (p) => p.loadProfileData(),
@@ -275,7 +281,7 @@ abstract final class UserSessionSync {
     load<ProgressProvider>((p) async {
       await Future.wait([
         p.fetchMyProgress(),
-        if (p.courseProgress != null)
+        if (!reviewsOnly && p.courseProgress != null)
           p.fetchCourseProgress(p.courseProgress!.course.courseId),
       ]);
     }, (p) => p.errorMessage);
@@ -287,14 +293,19 @@ abstract final class UserSessionSync {
       (p) => p.load(days: p.days, force: true),
       (p) => p.errorMessage,
     );
-    load<CourseProvider>(
-      (p) => p.refreshProgress(),
-      (p) =>
-          p.coursesError ??
-          p.enrolledError ??
-          p.detailError ??
-          p.categoryCoursesError,
-    );
+    // A vocabulary rating updates XP, streak and proficiency but cannot
+    // enroll the learner, complete a course lesson or move the roadmap.
+    if (!reviewsOnly) {
+      load<CourseProvider>(
+        (p) => p.refreshProgress(),
+        (p) =>
+            p.coursesError ??
+            p.enrolledError ??
+            p.detailError ??
+            p.categoryCoursesError,
+      );
+    }
+    // A loaded roadmap also shows the global streak, which ratings can change.
     load<LearningProvider>((p) => p.refreshRoadmap(), (p) => p.roadmapError);
     load<GamesProvider>((p) async {
       await Future.wait([

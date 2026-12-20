@@ -34,6 +34,7 @@ abstract final class AppNotifier {
     VoidCallback? onAction,
     Duration? duration,
     bool queue = false,
+    Widget Function(Widget icon)? iconBuilder,
   }) => _show(
     AppNoticeKind.success,
     message,
@@ -41,6 +42,7 @@ abstract final class AppNotifier {
     onAction,
     duration,
     queue,
+    iconBuilder: iconBuilder,
   );
 
   static AppNoticeController? error(
@@ -118,8 +120,9 @@ abstract final class AppNotifier {
     String? actionLabel,
     VoidCallback? onAction,
     Duration? duration,
-    bool queue,
-  ) {
+    bool queue, {
+    Widget Function(Widget icon)? iconBuilder,
+  }) {
     final messenger = scaffoldMessengerKey.currentState;
     if (messenger == null) return null;
     final text = message is UiText ? message.resolve() : message.toString();
@@ -142,6 +145,7 @@ abstract final class AppNotifier {
     final bar = buildSnackBar(
       context,
       kind: kind,
+      iconBuilder: iconBuilder,
       message: text,
       actionLabel: hasAction ? actionLabel : null,
       onAction: hasAction ? onAction : null,
@@ -189,6 +193,7 @@ abstract final class AppNotifier {
     required AppNoticeKind kind,
     required String message,
     required Duration duration,
+    Widget Function(Widget icon)? iconBuilder,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
@@ -226,6 +231,7 @@ abstract final class AppNotifier {
     final screenWidth = media?.size.width ?? _maxWidth;
     final width = (screenWidth - AppSpacing.lg * 2).clamp(0.0, _maxWidth);
 
+    final leading = Icon(icon, color: accent, size: 20);
     return SnackBar(
       width: width,
       behavior: SnackBarBehavior.floating,
@@ -251,7 +257,7 @@ abstract final class AppNotifier {
         container: true,
         child: Row(
           children: [
-            Icon(icon, color: accent, size: 20),
+            iconBuilder?.call(leading) ?? leading,
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(

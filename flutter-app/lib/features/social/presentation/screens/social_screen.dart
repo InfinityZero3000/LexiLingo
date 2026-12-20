@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'dart:math' as math;
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -627,6 +628,7 @@ class _ActivityFeedCard extends StatelessWidget {
                 ? ClipOval(
                     child: Image.network(
                       activity.avatarUrl!,
+                      cacheWidth: ThumbnailLayout.decodeWidth(context, 48),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _buildInitial(context),
                     ),
@@ -809,6 +811,7 @@ class _UserProfileCard extends StatelessWidget {
                 ? ClipOval(
                     child: Image.network(
                       user.avatarUrl!,
+                      cacheWidth: ThumbnailLayout.decodeWidth(context, 50),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _buildInitial(context),
                     ),

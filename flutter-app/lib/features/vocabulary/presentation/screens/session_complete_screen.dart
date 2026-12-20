@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -96,6 +97,12 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                       child: FxCelebrationStage(
                         eventId: _eventId,
                         animateInitial: true,
+                        duration: fullDeck && !FxPolicy.isLite
+                            ? EngagementCue.deck.duration
+                            : null,
+                        artBuilder: fullDeck && !FxPolicy.isLite
+                            ? EngagementCue.deck.art
+                            : null,
                         intensity: fullDeck && !FxPolicy.isLite
                             ? FxIntensity.grand
                             : FxIntensity.standard,

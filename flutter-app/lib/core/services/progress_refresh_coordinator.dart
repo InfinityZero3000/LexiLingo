@@ -23,6 +23,11 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   int _sessionEpoch = 0;
   int _revision = 0;
   bool _dirty = false;
+  bool _reviewPending = false;
+  // Only a batch consisting entirely of ratings can skip course reads.
+  bool _reviewsOnly = false;
+  Future<void> Function()? _reloadReviews;
+  bool get hasPendingReview => _reviewPending;
   Object? _lastError;
   Future<void>? _running;
   Future<void> Function()? _reload;
@@ -50,27 +55,49 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     if (!firstSignIn) _sessionEpoch++;
     _revision++;
     _dirty = userId != null;
+    _reviewsOnly = false;
+    _reviewPending = false;
     _lastError = null;
     _lastSuccessfulRefresh = null;
     _cancelDeferred();
+    _passStarts.clear();
+    _bypassBudget = false;
     // An old run may still finish, but cannot own the new session's state.
     _running = null;
     _notify();
     if (userId != null) unawaited(_start());
   }
 
-  void attach(Future<void> Function() reload) {
+  void attach(
+    Future<void> Function() reload, {
+    Future<void> Function()? reloadReviews,
+  }) {
+    _reloadReviews = reloadReviews;
     _reload = reload;
     if (_dirty) unawaited(_start());
   }
 
-  void detach() => _reload = null;
+  void detach() {
+    _reload = null;
+    _reloadReviews = null;
+  }
 
-  void mutationCommitted({required int sessionEpoch}) {
+  void mutationCommitted({required int sessionEpoch, bool review = false}) {
     if (!hasSession || sessionEpoch != _sessionEpoch || _disposed) return;
     _revision++;
+    _reviewsOnly = review && (!_dirty || _reviewsOnly);
     _dirty = true;
-    if (!_deferIfOverBudget()) unawaited(_start());
+    if (review) _reviewPending = true;
+    if (_deferIfOverBudget()) return;
+    // Review writes invalidate in-flight reads immediately. Group only the
+    // expensive projection reads, with a fixed window from the first rating.
+    // Other mutations, pull-to-refresh and session changes remain immediate.
+    if (review && _running == null && _reload != null) {
+      _scheduleReload(const Duration(seconds: 1));
+      return;
+    }
+    _cancelDeferred();
+    unawaited(_start());
   }
 
   Duration? _waitForBudget() {
@@ -83,11 +110,15 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   bool _deferIfOverBudget() {
     final wait = _waitForBudget();
     if (wait == null) return false;
+    _scheduleReload(wait);
+    return true;
+  }
+
+  void _scheduleReload(Duration wait) {
     _deferred ??= Timer(wait, () {
       _deferred = null;
       if (_dirty) unawaited(_start());
     });
-    return true;
   }
 
   void _cancelDeferred() {
@@ -99,6 +130,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   Future<void> refresh() {
     if (!hasSession || _disposed) return Future<void>.value();
     _revision++;
+    _reviewsOnly = false;
     _dirty = true;
     _cancelDeferred();
     _bypassBudget = true;
@@ -118,6 +150,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
     if (!_dirty && last != null && _now().difference(last) < maxAge) {
       return Future<void>.value();
     }
+    _reviewsOnly = false;
     if (!_dirty) _revision++;
     _dirty = true;
     return _start();
@@ -155,15 +188,20 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
       _bypassBudget = false;
       if (!bypass && _deferIfOverBudget()) return;
       _passStarts.add(_now());
+      final reviewPass = _reviewsOnly ? _reloadReviews : null;
       _dirty = false;
+      _reviewsOnly = false;
       try {
-        await _reload!();
+        await (reviewPass ?? _reload!)();
         if (epoch != _sessionEpoch) return;
         _lastError = null;
-        _lastSuccessfulRefresh = _now();
+        if (!_dirty) _reviewPending = false;
+        // A rating must not postpone the next full refresh on resume.
+        if (reviewPass == null) _lastSuccessfulRefresh = _now();
       } catch (error) {
         if (epoch != _sessionEpoch) return;
         _lastError = error;
+        _reviewsOnly = false;
         _dirty = true;
         // Retry on the next explicit refresh, foreground or mutation.
         return;
@@ -179,7 +217,7 @@ class ProgressRefreshCoordinator extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelDeferred();
-    _reload = null;
+    detach();
     super.dispose();
   }
 }

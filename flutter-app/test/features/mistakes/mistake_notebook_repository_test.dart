@@ -26,6 +26,50 @@ void main() {
       expect(entries.map((entry) => entry.id), ['newer', 'older']);
     });
 
+    test(
+      'review, reopen and delete return the exact persisted order',
+      () async {
+        const repository = MistakeNotebookRepository(syncEnabled: false);
+        await repository.saveMistake(
+          _entry(id: 'older', createdAt: DateTime(2026)),
+        );
+        await repository.saveMistake(
+          _entry(id: 'newer', createdAt: DateTime(2026, 1, 2)),
+        );
+        Future<void> verify(
+          List<MistakeNotebookEntry> updated,
+          List<String> ids,
+        ) async {
+          final stored = await repository.getEntries(localOnly: true);
+          expect(updated.map((e) => e.id), ids);
+          expect(updated.map((e) => e.toJson()), stored.map((e) => e.toJson()));
+        }
+
+        final reviewed = await repository.markReviewed('newer');
+        await verify(reviewed, ['older', 'newer']);
+        expect(reviewed.last.reviewCount, 1);
+        await verify(await repository.reopen('newer'), ['newer', 'older']);
+        await verify(await repository.delete('newer'), ['older']);
+        await verify(await repository.markReviewed('missing'), ['older']);
+      },
+    );
+
+    test(
+      'a new mistake saved during review prevents a stale all-clear',
+      () async {
+        final remote = _FakeMistakeRemoteDataSource();
+        final repo = MistakeNotebookRepository(remoteDataSource: remote);
+        await repo.saveMistake(_entry(id: 'first'));
+        remote.onReview = () => const MistakeNotebookRepository(
+          syncEnabled: false,
+        ).saveMistake(_entry(id: 'new'));
+        final result = await repo.markReviewed('first');
+        expect(result.map((e) => e.id), ['new', 'first']);
+        expect(result.first.isReviewed, isFalse);
+        expect(result.last.reviewCount, 1);
+      },
+    );
+
     test('upserts repeated mistake and makes it unreviewed again', () async {
       final repository = MistakeNotebookRepository();
       final mistake = _entry(id: 'repeat', createdAt: DateTime(2026));
@@ -256,6 +300,7 @@ class _FakeMistakeRemoteDataSource implements MistakeNotebookRemoteDataSource {
   bool failDeletes = false;
   int saveCalls = 0;
   Future<void> Function()? onSave;
+  Future<void> Function()? onReview;
 
   _FakeMistakeRemoteDataSource({this.shouldFail = false});
 
@@ -278,6 +323,7 @@ class _FakeMistakeRemoteDataSource implements MistakeNotebookRemoteDataSource {
   @override
   Future<MistakeNotebookEntry> markReviewed(String id) async {
     if (shouldFail) throw Exception('offline');
+    await onReview?.call();
     reviewedIds.add(id);
     return saved.firstWhere((entry) => entry.id == id);
   }

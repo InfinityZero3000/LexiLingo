@@ -1,5 +1,10 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/fx/fx.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
 import 'package:lexilingo_app/features/achievements/domain/entities/achievement_entity.dart';
 import 'package:lexilingo_app/features/achievements/presentation/screens/achievements_screen.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
@@ -15,7 +20,10 @@ class RecentBadgesSection extends StatefulWidget {
   State<RecentBadgesSection> createState() => _RecentBadgesSectionState();
 }
 
-class _RecentBadgesSectionState extends State<RecentBadgesSection> {
+class _RecentBadgesSectionState extends State<RecentBadgesSection>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _badgeShineController;
+  bool _shinePlayed = false;
   static const _limit = 3;
   List<String> _pins = [];
   Set<String>? _selection;
@@ -28,6 +36,10 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
   @override
   void initState() {
     super.initState();
+    _badgeShineController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1860),
+    );
     _restore();
   }
 
@@ -35,6 +47,8 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
   void didUpdateWidget(RecentBadgesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
+      _badgeShineController.reset();
+      _shinePlayed = false;
       _pins = [];
       _selection = null;
       _saving = false;
@@ -42,6 +56,48 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
       _failed = false;
       _restore();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FxPolicy.reduced(context) || FxPolicy.isLite) {
+      _badgeShineController.stop();
+      _shinePlayed = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _badgeShineController.dispose();
+    super.dispose();
+  }
+
+  /// One sweep only: a looping shine repaints every badge on every frame for as
+  /// long as the tab is alive, which on the web makes the whole page stutter.
+  void _playShineOnce() {
+    if (_shinePlayed) return;
+    _shinePlayed = true;
+    final userId = widget.userId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          userId == widget.userId &&
+          _selection == null &&
+          !FxPolicy.reduced(context) &&
+          !FxPolicy.isLite) {
+        _badgeShineController.forward();
+      }
+    });
+  }
+
+  // Generated badges paint their own sweep.
+  bool _hasImage(UserAchievementEntity badge) {
+    final achievement = badge.achievement;
+    return resolveBadgeImage(
+          slug: achievement.slug ?? achievement.id,
+          badgeIcon: achievement.badgeIcon,
+        ).kind !=
+        BadgeImageKind.none;
   }
 
   Future<void> _restore({bool startEditing = false}) async {
@@ -219,6 +275,9 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
                               .where((b) => !pins.contains(b.achievement.id))
                               .take(_limit - pins.length),
                         ];
+                  if (!editing && !_shinePlayed && visible.any(_hasImage)) {
+                    _playShineOnce();
+                  }
                   return Wrap(
                     spacing: 6,
                     runSpacing: 10,
@@ -261,6 +320,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
     final editing = draft != null;
     final enabled = editing && !_saving && (selected || draft.length < _limit);
     final tint = Color(a.rarityColorValue);
+    final art = AchievementBadge(achievement: a, isUnlocked: true, size: 72);
     return Tooltip(
       message: '${a.name}\n${a.description}\n${badge.unlockedTimeAgo}',
       child: Semantics(
@@ -290,11 +350,12 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
                       Center(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: AchievementBadge(
-                            achievement: a,
-                            isUnlocked: true,
-                            size: 72,
-                          ),
+                          child: !editing && _hasImage(badge)
+                              ? _BadgeSweep(
+                                  controller: _badgeShineController,
+                                  child: art,
+                                )
+                              : art,
                         ),
                       ),
                       if (selected)
@@ -329,4 +390,55 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection> {
       ),
     );
   }
+}
+
+class _BadgeSweep extends StatefulWidget {
+  const _BadgeSweep({required this.controller, required this.child});
+
+  final AnimationController controller;
+  final Widget child;
+
+  @override
+  State<_BadgeSweep> createState() => _BadgeSweepState();
+}
+
+class _BadgeSweepState extends State<_BadgeSweep> {
+  // Keep the image stream mounted while inserting/removing the shader layer.
+  final _artKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.controller,
+    child: KeyedSubtree(key: _artKey, child: widget.child),
+    builder: (context, child) {
+      if (!widget.controller.isAnimating ||
+          FxPolicy.reduced(context) ||
+          FxPolicy.isLite) {
+        return child!;
+      }
+      final position = lerpDouble(
+        -1.6,
+        1.6,
+        Curves.easeInOut.transform(widget.controller.value),
+      )!;
+      // Paint onto the badge's own alpha. A second mask image would
+      // decode another bitmap (or download a CDN badge again).
+      return ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (bounds) => LinearGradient(
+          begin: Alignment(position - 0.45, -1.0),
+          end: Alignment(position + 0.45, 1.0),
+          colors: [
+            AppColors.surfaceLight.withValues(alpha: 0),
+            AppColors.surfaceLight.withValues(alpha: 0.06),
+            AppColors.surfaceLight.withValues(alpha: 0.56),
+            AppColors.surfaceLight.withValues(alpha: 0.06),
+            AppColors.surfaceLight.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.42, 0.5, 0.58, 1.0],
+        ).createShader(bounds),
+        child: child,
+      );
+    },
+  );
 }

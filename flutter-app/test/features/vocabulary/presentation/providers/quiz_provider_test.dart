@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
@@ -20,20 +22,28 @@ VocabularyItemEntity _item(String id, String word, String definition) =>
       createdAt: DateTime.utc(2026, 6, 8),
     );
 
-UserVocabularyEntity _userVocab(String id, String vocabId) =>
-    UserVocabularyEntity(
-      id: id,
-      userId: 'user-1',
-      vocabularyId: vocabId,
-      status: VocabularyStatus.reviewing,
-      nextReviewDate: DateTime.utc(2026, 6, 8),
-      addedAt: DateTime.utc(2026, 6, 1),
-    );
+UserVocabularyEntity _userVocab(
+  String id,
+  String vocabId, {
+  VocabularyItemEntity? item,
+}) => UserVocabularyEntity(
+  id: id,
+  userId: 'user-1',
+  vocabularyId: vocabId,
+  item: item,
+  status: VocabularyStatus.reviewing,
+  nextReviewDate: DateTime.utc(2026, 6, 8),
+  addedAt: DateTime.utc(2026, 6, 1),
+);
 
 class _FakeQuizRepository extends Fake implements VocabularyRepository {
   final List<UserVocabularyEntity> due;
   final Map<String, VocabularyItemEntity> items;
   final List<VocabularyItemEntity> pool;
+  final detailReads = <String>[];
+  int poolReads = 0;
+  Completer<void>? poolGate;
+  Completer<void>? submitGate;
 
   /// Records each submitted review as (userVocabularyId, quality).
   final List<(String, ReviewQuality)> submissions = [];
@@ -53,6 +63,7 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
   Future<Either<Failure, VocabularyItemEntity>> getVocabularyItem(
     String vocabularyId,
   ) async {
+    detailReads.add(vocabularyId);
     final item = items[vocabularyId];
     return item == null ? const Left(NotFoundFailure()) : Right(item);
   }
@@ -79,7 +90,11 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     bool excludeBasic = false,
     int limit = 50,
     int offset = 0,
-  }) async => Right(pool);
+  }) async {
+    poolReads++;
+    await poolGate?.future;
+    return Right(pool);
+  }
 
   @override
   Future<Either<Failure, List<UserVocabularyEntity>>> getDeckItems(
@@ -110,6 +125,7 @@ class _FakeQuizRepository extends Fake implements VocabularyRepository {
     String? reviewId,
   }) async {
     submissions.add((userVocabularyId, quality));
+    await submitGate?.future;
     if (failSubmit) return const Left(ServerFailure('offline'));
     return Right(
       ReviewResultEntity(
@@ -150,6 +166,40 @@ void main() {
         pool: [w1, w2, ...fillers],
       );
     });
+
+    test(
+      'embedded quiz words still fetch distractors and submit once per word',
+      () async {
+        repo.due
+          ..clear()
+          ..addAll([
+            for (final item in repo.items.values)
+              _userVocab('uv-${item.id}', item.id, item: item),
+          ]);
+        final provider = _build(repo);
+        addTearDown(provider.dispose);
+        await provider.startQuizSession();
+
+        expect(repo.detailReads, isEmpty);
+        expect(repo.poolReads, 1);
+        expect(provider.totalQuestions, 4);
+        while (provider.currentQuestion != null) {
+          final q = provider.currentQuestion!;
+          expect(q.options.map((o) => o.text).toSet(), hasLength(4));
+          provider.answer(q.correctIndex!);
+          provider.next();
+        }
+        await provider.finishPending();
+        expect(
+          repo.submissions,
+          unorderedEquals([
+            ('uv-v1', ReviewQuality.easy),
+            ('uv-v2', ReviewQuality.easy),
+          ]),
+        );
+        expect(provider.totalXpEarned, 20);
+      },
+    );
 
     test('generates two-directional questions for each due word', () async {
       final provider = _build(repo);
@@ -227,6 +277,58 @@ void main() {
       expect(provider.wordsMastered, 1);
       provider.dispose();
     });
+
+    test('a late distractor read cannot replace a newer quiz', () async {
+      final provider = _build(repo);
+      addTearDown(provider.dispose);
+      final gate = repo.poolGate = Completer<void>();
+      final old = provider.startQuizSession();
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.poolReads, 1);
+
+      repo.poolGate = null;
+      repo.deckItems = [repo.due.last];
+      await provider.startDeckSession(deckId: 'new');
+      gate.complete();
+      await old;
+      expect(provider.totalQuestions, 2);
+      expect(provider.currentQuestion!.card.userVocabulary.id, 'uv2');
+      expect(provider.isLoading, isFalse);
+    });
+
+    test(
+      'a previous quiz can finish delivery without crediting the new deck',
+      () async {
+        final provider = _build(repo);
+        addTearDown(provider.dispose);
+        void answerAll() {
+          while (provider.currentQuestion != null) {
+            provider.answer(provider.currentQuestion!.correctIndex!);
+            provider.next();
+          }
+        }
+
+        repo.submitGate = Completer<void>();
+        repo.deckItems = [repo.due.first];
+        await provider.startDeckSession(deckId: 'old');
+        answerAll();
+        final old = provider.finishPending();
+        repo.deckItems = [repo.due.last];
+        await provider.startDeckSession(deckId: 'new');
+        repo.submitGate!.complete();
+        await old;
+        expect(repo.submissions, [('uv1', ReviewQuality.easy)]);
+        expect(provider.totalXpEarned, 0);
+        expect(provider.completedDeck, isFalse);
+        expect(provider.currentQuestion!.card.userVocabulary.id, 'uv2');
+
+        answerAll();
+        await provider.finishPending();
+        expect(repo.submissions.map((row) => row.$1), ['uv1', 'uv2']);
+        expect(provider.totalXpEarned, 10);
+        expect(provider.completedDeck, isTrue);
+      },
+    );
 
     test('deck session builds a quiz from deck items', () async {
       repo.deckItems = [_userVocab('uv1', 'v1'), _userVocab('uv2', 'v2')];

@@ -1,3 +1,4 @@
+import 'review_card_loader.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -59,7 +60,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
 
   // Ratings are delivered in the background, one after another
   Future<void> _delivery = Future<void>.value();
-  final List<SubmitReviewParams> _unsent = [];
+  final _unsent = <({int generation, SubmitReviewParams params})>[];
   bool _disposed = false;
   bool _isSaving = false;
 
@@ -77,34 +78,12 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
 
   void _resetLazyState() {
     _sessionGeneration++;
+    _isSaving = false;
     _deckSize = null;
     _pendingDeckRatings.clear();
     _pendingUserVocabs = [];
     _loadedVocabCount = 0;
     _isLoadingMore = false;
-  }
-
-  /// Fetch vocabulary item details in parallel for a batch of user vocabs
-  Future<List<ReviewCardEntity>> _loadVocabCards(
-    List<UserVocabularyEntity> userVocabs,
-  ) async {
-    final futures = userVocabs.map((userVocab) async {
-      final result = await vocabularyRepository.getVocabularyItem(
-        userVocab.vocabularyId,
-      );
-      return result.fold<ReviewCardEntity?>(
-        (failure) {
-          debugPrint('Failed to load vocabulary: ${userVocab.vocabularyId}');
-          return null;
-        },
-        (vocabItem) => ReviewCardEntity(
-          userVocabulary: userVocab,
-          vocabularyItem: vocabItem,
-        ),
-      );
-    });
-    final results = await Future.wait(futures);
-    return results.whereType<ReviewCardEntity>().toList();
   }
 
   /// Background preload of the next batch — silently appends to session cards
@@ -121,7 +100,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
           .take(_batchSize)
           .toList();
 
-      final newCards = await _loadVocabCards(nextBatch);
+      final newCards = await loadReviewCards(vocabularyRepository, nextBatch);
       if (generation != _sessionGeneration) return;
       _loadedVocabCount += nextBatch.length;
 
@@ -176,7 +155,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
           final firstBatch = _pendingUserVocabs
               .take(_initialBatchSize)
               .toList();
-          final cards = await _loadVocabCards(firstBatch);
+          final cards = await loadReviewCards(vocabularyRepository, firstBatch);
           if (generation != _sessionGeneration) return;
           _loadedVocabCount = firstBatch.length;
 
@@ -289,7 +268,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
           final firstBatch = _pendingUserVocabs
               .take(_initialBatchSize)
               .toList();
-          final cards = await _loadVocabCards(firstBatch);
+          final cards = await loadReviewCards(vocabularyRepository, firstBatch);
           if (generation != _sessionGeneration) return;
           _loadedVocabCount = firstBatch.length;
 
@@ -332,6 +311,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
   /// background, so a slow network never leaves the pile waiting. Only the last
   /// card waits for delivery, so the summary shows the final XP.
   Future<void> submitReview(ReviewQuality quality) async {
+    final generation = _sessionGeneration;
     final session = _currentSession;
     final card = session?.currentCard;
     if (session == null || card == null) return;
@@ -373,7 +353,9 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
     );
     final epoch = resetEpoch;
     if (_deckSize != null) _pendingDeckRatings.add(review.reviewId!);
-    _delivery = _delivery.then((_) => _deliver(review, epoch));
+    _delivery = _delivery.then(
+      (_) => _deliver((generation: generation, params: review), epoch),
+    );
 
     if (_currentSession?.isCompleted ?? false) {
       _isSaving = true;
@@ -383,6 +365,7 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
         _delivery = _delivery.then((_) => _deliver(null, epoch));
         await _waitForDelivery(epoch);
       }
+      if (generation != _sessionGeneration) return;
       _isSaving = false;
       final done = _currentSession;
       if (done != null && !isStale(epoch)) {
@@ -404,7 +387,10 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
   /// A rating belongs to the learner who gave it. Once a sign-out or account
   /// switch has bumped [epoch], it is dropped and never re-queued, so it can
   /// not be submitted under the next account's token.
-  Future<void> _deliver(SubmitReviewParams? review, int epoch) async {
+  Future<void> _deliver(
+    ({int generation, SubmitReviewParams params})? review,
+    int epoch,
+  ) async {
     if (isStale(epoch)) return;
     if (review != null) _unsent.add(review);
     final batch = List.of(_unsent);
@@ -412,10 +398,12 @@ class FlashcardProvider extends ChangeNotifier with ResetEpoch {
     for (final item in batch) {
       if (isStale(epoch)) return;
       try {
-        final result = await submitReviewUseCase(item);
+        final result = await submitReviewUseCase(item.params);
         if (isStale(epoch)) return;
         result.fold((_) => _unsent.add(item), (reviewResult) {
-          _pendingDeckRatings.remove(item.reviewId);
+          // Keep the delivery/retry, but credit only its original session.
+          if (item.generation != _sessionGeneration) return;
+          _pendingDeckRatings.remove(item.params.reviewId);
           final session = _currentSession;
           if (session == null) return;
           _currentSession = session.copyWith(

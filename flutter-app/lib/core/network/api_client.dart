@@ -671,7 +671,10 @@ class ApiClient {
           if (apiResponse.statusCode >= 200 &&
               apiResponse.statusCode < 300 &&
               isProgressMutation(method, uri.path)) {
-            coordinator.mutationCommitted(sessionEpoch: requestEpoch!);
+            coordinator.mutationCommitted(
+              sessionEpoch: requestEpoch!,
+              review: uri.path.contains('/vocabulary/review/'),
+            );
           }
         }
         return apiResponse;

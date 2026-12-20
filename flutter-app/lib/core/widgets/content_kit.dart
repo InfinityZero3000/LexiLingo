@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
@@ -59,27 +60,31 @@ class ContentImage extends StatelessWidget {
       child: Center(child: Icon(fallbackIcon, color: primary, size: 32)),
     );
     if (url.isEmpty) return fallback;
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      webHtmlElementStrategy: WebHtmlElementStrategy.never,
-      errorBuilder: (_, _, _) =>
-          fallbackUrl != null && fallbackUrl!.isNotEmpty && fallbackUrl != url
-          ? Image.network(
-              fallbackUrl!,
-              fit: BoxFit.cover,
-              webHtmlElementStrategy: WebHtmlElementStrategy.never,
-              errorBuilder: (_, _, _) => fallback,
-            )
-          : fallback,
-      frameBuilder: (context, child, frame, sync) => sync
-          ? child
-          : AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: _motion(context, 300),
-              curve: Curves.easeOut,
-              child: child,
-            ),
+    return ThumbnailLayout(
+      builder: (cacheWidth) => Image.network(
+        url,
+        cacheWidth: cacheWidth,
+        fit: BoxFit.cover,
+        webHtmlElementStrategy: WebHtmlElementStrategy.never,
+        errorBuilder: (_, _, _) =>
+            fallbackUrl != null && fallbackUrl!.isNotEmpty && fallbackUrl != url
+            ? Image.network(
+                fallbackUrl!,
+                cacheWidth: cacheWidth,
+                fit: BoxFit.cover,
+                webHtmlElementStrategy: WebHtmlElementStrategy.never,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+        frameBuilder: (context, child, frame, sync) => sync
+            ? child
+            : AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: _motion(context, 300),
+                curve: Curves.easeOut,
+                child: child,
+              ),
+      ),
     );
   }
 }

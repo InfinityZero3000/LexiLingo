@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ Future<void> showQuickSaveWordSheet(
   String? partOfSpeech,
 }) async {
   final host = ModalRoute.of(context);
+  EngagementCue.saved.warm(context);
   final vocab = context.read<VocabProvider>();
   final epoch = vocab.resetEpoch;
   final outcome = await showModalBottomSheet<_SaveOutcome>(
@@ -55,7 +57,20 @@ Future<void> showQuickSaveWordSheet(
   } else if (outcome.duplicate) {
     AppNotifier.info(message);
   } else {
-    AppNotifier.success(message);
+    AppNotifier.success(
+      message,
+      iconBuilder: (icon) => FxPolicy.isLite
+          ? icon
+          : FxBurst(
+              eventId: outcome,
+              animateInitial: true,
+              kind: FxKind.micro,
+              tone: FxTone.success,
+              duration: EngagementCue.saved.duration,
+              artBuilder: EngagementCue.saved.art,
+              child: icon,
+            ),
+    );
   }
 }
 
@@ -83,8 +98,9 @@ class _SaveOutcome {
   IconData get icon {
     if (partial) return Icons.warning_amber_rounded;
     if (added > 0) return Icons.collections_bookmark_rounded;
-    if (alreadyThere > 0 || result.alreadyInCollection)
+    if (alreadyThere > 0 || result.alreadyInCollection) {
       return Icons.event_repeat_rounded;
+    }
     return Icons.bookmark_added_rounded;
   }
 
@@ -148,48 +164,55 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
     });
 
     try {
-      final service = sl<QuickSaveVocabularyService>();
-      final result = await service.quickSaveWord(
-        word: widget.word,
-        sourceType: widget.sourceType,
-        sourceReference: widget.sourceReference,
-        contextSentence: widget.contextSentence,
-        definition: widget.definition,
-        translation: widget.translation,
-        partOfSpeech: widget.partOfSpeech,
-      );
+      Future<_SaveOutcome?> save() async {
+        final service = sl<QuickSaveVocabularyService>();
+        final result = await service.quickSaveWord(
+          word: widget.word,
+          sourceType: widget.sourceType,
+          sourceReference: widget.sourceReference,
+          contextSentence: widget.contextSentence,
+          definition: widget.definition,
+          translation: widget.translation,
+          partOfSpeech: widget.partOfSpeech,
+        );
 
-      var addedToDecks = 0;
-      var alreadyInDecks = 0;
-      final userVocabId = result.userVocabularyId;
-      if (userVocabId != null) {
-        for (final deckId in decks) {
-          if (vocab.isStale(epoch)) return;
-          try {
-            switch (await vocab.addWordToDeck(deckId, userVocabId)) {
-              case DeckAddResult.added:
-                addedToDecks++;
-              case DeckAddResult.alreadyInDeck:
-                alreadyInDecks++;
-              case DeckAddResult.failed:
-                break;
+        var addedToDecks = 0;
+        var alreadyInDecks = 0;
+        final userVocabId = result.userVocabularyId;
+        if (userVocabId != null) {
+          for (final deckId in decks) {
+            if (vocab.isStale(epoch)) return null;
+            try {
+              switch (await vocab.addWordToDeck(deckId, userVocabId)) {
+                case DeckAddResult.added:
+                  addedToDecks++;
+                case DeckAddResult.alreadyInDeck:
+                  alreadyInDecks++;
+                case DeckAddResult.failed:
+                  break;
+              }
+            } catch (_) {
+              // The word is already saved. Keep trying the remaining decks.
             }
-          } catch (_) {
-            // The word is already saved. Keep trying the remaining decks.
           }
         }
+        return _SaveOutcome(
+          result,
+          addedToDecks,
+          decks.length,
+          alreadyThere: alreadyInDecks,
+        );
       }
-      if (!mounted ||
+
+      final outcome = decks.isEmpty
+          ? await save()
+          : await vocab.batchDeckUpdates(save);
+      if (outcome == null ||
+          !mounted ||
           vocab.isStale(epoch) ||
           ModalRoute.of(context)?.isActive == false) {
         return;
       }
-      final outcome = _SaveOutcome(
-        result,
-        addedToDecks,
-        decks.length,
-        alreadyThere: alreadyInDecks,
-      );
       // Play during the sheet's reverse transition, with no extra wait.
       setState(() => _outcome = outcome);
       if (ModalRoute.isCurrentOf(context) == true) {
@@ -219,18 +242,10 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
             );
     }
     if (outcome.duplicate) return const Icon(Icons.check_rounded);
-    final icon = FxPop(
+    return FxPop(
       eventId: outcome,
       animateInitial: true,
       child: Icon(outcome.icon),
-    );
-    if (outcome.partial || FxPolicy.isLite) return icon;
-    return FxBurst(
-      eventId: outcome,
-      animateInitial: true,
-      kind: FxKind.micro,
-      tone: FxTone.success,
-      child: icon,
     );
   }
 

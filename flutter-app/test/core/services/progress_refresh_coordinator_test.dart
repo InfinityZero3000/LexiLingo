@@ -212,11 +212,115 @@ void main() {
     },
   );
 
+  group('review refresh scope', () {
+    late List<String> calls;
+
+    Future<void> start(WidgetTester tester, {bool failReviews = false}) async {
+      coordinator.dispose();
+      coordinator = ProgressRefreshCoordinator(now: tester.binding.clock.now);
+      calls = [];
+      coordinator.attach(
+        () async => calls.add('full'),
+        reloadReviews: () async {
+          calls.add('reviews');
+          if (failReviews) throw StateError('offline');
+        },
+      );
+      coordinator.setSession('first');
+      await tester.pump();
+      expect(calls, ['full']);
+      calls.clear();
+    }
+
+    void review() => coordinator.mutationCommitted(
+      sessionEpoch: coordinator.sessionEpoch,
+      review: true,
+    );
+
+    testWidgets('ratings share one pass without renewing full freshness', (
+      tester,
+    ) async {
+      await start(tester);
+      await tester.pump(const Duration(seconds: 119));
+      review();
+      await tester.pump(const Duration(milliseconds: 900));
+      review();
+      expect(calls, isEmpty);
+      expect(coordinator.hasPendingReview, isTrue);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(calls, ['reviews']);
+      expect(coordinator.hasPendingReview, isFalse);
+      await coordinator.refreshIfStale();
+      expect(calls, ['reviews', 'full']);
+    });
+
+    testWidgets('an explicit refresh consumes pending ratings immediately', (
+      tester,
+    ) async {
+      await start(tester);
+      review();
+      await coordinator.refresh();
+      expect(calls, ['full']);
+      await tester.pump(const Duration(seconds: 2));
+      expect(calls, ['full']);
+      expect(coordinator.hasPendingReview, isFalse);
+    });
+
+    testWidgets('ratings on either side of another mutation keep full scope', (
+      tester,
+    ) async {
+      await start(tester);
+      review();
+      coordinator.mutationCommitted(sessionEpoch: coordinator.sessionEpoch);
+      review();
+      await tester.pump();
+      expect(calls, ['full']);
+      await tester.pump(const Duration(seconds: 2));
+      expect(calls, ['full']);
+      expect(coordinator.needsRefresh, isFalse);
+    });
+
+    testWidgets('retry after a failed review pass restores full scope', (
+      tester,
+    ) async {
+      await start(tester, failReviews: true);
+      review();
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, ['reviews']);
+      expect(coordinator.lastError, isA<StateError>());
+      final revision = coordinator.revision;
+      await coordinator.retryPending();
+      expect(calls, ['reviews', 'full']);
+      expect(coordinator.revision, revision);
+      expect(coordinator.needsRefresh, isFalse);
+      expect(coordinator.hasPendingReview, isFalse);
+    });
+
+    testWidgets('account switch cancels the old timer and starts a full pass', (
+      tester,
+    ) async {
+      await start(tester);
+      final oldEpoch = coordinator.sessionEpoch;
+      review();
+      coordinator.setSession('second');
+      expect(coordinator.hasPendingReview, isFalse);
+      review();
+      await tester.pump();
+      expect(calls, ['full']);
+      coordinator.mutationCommitted(sessionEpoch: oldEpoch, review: true);
+      await tester.pump(const Duration(seconds: 2));
+      expect(calls, ['full']);
+      expect(coordinator.needsRefresh, isFalse);
+    });
+  });
+
   group('refresh budget', () {
-    test(
+    testWidgets(
       'a 37-card review session cannot rerun the pass for every card',
-      () async {
+      (tester) async {
+        coordinator.dispose();
         coordinator = ProgressRefreshCoordinator(
+          now: tester.binding.clock.now,
           burstWindow: const Duration(milliseconds: 300),
         )..setSession('learner');
         var loads = 0;
@@ -224,13 +328,14 @@ void main() {
           loads++;
           await Future<void>.delayed(const Duration(milliseconds: 5));
         });
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
         final epoch = coordinator.sessionEpoch;
         loads = 0;
 
         for (var card = 0; card < 37; card++) {
           coordinator.mutationCommitted(sessionEpoch: epoch);
-          await Future<void>.delayed(const Duration(milliseconds: 4));
+          await tester.pump(const Duration(milliseconds: 4));
         }
 
         expect(
@@ -240,7 +345,7 @@ void main() {
         );
         expect(coordinator.needsRefresh, isTrue);
 
-        await Future<void>.delayed(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 450));
         expect(
           coordinator.needsRefresh,
           isFalse,
