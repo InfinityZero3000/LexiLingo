@@ -16,6 +16,7 @@ from starlette.datastructures import UploadFile
 from api.services.ielts_grader import request_groq_grade
 from api.services.short_clip_stt import AudioClipError, transcribe_short_clip
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
+from api.services.writing_features import looks_like_english
 
 logger = logging.getLogger(__name__)
 GRADER_VERSION = "lesson-grader-v2"
@@ -217,6 +218,8 @@ async def _grade_writing(body: LessonGradeRequest, answer: str, model: str) -> L
     flags = _writing_flags(answer, body.prompt)
     if flags:
         return abstain(flags[0], skill=body.skill, model=model, flags=flags)
+    if not looks_like_english(answer):
+        return abstain("not_english", skill=body.skill, model=model, flags=["not_english"])
     record = {
         "cefr": body.cefr,
         "cefr_anchor": _CEFR_ANCHORS[body.cefr],
