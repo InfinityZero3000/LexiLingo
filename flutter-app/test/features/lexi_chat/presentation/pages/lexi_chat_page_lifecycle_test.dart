@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/di/core_di.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
@@ -36,6 +37,7 @@ class _Notifications extends Fake implements NotificationService {}
 
 class _Repository extends Fake implements LexiChatRepository {
   int sessionRequests = 0;
+  List<LexiSession> history = [];
 
   @override
   Future<LexiSession> createSession({required String userId}) async =>
@@ -49,7 +51,7 @@ class _Repository extends Fake implements LexiChatRepository {
   @override
   Future<List<LexiSession>> getSessions({required String userId}) async {
     sessionRequests++;
-    return const [];
+    return history;
   }
 
   @override
@@ -132,6 +134,7 @@ Future<(_Repository, LexiChatProvider)> _mount(
             locale: context.locale,
             supportedLocales: context.supportedLocales,
             localizationsDelegates: context.localizationDelegates,
+            routes: {'/chat': (_) => const LexiChatPage()},
             home: Consumer<LexiChatProvider>(
               // This ancestor subscribes before the chat page is inserted.
               builder: (context, value, child) => Stack(
@@ -161,6 +164,32 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 3));
 }
 
+Future<LexiChatProvider> _openChat(WidgetTester tester) async {
+  FlutterSecureStorage.setMockInitialValues({});
+  final host = GlobalKey<_PageHostState>();
+  final (repository, chat) = await _mount(tester, host);
+  repository.history = [
+    for (final (i, title) in [
+      'At the airport',
+      'Ordering a coffee',
+      'Daily conversation',
+    ].indexed)
+      LexiSession(
+        sessionId: 'travel-$i',
+        userId: 'demo_user_001',
+        createdAt: DateTime(2026, 1, 5 - i),
+        updatedAt: DateTime(2026, 1, 5 - i),
+        title: title,
+        messageCount: 2,
+      ),
+  ];
+  tester.view.physicalSize = const Size(1366, 850);
+  Navigator.of(host.currentContext!).pushNamed('/chat');
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  return chat;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -176,6 +205,87 @@ void main() {
       envString: 'ENVIRONMENT=development\nVOICE_DUPLEX_ENABLED=false',
     );
   });
+
+  testWidgets(
+    'desktop history opens and creates sessions without popping chat',
+    (tester) async {
+      final chat = await _openChat(tester);
+      expect(find.byIcon(Icons.menu_rounded), findsNothing);
+      expect(chat.session?.sessionId, 'travel-0');
+      await tester.tap(find.text('Ordering a coffee'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(chat.session?.sessionId, 'travel-1');
+      expect(find.byType(LexiChatPage), findsOneWidget);
+      await tester.tap(find.byTooltip('New session'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(chat.session?.sessionId, 'lifecycle-session');
+      expect(chat.messages.single.id, 'greeting');
+      expect(find.text('lexiChat.quickReply1'.tr()), findsOneWidget);
+      expect(find.byType(LexiChatPage), findsOneWidget);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets('resizing with an open drawer leaves only one history panel', (
+    tester,
+  ) async {
+    await _openChat(tester);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.menu_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Ordering a coffee'), findsOneWidget);
+    tester.view.physicalSize = const Size(1366, 850);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('Ordering a coffee'), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.byType(LexiChatPage), findsNothing);
+    await _unmount(tester);
+  });
+
+  testWidgets(
+    'resizing a focused composer preserves the draft and hides the rail on phones',
+    (tester) async {
+      final chat = await _openChat(tester);
+      final composer = find.byType(TextField);
+      await tester.enterText(composer, 'Can we practise speaking?');
+      for (final size in [const Size(844, 390), const Size(320, 568)]) {
+        tester.view.physicalSize = size;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('At the airport'), findsNothing);
+        expect(find.byIcon(Icons.menu_rounded), findsOneWidget);
+        expect(tester.widget<TextField>(composer).focusNode!.hasFocus, isTrue);
+        expect(
+          tester.getBottomLeft(composer).dy,
+          lessThanOrEqualTo(size.height - 200),
+        );
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.resetViewInsets();
+      tester.view.physicalSize = const Size(1200, 780);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Ordering a coffee'), findsOneWidget);
+      expect(chat.session?.sessionId, 'travel-0');
+      expect(
+        tester.widget<TextField>(composer).controller!.text,
+        'Can we practise speaking?',
+      );
+      await _unmount(tester);
+    },
+  );
 
   testWidgets(
     'first mount synchronizes language after build with subscribed ancestors',

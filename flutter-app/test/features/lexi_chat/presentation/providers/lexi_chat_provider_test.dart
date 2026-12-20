@@ -26,6 +26,7 @@ class _FakeLexiChatRepository implements LexiChatRepository {
   String? lastStreamIdempotencyKey;
   Object? pagedError;
   Object? sendError;
+  Object? createError;
   final List<String> pagedSessionIds = [];
   Completer<List<LexiSession>>? sessionsGate;
   Stream<LexiStreamEvent> Function()? streamFactory;
@@ -34,6 +35,7 @@ class _FakeLexiChatRepository implements LexiChatRepository {
   @override
   Future<LexiSession> createSession({required String userId}) async {
     createSessionCalls += 1;
+    if (createError != null) throw createError!;
     return LexiSession(
       sessionId: 's-1',
       userId: userId,
@@ -167,6 +169,35 @@ class _CapturingAiApiClient extends AiApiClient {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'failed session creation leaves all send paths retryable without phantom turns',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({});
+      final repo = _FakeLexiChatRepository()
+        ..createError = Exception('offline');
+      final provider = LexiChatProvider(
+        repository: repo,
+        aiClient: _CapturingAiApiClient(),
+      );
+      addTearDown(provider.dispose);
+      await provider.sendMessageStreaming('Hello');
+      await provider.sendMessage('Hello');
+      await provider.sendVoiceMessage('AA==');
+      expect(repo.createSessionCalls, 3);
+      expect(repo.streamCalls, 0);
+      expect(repo.sendCalls, 0);
+      expect(provider.session, isNull);
+      expect(provider.messages, isEmpty);
+      expect(provider.isSending, isFalse);
+      expect(provider.isLoading, isFalse);
+      repo.createError = null;
+      await provider.sendMessage('Retry');
+      expect(repo.sendCalls, 1);
+      expect(provider.session, isNotNull);
+    },
+  );
 
   group('LexiChatProvider restoreLatestSession', () {
     final lastViewed = DateTime.parse('2026-11-18T08:00:00Z');
@@ -674,7 +705,8 @@ void main() {
         ..nextSuggestedPractice = const LexiSuggestedPractice(
           conceptId: 'concept:past_simple',
           conceptTitle: 'Past Simple Tense',
-          prompt: 'Quiz me with one short question on "Past Simple Tense". '
+          prompt:
+              'Quiz me with one short question on "Past Simple Tense". '
               "Don't give the answer until I reply.",
         );
       final provider = LexiChatProvider(

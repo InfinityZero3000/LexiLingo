@@ -567,7 +567,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     final uid = userId ?? 'demo_user';
     if (_session == null) {
       await startSession(uid);
-      if (isStale(epoch)) return;
+      if (isStale(epoch) || _session == null) return;
     }
     final sessionId = _session!.sessionId;
     // A fallback from /stream keeps the stream's id: it is the idempotency key, so
@@ -810,7 +810,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     final uid = userId ?? 'demo_user';
     if (_session == null) {
       await startSession(uid);
-      if (isStale(epoch)) return;
+      if (isStale(epoch) || _session == null) return;
     }
     final sessionId = _session!.sessionId;
     final requestId = _buildRequestId(uid, sessionId);
@@ -1062,7 +1062,7 @@ class LexiChatProvider extends ChangeNotifier with ResetEpoch {
     final uid = userId ?? 'demo_user';
     if (_session == null) {
       await startSession(uid);
-      if (isStale(epoch)) return;
+      if (isStale(epoch) || _session == null) return;
     }
     final sessionId = _session!.sessionId;
 
