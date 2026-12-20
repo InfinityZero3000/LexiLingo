@@ -3,6 +3,7 @@ fastapi>=0.162.2
 uvicorn[standard]>=0.54.0
 python-multipart>=0.0.33
 pypdf
+Pillow>=10.4.0
 defusedxml>=0.7.1,<1
 pyspellchecker==0.9.1
 

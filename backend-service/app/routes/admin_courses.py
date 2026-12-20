@@ -21,6 +21,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.learner_view_cache import bump_learner_views
+from app.services.image_optimizer import optimize_image
 from app.core.cache import invalidate_cache
 from app.core.config import settings
 from app.core.database import get_db
@@ -1598,6 +1599,8 @@ async def _save_uploaded_image(file: UploadFile, subdir: str) -> tuple[str, str]
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File content is not a PNG, JPEG or WEBP image.",
         )
+
+    contents, extension = await anyio.to_thread.run_sync(optimize_image, contents, extension)
 
     if os.path.isdir(_MEDIA_DIR):
         target_dir = _MEDIA_DIR / subdir

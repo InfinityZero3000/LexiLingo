@@ -257,14 +257,11 @@ class _LoginPageState extends State<LoginPage> {
                                       AppRadius.lg,
                                     ),
                                   ),
-                                  child: Image.network(
-                                    'https://lh3.googleusercontent.com/aida-public/AB6AXuC9e5sG5ITzGQOOtLmmixgmi3eqy1u2vjREx5V2LGBCdNg_bgu7OQarns0X8kgNuuuRN6bV1yWvZej9RBzXmsN0DYptA_CsuDNIuGLUOa_JlGU5R_fFBaQJZgQnWOvW6YVqMVd3tVGfLxAGrmQuwwyVsPQdEpGwB3E_bGE4Zbdw5Eya67psT55Ru81ggipsdLz1q7mHhNths64jCip1sXDvPCi_RBDeHWeza1RJmiuGVC9FfcWdVPLMLPZd2XM9pzu5ezA_FzA2O5g',
+                                  child: Image.asset(
+                                    'assets/out-app/banner-start.webp',
                                     fit: BoxFit.cover,
                                     alignment: const Alignment(0, -0.25),
-                                    errorBuilder: (context, _, __) =>
-                                        const Center(
-                                          child: Icon(Icons.language, size: 64),
-                                        ),
+                                    cacheWidth: 720,
                                   ),
                                 ),
                               ),

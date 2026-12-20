@@ -152,10 +152,40 @@ void _onFlutterError(FlutterErrorDetails details) {
   debugPrint('Flutter Error: ${details.exception}');
 }
 
+var _firebaseReady = false;
+
+Future<void> _loadPublicConfig() async {
+  try {
+    // Load only public client config. Raw .env files may contain server
+    // secrets and must never be bundled into Flutter web assets.
+    final envFile = kReleaseMode
+        ? 'assets/env/prod_config'
+        : 'assets/env/dev_config';
+    await dotenv.load(fileName: envFile);
+  } catch (e) {
+    debugPrint('Warning: Could not load public config: $e');
+  }
+}
+
+Future<void> _initFirebase() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    _firebaseReady = true;
+  } catch (e) {
+    debugPrint('Warning: Firebase initialization failed: $e');
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await EasyLocalization.ensureInitialized();
-  await initializeDateFormatting();
+  await Future.wait([
+    EasyLocalization.ensureInitialized(),
+    initializeDateFormatting(),
+    _loadPublicConfig(),
+    _initFirebase(),
+  ]);
 
   if (kIsWeb) applyWebImageCacheLimits(PaintingBinding.instance.imageCache);
 
@@ -167,46 +197,21 @@ void main() async {
   // Add error handler for Flutter and Dart errors
   FlutterError.onError = _onFlutterError;
 
-  try {
-    // Load only public client config. Raw .env files may contain server
-    // secrets and must never be bundled into Flutter web assets.
-    final envFile = kReleaseMode
-        ? 'assets/env/prod_config'
-        : 'assets/env/dev_config';
-    await dotenv.load(fileName: envFile);
-  } catch (e) {
-    debugPrint('Warning: Could not load public config: $e');
-  }
-
   debugPrint('Backend API base URL: ${ApiConfig.baseUrl}');
   debugPrint('AI service base URL: ${ApiConfig.aiServiceUrl}');
 
-  // Initialize Firebase
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+  if (_firebaseReady) {
     await connectAuthEmulatorIfConfigured();
-    debugPrint('Firebase initialized successfully');
-
-    // Crashlytics: route Flutter framework errors to Crashlytics in release
     if (!kIsWeb) {
       FlutterError.onError = kReleaseMode
           ? FirebaseCrashlytics.instance.recordFlutterFatalError
           : _onFlutterError;
-      // Also catch async errors thrown outside the Flutter widget tree
     }
-
-    // Initialize Firebase Cloud Messaging
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    // Push notification permission should not block app startup
-    // so we delay it until after runApp()
-  } catch (e) {
-    debugPrint('Warning: Firebase initialization failed: $e');
   }
 
-  // Initialize Dependency Injection (skip database on web)
   await LocalStateMigrationService().runIfNeeded();
+  // Initialize Dependency Injection (skip database on web)
   await di.initializeDependencies(skipDatabase: kIsWeb);
 
   // Initialize local notifications early so Settings sync can schedule reliably.

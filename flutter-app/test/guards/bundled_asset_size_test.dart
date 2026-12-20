@@ -7,14 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _limits = {'assets/badges/': 120 * 1024, 'assets/shop/': 60 * 1024};
 const _defaultLimit = 400 * 1024;
 
-/// Over the limit, with why that is acceptable today. No screen loads these,
-/// so they cost app size only; showing one means shrinking it first.
-const _allowed = {
-  'assets/logo/logo.png': 'brand master, not referenced by the app',
-  'assets/logo/logo_1.png': 'launcher icon source, read at build time',
-  'assets/background-roadmap/background.png': 'not referenced by the app',
-  'assets/out-app/banner-start-lexilingo.png': 'not referenced by the app',
-};
+/// Over the limit, with why that is acceptable today.
+const _allowed = <String, String>{};
 
 void main() {
   final dirs = RegExp(
