@@ -317,9 +317,16 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     result.fold((_) => AppNotifier.error('vocabulary.failedToSaveWord'.tr()), (
-      _,
+      saved,
     ) {
       setState(() => _addedToCollection = true);
+      if (saved.alreadyInCollection) {
+        AppNotifier.info(
+          'vocabulary.alreadyInVocabulary'.tr(args: [word.word]),
+          duration: const Duration(seconds: 2),
+        );
+        return;
+      }
       AppNotifier.success(
         'vocabulary.addedToFlashcards'.tr(namedArgs: {'word': word.word}),
         duration: const Duration(seconds: 2),

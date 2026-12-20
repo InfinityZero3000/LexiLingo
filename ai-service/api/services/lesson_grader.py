@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 from collections import Counter
@@ -16,9 +17,24 @@ from api.services.ielts_grader import request_groq_grade
 from api.services.short_clip_stt import AudioClipError, transcribe_short_clip
 from api.services.trace_cag.evaluation_agent import EvaluationAgent
 
-GRADER_VERSION = "lesson-grader-v1"
+logger = logging.getLogger(__name__)
+GRADER_VERSION = "lesson-grader-v2"
 PASS_SCORE = 70.0
 _LONG_ANSWER_WORDS = 40
+_MAX_EXCERPT_CHARS = 400
+_MIN_QUOTE_COVERAGE = 0.8
+_MIN_QUOTE_CHARS = 8
+_MIN_ANCHOR_SHARE = 0.4
+_WINDOW_PAD = 8
+_PROSE_STOPWORD_SHARE = 0.25
+_STOPWORDS = frozenset(
+    "a an the i you he she it we they me him her us them my your his its our their this that "
+    "these those is am are was were be been being have has had do does did will would can could "
+    "should may might must not no and or but so because if when while to of in on at for with "
+    "from by as about into than then there here what which who how why also very just more "
+    "most some any all".split()
+)
+_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 _MIN_STT_CONFIDENCE = 0.35
 _WRITING_TIMEOUT = 25.0
 _SPEAKING_TIMEOUT = 50.0
@@ -95,7 +111,7 @@ class _CriterionGrade(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     score: int = Field(ge=0, le=3)
-    excerpt: str = Field(min_length=1, max_length=160)
+    excerpt: str = Field(min_length=1, max_length=_MAX_EXCERPT_CHARS)
 
 
 class _WritingGrade(BaseModel):
@@ -161,6 +177,37 @@ def _number_words(match: re.Match[str]) -> str:
     return words
 
 
+def _stopword_share(text: str) -> float:
+    words = _WORD.findall(text.lower())
+    return sum(word in _STOPWORDS for word in words) / len(words) if words else 0.0
+
+
+def _squash(text: str) -> str:
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return " ".join(text.lower().split())
+
+
+def _quoted_from(answer: str, excerpt: str) -> bool:
+    quote = _squash(excerpt)
+    if not any(char.isalnum() for char in quote):
+        return False
+    source = _squash(answer)
+    if quote in source:
+        return True
+    if len(quote) < _MIN_QUOTE_CHARS:
+        return False
+    anchor = SequenceMatcher(None, source, quote, autojunk=False).find_longest_match()
+    if anchor.size < _MIN_ANCHOR_SHARE * len(quote):
+        return False
+    start = max(0, anchor.a - anchor.b - _WINDOW_PAD)
+    window = source[start : anchor.a - anchor.b + len(quote) + _WINDOW_PAD]
+    matched = sum(
+        block.size
+        for block in SequenceMatcher(None, window, quote, autojunk=False).get_matching_blocks()
+    )
+    return matched >= _MIN_QUOTE_COVERAGE * len(quote)
+
+
 def _normalise_speech(text: str) -> str:
     text = _NUMBER.sub(_number_words, text.lower()).replace("’", "").replace("'", "")
     return " ".join(re.findall(r"[^\W_]+", text))
@@ -194,16 +241,19 @@ async def _grade_writing(body: LessonGradeRequest, answer: str, model: str) -> L
         grade = _WritingGrade.model_validate_json(content)
         if set(grade.criteria) != _CRITERIA:
             raise ValueError("Incomplete lesson rubric")
-        if any(
-            row.excerpt not in answer or not any(char.isalnum() for char in row.excerpt)
-            for row in grade.criteria.values()
-        ):
+        if not all(_quoted_from(answer, row.excerpt) for row in grade.criteria.values()):
             raise ValueError("Evidence must be quoted from the learner answer")
-    except (ValueError, TypeError, KeyError, IndexError):
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        logger.warning("lesson grader rejected model output: %s", str(exc)[:300])
         return abstain("malformed_model_output", skill=body.skill, model=model)
 
-    if grade.flags:
-        return abstain(grade.flags[0], skill=body.skill, model=model, flags=grade.flags)
+    flags = [
+        flag
+        for flag in grade.flags
+        if flag != "stuffing" or _stopword_share(answer) < _PROSE_STOPWORD_SHARE
+    ]
+    if flags:
+        return abstain(flags[0], skill=body.skill, model=model, flags=flags)
     subscores = {key: row.score for key, row in grade.criteria.items()}
     score = 100 * sum(subscores.values()) / (3 * len(_CRITERIA))
     return LessonGrade(

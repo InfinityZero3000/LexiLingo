@@ -329,3 +329,16 @@ async def test_adding_a_word_to_a_deck_twice_says_it_was_already_there(client):
     assert first.status_code == 200 and first.json()["already_in_deck"] is False
     assert second.status_code == 200 and second.json()["already_in_deck"] is True
     assert second.json()["id"] == user_vocab_id
+
+
+@pytest.mark.asyncio
+async def test_adding_to_collection_twice_flags_the_second_as_already_there(client):
+    saved = await _save(client)
+    vocabulary_id = saved["vocabulary"]["id"]
+    url = f"/api/v1/vocabulary/collection?vocabulary_id={vocabulary_id}"
+
+    again = await client.post(url)
+
+    assert again.status_code == 201, again.text
+    assert again.json()["already_in_collection"] is True
+    assert again.json()["id"] == saved["user_vocabulary"]["id"]

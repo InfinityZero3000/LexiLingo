@@ -29,5 +29,37 @@ void main() {
 
       expect(model.word, isNull);
     });
+
+    test('keeps embedded review data and the duplicate flag together', () {
+      final row = UserVocabularyModel.fromJson({
+        ...baseJson(
+          vocabulary: {
+            'id': 'vocab-1',
+            'word': 'Serendipity',
+            'definition': 'A fortunate discovery',
+            'part_of_speech': 'noun',
+            'difficulty_level': 'C1',
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        ),
+        'already_in_collection': true,
+      }).toEntity();
+
+      expect(row.alreadyInCollection, isTrue);
+      expect(row.item?.id, row.vocabularyId);
+      expect(row.item?.word, row.word);
+    });
+
+    test('knows when the add found the word already collected', () {
+      final added = UserVocabularyModel.fromJson(baseJson());
+      final again = UserVocabularyModel.fromJson({
+        ...baseJson(),
+        'already_in_collection': true,
+      });
+
+      expect(added.alreadyInCollection, isFalse);
+      expect(again.alreadyInCollection, isTrue);
+      expect(again.toEntity().alreadyInCollection, isTrue);
+    });
   });
 }

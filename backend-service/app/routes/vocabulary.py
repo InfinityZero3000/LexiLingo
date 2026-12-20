@@ -53,6 +53,7 @@ from app.schemas.vocabulary import (
     QuickSaveVocabularyRequest,
     QuickSaveVocabularyResponse,
     AddToDeckResponse,
+    AddToCollectionResponse,
     ReviewSubmission,
     ReviewResponse,
     PronunciationEvaluationResponse,
@@ -435,7 +436,7 @@ async def get_user_collection(
     )
 
 
-@router.post("/collection", response_model=UserVocabularyResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/collection", response_model=AddToCollectionResponse, status_code=status.HTTP_201_CREATED)
 async def add_to_collection(
     vocabulary_id: uuid.UUID,
     source_type: Optional[str] = Query(None, max_length=30, pattern="^[a-z_]+$"),
@@ -460,6 +461,10 @@ async def add_to_collection(
             detail="Vocabulary item not found"
         )
     
+    already_in_collection = await vocabulary_crud.get_user_vocabulary(
+        db, user_id=current_user.id, vocabulary_id=vocabulary_id
+    ) is not None
+
     # Add to collection (idempotent)
     user_vocab = await vocabulary_crud.add_to_collection(
         db,
@@ -468,7 +473,9 @@ async def add_to_collection(
         source_type=source_type,
     )
     
-    return user_vocab
+    return AddToCollectionResponse.model_validate(user_vocab).model_copy(
+        update={"already_in_collection": already_in_collection}
+    )
 
 
 async def _lookup_word(word: str) -> dict:

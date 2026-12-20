@@ -26,6 +26,9 @@ class UserVocabularyEntity {
   /// Complete item returned by due/deck reads. Legacy cache entries may omit it.
   final VocabularyItemEntity? item;
 
+  /// Set only by the add-to-collection call: the word was already there.
+  final bool alreadyInCollection;
+
   const UserVocabularyEntity({
     required this.id,
     required this.userId,
@@ -45,5 +48,6 @@ class UserVocabularyEntity {
     required this.addedAt,
     this.word,
     this.item,
+    this.alreadyInCollection = false,
   });
 }

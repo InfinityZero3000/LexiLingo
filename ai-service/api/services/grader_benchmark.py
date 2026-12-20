@@ -116,3 +116,50 @@ def perturbation_summary(
             "still_passing": sum(1 for _, d in graded if d >= 70),
         }
     return report
+
+
+def score_band(score: float) -> int:
+    return 1 + round(max(0.0, min(100.0, score)) / 25)
+
+
+def quadratic_weighted_kappa(
+    first: Sequence[int], second: Sequence[int], low: int = 1, high: int = 5
+) -> float | None:
+    if len(first) != len(second) or not first:
+        return None
+    size = high - low + 1
+    observed = [[0.0] * size for _ in range(size)]
+    for a, b in zip(first, second):
+        observed[min(max(a, low), high) - low][min(max(b, low), high) - low] += 1
+    total = len(first)
+    rows = [sum(row) for row in observed]
+    cols = [sum(observed[i][j] for i in range(size)) for j in range(size)]
+    num = den = 0.0
+    for i in range(size):
+        for j in range(size):
+            weight = ((i - j) / (size - 1)) ** 2
+            num += weight * observed[i][j]
+            den += weight * rows[i] * cols[j] / total
+    return None if den == 0 else 1 - num / den
+
+
+def bootstrap_ci(
+    pairs: Sequence[tuple[float, float]],
+    statistic: Callable[[Sequence[float], Sequence[float]], float | None],
+    *,
+    resamples: int = 2000,
+    seed: int = 42,
+) -> tuple[float, float] | None:
+    if len(pairs) < 10:
+        return None
+    rng = random.Random(seed)
+    values: list[float] = []
+    for _ in range(resamples):
+        drawn = [pairs[rng.randrange(len(pairs))] for _ in pairs]
+        value = statistic([a for a, _ in drawn], [b for _, b in drawn])
+        if value is not None:
+            values.append(value)
+    if len(values) < resamples // 2:
+        return None
+    values.sort()
+    return values[int(0.025 * len(values))], values[int(0.975 * len(values)) - 1]
