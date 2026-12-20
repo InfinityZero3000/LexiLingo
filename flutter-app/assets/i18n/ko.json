@@ -2393,6 +2393,8 @@
     "flipCard": "카드 뒤집기",
     "addWordFirst": "먼저 이 단어를 컬렉션에 추가해 주세요.",
     "addToDeckSuccess": "\"{}\"에 성공적으로 추가되었습니다",
+    "alreadyInDeck": "\"{}\"에 이미 추가되어 있습니다.",
+    "alreadyInCollections": "\"{}\"은(는) 이미 {}개의 컬렉션에 있습니다.",
     "addToDeckFailed": "덱에 추가하지 못했습니다",
     "exampleLabel": "예문",
     "cardBack": "뒷면",

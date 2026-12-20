@@ -2559,6 +2559,8 @@
     "flipCard": "Flip Card",
     "addWordFirst": "Please add this word to your collection first.",
     "addToDeckSuccess": "Added to \"{}\" successfully",
+    "alreadyInDeck": "Already in \"{}\".",
+    "alreadyInCollections": "\"{}\" is already in {} of your collections.",
     "addToDeckFailed": "Failed to add to deck",
     "exampleLabel": "Example",
     "cardBack": "Back",

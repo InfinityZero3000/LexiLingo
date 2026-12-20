@@ -36,6 +36,9 @@ class DictionaryLookupResult {
   });
 }
 
+/// `alreadyInDeck`: the server found the word in that deck and added nothing.
+enum DeckAddResult { added, alreadyInDeck, failed }
+
 class VocabProvider extends ChangeNotifier with ResetEpoch {
   static const int _backendCollectionPageSize = 100;
 
@@ -570,27 +573,33 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     }
   }
 
-  Future<bool> addWordToDeck(String deckId, String userVocabularyId) async {
-    if (_apiClient == null) return false;
+  Future<DeckAddResult> addWordToDeck(
+    String deckId,
+    String userVocabularyId,
+  ) async {
+    if (_apiClient == null) return DeckAddResult.failed;
     final epoch = resetEpoch;
     try {
-      await _apiClient.post(
+      final response = await _apiClient.post(
         '/vocabulary/decks/$deckId/items',
         body: {'user_vocabulary_id': userVocabularyId},
       );
-      if (isStale(epoch)) return false;
+      if (isStale(epoch)) return DeckAddResult.failed;
+      if (response['already_in_deck'] == true) {
+        return DeckAddResult.alreadyInDeck;
+      }
       if (_deckBatches > 0) {
         _decksDirty = _wordsDirty = true;
       } else {
         await loadDecks();
         if (!isStale(epoch)) unawaited(loadWords());
       }
-      return true;
+      return DeckAddResult.added;
     } catch (e) {
-      if (isStale(epoch)) return false;
+      if (isStale(epoch)) return DeckAddResult.failed;
       _errorMessage = UiText.key('vocabulary.addToDeckFailed');
       debugPrint('Failed to add word to deck: $e');
-      return false;
+      return DeckAddResult.failed;
     }
   }
 

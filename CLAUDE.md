@@ -268,6 +268,7 @@ the version that last wrote them, so mixed versions in one table are expected.
   mis-credited. Games map through `GAME_TYPE_SKILL`, never by splitting the
   game_type string. Label new content; `scripts/backfill_content_skill.py`
   reports and fixes unlabelled rows.
+- **The writing grader is benchmarked offline against human-scored essays** (`ai-service/scripts/benchmark_writing_grader.py`, ELLIPSE corpus, CC BY 4.0, 1-5 holistic and analytic scores): Spearman, per-criterion Spearman, abstain rate, and perturbed copies (shuffled, repeated, vowel-less) that must drop or abstain. It spends Groq quota, so `--run` is required. ELLIPSE essays are ~250 words by US students, not lesson-length answers: read it as a rank-order sanity check, never as the promotion gate, which still needs LexiLingo's own human labels.
 - **Chat counts as activity through the observation channel.** ai-service tags one
   anchor observation per turn with `skill`/`score`/`difficulty_level`;
   `_record_turn_skill_evidence` in `routes/learner_state.py` turns it into a
@@ -284,6 +285,18 @@ the version that last wrote them, so mixed versions in one table are expected.
   2 chat errors in 14 days, or graded practice with 3+ attempts, mastery < 0.4, seen in 14 days). Old rows moved by chat
   stay until `scripts/cleanup_chat_only_concept_states.py --write --i-understand` runs (needs owner confirmation).
 - **Lexi's suggested practice is a retrieval question, in English** (`_build_suggested_practice`): the chip sends `prompt` verbatim, so it asks Lexi to quiz the learner; a correct answer only moves the skill score, because chat moves no concept state.
+- **Written and read-aloud lesson answers are shadow-graded, not scored** (`LESSON_PRODUCTIVE_GRADING_MODE=shadow`;
+  default `off`). `submit_answer` and `POST /learning/attempts/{id}/questions/{qid}/spoken-grade` schedule
+  `lesson_productive_grading.grade_in_background`, which calls ai-service `/api/v1/internal/lesson-grade`
+  (`lesson_grader.py`: writing = 4-criterion CEFR rubric with quoted evidence; speaking = `100 x (1 - WER)` of a
+  server transcript against the sentence read aloud, i.e. intelligibility, not pronunciation or fluency) and stores
+  the result on `QuestionAttempt.productive_grade`. An unreachable or unsure grader stores `abstain`, never a score.
+  Agreement with people is measured by `scripts/productive_grade_labels.py` (export a blind two-rater sheet, then
+  `evaluate`: MAE, quadratic weighted kappa, false passes with Wilson bound; needs 60+ labels, and ~190 human-failed
+  samples before the 2% false-pass gate can pass) and coverage/abstain rate is in `/admin/analytics/learning-outcomes`
+  as `productive_grading`. Only writing can be labelled: no audio is kept for read-aloud.
+  Nothing reads the grade yet and `UNMEASURED_SKILLS` is unchanged: promote it to evidence (weight ~0.25, never into
+  `weighted_overall` or the exam) only after it agrees with human labels on a held-out set.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds

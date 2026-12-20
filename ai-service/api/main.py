@@ -552,6 +552,7 @@ from api.routes import (  # noqa: E402
     kg_internal,
     learner_card_cache,
     ielts_grading,
+    lesson_grading,
     integration_trace_cag,
     lexi_chat,
     notification_agent as notification_agent_router,
@@ -587,6 +588,7 @@ app.include_router(kg_internal.router, tags=["Internal KG"])
 app.include_router(content_lint.router, tags=["Internal Content Lint"])
 app.include_router(learner_card_cache.router, tags=["Internal Learner Card Cache"])
 app.include_router(ielts_grading.router, tags=["Internal IELTS Grading"])
+app.include_router(lesson_grading.router, tags=["Internal Lesson Grading"])
 app.include_router(recommendations_router.router, tags=["Internal Recommendations"])
 
 # Static files (dev tools / visualizers)

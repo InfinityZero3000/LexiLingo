@@ -243,6 +243,7 @@ async def get_full_article_content(
         return {
             "content": result.data.get("content", ""),
             "source": result.source,
+            "reason": result.data.get("reason"),
         }
     except HTTPException:
         raise
@@ -252,6 +253,22 @@ async def get_full_article_content(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Failed to fetch full article content",
         )
+
+
+# A publisher saying no is an answer, not an outage: cache it and let the app
+# show the feed's own excerpt. Timeouts and 5xx stay errors and are retried.
+_PUBLISHER_REFUSED = {
+    401: "blocked", 403: "blocked", 429: "blocked", 451: "blocked",
+    404: "not_found", 410: "not_found",
+}
+
+
+def _refusal(response: httpx.Response) -> dict | None:
+    reason = _PUBLISHER_REFUSED.get(response.status_code)
+    if reason is None:
+        return None
+    logger.info("Publisher refused full-text fetch (%s): %s", response.status_code, response.url.host)
+    return {"content": "", "reason": reason}
 
 
 async def _scrape_full_article(url: str) -> dict:
@@ -266,6 +283,9 @@ async def _scrape_full_article(url: str) -> dict:
             headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
         ) as client:
             response = await _get_public_url(client, url)
+            refused = _refusal(response)
+            if refused is not None:
+                return refused
             response.raise_for_status()
             html = response.text
 
@@ -295,6 +315,9 @@ async def _scrape_full_article(url: str) -> dict:
             headers={"User-Agent": "Mozilla/5.0 (compatible; LexiLingo/1.0)"},
         ) as client:
             response = await _get_public_url(client, url)
+            refused = _refusal(response)
+            if refused is not None:
+                return refused
             response.raise_for_status()
             html = response.text
 

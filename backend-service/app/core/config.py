@@ -304,6 +304,8 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "https://api.lexilingo.me/api/v1"
     AI_AUDIT_INGEST_SECRET: str = ""
     LEARNER_STATE_ENABLED: bool = False
+    # off | shadow. Shadow stores the ai-service rubric grade of written lesson answers; nothing reads it yet.
+    LESSON_PRODUCTIVE_GRADING_MODE: str = "off"
     # Per-learner cap on server-synthesised exercise/game audio; off until abuse shows up.
     TTS_RATE_LIMIT_ENABLED: bool = False
     TTS_RATE_LIMIT_PER_MINUTE: int = 30

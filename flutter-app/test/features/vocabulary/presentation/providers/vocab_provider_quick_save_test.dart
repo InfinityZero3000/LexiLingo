@@ -367,7 +367,8 @@ void main() {
           );
           return [
             for (var i = 0; i < 5; i++)
-              if (await provider.addWordToDeck('$i', saved.userVocabularyId!))
+              if (await provider.addWordToDeck('$i', saved.userVocabularyId!) ==
+                  DeckAddResult.added)
                 i,
           ];
         });
@@ -386,6 +387,60 @@ void main() {
       },
     );
   }
+
+  test(
+    'duplicates never count as additions or trigger extra reads in a batch',
+    () async {
+      final calls = <String>[];
+      final client = ApiClient(
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+        client: MockClient((request) async {
+          final path = request.url.path;
+          calls.add(path);
+          if (path.endsWith('/existing/items')) {
+            return http.Response('{"already_in_deck":true}', 200);
+          }
+          if (path == '/vocabulary/decks') return http.Response('[]', 200);
+          if (path == '/vocabulary/collection') {
+            return http.Response('{"items":[]}', 200);
+          }
+          return http.Response('{"already_in_deck":false}', 201);
+        }),
+      );
+      final repo = _EmptyVocabRepository();
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: client,
+      );
+      addTearDown(provider.dispose);
+      await provider.batchDeckUpdates(() async {
+        expect(
+          await provider.addWordToDeck('existing', 'uv'),
+          DeckAddResult.alreadyInDeck,
+        );
+      });
+      expect(calls, ['/vocabulary/decks/existing/items']);
+      calls.clear();
+      await provider.batchDeckUpdates(() async {
+        expect(await provider.addWordToDeck('new', 'uv'), DeckAddResult.added);
+        expect(
+          await provider.addWordToDeck('existing', 'uv'),
+          DeckAddResult.alreadyInDeck,
+        );
+        expect(calls, hasLength(2));
+      });
+      await _waitUntil(() => !provider.isLoading);
+      expect(calls, [
+        '/vocabulary/decks/new/items',
+        '/vocabulary/decks/existing/items',
+        '/vocabulary/decks',
+        '/vocabulary/collection',
+      ]);
+    },
+  );
 
   test(
     'reset during a deck write drops the old refresh and releases batching',
@@ -410,15 +465,21 @@ void main() {
       );
       addTearDown(provider.dispose);
       await provider.batchDeckUpdates(() async {
-        expect(await provider.addWordToDeck('first', 'old'), isTrue);
-        expect(await provider.addWordToDeck('second', 'old'), isFalse);
+        expect(
+          await provider.addWordToDeck('first', 'old'),
+          DeckAddResult.added,
+        );
+        expect(
+          await provider.addWordToDeck('second', 'old'),
+          DeckAddResult.failed,
+        );
       });
       expect(calls, [
         '/vocabulary/decks/first/items',
         '/vocabulary/decks/second/items',
       ]);
       calls.clear();
-      expect(await provider.addWordToDeck('next', 'new'), isTrue);
+      expect(await provider.addWordToDeck('next', 'new'), DeckAddResult.added);
       await _waitUntil(() => !provider.isLoading);
       expect(calls, [
         '/vocabulary/decks/next/items',

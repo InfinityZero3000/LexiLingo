@@ -31,14 +31,22 @@ class _Vocab extends VocabProvider {
   List<VocabularyDeck> get decks => const [
     VocabularyDeck(id: 'a', name: 'Travel', color: '#2196F3'),
     VocabularyDeck(id: 'b', name: 'Business', color: '#2196F3'),
+    VocabularyDeck(id: 'c', name: 'Archive', color: '#2196F3'),
   ];
 
   final additions = <(String, String)>[];
 
   @override
-  Future<bool> addWordToDeck(String deckId, String userVocabularyId) async {
+  Future<DeckAddResult> addWordToDeck(
+    String deckId,
+    String userVocabularyId,
+  ) async {
     additions.add((deckId, userVocabularyId));
-    return deckId == 'a';
+    return switch (deckId) {
+      'a' => DeckAddResult.added,
+      'c' => DeckAddResult.alreadyInDeck,
+      _ => DeckAddResult.failed,
+    };
   }
 }
 
@@ -208,6 +216,21 @@ void main() {
       expect(vocab.additions, [('a', 'uv'), if (partial) ('b', 'uv')]);
     });
   }
+
+  testWidgets('a deck that already holds the word says so, not "saved"', (
+    tester,
+  ) async {
+    final (service, vocab) = await _open(tester);
+    await tester.tap(find.text('Archive'));
+    await tester.tap(save);
+    service.pending.complete(_result(duplicate: true));
+    await _expectNotice(
+      tester,
+      'vocabulary.alreadyInCollections',
+      Icons.info_rounded,
+    );
+    expect(vocab.additions, [('c', 'uv')]);
+  });
 
   testWidgets('failed save stays inline and can be retried without motion', (
     tester,

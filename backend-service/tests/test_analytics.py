@@ -208,6 +208,8 @@ class TestLearningOutcomes:
         assert len(data["weekly"]) == 1 and data["weekly"][0]["learners"] == 1
         assert data["err_k"] == {"1": 0.0, "2": 1.0}
         assert data["source_data_since"] is not None
+        assert data["productive_grading"]["n"] == 0
+        assert data["productive_grading"]["abstain_rate"] is None
 
     async def test_review_in_the_window_counts_against_an_observation_before_it(self, async_client, admin_headers, db_session):
         user = await self._learner(db_session, "edge")

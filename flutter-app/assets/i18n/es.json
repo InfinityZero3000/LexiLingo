@@ -2393,6 +2393,8 @@
     "flipCard": "Voltear tarjeta",
     "addWordFirst": "Por favor, agrega esta palabra a tu colección primero.",
     "addToDeckSuccess": "Agregado a \"{}\" exitosamente",
+    "alreadyInDeck": "Ya está en \"{}\".",
+    "alreadyInCollections": "\"{}\" ya está en {} de tus colecciones.",
     "addToDeckFailed": "No se pudo agregar al mazo",
     "exampleLabel": "Ejemplo",
     "cardBack": "Reverso",

@@ -2559,6 +2559,8 @@
     "flipCard": "Lật thẻ",
     "addWordFirst": "Vui lòng thêm từ này vào bộ sưu tập của bạn trước.",
     "addToDeckSuccess": "Đã thêm vào \"{}\" thành công",
+    "alreadyInDeck": "Đã có sẵn trong \"{}\".",
+    "alreadyInCollections": "\"{}\" đã có sẵn trong {} bộ sưu tập của bạn.",
     "addToDeckFailed": "Không thể thêm vào bộ sưu tập",
     "exampleLabel": "Ví dụ",
     "cardBack": "Mặt sau",

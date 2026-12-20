@@ -20,6 +20,13 @@ import 'package:lexilingo_app/features/learning/domain/usecases/request_hint_use
 import 'package:lexilingo_app/features/learning/domain/entities/lesson_hint.dart';
 import 'package:lexilingo_app/core/state/reset_epoch.dart';
 
+typedef SpokenGradeUploader =
+    Future<void> Function({
+      required String attemptId,
+      required String questionId,
+      required Uint8List audio,
+    });
+
 const String outOfHeartsCode = 'out_of_hearts';
 const String noHintsLeftCode = 'no_hints_left';
 
@@ -33,6 +40,8 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
   final GetCourseRoadmapUseCase _getCourseRoadmapUseCase;
   final GetLessonContentUseCase _getLessonContentUseCase;
   final RequestHintUseCase? _requestHintUseCase;
+  final SpokenGradeUploader? _spokenGradeUploader;
+  final Map<int, Uint8List> _spokenAudio = {};
 
   LearningProvider({
     required StartLessonUseCase startLessonUseCase,
@@ -41,7 +50,9 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
     required GetCourseRoadmapUseCase getCourseRoadmapUseCase,
     required GetLessonContentUseCase getLessonContentUseCase,
     RequestHintUseCase? requestHintUseCase,
+    SpokenGradeUploader? spokenGradeUploader,
   }) : _requestHintUseCase = requestHintUseCase,
+       _spokenGradeUploader = spokenGradeUploader,
        _startLessonUseCase = startLessonUseCase,
        _submitAnswerUseCase = submitAnswerUseCase,
        _completeLessonUseCase = completeLessonUseCase,
@@ -391,9 +402,29 @@ class LearningProvider with ChangeNotifier, ResetEpoch {
         _livesRemaining = response.livesRemaining;
         _hintsRemaining = response.hintsRemaining;
         _xpEarned += response.xpEarned;
+        _uploadSpokenAudio(index, attempt.attemptId, exercise.id);
       },
     );
     notifyListeners();
+  }
+
+  void rememberSpokenAudio(Uint8List audio) {
+    if (isCurrentAnswered) return;
+    _spokenAudio[_currentExerciseIndex] = audio;
+  }
+
+  /// Fire and forget: the server only stores this grade, so a failure costs nothing.
+  void _uploadSpokenAudio(int index, String attemptId, String questionId) {
+    final audio = _spokenAudio.remove(index);
+    final uploader = _spokenGradeUploader;
+    if (audio == null || uploader == null) return;
+    unawaited(
+      uploader(
+        attemptId: attemptId,
+        questionId: questionId,
+        audio: audio,
+      ).catchError((Object _) {}),
+    );
   }
 
   void updateDraftAnswer(String answer) {

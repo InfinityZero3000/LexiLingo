@@ -2393,6 +2393,8 @@
     "flipCard": "カードを裏返す",
     "addWordFirst": "まずこの単語をコレクションに追加してください。",
     "addToDeckSuccess": "\"{}\" に正常に追加されました",
+    "alreadyInDeck": "「{}」にはすでに追加されています。",
+    "alreadyInCollections": "「{}」はすでに {} 件のコレクションに入っています。",
     "addToDeckFailed": "デッキへの追加に失敗しました",
     "exampleLabel": "例文",
     "cardBack": "裏面",
