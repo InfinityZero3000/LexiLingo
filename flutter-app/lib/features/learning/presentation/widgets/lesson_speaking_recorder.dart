@@ -30,6 +30,9 @@ class LessonSpeakingRecorder extends StatefulWidget {
   /// pass, and the pipeline only ever sees successes — speaking accuracy is
   /// then 100% by construction rather than by ability.
   final ValueChanged<String>? onAttempt;
+
+  /// The recording of the best take so far, for the server to grade after the answer is sent.
+  final ValueChanged<Uint8List>? onAudio;
   final Color? primaryColor;
   final Color? secondaryTextColor;
   final StartLessonRecording? startRecording;
@@ -42,6 +45,7 @@ class LessonSpeakingRecorder extends StatefulWidget {
     required this.isAnswered,
     required this.onApproved,
     this.onAttempt,
+    this.onAudio,
     this.primaryColor,
     this.secondaryTextColor,
     this.startRecording,
@@ -196,6 +200,7 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
       if (match.similarity > _bestSimilarity) {
         _bestSimilarity = match.similarity;
         _bestTranscript = spoken;
+        widget.onAudio?.call(audioData);
       }
 
       if (match.isApproved) {

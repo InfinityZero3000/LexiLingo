@@ -10,6 +10,7 @@ This module is safe to include even when AI is not enabled.
 from __future__ import annotations
 
 import logging
+import json
 import os
 from typing import Any, ClassVar, Optional
 
@@ -192,6 +193,51 @@ async def grade_ielts_submission(
         return response.json()
     except Exception:
         logger.warning("IELTS grading request failed", exc_info=True)
+        return None
+
+
+async def grade_lesson_submission(
+    *,
+    skill: str,
+    item_id: str,
+    item_revision: str,
+    cefr: str,
+    prompt: str,
+    reference_variants: list[str],
+    answer_text: str | None = None,
+    audio: bytes | None = None,
+) -> dict | None:
+    """Rubric-grade one lesson answer. None on any failure, never a default score."""
+    fields = {
+        "skill": skill,
+        "item_id": item_id,
+        "item_revision": item_revision,
+        "cefr": cefr,
+        "prompt": prompt,
+    }
+    if answer_text is not None:
+        fields["answer_text"] = answer_text
+    headers = {"X-Admin-Api-Key": os.getenv("AI_ADMIN_API_KEY", "").strip()}
+    url = f"{settings.AI_SERVICE_URL.rstrip('/')}/internal/lesson-grade"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90.0)) as client:
+            if audio:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    data={**fields, "reference_variants": json.dumps(reference_variants)},
+                    files={"audio": ("answer.wav", audio, "audio/wav")},
+                )
+            else:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    json={**fields, "reference_variants": reference_variants},
+                )
+        response.raise_for_status()
+        return response.json()
+    except Exception:
+        logger.warning("Lesson grading request failed", exc_info=True)
         return None
 
 
