@@ -1,12 +1,9 @@
-import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../../ielts/presentation/pages/ielts_tests_page.dart'
     deferred as ielts_tests;
 import 'package:lexilingo_app/core/navigation/deferred_page.dart';
 import 'package:flutter/material.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/navigation/learner_route.dart';
 import 'package:lexilingo_app/core/services/premium_status.dart';
 import 'package:lexilingo_app/features/premium/presentation/screens/paywall_screen.dart';
@@ -15,9 +12,7 @@ import 'package:lexilingo_app/features/practice/presentation/widgets/practice_la
 import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_navigation.dart';
 import 'package:lexilingo_app/features/vocabulary/due_vocabulary_count.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/home/presentation/pages/main_screen.dart';
-import 'package:lexilingo_app/core/widgets/app_surface.dart';
 import 'package:lexilingo_app/core/utils/freshness.dart';
 
 class PracticeLabPage extends StatefulWidget {
@@ -40,6 +35,7 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<ProficiencyProvider>().loadProfile(
         maxAge: kPassiveReloadWindow,
       );
@@ -69,33 +65,100 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
     }
   }
 
+  Future<void> _open(PracticeLabItem item) async {
+    if (item.premiumOnly && !_hasPremium) {
+      final unlocked = await LearnerRoute.push<bool>(
+        context,
+        (_) => const PaywallScreen(),
+      );
+      if (mounted && unlocked == true) await _loadPremiumStatus();
+      return;
+    }
+    await openPracticeLabItem(context, item);
+    if (!mounted) return;
+    if (item.destination == PracticeLabDestination.vocabularyReview) {
+      await _loadDueVocabulary();
+    }
+    if (mounted) {
+      await context.read<ProficiencyProvider>().loadProfile(
+        maxAge: kPassiveReloadWindow,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // A bottom-nav tab, not a pushed route: no AppBar, and the list ends
-    // under the floating nav bar instead of behind it.
+    final profile = context.watch<ProficiencyProvider>();
+    final items = buildPracticeLabItems(weakestSkills: profile.weakestSkills);
+    final recommended = recommendedPracticeItems(
+      items: items,
+      hasPremium: _hasPremium,
+      dueVocabularyCount: _dueVocabularyCount,
+    );
+    final theme = Theme.of(context);
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    Widget skill(PracticeLabItem item, {bool compact = false}) => _SkillTile(
+      item: item,
+      compact: compact,
+      locked: item.premiumOnly && !_hasPremium,
+      onTap: () => _open(item),
+    );
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: ContentWidth(
         child: SafeArea(
           bottom: false,
-          child: Consumer<ProficiencyProvider>(
-            builder: (context, proficiency, _) {
-              final items = buildPracticeLabItems(
-                weakestSkills: proficiency.weakestSkills,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final split = box.maxWidth >= 900 && scale <= 1.3;
+              final paired =
+                  (split ? box.maxWidth * .62 : box.maxWidth) >= 566 * scale;
+              final picks = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PracticeLabHero(profile: profile),
+                  const SizedBox(height: 20),
+                  _Heading(
+                    'practiceLab.recommendedTitle'.tr(),
+                    recommended.any((i) => i.recommended)
+                        ? 'practiceLab.recommendedSubtitle'.tr()
+                        : 'practiceLab.fallbackSubtitle'.tr(),
+                  ),
+                  for (final item in recommended) ...[
+                    const SizedBox(height: 10),
+                    skill(item, compact: true),
+                  ],
+                  const SizedBox(height: 16),
+                  const _IeltsEntryCard(),
+                ],
               );
-              final recommended = recommendedPracticeItems(
-                items: items,
-                hasPremium: _hasPremium,
-                dueVocabularyCount: _dueVocabularyCount,
+              final catalog = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Heading(
+                    'practiceLab.allSkillsTitle'.tr(),
+                    'practiceLab.allSkillsSubtitle'.tr(),
+                  ),
+                  for (int i = 0; i < items.length; i += paired ? 2 : 1) ...[
+                    const SizedBox(height: 12),
+                    if (paired && i + 1 < items.length)
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            Expanded(child: skill(items[i])),
+                            Expanded(child: skill(items[i + 1])),
+                          ],
+                        ),
+                      )
+                    else
+                      skill(items[i]),
+                  ],
+                ],
               );
-              final hasRecommendations = items.any((item) => item.recommended);
-              // Measured weaknesses only: the fallback cards are not "focus
-              // skills", so a new learner must not read a count of them.
-              final focusCount = proficiency.weakestSkills.length;
-
               return RefreshIndicator(
                 onRefresh: () => Future.wait([
-                  proficiency.loadProfile(),
+                  profile.loadProfile(),
                   _loadDueVocabulary(),
                   _loadPremiumStatus(),
                 ]),
@@ -103,58 +166,49 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
                     16,
-                    12,
+                    16,
                     16,
                     MainScreen.bottomBarClearance(context),
                   ),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                      child: Text(
-                        'practiceLab.title'.tr(),
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'practiceLab.title'.tr(),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (split)
+                          IconButton(
+                            tooltip: 'common.refresh'.tr(),
+                            icon: const Icon(Icons.refresh_rounded),
+                            onPressed: profile.isLoading
+                                ? null
+                                : () {
+                                    profile.loadProfile();
+                                    _loadDueVocabulary();
+                                    _loadPremiumStatus();
+                                  },
+                          ),
+                      ],
                     ),
-                    _PracticeLabHero(
-                      levelCode: proficiency.levelCode,
-                      focusCount: focusCount,
-                      isLoading: proficiency.isLoading,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const _IeltsEntryCard(),
-                    const SizedBox(height: AppSpacing.lg),
-                    _SectionHeader(
-                      title: 'practiceLab.recommendedTitle'.tr(),
-                      subtitle: hasRecommendations
-                          ? 'practiceLab.recommendedSubtitle'.tr()
-                          : 'practiceLab.fallbackSubtitle'.tr(),
-                    ),
-                    const SizedBox(height: 10),
-                    for (final item in recommended) ...[
-                      _PracticeLabCardGate(
-                        item: item,
-                        compact: true,
-                        hasPremium: _hasPremium,
-                        onUnlocked: _loadPremiumStatus,
-                        onTap: () => openPracticeLabItem(context, item),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    const SizedBox(height: AppSpacing.sm),
-                    _SectionHeader(
-                      title: 'practiceLab.allSkillsTitle'.tr(),
-                      subtitle: 'practiceLab.allSkillsSubtitle'.tr(),
-                    ),
-                    const SizedBox(height: 10),
-                    for (final item in items) ...[
-                      _PracticeLabCardGate(
-                        item: item,
-                        hasPremium: _hasPremium,
-                        onUnlocked: _loadPremiumStatus,
-                        onTap: () => openPracticeLabItem(context, item),
-                      ),
-                      const SizedBox(height: 10),
+                    const SizedBox(height: 14),
+                    if (split)
+                      Row(
+                        spacing: 24,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 37, child: picks),
+                          Expanded(flex: 63, child: catalog),
+                        ],
+                      )
+                    else ...[
+                      picks,
+                      const SizedBox(height: 22),
+                      catalog,
                     ],
                   ],
                 ),
@@ -167,215 +221,127 @@ class _PracticeLabPageState extends State<PracticeLabPage> {
   }
 }
 
-class _PracticeLabCardGate extends StatelessWidget {
-  const _PracticeLabCardGate({
-    required this.item,
-    required this.onTap,
-    required this.hasPremium,
-    required this.onUnlocked,
-    this.compact = false,
-  });
-
-  final PracticeLabItem item;
-  final VoidCallback onTap;
-  final bool hasPremium;
-  final VoidCallback onUnlocked;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!item.premiumOnly || hasPremium) {
-      return _PracticeLabSkillCard(item: item, compact: compact, onTap: onTap);
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () async {
-        final unlocked = await LearnerRoute.push<bool>(
-          context,
-          (_) => const PaywallScreen(),
-        );
-        if (unlocked == true) onUnlocked();
-      },
-      child: _LockedPracticeLabCard(item: item, compact: compact),
-    );
-  }
-}
-
 class _PracticeLabHero extends StatelessWidget {
-  const _PracticeLabHero({
-    required this.levelCode,
-    required this.focusCount,
-    required this.isLoading,
-  });
-
-  final String levelCode;
-  final int focusCount;
-  final bool isLoading;
-
+  const _PracticeLabHero({required this.profile});
+  final ProficiencyProvider profile;
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = AppColorRoles.primary(isDark);
-
-    return AppSurface(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppIconTile(
-                icon: PhosphorIconsFill.flask,
-                color: accent,
-                size: 48,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'practiceLab.heroTitle'.tr(),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'practiceLab.heroSubtitle'.tr(),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColorRoles.textSecondary(isDark),
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: _HeroMetric(
-                  label: 'practiceLab.currentLevel'.tr(),
-                  value: levelCode,
-                ),
-              ),
-              if (isLoading || focusCount > 0) ...[
-                const SizedBox(width: 10),
+    final text = Theme.of(context).textTheme;
+    final code = profile.levelCode.toUpperCase();
+    final known = profile.profile.userId.isNotEmpty;
+    final verified = known && profile.levelVerified;
+    final count = profile.weakestSkills.length;
+    final style = text.bodySmall?.copyWith(color: const Color(0xffd5f7fa));
+    return Material(
+      color: const Color(0xff094c59),
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Row(
+              children: [
                 Expanded(
-                  child: _HeroMetric(
-                    label: 'practiceLab.recommended'.tr(),
-                    value: isLoading ? '...' : '$focusCount',
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 5,
                     children: [
-                      Icon(
-                        PhosphorIconsFill.lightbulb,
-                        size: 18,
-                        color: AppColorRoles.textSecondary(isDark),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          'practiceLab.noFocusHint'.tr(),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppColorRoles.textSecondary(isDark),
-                                height: 1.3,
+                      Text('practiceLab.currentLevel'.tr(), style: style),
+                      Text(
+                        !known
+                            ? '—'
+                            : verified
+                            ? 'CEFR  $code'
+                            : 'profile.levelUnverifiedValue'.tr(
+                                namedArgs: {
+                                  'level': code,
+                                  'certified': profile.certifiedLevel,
+                                },
                               ),
-                        ),
+                        style:
+                            (verified ? text.headlineSmall : text.titleMedium)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
                       ),
                     ],
                   ),
                 ),
+                if (verified && RegExp(r'^[ABC][12]$').hasMatch(code))
+                  Image.asset(
+                    'assets/badges/cefr-${code.toLowerCase()}.png',
+                    width: 78,
+                    height: 78,
+                    cacheWidth: 192,
+                    excludeFromSemantics: true,
+                  ),
               ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeroMetric extends StatelessWidget {
-  const _HeroMetric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: 12,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColorRoles.textSecondary(isDark),
             ),
-          ),
-        ],
+            if (profile.isLoading)
+              const LinearProgressIndicator()
+            else if (profile.errorMessage != null)
+              TextButton(
+                onPressed: () => profile.loadProfile(),
+                child: Text('common.retry'.tr(), style: style),
+              )
+            else if (count == 0)
+              Text('practiceLab.noFocusHint'.tr(), style: style)
+            else ...[
+              const Divider(height: 1, color: Colors.white24),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.track_changes_rounded,
+                    color: Color(0xffa9f3d0),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'practiceLab.recommended'.tr(),
+                      style: text.titleSmall?.copyWith(color: Colors.white),
+                    ),
+                  ),
+                  Text(
+                    '$count',
+                    style: text.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xffa9f3d0),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
+class _Heading extends StatelessWidget {
+  const _Heading(this.title, this.subtitle);
+  final String title, subtitle;
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
       children: [
         Text(
           title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        const SizedBox(height: 3),
         Text(
           subtitle,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: AppColorRoles.textSecondary(isDark),
-            height: 1.3,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -383,307 +349,215 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _PracticeLabSkillCard extends StatelessWidget {
-  const _PracticeLabSkillCard({
+class _SkillTile extends StatelessWidget {
+  const _SkillTile({
     required this.item,
+    required this.compact,
+    required this.locked,
     required this.onTap,
-    this.compact = false,
   });
-
   final PracticeLabItem item;
+  final bool compact, locked;
   final VoidCallback onTap;
-  final bool compact;
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = AppColorRoles.accent(item.color, isDark);
-
-    return AppSurface(
-      onTap: onTap,
-      accent: item.recommended ? color : null,
-      padding: EdgeInsets.all(compact ? 14 : 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: compact ? 44 : 50,
-            height: compact ? 44 : 50,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(item.icon, color: color, size: compact ? 22 : 25),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      item.titleKey.tr(),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    if (item.recommended) _RecommendedPill(color: color),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  item.subtitleKey.tr(),
-                  maxLines: compact ? 2 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColorRoles.textSecondary(isDark),
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _SmallChip(
-                      icon: PhosphorIconsFill.clock,
-                      label: item.estimateKey.tr(),
-                    ),
-                    _SmallChip(
-                      icon: Icons.play_arrow_rounded,
-                      label: item.actionKey.tr(),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: AppColorRoles.textSecondary(isDark),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LockedPracticeLabCard extends StatelessWidget {
-  const _LockedPracticeLabCard({required this.item, required this.compact});
-
-  final PracticeLabItem item;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return AppSurface(
-      accent: AppColors.gold,
-      padding: EdgeInsets.all(compact ? 14 : 16),
-      child: Row(
-        children: [
-          Container(
-            width: compact ? 44 : 50,
-            height: compact ? 44 : 50,
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              PhosphorIconsFill.crown,
-              color: isDark ? AppColors.gold : AppColors.goldDark,
-              size: 25,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.titleKey.tr(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w900),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.gold.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                      child: Text(
-                        'practiceLab.premiumOnly'.tr(),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.goldDark,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'practiceLab.premiumLockedSubtitle'.tr(),
-                  maxLines: compact ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColorRoles.textSecondary(isDark),
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _SmallChip(
-                  icon: PhosphorIconsFill.lockOpen,
-                  label: 'practiceLab.unlockPremium'.tr(),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: AppColorRoles.textSecondary(isDark),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecommendedPill extends StatelessWidget {
-  const _RecommendedPill({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 4,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Text(
-        'practiceLab.focus'.tr(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallChip extends StatelessWidget {
-  const _SmallChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: AppColorRoles.textSecondary(isDark)),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppColorRoles.textSecondary(isDark),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Entry point to the IELTS mock tests.
-///
-/// Deliberately a card of its own rather than a `PracticeLabItem`: a mock test
-/// is a one-to-three-hour sitting covering all four skills, so it does not
-/// belong in a list of per-skill drills the recommender ranks.
-class _IeltsEntryCard extends StatelessWidget {
-  const _IeltsEntryCard();
-
+  String get art => switch (item.destination) {
+    PracticeLabDestination.vocabularyReview => 'common-vocabulary',
+    PracticeLabDestination.games => 'grammar-guardian',
+    PracticeLabDestination.news => 'reading-explorer',
+    PracticeLabDestination.podcast => 'listening-legend',
+    PracticeLabDestination.voicePractice => 'voice-pro',
+    PracticeLabDestination.lexi => 'writing-wizard',
+    PracticeLabDestination.mistakeNotebook => 'mistake-keeper',
+  };
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = AppColorRoles.primary(isDark);
-    return AppSurface(
-      accent: theme.colorScheme.primary,
-      padding: const EdgeInsets.all(16),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => DeferredPage(
-            loadLibrary: ielts_tests.loadLibrary,
-            builder: (_) => ielts_tests.IeltsTestsPage(),
+    final scheme = theme.colorScheme;
+    final big = MediaQuery.textScalerOf(context).scale(1) > 1.4;
+    final title = Wrap(
+      spacing: 8,
+      runSpacing: 5,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          item.titleKey.tr(),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
           ),
         ),
-      ),
-      child: Row(
-        children: [
-          AppIconTile(
-            icon: PhosphorIconsFill.graduationCap,
-            color: accent,
-            size: 48,
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'practiceLab.ielts.title'.tr(),
-                  style: theme.textTheme.titleMedium,
+        if (item.recommended && !locked)
+          Material(
+            color: scheme.primaryContainer,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Text(
+                'practiceLab.focus'.tr(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                  fontWeight: FontWeight.bold,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'practiceLab.ielts.subtitle'.tr(),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+    final icon = Image.asset(
+      'assets/badges/$art.png',
+      width: compact ? 42 : 56,
+      height: compact ? 42 : 56,
+      cacheWidth: 144,
+      excludeFromSemantics: true,
+    );
+    final caption = Text(
+      locked ? 'practiceLab.premiumLockedSubtitle'.tr() : item.subtitleKey.tr(),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    final time = Text(
+      item.estimateKey.tr(),
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    return Material(
+      color: compact
+          ? Color.alphaBlend(item.color.withValues(alpha: .08), scheme.surface)
+          : scheme.surface,
+      borderRadius: BorderRadius.circular(19),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(19),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Row(
+                spacing: 10,
+                children: [
+                  icon,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [title, if (compact) time],
+                    ),
+                  ),
+                  if (compact)
+                    Icon(Icons.chevron_right_rounded, color: scheme.primary),
+                ],
+              ),
+              if (!compact) ...[
+                caption,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      time,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              locked
+                                  ? 'practiceLab.unlockPremium'.tr()
+                                  : item.actionKey.tr(),
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            locked
+                                ? Icons.lock_outline_rounded
+                                : Icons.arrow_forward_rounded,
+                            size: big ? 20 : 16,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IeltsEntryCard extends StatelessWidget {
+  const _IeltsEntryCard();
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => DeferredPage(
+              loadLibrary: ielts_tests.loadLibrary,
+              builder: (_) => ielts_tests.IeltsTestsPage(),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
-        ],
+        ),
+
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            spacing: 10,
+            children: [
+              Image.asset(
+                'assets/badges/ielts-practice-scholar.png',
+                width: 58,
+                height: 58,
+                cacheWidth: 144,
+                excludeFromSemantics: true,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 5,
+                  children: [
+                    Text(
+                      'practiceLab.ielts.title'.tr(),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.onSecondaryContainer,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'practiceLab.ielts.subtitle'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_outward_rounded,
+                size: 20,
+                color: theme.colorScheme.onSecondaryContainer,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
