@@ -70,6 +70,7 @@ class AudioPlayerControls extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, AppSpacing.md, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // ── Seek bar ──
             Semantics(
@@ -84,8 +85,9 @@ class AudioPlayerControls extends StatelessWidget {
             // ── Time labels ──
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
                 children: [
                   Text(
                     _formatDuration(position),
@@ -105,60 +107,81 @@ class AudioPlayerControls extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
 
             // ── Playback controls ──
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _SpeedButton(
+            LayoutBuilder(
+              builder: (context, box) {
+                final separate =
+                    box.maxWidth < 310 ||
+                    MediaQuery.textScalerOf(context).scale(16) > 20;
+                final speed = _SpeedButton(
                   speed: playbackSpeed,
                   onTap: () => _showSpeedSheet(context),
-                ),
-                IconButton(
-                  onPressed: onSkipBack,
-                  icon: const Icon(Icons.fast_rewind_rounded),
-                  iconSize: 32,
-                  color: scheme.onSurface,
-                  tooltip: 'podcast.rewind15'.tr(),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(48),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: IconButton(
-                    onPressed: isPlaying ? onPause : onPlay,
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: 36,
-                      color: scheme.onPrimary,
-                    ),
-                    tooltip: isPlaying
-                        ? 'podcast.pause'.tr()
-                        : 'podcast.play'.tr(),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(64),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: onSkipForward,
-                  icon: const Icon(Icons.fast_forward_rounded),
-                  iconSize: 32,
-                  color: scheme.onSurface,
-                  tooltip: 'podcast.forward15'.tr(),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(48),
-                  ),
-                ),
-                _SleepTimerButton(
+                );
+                final timer = _SleepTimerButton(
                   secondsRemaining: sleepTimerSecondsRemaining,
                   onTap: () => _showSleepTimerSheet(context),
-                ),
-              ],
+                );
+                return Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: separate
+                          ? MainAxisAlignment.spaceEvenly
+                          : MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (!separate) speed,
+                        IconButton(
+                          onPressed: onSkipBack,
+                          icon: const Icon(Icons.fast_rewind_rounded),
+                          iconSize: 32,
+                          color: scheme.onSurface,
+                          tooltip: 'podcast.rewind15'.tr(),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(48),
+                          ),
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            onPressed: isPlaying ? onPause : onPlay,
+                            icon: Icon(
+                              isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 36,
+                              color: scheme.onPrimary,
+                            ),
+                            tooltip: isPlaying
+                                ? 'podcast.pause'.tr()
+                                : 'podcast.play'.tr(),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size.square(64),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: onSkipForward,
+                          icon: const Icon(Icons.fast_forward_rounded),
+                          iconSize: 32,
+                          color: scheme.onSurface,
+                          tooltip: 'podcast.forward15'.tr(),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(48),
+                          ),
+                        ),
+
+                        if (!separate) timer,
+                      ],
+                    ),
+                    if (separate)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [speed, timer],
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -320,7 +343,7 @@ class _SpeedButton extends StatelessWidget {
       button: true,
       label: 'podcast.playbackSpeed'.tr(),
       child: SizedBox(
-        height: 44,
+        height: 48,
         child: Material(
           color: scheme.primary.withValues(alpha: 0.12),
           shape: StadiumBorder(
@@ -333,11 +356,14 @@ class _SpeedButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  '$speed×',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$speed×',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

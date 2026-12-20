@@ -163,7 +163,9 @@ class PodcastRepository {
 
   /// Generate or load a cached learner transcript for [episode].
   Future<String?> generateTranscript(PodcastEpisode episode) async {
-    final cacheKey = 'podcast:transcript:${episode.guid}';
+    // RSS GUIDs need only be unique within one feed.
+    final cacheKey =
+        'podcast:transcript:v2:${jsonEncode([episode.feedUrl, episode.guid])}';
 
     final data = await _cache.getOrFetch(
       key: cacheKey,

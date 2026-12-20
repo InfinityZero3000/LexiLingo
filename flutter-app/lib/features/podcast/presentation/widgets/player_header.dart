@@ -13,6 +13,7 @@ class PlayerHeader extends StatelessWidget {
   final String podcastTitle;
   final String artworkUrl;
   final String level;
+  final bool compact;
 
   const PlayerHeader({
     super.key,
@@ -20,91 +21,105 @@ class PlayerHeader extends StatelessWidget {
     required this.podcastTitle,
     required this.artworkUrl,
     required this.level,
+    this.compact = false,
   });
 
   static const _maxArtwork = 280.0;
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top + kToolbarHeight;
-    final width = MediaQuery.sizeOf(context).width;
-    final artwork = (width - 96).clamp(160.0, _maxArtwork);
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        bottom: Radius.circular(AppRadius.xl),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ContentBackdrop(
-              url: artworkUrl,
-              fallback: ColoredBox(
-                color: Theme.of(context).colorScheme.primaryContainer,
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = bounds.maxWidth;
+        final limit = compact
+            ? (MediaQuery.sizeOf(context).height * .26).clamp(120.0, 240.0)
+            : _maxArtwork;
+        final artwork = (width - 96).clamp(112.0, limit);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ContentBackdrop(
+                  url: artworkUrl,
+                  fallback: ColoredBox(color: const Color(0xff39468b)),
+                ),
               ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(24, top + 8, 24, 28),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x66000000),
-                          blurRadius: 28,
-                          offset: Offset(0, 14),
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, compact ? 22 : 32, 20, 22),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x66000000),
+                              blurRadius: 28,
+                              offset: Offset(0, 14),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                          child: SizedBox.square(
+                            dimension: artwork,
+                            child: artworkUrl.isEmpty
+                                ? ColoredBox(
+                                    color: const Color(0xff414f99),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: Image.asset(
+                                        'assets/badges/listening-legend.png',
+                                        excludeFromSemantics: true,
+                                      ),
+                                    ),
+                                  )
+                                : ContentImage(url: artworkUrl),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: contentDisplay(
+                          context,
+                          size: width < 420 ? 19 : 22,
+                          color: AppColors.onGradient,
+                        ),
+                      ),
+                      if (podcastTitle.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          podcastTitle,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: Color(0xE6FFFFFF)),
                         ),
                       ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      child: SizedBox.square(
-                        dimension: artwork,
-                        child: ContentImage(url: artworkUrl),
-                      ),
-                    ),
+                      if (level.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        CefrBadge(
+                          level: level,
+                          size: CefrBadgeSize.medium,
+                          onColored: true,
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: contentDisplay(
-                      context,
-                      size: 22,
-                      color: AppColors.onGradient,
-                    ),
-                  ),
-                  if (podcastTitle.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      podcastTitle,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Color(0xE6FFFFFF),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  CefrBadge(
-                    level: level,
-                    size: CefrBadgeSize.medium,
-                    onColored: true,
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
