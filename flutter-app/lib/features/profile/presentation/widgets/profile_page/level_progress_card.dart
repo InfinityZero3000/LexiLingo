@@ -1,101 +1,97 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:lexilingo_app/features/level/level.dart';
-import 'package:lexilingo_app/features/profile/presentation/widgets/profile_ui_components.dart';
 import 'package:provider/provider.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
-class ProfileLevelProgressCard extends StatelessWidget {
-  const ProfileLevelProgressCard({super.key});
+/// This is numeric XP progression, independent of CEFR and leaderboard rank.
+class ProfileXpStrip extends StatelessWidget {
+  const ProfileXpStrip({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Consumer<LevelProvider>(
-      builder: (context, levelProvider, child) {
-        final level = levelProvider.displayLevel;
-        final xpIn = levelProvider.displayXpInLevel;
-        final xpFor = levelProvider.displayXpForNextLevel;
-        final progress = levelProvider.displayLevelProgress;
-
-        return GlassmorphicContainer(
+    final xp = context.select<LevelProvider, int>((level) => level.totalXp);
+    final level = LevelCalculator.calculateNumericLevel(xp);
+    final target = LevelCalculator.xpForSingleLevel(level);
+    final earned = (xp - LevelCalculator.totalXpForLevel(level)).clamp(
+      0,
+      target,
+    );
+    final format = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).languageCode,
+    );
+    return Material(
+      color: const Color(0xff124b92),
+      child: InkWell(
+        key: const ValueKey('profile-xp'),
+        onTap: () => LevelRewardsSheet.show(context),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 15),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Flexible(
-                    child: Text(
-                      'profile.levelRange'.tr(
-                        namedArgs: {
-                          'level': '$level',
-                          'nextLevel': '${level + 1}',
-                        },
-                      ),
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 23,
+                    color: Color(0xffffd36b),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'profile.level'.tr(namedArgs: {'level': '$level'}),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'profile.xpProgress'.tr(
+                            namedArgs: {
+                              'current': format.format(earned),
+                              'total': format.format(target),
+                            },
+                          ),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    'profile.xpProgress'.tr(
-                      namedArgs: {'current': '$xpIn', 'total': '$xpFor'},
-                    ),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white),
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  backgroundColor: AppColorRoles.primary(
-                    isDark,
-                  ).withValues(alpha: 0.18),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    AppColorRoles.primary(isDark),
-                  ),
-                  minHeight: 12,
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: earned / target,
+                minHeight: 9,
+                borderRadius: BorderRadius.circular(8),
+                color: const Color(0xffffd36b),
+                backgroundColor: Colors.white24,
+              ),
+              const SizedBox(height: 7),
+              Text(
+                'profile.xpToNextLevel'.tr(
+                  namedArgs: {
+                    'xp': format.format(target - earned),
+                    'level': '${level + 1}',
+                  },
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'profile.xpToNextLevel'.tr(
-                        namedArgs: {
-                          'xp': '${xpFor - xpIn}',
-                          'level': '${level + 1}',
-                        },
-                      ),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    'profile.percentComplete'.tr(
-                      namedArgs: {
-                        'percent': (progress * 100).toStringAsFixed(0),
-                      },
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColorRoles.primary(isDark),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+                style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
