@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ Future<void> showQuickSaveWordSheet(
   String? partOfSpeech,
 }) async {
   final host = ModalRoute.of(context);
+  EngagementCue.saved.warm(context);
   final vocab = context.read<VocabProvider>();
   final epoch = vocab.resetEpoch;
   final outcome = await showModalBottomSheet<_SaveOutcome>(
@@ -55,7 +57,20 @@ Future<void> showQuickSaveWordSheet(
   } else if (outcome.duplicate) {
     AppNotifier.info(message);
   } else {
-    AppNotifier.success(message);
+    AppNotifier.success(
+      message,
+      iconBuilder: (icon) => FxPolicy.isLite
+          ? icon
+          : FxBurst(
+              eventId: outcome,
+              animateInitial: true,
+              kind: FxKind.micro,
+              tone: FxTone.success,
+              duration: EngagementCue.saved.duration,
+              artBuilder: EngagementCue.saved.art,
+              child: icon,
+            ),
+    );
   }
 }
 
@@ -201,18 +216,10 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
             );
     }
     if (outcome.duplicate) return const Icon(Icons.check_rounded);
-    final icon = FxPop(
+    return FxPop(
       eventId: outcome,
       animateInitial: true,
       child: Icon(outcome.icon),
-    );
-    if (outcome.partial || FxPolicy.isLite) return icon;
-    return FxBurst(
-      eventId: outcome,
-      animateInitial: true,
-      kind: FxKind.micro,
-      tone: FxTone.success,
-      child: icon,
     );
   }
 

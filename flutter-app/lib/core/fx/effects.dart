@@ -151,6 +151,8 @@ class FxBurst extends StatelessWidget {
     this.tone = FxTone.warning,
     this.animateInitial = false,
     this.timeline,
+    this.duration,
+    this.artBuilder,
     this.priority = FxMilestonePriority.session
   }) : _composed = false, _behind = false;
   const FxBurst._stage({
@@ -159,12 +161,16 @@ class FxBurst extends StatelessWidget {
     required this.priority,
     required this.timeline,
     required bool behind,
-  }) : _behind = behind,
+    this.artBuilder,
+  }) : duration = null,
+       _behind = behind,
        kind = FxKind.milestone,
        tone = FxTone.warning,
        animateInitial = true,
        _composed = true;
   final Widget child;
+  final Duration? duration;
+  final Widget Function(Animation<double>, Widget)? artBuilder;
   final Object? eventId;
   final FxKind kind;
   final FxTone tone;
@@ -177,7 +183,7 @@ class FxBurst extends StatelessWidget {
     eventId: eventId,
     animateInitial: animateInitial,
     timeline: timeline,
-    duration: Duration(
+    duration: (!FxPolicy.isLite ? duration : null) ?? Duration(
       milliseconds: switch (kind) {
         FxKind.micro => 420,
         FxKind.reward => 720,
@@ -196,10 +202,21 @@ class FxBurst extends StatelessWidget {
         kind,
         (FxPolicy.particleCap(kind) * FxPolicy.density(context)).round()
       );
+      Widget foreground = child;
+      if (fan != null && artBuilder != null && !FxPolicy.isLite) {
+        final art = artBuilder!(clock, child);
+        // The burst owns the milestone lease. Recheck it on the next frame
+        // if another stage (e.g. a streak) supersedes this one during build.
+        foreground = lease == null ? art : AnimatedBuilder(
+          animation: clock,
+          child: art,
+          builder: (_, animated) => lease.isActive ? animated! : child,
+        );
+      }
       return CustomPaint(
         painter: _behind ? fan : null,
         foregroundPainter: _behind ? null : fan,
-        child: child,
+        child: foreground,
       );
     }
   );

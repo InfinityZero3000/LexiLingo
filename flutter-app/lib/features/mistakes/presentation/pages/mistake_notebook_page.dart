@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
@@ -184,6 +185,9 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     bool reviewing = false,
   }) async {
     if (!_pending.add(id)) return;
+    if (reviewing && _entries.where((e) => !e.isReviewed).take(2).length == 1) {
+      EngagementCue.cleared.warm(context);
+    }
     final auth = context.read<AuthProvider?>();
     final learner = auth?.currentUser?.id;
     final repository = widget.repository;
@@ -422,6 +426,8 @@ class _NotebookHeader extends StatelessWidget {
             children: [
               FxBurst(
                 eventId: cleared,
+                duration: EngagementCue.cleared.duration,
+                artBuilder: EngagementCue.cleared.art,
                 kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
                 tone: FxTone.success,
                 child: AppIconTile(

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -71,12 +72,13 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
       return;
     }
     final epoch = provider.resetEpoch;
+    if (session!.remainingCards == 1) EngagementCue.deck.warm(context);
     setState(() => _selected = quality);
     try {
       if (!_static) await _slideController.forward(from: 0).orCancel;
       if (!mounted ||
           provider.isStale(epoch) ||
-          session!.startedAt != provider.currentSession?.startedAt ||
+          session.startedAt != provider.currentSession?.startedAt ||
           session.currentCard != provider.currentSession?.currentCard ||
           ModalRoute.of(context)?.isActive == false) {
         return;

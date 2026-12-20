@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -18,19 +19,23 @@ class MasteryMark extends StatelessWidget {
       (provider) => (provider.resetEpoch, provider.confirmedMastery(wordId)),
     );
     if (mastered == null) return const SizedBox.shrink();
-    return FxBurst(
-      key: ValueKey((epoch, wordId)),
-      eventId: mastered ? wordId : null,
-      kind: FxKind.micro,
-      tone: FxTone.success,
-      child: mastered
-          ? Icon(
-              Icons.verified_rounded,
-              color: context.status.success,
-              size: 20,
-              semanticLabel: 'profile.mastered'.tr(),
-            )
-          : const SizedBox.shrink(),
+    return Semantics(
+      label: mastered ? 'profile.mastered'.tr() : null,
+      child: FxBurst(
+        duration: EngagementCue.mastered.duration,
+        artBuilder: EngagementCue.mastered.art,
+        key: ValueKey((epoch, wordId)),
+        eventId: mastered ? wordId : null,
+        kind: FxKind.micro,
+        tone: FxTone.success,
+        child: mastered
+            ? Icon(
+                Icons.verified_rounded,
+                color: context.status.success,
+                size: 20,
+              )
+            : const SizedBox.shrink(),
+      ),
     );
   }
 }

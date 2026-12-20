@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
   Future<void> _handleAdvance(QuizProvider provider) async {
     if (!provider.isAnswered || provider.isComplete) return;
     final wasLast = provider.currentQuestionNumber >= provider.totalQuestions;
+    if (wasLast) EngagementCue.deck.warm(context);
     provider.next();
     if (wasLast) {
       await provider.finishPending();

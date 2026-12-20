@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -33,6 +34,7 @@ class _TodayPlanPageState extends State<TodayPlanPage> {
 
   Future<void> _open(TodayPlanTask task) async {
     final learner = context.read<HomeProvider>().currentUser?.id;
+    EngagementCue.daily.warm(context);
     await openTodayPlanTask(context, task);
     if (!mounted || context.read<HomeProvider>().currentUser?.id != learner) {
       return;
@@ -282,6 +284,8 @@ class _TodayPlanHero extends State<TodayPlanHero> {
                 ),
                 child: FxBurst(
                   eventId: _completion,
+                  duration: EngagementCue.daily.duration,
+                  artBuilder: EngagementCue.daily.art,
                   kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
                   child: Icon(
                     done ? Icons.task_alt_rounded : Icons.route_rounded,
