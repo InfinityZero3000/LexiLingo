@@ -103,6 +103,43 @@ void main() {
     expect(repo.saved.last.textOffset, start);
   });
 
+  test(
+    'scrolling credits visible pages without losing the resume anchor',
+    () async {
+      final (provider, repo) = await _open();
+      final anchor = provider.pageStarts[2] + 50;
+      final reached = provider.pageStarts[3] + 50;
+      await provider.goToPosition(
+        anchor,
+        reached: reached,
+        resumeAtOffset: true,
+      );
+
+      expect(provider.currentPage, 2);
+      expect(provider.currentOffset, anchor);
+      expect(provider.furthestPage, 3);
+      expect(repo.saved.last.furthestPage, 3);
+      final (reopened, _) = await _open(progress: repo.saved.last);
+      expect(reopened.currentOffset, anchor);
+      expect(reopened.furthestPage, 3);
+    },
+  );
+
+  test(
+    'bookmark on a scrolling chunk saves the visible source offset',
+    () async {
+      final (provider, repo) = await _open();
+      final start = provider.pageStarts[2];
+      final end = start + 300;
+      final anchor = start + 100;
+      await provider.toggleBookmarkAt(start, end, offset: anchor);
+      expect(repo.marks.single.offset, anchor);
+      expect(provider.isBookmarkedBetween(start, end), isTrue);
+      await provider.toggleBookmarkAt(start, end, offset: start + 120);
+      expect(repo.marks, isEmpty);
+    },
+  );
+
   test('the saved place comes back when it still lies in its page', () async {
     final probe = (await _open()).$1;
     final offset = probe.pageStarts[4] + 55;

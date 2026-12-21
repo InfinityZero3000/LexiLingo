@@ -1,7 +1,9 @@
-import 'book_text_structure.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+
+import 'book_inline_text.dart';
+import 'book_text_structure.dart';
 
 enum BookBlockKind { heading, paragraph, verse, list }
 
@@ -13,6 +15,7 @@ class BookBlock {
     required this.text,
     required this.start,
     required this.sourceLength,
+    this.inline,
   });
 
   final BookBlockKind kind;
@@ -21,6 +24,7 @@ class BookBlock {
   /// Offset of the block's first character in the book text.
   final int start;
   final int sourceLength;
+  final BookInlineText? inline;
 }
 
 /// A piece of a block placed on one page. A paragraph that crosses a page
@@ -35,6 +39,7 @@ class BookPageItem {
     required this.topGap,
     required this.height,
     this.lines,
+    this.italics = const [],
   });
 
   final BookBlockKind kind;
@@ -50,6 +55,7 @@ class BookPageItem {
 
   /// Lines shown when the text goes on to the next page; null shows it all.
   final int? lines;
+  final List<BookItalicRange> italics;
 }
 
 class BookScreenPage {
@@ -135,19 +141,22 @@ abstract final class BookPaginator {
       final lead = raw.length - raw.trimLeft().length;
       final lines = trimmed.split('\n');
       final collapsed = trimmed.replaceAll(_whitespace, ' ');
+      final prose = BookInlineText.parse(collapsed);
       final kind = hasBookListStructure(lines)
           ? BookBlockKind.list
           : _isVerse(lines)
           ? BookBlockKind.verse
-          : _isHeading(lines, collapsed)
+          : _isHeading(lines, prose.text)
           ? BookBlockKind.heading
           : BookBlockKind.paragraph;
+      final inline = kind == BookBlockKind.verse || kind == BookBlockKind.list
+          ? BookInlineText.parse(lines.map((l) => l.trim()).join('\n'))
+          : prose;
       blocks.add(
         BookBlock(
           kind: kind,
-          text: kind == BookBlockKind.verse || kind == BookBlockKind.list
-              ? lines.map((l) => l.trim()).join('\n')
-              : collapsed,
+          text: inline.text,
+          inline: inline,
           start: start + lead,
           sourceLength: trimmed.length,
         ),
@@ -227,8 +236,18 @@ abstract final class BookPaginator {
             : 0.0;
         final tail = heading ? lineHeight * 0.8 : 0.0;
         final indent = block.kind == BookBlockKind.paragraph && !continuation;
-        final painter = painterFor(text, block.kind, indent, spec)
-          ..layout(maxWidth: spec.width);
+        final italics = BookInlineText.slice(
+          block.inline?.italics ?? const [],
+          consumed,
+          consumed + text.length,
+        );
+        final painter = painterFor(
+          text,
+          block.kind,
+          indent,
+          spec,
+          italics: italics,
+        )..layout(maxWidth: spec.width);
         final metrics = painter.computeLineMetrics();
         final total = metrics.length;
         final available = spec.height - used - gap;
@@ -242,6 +261,7 @@ abstract final class BookPaginator {
           topGap: gap,
           height: height,
           lines: lines,
+          italics: italics,
         );
 
         if (painter.height + tail <= available + 0.5) {
@@ -312,6 +332,7 @@ abstract final class BookPaginator {
     topGap: 0,
     height: item.height,
     lines: item.lines,
+    italics: item.italics,
   );
 
   /// Character offset where line [shown] + 1 begins.
@@ -331,8 +352,10 @@ abstract final class BookPaginator {
   /// into [block]. Whitespace is the only difference, so the error is small.
   static int _source(BookBlock block, int consumed) {
     if (block.text.isEmpty) return block.start;
-    return block.start +
-        (consumed * block.sourceLength / block.text.length).floor();
+    final inline = block.inline;
+    final rawOffset = inline?.rawOffset(consumed) ?? consumed;
+    final rawLength = inline?.rawOffset(block.text.length) ?? block.text.length;
+    return block.start + (rawOffset * block.sourceLength / rawLength).floor();
   }
 
   static double _lineHeight(BookLayoutSpec spec) {
@@ -352,10 +375,11 @@ abstract final class BookPaginator {
     String text,
     BookBlockKind kind,
     bool indent,
-    BookLayoutSpec spec,
-  ) {
+    BookLayoutSpec spec, {
+    List<BookItalicRange> italics = const [],
+  }) {
     return TextPainter(
-      text: spanFor(text, kind, indent, spec),
+      text: spanFor(text, kind, indent, spec, italics: italics),
       textDirection: TextDirection.ltr,
       textAlign: alignFor(kind),
       textScaler: spec.textScaler,
@@ -381,9 +405,25 @@ abstract final class BookPaginator {
     String text,
     BookBlockKind kind,
     bool indent,
-    BookLayoutSpec spec,
-  ) {
+    BookLayoutSpec spec, {
+    List<BookItalicRange> italics = const [],
+  }) {
     final style = kind == BookBlockKind.heading ? spec.heading : spec.body;
+    var cursor = 0;
+    final runs = <InlineSpan>[];
+    for (final range in italics) {
+      if (range.start > cursor) {
+        runs.add(TextSpan(text: text.substring(cursor, range.start)));
+      }
+      runs.add(
+        TextSpan(
+          text: text.substring(range.start, range.end),
+          style: const TextStyle(fontStyle: FontStyle.italic),
+        ),
+      );
+      cursor = range.end;
+    }
+    if (cursor < text.length) runs.add(TextSpan(text: text.substring(cursor)));
     return TextSpan(
       style: style,
       children: [
@@ -392,7 +432,7 @@ abstract final class BookPaginator {
             alignment: PlaceholderAlignment.middle,
             child: SizedBox(width: spec.indentWidth, height: 1),
           ),
-        TextSpan(text: text),
+        ...runs,
       ],
     );
   }

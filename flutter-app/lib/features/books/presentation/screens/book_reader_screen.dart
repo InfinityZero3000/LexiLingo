@@ -19,11 +19,33 @@ import 'book_quiz_screen.dart';
 import 'package:lexilingo_app/core/services/content_time_tracker.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import '../layout/book_inline_text.dart';
 import '../layout/book_page_view.dart';
 import '../layout/book_paginator.dart';
 import '../layout/reader_typography.dart';
 
-/// Paginated plain-text reader with font controls, theme, bookmarks, and XP.
+/// The paginator already knows the exact extent of every chunk. Supplying
+/// that total prevents Flutter from estimating the end from the visible
+/// children (which makes a seek to the last chapter land short).
+class _BookChunkDelegate extends SliverChildBuilderDelegate {
+  _BookChunkDelegate(
+    super.builder, {
+    required int count,
+    required this.totalExtent,
+  }) : super(childCount: count, addAutomaticKeepAlives: false);
+
+  final double totalExtent;
+
+  @override
+  double estimateMaxScrollOffset(
+    int firstIndex,
+    int lastIndex,
+    double leadingScrollOffset,
+    double trailingScrollOffset,
+  ) => totalExtent;
+}
+
+/// Continuous vertical book reader with font controls, theme, bookmarks, and XP.
 ///
 /// Phase 5: Book Reading — skill: ui-ux-pro-max, srs-sm2-algorithm.
 class BookReaderScreen extends StatefulWidget {
@@ -35,8 +57,17 @@ class BookReaderScreen extends StatefulWidget {
   State<BookReaderScreen> createState() => _BookReaderScreenState();
 }
 
-class _BookReaderScreenState extends State<BookReaderScreen> {
-  PageController _pageController = PageController();
+class _BookReaderScreenState extends State<BookReaderScreen>
+    with WidgetsBindingObserver {
+  ScrollController _scrollController = ScrollController(
+    keepScrollOffset: false,
+  );
+  // Prefix sums of actual chunk heights. A binary search maps scroll pixels
+  // to content without building off-screen paragraphs.
+  List<double> _scrollStarts = const [];
+  bool _scrollDirty = false;
+  bool _jumping = false;
+  BookProvider? _provider;
 
   /// The book cut into screens. Progress, bookmarks and quiz sections still
   /// count the provider's fixed-size pages; a screen maps to one by where it
@@ -47,15 +78,14 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   int _layoutToken = 0;
   int _layoutVersion = 0;
   int _screen = 0;
-  // Reflow rounds down to a page boundary. Keep the original source position
-  // until an explicit page turn so repeated resizing cannot walk backwards.
+  // Keep the original source position through reflow; only explicit scrolling
+  // or seeking changes it, so repeated resizing cannot walk backwards.
   int? _readingAnchor;
-  int? _jumpOffset;
   List<BookBlock>? _blocks;
   String? _blocksFor;
 
   /// Time with the book open is practice, credited in idempotent chunks and
-  /// only while the learner is actually turning pages.
+  /// only while the learner is actually scrolling or interacting.
   late final ContentTimeTracker _readingTime;
 
   bool _showControls = true;
@@ -66,6 +96,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _readingTime = ContentTimeTracker(
       source: 'book',
       sourceIdPrefix: 'read:${widget.book.id}',
@@ -73,7 +104,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     )..start();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final provider = context.read<BookProvider>();
+      final provider = _provider = context.read<BookProvider>();
       await provider.loadBookText();
       if (!mounted) return;
     });
@@ -81,9 +112,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _readingTime.stop();
     _dragScreen.dispose();
-    _pageController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -110,20 +142,13 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         : (provider.bookText?.length ?? _screens[i].sourceStart + 1),
   );
 
-  String _chapterAt(int offset) {
-    String? title;
-    for (final c in _chapters) {
-      if (c.start > offset) break;
-      title = c.title;
-    }
-    return title ?? widget.book.title;
-  }
-
   String _snippet(BookProvider provider, int offset) {
     final text = provider.bookText;
     if (text == null || offset >= text.length) return '';
     final raw = text.substring(offset, (offset + 140).clamp(0, text.length));
-    final line = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final line = BookInlineText.plain(
+      raw.replaceAll(RegExp(r'\s+'), ' '),
+    ).trim();
     return line.length > 72 ? '${line.substring(0, 72).trimRight()}…' : line;
   }
 
@@ -137,55 +162,109 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
         : 'bookReader.minutesLeft'.tr(namedArgs: {'minutes': '$minutes'});
   }
 
-  void _turn(int delta) {
-    final target = _screen + delta;
-    if (!_pageController.hasClients ||
-        target < 0 ||
-        target >= _screens.length) {
-      return;
+  int _screenAtPixels(double pixels) {
+    var lo = 0;
+    var hi = _screens.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) ~/ 2;
+      if (_scrollStarts[mid] <= pixels + 0.01) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
     }
-    _readingTime.markActive();
-    _pageController.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
+    return lo;
   }
 
-  void _onTap(TapUpDetails details, double width) {
-    final x = details.localPosition.dx / width;
-    if (x < 0.26 && _screen > 0) {
-      _turn(-1);
-    } else if (x > 0.74 && _screen < _screens.length - 1) {
-      _turn(1);
-    } else {
-      _toggleControls();
-    }
+  // Source offsets stay independent of the chosen font size and viewport.
+  // Within a measured chunk, interpolate so stopping halfway through it
+  // resumes at approximately the same line, not the chunk's beginning.
+  int _offsetAtPixels(BookProvider provider, double pixels) {
+    final screen = _screenAtPixels(pixels);
+    final (start, end) = _range(provider, screen);
+    final extent = _scrollStarts[screen + 1] - _scrollStarts[screen];
+    if (extent <= 0 || end <= start) return start;
+    final fraction = ((pixels - _scrollStarts[screen]) / extent).clamp(
+      0.0,
+      1.0,
+    );
+    return (start + (end - start) * fraction).floor().clamp(start, end - 1);
+  }
+
+  double _pixelsAtOffset(BookProvider provider, int offset) {
+    final screen = _screenAt(offset);
+    final (start, end) = _range(provider, screen);
+    if (end <= start) return _scrollStarts[screen];
+    final fraction = ((offset - start) / (end - start)).clamp(0.0, 1.0);
+    return _scrollStarts[screen] +
+        (_scrollStarts[screen + 1] - _scrollStarts[screen]) * fraction;
   }
 
   void _jumpToOffset(int offset) {
-    if (_screens.isEmpty || !_pageController.hasClients) return;
-    final target = _screenAt(offset);
-    _jumpOffset = offset;
-    if (target == _screen) {
-      _onPageChanged(target);
-    } else {
-      _pageController.jumpToPage(target);
+    if (_screens.isEmpty || !_scrollController.hasClients) return;
+    final provider = context.read<BookProvider>();
+    final position = _scrollController.position;
+    final requested = _pixelsAtOffset(provider, offset);
+    final destination = requested.clamp(0.0, position.maxScrollExtent);
+    _jumping = true;
+    try {
+      _scrollController.jumpTo(destination);
+    } finally {
+      _jumping = false;
     }
+    _recordScroll(provider);
+    if ((requested - destination).abs() < 0.01) {
+      _readingAnchor = offset;
+    }
+    _persistPosition();
+    if (mounted) setState(() {});
   }
 
-  Future<void> _onPageChanged(int screen) async {
-    // Turning a page is the proof someone is reading.
+  void _recordScroll(BookProvider provider) {
+    if (_screens.isEmpty || !_scrollController.hasClients) return;
+    final pixels = _scrollController.position.pixels;
+    final screen = _screenAtPixels(pixels);
+    _readingAnchor = _offsetAtPixels(provider, pixels);
+    _scrollDirty = true;
     _readingTime.markActive();
-    final anchor = _jumpOffset ?? _screens[screen].sourceStart;
-    _jumpOffset = null;
-    _readingAnchor = anchor;
-    setState(() => _screen = screen);
-    final provider = context.read<BookProvider>();
-    final (_, end) = _range(provider, screen);
-    // Progress counts the furthest text on screen: a screen can end past a
-    // short last page, or span several fixed pages on a large display.
-    await provider.goToPosition(anchor, reached: end - 1);
+    if (_screen != screen && mounted) setState(() => _screen = screen);
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || _jumping) return false;
+    if (notification is ScrollUpdateNotification &&
+        notification.scrollDelta != null &&
+        notification.scrollDelta != 0) {
+      _recordScroll(context.read<BookProvider>());
+    } else if (notification is ScrollEndNotification && _scrollDirty) {
+      _persistPosition();
+      if (mounted) setState(() {});
+    }
+    return false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persistPosition();
+  }
+
+  void _persistPosition() {
+    final provider = _provider;
+    if (!_scrollDirty ||
+        provider == null ||
+        provider.currentBook?.id != widget.book.id ||
+        !_scrollController.hasClients ||
+        _screens.isEmpty) {
+      return;
+    }
+    _scrollDirty = false;
+    final position = _scrollController.position;
+    final anchor = _readingAnchor ?? _screens[_screen].sourceStart;
+    final reached = _offsetAtPixels(
+      provider,
+      position.pixels + position.viewportDimension,
+    );
+    provider.goToPosition(anchor, reached: reached, resumeAtOffset: true);
   }
 
   Future<void> _layOut(
@@ -228,17 +307,30 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       isCancelled: () => !mounted || token != _layoutToken,
     );
     if (!mounted || token != _layoutToken || screens.isEmpty) return;
-    // Read after the layout: the learner may have turned pages while it ran.
+    // Read after layout: the learner may have scrolled while it ran.
     final anchor = _readingAnchor ??= provider.currentOffset ?? 0;
-    final old = _pageController;
+    if (_scrollDirty) _persistPosition();
+    final old = _scrollController;
     final previous = _screens;
     _screens = screens;
+    final starts = <double>[0];
+    for (final screen in screens) {
+      final height = screen.items.fold<double>(
+        0,
+        (sum, item) => sum + item.topGap + item.height,
+      );
+      starts.add(starts.last + height);
+    }
+    _scrollStarts = starts;
     _screen = _screenAt(anchor);
     setState(() {
       _spec = spec;
       _layoutVersion++;
       _dragScreen.value = null;
-      _pageController = PageController(initialPage: _screen, keepPage: false);
+      _scrollController = ScrollController(
+        initialScrollOffset: _pixelsAtOffset(provider, anchor),
+        keepScrollOffset: false,
+      );
     });
     if (previous.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -403,42 +495,51 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
           value: settings.theme == ReaderTheme.dark
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark,
-          child: Scaffold(
-            backgroundColor: bgColor,
-            body: SafeArea(
-              top: false,
-              bottom: false,
-              child: LayoutBuilder(
-                builder: (context, area) {
-                  final wide =
-                      area.maxWidth >= 960 &&
-                      area.maxHeight >= 540 &&
-                      MediaQuery.textScalerOf(context).scale(16) <= 22;
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: wide ? 1100 : ContentWidth.reading,
+          child: PopScope(
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) _persistPosition();
+            },
+            child: Scaffold(
+              backgroundColor: bgColor,
+              body: SafeArea(
+                top: false,
+                bottom: false,
+                child: LayoutBuilder(
+                  builder: (context, area) {
+                    final wide =
+                        area.maxWidth >= 960 &&
+                        area.maxHeight >= 540 &&
+                        MediaQuery.textScalerOf(context).scale(16) <= 22;
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: wide ? 1100 : ContentWidth.reading,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: wide ? 310 : 0,
+                              child:
+                                  wide &&
+                                      _screens.isNotEmpty &&
+                                      provider.pages.isNotEmpty
+                                  ? _readingGuide(provider, textColor)
+                                  : null,
+                            ),
+                            Expanded(
+                              child: _readingPage(
+                                provider,
+                                settings,
+                                textColor,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            width: wide ? 310 : 0,
-                            child:
-                                wide &&
-                                    _screens.isNotEmpty &&
-                                    provider.pages.isNotEmpty
-                                ? _readingGuide(provider, textColor)
-                                : null,
-                          ),
-                          Expanded(
-                            child: _readingPage(provider, settings, textColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -718,27 +819,54 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                   ),
                 );
               }
-              return GestureDetector(
-                onTapUp: (d) => _onTap(d, constraints.maxWidth),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (_) {
-                    _readingTime.markActive();
-                    return false;
-                  },
-                  child: PageView.builder(
-                    key: ValueKey(_layoutVersion),
-                    controller: _pageController,
-                    onPageChanged: _onPageChanged,
-                    itemCount: _screens.length,
-                    itemBuilder: (context, index) => BookPageView(
-                      page: _screens[index],
-                      spec: spec,
-                      runningHead: _chapterAt(_screens[index].sourceStart),
-                      folio: index + 1,
-                      controlsVisible: _showControls,
-                      margins: margins,
-                      color: textColor,
-                      onLookup: _showWordDefinition,
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: margins.top,
+                  bottom: margins.bottom,
+                ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleControls,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: ListView.custom(
+                      key: ValueKey(_layoutVersion),
+                      controller: _scrollController,
+                      primary: false,
+                      scrollDirection: Axis.vertical,
+                      // Let the last chunk reach the top, so slider/bookmark
+                      // jumps are not silently clamped to the previous chunk.
+                      padding: EdgeInsets.fromLTRB(
+                        margins.left,
+                        0,
+                        margins.right,
+                        _screens.length > 1
+                            ? (spec.height -
+                                      (_scrollStarts.last -
+                                          _scrollStarts[_screens.length - 1]))
+                                  .clamp(0.0, spec.height)
+                            : 0,
+                      ),
+                      semanticChildCount: _screens.length,
+                      itemExtentBuilder: (index, _) => index < _screens.length
+                          ? _scrollStarts[index + 1] - _scrollStarts[index]
+                          : null,
+                      childrenDelegate: _BookChunkDelegate(
+                        (context, index) => ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            minWidth: spec.width,
+                            maxWidth: spec.width,
+                            child: BookPageView(
+                              page: _screens[index],
+                              spec: spec,
+                              onLookup: _showWordDefinition,
+                            ),
+                          ),
+                        ),
+                        count: _screens.length,
+                        totalExtent: _scrollStarts.last,
+                      ),
                     ),
                   ),
                 ),
@@ -820,10 +948,19 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     var first = provider.currentPage;
     var last = first;
     if (_screens.isNotEmpty) {
-      // One screen can cover several fixed pages and step past the window.
-      final (start, end) = _range(provider, _screen);
+      final start = _readingAnchor ?? _screens[_screen].sourceStart;
       first = provider.pageIndexAt(start);
-      last = provider.pageIndexAt(end - 1);
+      if (_scrollController.hasClients) {
+        final position = _scrollController.position;
+        last = provider.pageIndexAt(
+          _offsetAtPixels(
+            provider,
+            position.pixels + position.viewportDimension,
+          ),
+        );
+      } else {
+        last = first;
+      }
     }
     return last >= unlock && first <= unlock + 1 ? section : null;
   }
@@ -847,7 +984,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
           AppBackButton(
             icon: Icons.arrow_back_rounded,
             color: textColor,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              _persistPosition();
+              Navigator.pop(context);
+            },
           ),
           Expanded(
             child: Text(
@@ -870,7 +1010,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             onToggle: () {
               if (_screens.isEmpty) return;
               final (start, end) = _range(provider, _screen);
-              provider.toggleBookmarkAt(start, end);
+              provider.toggleBookmarkAt(start, end, offset: _readingAnchor);
             },
           ),
           IconButton(
@@ -892,7 +1032,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       MediaQuery.sizeOf(context).height -
           MediaQuery.paddingOf(context).vertical <
       370;
-  // Padding, slider and the taller of the navigation targets or the labels.
+  // Padding, slider and the progress labels.
   double _footerHeight(TextScaler scaler) => _shortWindow
       ? 66
       : 56 + (scaler.scale(14) * 3.2).clamp(48.0, double.infinity);
@@ -910,7 +1050,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       totalPages == 0 ? 0 : totalPages - 1,
     );
     final dragging = preview != null && totalPages > 0;
-    final offset = totalPages == 0 ? 0 : _screens[shown].sourceStart;
+    final offset = totalPages == 0
+        ? 0
+        : dragging
+        ? _screens[shown].sourceStart
+        : _readingAnchor ?? _screens[shown].sourceStart;
     final scheme = Theme.of(context).colorScheme;
 
     final slider = totalPages < 2
@@ -941,10 +1085,8 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                 onChangeEnd: (v) {
                   final target = v.round();
                   _dragScreen.value = null;
-                  if (_pageController.hasClients &&
-                      target != _screen &&
-                      target < _screens.length) {
-                    _pageController.jumpToPage(target);
+                  if (target < _screens.length) {
+                    _jumpToOffset(_screens[target].sourceStart);
                   }
                 },
               ),
@@ -990,11 +1132,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(
-                onPressed: _screen > 0 ? () => _turn(-1) : null,
-                tooltip: MaterialLocalizations.of(context).previousPageTooltip,
-                icon: Icon(Icons.navigate_before_rounded, color: textColor),
-              ),
               if (_shortWindow && totalPages > 1) Expanded(child: slider),
               Expanded(
                 child: Column(
@@ -1029,11 +1166,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                       ),
                   ],
                 ),
-              ),
-              IconButton(
-                onPressed: _screen < totalPages - 1 ? () => _turn(1) : null,
-                tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                icon: Icon(Icons.navigate_next_rounded, color: textColor),
               ),
             ],
           ),
