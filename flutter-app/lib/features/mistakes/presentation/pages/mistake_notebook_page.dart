@@ -62,6 +62,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
   int _request = 0;
   int _reviewed = 0;
   SliverChildBuilderDelegate? _allRows;
+  List<MistakeNotebookEntry>? _filteredRows;
   final _pending = <String>{};
   Future<void> _writes = Future<void>.value();
   Object? _cleared;
@@ -81,6 +82,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _filter = filter;
+      _filteredRows = null;
       _list = GlobalKey();
     });
   }
@@ -102,6 +104,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     }
     final before = _filteredEntries;
     _entries = entries;
+    _filteredRows = null;
     _reviewed = reviewed.length;
     _allRows = null;
     // Only animated filters need to compare membership or remove rows.
@@ -281,7 +284,7 @@ class _MistakeNotebookPageState extends State<_Notebook> {
   }
 
   List<MistakeNotebookEntry> get _filteredEntries {
-    return switch (_filter) {
+    return _filteredRows ??= switch (_filter) {
       _MistakeFilter.all => _entries,
       _MistakeFilter.unreviewed =>
         _entries.where((entry) => !entry.isReviewed).toList(growable: false),

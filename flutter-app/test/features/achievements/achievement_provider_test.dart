@@ -51,6 +51,43 @@ void main() {
 
   group('integrity', () {
     test(
+      'derived lists follow only the refreshed source and reset together',
+      () async {
+        final repo = _ScriptedRepo();
+        final provider = AchievementProvider(repository: repo);
+        addTearDown(provider.dispose);
+        repo.allQueue = [
+          Completer()
+            ..complete([_mine('a').achievement, _mine('b').achievement]),
+          Completer()..complete([_mine('b').achievement]),
+        ];
+        repo.mine = [_mine('a'), _mine('a'), _mine('skip', category: 'XP')];
+        await provider.loadAll();
+        final categories = provider.achievementsByCategory;
+        expect(categories['lesson']!.map((e) => e.id), ['a', 'b']);
+        expect(provider.unlockedIds, {'a'});
+        expect(provider.unlockedCount, 2);
+        expect(() => provider.unlockedIds.clear(), throwsUnsupportedError);
+        expect(() => categories['lesson']!.clear(), throwsUnsupportedError);
+
+        repo.mine = [_mine('b')];
+        await provider.loadMyAchievements();
+        expect(provider.achievementsByCategory, same(categories));
+        final ids = provider.unlockedIds;
+        expect(ids, {'b'});
+        await provider.loadAllAchievements();
+        expect(provider.unlockedIds, same(ids));
+        expect(provider.achievementsByCategory['lesson']!.single.id, 'b');
+        repo.failMine = true;
+        await provider.loadMyAchievements();
+        expect(provider.unlockedIds, same(ids));
+        provider.reset();
+        expect(provider.unlockedIds, isEmpty);
+        expect(provider.achievementsByCategory, isEmpty);
+      },
+    );
+
+    test(
       'a failed reload keeps the previous list and sets the error',
       () async {
         final repo = _ScriptedRepo();
@@ -85,6 +122,7 @@ void main() {
         await first;
 
         expect(provider.myAchievements.map((e) => e.id), ['new']);
+        expect(provider.unlockedIds, {'new'});
         expect(provider.isLoading, isFalse);
       },
     );
@@ -185,7 +223,11 @@ void main() {
   });
 }
 
-UserAchievementEntity _mine(String id, {String? slug}) => UserAchievementEntity(
+UserAchievementEntity _mine(
+  String id, {
+  String? slug,
+  String category = 'lesson',
+}) => UserAchievementEntity(
   id: id,
   achievement: AchievementEntity(
     id: id,
@@ -194,7 +236,7 @@ UserAchievementEntity _mine(String id, {String? slug}) => UserAchievementEntity(
     description: '',
     conditionType: 'x',
     conditionValue: 1,
-    category: 'lesson',
+    category: category,
     xpReward: 0,
     gemsReward: 0,
     rarity: 'common',

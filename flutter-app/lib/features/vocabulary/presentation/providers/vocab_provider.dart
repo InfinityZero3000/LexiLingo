@@ -47,7 +47,17 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   final ApiClient? _apiClient;
   final QuickSaveVocabularyService? _quickSaveService;
   StreamSubscription<QuickSaveVocabularyResult>? _savedWordsSubscription;
-  List<VocabWord> _words = [];
+  List<VocabWord> _words = const [];
+  List<String>? _tags;
+  List<VocabWord>? _filtered;
+
+  // Retain only the current result, never a history of searches.
+  void _replaceWords(List<VocabWord> words) {
+    _words = List.unmodifiable(words);
+    _tags = null;
+    _filtered = null;
+  }
+
   List<VocabWord> _localWords = [];
   String? _revision;
   String? _collectionRevision;
@@ -88,13 +98,15 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   bool get isLoading => _isLoading;
   String? get selectedTag => _selectedTag;
 
-  List<String> get availableTags {
+  List<String> get availableTags => _tags ??= _collectTags();
+
+  List<String> _collectTags() {
     final tags = <String>{};
     for (final w in _words) {
       if (w.tags != null) tags.addAll(w.tags!);
     }
     final sorted = tags.toList()..sort();
-    return sorted;
+    return List.unmodifiable(sorted);
   }
 
   static const dueFilter = '_due';
@@ -103,24 +115,26 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   List<VocabWord> get filteredWords {
     final query = _query.toLowerCase();
     if (_selectedTag == null && query.isEmpty) return _words;
-    return _words.where((w) {
-      final matchesFilter = switch (_selectedTag) {
-        null => true,
-        dueFilter => w.isDue,
-        noDeckFilter => w.userVocabularyId != null && !w.inDeck,
-        final tag => w.tags?.contains(tag) == true,
-      };
-      return matchesFilter &&
-          (query.isEmpty ||
-              [
-                w.word,
-                w.definition,
-                ...?w.translation?.values.whereType<String>(),
-                // Localized definitions sit one level down.
-                if (w.translation?['definitions'] case final Map definitions)
-                  ...definitions.values.whereType<String>(),
-              ].any((text) => text.toLowerCase().contains(query)));
-    }).toList();
+    return _filtered ??= List<VocabWord>.unmodifiable(
+      _words.where((w) {
+        final matchesFilter = switch (_selectedTag) {
+          null => true,
+          dueFilter => w.isDue,
+          noDeckFilter => w.userVocabularyId != null && !w.inDeck,
+          final tag => w.tags?.contains(tag) == true,
+        };
+        return matchesFilter &&
+            (query.isEmpty ||
+                [
+                  w.word,
+                  w.definition,
+                  ...?w.translation?.values.whereType<String>(),
+                  // Localized definitions sit one level down.
+                  if (w.translation?['definitions'] case final Map definitions)
+                    ...definitions.values.whereType<String>(),
+                ].any((text) => text.toLowerCase().contains(query)));
+      }),
+    );
   }
 
   String _query = '';
@@ -128,12 +142,17 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   String get searchQuery => _query;
 
   void setSearch(String query) {
-    _query = query.trim();
+    final next = query.trim();
+    if (_query == next) return;
+    _query = next;
+    _filtered = null;
     notifyListeners();
   }
 
   void setTagFilter(String? tag) {
+    if (_selectedTag == tag) return;
     _selectedTag = tag;
+    _filtered = null;
     notifyListeners();
   }
 
@@ -167,7 +186,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
         () => !isStale(epoch) && loadId == _loadId,
       );
       if (isStale(epoch) || loadId != _loadId) return;
-      _words = _mergeCollection(backendWords);
+      _replaceWords(_mergeCollection(backendWords));
       _collectionRevision = next;
       _collectionCheckedAt = DateTime.now();
       notifyListeners();
@@ -179,31 +198,63 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
   }
 
   List<VocabWord> _mergeCollection(List<VocabWord> backend) {
-    final remaining = backend.toList();
-    final merged = <VocabWord>[];
-    for (final local in _localWords) {
-      final matches = remaining.where((w) {
-        if (local.userVocabularyId != null) {
-          return local.userVocabularyId == w.userVocabularyId;
-        }
-        if (local.word.toLowerCase() != w.word.toLowerCase()) return false;
-        final part = local.partOfSpeech?.toLowerCase();
-        return part == null ||
-            part.isEmpty ||
-            w.partOfSpeech == null ||
-            part == w.partOfSpeech!.toLowerCase();
-      }).toList();
-      final remote = matches.length == 1 ? matches.single : null;
-      if (remote != null) remaining.remove(remote);
-      merged.add(local.withCatalogData(remote));
+    // Build only the indices this load needs. Use positions so a match
+    // consumed via one index disappears from the other without shifting rows.
+    final remaining = List<VocabWord?>.of(backend, growable: false);
+    Map<String, List<int>> indexBy(String? Function(VocabWord) keyOf) {
+      final index = <String, List<int>>{};
+      for (var i = 0; i < backend.length; i++) {
+        final key = keyOf(backend[i]);
+        if (key != null) (index[key] ??= []).add(i);
+      }
+      return index;
     }
+
+    late final byId = indexBy((w) => w.userVocabularyId);
+    late final byWord = indexBy((w) => w.word.toLowerCase());
+
+    VocabWord? takeUnique(VocabWord local) {
+      final id = local.userVocabularyId;
+      final candidates = id != null
+          ? byId[id]
+          : byWord[local.word.toLowerCase()];
+      if (candidates == null) return null;
+      final part = local.partOfSpeech?.toLowerCase();
+      int? match;
+      for (final i in candidates) {
+        final remote = remaining[i];
+        if (remote == null) continue;
+        if (id == null &&
+            part != null &&
+            part.isNotEmpty &&
+            remote.partOfSpeech != null &&
+            part != remote.partOfSpeech!.toLowerCase()) {
+          continue;
+        }
+        // Ambiguity leaves every candidate available to later notes.
+        if (match != null) return null;
+        match = i;
+      }
+      if (match == null) return null;
+      final word = remaining[match];
+      remaining[match] = null;
+      return word;
+    }
+
+    final merged = [
+      for (final local in _localWords) local.withCatalogData(takeUnique(local)),
+    ];
     // Words the server does not have yet stay on top; the rest newest first.
     // mergeSort is stable: words with no date keep the server's order.
-    final saved = [...merged.where((w) => w.savedAt != null), ...remaining];
+    final saved = [
+      ...merged.where((w) => w.savedAt != null),
+      ...remaining.whereType<VocabWord>(),
+    ];
+    final undated = DateTime(0);
     mergeSort(
       saved,
       compare: (VocabWord a, VocabWord b) =>
-          (b.savedAt ?? DateTime(0)).compareTo(a.savedAt ?? DateTime(0)),
+          (b.savedAt ?? undated).compareTo(a.savedAt ?? undated),
     );
     return [...merged.where((w) => w.savedAt == null), ...saved];
   }
@@ -219,10 +270,10 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     result.fold(
       (failure) {
         _errorMessage = (_getFailureMessage(failure));
-        _words = [];
+        _replaceWords(const []);
       },
       (words) {
-        _words = words;
+        _replaceWords(words);
         _errorMessage = null;
       },
     );
@@ -236,7 +287,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
           () => !isStale(epoch) && loadId == _loadId,
         );
         if (isStale(epoch) || loadId != _loadId) return;
-        _words = _mergeCollection(backendWords);
+        _replaceWords(_mergeCollection(backendWords));
       } catch (_) {
         if (isStale(epoch) || loadId != _loadId) return;
         _collectionRevision = null;
@@ -257,7 +308,7 @@ class VocabProvider extends ChangeNotifier with ResetEpoch {
     _localWords = [];
     _revision = null;
     _collectionRevision = null;
-    _words = [];
+    _replaceWords(const []);
     _decks = [];
     _errorMessage = null;
     _isLoading = false;

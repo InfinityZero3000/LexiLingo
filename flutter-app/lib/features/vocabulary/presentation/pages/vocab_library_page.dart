@@ -580,77 +580,92 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
               mainAxisExtent: height * scale,
             );
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Section 1: System Topics Header
-              Text(
-                'vocabulary.systemTopicsHeader'.tr(),
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+        return CustomScrollView(
+          semanticChildCount: _topics.length + customDecks.length + 1,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  12,
+                ),
+                child: Text(
+                  'vocabulary.systemTopicsHeader'.tr(),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-
-              // Grid for system topics
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              sliver: SliverGrid.builder(
                 gridDelegate: grid(184),
                 itemCount: _topics.length,
-                itemBuilder: (context, index) {
-                  final topic = _topics[index];
-                  return _buildTopicCard(context, topic);
-                },
+                itemBuilder: (context, index) =>
+                    _buildTopicCard(context, _topics[index]),
               ),
-
-              const SizedBox(height: 24),
-
-              // Section 2: Custom Decks Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'vocabulary.customDecksHeader'.tr(),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  24,
+                  AppSpacing.lg,
+                  12,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'vocabulary.customDecksHeader'.tr(),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.add,
-                      color: Theme.of(context).colorScheme.primary,
+                    IconButton(
+                      icon: Icon(
+                        Icons.add,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      onPressed: () =>
+                          _showCreateDeckDialog(context, vocabProvider),
                     ),
-                    onPressed: () =>
-                        _showCreateDeckDialog(context, vocabProvider),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-
-              // Grid for custom decks
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
+              sliver: SliverGrid(
                 gridDelegate: grid(210),
-                itemCount:
-                    customDecks.length + 1, // +1 for the "Create Deck" card
-                itemBuilder: (context, index) {
-                  if (index == customDecks.length) {
-                    return _buildCreateDeckCard(context, vocabProvider);
-                  }
-                  final deck = customDecks[index];
-                  return _buildCustomDeckCard(context, deck, vocabProvider);
-                },
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    if (index == customDecks.length) {
+                      return _buildCreateDeckCard(context, vocabProvider);
+                    }
+                    return _buildCustomDeckCard(
+                      context,
+                      customDecks[index],
+                      vocabProvider,
+                    );
+                  },
+                  childCount: customDecks.length + 1,
+                  semanticIndexOffset: _topics.length,
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );

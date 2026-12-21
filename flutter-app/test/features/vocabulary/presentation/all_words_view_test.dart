@@ -36,6 +36,20 @@ class _Repo implements VocabRepository {
   Future<Either<Failure, List<VocabWord>>> getWords() async => Right(words);
 }
 
+class _DeckLibrary extends VocabProvider {
+  _DeckLibrary(_Repo repo)
+    : super(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+      );
+
+  @override
+  final decks = [
+    for (var i = 0; i < 48; i++)
+      VocabularyDeck(id: '$i', name: 'Deck $i', color: '#2196F3'),
+  ];
+}
+
 VocabularyItemModel _item(int i) => VocabularyItemModel(
   id: 'id-$i',
   word: 'word$i',
@@ -277,7 +291,7 @@ void main() {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       expect(find.text('vocabulary.systemTopicsHeader'), findsOneWidget);
-      final grid = tester.widget<GridView>(find.byType(GridView).first);
+      final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
       final layout =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
       expect(
@@ -290,6 +304,68 @@ void main() {
     await tester.tap(find.text('vocabulary.tabWords'));
     await tester.pumpAndSettle();
     expect(find.text('kitten'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('last deck and create action stay reachable after resizing', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final vocab = _DeckLibrary(_Repo(const []));
+    addTearDown(vocab.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<VocabProvider>.value(
+        value: vocab,
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: const VocabLibraryPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).last);
+    await tester.pumpAndSettle();
+    final last = find.text(vocab.decks.last.name);
+    final create = find.text('vocabulary.createCustomDeck');
+    expect(last, findsNothing);
+    final grids = tester.widgetList<SliverGrid>(find.byType(SliverGrid));
+    final topics = grids.first.delegate.estimatedChildCount!;
+    final decks = grids.last.delegate as SliverChildBuilderDelegate;
+    expect(decks.semanticIndexOffset, topics);
+    expect(
+      tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .semanticChildCount,
+      topics + vocab.decks.length + 1,
+    );
+    for (final size in [const Size(320, 640), const Size(1366, 850)]) {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = size.width == 320
+          ? 1.5
+          : 1;
+      await tester.pumpAndSettle();
+      final scroll = Scrollable.of(
+        tester.element(find.byType(SliverGrid).first),
+      ).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(create);
+      await tester.pumpAndSettle();
+      expect(create.hitTestable(), findsOneWidget);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateDeckDialog), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateDeckDialog), findsNothing);
+      expect(create.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
