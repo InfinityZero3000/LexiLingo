@@ -25,7 +25,7 @@ class GameMistakeRecorder {
         sourceType: 'game_fill_blank',
         sourceId: _sourceId(sessionId, question.id, questionIndex),
         questionId: _questionId(question.id, question.sentence, questionIndex),
-        sourceTitle: 'Fill in the Blank',
+        sourceTitle: 'game_fill_blank',
         question: question.sentence,
         selectedAnswer: selectedAnswer,
         correctAnswer: question.correctAnswer,
@@ -51,8 +51,8 @@ class GameMistakeRecorder {
         sourceId: _sourceId(sessionId, question.id, questionIndex),
         questionId: _questionId(question.id, question.question, questionIndex),
         sourceTitle: question.topic.isEmpty
-            ? 'Grammar Quiz'
-            : 'Grammar Quiz - ${_formatTopic(question.topic)}',
+            ? 'game_grammar_quiz'
+            : 'game_grammar_quiz:${_formatTopic(question.topic)}',
         question: question.question,
         selectedAnswer: selectedAnswer,
         correctAnswer: question.correctAnswer,

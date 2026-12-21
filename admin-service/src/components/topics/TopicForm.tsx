@@ -1,3 +1,4 @@
+import { fillText } from "../../lib/deletion";
 import React, { useEffect, useRef, useState } from "react";
 import { RangeField } from "../RangeField";
 import { Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -87,13 +88,13 @@ export const TopicForm = ({
 
   const onDraft = async () => {
     if (form.title_en.trim().length < 3) {
-      setError("Give the topic an English title first.");
+      setError(t.topicEditor.needEnglishTitle);
       return;
     }
     if (
       hasAuthoredContent(form) &&
       !(await confirm({
-        message: "The AI draft replaces the character, scenario, vocabulary and grammar you have entered. Continue?",
+        message: t.topicEditor.replaceDraft,
         confirmLabel: "Replace",
       }))
     ) {
@@ -109,7 +110,7 @@ export const TopicForm = ({
         category: categoryTouched ? form.category : "",
         notes: notes.trim(),
       });
-      if (!res.data) throw new Error("The AI returned nothing. Try again.");
+      if (!res.data) throw new Error(t.topicEditor.emptyDraft);
       const { draft, warnings } = res.data;
       setForm((f) => applyDraft(f, draft));
       // The draft picked the category and icon; a later edit of the title must not undo that.
@@ -119,7 +120,7 @@ export const TopicForm = ({
       setDraftWarnings(warnings);
       setFromDraft(true);
     } catch (err: any) {
-      setError(err?.message || "The AI draft failed. Try again.");
+      setError(err?.message || t.topicEditor.draftFailed);
     } finally {
       setDrafting(false);
     }
@@ -149,7 +150,7 @@ export const TopicForm = ({
   const idHint = mode === "edit" ? form.story_id : topicIdFromTitle(form.title_en);
   const title =
     mode === "edit" ? t.adminPages.topicsEditing.replace("{title}", initial.title_en)
-    : mode === "clone" ? "Clone topic"
+    : mode === "clone" ? t.topicEditor.clone
     : t.adminPages.topicsNew;
 
   return (
@@ -157,22 +158,22 @@ export const TopicForm = ({
       <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{title}</h4>
       {mode === "clone" && (
         <p className="form-hint">
-          A copy you can edit. The original stays as it is; give the copy its own title so it gets its own id.
+          {t.topicEditor.cloneDescription}
         </p>
       )}
       {error && <div className="form-error" role="alert">{error}</div>}
 
       <div className="form-row">
         <label>
-          English title
+          {t.topicEditor.englishTitle}
           <input required value={form.title_en} onChange={(e) => patch({ title_en: e.target.value })} />
         </label>
         <label>
-          Vietnamese title
+          {t.topicEditor.vietnameseTitle}
           <input value={form.title_vi} onChange={(e) => patch({ title_vi: e.target.value })} />
         </label>
         <label>
-          Level
+          {t.topicEditor.level}
           <select
             value={form.difficulty_level}
             onChange={(e) => patch({ difficulty_level: e.target.value as TopicDifficulty })}
@@ -180,12 +181,12 @@ export const TopicForm = ({
             {DIFFICULTIES.map((level) => <option key={level} value={level}>{level}</option>)}
           </select>
         </label>
-        <RangeField label="Minutes" value={form.estimated_minutes} min={5} max={60} step={5} onChange={(n) => patch({ estimated_minutes: n })} />
+        <RangeField label={t.topicEditor.minutes} value={form.estimated_minutes} min={5} max={60} step={5} onChange={(n) => patch({ estimated_minutes: n })} />
       </div>
 
       <div className="form-row">
         <label>
-          Category
+          {t.topicEditor.category}
           <select
             value={form.category}
             onChange={(e) => { metaSeq.current += 1; setCategoryTouched(true); patch({ category: e.target.value }); }}
@@ -194,7 +195,7 @@ export const TopicForm = ({
           </select>
         </label>
         <label>
-          Topic ID
+          {t.topicEditor.topicId}
           <input
             readOnly={mode === "edit"}
             placeholder={idHint}
@@ -203,7 +204,7 @@ export const TopicForm = ({
           />
         </label>
       </div>
-      {mode !== "edit" && <p className="form-hint" style={{ overflowWrap: "anywhere" }}>Leave the ID empty to use <code>{idHint}</code>.</p>}
+      {mode !== "edit" && <p className="form-hint" style={{ overflowWrap: "anywhere" }}>{fillText(t.topicEditor.defaultId, { id: idHint })}</p>}
 
       <div
         className="panel-inner"
@@ -214,15 +215,14 @@ export const TopicForm = ({
           border: "1px solid var(--line)",
         }}
       >
-        <div className="table-title">Draft with AI</div>
+        <div className="table-title">{t.topicEditor.draftWithAi}</div>
         <p className="form-hint" style={{ margin: 0 }}>
-          Fills the character, scenario, opening line, prompts, vocabulary and grammar from the title and level.
-          Takes 10 to 40 seconds. Nothing is saved until you press Save.
+          {t.topicEditor.draftDescription}
         </p>
         <label>
-          Notes for the AI (optional)
+          {t.topicEditor.aiNotes}
           <input
-            placeholder="e.g. the learner is calling to complain; keep it polite"
+            placeholder={t.topicEditor.aiNotesHint}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
@@ -230,12 +230,12 @@ export const TopicForm = ({
         <div className="inline-actions">
           <button className="primary-button" style={{ borderRadius: 999 }} type="button" onClick={onDraft} disabled={drafting}>
             {drafting ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-            {" "}{drafting ? "Drafting…" : "Draft with AI"}
+            {" "}{drafting ? t.topicEditor.drafting : t.topicEditor.draftWithAi}
           </button>
         </div>
         {fromDraft && (
           <div className="form-hint" role="status">
-            Draft ready: read it through and edit it before saving.
+            {t.topicEditor.draftReady}
             {draftWarnings.map((w) => <div key={w}>{w}</div>)}
           </div>
         )}
@@ -243,16 +243,16 @@ export const TopicForm = ({
 
       <div>
         <div className="table-title" style={{ marginBottom: 8 }}>
-          Icon{" "}
+          {t.topicEditor.icon}{" "}
           {mode === "create" && !iconTouched && meta && (
             <span className="table-meta">
               {meta.confidence === "high"
-                ? `chosen from the title (${iconLabel(meta.icon_key)})`
-                : "not sure: please check it"}
+                ? fillText(t.topicEditor.autoIcon, { 1: iconLabel(meta.icon_key) })
+                : t.topicEditor.uncertainIcon}
             </span>
           )}
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="group" aria-label="Icon">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="group" aria-label={t.topicEditor.icon}>
           {TOPIC_ICONS.map((item) => {
             const ItemIcon = item.icon;
             const selected = form.icon_key === item.key;
@@ -282,25 +282,25 @@ export const TopicForm = ({
           borderRadius: 14,
           padding: "12px 16px",
         }}
-        aria-label="Preview in the app"
+        aria-label={t.topicEditor.appPreview}
       >
         <span className="stat-icon" style={{ width: 40, height: 40 }}><Icon size={20} aria-hidden="true" /></span>
         <div>
-          <div className="table-title">{form.title_en.trim() || "Topic title"}</div>
-          <div className="table-sub">{form.difficulty_level} · {form.estimated_minutes} min · {form.category}</div>
+          <div className="table-title">{form.title_en.trim() || t.topicEditor.topicTitle}</div>
+          <div className="table-sub">{form.difficulty_level} · {fillText(t.topicEditor.previewDuration, { n: form.estimated_minutes })} · {form.category}</div>
         </div>
-        <span className="table-meta" style={{ marginLeft: "auto" }}>how it looks in the app</span>
+        <span className="table-meta" style={{ marginLeft: "auto" }}>{t.topicEditor.appAppearance}</span>
       </div>
 
       <details open>
-        <summary className="table-title">Conversation</summary>
+        <summary className="table-title">{t.topicEditor.conversation}</summary>
         <div className="form" style={{ marginTop: 8 }}>
           <label>
-            Opening line (what the character says first)
+            {t.topicEditor.openingLine}
             <textarea rows={2} value={form.opening_prompt} onChange={(e) => patch({ opening_prompt: e.target.value })} />
           </label>
           <label>
-            Suggested prompts (one per line: the chips learners tap)
+            {t.topicEditor.suggestedPrompts}
             <textarea
               rows={4}
               value={form.suggested_prompts.join("\n")}
@@ -308,22 +308,22 @@ export const TopicForm = ({
             />
           </label>
           <label>
-            Tags (comma separated)
+            {t.topicEditor.tags}
             <input value={form.tags} onChange={(e) => patch({ tags: e.target.value })} />
           </label>
         </div>
       </details>
 
       <details open={Boolean(form.persona.name || form.scenario)}>
-        <summary className="table-title">Character and scenario</summary>
+        <summary className="table-title">{t.topicEditor.characterScenario}</summary>
         <div className="form" style={{ marginTop: 8 }}>
           <div className="form-row">
             {(
               [
-                ["name", "Name"],
-                ["role", "Role"],
-                ["personality", "Personality"],
-                ["speaking_style", "Speaking style"],
+                ["name", t.topicEditor.name],
+                ["role", t.topicEditor.role],
+                ["personality", t.topicEditor.personality],
+                ["speaking_style", t.topicEditor.speakingStyle],
               ] as const
             ).map(([key, label]) => (
               <label key={key}>
@@ -336,7 +336,7 @@ export const TopicForm = ({
             ))}
           </div>
           <label>
-            Background
+            {t.topicEditor.background}
             <textarea
               rows={2}
               value={form.persona.background}
@@ -344,15 +344,15 @@ export const TopicForm = ({
             />
           </label>
           <label>
-            Setting
+            {t.topicEditor.setting}
             <input value={form.setting} onChange={(e) => patch({ setting: e.target.value })} />
           </label>
           <label>
-            Scenario
+            {t.topicEditor.scenario}
             <textarea rows={3} value={form.scenario} onChange={(e) => patch({ scenario: e.target.value })} />
           </label>
           <label>
-            Objectives (one per line)
+            {t.topicEditor.objectives}
             <textarea
               rows={3}
               value={form.objectives.join("\n")}
@@ -363,37 +363,37 @@ export const TopicForm = ({
       </details>
 
       <details open={form.vocabulary.length > 0}>
-        <summary className="table-title">Vocabulary ({form.vocabulary.filter((v) => v.term.trim()).length})</summary>
+        <summary className="table-title">{fillText(t.topicEditor.vocabulary, { n: form.vocabulary.filter((v) => v.term.trim()).length })}</summary>
         <div className="form" style={{ marginTop: 8 }}>
           {form.vocabulary.map((item, index) => (
             <div key={index} style={ROW}>
               <input
                 style={{ flex: "1 1 130px" }}
-                aria-label={`Term ${index + 1}`}
-                placeholder="term"
+                aria-label={fillText(t.topicEditor.term, { 1: index + 1 })}
+                placeholder={t.topicEditor.termHint}
                 value={item.term}
                 onChange={(e) => patch({ vocabulary: form.vocabulary.map((v, i) => (i === index ? { ...v, term: e.target.value } : v)) })}
               />
               <textarea
                 style={{ flex: "2 1 200px" }}
                 rows={2}
-                aria-label={`Definition ${index + 1}`}
-                placeholder="definition"
+                aria-label={fillText(t.topicEditor.definition, { 1: index + 1 })}
+                placeholder={t.topicEditor.definitionHint}
                 value={item.definition}
                 onChange={(e) => patch({ vocabulary: form.vocabulary.map((v, i) => (i === index ? { ...v, definition: e.target.value } : v)) })}
               />
               <textarea
                 style={{ flex: "2 1 200px" }}
                 rows={2}
-                aria-label={`Example ${index + 1}`}
-                placeholder="example sentence"
+                aria-label={fillText(t.topicEditor.example, { 1: index + 1 })}
+                placeholder={t.topicEditor.exampleHint}
                 value={item.example_in_story}
                 onChange={(e) => patch({ vocabulary: form.vocabulary.map((v, i) => (i === index ? { ...v, example_in_story: e.target.value } : v)) })}
               />
               <button
                 className="ghost-button small"
                 type="button"
-                aria-label={`Remove term ${index + 1}`}
+                aria-label={fillText(t.topicEditor.removeTerm, { 1: index + 1 })}
                 onClick={() => patch({ vocabulary: form.vocabulary.filter((_, i) => i !== index) })}
               >
                 <Trash2 size={14} aria-hidden="true" />
@@ -402,45 +402,45 @@ export const TopicForm = ({
           ))}
           <div>
             <button className="ghost-button small" type="button" onClick={() => patch({ vocabulary: [...form.vocabulary, emptyVocabulary()] })}>
-              <Plus size={14} aria-hidden="true" /> Add term
+              <Plus size={14} aria-hidden="true" /> {t.topicEditor.addTerm}
             </button>
           </div>
         </div>
       </details>
 
       <details open={form.grammar.length > 0}>
-        <summary className="table-title">Grammar points ({form.grammar.filter((g) => g.grammar_structure.trim()).length})</summary>
+        <summary className="table-title">{fillText(t.topicEditor.grammar, { n: form.grammar.filter((g) => g.grammar_structure.trim()).length })}</summary>
         <div className="form" style={{ marginTop: 8 }}>
           {form.grammar.map((item, index) => (
             <div className="panel-inner" key={index}>
               <div style={ROW}>
                 <input
                   style={{ flex: "1 1 180px" }}
-                  aria-label={`Structure ${index + 1}`}
-                  placeholder="structure, e.g. Polite requests with could"
+                  aria-label={fillText(t.topicEditor.structure, { 1: index + 1 })}
+                  placeholder={t.topicEditor.structureHint}
                   value={item.grammar_structure}
                   onChange={(e) => patch({ grammar: form.grammar.map((g, i) => (i === index ? { ...g, grammar_structure: e.target.value } : g)) })}
                 />
                 <textarea
                   style={{ flex: "2 1 240px" }}
                   rows={2}
-                  aria-label={`Explanation ${index + 1}`}
-                  placeholder="one-sentence explanation"
+                  aria-label={fillText(t.topicEditor.explanation, { 1: index + 1 })}
+                  placeholder={t.topicEditor.explanationHint}
                   value={item.explanation}
                   onChange={(e) => patch({ grammar: form.grammar.map((g, i) => (i === index ? { ...g, explanation: e.target.value } : g)) })}
                 />
                 <button
                   className="ghost-button small"
                   type="button"
-                  aria-label={`Remove grammar point ${index + 1}`}
+                  aria-label={fillText(t.topicEditor.removeGrammar, { 1: index + 1 })}
                   onClick={() => patch({ grammar: form.grammar.filter((_, i) => i !== index) })}
                 >
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </div>
               <textarea
-                aria-label={`Examples ${index + 1}`}
-                placeholder="examples, one per line"
+                aria-label={fillText(t.topicEditor.examples, { 1: index + 1 })}
+                placeholder={t.topicEditor.examplesHint}
                 rows={2}
                 value={item.examples.join("\n")}
                 onChange={(e) => patch({ grammar: form.grammar.map((g, i) => (i === index ? { ...g, examples: e.target.value.split("\n") } : g)) })}
@@ -449,21 +449,21 @@ export const TopicForm = ({
           ))}
           <div>
             <button className="ghost-button small" type="button" onClick={() => patch({ grammar: [...form.grammar, emptyGrammar()] })}>
-              <Plus size={14} aria-hidden="true" /> Add grammar point
+              <Plus size={14} aria-hidden="true" /> {t.topicEditor.addGrammar}
             </button>
           </div>
         </div>
       </details>
 
       {(check.errors.length > 0 || check.warnings.length > 0) && (
-        <div className="panel-inner" aria-label="Before you save">
+        <div className="panel-inner" aria-label={t.topicEditor.beforeSave}>
           {check.errors.map((message) => <div key={message} className="form-error">{message}</div>)}
           {check.warnings.map((message) => <div key={message} className="form-hint">{message}</div>)}
         </div>
       )}
 
       <div className="inline-actions" style={{ justifyContent: "flex-end" }}>
-        <button className="ghost-button" type="button" onClick={onCancel}>Cancel</button>
+        <button className="ghost-button" type="button" onClick={onCancel}>{t.topicEditor.cancel}</button>
         <button className="primary-button" type="submit" disabled={saving || drafting}>
           {saving ? t.common.saving : mode === "edit" ? t.adminPages.topicsUpdate : t.adminPages.topicsSave}
         </button>

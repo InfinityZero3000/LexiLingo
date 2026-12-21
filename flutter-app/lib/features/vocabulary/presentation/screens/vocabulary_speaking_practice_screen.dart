@@ -21,6 +21,15 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/services/podcast_audio_handler.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
+extension LocalizedPronunciationFeedback on PronunciationEvaluationEntity {
+  String localizedFeedback() => switch (stars) {
+    3 => 'vocabulary.pronunciationAmazing'.tr(),
+    2 => 'vocabulary.pronunciationGood'.tr(),
+    1 => 'vocabulary.pronunciationTryAgain'.tr(),
+    _ => feedbackLabel,
+  };
+}
+
 class VocabularySpeakingPracticeScreen extends StatefulWidget {
   const VocabularySpeakingPracticeScreen({
     super.key,
@@ -583,7 +592,7 @@ class _VocabularySpeakingPracticeScreenState
     return Column(
       children: [
         Text(
-          evaluation.feedbackLabel,
+          evaluation.localizedFeedback(),
           style: TextStyle(
             color: context.status.success,
             fontSize: 26,

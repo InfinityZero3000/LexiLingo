@@ -1,3 +1,5 @@
+import { fillText } from "../lib/deletion";
+import { useI18n } from "../lib/i18n";
 import React, { useEffect, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatCard } from "../components/StatCard";
@@ -59,6 +61,7 @@ const RateBarCell = ({
 };
 
 export const ContentAnalyticsPage = () => {
+  const { t } = useI18n();
   const [perf, setPerf] = useState<ContentPerformance | null>(null);
   const [vocab, setVocab] = useState<VocabEffectiveness | null>(null);
   const [loading, setLoading] = useState(false);
@@ -76,15 +79,15 @@ export const ContentAnalyticsPage = () => {
         if (failures.length) {
           setError(
             failures
-              .map((r) => (r.reason instanceof Error && r.reason.message ? r.reason.message : "Lỗi tải analytics"))
+              .map((r) => (r.reason instanceof Error && r.reason.message ? r.reason.message : t.contentMetrics.loadFailed))
               .join(" · "),
           );
         }
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [t.contentMetrics.loadFailed]);
 
-  if (loading) return <div className="loading">Đang tải analytics...</div>;
+  if (loading) return <div className="loading">{t.contentMetrics.loading}</div>;
 
   const totalEnrollments = perf?.courses?.reduce((s, c) => s + c.enrollments, 0) || 0;
   const avgCompletion = perf?.courses?.length
@@ -94,35 +97,35 @@ export const ContentAnalyticsPage = () => {
 
   return (
     <div className="stack">
-      <SectionHeader title="Content Analytics" description="Phân tích hiệu quả nội dung học" />
+      <SectionHeader title={t.contentMetrics.title} description={t.contentMetrics.description} />
 
       {error && <div className="form-error">{error}</div>}
 
       {/* Summary Cards */}
       <div className="card-grid">
         <StatCard
-          label="Lượt đăng ký"
+          label={t.contentMetrics.enrollments}
           value={totalEnrollments.toLocaleString()}
-          trend={`${perf?.courses?.length || 0} khóa học`}
+          trend={fillText(t.contentMetrics.courseCount, { 1: perf?.courses?.length || 0 })}
           variant="blue"
           accent="orange"
         />
         <StatCard
-          label="Tỷ lệ hoàn thành"
+          label={t.contentMetrics.completionRate}
           value={`${avgCompletion}%`}
-          trend={avgCompletion >= 50 ? "Mức hoàn thành tốt" : "Cần tối ưu lộ trình"}
+          trend={avgCompletion >= 50 ? t.contentMetrics.goodCompletion : t.contentMetrics.optimize}
           accent="teal"
         />
         <StatCard
-          label="Lượt làm bài"
+          label={t.contentMetrics.lessonAttempts}
           value={totalLessonAttempts.toLocaleString()}
-          trend={`${perf?.lessons?.length || 0} bài học`}
+          trend={fillText(t.contentMetrics.lessonCount, { 1: perf?.lessons?.length || 0 })}
           accent="berry"
         />
         <StatCard
-          label="Từ vựng"
+          label={t.contentMetrics.vocabulary}
           value={String(vocab?.total_words || 0)}
-          trend={`Mastery: ${Math.round(vocab?.avg_mastery_rate || 0)}%`}
+          trend={fillText(t.contentMetrics.mastery, { 1: Math.round(vocab?.avg_mastery_rate || 0) })}
           variant="dark"
           accent="ink"
         />
@@ -130,18 +133,18 @@ export const ContentAnalyticsPage = () => {
 
       {/* Course Performance */}
       <div className="panel">
-        <h3 className="panel-heading">Hiệu suất Khóa học</h3>
+        <h3 className="panel-heading">{t.contentMetrics.coursePerformance}</h3>
         {!perf?.courses?.length ? (
-          <EmptyState title="Chưa có dữ liệu" description="Chưa có dữ liệu hiệu suất khóa học." />
+          <EmptyState title={t.contentMetrics.noData} description={t.contentMetrics.noCourses} />
         ) : (
           <DataTable
             columns={[
               {
-                header: "Khóa học",
+                header: t.contentMetrics.course,
                 render: (row) => <span className="table-title">{row.course_title}</span>,
               },
               {
-                header: "Đăng ký",
+                header: t.contentMetrics.enrolled,
                 render: (row) => (
                   <span className="table-meta" style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                     {row.enrollments.toLocaleString()}
@@ -150,7 +153,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Hoàn thành",
+                header: t.contentMetrics.completed,
                 render: (row) => (
                   <span className="table-meta" style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                     {row.completions.toLocaleString()}
@@ -159,7 +162,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Tỷ lệ",
+                header: t.contentMetrics.rate,
                 render: (row) => (
                   <RateBarCell
                     percent={row.completion_rate}
@@ -170,7 +173,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Điểm TB",
+                header: t.contentMetrics.averageScore,
                 render: (row) => (
                   <StatusPill
                     tone={row.avg_score >= 80 ? "success" : row.avg_score >= 50 ? "info" : "warning"}
@@ -180,10 +183,10 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Thời gian TB",
+                header: t.contentMetrics.averageTime,
                 render: (row) => (
                   <span className="status-pill neutral" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {Math.round(row.avg_time_minutes)} phút
+                    {fillText(t.contentMetrics.minutes, { n: Math.round(row.avg_time_minutes) })}
                   </span>
                 ),
                 align: "center",
@@ -196,18 +199,18 @@ export const ContentAnalyticsPage = () => {
 
       {/* Lesson Performance */}
       <div className="panel">
-        <h3 className="panel-heading">Hiệu suất Bài học</h3>
+        <h3 className="panel-heading">{t.contentMetrics.lessonPerformance}</h3>
         {!perf?.lessons?.length ? (
-          <EmptyState title="Chưa có dữ liệu" description="Chưa có dữ liệu hiệu suất bài học." />
+          <EmptyState title={t.contentMetrics.noData} description={t.contentMetrics.noLessons} />
         ) : (
           <DataTable
             columns={[
               {
-                header: "Bài học",
+                header: t.contentMetrics.lesson,
                 render: (row) => <span className="table-title">{row.lesson_title}</span>,
               },
               {
-                header: "Lượt làm",
+                header: t.contentMetrics.attempts,
                 render: (row) => (
                   <span className="table-meta" style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                     {row.attempts.toLocaleString()}
@@ -216,7 +219,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Hoàn thành",
+                header: t.contentMetrics.completed,
                 render: (row) => {
                   const pct = row.attempts > 0 ? (row.completions / row.attempts) * 100 : 0;
                   return (
@@ -230,7 +233,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Điểm TB",
+                header: t.contentMetrics.averageScore,
                 render: (row) => (
                   <RateBarCell
                     percent={row.avg_score}
@@ -248,18 +251,18 @@ export const ContentAnalyticsPage = () => {
 
       {/* Hardest Vocabulary */}
       <div className="panel">
-        <h3 className="panel-heading">Từ vựng khó nhất</h3>
+        <h3 className="panel-heading">{t.contentMetrics.hardestWords}</h3>
         {!vocab?.hardest_words?.length ? (
-          <EmptyState title="Chưa có dữ liệu" description="Chưa có dữ liệu từ vựng." />
+          <EmptyState title={t.contentMetrics.noData} description={t.contentMetrics.noVocabulary} />
         ) : (
           <DataTable
             columns={[
               {
-                header: "Từ",
+                header: t.contentMetrics.word,
                 render: (row) => <span className="table-title">{row.word}</span>,
               },
               {
-                header: "Tỷ lệ nhớ",
+                header: t.contentMetrics.recallRate,
                 render: (row) => (
                   <RateBarCell
                     percent={row.mastery_rate}
@@ -270,7 +273,7 @@ export const ContentAnalyticsPage = () => {
                 align: "center",
               },
               {
-                header: "Lượt ôn TB",
+                header: t.contentMetrics.averageReviews,
                 render: (row) => (
                   <span className="status-pill neutral" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {Math.round(row.avg_reviews)}

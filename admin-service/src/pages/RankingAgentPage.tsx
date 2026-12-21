@@ -1,3 +1,5 @@
+import { fillText } from "../lib/deletion";
+import { useI18n } from "../lib/i18n";
 import React, { useCallback, useEffect, useState } from "react";
 import { Award, Eye, Plus, RotateCcw, Trophy, Zap } from "lucide-react";
 
@@ -43,6 +45,7 @@ function formatDate(iso: string): string {
 }
 
 export function RankingAgentPage() {
+  const { t } = useI18n();
   const [jobs, setJobs] = useState<RankingAgentJob[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,11 +67,11 @@ export function RankingAgentPage() {
         setActiveJob(current => current ?? inProgress);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không tải được danh sách jobs");
+      setError(err instanceof Error ? err.message : t.rankingJobs.loadFailed);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t.rankingJobs.loadFailed]);
 
   useEffect(() => {
     void loadJobs();
@@ -88,8 +91,8 @@ export function RankingAgentPage() {
   return (
     <div>
       <SectionHeader
-        title="Ranking Agent"
-        description="Tự động hóa league reset, XP events và phát thành tích hàng loạt."
+        title={t.rankingJobs.title}
+        description={t.rankingJobs.description}
         action={
           <button
             className="primary-button rounded-full"
@@ -97,7 +100,7 @@ export function RankingAgentPage() {
             onClick={() => setShowModal(true)}
           >
             <Plus className="w-4 h-4 mr-1" />
-            Tạo Job mới
+            {t.rankingJobs.newJob}
           </button>
         }
       />
@@ -109,25 +112,25 @@ export function RankingAgentPage() {
       {loading && jobs.length === 0 ? (
         <div className="empty-state rounded-3xl">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-600 mx-auto" />
-          <p className="mt-2 text-sm text-muted">Đang tải...</p>
+          <p className="mt-2 text-sm text-muted">{t.rankingJobs.loading}</p>
         </div>
       ) : jobs.length === 0 ? (
         <div className="empty-state rounded-3xl">
           <Trophy className="w-10 h-10 text-orange-600 mb-2 mx-auto" />
-          <p className="font-medium">Chưa có jobs nào</p>
-          <p className="text-sm text-muted">Tạo job đầu tiên để bắt đầu.</p>
+          <p className="font-medium">{t.rankingJobs.empty}</p>
+          <p className="text-sm text-muted">{t.rankingJobs.firstJob}</p>
         </div>
       ) : (
         <div className="panel table-wrap rounded-3xl overflow-hidden" style={{ borderRadius: 20 }}>
           <table>
             <thead>
               <tr>
-                <th>Loại</th>
-                <th>Trạng thái</th>
-                <th>Tiến độ</th>
-                <th>Cảnh báo</th>
-                <th>Tạo lúc</th>
-                <th>Hoàn thành</th>
+                <th>{t.rankingJobs.type}</th>
+                <th>{t.rankingJobs.status}</th>
+                <th>{t.rankingJobs.progress}</th>
+                <th>{t.rankingJobs.warning}</th>
+                <th>{t.rankingJobs.created}</th>
+                <th>{t.rankingJobs.completed}</th>
                 <th></th>
               </tr>
             </thead>
@@ -163,11 +166,11 @@ export function RankingAgentPage() {
                   <td>
                     {job.warnings.length > 0 ? (
                       <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 inline-block">
-                        {job.warnings.length} cảnh báo
+                        {fillText(t.rankingJobs.warnings, { n: job.warnings.length })}
                       </span>
                     ) : job.blocking_errors.length > 0 ? (
                       <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-red-50 text-red-600 inline-block">
-                        {job.blocking_errors.length} lỗi
+                        {fillText(t.rankingJobs.errors, { n: job.blocking_errors.length })}
                       </span>
                     ) : (
                       <span className="text-sm text-muted">—</span>
@@ -180,7 +183,7 @@ export function RankingAgentPage() {
                   <td>
                     <div className="table-actions">
                     <RowAction
-                      label="Xem"
+                      label={t.rankingJobs.view}
                       icon={Eye}
                       onClick={(e) => {
                         e.stopPropagation();

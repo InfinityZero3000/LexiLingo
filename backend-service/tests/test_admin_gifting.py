@@ -71,6 +71,12 @@ class TestAdminGifting:
         assert "150 Gems" in notif.body
         assert "support goodwill" in notif.body
         assert notif.type == "system"
+        assert notif.data == {
+            "gift_type": "gems",
+            "gift_desc": "150 Gems",
+            "reason": "support goodwill",
+            "amount": 150,
+        }
 
     async def test_gift_gems_up_to_one_million(
         self, async_client: AsyncClient, admin_headers: dict, test_user: User

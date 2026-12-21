@@ -7,9 +7,6 @@
     "available": "Chơi ngay",
     "earned": "Hoàn thành chương · +{count} đá quý",
     "bonusEarned": "Thưởng thêm · +{count} đá quý",
-    "finish": "Hoàn thành chương để nhận {count} đá quý",
-    "replay": "Học lại và vượt qua một bài để nhận {count} đá quý",
-    "play": "Chơi để nhận thêm {count} đá quý",
     "game": "Trò chơi thưởng tùy chọn",
     "rules": "Giải đúng 3/5 từ để nhận thưởng một lần. Từ bỏ qua không được tính, kể cả khi dùng thẻ bỏ qua.",
     "back": "Về lộ trình",
@@ -89,8 +86,6 @@
     "offline": "Bạn đang ngoại tuyến",
     "filter": "Bộ lọc",
     "streak": "Chuỗi ngày",
-    "minimize": "Thu nhỏ",
-    "maximize": "Phóng to",
     "submit": "Gửi",
     "copiedToClipboard": "Đã sao chép!",
     "tapAnywhereToContinue": "Chạm vào bất kỳ đâu để tiếp tục",
@@ -183,9 +178,6 @@
     "emailVerificationBackToLogin": "Quay lại đăng nhập",
     "googleAccountHint": "Nếu tài khoản này dùng Google, hãy nhấn Google bên dưới.",
     "errInvalidCredentials": "Email hoặc mật khẩu không đúng",
-    "errAlreadyExists": "Email hoặc username đã được sử dụng",
-    "errValidation": "Thông tin không hợp lệ. Vui lòng kiểm tra lại",
-    "errNetwork": "Không có kết nối mạng. Vui lòng thử lại",
     "errRateLimited": "Bạn đã thử quá nhiều lần. Vui lòng đợi một chút",
     "errEmailTaken": "Email này đã có tài khoản. Hãy đăng nhập, hoặc dùng email khác.",
     "errUsernameTaken": "Tên người dùng này đã được dùng. Hãy thử lại, hoặc đăng nhập nếu bạn đã có tài khoản.",
@@ -235,7 +227,6 @@
     "resetLinkInvalid": "Liên kết đặt lại mật khẩu bị thiếu, đã hết hạn hoặc đã được sử dụng. Hãy chọn Quên mật khẩu trong ứng dụng LexiLingo để nhận liên kết mới."
   },
   "home": {
-    "wordsLeftToReview": "từ cần ôn",
     "greeting": "Xin chào, {name}!",
     "dailyGoal": "Mục tiêu hôm nay",
     "dailyXpGoal": "Mục tiêu XP hôm nay",
@@ -303,8 +294,6 @@
     },
     "todayPlan": {
       "title": "Kế hoạch hôm nay",
-      "subtitle": "Lộ trình gọn cho các nhiệm vụ nên học tiếp",
-      "footer": "Được ghép từ ôn tập, khóa học, kỹ năng và thử thách của bạn.",
       "viewAll": "Xem kế hoạch",
       "heroTitle": "Lộ trình học của bạn đã sẵn sàng",
       "heroSubtitle": "Hoàn thành nhiệm vụ nhỏ tiếp theo, rồi để LexiLingo dẫn bạn vào phần luyện tập phù hợp.",
@@ -451,7 +440,6 @@
     "setupCheckinReminder": "Cài đặt nhắc nhở điểm danh",
     "checkinReminder": "Nhắc nhở điểm danh",
     "setTime": "Đặt giờ",
-    "recommendedForYou": "Gợi ý cho bạn",
     "nextUp": "Học tiếp",
     "discover": "Khám phá",
     "discoverSubtitle": "Chọn lọc cho trình độ {level}",
@@ -502,7 +490,6 @@
     "enrollFailed": "Đăng ký thất bại",
     "discoverCourses": "Khám phá khóa học",
     "exploreCourses": "Khám phá khóa học",
-    "exploreSubtitle": "Học tiếng Anh từng bước!",
     "searchPlaceholder": "Tìm kiếm khóa học...",
     "filterCourses": "Lọc khóa học",
     "noCourses": "Chưa có khóa học trong danh mục này",
@@ -554,7 +541,12 @@
       "general-english": "Tiếng Anh tổng quát",
       "cultural-english": "Tiếng Anh văn hoá",
       "academic-english": "Tiếng Anh học thuật"
-    }
+    },
+    "offlineRoadmap": "Lộ trình",
+    "offlineRoadmapDescription": "Hoàn thành các bài theo thứ tự để tiến bộ tốt nhất.",
+    "offlineGeneral": "Tổng quát",
+    "offlineLearningTrack": "Lộ trình học {name}",
+    "offlineEnrolled": "Đã ghi danh thành công (chế độ ngoại tuyến)."
   },
   "lesson": {
     "review": {
@@ -799,7 +791,6 @@
     "recognitionFailed": "Nhận dạng giọng nói thất bại. Vui lòng thử lại.",
     "recognitionUnsupported": "Trình duyệt hoặc thiết bị này không hỗ trợ nhận dạng giọng nói.",
     "textRequired": "Vui lòng nhập văn bản trước.",
-    "transcribeFailed": "Không chuyển được bản ghi âm thành văn bản. Vui lòng thử lại.",
     "recordingStartFailed": "Không bắt đầu ghi âm được. Vui lòng thử lại.",
     "recordingStopFailed": "Không dừng ghi âm được. Vui lòng thử lại.",
     "playbackFailed": "Không phát được âm thanh. Vui lòng thử lại.",
@@ -814,7 +805,6 @@
     }
   },
   "chat": {
-    "loadMore": "Tải thêm...",
     "placeholder": "Nhập tin nhắn...",
     "send": "Gửi",
     "thinking": "Đang suy nghĩ...",
@@ -863,9 +853,6 @@
       "other": "Khác"
     },
     "practiceThisAction": "Luyện tập",
-    "correctionSuggestion": "Bạn cần sửa \"{incorrect}\" thành \"{correction}\". ",
-    "correctionExplanation": "{explanation} (dùng thì hiện tại tiếp diễn cho hành động đang xảy ra).",
-    "naturalSentencePraise": "Bạn làm tốt lắm! Câu của bạn rất tự nhiên.",
     "learningHintsCount": {
       "one": "{} gợi ý học tập",
       "other": "{} gợi ý học tập"
@@ -910,7 +897,321 @@
     "rarityRare": "Hiếm",
     "rarityEpic": "Sử thi",
     "rarityLegendary": "Huyền thoại",
-    "gemsReward": "+{gems} đá quý"
+    "gemsReward": "+{gems} đá quý",
+    "catalog": {
+      "game_starter": {
+        "name": "Tân thủ trò chơi",
+        "description": "Hoàn thành trò chơi đầu tiên."
+      },
+      "game_adept": {
+        "name": "Tay chơi thành thạo",
+        "description": "Hoàn thành 25 trò chơi."
+      },
+      "game_champion": {
+        "name": "Nhà vô địch trò chơi",
+        "description": "Hoàn thành 100 trò chơi."
+      },
+      "review_starter": {
+        "name": "Bắt đầu ôn từ",
+        "description": "Ôn 10 từ khác nhau."
+      },
+      "review_keeper": {
+        "name": "Bậc thầy ôn từ",
+        "description": "Ôn 100 từ khác nhau."
+      },
+      "news_starter": {
+        "name": "Bắt đầu đọc tin",
+        "description": "Hoàn thành bài đố tin tức đầu tiên."
+      },
+      "news_explorer": {
+        "name": "Khám phá tin tức",
+        "description": "Hoàn thành 10 bài đố tin tức."
+      },
+      "news_scholar": {
+        "name": "Chuyên gia tin tức",
+        "description": "Hoàn thành 50 bài đố tin tức."
+      },
+      "reading_starter": {
+        "name": "Bạn đọc mới",
+        "description": "Hoàn thành bài đố đầu tiên sau khi đọc một chương sách."
+      },
+      "reading_explorer": {
+        "name": "Khám phá sách",
+        "description": "Hoàn thành 10 bài đố cuối chương."
+      },
+      "reading_scholar": {
+        "name": "Bạn đọc uyên bác",
+        "description": "Hoàn thành 50 bài đố cuối chương."
+      },
+      "mistake_reviewer": {
+        "name": "Ôn lại lỗi sai",
+        "description": "Ôn lại 10 lỗi sai của bạn."
+      },
+      "mistake_keeper": {
+        "name": "Bậc thầy sửa lỗi",
+        "description": "Ôn lại 50 lỗi sai của bạn."
+      },
+      "podcast_explorer": {
+        "name": "Khám phá podcast",
+        "description": "Nghe 5 tập podcast khác nhau."
+      },
+      "podcast_regular": {
+        "name": "Thính giả thân thiết",
+        "description": "Nghe 25 tập podcast khác nhau."
+      },
+      "video_explorer": {
+        "name": "Khám phá video",
+        "description": "Xem 5 video khác nhau."
+      },
+      "video_regular": {
+        "name": "Khán giả thân thiết",
+        "description": "Xem 25 video khác nhau."
+      },
+      "ielts_practice_starter": {
+        "name": "Bắt đầu luyện IELTS",
+        "description": "Nhận điểm cho bài thi thử IELTS đầu tiên."
+      },
+      "ielts_practice_regular": {
+        "name": "Luyện IELTS đều đặn",
+        "description": "Nhận điểm cho 5 bài thi thử IELTS."
+      },
+      "ielts_practice_scholar": {
+        "name": "Chuyên gia luyện IELTS",
+        "description": "Nhận điểm cho 20 bài thi thử IELTS."
+      },
+      "event_tet": {
+        "name": "Học trong dịp Tết",
+        "description": "Học trong dịp Tết Nguyên đán."
+      },
+      "event_summer": {
+        "name": "Học hè",
+        "description": "Học trong mùa hè (từ tháng 6 đến tháng 8)."
+      },
+      "event_halloween": {
+        "name": "Học mùa Halloween",
+        "description": "Học trong tuần lễ Halloween."
+      },
+      "pronunciation_master": {
+        "name": "Người luyện nói bền bỉ",
+        "description": "Hoàn thành 500 lượt luyện nói."
+      },
+      "first_steps": {
+        "name": "Những bước đầu tiên",
+        "description": "Hoàn thành bài học đầu tiên."
+      },
+      "week_warrior": {
+        "name": "Chiến binh 7 ngày",
+        "description": "Duy trì chuỗi học 7 ngày liên tiếp."
+      },
+      "word_collector": {
+        "name": "Nhà sưu tập từ",
+        "description": "Thêm 100 từ vào sổ từ vựng."
+      },
+      "social_butterfly": {
+        "name": "Người kết nối",
+        "description": "Theo dõi 10 người bạn."
+      },
+      "cefr_a1": {
+        "name": "Chứng nhận A1",
+        "description": "Đạt chứng nhận trình độ A1 theo CEFR."
+      },
+      "cefr_a2": {
+        "name": "Chứng nhận A2",
+        "description": "Đạt chứng nhận trình độ A2 theo CEFR."
+      },
+      "cefr_b1": {
+        "name": "Chứng nhận B1",
+        "description": "Đạt chứng nhận trình độ B1 theo CEFR."
+      },
+      "cefr_b2": {
+        "name": "Chứng nhận B2",
+        "description": "Đạt chứng nhận trình độ B2 theo CEFR."
+      },
+      "cefr_c1": {
+        "name": "Chứng nhận C1",
+        "description": "Đạt chứng nhận trình độ C1 theo CEFR."
+      },
+      "cefr_c2": {
+        "name": "Chứng nhận C2",
+        "description": "Đạt chứng nhận trình độ C2 theo CEFR."
+      },
+      "accuracy_master": {
+        "name": "Bậc thầy điểm tuyệt đối",
+        "description": "Đạt điểm tuyệt đối ở 10 bài đố."
+      },
+      "challenge_crusher": {
+        "name": "Chinh phục thử thách",
+        "description": "Hoàn thành 10 thử thách hằng ngày."
+      },
+      "comeback_king": {
+        "name": "Màn trở lại ấn tượng",
+        "description": "Quay lại sau một thời gian nghỉ và hoàn thành một bài học."
+      },
+      "conversation_champion": {
+        "name": "Nhà vô địch trò chuyện",
+        "description": "Hoàn thành 20 buổi trò chuyện."
+      },
+      "course_champion": {
+        "name": "Nhà vô địch khóa học",
+        "description": "Hoàn thành 10 khóa học."
+      },
+      "course_explorer": {
+        "name": "Khám phá khóa học",
+        "description": "Hoàn thành khóa học đầu tiên."
+      },
+      "culture_explorer": {
+        "name": "Khám phá văn hóa",
+        "description": "Hoàn thành 10 bài học về văn hóa."
+      },
+      "dedicated_learner": {
+        "name": "Người học chăm chỉ",
+        "description": "Hoàn thành 10 bài học."
+      },
+      "early_bird": {
+        "name": "Người dậy sớm",
+        "description": "Học vào sáng sớm."
+      },
+      "feedback_friend": {
+        "name": "Bạn hay giúp đỡ",
+        "description": "Giúp đỡ người khác 10 lần."
+      },
+      "first_perfect_score": {
+        "name": "Điểm tuyệt đối ngay lần đầu",
+        "description": "Đạt 100% ngay lần đầu làm bài đố."
+      },
+      "flawless": {
+        "name": "Hoàn hảo",
+        "description": "Đạt điểm tuyệt đối ở 50 bài đố."
+      },
+      "getting_started": {
+        "name": "Khởi đầu",
+        "description": "Duy trì chuỗi học 3 ngày liên tiếp."
+      },
+      "grammar_guardian": {
+        "name": "Bậc thầy ngữ pháp",
+        "description": "Hoàn thành 20 bài học ngữ pháp."
+      },
+      "knowledge_seeker": {
+        "name": "Ham học hỏi",
+        "description": "Hoàn thành 50 bài học."
+      },
+      "level_100": {
+        "name": "Cấp 100",
+        "description": "Đạt cấp 100."
+      },
+      "level_150": {
+        "name": "Cấp 150",
+        "description": "Đạt cấp 150."
+      },
+      "level_200": {
+        "name": "Cấp 200",
+        "description": "Đạt cấp 200."
+      },
+      "level_25": {
+        "name": "Cấp 25",
+        "description": "Đạt cấp 25."
+      },
+      "level_300": {
+        "name": "Cấp 300",
+        "description": "Đạt cấp 300."
+      },
+      "level_50": {
+        "name": "Cấp 50",
+        "description": "Đạt cấp 50."
+      },
+      "level_500": {
+        "name": "Bất tử",
+        "description": "Đạt cấp 500."
+      },
+      "listening_legend": {
+        "name": "Huyền thoại luyện nghe",
+        "description": "Hoàn thành 50 bài luyện nghe."
+      },
+      "milestone_maker": {
+        "name": "Cột mốc đáng nhớ",
+        "description": "Hoàn thành 50 thử thách hằng ngày."
+      },
+      "month_master": {
+        "name": "Một tháng bền bỉ",
+        "description": "Duy trì chuỗi học 30 ngày liên tiếp."
+      },
+      "night_owl": {
+        "name": "Cú đêm",
+        "description": "Học vào đêm muộn."
+      },
+      "perfectionist": {
+        "name": "Người cầu toàn",
+        "description": "Đạt điểm tuyệt đối ở một bài đố."
+      },
+      "professor": {
+        "name": "Giáo sư",
+        "description": "Hoàn thành 500 bài học."
+      },
+      "quarterly_champion": {
+        "name": "Ba tháng bền bỉ",
+        "description": "Duy trì chuỗi học 90 ngày liên tiếp."
+      },
+      "quiz_champion": {
+        "name": "Nhà vô địch bài đố",
+        "description": "Hoàn thành 10 bài đố."
+      },
+      "scholar": {
+        "name": "Học giả",
+        "description": "Hoàn thành 100 bài học."
+      },
+      "speed_demon": {
+        "name": "Tốc độ chớp nhoáng",
+        "description": "Hoàn thành nhanh 5 bài học."
+      },
+      "two_weeks_strong": {
+        "name": "Hai tuần bền bỉ",
+        "description": "Duy trì chuỗi học 14 ngày liên tiếp."
+      },
+      "vocab_builder": {
+        "name": "Tích lũy từ vựng",
+        "description": "Nắm vững 50 từ."
+      },
+      "vocab_master": {
+        "name": "Bậc thầy từ vựng",
+        "description": "Nắm vững 100 từ."
+      },
+      "voice_beginner": {
+        "name": "Bắt đầu luyện nói",
+        "description": "Hoàn thành 10 lượt luyện nói."
+      },
+      "voice_talent": {
+        "name": "Tài năng nói",
+        "description": "Hoàn thành 100 lượt luyện nói."
+      },
+      "walking_dictionary": {
+        "name": "Từ điển sống",
+        "description": "Nắm vững 500 từ."
+      },
+      "writing_wizard": {
+        "name": "Phù thủy viết lách",
+        "description": "Hoàn thành 20 bài luyện viết."
+      },
+      "xp_champion": {
+        "name": "Nhà vô địch XP",
+        "description": "Tích lũy tổng cộng 10.000 XP."
+      },
+      "xp_hunter": {
+        "name": "Thợ săn XP",
+        "description": "Tích lũy tổng cộng 500 XP."
+      },
+      "xp_legend": {
+        "name": "Huyền thoại XP",
+        "description": "Tích lũy tổng cộng 50.000 XP."
+      },
+      "xp_warrior": {
+        "name": "Chiến binh XP",
+        "description": "Tích lũy tổng cộng 2.000 XP."
+      },
+      "year_legend": {
+        "name": "Một năm huyền thoại",
+        "description": "Duy trì chuỗi học 365 ngày liên tiếp."
+      }
+    }
   },
   "profile": {
     "correctEmail": "Sửa địa chỉ email",
@@ -1022,7 +1323,6 @@
     "noScoreYet": "Chưa có điểm",
     "yourProficiency": "Trình độ của bạn",
     "levelJourney": "Hành trình trình độ",
-    "levelJourneyEmpty": "Chưa có thay đổi trình độ nào. Hãy tiếp tục luyện tập để lên cấp.",
     "levelStart": "Bắt đầu ở {level}",
     "levelPromoted": "Lên cấp từ {from}",
     "levelDemoted": "Hạ cấp từ {from}",
@@ -1030,7 +1330,6 @@
     "levelPlaced": "Xếp lớp ở {level}",
     "levelTestRule": "Trình độ chỉ thay đổi khi bạn vượt qua bài kiểm tra trình độ.",
     "levelTestReady": "Làm bài kiểm tra {level}",
-    "levelTestTake": "Làm bài kiểm tra",
     "proficiencyUnlockHint": "Điểm của bạn sẽ hiển thị sau khi hoàn thành vài bài học. Bắt đầu học ngay!",
     "proficiencyUnlockThreshold": "Điểm của bạn sẽ được mở khóa sau khoảng {count} bài học",
     "productiveSkillsNotMeasured": "Dựa trên các câu trả lời do máy chủ chấm điểm. Kỹ năng nói và viết chưa được đo lường.",
@@ -1048,11 +1347,7 @@
     "levelSelfSet": "Đã chọn {level}"
   },
   "progress": {
-    "streakRestoresLeft": "Lượt khôi phục chuỗi còn lại trong tháng: {count}",
-    "streakRestoreHint": "Bạn có thể khôi phục lại chuỗi {days} ngày cũ! Bạn còn {count} lượt khôi phục trong tháng này.",
-    "streakRestoreSuccess": "Đã khôi phục chuỗi thành công!",
     "syncRetry": "Chưa cập nhật được tiến độ. Đang hiển thị dữ liệu đã lưu gần nhất.",
-    "streakRestoreButton": "Khôi phục chuỗi ({days} ngày)",
     "title": "Tiến độ của tôi",
     "loadingProgress": "Đang tải tiến độ...",
     "noProgressDataAvailable": "Không có dữ liệu tiến độ",
@@ -1212,7 +1507,14 @@
     },
     "markReadFailed": "Không đánh dấu đã đọc được. Vui lòng thử lại.",
     "deleteFailed": "Không xóa được thông báo. Vui lòng thử lại.",
-    "restoreFailed": "Không khôi phục được thông báo. Vui lòng thử lại."
+    "restoreFailed": "Không khôi phục được thông báo. Vui lòng thử lại.",
+    "adminGiftTitle": "Quà tặng từ LexiLingo",
+    "adminGiftBody": "Bạn nhận được {gift}. Lời nhắn: {reason}",
+    "adminGiftGems": "{amount} ngọc",
+    "adminGiftCourse": "khóa học {name}",
+    "adminGiftItem": "{quantity} × {name}",
+    "newFollowerTitle": "Người theo dõi mới",
+    "newFollowerBody": "{name} đã bắt đầu theo dõi bạn."
   },
   "errors": {
     "networkError": "Lỗi kết nối mạng",
@@ -1386,11 +1688,7 @@
     "goalQuestion": "Mục tiêu của bạn là gì?",
     "goalSubtitle": "Chúng tôi sẽ điều chỉnh trải nghiệm học dựa trên lựa chọn của bạn.",
     "levelQuestion": "Trình độ hiện tại của bạn là gì?",
-    "levelSubtitle": "Điều này giúp chúng tôi thiết lập độ khó phù hợp ngay từ đầu.",
-    "interestQuestion": "Bạn thích chủ đề nào nhất?",
-    "interestSubtitle": "Chúng tôi sẽ ưu tiên các bài học xoay quanh sở thích của bạn.",
     "continueBtn": "Tiếp tục",
-    "createPlan": "Tạo kế hoạch của tôi",
     "goalCareer": "Sự nghiệp",
     "goalTravel": "Du lịch",
     "goalExams": "Thi cử",
@@ -1400,12 +1698,7 @@
     "levelB1": "B1 - Trung cấp",
     "levelB2": "B2 - Trên trung cấp",
     "levelC1": "C1 - Nâng cao",
-    "interestDailyLife": "Cuộc sống hàng ngày & xã hội",
-    "interestTechnology": "Công nghệ & đổi mới",
-    "interestCulture": "Văn hóa & giải trí",
-    "interestCareer": "Phát triển sự nghiệp & phỏng vấn",
     "levelC2": "C2 - Thành thạo",
-    "notSureTakeTest": "Chưa chắc? Làm bài kiểm tra xếp lớp",
     "startLesson": "Bắt đầu bài học đầu tiên",
     "startingTitle": "Đang chuẩn bị bài học đầu tiên",
     "startingSubtitle": "Đang chọn khóa học phù hợp với trình độ của bạn.",
@@ -1555,8 +1848,6 @@
   "practiceLab": {
     "title": "Phòng luyện tập",
     "shortTitle": "Luyện tập",
-    "heroTitle": "Luyện theo kỹ năng",
-    "heroSubtitle": "Chọn đúng kỹ năng muốn cải thiện, hoặc theo các vùng cần tập trung từ hồ sơ CEFR của bạn.",
     "currentLevel": "Trình độ hiện tại",
     "recommended": "Kỹ năng trọng tâm",
     "recommendedTitle": "Gợi ý luyện tập",
@@ -1565,7 +1856,6 @@
     "allSkillsTitle": "Tất cả phòng luyện",
     "allSkillsSubtitle": "Vào nhanh chế độ luyện tập bằng bài học, game, audio và Lexi hiện có.",
     "focus": "Trọng tâm",
-    "premiumOnly": "Premium",
     "premiumLockedSubtitle": "Mở khóa luyện viết nâng cao với Lexi bằng Premium.",
     "unlockPremium": "Mở khóa Premium",
     "ielts": {
@@ -1646,7 +1936,10 @@
     "reopen": "Mở lại",
     "delete": "Xóa",
     "deleteTitle": "Xóa lỗi sai?",
-    "deleteMessage": "Mục này sẽ bị xóa khỏi sổ lỗi sai."
+    "deleteMessage": "Mục này sẽ bị xóa khỏi sổ lỗi sai.",
+    "topicChat": "Trò chuyện theo chủ đề",
+    "lexiChat": "Trò chuyện với Lexi",
+    "grammarQuizTopic": "{game} – {topic}"
   },
   "assessment": {
     "placementTest": "Bài kiểm tra trình độ",
@@ -1715,9 +2008,24 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Nhân điểm cuối lượt chơi.",
-    "itemNames": {"hintPack": "Gói gợi ý ({count})", "heartRefill": "Hồi đầy tim", "xpBoost": "{multiplier}x XP ({hours} giờ)", "streakFreeze": "Đóng băng chuỗi", "streakFreezePack": "Gói đóng băng chuỗi ({count})"},
-    "itemDescriptions": {"hintPack": "Thêm {count} gợi ý cho bài học đang làm", "heartRefill": "Hồi bài học đang làm lên {hearts} tim", "xpBoost": "Nhận {multiplier}x XP trong {hours} giờ", "streakFreeze": "Thêm {count} lượt đóng băng chuỗi"},
-    "boostChip": {"freeze": "Đóng băng", "hearts": "Tim", "hints": "Gợi ý"},
+    "itemNames": {
+      "hintPack": "Gói gợi ý ({count})",
+      "heartRefill": "Hồi đầy tim",
+      "xpBoost": "{multiplier}x XP ({hours} giờ)",
+      "streakFreeze": "Đóng băng chuỗi",
+      "streakFreezePack": "Gói đóng băng chuỗi ({count})"
+    },
+    "itemDescriptions": {
+      "hintPack": "Thêm {count} gợi ý cho bài học đang làm",
+      "heartRefill": "Hồi bài học đang làm lên {hearts} tim",
+      "xpBoost": "Nhận {multiplier}x XP trong {hours} giờ",
+      "streakFreeze": "Thêm {count} lượt đóng băng chuỗi"
+    },
+    "boostChip": {
+      "freeze": "Đóng băng",
+      "hearts": "Tim",
+      "hints": "Gợi ý"
+    },
     "skipTokenDescription": "Bỏ qua từ hoặc câu hỏi và giữ XP lượt đó.",
     "luckyCloverDescription": "{chance}% cơ hội giữ XP cho câu trả lời sai tiếp theo.",
     "pairSwapDescription": "Ghép sẵn một cặp còn lại trong Ghép cặp.",
@@ -1756,7 +2064,6 @@
     "verifyEmailAction": "Gửi lại email",
     "soldOut": "HẾT HÀNG",
     "stockLeft": "CÒN {count}",
-    "boost": "Tăng tốc",
     "useEverywhere": "×{multiplier} XP từ bài học, ôn từ, trò chơi và đọc/nghe",
     "useForStreak": "Giữ chuỗi ngày vào hôm bạn lỡ học",
     "useBundle": "Vật phẩm trong gói vào thẳng kho đồ",
@@ -1800,7 +2107,9 @@
       "amethyst": "Thạch anh tím",
       "master": "Bậc thầy",
       "diamond": "Kim cương"
-    }
+    },
+    "you": "BẠN",
+    "leagueName": "Giải hạng {rank}"
   },
   "newsQuiz": {
     "title": "Bài kiểm tra đọc hiểu",
@@ -2025,7 +2334,6 @@
       "statusHearing": "Đang nghe bạn nói…",
       "statusThinking": "Lexi đang suy nghĩ…",
       "statusSpeaking": "Lexi đang nói — chạm để ngắt",
-      "tapToInterrupt": "Chạm để ngắt",
       "endSession": "Kết thúc trò chuyện giọng nói",
       "retry": "Chạm nút để thử lại",
       "replay": "Nghe lại câu trả lời gần nhất của Lexi",
@@ -2314,7 +2622,6 @@
     "dailyXpToday": "{current} XP hôm nay",
     "weeklyXp": "{xp} tuần này",
     "percentToNextLevel": "{percent}% đến cấp tiếp theo",
-    "fillBlankChallenge": "Hoàn thành 5 câu điền vào chỗ trống",
     "completeTodayChallenge": "Hoàn thành thử thách hôm nay",
     "answerFeedback": {
       "correctTitle": "Chính xác!",
@@ -2327,7 +2634,6 @@
       "ruleLabel": "Quy tắc ngữ pháp",
       "meaningLabel": "Nghĩa",
       "next": "Câu tiếp theo",
-      "nextWord": "Từ tiếp theo",
       "seeResults": "Xem kết quả"
     },
     "type": {
@@ -2395,7 +2701,8 @@
     },
     "boughtNotUsed": "Chưa xác nhận được vật phẩm đã dùng hay chưa. Hãy kiểm tra kho đồ.",
     "cloverSaved": "Cỏ bốn lá đã giữ XP",
-    "shieldUsed": "Khiên đã đỡ một lỗi"
+    "shieldUsed": "Khiên đã đỡ một lỗi",
+    "streakLabel": "chuỗi ngày"
   },
   "learning": {
     "checkAnswer": "Kiểm tra đáp án",
@@ -2488,7 +2795,10 @@
     "noArticles": "Không tìm thấy bài viết",
     "byAuthor": "Bởi {author}",
     "vocabularyToLearn": "Từ vựng cần học",
-    "noContent": "Không có nội dung.",    "excerptOnly": "Bài này chỉ hiển thị phần trích.",    "readOriginal": "Đọc bài gốc tại {}",    "openOriginalFailed": "Không mở được bài gốc.",
+    "noContent": "Không có nội dung.",
+    "excerptOnly": "Bài này chỉ hiển thị phần trích.",
+    "readOriginal": "Đọc bài gốc tại {}",
+    "openOriginalFailed": "Không mở được bài gốc.",
     "takeQuiz": "Làm bài kiểm tra hiểu bài",
     "dictionaryComingSoon": "Tra từ điển sẽ có trong Giai đoạn 6.",
     "saveWord": "Lưu từ",
@@ -2632,7 +2942,10 @@
     "savedWord": "Đã lưu \"{}\" vào sổ từ vựng.",
     "addToFlashcards": "Thêm vào thẻ ghi nhớ",
     "addedToFlashcardsShort": "Đã thêm vào thẻ ghi nhớ!",
-    "wordOfDayShare": "📖 Từ của ngày: \"{word}\"\n{details}\n\nHọc tiếng Anh cùng LexiLingo!"
+    "wordOfDayShare": "📖 Từ của ngày: \"{word}\"\n{details}\n\nHọc tiếng Anh cùng LexiLingo!",
+    "pronunciationAmazing": "Tuyệt vời",
+    "pronunciationGood": "Tốt",
+    "pronunciationTryAgain": "Thử lại nhé"
   },
   "legal": {
     "privacy_title": "Chính sách bảo mật",
@@ -2749,7 +3062,6 @@
     "audioUnavailable": "Không có âm thanh.",
     "nothingTranscribed": "Không nhận ra được lời nào. Hãy thử lại.",
     "transcribeFailed": "Không thể chuyển bản ghi thành văn bản.",
-    "micPermissionRequired": "Cần cấp quyền micro để ghi âm.",
     "testsTitle": "Đề luyện thi IELTS",
     "yourResults": "Kết quả của bạn",
     "availableTests": "Đề thi có sẵn",
@@ -3393,13 +3705,6 @@
     }
   },
   "adminUi": {
-    "login": {
-      "adminConsole": "TRANG QUẢN TRỊ",
-      "adminLogin": "Đăng nhập quản trị",
-      "ngNhPBNg": "Đăng nhập bằng tài khoản Google admin của bạn.",
-      "ngNhPVI": "Đăng nhập với Google",
-      "googleOauthAdminOnlySecured": "Google OAuth · Admin only · Secured"
-    },
     "dashboard": {
       "keyMetrics": "CHỈ SỐ CHÍNH",
       "active7d": "Hoạt động 7 ngày",
@@ -3420,7 +3725,6 @@
       "analytics": "PHÂN TÍCH",
       "totalUsers": "TỔNG NGƯỜI DÙNG",
       "nActiveInTheLast": "{} hoạt động trong 7 ngày qua",
-      "labelprefixn": "{}{}",
       "n": "{}%",
       "retry": "Thử lại",
       "loadError": "Không thể tải dữ liệu. Kéo xuống để thử lại.",
@@ -3464,32 +3768,69 @@
       "difficulty": "Độ khó",
       "points": "Điểm",
       "retry": "Thử lại",
-      "noExercisesYet": "Chưa có bài tập"
+      "noExercisesYet": "Chưa có bài tập",
+      "loadFailed": "Không tải được bài tập của bài học.",
+      "saveFailedReason": "Không thể lưu: {reason}",
+      "saveFailed": "Không lưu được bài tập của bài học.",
+      "saving": "Đang lưu",
+      "save": "Lưu",
+      "noQuestion": "Chưa có nội dung câu hỏi",
+      "nonnegative": "Nhập số từ 0 trở lên",
+      "difficultyRange": "Nhập số từ 1 đến 5",
+      "pairMinimum": "Nhập ít nhất 2 cặp, mỗi cặp một dòng",
+      "pairFormat": "Mỗi dòng phải có dạng \"từ: mục tương ứng\"",
+      "pairComma": "Cặp từ không được chứa dấu phẩy",
+      "editExercise": "Chỉnh sửa bài tập",
+      "categoryPairs": "Mỗi dòng một cặp — từ: nhóm",
+      "meaningPairs": "Mỗi dòng một cặp — từ: nghĩa",
+      "correctSentence": "Câu đúng (ngân hàng từ được tạo từ câu này)",
+      "correctAnswer": "Đáp án đúng",
+      "type": {
+        "multiple_choice": "Trắc nghiệm",
+        "true_or_false": "Đúng hoặc sai",
+        "fill_in_the_blank": "Điền vào chỗ trống",
+        "arrange_the_sentence": "Sắp xếp câu",
+        "translation_choice": "Chọn bản dịch",
+        "dialogue_completion": "Hoàn thành đoạn hội thoại",
+        "collocation_choice": "Chọn cụm từ đi kèm",
+        "dictation": "Nghe chép chính tả",
+        "grammar_correction": "Sửa lỗi ngữ pháp",
+        "image_based_choice": "Chọn dựa vào hình ảnh",
+        "listen_and_choose": "Nghe và chọn",
+        "match_word_to_meaning": "Nối từ với nghĩa",
+        "vocabulary_flashcard": "Thẻ từ vựng",
+        "pronunciation_practice": "Luyện phát âm",
+        "reading_comprehension": "Đọc hiểu",
+        "short_writing_answer": "Viết câu trả lời ngắn",
+        "speaking_repeat": "Nói lặp lại",
+        "categorization": "Phân loại",
+        "cognitive_fluidity": "Luyện phản xạ"
+      }
     },
     "settings": {
       "settings": "Cài đặt",
-      "manageYourAdministratorProfileAnd": "Manage your administrator profile and platform configuration.",
+      "manageYourAdministratorProfileAnd": "Quản lý hồ sơ quản trị viên và cấu hình nền tảng.",
       "fullName": "HỌ VÀ TÊN",
       "emailAddress": "ĐỊA CHỈ EMAIL",
       "notifications": "Thông báo",
-      "systemAlerts": "System Alerts",
-      "criticalInfrastructureUpdates": "Critical infrastructure updates",
-      "userReports": "User Reports",
-      "newCurriculumFeedback": "New curriculum feedback",
-      "emailDigest": "Email Digest",
-      "weeklyPerformanceAnalytics": "Weekly performance analytics",
-      "securityAccess": "Security & Access",
-      "changePassword": "Change Password",
-      "lastUpdated32DaysAgo": "Last updated 32 days ago",
-      "twoFactorAuth": "Two-Factor Auth",
-      "authenticatorAppEnabled": "Authenticator app enabled",
-      "activeSessions": "ACTIVE SESSIONS",
-      "currentSession": "Current Session",
-      "active2HoursAgo": "Active 2 hours ago",
-      "switchToUserZone": "Switch to User Zone",
-      "openLexilingoAsALearner": "Open LexiLingo as a learner",
-      "switch": "SWITCH",
-      "yourDualAccount": "Your dual account",
+      "systemAlerts": "Cảnh báo hệ thống",
+      "criticalInfrastructureUpdates": "Cập nhật quan trọng về hạ tầng",
+      "userReports": "Báo cáo từ người dùng",
+      "newCurriculumFeedback": "Phản hồi mới về chương trình học",
+      "emailDigest": "Email tổng hợp",
+      "weeklyPerformanceAnalytics": "Thống kê hiệu suất hằng tuần",
+      "securityAccess": "Bảo mật và quyền truy cập",
+      "changePassword": "Đổi mật khẩu",
+      "lastUpdated32DaysAgo": "Cập nhật lần cuối 32 ngày trước",
+      "twoFactorAuth": "Xác thực hai yếu tố",
+      "authenticatorAppEnabled": "Đã bật ứng dụng xác thực",
+      "activeSessions": "PHIÊN ĐĂNG NHẬP ĐANG HOẠT ĐỘNG",
+      "currentSession": "Phiên hiện tại",
+      "active2HoursAgo": "Hoạt động 2 giờ trước",
+      "switchToUserZone": "Chuyển sang khu vực học viên",
+      "openLexilingoAsALearner": "Mở LexiLingo với tư cách học viên",
+      "switch": "CHUYỂN",
+      "yourDualAccount": "Tài khoản quản trị và học viên",
       "yourAdminAccountIsLinked": "Tài khoản admin của bạn được liên kết với hồ sơ học viên LexiLingo. Mở ứng dụng LexiLingo trên thiết bị để tiếp tục với tư cách học viên — bạn sẽ tự đăng nhập nếu dùng cùng email.",
       "dismiss": "Bỏ qua",
       "appearance": "Giao diện & Nền",
@@ -3523,6 +3864,36 @@
       "thisSectionIsOnlyAccessible": "Mục này chỉ dành cho Super Admin.",
       "dashboardUnavailable": "Không tải được bảng điều khiển",
       "retry": "Thử lại"
+    },
+    "smartFields": {
+      "color": {
+        "emerald": "Xanh lục bảo",
+        "blue": "Xanh dương",
+        "brandOrange": "Cam thương hiệu",
+        "amber": "Hổ phách",
+        "violet": "Tím",
+        "teal": "Xanh ngọc",
+        "rose": "Hồng",
+        "red": "Đỏ",
+        "sky": "Xanh da trời",
+        "navy": "Xanh navy",
+        "deepTeal": "Xanh ngọc đậm",
+        "green": "Xanh lá"
+      },
+      "icon": {
+        "menu_book": "Sách",
+        "psychology": "Từ vựng",
+        "chat": "Hội thoại",
+        "work": "Công việc",
+        "flight": "Du lịch",
+        "mic": "Nói",
+        "headphones": "Nghe",
+        "edit": "Viết",
+        "star": "Thi cử / Ngôi sao",
+        "school": "Học thuật",
+        "category": "Tổng quát"
+      },
+      "tagHint": "ngữ pháp, sơ cấp, ielts..."
     }
   },
   "learningEval": {

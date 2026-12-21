@@ -34,7 +34,7 @@ void main() {
 
       expect(entries, hasLength(1));
       expect(entries.single.sourceType, 'game_fill_blank');
-      expect(entries.single.sourceTitle, 'Fill in the Blank');
+      expect(entries.single.sourceTitle, 'game_fill_blank');
       expect(entries.single.question, 'She ___ to school every day.');
       expect(entries.single.selectedAnswer, 'go');
       expect(entries.single.correctAnswer, 'goes');
@@ -67,7 +67,7 @@ void main() {
       final entries = await repository.getEntries();
 
       expect(entries.single.sourceType, 'game_grammar_quiz');
-      expect(entries.single.sourceTitle, 'Grammar Quiz - Modal Verbs');
+      expect(entries.single.sourceTitle, 'game_grammar_quiz:Modal Verbs');
       expect(entries.single.skill, 'modal_verbs');
       expect(entries.single.explanation, 'Should is used for advice.');
     });

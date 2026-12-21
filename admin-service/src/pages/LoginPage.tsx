@@ -15,6 +15,7 @@ export const LoginPage = () => {
   const isGsiInitialized = useRef(false);
   const [gsiReady, setGsiReady] = useState(false);
   const { t } = useI18n();
+  const [heroBefore, heroAfter] = t.loginExtras.heroTitle.split("{emphasis}");
   const { theme } = useTheme();
 
   const handleGoogleCallback = useCallback(
@@ -118,7 +119,7 @@ export const LoginPage = () => {
           target="_blank"
           rel="noreferrer"
           aria-label="GitHub"
-          title="GitHub Repository"
+          title={t.loginExtras.githubRepository}
         >
           {/* GitHub */}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
@@ -134,8 +135,8 @@ export const LoginPage = () => {
           href="/docs"
           target="_blank"
           rel="noreferrer"
-          aria-label="Docs"
-          title="Documentation"
+          aria-label={t.loginExtras.docs}
+          title={t.loginExtras.documentation}
         >
           {/* Book / Docs */}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -143,7 +144,7 @@ export const LoginPage = () => {
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
             <path d="M8 7h8M8 11h6" />
           </svg>
-          <span>Docs</span>
+          <span>{t.loginExtras.docs}</span>
         </a>
 
         <div className="login-topbar-sep" />
@@ -154,13 +155,13 @@ export const LoginPage = () => {
           target="_blank"
           rel="noreferrer"
           aria-label="Hugging Face"
-          title="Hugging Face Models"
+          title={t.loginExtras.huggingFaceModels}
         >
           {/* Hugging Face emoji-style icon */}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm-1 13.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm-3.5-1a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm7 0a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm1.07-4.36a5.28 5.28 0 0 1-7.14 0 .75.75 0 1 1 1.01-1.11 3.78 3.78 0 0 0 5.12 0 .75.75 0 0 1 1.01 1.11z" />
           </svg>
-          <span>HF Models</span>
+          <span>{t.loginExtras.hfModels}</span>
         </a>
 
         <div className="login-topbar-sep" />
@@ -168,15 +169,15 @@ export const LoginPage = () => {
         <a
           className="login-topbar-link"
           href="mailto:support@lexilingo.me"
-          aria-label="Email"
-          title="Contact"
+          aria-label={t.loginExtras.email}
+          title={t.loginExtras.contact}
         >
           {/* Mail */}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <rect x="2" y="4" width="20" height="16" rx="2" />
             <path d="m2 7 10 7 10-7" />
           </svg>
-          <span>Contact</span>
+          <span>{t.loginExtras.contact}</span>
         </a>
 
         <div className="login-topbar-sep" />
@@ -187,7 +188,7 @@ export const LoginPage = () => {
           target="_blank"
           rel="noreferrer"
           aria-label="Discord"
-          title="Discord Community"
+          title={t.loginExtras.discordCommunity}
         >
           {/* Discord */}
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
@@ -203,15 +204,14 @@ export const LoginPage = () => {
 
       {/* Hero text — left side */}
       <div className="login-hero">
-        <p className="login-hero-eyebrow">AI-Powered English Learning</p>
+        <p className="login-hero-eyebrow">{t.loginExtras.eyebrow}</p>
         <h2 className="login-hero-title">
-          Empower every<br />
-          learner with <span className="login-hero-accent">intelligent</span><br />
-          guidance
+          {heroBefore}
+          <span className="login-hero-accent">{t.loginExtras.heroEmphasis}</span>
+          {heroAfter}
         </h2>
         <p className="login-hero-desc">
-          Adaptive lessons, real-time pronunciation feedback,
-          and a knowledge graph that grows with each student.
+          {t.loginExtras.heroDescription}
         </p>
         <div className="login-hero-features">
           <div className="login-hero-feature">
@@ -220,7 +220,7 @@ export const LoginPage = () => {
                 <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
             </span>
-            <span>Personalized learning paths</span>
+            <span>{t.loginExtras.personalized}</span>
           </div>
           <div className="login-hero-feature">
             <span
@@ -235,7 +235,7 @@ export const LoginPage = () => {
                 <path d="M12 2a10 10 0 1 0 10 10" /><path d="M12 6v6l4 2" />
               </svg>
             </span>
-            <span>Spaced-repetition vocabulary</span>
+            <span>{t.loginExtras.spacedRepetition}</span>
           </div>
           <div className="login-hero-feature">
             <span className="login-hero-feature-icon">
@@ -244,23 +244,23 @@ export const LoginPage = () => {
                 <path d="M8.56 2.75c4.37 6.03 6.02 9.42 8.03 17.72m2.54-15.38c-3.72 4.35-8.94 5.66-16.88 5.85m19.5 1.9c-3.5-.93-6.63-.82-8.94 0-2.58.92-5.01 2.86-7.44 6.32" />
               </svg>
             </span>
-            <span>Multi-language AI tutor (Qwen · Gemini)</span>
+            <span>{t.loginExtras.tutor}</span>
           </div>
         </div>
         <div className="login-hero-stats">
           <div className="login-hero-stat">
             <span className="login-hero-stat-num">50K+</span>
-            <span className="login-hero-stat-label">Learners</span>
+            <span className="login-hero-stat-label">{t.loginExtras.learners}</span>
           </div>
           <div className="login-hero-stat-divider" />
           <div className="login-hero-stat">
             <span className="login-hero-stat-num">200+</span>
-            <span className="login-hero-stat-label">Lessons</span>
+            <span className="login-hero-stat-label">{t.loginExtras.lessons}</span>
           </div>
           <div className="login-hero-stat-divider" />
           <div className="login-hero-stat">
             <span className="login-hero-stat-num" style={{ color: "var(--accent-2)" }}>98%</span>
-            <span className="login-hero-stat-label">Satisfaction</span>
+            <span className="login-hero-stat-label">{t.loginExtras.satisfaction}</span>
           </div>
         </div>
       </div>
@@ -277,7 +277,7 @@ export const LoginPage = () => {
             </div>
             <div>
               <div className="login-brand-title">LexiLingo</div>
-              <div className="login-brand-sub">Admin Console</div>
+              <div className="login-brand-sub">{t.login.subtitle}</div>
             </div>
           </div>
         </div>

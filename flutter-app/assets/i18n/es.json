@@ -42,9 +42,6 @@
     "available": "Jugar ahora",
     "earned": "Unidad completada · +{count} gemas",
     "bonusEarned": "Premio · +{count} gemas",
-    "finish": "Completa la unidad para ganar {count} gemas",
-    "replay": "Vuelve a aprobar una lección para ganar {count} gemas",
-    "play": "Juega por {count} gemas más",
     "game": "Premio opcional",
     "rules": "Acierta 3 de 5 palabras para ganar el premio una vez. Las omitidas no cuentan, ni con una ficha.",
     "back": "Volver a la ruta",
@@ -89,8 +86,6 @@
     "offline": "Estás sin conexión",
     "filter": "Filtrar",
     "streak": "Racha",
-    "minimize": "Minimizar",
-    "maximize": "Maximizar",
     "submit": "Enviar",
     "copiedToClipboard": "¡Copiado al portapapeles!",
     "tapAnywhereToContinue": "Toca en cualquier lugar para continuar",
@@ -183,9 +178,6 @@
     "passwordMismatch": "Las contraseñas no coinciden",
     "googleAccountHint": "Si esta cuenta usa Google, toca Google abajo.",
     "errInvalidCredentials": "Correo o contraseña incorrectos",
-    "errAlreadyExists": "Ese correo o nombre de usuario ya está en uso",
-    "errValidation": "Algunos datos no son válidos. Compruébalos de nuevo.",
-    "errNetwork": "Sin conexión de red. Inténtalo de nuevo.",
     "errRateLimited": "Demasiados intentos. Espera un momento.",
     "errEmailTaken": "Este correo ya tiene una cuenta. Inicia sesión o usa otro correo.",
     "errUsernameTaken": "Ese nombre de usuario ya está en uso. Inténtalo de nuevo o inicia sesión si ya tienes cuenta.",
@@ -235,7 +227,6 @@
     "resetLinkInvalid": "Este enlace falta, ha caducado o ya se usó. Solicita uno nuevo desde Olvidé mi contraseña en la aplicación LexiLingo."
   },
   "home": {
-    "wordsLeftToReview": "palabras por repasar",
     "greeting": "¡Hola, {name}!",
     "dailyGoal": "Meta diaria",
     "dailyXpGoal": "Objetivo de XP diario",
@@ -409,8 +400,6 @@
     "setTime": "Establecer hora",
     "todayPlan": {
       "title": "Plan de hoy",
-      "subtitle": "Una ruta enfocada hacia tus próximas tareas",
-      "footer": "Creado a partir de tus repasos, cursos, habilidades y retos.",
       "viewAll": "Ver plan",
       "heroTitle": "Tu ruta de estudio está lista",
       "heroSubtitle": "Termina la siguiente tarea corta y deja que LexiLingo te guíe a la práctica adecuada.",
@@ -451,7 +440,6 @@
       "doneAction": "Hecho",
       "chatAction": "Chatear"
     },
-    "recommendedForYou": "Recomendado para ti",
     "nextUp": "A continuación",
     "discover": "Descubrir",
     "discoverSubtitle": "Selección para tu nivel {level}",
@@ -502,7 +490,6 @@
     "enrollFailed": "No se pudo inscribir",
     "discoverCourses": "Descubrir cursos",
     "exploreCourses": "Explora los cursos",
-    "exploreSubtitle": "¡Aprende inglés, paso a paso!",
     "searchPlaceholder": "Buscar cursos...",
     "filterCourses": "Filtrar cursos",
     "noCourses": "Aún no hay cursos en esta categoría",
@@ -554,7 +541,12 @@
       "general-english": "Inglés general",
       "cultural-english": "Inglés y cultura",
       "academic-english": "Inglés académico"
-    }
+    },
+    "offlineRoadmap": "Ruta de aprendizaje",
+    "offlineRoadmapDescription": "Completa las lecciones en orden para avanzar mejor.",
+    "offlineGeneral": "General",
+    "offlineLearningTrack": "Ruta de aprendizaje de {name}",
+    "offlineEnrolled": "Inscripción completada (modo sin conexión)."
   },
   "lesson": {
     "review": {
@@ -799,7 +791,6 @@
     "recognitionFailed": "El reconocimiento de voz falló. Inténtalo de nuevo.",
     "recognitionUnsupported": "Este navegador o dispositivo no admite el reconocimiento de voz.",
     "textRequired": "Primero escribe un texto.",
-    "transcribeFailed": "No se pudo transcribir la grabación. Inténtalo de nuevo.",
     "recordingStartFailed": "No se pudo iniciar la grabación. Inténtalo de nuevo.",
     "recordingStopFailed": "No se pudo detener la grabación. Inténtalo de nuevo.",
     "playbackFailed": "No se pudo reproducir el audio. Inténtalo de nuevo.",
@@ -814,7 +805,6 @@
     }
   },
   "chat": {
-    "loadMore": "Cargar más...",
     "placeholder": "Escribe un mensaje...",
     "send": "Enviar",
     "thinking": "Pensando...",
@@ -863,9 +853,6 @@
       "other": "Otro"
     },
     "practiceThisAction": "Practicar",
-    "correctionSuggestion": "Deberías cambiar «{incorrect}» por «{correction}». ",
-    "correctionExplanation": "{explanation} (usa el presente continuo para una acción en curso).",
-    "naturalSentencePraise": "¡Muy bien! Tu frase suena muy natural.",
     "learningHintsCount": {
       "one": "{} consejo de aprendizaje",
       "other": "{} consejos de aprendizaje"
@@ -910,7 +897,321 @@
     "rarityRare": "Raro",
     "rarityEpic": "Épico",
     "rarityLegendary": "Legendario",
-    "gemsReward": "+{gems} gemas"
+    "gemsReward": "+{gems} gemas",
+    "catalog": {
+      "game_starter": {
+        "name": "Primer juego",
+        "description": "Completa tu primer juego."
+      },
+      "game_adept": {
+        "name": "Jugador experto",
+        "description": "Completa 25 juegos."
+      },
+      "game_champion": {
+        "name": "Campeón de los juegos",
+        "description": "Completa 100 juegos."
+      },
+      "review_starter": {
+        "name": "Primer repaso",
+        "description": "Repasa 10 palabras distintas."
+      },
+      "review_keeper": {
+        "name": "Maestro del repaso",
+        "description": "Repasa 100 palabras distintas."
+      },
+      "news_starter": {
+        "name": "Primeras noticias",
+        "description": "Completa tu primer cuestionario de noticias."
+      },
+      "news_explorer": {
+        "name": "Explorador de noticias",
+        "description": "Completa 10 cuestionarios de noticias."
+      },
+      "news_scholar": {
+        "name": "Experto en noticias",
+        "description": "Completa 50 cuestionarios de noticias."
+      },
+      "reading_starter": {
+        "name": "Primeras lecturas",
+        "description": "Completa tu primer cuestionario de capítulo."
+      },
+      "reading_explorer": {
+        "name": "Explorador de libros",
+        "description": "Completa 10 cuestionarios de capítulo."
+      },
+      "reading_scholar": {
+        "name": "Lector erudito",
+        "description": "Completa 50 cuestionarios de capítulo."
+      },
+      "mistake_reviewer": {
+        "name": "Repaso de errores",
+        "description": "Repasa 10 de tus errores."
+      },
+      "mistake_keeper": {
+        "name": "Maestro de la corrección",
+        "description": "Repasa 50 de tus errores."
+      },
+      "podcast_explorer": {
+        "name": "Explorador de pódcasts",
+        "description": "Escucha 5 episodios de pódcast distintos."
+      },
+      "podcast_regular": {
+        "name": "Oyente habitual",
+        "description": "Escucha 25 episodios de pódcast distintos."
+      },
+      "video_explorer": {
+        "name": "Explorador de vídeos",
+        "description": "Mira 5 vídeos distintos."
+      },
+      "video_regular": {
+        "name": "Espectador habitual",
+        "description": "Mira 25 vídeos distintos."
+      },
+      "ielts_practice_starter": {
+        "name": "Primeros pasos en IELTS",
+        "description": "Recibe la calificación de tu primer simulacro de IELTS."
+      },
+      "ielts_practice_regular": {
+        "name": "Practicante habitual de IELTS",
+        "description": "Recibe la calificación de 5 simulacros de IELTS."
+      },
+      "ielts_practice_scholar": {
+        "name": "Experto en IELTS",
+        "description": "Recibe la calificación de 20 simulacros de IELTS."
+      },
+      "event_tet": {
+        "name": "Aprendiz del Año Nuevo Lunar",
+        "description": "Estudia durante el Año Nuevo Lunar."
+      },
+      "event_summer": {
+        "name": "Aprendiz de verano",
+        "description": "Estudia durante el verano, de junio a agosto."
+      },
+      "event_halloween": {
+        "name": "Aprendiz de Halloween",
+        "description": "Estudia durante la semana de Halloween."
+      },
+      "pronunciation_master": {
+        "name": "Orador incansable",
+        "description": "Completa 500 intentos de práctica oral."
+      },
+      "first_steps": {
+        "name": "Primeros pasos",
+        "description": "Completa tu primera lección."
+      },
+      "week_warrior": {
+        "name": "Una semana sin parar",
+        "description": "Mantén una racha de 7 días."
+      },
+      "word_collector": {
+        "name": "Coleccionista de palabras",
+        "description": "Añade 100 palabras a tu vocabulario."
+      },
+      "social_butterfly": {
+        "name": "Alma sociable",
+        "description": "Sigue a 10 amigos."
+      },
+      "cefr_a1": {
+        "name": "Certificación A1",
+        "description": "Obtén la certificación del nivel A1 del MCER."
+      },
+      "cefr_a2": {
+        "name": "Certificación A2",
+        "description": "Obtén la certificación del nivel A2 del MCER."
+      },
+      "cefr_b1": {
+        "name": "Certificación B1",
+        "description": "Obtén la certificación del nivel B1 del MCER."
+      },
+      "cefr_b2": {
+        "name": "Certificación B2",
+        "description": "Obtén la certificación del nivel B2 del MCER."
+      },
+      "cefr_c1": {
+        "name": "Certificación C1",
+        "description": "Obtén la certificación del nivel C1 del MCER."
+      },
+      "cefr_c2": {
+        "name": "Certificación C2",
+        "description": "Obtén la certificación del nivel C2 del MCER."
+      },
+      "accuracy_master": {
+        "name": "As de la precisión",
+        "description": "Consigue la puntuación máxima en 10 cuestionarios."
+      },
+      "challenge_crusher": {
+        "name": "Domador de retos",
+        "description": "Completa 10 retos diarios."
+      },
+      "comeback_king": {
+        "name": "Regreso triunfal",
+        "description": "Vuelve después de una pausa y completa una lección."
+      },
+      "conversation_champion": {
+        "name": "Campeón de la conversación",
+        "description": "Completa 20 sesiones de chat."
+      },
+      "course_champion": {
+        "name": "Campeón de los cursos",
+        "description": "Completa 10 cursos."
+      },
+      "course_explorer": {
+        "name": "Explorador de cursos",
+        "description": "Completa tu primer curso."
+      },
+      "culture_explorer": {
+        "name": "Explorador de culturas",
+        "description": "Completa 10 lecciones de cultura."
+      },
+      "dedicated_learner": {
+        "name": "Estudiante aplicado",
+        "description": "Completa 10 lecciones."
+      },
+      "early_bird": {
+        "name": "Madrugador",
+        "description": "Estudia a primera hora de la mañana."
+      },
+      "feedback_friend": {
+        "name": "Compañero servicial",
+        "description": "Ayuda a otras personas 10 veces."
+      },
+      "first_perfect_score": {
+        "name": "Pleno a la primera",
+        "description": "Consigue un 100 % en un cuestionario al primer intento."
+      },
+      "flawless": {
+        "name": "Impecable",
+        "description": "Consigue la puntuación máxima en 50 cuestionarios."
+      },
+      "getting_started": {
+        "name": "Buen comienzo",
+        "description": "Mantén una racha de 3 días."
+      },
+      "grammar_guardian": {
+        "name": "As de la gramática",
+        "description": "Completa 20 lecciones de gramática."
+      },
+      "knowledge_seeker": {
+        "name": "Sed de conocimiento",
+        "description": "Completa 50 lecciones."
+      },
+      "level_100": {
+        "name": "Nivel 100",
+        "description": "Alcanza el nivel 100."
+      },
+      "level_150": {
+        "name": "Nivel 150",
+        "description": "Alcanza el nivel 150."
+      },
+      "level_200": {
+        "name": "Nivel 200",
+        "description": "Alcanza el nivel 200."
+      },
+      "level_25": {
+        "name": "Nivel 25",
+        "description": "Alcanza el nivel 25."
+      },
+      "level_300": {
+        "name": "Nivel 300",
+        "description": "Alcanza el nivel 300."
+      },
+      "level_50": {
+        "name": "Nivel 50",
+        "description": "Alcanza el nivel 50."
+      },
+      "level_500": {
+        "name": "Inmortal",
+        "description": "Alcanza el nivel 500."
+      },
+      "listening_legend": {
+        "name": "Leyenda de la escucha",
+        "description": "Completa 50 lecciones de comprensión oral."
+      },
+      "milestone_maker": {
+        "name": "Un gran logro",
+        "description": "Completa 50 retos diarios."
+      },
+      "month_master": {
+        "name": "Un mes sin parar",
+        "description": "Mantén una racha de 30 días."
+      },
+      "night_owl": {
+        "name": "Ave nocturna",
+        "description": "Estudia a altas horas de la noche."
+      },
+      "perfectionist": {
+        "name": "Perfeccionista",
+        "description": "Consigue la puntuación máxima en un cuestionario."
+      },
+      "professor": {
+        "name": "Profesor",
+        "description": "Completa 500 lecciones."
+      },
+      "quarterly_champion": {
+        "name": "Tres meses sin parar",
+        "description": "Mantén una racha de 90 días."
+      },
+      "quiz_champion": {
+        "name": "Campeón de los cuestionarios",
+        "description": "Completa 10 cuestionarios."
+      },
+      "scholar": {
+        "name": "Erudito",
+        "description": "Completa 100 lecciones."
+      },
+      "speed_demon": {
+        "name": "A toda velocidad",
+        "description": "Completa 5 lecciones rápidamente."
+      },
+      "two_weeks_strong": {
+        "name": "Dos semanas sin parar",
+        "description": "Mantén una racha de 14 días."
+      },
+      "vocab_builder": {
+        "name": "Vocabulario en marcha",
+        "description": "Domina 50 palabras."
+      },
+      "vocab_master": {
+        "name": "Maestro del vocabulario",
+        "description": "Domina 100 palabras."
+      },
+      "voice_beginner": {
+        "name": "Primeros pasos al hablar",
+        "description": "Completa 10 sesiones de práctica oral."
+      },
+      "voice_talent": {
+        "name": "Talento para hablar",
+        "description": "Completa 100 sesiones de práctica oral."
+      },
+      "walking_dictionary": {
+        "name": "Diccionario andante",
+        "description": "Domina 500 palabras."
+      },
+      "writing_wizard": {
+        "name": "Mago de la escritura",
+        "description": "Completa 20 lecciones de expresión escrita."
+      },
+      "xp_champion": {
+        "name": "Campeón de XP",
+        "description": "Acumula 10 000 XP."
+      },
+      "xp_hunter": {
+        "name": "Cazador de XP",
+        "description": "Acumula 500 XP."
+      },
+      "xp_legend": {
+        "name": "Leyenda de XP",
+        "description": "Acumula 50 000 XP."
+      },
+      "xp_warrior": {
+        "name": "Guerrero de XP",
+        "description": "Acumula 2000 XP."
+      },
+      "year_legend": {
+        "name": "Un año legendario",
+        "description": "Mantén una racha de 365 días."
+      }
+    }
   },
   "profile": {
     "correctEmail": "Corregir correo electrónico",
@@ -1022,7 +1323,6 @@
     "noScoreYet": "Aún no hay puntuación",
     "yourProficiency": "Tu competencia",
     "levelJourney": "Recorrido de nivel",
-    "levelJourneyEmpty": "Aún no hay cambios de nivel. Sigue practicando para subir.",
     "levelStart": "Empezaste en {level}",
     "levelPromoted": "Subiste desde {from}",
     "levelDemoted": "Bajaste desde {from}",
@@ -1030,7 +1330,6 @@
     "levelPlaced": "Ubicado en {level}",
     "levelTestRule": "Tu nivel solo cambia cuando apruebas una prueba de nivel.",
     "levelTestReady": "Hacer la prueba de {level}",
-    "levelTestTake": "Hacer la prueba",
     "proficiencyUnlockHint": "Tus puntuaciones se mostrarán después de realizar las primeras lecciones. ¡Empiece a aprender ahora!",
     "proficiencyUnlockThreshold": "Tus puntuaciones se desbloquean después de aproximadamente lecciones {count}",
     "productiveSkillsNotMeasured": "Basado en respuestas calificadas por el servidor. La expresión oral y la escritura aún no se miden.",
@@ -1048,11 +1347,7 @@
     "levelSelfSet": "Elegiste {level}"
   },
   "progress": {
-    "streakRestoresLeft": "Restauraciones de racha restantes este mes: {count}",
-    "streakRestoreHint": "¡Puedes restaurar tu racha anterior de {days} días! Te quedan {count} restauraciones este mes.",
-    "streakRestoreSuccess": "¡Racha restaurada con éxito!",
     "syncRetry": "No se pudo actualizar el progreso. Se muestran los últimos datos guardados.",
-    "streakRestoreButton": "Restaurar racha ({days} días)",
     "title": "Mi progreso",
     "loadingProgress": "Cargando progreso...",
     "noProgressDataAvailable": "No hay datos de progreso disponibles",
@@ -1212,7 +1507,14 @@
     },
     "markReadFailed": "No se pudo marcar como leída. Inténtalo de nuevo.",
     "deleteFailed": "No se pudo eliminar la notificación. Inténtalo de nuevo.",
-    "restoreFailed": "No se pudo restaurar la notificación. Inténtalo de nuevo."
+    "restoreFailed": "No se pudo restaurar la notificación. Inténtalo de nuevo.",
+    "adminGiftTitle": "Un regalo de LexiLingo",
+    "adminGiftBody": "Has recibido {gift}. Mensaje: {reason}",
+    "adminGiftGems": "{amount} gemas",
+    "adminGiftCourse": "un curso: {name}",
+    "adminGiftItem": "{quantity} × {name}",
+    "newFollowerTitle": "Nuevo seguidor",
+    "newFollowerBody": "{name} ha empezado a seguirte."
   },
   "errors": {
     "networkError": "Error de red",
@@ -1386,11 +1688,7 @@
     "goalQuestion": "¿Cuál es tu objetivo?",
     "goalSubtitle": "Adaptaremos tu experiencia de aprendizaje según tu elección.",
     "levelQuestion": "¿Cuál es tu nivel actual?",
-    "levelSubtitle": "Esto nos ayuda a ajustar la dificultad del contenido desde el inicio.",
-    "interestQuestion": "¿Qué temas te gustan más?",
-    "interestSubtitle": "Priorizaremos las lecciones según tus intereses.",
     "continueBtn": "Continuar",
-    "createPlan": "Crear mi plan",
     "goalCareer": "Carrera",
     "goalTravel": "Viajes",
     "goalExams": "Exámenes",
@@ -1400,12 +1698,7 @@
     "levelB1": "B1 - Intermedio",
     "levelB2": "B2 - Intermedio alto",
     "levelC1": "C1 - Avanzado",
-    "interestDailyLife": "Vida diaria y temas sociales",
-    "interestTechnology": "Tecnología e innovación",
-    "interestCulture": "Cultura y entretenimiento",
-    "interestCareer": "Crecimiento profesional y entrevistas",
     "levelC2": "C2 - Maestría",
-    "notSureTakeTest": "¿No estás seguro? Haz la prueba de nivel",
     "startLesson": "Empezar mi primera lección",
     "startingTitle": "Preparando tu primera lección",
     "startingSubtitle": "Estamos eligiendo el curso que encaja con tu nivel.",
@@ -1538,19 +1831,19 @@
     "noQuestionsSubtitle": "Inténtalo de nuevo en un momento."
   },
   "premium": {
-    "title": "(Premium) Go Premium",
-    "subtitle": "(Premium) Unlock the full LexiLingo experience",
-    "feature_unlimited": "(Premium) Unlimited lessons & exercises",
-    "feature_ai": "(Premium) AI tutor with no daily limits",
-    "feature_offline": "(Premium) Download lessons for offline learning",
-    "feature_ads": "(Premium) Remove all ads",
-    "monthly": "(Premium) Monthly — {price}/month",
-    "annual": "(Premium) Annual — {price}/year",
-    "restore": "(Premium) Restore Purchases",
-    "success": "(Premium) Premium unlocked! Enjoy LexiLingo Pro.",
-    "restored": "(Premium) Purchases restored successfully!",
-    "no_purchases": "(Premium) No previous purchases found.",
-    "unavailable": "(Premium) Subscription not available in your region.",
+    "title": "Pásate a Premium",
+    "subtitle": "Descubre todo lo que ofrece LexiLingo",
+    "feature_unlimited": "Lecciones y ejercicios ilimitados",
+    "feature_ai": "Tutor de IA sin límite diario",
+    "feature_offline": "Descarga lecciones para estudiar sin conexión",
+    "feature_ads": "Elimina todos los anuncios",
+    "monthly": "Mensual — {price}/mes",
+    "annual": "Anual — {price}/año",
+    "restore": "Restaurar compras",
+    "success": "¡Premium activado! Disfruta de LexiLingo Pro.",
+    "restored": "¡Se han restaurado tus compras!",
+    "no_purchases": "No se han encontrado compras anteriores.",
+    "unavailable": "La suscripción no está disponible en tu región.",
     "purchaseFailed": "La compra falló. Inténtalo de nuevo."
   },
   "support": {
@@ -1579,9 +1872,24 @@
   },
   "shop": {
     "scoreMultiplierDescription": "Multiplica la puntuación final del juego.",
-    "itemNames": {"hintPack": "Pack de pistas ({count})", "heartRefill": "Recarga de corazones", "xpBoost": "{multiplier}x XP ({hours} h)", "streakFreeze": "Congelación de racha", "streakFreezePack": "Pack de congelaciones de racha ({count})"},
-    "itemDescriptions": {"hintPack": "Añade {count} pistas a tu lección activa", "heartRefill": "Restaura tu lección activa a {hearts} corazones", "xpBoost": "Gana {multiplier}x XP durante {hours} h", "streakFreeze": "Añade {count} a tus congelaciones de racha"},
-    "boostChip": {"freeze": "Congelación", "hearts": "Corazones", "hints": "Pistas"},
+    "itemNames": {
+      "hintPack": "Pack de pistas ({count})",
+      "heartRefill": "Recarga de corazones",
+      "xpBoost": "{multiplier}x XP ({hours} h)",
+      "streakFreeze": "Congelación de racha",
+      "streakFreezePack": "Pack de congelaciones de racha ({count})"
+    },
+    "itemDescriptions": {
+      "hintPack": "Añade {count} pistas a tu lección activa",
+      "heartRefill": "Restaura tu lección activa a {hearts} corazones",
+      "xpBoost": "Gana {multiplier}x XP durante {hours} h",
+      "streakFreeze": "Añade {count} a tus congelaciones de racha"
+    },
+    "boostChip": {
+      "freeze": "Congelación",
+      "hearts": "Corazones",
+      "hints": "Pistas"
+    },
     "skipTokenDescription": "Omite una palabra o pregunta y conserva su XP.",
     "luckyCloverDescription": "{chance}% de probabilidad de conservar la XP del próximo error.",
     "pairSwapDescription": "Completa una pareja restante en Emparejar.",
@@ -1620,7 +1928,6 @@
     "verifyEmailAction": "Reenviar correo",
     "soldOut": "AGOTADO",
     "stockLeft": "QUEDAN {count}",
-    "boost": "Potenciador",
     "useEverywhere": "×{multiplier} XP en lecciones, repasos, juegos y lectura",
     "useForStreak": "Protege tu racha el día que no estudies",
     "useBundle": "Todo el contenido va directo a tu inventario",
@@ -1664,7 +1971,9 @@
       "amethyst": "Amatista",
       "master": "Maestro",
       "diamond": "Diamante"
-    }
+    },
+    "you": "TÚ",
+    "leagueName": "Liga {rank}"
   },
   "newsQuiz": {
     "title": "Prueba de comprensión",
@@ -1889,7 +2198,6 @@
       "statusHearing": "Te estoy escuchando…",
       "statusThinking": "Lexi está pensando…",
       "statusSpeaking": "Lexi está hablando — toca para interrumpir",
-      "tapToInterrupt": "Toca para interrumpir",
       "endSession": "Terminar charla por voz",
       "retry": "Toca el botón para reintentar",
       "replay": "Repetir la última respuesta de Lexi",
@@ -2178,7 +2486,6 @@
     "dailyXpToday": "{current} XP hoy",
     "weeklyXp": "{xp} esta semana",
     "percentToNextLevel": "{percent}% para el siguiente nivel",
-    "fillBlankChallenge": "Completa 5 preguntas de rellenar huecos",
     "completeTodayChallenge": "Completa el reto de hoy",
     "answerFeedback": {
       "correctTitle": "¡Correcto!",
@@ -2191,7 +2498,6 @@
       "ruleLabel": "Regla gramatical",
       "meaningLabel": "Significado",
       "next": "Siguiente pregunta",
-      "nextWord": "Siguiente palabra",
       "seeResults": "Ver resultados"
     },
     "type": {
@@ -2259,7 +2565,8 @@
     },
     "boughtNotUsed": "No se pudo confirmar si se usó el objeto. Revisa tu inventario.",
     "cloverSaved": "El trébol salvó tu XP",
-    "shieldUsed": "El escudo bloqueó un error"
+    "shieldUsed": "El escudo bloqueó un error",
+    "streakLabel": "racha"
   },
   "learning": {
     "checkAnswer": "Verificar respuesta",
@@ -2352,7 +2659,10 @@
     "noArticles": "No se encontraron artículos",
     "byAuthor": "Por {author}",
     "vocabularyToLearn": "Vocabulario para aprender",
-    "noContent": "No hay contenido disponible.",    "excerptOnly": "Este artículo solo se muestra como extracto.",    "readOriginal": "Leer el original en {}",    "openOriginalFailed": "No se pudo abrir el artículo original.",
+    "noContent": "No hay contenido disponible.",
+    "excerptOnly": "Este artículo solo se muestra como extracto.",
+    "readOriginal": "Leer el original en {}",
+    "openOriginalFailed": "No se pudo abrir el artículo original.",
     "takeQuiz": "Tomar prueba de comprensión",
     "dictionaryComingSoon": "La búsqueda de diccionario estará disponible en la Fase 6.",
     "saveWord": "guardar palabra",
@@ -2496,7 +2806,10 @@
     "savedWord": "\"{}\" guardada en tu vocabulario.",
     "addToFlashcards": "Añadir a tarjetas",
     "addedToFlashcardsShort": "¡Añadido a tarjetas!",
-    "wordOfDayShare": "📖 Palabra del día: «{word}»\n{details}\n\n¡Aprende inglés con LexiLingo!"
+    "wordOfDayShare": "📖 Palabra del día: «{word}»\n{details}\n\n¡Aprende inglés con LexiLingo!",
+    "pronunciationAmazing": "¡Excelente!",
+    "pronunciationGood": "¡Bien!",
+    "pronunciationTryAgain": "Inténtalo de nuevo"
   },
   "legal": {
     "privacy_title": "Política de privacidad",
@@ -2576,8 +2889,6 @@
   "practiceLab": {
     "title": "Laboratorio de práctica",
     "shortTitle": "Práctica",
-    "heroTitle": "Entrena por habilidad",
-    "heroSubtitle": "Elige la habilidad que quieres pulir o sigue las áreas de enfoque de tu perfil MCER.",
     "currentLevel": "Nivel actual",
     "recommended": "Habilidades clave",
     "recommendedTitle": "Práctica recomendada",
@@ -2586,7 +2897,6 @@
     "allSkillsTitle": "Todos los laboratorios",
     "allSkillsSubtitle": "Entra en un modo de práctica enfocado con lecciones, juegos, audio y Lexi.",
     "focus": "Enfoque",
-    "premiumOnly": "Premium",
     "premiumLockedSubtitle": "Desbloquea la práctica avanzada de escritura con Lexi con Premium.",
     "unlockPremium": "Desbloquear Premium",
     "ielts": {
@@ -2667,7 +2977,10 @@
     "reopen": "Reabrir",
     "delete": "Eliminar",
     "deleteTitle": "¿Eliminar este error?",
-    "deleteMessage": "Esto quita el elemento de tu cuaderno."
+    "deleteMessage": "Esto quita el elemento de tu cuaderno.",
+    "topicChat": "Chat temático",
+    "lexiChat": "Chat con Lexi",
+    "grammarQuizTopic": "{game} – {topic}"
   },
   "vocabQuiz": {
     "title": "Cuestionario de vocabulario",
@@ -2749,7 +3062,6 @@
     "audioUnavailable": "Audio no disponible.",
     "nothingTranscribed": "No se transcribió nada. Inténtalo de nuevo.",
     "transcribeFailed": "No se pudo transcribir la grabación.",
-    "micPermissionRequired": "Se necesita permiso de micrófono.",
     "testsTitle": "Exámenes de práctica de IELTS",
     "yourResults": "Tus resultados",
     "availableTests": "Exámenes disponibles",
@@ -3393,13 +3705,6 @@
     }
   },
   "adminUi": {
-    "login": {
-      "adminConsole": "ADMIN CONSOLE",
-      "adminLogin": "Admin Login",
-      "ngNhPBNg": "Đăng nhập bằng tài khoản Google admin của bạn.",
-      "ngNhPVI": "Đăng nhập với Google",
-      "googleOauthAdminOnlySecured": "Google OAuth · Admin only · Secured"
-    },
     "dashboard": {
       "keyMetrics": "KEY METRICS",
       "active7d": "Active 7d",
@@ -3420,7 +3725,6 @@
       "analytics": "ANALYTICS",
       "totalUsers": "TOTAL USERS",
       "nActiveInTheLast": "{} active in the last 7 days",
-      "labelprefixn": "{}{}",
       "n": "{}%",
       "retry": "Retry",
       "loadError": "Could not load data. Pull to refresh.",
@@ -3464,7 +3768,44 @@
       "difficulty": "Difficulty",
       "points": "Points",
       "retry": "Retry",
-      "noExercisesYet": "No exercises yet"
+      "noExercisesYet": "No exercises yet",
+      "loadFailed": "Could not load lesson exercises.",
+      "saveFailedReason": "Could not save: {reason}",
+      "saveFailed": "Could not save lesson exercises.",
+      "saving": "Saving",
+      "save": "Save",
+      "noQuestion": "No question text",
+      "nonnegative": "Enter 0 or more",
+      "difficultyRange": "Enter 1 to 5",
+      "pairMinimum": "Enter at least 2 pairs, one per line",
+      "pairFormat": "Each line must be \"word: match\"",
+      "pairComma": "A pair cannot contain a comma",
+      "editExercise": "Edit exercise",
+      "categoryPairs": "Pairs, one per line — word: category",
+      "meaningPairs": "Pairs, one per line — word: meaning",
+      "correctSentence": "Correct sentence (the word bank is built from it)",
+      "correctAnswer": "Correct answer",
+      "type": {
+        "multiple_choice": "Multiple Choice",
+        "true_or_false": "True or False",
+        "fill_in_the_blank": "Fill in the Blank",
+        "arrange_the_sentence": "Arrange the Sentence",
+        "translation_choice": "Translation Choice",
+        "dialogue_completion": "Dialogue Completion",
+        "collocation_choice": "Collocation Choice",
+        "dictation": "Dictation",
+        "grammar_correction": "Grammar Correction",
+        "image_based_choice": "Image Based Choice",
+        "listen_and_choose": "Listen and Choose",
+        "match_word_to_meaning": "Match Word to Meaning",
+        "vocabulary_flashcard": "Vocabulary Flashcard",
+        "pronunciation_practice": "Pronunciation Practice",
+        "reading_comprehension": "Reading Comprehension",
+        "short_writing_answer": "Short Writing Answer",
+        "speaking_repeat": "Speaking Repeat",
+        "categorization": "Categorization",
+        "cognitive_fluidity": "Cognitive Fluidity"
+      }
     },
     "settings": {
       "settings": "Settings",
@@ -3523,6 +3864,36 @@
       "thisSectionIsOnlyAccessible": "This section is only accessible to Super Administrators.",
       "dashboardUnavailable": "Dashboard unavailable",
       "retry": "Retry"
+    },
+    "smartFields": {
+      "color": {
+        "emerald": "Emerald",
+        "blue": "Blue",
+        "brandOrange": "Brand Orange",
+        "amber": "Amber",
+        "violet": "Violet",
+        "teal": "Teal",
+        "rose": "Rose",
+        "red": "Red",
+        "sky": "Sky",
+        "navy": "Navy",
+        "deepTeal": "Deep Teal",
+        "green": "Green"
+      },
+      "icon": {
+        "menu_book": "Book",
+        "psychology": "Vocabulary",
+        "chat": "Conversation",
+        "work": "Business",
+        "flight": "Travel",
+        "mic": "Speaking",
+        "headphones": "Listening",
+        "edit": "Writing",
+        "star": "Exam / Star",
+        "school": "Academic",
+        "category": "General"
+      },
+      "tagHint": "grammar, beginner, ielts..."
     }
   },
   "learningEval": {

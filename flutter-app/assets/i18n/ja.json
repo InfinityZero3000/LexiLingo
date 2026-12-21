@@ -42,9 +42,6 @@
     "available": "今すぐプレイ",
     "earned": "ユニット完了 · +{count}ジェム",
     "bonusEarned": "ボーナス · +{count}ジェム",
-    "finish": "ユニットを完了して{count}ジェムを獲得",
-    "replay": "レッスンに再合格して{count}ジェムを獲得",
-    "play": "ゲームでさらに{count}ジェム",
     "game": "任意のボーナスゲーム",
     "rules": "5問中3問正解でボーナスを1回獲得できます。トークンを使ってもスキップした単語は対象外です。",
     "back": "ロードマップに戻る",
@@ -89,8 +86,6 @@
     "offline": "オフラインです",
     "filter": "フィルター",
     "streak": "連続記録",
-    "minimize": "最小化",
-    "maximize": "最大化",
     "submit": "送信",
     "copiedToClipboard": "コピーしました！",
     "tapAnywhereToContinue": "どこかをタップして続ける",
@@ -183,9 +178,6 @@
     "passwordMismatch": "パスワードが一致しません",
     "googleAccountHint": "このアカウントがGoogleの場合は、下のGoogleをタップしてください。",
     "errInvalidCredentials": "メールアドレスまたはパスワードが正しくありません",
-    "errAlreadyExists": "そのメールアドレスまたはユーザー名は既に使われています",
-    "errValidation": "入力内容が正しくありません。ご確認ください。",
-    "errNetwork": "ネットワークに接続できません。もう一度お試しください。",
     "errRateLimited": "試行回数が多すぎます。しばらくお待ちください。",
     "errEmailTaken": "このメールアドレスはすでに登録されています。ログインするか、別のメールアドレスをお使いください。",
     "errUsernameTaken": "そのユーザー名はすでに使われています。もう一度お試しいただくか、アカウントをお持ちの場合はログインしてください。",
@@ -235,7 +227,6 @@
     "resetLinkInvalid": "再設定リンクがないか、有効期限が切れているか、使用済みです。LexiLingoアプリの「パスワードを忘れた場合」から新しいリンクをリクエストしてください。"
   },
   "home": {
-    "wordsLeftToReview": "復習する単語",
     "greeting": "こんにちは、{name}さん！",
     "dailyGoal": "今日の目標",
     "dailyXpGoal": "毎日の XP 目標",
@@ -409,8 +400,6 @@
     "setTime": "時間を設定",
     "todayPlan": {
       "title": "今日のプラン",
-      "subtitle": "次にやるべきタスクへの最短ルート",
-      "footer": "復習・コース・スキル・チャレンジから作成しました。",
       "viewAll": "プランを見る",
       "heroTitle": "学習ルートの準備ができました",
       "heroSubtitle": "次の小さなタスクを終えたら、LexiLingo がぴったりの練習へ案内します。",
@@ -451,7 +440,6 @@
       "doneAction": "完了",
       "chatAction": "チャット"
     },
-    "recommendedForYou": "あなたへのおすすめ",
     "nextUp": "次に学ぶ",
     "discover": "見つける",
     "discoverSubtitle": "{level}レベルに合わせた厳選コンテンツ",
@@ -502,7 +490,6 @@
     "enrollFailed": "登録に失敗しました",
     "discoverCourses": "コースを発見する",
     "exploreCourses": "コースを探す",
-    "exploreSubtitle": "一歩ずつ英語を学ぼう！",
     "searchPlaceholder": "コースを検索...",
     "filterCourses": "コースをフィルターする",
     "noCourses": "このカテゴリにはまだコースがありません",
@@ -554,7 +541,12 @@
       "general-english": "総合英語",
       "cultural-english": "文化と英語",
       "academic-english": "アカデミック英語"
-    }
+    },
+    "offlineRoadmap": "学習ロードマップ",
+    "offlineRoadmapDescription": "順番にレッスンを進めると、より効果的に学べます。",
+    "offlineGeneral": "一般",
+    "offlineLearningTrack": "{name}の学習コース",
+    "offlineEnrolled": "受講登録が完了しました（オフラインモード）。"
   },
   "lesson": {
     "review": {
@@ -799,7 +791,6 @@
     "recognitionFailed": "音声認識に失敗しました。もう一度お試しください。",
     "recognitionUnsupported": "このブラウザまたはデバイスは音声認識に対応していません。",
     "textRequired": "まずテキストを入力してください。",
-    "transcribeFailed": "録音を文字起こしできませんでした。もう一度お試しください。",
     "recordingStartFailed": "録音を開始できませんでした。もう一度お試しください。",
     "recordingStopFailed": "録音を停止できませんでした。もう一度お試しください。",
     "playbackFailed": "音声を再生できませんでした。もう一度お試しください。",
@@ -814,7 +805,6 @@
     }
   },
   "chat": {
-    "loadMore": "さらに読み込む...",
     "placeholder": "メッセージを入力してください...",
     "send": "送信",
     "thinking": "考え...",
@@ -863,9 +853,6 @@
       "other": "その他"
     },
     "practiceThisAction": "練習する",
-    "correctionSuggestion": "「{incorrect}」を「{correction}」に直しましょう。",
-    "correctionExplanation": "{explanation}（今起きている動作には現在進行形を使います）。",
-    "naturalSentencePraise": "よくできました！とても自然な文です。",
     "learningHintsCount": {
       "one": "学習ヒント{}件",
       "other": "学習ヒント{}件"
@@ -910,7 +897,321 @@
     "rarityRare": "レア",
     "rarityEpic": "エピック",
     "rarityLegendary": "レジェンダリー",
-    "gemsReward": "+{gems} ジェム"
+    "gemsReward": "+{gems} ジェム",
+    "catalog": {
+      "game_starter": {
+        "name": "ゲーム入門",
+        "description": "初めてゲームをクリアする。"
+      },
+      "game_adept": {
+        "name": "ゲームの腕前",
+        "description": "ゲームを25回クリアする。"
+      },
+      "game_champion": {
+        "name": "ゲームチャンピオン",
+        "description": "ゲームを100回クリアする。"
+      },
+      "review_starter": {
+        "name": "復習の第一歩",
+        "description": "異なる単語を10語復習する。"
+      },
+      "review_keeper": {
+        "name": "復習の達人",
+        "description": "異なる単語を100語復習する。"
+      },
+      "news_starter": {
+        "name": "ニュース入門",
+        "description": "初めてニュースクイズを完了する。"
+      },
+      "news_explorer": {
+        "name": "ニュース探検家",
+        "description": "ニュースクイズを10回完了する。"
+      },
+      "news_scholar": {
+        "name": "ニュース博士",
+        "description": "ニュースクイズを50回完了する。"
+      },
+      "reading_starter": {
+        "name": "読書入門",
+        "description": "初めて章末クイズを完了する。"
+      },
+      "reading_explorer": {
+        "name": "読書探検家",
+        "description": "章末クイズを10回完了する。"
+      },
+      "reading_scholar": {
+        "name": "読書博士",
+        "description": "章末クイズを50回完了する。"
+      },
+      "mistake_reviewer": {
+        "name": "間違いの見直し",
+        "description": "自分の間違いを10件復習する。"
+      },
+      "mistake_keeper": {
+        "name": "間違い直しの達人",
+        "description": "自分の間違いを50件復習する。"
+      },
+      "podcast_explorer": {
+        "name": "ポッドキャスト探検家",
+        "description": "異なるポッドキャストのエピソードを5本聴く。"
+      },
+      "podcast_regular": {
+        "name": "ポッドキャスト常連",
+        "description": "異なるポッドキャストのエピソードを25本聴く。"
+      },
+      "video_explorer": {
+        "name": "動画探検家",
+        "description": "異なる動画を5本見る。"
+      },
+      "video_regular": {
+        "name": "動画の常連",
+        "description": "異なる動画を25本見る。"
+      },
+      "ielts_practice_starter": {
+        "name": "IELTS入門",
+        "description": "初めてIELTS模擬試験の採点結果を受け取る。"
+      },
+      "ielts_practice_regular": {
+        "name": "IELTSの常連",
+        "description": "IELTS模擬試験の採点結果を5回受け取る。"
+      },
+      "ielts_practice_scholar": {
+        "name": "IELTS博士",
+        "description": "IELTS模擬試験の採点結果を20回受け取る。"
+      },
+      "event_tet": {
+        "name": "旧正月の学び",
+        "description": "旧正月の期間中に学習する。"
+      },
+      "event_summer": {
+        "name": "夏の学び",
+        "description": "夏の間（6月から8月）に学習する。"
+      },
+      "event_halloween": {
+        "name": "ハロウィンの学び",
+        "description": "ハロウィンの週に学習する。"
+      },
+      "pronunciation_master": {
+        "name": "たゆまぬスピーカー",
+        "description": "音声練習を500回行う。"
+      },
+      "first_steps": {
+        "name": "最初の一歩",
+        "description": "最初のレッスンを完了する。"
+      },
+      "week_warrior": {
+        "name": "一週間の挑戦者",
+        "description": "7日連続で学習する。"
+      },
+      "word_collector": {
+        "name": "単語コレクター",
+        "description": "単語帳に100語追加する。"
+      },
+      "social_butterfly": {
+        "name": "社交の達人",
+        "description": "友達を10人フォローする。"
+      },
+      "cefr_a1": {
+        "name": "A1認定",
+        "description": "CEFRのA1レベルに認定される。"
+      },
+      "cefr_a2": {
+        "name": "A2認定",
+        "description": "CEFRのA2レベルに認定される。"
+      },
+      "cefr_b1": {
+        "name": "B1認定",
+        "description": "CEFRのB1レベルに認定される。"
+      },
+      "cefr_b2": {
+        "name": "B2認定",
+        "description": "CEFRのB2レベルに認定される。"
+      },
+      "cefr_c1": {
+        "name": "C1認定",
+        "description": "CEFRのC1レベルに認定される。"
+      },
+      "cefr_c2": {
+        "name": "C2認定",
+        "description": "CEFRのC2レベルに認定される。"
+      },
+      "accuracy_master": {
+        "name": "満点の達人",
+        "description": "クイズで10回満点を取る。"
+      },
+      "challenge_crusher": {
+        "name": "チャレンジ攻略",
+        "description": "デイリーチャレンジを10回クリアする。"
+      },
+      "comeback_king": {
+        "name": "おかえり！",
+        "description": "学習をしばらく休んだあと、再開してレッスンをひとつ完了する。"
+      },
+      "conversation_champion": {
+        "name": "チャットチャンピオン",
+        "description": "チャットを20回完了する。"
+      },
+      "course_champion": {
+        "name": "コースチャンピオン",
+        "description": "10コースを修了する。"
+      },
+      "course_explorer": {
+        "name": "コース探検家",
+        "description": "最初のコースを修了する。"
+      },
+      "culture_explorer": {
+        "name": "文化探検家",
+        "description": "文化のレッスンを10回完了する。"
+      },
+      "dedicated_learner": {
+        "name": "熱心な学習者",
+        "description": "レッスンを10回完了する。"
+      },
+      "early_bird": {
+        "name": "早起き鳥",
+        "description": "早朝に学習する。"
+      },
+      "feedback_friend": {
+        "name": "お助け上手",
+        "description": "ほかの人を10回手助けする。"
+      },
+      "first_perfect_score": {
+        "name": "初挑戦で満点",
+        "description": "クイズの初回挑戦で100%を取る。"
+      },
+      "flawless": {
+        "name": "パーフェクト",
+        "description": "クイズで50回満点を取る。"
+      },
+      "getting_started": {
+        "name": "学習のスタート",
+        "description": "3日連続で学習する。"
+      },
+      "grammar_guardian": {
+        "name": "文法の達人",
+        "description": "文法レッスンを20回完了する。"
+      },
+      "knowledge_seeker": {
+        "name": "知識の探求者",
+        "description": "レッスンを50回完了する。"
+      },
+      "level_100": {
+        "name": "レベル100",
+        "description": "レベル100に到達する。"
+      },
+      "level_150": {
+        "name": "レベル150",
+        "description": "レベル150に到達する。"
+      },
+      "level_200": {
+        "name": "レベル200",
+        "description": "レベル200に到達する。"
+      },
+      "level_25": {
+        "name": "レベル25",
+        "description": "レベル25に到達する。"
+      },
+      "level_300": {
+        "name": "レベル300",
+        "description": "レベル300に到達する。"
+      },
+      "level_50": {
+        "name": "レベル50",
+        "description": "レベル50に到達する。"
+      },
+      "level_500": {
+        "name": "不滅の学習者",
+        "description": "レベル500に到達する。"
+      },
+      "listening_legend": {
+        "name": "リスニングのレジェンド",
+        "description": "リスニングレッスンを50回完了する。"
+      },
+      "milestone_maker": {
+        "name": "大きな節目",
+        "description": "デイリーチャレンジを50回クリアする。"
+      },
+      "month_master": {
+        "name": "ひと月の達人",
+        "description": "30日連続で学習する。"
+      },
+      "night_owl": {
+        "name": "夜ふかしフクロウ",
+        "description": "深夜に学習する。"
+      },
+      "perfectionist": {
+        "name": "完璧主義",
+        "description": "クイズで一度満点を取る。"
+      },
+      "professor": {
+        "name": "教授",
+        "description": "レッスンを500回完了する。"
+      },
+      "quarterly_champion": {
+        "name": "3か月のチャンピオン",
+        "description": "90日連続で学習する。"
+      },
+      "quiz_champion": {
+        "name": "クイズチャンピオン",
+        "description": "クイズを10回完了する。"
+      },
+      "scholar": {
+        "name": "学者",
+        "description": "レッスンを100回完了する。"
+      },
+      "speed_demon": {
+        "name": "スピードスター",
+        "description": "レッスンを5回すばやく完了する。"
+      },
+      "two_weeks_strong": {
+        "name": "2週間のがんばり",
+        "description": "14日連続で学習する。"
+      },
+      "vocab_builder": {
+        "name": "語彙力アップ",
+        "description": "単語を50語マスターする。"
+      },
+      "vocab_master": {
+        "name": "単語の達人",
+        "description": "単語を100語マスターする。"
+      },
+      "voice_beginner": {
+        "name": "音声練習入門",
+        "description": "音声練習を10回行う。"
+      },
+      "voice_talent": {
+        "name": "音声練習の達人",
+        "description": "音声練習を100回行う。"
+      },
+      "walking_dictionary": {
+        "name": "歩く辞書",
+        "description": "単語を500語マスターする。"
+      },
+      "writing_wizard": {
+        "name": "ライティングの魔術師",
+        "description": "ライティングレッスンを20回完了する。"
+      },
+      "xp_champion": {
+        "name": "XPチャンピオン",
+        "description": "合計10,000 XPを獲得する。"
+      },
+      "xp_hunter": {
+        "name": "XPハンター",
+        "description": "合計500 XPを獲得する。"
+      },
+      "xp_legend": {
+        "name": "XPレジェンド",
+        "description": "合計50,000 XPを獲得する。"
+      },
+      "xp_warrior": {
+        "name": "XP戦士",
+        "description": "合計2,000 XPを獲得する。"
+      },
+      "year_legend": {
+        "name": "1年のレジェンド",
+        "description": "365日連続で学習する。"
+      }
+    }
   },
   "profile": {
     "correctEmail": "メールアドレスを修正",
@@ -1022,7 +1323,6 @@
     "noScoreYet": "まだスコアがありません",
     "yourProficiency": "あなたの熟練度",
     "levelJourney": "レベルの歩み",
-    "levelJourneyEmpty": "まだレベルの変化はありません。練習を続けてレベルアップしましょう。",
     "levelStart": "{level} からスタート",
     "levelPromoted": "{from} からレベルアップ",
     "levelDemoted": "{from} からレベルダウン",
@@ -1030,7 +1330,6 @@
     "levelPlaced": "{level}に配置",
     "levelTestRule": "レベルはレベルテストに合格したときだけ変わります。",
     "levelTestReady": "{level}のテストを受ける",
-    "levelTestTake": "テストを受ける",
     "proficiencyUnlockHint": "最初の数レッスンを終えるとスコアが表示されます。今すぐ学習を始めましょう！",
     "proficiencyUnlockThreshold": "約 {count} レッスン後にスコアがロック解除されます",
     "productiveSkillsNotMeasured": "サーバーが採点した回答に基づいています。スピーキングとライティングはまだ測定されていません。",
@@ -1048,11 +1347,7 @@
     "levelSelfSet": "{level}を選択"
   },
   "progress": {
-    "streakRestoresLeft": "今月の連続記録の復元残り回数: {count}",
-    "streakRestoreHint": "以前の{days}日間の連続記録を復元できます！今月はあと{count}回復元できます。",
-    "streakRestoreSuccess": "連続記録を復元しました！",
     "syncRetry": "進捗を更新できませんでした。最後に保存されたデータを表示しています。",
-    "streakRestoreButton": "連続記録を復元（{days}日）",
     "title": "学習の進捗",
     "loadingProgress": "進捗を読み込み中...",
     "noProgressDataAvailable": "進捗データがありません",
@@ -1212,7 +1507,14 @@
     },
     "markReadFailed": "既読にできませんでした。もう一度お試しください。",
     "deleteFailed": "通知を削除できませんでした。もう一度お試しください。",
-    "restoreFailed": "通知を復元できませんでした。もう一度お試しください。"
+    "restoreFailed": "通知を復元できませんでした。もう一度お試しください。",
+    "adminGiftTitle": "LexiLingoからのプレゼント",
+    "adminGiftBody": "{gift}を受け取りました。メッセージ：{reason}",
+    "adminGiftGems": "ジェム{amount}個",
+    "adminGiftCourse": "コース「{name}」",
+    "adminGiftItem": "「{name}」{quantity}個",
+    "newFollowerTitle": "新しいフォロワー",
+    "newFollowerBody": "{name}さんがあなたをフォローしました。"
   },
   "errors": {
     "networkError": "ネットワークエラー",
@@ -1386,11 +1688,7 @@
     "goalQuestion": "あなたの目標は何ですか？",
     "goalSubtitle": "選択内容に基づいて学習体験を調整します。",
     "levelQuestion": "現在のレベルは？",
-    "levelSubtitle": "最初から適切な難易度のコンテンツを設定するために使います。",
-    "interestQuestion": "特に好きなトピックは？",
-    "interestSubtitle": "興味に合わせたレッスンを優先します。",
     "continueBtn": "続ける",
-    "createPlan": "学習プランを作成",
     "goalCareer": "キャリア",
     "goalTravel": "旅行",
     "goalExams": "試験",
@@ -1400,12 +1698,7 @@
     "levelB1": "B1 - 中級",
     "levelB2": "B2 - 中上級",
     "levelC1": "C1 - 上級",
-    "interestDailyLife": "日常生活と社会的な話題",
-    "interestTechnology": "テクノロジーとイノベーション",
-    "interestCulture": "文化とエンタメ",
-    "interestCareer": "キャリアアップと面接",
     "levelC2": "C2 - 熟達",
-    "notSureTakeTest": "わからない場合はレベルチェックを受ける",
     "startLesson": "最初のレッスンを始める",
     "startingTitle": "最初のレッスンを準備しています",
     "startingSubtitle": "あなたのレベルに合うコースを選んでいます。",
@@ -1538,19 +1831,19 @@
     "noQuestionsSubtitle": "しばらくしてからもう一度お試しください。"
   },
   "premium": {
-    "title": "(Premium) Go Premium",
-    "subtitle": "(Premium) Unlock the full LexiLingo experience",
-    "feature_unlimited": "(Premium) Unlimited lessons & exercises",
-    "feature_ai": "(Premium) AI tutor with no daily limits",
-    "feature_offline": "(Premium) Download lessons for offline learning",
-    "feature_ads": "(Premium) Remove all ads",
-    "monthly": "(Premium) Monthly — {price}/month",
-    "annual": "(Premium) Annual — {price}/year",
-    "restore": "(Premium) Restore Purchases",
-    "success": "(Premium) Premium unlocked! Enjoy LexiLingo Pro.",
-    "restored": "(Premium) Purchases restored successfully!",
-    "no_purchases": "(Premium) No previous purchases found.",
-    "unavailable": "(Premium) Subscription not available in your region.",
+    "title": "プレミアムにアップグレード",
+    "subtitle": "LexiLingoのすべての機能を使おう",
+    "feature_unlimited": "レッスンと練習問題が使い放題",
+    "feature_ai": "AIチューターを毎日無制限で利用",
+    "feature_offline": "レッスンをダウンロードしてオフラインで学習",
+    "feature_ads": "広告をすべて非表示",
+    "monthly": "月額プラン — 月々{price}",
+    "annual": "年額プラン — 年間{price}",
+    "restore": "購入を復元",
+    "success": "プレミアムが有効になりました！LexiLingo Proをお楽しみください。",
+    "restored": "購入を復元しました！",
+    "no_purchases": "過去の購入が見つかりませんでした。",
+    "unavailable": "お住まいの地域ではサブスクリプションをご利用いただけません。",
     "purchaseFailed": "購入に失敗しました。もう一度お試しください。"
   },
   "support": {
@@ -1579,9 +1872,24 @@
   },
   "shop": {
     "scoreMultiplierDescription": "ゲームの最終スコアを増やします。",
-    "itemNames": {"hintPack": "ヒントパック ({count})", "heartRefill": "ハート回復", "xpBoost": "{multiplier}倍XP ({hours}時間)", "streakFreeze": "ストリークフリーズ", "streakFreezePack": "ストリークフリーズパック ({count})"},
-    "itemDescriptions": {"hintPack": "進行中のレッスンにヒントを{count}個追加", "heartRefill": "進行中のレッスンのハートを{hearts}個に回復", "xpBoost": "{hours}時間、XPが{multiplier}倍", "streakFreeze": "ストリークフリーズを{count}個追加"},
-    "boostChip": {"freeze": "フリーズ", "hearts": "ハート", "hints": "ヒント"},
+    "itemNames": {
+      "hintPack": "ヒントパック ({count})",
+      "heartRefill": "ハート回復",
+      "xpBoost": "{multiplier}倍XP ({hours}時間)",
+      "streakFreeze": "ストリークフリーズ",
+      "streakFreezePack": "ストリークフリーズパック ({count})"
+    },
+    "itemDescriptions": {
+      "hintPack": "進行中のレッスンにヒントを{count}個追加",
+      "heartRefill": "進行中のレッスンのハートを{hearts}個に回復",
+      "xpBoost": "{hours}時間、XPが{multiplier}倍",
+      "streakFreeze": "ストリークフリーズを{count}個追加"
+    },
+    "boostChip": {
+      "freeze": "フリーズ",
+      "hearts": "ハート",
+      "hints": "ヒント"
+    },
     "skipTokenDescription": "単語や問題をスキップしてもXPを獲得できます。",
     "luckyCloverDescription": "次の不正解でも{chance}%の確率でXPを獲得できます。",
     "pairSwapDescription": "マッチングで残りのペアを1組完成させます。",
@@ -1620,7 +1928,6 @@
     "verifyEmailAction": "メールを再送",
     "soldOut": "売り切れ",
     "stockLeft": "残り {count}",
-    "boost": "ブースト",
     "useEverywhere": "レッスン・復習・ゲーム・読書のXPが{multiplier}倍",
     "useForStreak": "学習できなかった日のストリークを守る",
     "useBundle": "中身はすぐに持ち物に追加されます",
@@ -1664,7 +1971,9 @@
       "amethyst": "アメジスト",
       "master": "マスター",
       "diamond": "ダイヤモンド"
-    }
+    },
+    "you": "あなた",
+    "leagueName": "{rank}リーグ"
   },
   "newsQuiz": {
     "title": "理解クイズ",
@@ -1889,7 +2198,6 @@
       "statusHearing": "聞き取り中…",
       "statusThinking": "Lexi が考え中…",
       "statusSpeaking": "Lexi が話しています — タップで中断",
-      "tapToInterrupt": "タップして中断",
       "endSession": "音声チャットを終了",
       "retry": "ボタンをタップして再試行",
       "replay": "Lexi の直前の返答をもう一度聞く",
@@ -2178,7 +2486,6 @@
     "dailyXpToday": "本日 {current} XP",
     "weeklyXp": "今週 {xp}",
     "percentToNextLevel": "次のレベルまで{percent}%",
-    "fillBlankChallenge": "穴埋め問題を5問完了する",
     "completeTodayChallenge": "今日のチャレンジを完了する",
     "answerFeedback": {
       "correctTitle": "正解!",
@@ -2191,7 +2498,6 @@
       "ruleLabel": "文法ルール",
       "meaningLabel": "意味",
       "next": "次の問題",
-      "nextWord": "次の単語",
       "seeResults": "結果を見る"
     },
     "type": {
@@ -2259,7 +2565,8 @@
     },
     "boughtNotUsed": "アイテムが使われたか確認できませんでした。持ち物を確認してください。",
     "cloverSaved": "クローバーがXPを守りました",
-    "shieldUsed": "シールドがミスを防ぎました"
+    "shieldUsed": "シールドがミスを防ぎました",
+    "streakLabel": "連続記録"
   },
   "learning": {
     "checkAnswer": "答えを確認する",
@@ -2352,7 +2659,10 @@
     "noArticles": "記事が見つかりませんでした",
     "byAuthor": "投稿者：{author}",
     "vocabularyToLearn": "学ぶべき語彙",
-    "noContent": "利用可能なコンテンツはありません。",    "excerptOnly": "この記事は抜粋のみ表示しています。",    "readOriginal": "{} で元の記事を読む",    "openOriginalFailed": "元の記事を開けませんでした。",
+    "noContent": "利用可能なコンテンツはありません。",
+    "excerptOnly": "この記事は抜粋のみ表示しています。",
+    "readOriginal": "{} で元の記事を読む",
+    "openOriginalFailed": "元の記事を開けませんでした。",
     "takeQuiz": "理解度クイズに挑戦する",
     "dictionaryComingSoon": "辞書検索はフェーズ 6 で利用できるようになります。",
     "saveWord": "ワードを保存",
@@ -2496,7 +2806,10 @@
     "savedWord": "「{}」を単語帳に保存しました。",
     "addToFlashcards": "フラッシュカードに追加",
     "addedToFlashcardsShort": "フラッシュカードに追加しました！",
-    "wordOfDayShare": "📖 今日の単語：「{word}」\n{details}\n\nLexiLingo で英語を学ぼう！"
+    "wordOfDayShare": "📖 今日の単語：「{word}」\n{details}\n\nLexiLingo で英語を学ぼう！",
+    "pronunciationAmazing": "すばらしい！",
+    "pronunciationGood": "いいですね！",
+    "pronunciationTryAgain": "もう一度挑戦しよう"
   },
   "legal": {
     "privacy_title": "プライバシーポリシー",
@@ -2576,8 +2889,6 @@
   "practiceLab": {
     "title": "練習ラボ",
     "shortTitle": "練習",
-    "heroTitle": "スキル別にトレーニング",
-    "heroSubtitle": "伸ばしたいスキルを選ぶか、CEFR プロフィールの重点分野に沿って進めましょう。",
     "currentLevel": "現在のレベル",
     "recommended": "重点スキル",
     "recommendedTitle": "おすすめの練習",
@@ -2586,7 +2897,6 @@
     "allSkillsTitle": "すべてのスキルラボ",
     "allSkillsSubtitle": "レッスン、ゲーム、音声、Lexi を使った集中練習モードへ。",
     "focus": "重点",
-    "premiumOnly": "Premium",
     "premiumLockedSubtitle": "Premium で Lexi による上級ライティング練習を解放しましょう。",
     "unlockPremium": "Premium を解放",
     "ielts": {
@@ -2667,7 +2977,10 @@
     "reopen": "再び開く",
     "delete": "削除",
     "deleteTitle": "このミスを削除しますか？",
-    "deleteMessage": "ノートからこの項目を削除します。"
+    "deleteMessage": "ノートからこの項目を削除します。",
+    "topicChat": "テーマ別チャット",
+    "lexiChat": "Lexiとチャット",
+    "grammarQuizTopic": "{game}（{topic}）"
   },
   "vocabQuiz": {
     "title": "単語クイズ",
@@ -2749,7 +3062,6 @@
     "audioUnavailable": "音声を利用できません。",
     "nothingTranscribed": "文字起こしできませんでした。もう一度お試しください。",
     "transcribeFailed": "録音を文字起こしできませんでした。",
-    "micPermissionRequired": "マイクの許可が必要です。",
     "testsTitle": "IELTS練習テスト",
     "yourResults": "あなたの結果",
     "availableTests": "利用可能なテスト",
@@ -3393,13 +3705,6 @@
     }
   },
   "adminUi": {
-    "login": {
-      "adminConsole": "ADMIN CONSOLE",
-      "adminLogin": "Admin Login",
-      "ngNhPBNg": "Đăng nhập bằng tài khoản Google admin của bạn.",
-      "ngNhPVI": "Đăng nhập với Google",
-      "googleOauthAdminOnlySecured": "Google OAuth · Admin only · Secured"
-    },
     "dashboard": {
       "keyMetrics": "KEY METRICS",
       "active7d": "Active 7d",
@@ -3420,7 +3725,6 @@
       "analytics": "ANALYTICS",
       "totalUsers": "TOTAL USERS",
       "nActiveInTheLast": "{} active in the last 7 days",
-      "labelprefixn": "{}{}",
       "n": "{}%",
       "retry": "Retry",
       "loadError": "Could not load data. Pull to refresh.",
@@ -3464,7 +3768,44 @@
       "difficulty": "Difficulty",
       "points": "Points",
       "retry": "Retry",
-      "noExercisesYet": "No exercises yet"
+      "noExercisesYet": "No exercises yet",
+      "loadFailed": "Could not load lesson exercises.",
+      "saveFailedReason": "Could not save: {reason}",
+      "saveFailed": "Could not save lesson exercises.",
+      "saving": "Saving",
+      "save": "Save",
+      "noQuestion": "No question text",
+      "nonnegative": "Enter 0 or more",
+      "difficultyRange": "Enter 1 to 5",
+      "pairMinimum": "Enter at least 2 pairs, one per line",
+      "pairFormat": "Each line must be \"word: match\"",
+      "pairComma": "A pair cannot contain a comma",
+      "editExercise": "Edit exercise",
+      "categoryPairs": "Pairs, one per line — word: category",
+      "meaningPairs": "Pairs, one per line — word: meaning",
+      "correctSentence": "Correct sentence (the word bank is built from it)",
+      "correctAnswer": "Correct answer",
+      "type": {
+        "multiple_choice": "Multiple Choice",
+        "true_or_false": "True or False",
+        "fill_in_the_blank": "Fill in the Blank",
+        "arrange_the_sentence": "Arrange the Sentence",
+        "translation_choice": "Translation Choice",
+        "dialogue_completion": "Dialogue Completion",
+        "collocation_choice": "Collocation Choice",
+        "dictation": "Dictation",
+        "grammar_correction": "Grammar Correction",
+        "image_based_choice": "Image Based Choice",
+        "listen_and_choose": "Listen and Choose",
+        "match_word_to_meaning": "Match Word to Meaning",
+        "vocabulary_flashcard": "Vocabulary Flashcard",
+        "pronunciation_practice": "Pronunciation Practice",
+        "reading_comprehension": "Reading Comprehension",
+        "short_writing_answer": "Short Writing Answer",
+        "speaking_repeat": "Speaking Repeat",
+        "categorization": "Categorization",
+        "cognitive_fluidity": "Cognitive Fluidity"
+      }
     },
     "settings": {
       "settings": "Settings",
@@ -3523,6 +3864,36 @@
       "thisSectionIsOnlyAccessible": "This section is only accessible to Super Administrators.",
       "dashboardUnavailable": "Dashboard unavailable",
       "retry": "Retry"
+    },
+    "smartFields": {
+      "color": {
+        "emerald": "Emerald",
+        "blue": "Blue",
+        "brandOrange": "Brand Orange",
+        "amber": "Amber",
+        "violet": "Violet",
+        "teal": "Teal",
+        "rose": "Rose",
+        "red": "Red",
+        "sky": "Sky",
+        "navy": "Navy",
+        "deepTeal": "Deep Teal",
+        "green": "Green"
+      },
+      "icon": {
+        "menu_book": "Book",
+        "psychology": "Vocabulary",
+        "chat": "Conversation",
+        "work": "Business",
+        "flight": "Travel",
+        "mic": "Speaking",
+        "headphones": "Listening",
+        "edit": "Writing",
+        "star": "Exam / Star",
+        "school": "Academic",
+        "category": "General"
+      },
+      "tagHint": "grammar, beginner, ielts..."
     }
   },
   "learningEval": {

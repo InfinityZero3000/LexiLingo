@@ -90,10 +90,9 @@ class AdminTheme {
       outlineVariant: outline,
     );
 
-    final baseText = GoogleFonts.beVietnamProTextTheme(baseApp.textTheme).apply(
-      bodyColor: textPrimary,
-      displayColor: textPrimary,
-    );
+    final baseText = GoogleFonts.beVietnamProTextTheme(
+      baseApp.textTheme,
+    ).apply(bodyColor: textPrimary, displayColor: textPrimary);
     final textTheme = baseText.copyWith(
       headlineSmall: baseText.headlineSmall?.copyWith(
         fontSize: 22,

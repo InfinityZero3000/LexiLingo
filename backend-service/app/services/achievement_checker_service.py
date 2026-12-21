@@ -589,6 +589,7 @@ async def check_achievements_for_user(
     return [
         {
             "id": str(a.id),
+            "slug": a.slug,
             "name": a.name,
             "description": a.description,
             "badge_icon": a.badge_icon,

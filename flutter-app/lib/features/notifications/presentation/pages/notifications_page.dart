@@ -14,6 +14,51 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
+extension LocalizedNotificationText on NotificationEntity {
+  String localizedTitle() {
+    if (isStarterReward) return 'gamification.starterReward.title'.tr();
+    if (adminGiftType != null) return 'notifications.adminGiftTitle'.tr();
+    if (followerName != null) return 'notifications.newFollowerTitle'.tr();
+    return title;
+  }
+
+  String localizedBody() {
+    if (isStarterReward) {
+      return 'gamification.starterReward.confirmation'.tr(
+        namedArgs: {'gems': '${data?['gems'] ?? 100}'},
+      );
+    }
+    if (followerName case final name?) {
+      return 'notifications.newFollowerBody'.tr(namedArgs: {'name': name});
+    }
+    final giftType = adminGiftType;
+    final reason = data?['reason'];
+    if (giftType == null || reason is! String || reason.trim().isEmpty) {
+      return body;
+    }
+    final name = data?['name'];
+    final amount = data?['amount'];
+    final quantity = data?['quantity'];
+    final gift = switch (giftType) {
+      'gems' when amount is int => 'notifications.adminGiftGems'.tr(
+        namedArgs: {'amount': '$amount'},
+      ),
+      'course' when name is String => 'notifications.adminGiftCourse'.tr(
+        namedArgs: {'name': name},
+      ),
+      'avatar' || 'shop_item' when name is String && quantity is int =>
+        'notifications.adminGiftItem'.tr(
+          namedArgs: {'name': name, 'quantity': '$quantity'},
+        ),
+      _ => data?['gift_desc'],
+    };
+    if (gift is! String || gift.trim().isEmpty) return body;
+    return 'notifications.adminGiftBody'.tr(
+      namedArgs: {'gift': gift, 'reason': reason},
+    );
+  }
+}
+
 /// Notifications Page
 /// Displays all notifications grouped by date with real-time updates
 class NotificationsPage extends StatefulWidget {
@@ -329,20 +374,22 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _titleOf(notification),
+                      notification.localizedTitle(),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _bodyOf(notification),
+                      notification.localizedBody(),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         height: 1.3,
                       ),
                       // A gift carries the sender's note, and nothing else shows it.
-                      maxLines: notification.data?['gift_type'] == null ? 2 : 12,
+                      maxLines: notification.data?['gift_type'] == null
+                          ? 2
+                          : 12,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -377,19 +424,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
     NotificationNavigationService.open(notification);
   }
-
-  // In the UI language now, not the one the server stored it in.
-  String _titleOf(NotificationEntity notification) =>
-      notification.isStarterReward
-      ? 'gamification.starterReward.title'.tr()
-      : notification.title;
-
-  String _bodyOf(NotificationEntity notification) =>
-      notification.isStarterReward
-      ? 'gamification.starterReward.confirmation'.tr(
-          namedArgs: {'gems': '${notification.data?['gems'] ?? 100}'},
-        )
-      : notification.body;
 
   IconData _getIconData(String? identifier) {
     switch (identifier) {

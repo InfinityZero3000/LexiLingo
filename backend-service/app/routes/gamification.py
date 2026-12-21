@@ -227,6 +227,7 @@ async def check_all_achievements(
     response_data = [
         {
             "id": str(a.id),
+            "slug": a.slug,
             "name": a.name,
             "description": a.description,
             "badge_icon": a.badge_icon,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
+import { I18nProvider } from "../lib/i18n";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ExerciseTypeForm, optionsToPairs } from "./ExerciseTypeForm";
@@ -21,7 +22,7 @@ describe("arrange-the-sentence word bank", () => {
   afterEach(cleanup);
 
   it("can be typed one character at a time, separators included", () => {
-    render(<Harness />);
+    render(<I18nProvider><Harness /></I18nProvider>);
     const input = screen.getByPlaceholderText("they / study / every / day") as HTMLInputElement;
 
     for (const char of "they / study") fireEvent.change(input, { target: { value: input.value + char } });

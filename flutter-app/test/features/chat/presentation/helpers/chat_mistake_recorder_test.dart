@@ -30,7 +30,7 @@ void main() {
       expect(saved, isTrue);
       expect(entries, hasLength(1));
       expect(entries.single.sourceType, 'topic_chat');
-      expect(entries.single.sourceTitle, 'Topic Chat');
+      expect(entries.single.sourceTitle, 'topic_chat');
       expect(entries.single.selectedAnswer, 'I go there yesterday');
       expect(entries.single.correctAnswer, 'I went there yesterday');
       expect(entries.single.skill, 'grammar');

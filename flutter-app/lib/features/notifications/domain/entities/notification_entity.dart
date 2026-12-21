@@ -136,6 +136,19 @@ class NotificationEntity extends Equatable {
       _readString(data?['type']) == 'starter_reward' ||
       data?['reward_key'] != null;
 
+  String? get adminGiftType {
+    if (type != NotificationType.system) return null;
+    final giftType = _readString(data?['gift_type']);
+    return switch (giftType) {
+      'gems' || 'course' || 'avatar' || 'shop_item' => giftType,
+      _ => null,
+    };
+  }
+
+  String? get followerName => type == NotificationType.social
+      ? _readString(data?['follower_username'])
+      : null;
+
   /// Whether this notification should close back to the app root.
   bool get opensRoot {
     final directRoute = route;
