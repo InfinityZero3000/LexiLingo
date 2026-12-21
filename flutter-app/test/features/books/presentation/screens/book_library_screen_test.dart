@@ -216,6 +216,28 @@ void main() {
       expect(bar.value, closeTo(0.42, 1e-9));
     });
 
+    testWidgets('a book in progress without a cover uses theme text', (
+      tester,
+    ) async {
+      final reading = ReadingEntry(
+        book: _book('r1', cover: ''),
+        progress: _reading('r1').progress,
+      );
+      await _pump(tester, _FakeRepo(books: _library, reading: [reading]));
+      final hero = find.byType(BookHero);
+      final colors = Theme.of(tester.element(hero)).colorScheme;
+      // The generated jacket repeats the title before the metadata column.
+      Color? textColor(String label) => tester
+          .widget<Text>(
+            find.descendant(of: hero, matching: find.text(label)).last,
+          )
+          .style
+          ?.color;
+      expect(textColor(reading.book.title), colors.onSurface);
+      expect(textColor(reading.book.author), colors.onSurfaceVariant);
+      expect(textColor('42% read'), colors.onSurfaceVariant);
+    });
+
     testWidgets('with nothing in progress it features curated covers', (
       tester,
     ) async {

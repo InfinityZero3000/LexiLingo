@@ -150,6 +150,17 @@ void main() {
       );
       expect(find.text('Episode title'), findsOneWidget);
       expect(find.text('Show title'), findsOneWidget);
+      final colors = Theme.of(
+        tester.element(find.byType(PlayerHeader)),
+      ).colorScheme;
+      expect(
+        tester.widget<Text>(find.text('Episode title')).style?.color,
+        colors.onSurface,
+      );
+      expect(
+        tester.widget<Text>(find.text('Show title')).style?.color,
+        colors.onSurfaceVariant,
+      );
       expect(find.text('B2'), findsOneWidget);
     });
 

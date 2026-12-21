@@ -86,6 +86,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       builder: (_, collapsed, _) => ContentTopBar(
                         title: wide ? 'books.library'.tr() : book.title,
                         collapsed: wide || collapsed,
+                        onArtwork: book.coverUrl.trim().isNotEmpty,
                         actionsBuilder: (iconColor) => [
                           IconButton(
                             onPressed: () => provider.toggleSaveBook(book),
@@ -193,10 +194,11 @@ class _Header extends StatelessWidget {
   final bool wide;
   const _Header({required this.book, required this.wide});
 
-  static const _onScrim = Color(0xE6FFFFFF);
-
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hasCover = book.coverUrl.trim().isNotEmpty;
+    final muted = hasCover ? const Color(0xE6FFFFFF) : colors.onSurfaceVariant;
     final top = MediaQuery.paddingOf(context).top + 56;
     final stats = [
       if (book.chapterCount > 0)
@@ -234,10 +236,10 @@ class _Header extends StatelessWidget {
             ? 108.0
             : 124.0;
         final cover = ExcludeSemantics(
-          child: book.coverUrl.isEmpty
+          child: !hasCover
               ? Icon(
                   PhosphorIconsBold.bookOpenText,
-                  color: _onScrim,
+                  color: colors.primary,
                   size: width * .58,
                 )
               : BookCover(book: book, width: width, height: width * 1.5),
@@ -248,7 +250,7 @@ class _Header extends StatelessWidget {
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
-            if (book.coverUrl.isEmpty) ...[
+            if (!hasCover) ...[
               CefrBadge(
                 level: book.cefrLevel,
                 size: CefrBadgeSize.large,
@@ -262,7 +264,7 @@ class _Header extends StatelessWidget {
               style: contentDisplay(
                 context,
                 size: wide ? 28 : 22,
-                color: AppColors.onGradient,
+                color: hasCover ? AppColors.onGradient : colors.onSurface,
               ),
             ),
             if (book.author.isNotEmpty) ...[
@@ -272,7 +274,7 @@ class _Header extends StatelessWidget {
                 textAlign: align,
                 style: Theme.of(
                   context,
-                ).textTheme.bodyMedium?.copyWith(color: _onScrim),
+                ).textTheme.bodyMedium?.copyWith(color: muted),
               ),
             ],
             if (book.subject.isNotEmpty) ...[
@@ -284,7 +286,7 @@ class _Header extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall?.copyWith(color: _onScrim),
+                ).textTheme.bodySmall?.copyWith(color: muted),
               ),
             ],
           ],
@@ -296,8 +298,8 @@ class _Header extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: book.coverUrl.isEmpty
-                    ? const ColoredBox(color: Color(0xFF17355E))
+                child: !hasCover
+                    ? ColoredBox(color: colors.surface)
                     : ContentBackdrop(url: book.coverUrl),
               ),
               Padding(
@@ -334,13 +336,13 @@ class _Header extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(icon, size: 16, color: _onScrim),
+                                Icon(icon, size: 16, color: muted),
                                 const SizedBox(width: 5),
                                 Flexible(
                                   child: Text(
                                     label,
                                     style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: _onScrim),
+                                        ?.copyWith(color: muted),
                                   ),
                                 ),
                               ],

@@ -184,6 +184,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final xp = find.text('1,462 XP');
+      final colors = Theme.of(tester.element(xp)).colorScheme;
+      final panel = find
+          .ancestor(of: xp, matching: find.byType(Material))
+          .first;
+      expect(tester.widget<Material>(panel).color, colors.surface);
+      expect(tester.widget<Text>(xp).style?.color, colors.onSurface);
+
       final courses = find.byType(CourseProgressCard);
       expect(
         tester.getTopLeft(courses.first).dy,

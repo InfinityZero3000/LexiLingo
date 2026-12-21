@@ -231,6 +231,7 @@ class _Totals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final numbers = NumberFormat.decimalPattern(
       Localizations.localeOf(context).languageCode,
     );
@@ -264,8 +265,11 @@ class _Totals extends StatelessWidget {
       ),
     ];
     return Material(
-      borderRadius: BorderRadius.circular(22),
-      color: const Color(0xff103d77),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -275,7 +279,7 @@ class _Totals extends StatelessWidget {
             Text(
               'progress.overallStatistics'.tr(),
               style: theme.textTheme.titleMedium?.copyWith(
-                color: Colors.white,
+                color: colors.onSurface,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -285,9 +289,9 @@ class _Totals extends StatelessWidget {
               excludeSemantics: true,
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.star_rounded,
-                    color: Color(0xffffd36b),
+                    color: context.status.warning,
                     size: 32,
                   ),
                   const SizedBox(width: 6),
@@ -297,7 +301,7 @@ class _Totals extends StatelessWidget {
                       child: Text(
                         '${numbers.format(summary.totalXp)} XP',
                         style: theme.textTheme.headlineMedium?.copyWith(
-                          color: Colors.white,
+                          color: colors.onSurface,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -306,18 +310,18 @@ class _Totals extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1, color: Colors.white24),
+            Divider(height: 1, color: colors.outlineVariant),
             for (final (icon, label, value) in rows)
               Row(
                 children: [
-                  Icon(icon, size: 19, color: const Color(0xffacd8ff)),
+                  Icon(icon, size: 19, color: colors.primary),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 5,
                     child: Text(
                       label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: const Color(0xffe1efff),
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -329,7 +333,7 @@ class _Totals extends StatelessWidget {
                       value,
                       textAlign: TextAlign.end,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
+                        color: colors.onSurface,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

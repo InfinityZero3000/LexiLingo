@@ -123,6 +123,7 @@ void main() {
     WidgetTester tester, {
     double width = 1440,
     double scale = 1,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1;
@@ -144,6 +145,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
+              theme: theme,
               locale: context.locale,
               supportedLocales: context.supportedLocales,
               localizationsDelegates: context.localizationDelegates,
@@ -160,6 +162,34 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('XP panel follows $brightness and keeps level progress', (
+      tester,
+    ) async {
+      final theme = ThemeData(
+        brightness: brightness,
+        colorSchemeSeed: Colors.teal,
+      );
+      await pumpHub(tester, theme: theme);
+      final panel = find
+          .ancestor(
+            of: find.byIcon(Icons.sports_esports_rounded),
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(tester.widget<Material>(panel).color, theme.colorScheme.surface);
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.descendant(
+          of: panel,
+          matching: find.byType(LinearProgressIndicator),
+        ),
+      );
+      expect(bar.value, 549 / 800);
+      expect(bar.color, theme.colorScheme.primary);
+      expect(bar.backgroundColor, theme.colorScheme.primaryContainer);
+    });
   }
 
   testWidgets('320px at 200% text stacks all games and keeps CEFR selectable', (

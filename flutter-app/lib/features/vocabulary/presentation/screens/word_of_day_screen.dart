@@ -60,7 +60,6 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
   }
 
   Widget _content(BuildContext context, VocabularyItemEntity word) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final localizedTranslation = word.getTranslation(
       context.locale.languageCode,
     );
@@ -108,8 +107,11 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                 MediaQuery.textScalerOf(context).scale(16) <= 22 &&
                 (examples.isNotEmpty || translations.isNotEmpty);
             final hero = Material(
-              color: isDark ? const Color(0xff223965) : const Color(0xff204aa4),
-              borderRadius: BorderRadius.circular(26),
+              color: colors.surface,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: colors.outlineVariant),
+                borderRadius: BorderRadius.circular(20),
+              ),
               child: Padding(
                 padding: EdgeInsets.all(wide ? 28 : 20),
                 child: Column(
@@ -132,7 +134,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                                 Text(
                                   word.partOfSpeech,
                                   style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: Colors.white,
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
                             ],
@@ -141,8 +143,8 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                         const SizedBox(width: 10),
                         SpeakButton(
                           text: word.word,
-                          color: Colors.white,
-                          iconColor: const Color(0xff204aa4),
+                          color: colors.primaryContainer,
+                          iconColor: colors.onPrimaryContainer,
                         ),
                       ],
                     ),
@@ -150,9 +152,13 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                     Text(
                       word.word,
                       style: theme.textTheme.headlineLarge?.copyWith(
-                        fontSize: word.word.length > 14 ? 26 : 36,
+                        fontSize: word.word.length > 14
+                            ? 26
+                            : !wide && word.word.length > 12
+                            ? 28
+                            : 36,
                         height: 1.2,
-                        color: Colors.white,
+                        color: colors.onSurface,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -162,7 +168,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                         child: Text(
                           word.pronunciation!,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -174,7 +180,9 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                         children: [
                           for (final tag in tags)
                             Material(
-                              color: Colors.white.withValues(alpha: .15),
+                              color: colors.primaryContainer.withValues(
+                                alpha: .55,
+                              ),
                               borderRadius: BorderRadius.circular(14),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -184,7 +192,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                                 child: Text(
                                   '#$tag',
                                   style: theme.textTheme.labelMedium?.copyWith(
-                                    color: Colors.white,
+                                    color: colors.onPrimaryContainer,
                                   ),
                                 ),
                               ),

@@ -6,8 +6,7 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
 /// The "now playing" head of the player: the artwork on a blurred copy of
-/// itself, then the episode and show names. Everything on it is white — the
-/// backdrop's scrim guarantees the contrast.
+/// itself, or a themed waveform panel when artwork is absent.
 class PlayerHeader extends StatelessWidget {
   final String title;
   final String podcastTitle;
@@ -28,6 +27,8 @@ class PlayerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hasArtwork = artworkUrl.trim().isNotEmpty;
     return LayoutBuilder(
       builder: (context, bounds) {
         final width = bounds.maxWidth;
@@ -40,10 +41,9 @@ class PlayerHeader extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: ContentBackdrop(
-                  url: artworkUrl,
-                  fallback: ColoredBox(color: const Color(0xff39468b)),
-                ),
+                child: hasArtwork
+                    ? ContentBackdrop(url: artworkUrl)
+                    : ColoredBox(color: colors.surface),
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(20, compact ? 22 : 32, 20, 22),
@@ -54,24 +54,26 @@ class PlayerHeader extends StatelessWidget {
                       DecoratedBox(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadius.xl),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x66000000),
-                              blurRadius: 28,
-                              offset: Offset(0, 14),
-                            ),
-                          ],
+                          boxShadow: !hasArtwork
+                              ? null
+                              : const [
+                                  BoxShadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 28,
+                                    offset: Offset(0, 14),
+                                  ),
+                                ],
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(AppRadius.xl),
                           child: SizedBox.square(
                             dimension: artwork,
-                            child: artworkUrl.isEmpty
+                            child: !hasArtwork
                                 ? ColoredBox(
-                                    color: const Color(0xff414f99),
+                                    color: colors.primaryContainer,
                                     child: Icon(
                                       Icons.graphic_eq_rounded,
-                                      color: Colors.white,
+                                      color: colors.onPrimaryContainer,
                                       size: artwork * .5,
                                     ),
                                   )
@@ -88,7 +90,9 @@ class PlayerHeader extends StatelessWidget {
                         style: contentDisplay(
                           context,
                           size: width < 420 ? 19 : 22,
-                          color: AppColors.onGradient,
+                          color: hasArtwork
+                              ? AppColors.onGradient
+                              : colors.onSurface,
                         ),
                       ),
                       if (podcastTitle.isNotEmpty) ...[
@@ -99,7 +103,11 @@ class PlayerHeader extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: Color(0xE6FFFFFF)),
+                              ?.copyWith(
+                                color: hasArtwork
+                                    ? const Color(0xE6FFFFFF)
+                                    : colors.onSurfaceVariant,
+                              ),
                         ),
                       ],
                       if (level.isNotEmpty) ...[

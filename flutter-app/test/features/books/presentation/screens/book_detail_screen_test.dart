@@ -169,6 +169,17 @@ void main() {
       await _pump(tester);
       expect(find.text('Alice in Wonderland'), findsWidgets);
       expect(find.text('Lewis Carroll'), findsOneWidget);
+      final colors = Theme.of(
+        tester.element(find.byType(BookDetailScreen)),
+      ).colorScheme;
+      expect(
+        tester.widget<Text>(find.text(_book.title).first).style?.color,
+        colors.onSurface,
+      );
+      expect(
+        tester.widget<Text>(find.text(_book.author)).style?.color,
+        colors.onSurfaceVariant,
+      );
       expect(find.text('Fantasy fiction'), findsOneWidget);
       expect(find.text('B1'), findsWidgets);
       expect(find.text('12 ch.'), findsOneWidget);
