@@ -6,7 +6,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
-import { StatusPill } from "../components/StatusPill";
+import { CefrPill } from "../components/CefrPill";
 import { Pagination } from "../components/Pagination";
 import {
   listVocabulary,
@@ -28,15 +28,6 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const POS_OPTIONS = ["noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection"];
 const LEVEL_OPTIONS = ["A1", "A2", "B1", "B2", "C1", "C2"];
-
-const levelColor: Record<string, "info" | "success" | "warning" | "danger"> = {
-  A1: "info",
-  A2: "info",
-  B1: "success",
-  B2: "success",
-  C1: "warning",
-  C2: "danger",
-};
 
 export const VocabularyPage = () => {
   const { t, locale } = useI18n();
@@ -376,10 +367,7 @@ export const VocabularyPage = () => {
                 header: "Level",
                 sortValue: (row) => row.difficulty_level,
                 render: (row) => (
-                  <StatusPill
-                    tone={levelColor[row.difficulty_level] || "info"}
-                    label={row.difficulty_level || "A1"}
-                  />
+                  <CefrPill level={row.difficulty_level || "A1"} />
                 ),
                 align: "center",
               },

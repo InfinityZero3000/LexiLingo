@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:provider/provider.dart';
@@ -184,7 +185,7 @@ class _TopicsScreenState extends State<TopicsScreen> {
           title: t.titleEn,
           subtitle: t.titleVi == t.titleEn ? t.category : t.titleVi,
           badges: [
-            StatusPill(label: t.difficulty, tone: StatusTone.info),
+            CefrBadge(level: t.difficulty, size: CefrBadgeSize.small),
             StatusPill(label: t.category),
             StatusPill(
               label: 'admin.topics.minutesShort'.tr(

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
@@ -899,10 +900,7 @@ class _QuickFilterBar extends StatelessWidget {
                 _QuickPill(
                   label: courseLevelBadgeLabel(lvl),
                   isSelected: selectedLevel?.toUpperCase() == lvl,
-                  color: courseLevelColor(
-                    lvl,
-                    isDark: Theme.of(context).brightness == Brightness.dark,
-                  ),
+                  level: lvl,
                   onTap: () {
                     final next = selectedLevel?.toUpperCase() == lvl ? null : lvl;
                     provider.filterByLevel(next);
@@ -922,27 +920,31 @@ class _QuickPill extends StatelessWidget {
   final String label;
   final IconData? icon;
   final bool isSelected;
-  final Color color;
+  final Color? color;
+  final String? level;
   final VoidCallback onTap;
 
   const _QuickPill({
     required this.label,
     this.icon,
     required this.isSelected,
-    required this.color,
+    this.color,
+    this.level,
     required this.onTap,
-  });
+  }) : assert((color == null) != (level == null));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final accent = AppColorRoles.accent(color, isDark);
-    final foreground = isSelected
-        ? (ThemeData.estimateBrightnessForColor(accent) == Brightness.light
-              ? AppColors.backgroundDark
-              : AppColors.surfaceLight)
-        : accent;
+    final code = level;
+    final palette = code == null ? null : CefrBadge.colorsForLevel(code, theme);
+    final accent = palette?.foreground ?? AppColorRoles.accent(color!, isDark);
+    final onSolid = palette?.onSolid ??
+        (ThemeData.estimateBrightnessForColor(accent) == Brightness.light
+            ? AppColors.backgroundDark
+            : AppColors.surfaceLight);
+    final foreground = isSelected ? onSolid : accent;
     final restingFill = isDark
         ? AppColors.surfaceDarkElevated.withValues(alpha: 0.94)
         : AppColors.surfaceLight.withValues(alpha: 0.96);
@@ -956,7 +958,7 @@ class _QuickPill extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? accent : restingFill,
+            color: isSelected ? accent : palette?.background ?? restingFill,
             border: Border.all(
               color: isSelected
                   ? accent
@@ -1245,7 +1247,6 @@ class _HorizontalCourseCard extends StatelessWidget {
     const cardRadius = AppRadius.lg;
     final contentPadding = compact ? 10.0 : 11.0;
     final imageAspectRatio = compact ? 16 / 9 : 16 / 10;
-    final levelColor = courseLevelColor(course.level, isDark: isDark);
     final description = course.description?.trim();
     final hasDescription = description != null && description.isNotEmpty;
 
@@ -1300,71 +1301,17 @@ class _HorizontalCourseCard extends StatelessWidget {
                         ),
                       ),
 
-                      // Level badge (frosted surface pill with colored CEFR dot)
                       Positioned(
                         top: 8,
                         left: 8,
                         right: _isCompleted ? 36 : 8,
                         child: Align(
                           alignment: Alignment.topLeft,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? AppColors.surfaceDarkElevated.withValues(
-                                      alpha: 0.90,
-                                    )
-                                  : AppColors.surfaceLight.withValues(
-                                      alpha: 0.92,
-                                    ),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              border: Border.all(
-                                color: isDark
-                                    ? AppColors.surfaceLight.withValues(
-                                        alpha: 0.16,
-                                      )
-                                    : AppColors.slate900.withValues(
-                                        alpha: 0.08,
-                                      ),
-                              ),
-                              boxShadow: AppShadows.softLow(Theme.of(context)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: levelColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    courseLevelBadgeLabel(course.level),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: isDark
-                                              ? AppColors.surfaceLight
-                                              : AppColors.textDark,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: compact ? 10 : 10.5,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          child: CefrBadge(
+                            level: courseCefrCode(course.level),
+                            label: courseLevelBadgeLabel(course.level),
+                            size: CefrBadgeSize.small,
+                            onColored: true,
                           ),
                         ),
                       ),
@@ -1665,15 +1612,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   late bool _enrolledOnly;
   late String _sortOrder;
 
-  static const List<(String?, Color)> _levels = [
-    (null, AppColors.grey500),
-    ('A1', AppColors.cefrA),
-    ('A2', AppColors.teal),
-    ('B1', AppColors.orange),
-    ('B2', AppColors.deepOrange),
-    ('C1', AppColors.cefrC),
-    ('C2', AppColors.errorBright),
-  ];
+  static const _levels = <String?>[null, 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
   static const _sortOptions = [
     ('course.sort.default', 'default', Icons.sort),
@@ -1881,12 +1820,13 @@ class _FilterSheetState extends State<_FilterSheet> {
                       children: _levels
                           .map(
                             (e) => _Chip(
-                              label: e.$1 == null
+                              label: e == null
                                   ? 'course.langAll'.tr()
-                                  : courseLevelBadgeLabel(e.$1!),
-                              isSelected: _level?.toUpperCase() == e.$1,
-                              color: e.$2,
-                              onTap: () => setState(() => _level = e.$1),
+                                  : courseLevelBadgeLabel(e),
+                              isSelected: _level?.toUpperCase() == e,
+                              color: e == null ? AppColors.grey500 : null,
+                              level: e,
+                              onTap: () => setState(() => _level = e),
                             ),
                           )
                           .toList(),
@@ -2087,20 +2027,27 @@ class _SectionHeader extends StatelessWidget {
 class _Chip extends StatelessWidget {
   final String label;
   final bool isSelected;
-  final Color color;
+  final Color? color;
+  final String? level;
   final Widget? prefix;
   final VoidCallback onTap;
 
   const _Chip({
     required this.label,
     required this.isSelected,
-    required this.color,
+    this.color,
+    this.level,
     this.prefix,
     required this.onTap,
-  });
+  }) : assert((color == null) != (level == null));
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final code = level;
+    final palette = code == null ? null : CefrBadge.colorsForLevel(code, theme);
+    final accent = palette?.foreground ?? color!;
+    final onSolid = palette?.onSolid ?? AppColors.textInverted;
     return TapTarget(
       onTap: onTap,
       child: AnimatedContainer(
@@ -2110,15 +2057,17 @@ class _Chip extends StatelessWidget {
           vertical: 8,
         ),
         decoration: BoxDecoration(
-          gradient: isSelected
-              ? LinearGradient(colors: [color, color.withValues(alpha: 0.8)])
+          gradient: isSelected && palette == null
+              ? LinearGradient(colors: [accent, accent.withValues(alpha: 0.8)])
               : null,
-          color: isSelected ? null : color.withValues(alpha: 0.1),
+          color: isSelected
+              ? palette?.foreground
+              : palette?.background ?? accent.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(AppRadius.xl),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: color.withValues(alpha: 0.3),
+                    color: accent.withValues(alpha: 0.3),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -2132,16 +2081,16 @@ class _Chip extends StatelessWidget {
             Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: isSelected ? AppColors.textInverted : color,
+                color: isSelected ? onSolid : accent,
                 fontWeight: FontWeight.w600,
               ),
             ),
             if (isSelected) ...[
               const SizedBox(width: 4),
-              const Icon(
+              Icon(
                 Icons.check,
                 size: 14,
-                color: AppColors.textInverted,
+                color: onSolid,
               ),
             ],
           ],

@@ -1,8 +1,9 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
-import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
 import 'package:lexilingo_app/core/utils/hex_color.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
+import 'package:lexilingo_app/features/course/domain/entities/course_category_entity.dart';
 
 export 'course_tag_label.dart';
 
@@ -56,18 +57,8 @@ String courseLevelBadgeLabel(String level) {
 
 /// Consistent level badge color across all course screens, supporting both
 /// CEFR codes (`A1`–`C2`) and difficulty names (`Beginner`–`Advanced`).
-Color courseLevelColor(String level, {bool isDark = false}) {
-  final key = level.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-  return switch (key) {
-    'a1' || 'beginner' => AppColors.cefrA,
-    'a2' || 'elementary' => AppColors.teal,
-    'b1' || 'preintermediate' || 'intermediate' => AppColors.orange,
-    'b2' || 'upperintermediate' => AppColors.deepOrange,
-    'c1' || 'advanced' => AppColors.cefrC,
-    'c2' || 'expert' => AppColors.errorBright,
-    _ => AppColorRoles.primary(isDark),
-  };
-}
+Color courseLevelColor(String level, {bool isDark = false}) =>
+    CefrBadge.foregroundForLevel(courseCefrCode(level), isDark: isDark);
 
 /// Numeric ordering for sorting courses by difficulty level.
 int courseLevelOrder(String level) {
@@ -213,23 +204,25 @@ Color courseCategoryColor({
     RegExp(r'[^a-z0-9]+'),
     '-',
   );
-  return switch (slug) {
-    'grammar' => AppColors.cefrA,
-    'vocabulary' || 'vocab' => AppColorRoles.primary(isDark),
-    'conversation' || 'speaking' => AppColors.orange,
-    'business' || 'business-english' => AppColors.teal,
-    'travel' || 'travel-english' => AppColors.skyBlue,
-    'pronunciation' || 'listening' => AppColors.pink,
-    'exam' ||
-    'ielts' ||
-    'toeic' ||
-    'toefl' ||
-    'test-prep' ||
-    'test-preparation' => AppColors.cefrC,
-    'writing' => AppColors.deepOrange,
-    'reading' => AppColors.purple,
-    _ => AppColorRoles.primary(isDark),
+  final skill = switch (slug) {
+    'conversation' => 'speaking',
+    'pronunciation' => 'listening',
+    'vocab' => 'vocabulary',
+    _ => slug,
   };
+  if (skill == 'vocabulary') return AppColorRoles.primary(isDark);
+  return AppColors.skillColors[skill] ??
+      switch (slug) {
+        'business' || 'business-english' => AppColors.teal,
+        'travel' || 'travel-english' => AppColors.skyBlue,
+        'exam' ||
+        'ielts' ||
+        'toeic' ||
+        'toefl' ||
+        'test-prep' ||
+        'test-preparation' => AppColors.violet,
+        _ => AppColorRoles.primary(isDark),
+      };
 }
 
 String courseLanguageLabel(String language) {

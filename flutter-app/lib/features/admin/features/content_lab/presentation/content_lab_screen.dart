@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
@@ -308,7 +309,7 @@ class _ContentLabScreenState extends State<ContentLabScreen>
               title: q.prompt,
               subtitle: q.explanation,
               badges: [
-                StatusPill(label: q.difficultyLevel, tone: StatusTone.info),
+                CefrBadge(level: q.difficultyLevel, size: CefrBadgeSize.small),
                 StatusPill(label: q.questionType),
                 if (!q.isActive)
                   StatusPill(
@@ -333,7 +334,7 @@ class _ContentLabScreenState extends State<ContentLabScreen>
                 },
               ),
               badges: [
-                StatusPill(label: e.level, tone: StatusTone.info),
+                CefrBadge(level: e.level, size: CefrBadgeSize.small),
                 StatusPill(
                   label: e.isPublished
                       ? 'admin.content.published'.tr()

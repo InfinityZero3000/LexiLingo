@@ -5,10 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/state/paginated_list_controller.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/debounced_search_field.dart';
 import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 import 'package:lexilingo_app/core/widgets/paginated_list_view.dart';
-import 'package:lexilingo_app/core/widgets/stat_card.dart';
 import 'package:lexilingo_app/features/vocabulary/data/datasources/vocabulary_remote_datasource.dart';
 import 'package:lexilingo_app/features/vocabulary/data/models/vocabulary_item_model.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dart';
@@ -314,7 +314,10 @@ class _WordRow extends StatelessWidget {
                             ),
                           ),
                         if (item.difficultyLevel.isNotEmpty)
-                          StatusPill(label: item.difficultyLevel),
+                          CefrBadge(
+                            level: item.difficultyLevel,
+                            size: CefrBadgeSize.small,
+                          ),
                       ],
                     ),
                     if (gloss != null) Text(gloss, style: text.bodyMedium),

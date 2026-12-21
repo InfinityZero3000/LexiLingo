@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/confirm_dialog.dart';
@@ -303,7 +304,7 @@ class _CurriculumScreenState extends State<CurriculumScreen> {
           title: course.title,
           subtitle: course.description,
           badges: [
-            StatusPill(label: course.level, tone: StatusTone.info),
+            CefrBadge(level: course.level, size: CefrBadgeSize.small),
             StatusPill(
               label: course.isPublished
                   ? 'admin.content.published'.tr()

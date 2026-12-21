@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/level/domain/entities/level_history_entry.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
@@ -112,7 +113,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(
-          label: steps.map((s) => s.level).join(' → '),
+          label: steps.join(' → '),
           excludeSemantics: true,
           child: Wrap(
             spacing: 6,
@@ -128,7 +129,11 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
                     size: 18,
                     color: theme.colorScheme.outline,
                   ),
-                _StepChip(step: shown[i], current: i == shown.length - 1),
+                CefrBadge(
+                  level: shown[i],
+                  solid: i == shown.length - 1,
+                  size: CefrBadgeSize.large,
+                ),
               ],
             ],
           ),
@@ -193,19 +198,10 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
     );
   }
 
-  static List<_Step> _steps(List<LevelHistoryEntry> history, String assessed) {
-    final steps = <_Step>[
-      _Step(history.isEmpty ? assessed : history.first.previousLevel, false),
-    ];
+  static List<String> _steps(List<LevelHistoryEntry> history, String assessed) {
+    final steps = [history.isEmpty ? assessed : history.first.previousLevel];
     for (final entry in history) {
-      if (entry.newLevel == steps.last.level) continue;
-      steps.add(
-        _Step(
-          entry.newLevel,
-          !_isUp(steps.last.level, entry.newLevel, entry.isPromotion),
-          chosen: entry.isSelfSet,
-        ),
-      );
+      if (entry.newLevel != steps.last) steps.add(entry.newLevel);
     }
     return steps;
   }
@@ -220,17 +216,17 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
 
   static const _cefrOrder = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-  static bool _lastIsUp(List<LevelHistoryEntry> history, List<_Step> steps) {
+  static bool _lastIsUp(List<LevelHistoryEntry> history, List<String> steps) {
     final last = history.last;
-    final from = steps.length >= 2 ? steps[steps.length - 2].level : null;
+    final from = steps.length >= 2 ? steps[steps.length - 2] : null;
     return from == null
         ? last.isPromotion
-        : _isUp(from, steps.last.level, last.isPromotion);
+        : _isUp(from, steps.last, last.isPromotion);
   }
 
   static IconData _lastIcon(
     List<LevelHistoryEntry> history,
-    List<_Step> steps,
+    List<String> steps,
   ) {
     if (history.isEmpty) return Icons.flag_rounded;
     final last = history.last;
@@ -244,7 +240,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
   static Color _lastColor(
     ColorScheme scheme,
     List<LevelHistoryEntry> history,
-    List<_Step> steps,
+    List<String> steps,
   ) {
     if (history.isEmpty) return scheme.onSurfaceVariant;
     final last = history.last;
@@ -254,7 +250,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
 
   static String _lastChange(
     List<LevelHistoryEntry> history,
-    List<_Step> steps,
+    List<String> steps,
     String assessed,
   ) {
     if (history.isEmpty) {
@@ -264,7 +260,7 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
     // "Moved from X" names the chip before the current one, not the server's
     // previous_level, which is the certified level and can differ from it.
     final from = steps.length >= 2
-        ? steps[steps.length - 2].level
+        ? steps[steps.length - 2]
         : entry.previousLevel;
     final text = entry.isSelfSet
         ? 'profile.levelSelfSet'.tr(namedArgs: {'level': entry.newLevel})
@@ -275,56 +271,6 @@ class _LevelHistoryTimelineState extends State<LevelHistoryTimeline> {
                   : 'profile.levelDemoted')
               .tr(namedArgs: {'from': from});
     return '$text · ${DateFormat.yMMMd().format(entry.triggeredAt)}';
-  }
-}
-
-class _Step {
-  const _Step(this.level, this.down, {this.chosen = false});
-
-  final String level;
-  final bool down;
-
-  /// Picked by the learner rather than reached through a test.
-  final bool chosen;
-}
-
-class _StepChip extends StatelessWidget {
-  const _StepChip({required this.step, required this.current});
-
-  final _Step step;
-  final bool current;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tone = step.chosen
-        ? scheme.outline
-        : step.down
-        ? scheme.error
-        : scheme.primary;
-    final onTone = step.chosen
-        ? scheme.surface
-        : step.down
-        ? scheme.onError
-        : scheme.onPrimary;
-
-    return Container(
-      constraints: const BoxConstraints(minWidth: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: current ? tone : tone.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: current ? tone : tone.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        step.level,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: current ? onTone : tone,
-          fontWeight: current ? FontWeight.w800 : FontWeight.w600,
-        ),
-      ),
-    );
   }
 }
 

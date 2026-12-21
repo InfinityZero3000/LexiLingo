@@ -23,12 +23,12 @@ const RateBarCell = ({
   const clamped = Math.max(0, Math.min(100, percent));
   const fillColor =
     tone === "success"
-      ? "#FF4D00"
+      ? "var(--success)"
       : tone === "info"
         ? "#FF7A00"
         : tone === "warning"
           ? "#F59E0B"
-          : "#F43F5E";
+          : "var(--danger)";
 
   return (
     <div style={{ display: "inline-flex", alignItems: "center", gap: 10, justifyContent: "center" }}>

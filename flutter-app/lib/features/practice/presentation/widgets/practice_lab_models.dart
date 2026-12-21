@@ -20,7 +20,7 @@ class PracticeLabItem {
   final String actionKey;
   final String estimateKey;
   final IconData icon;
-  final Color color;
+  final Color? _color;
   final PracticeLabDestination destination;
   final bool recommended;
   final bool premiumOnly;
@@ -32,11 +32,14 @@ class PracticeLabItem {
     required this.actionKey,
     required this.estimateKey,
     required this.icon,
-    required this.color,
+    Color? color,
     required this.destination,
     this.recommended = false,
     this.premiumOnly = false,
-  });
+  }) : _color = color;
+
+  Color get color =>
+      _color ?? AppColors.skillColors[skill.name] ?? AppColors.primary;
 
   PracticeLabItem copyWith({bool? recommended}) {
     return PracticeLabItem(
@@ -46,7 +49,7 @@ class PracticeLabItem {
       actionKey: actionKey,
       estimateKey: estimateKey,
       icon: icon,
-      color: color,
+      color: _color,
       destination: destination,
       recommended: recommended ?? this.recommended,
       premiumOnly: premiumOnly,
@@ -135,7 +138,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.vocabulary.action',
     estimateKey: 'practiceLab.skills.vocabulary.estimate',
     icon: Icons.style_rounded,
-    color: AppColors.orange,
     destination: PracticeLabDestination.vocabularyReview,
   ),
   PracticeLabItem(
@@ -145,7 +147,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.speaking.action',
     estimateKey: 'practiceLab.skills.speaking.estimate',
     icon: PhosphorIconsFill.microphone,
-    color: AppColors.greenSuccessBright,
     destination: PracticeLabDestination.voicePractice,
   ),
   PracticeLabItem(
@@ -155,7 +156,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.listening.action',
     estimateKey: 'practiceLab.skills.listening.estimate',
     icon: PhosphorIconsFill.headphones,
-    color: AppColors.teal,
     destination: PracticeLabDestination.podcast,
   ),
   PracticeLabItem(
@@ -165,7 +165,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.reading.action',
     estimateKey: 'practiceLab.skills.reading.estimate',
     icon: PhosphorIconsFill.bookOpenText,
-    color: AppColors.primary,
     destination: PracticeLabDestination.news,
   ),
   PracticeLabItem(
@@ -175,7 +174,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.grammar.action',
     estimateKey: 'practiceLab.skills.grammar.estimate',
     icon: PhosphorIconsFill.notePencil,
-    color: AppColors.purple,
     destination: PracticeLabDestination.games,
   ),
   PracticeLabItem(
@@ -195,7 +193,6 @@ const List<PracticeLabItem> _basePracticeLabItems = [
     actionKey: 'practiceLab.skills.writing.action',
     estimateKey: 'practiceLab.skills.writing.estimate',
     icon: PhosphorIconsFill.penNib,
-    color: AppColors.deepOrange,
     destination: PracticeLabDestination.lexi,
     // Not premiumOnly: Lexi chat is reachable free from its own tab too, so
     // gating entry here was a dead end for free users. The real premium perk

@@ -42,10 +42,10 @@ type Tone = "success" | "warning" | "info" | "danger" | "neutral";
 const INTEGRATION_TONE: Record<string, Tone> = { ok: "success", dead: "danger", unreachable: "danger", not_configured: "neutral" };
 const QUOTA_TONE: Record<string, Tone> = { normal: "success", warning: "warning", critical: "danger", blocked: "danger" };
 const STATUS_COLORS: Record<string, string> = {
-  sent: "#FF4D00",
+  sent: "var(--success)",
   dry_run: "#FF8A3D",
   skipped: "#FDBA74",
-  failed: "#F43F5E",
+  failed: "var(--danger)",
 };
 
 const TASK_TONE: Record<string, Tone> = { ok: "success", stale: "warning", failed: "danger", never: "neutral" };

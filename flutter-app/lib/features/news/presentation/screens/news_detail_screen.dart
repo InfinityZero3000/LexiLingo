@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/core/l10n/relative_time.dart';
@@ -161,7 +162,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cefrColor = _cefrColor(widget.article.cefrLevel);
+    final colors = CefrBadge.colorsForLevel(
+      widget.article.cefrLevel,
+      Theme.of(context),
+    );
+    final cefrColor = colors.foreground;
 
     return Scaffold(
       body: ContentWidth(
@@ -221,27 +226,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                           right: 16,
                           child: Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cefrColor,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.sm,
-                                  ),
-                                ),
-                                child: Text(
-                                  widget.article.cefrLevel,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.surface,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                ),
+                              CefrBadge(
+                                level: widget.article.cefrLevel,
+                                solid: true,
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               Icon(
@@ -385,7 +372,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: cefrColor.withValues(alpha: 0.06),
+                              color: colors.background,
                               borderRadius: BorderRadius.circular(AppRadius.md),
                               border: Border.all(
                                 color: cefrColor.withValues(alpha: 0.15),
@@ -439,7 +426,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                                               vertical: 5,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: AppColors.surfaceLight,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.surface,
                                               borderRadius:
                                                   BorderRadius.circular(
                                                     AppRadius.sm,
@@ -535,7 +524,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               child: ValueListenableBuilder<bool>(
                 valueListenable: _showQuizButton,
                 builder: (context, visible, _) => visible
-                    ? _buildQuizButton(cefrColor)
+                    ? _buildQuizButton(cefrColor, colors.onSolid)
                     : const SizedBox.shrink(),
               ),
             ),
@@ -609,7 +598,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         .map((w) => w.toLowerCase())
         .toSet();
 
-    final cefrColor = _cefrColor(widget.article.cefrLevel);
+    final colors = CefrBadge.colorsForLevel(
+      widget.article.cefrLevel,
+      Theme.of(context),
+    );
+    final cefrColor = colors.foreground;
 
     final baseStyle = TextStyle(
       fontSize: 16,
@@ -715,7 +708,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   //  Quiz Button
   // ──────────────────────────────────────
 
-  Widget _buildQuizButton(Color cefrColor) {
+  Widget _buildQuizButton(Color cefrColor, Color onSolid) {
     return TweenAnimationBuilder<double>(
       duration: const Duration(milliseconds: 400),
       tween: Tween(begin: 0.0, end: 1.0),
@@ -734,8 +727,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         },
         style: FilledButton.styleFrom(
           backgroundColor: cefrColor,
-          foregroundColor: AppColors.onGradient,
-
+          foregroundColor: onSolid,
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
           textStyle: Theme.of(
@@ -757,7 +749,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     String? contextSentence,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cefrColor = _cefrColor(widget.article.cefrLevel);
+    final colors = CefrBadge.colorsForLevel(
+      widget.article.cefrLevel,
+      Theme.of(context),
+    );
+    final cefrColor = colors.foreground;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
@@ -889,6 +885,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   onPressed: () => Navigator.pop(context),
                   style: FilledButton.styleFrom(
                     backgroundColor: cefrColor,
+                    foregroundColor: colors.onSolid,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
@@ -911,24 +908,6 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   //  Helpers
   // ──────────────────────────────────────
 
-  Color _cefrColor(String level) {
-    switch (level) {
-      case 'A1':
-        return context.status.success;
-      case 'A2':
-        return AppColors.greenSuccessSoft;
-      case 'B1':
-        return context.status.warning;
-      case 'B2':
-        return AppColors.orange;
-      case 'C1':
-        return AppColors.deepOrange;
-      case 'C2':
-        return AppColors.purple;
-      default:
-        return Theme.of(context).colorScheme.primary;
-    }
-  }
 
   String _formatDate(String isoDate) {
     try {

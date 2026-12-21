@@ -1080,17 +1080,22 @@ class _LessonTile extends StatelessWidget {
     bool isDark,
   ) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final lessonType = lesson.lessonType.toLowerCase();
+    final skillColor = courseCategoryColor(
+      slugOrName: lessonType,
+      isDark: isDark,
+    );
     final (IconData icon, Color color) = isLocked
         ? (Icons.lock_rounded, muted)
         : isCompleted
         ? (Icons.check_circle_rounded, context.status.success)
-        : switch (lesson.lessonType.toLowerCase()) {
-            'vocabulary' => (Icons.school_rounded, AppColorRoles.primary(isDark)),
-            'grammar' => (Icons.menu_book_rounded, AppColors.orange),
-            'listening' => (Icons.headphones_rounded, AppColors.purple),
-            'speaking' => (Icons.mic_rounded, AppColors.errorBright),
-            'reading' => (Icons.book_rounded, AppColors.teal),
-            'writing' => (Icons.edit_rounded, AppColors.primaryDark),
+        : switch (lessonType) {
+            'vocabulary' => (Icons.school_rounded, skillColor),
+            'grammar' => (Icons.menu_book_rounded, skillColor),
+            'listening' => (Icons.headphones_rounded, skillColor),
+            'speaking' => (Icons.mic_rounded, skillColor),
+            'reading' => (Icons.book_rounded, skillColor),
+            'writing' => (Icons.edit_rounded, skillColor),
             'quiz' => (Icons.quiz_rounded, AppColors.warningDark),
             _ => (Icons.article_rounded, muted),
           };
