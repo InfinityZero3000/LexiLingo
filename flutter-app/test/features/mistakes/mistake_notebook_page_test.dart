@@ -75,6 +75,80 @@ Widget _host(_FakeRepository repository) =>
     MaterialApp(home: MistakeNotebookPage(repository: repository));
 
 void main() {
+  testWidgets(
+    'desktop filters keep their counts and selection after a phone review',
+    (tester) async {
+      tester.view.physicalSize = const Size(1366, 850);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeRepository();
+      repo.entries.add(
+        _entry.copyWith(
+          id: 'm2',
+          question: 'Already reviewed',
+          reviewedAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(_host(repo));
+      await tester.pumpAndSettle();
+
+      final pending = find.widgetWithText(
+        ListTile,
+        'mistakeNotebook.filterToReview',
+      );
+      final reviewed = find.widgetWithText(
+        ListTile,
+        'mistakeNotebook.filterReviewed',
+      );
+      final question = find.text('Pick one');
+      expect(
+        tester.getTopRight(pending).dx,
+        lessThan(tester.getTopLeft(question).dx),
+      );
+      expect(
+        find.descendant(of: reviewed, matching: find.text('1')),
+        findsOneWidget,
+      );
+      await tester.tap(pending);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(pending).selected, isTrue);
+      expect(find.text('Already reviewed'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('b')).dx,
+        greaterThan(tester.getTopRight(find.text('a')).dx),
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(pending, findsNothing);
+      expect(find.text('Already reviewed'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('b')).dy,
+        greaterThan(tester.getBottomLeft(find.text('a')).dy),
+      );
+      final mark = find.text('mistakeNotebook.markReviewed');
+      await tester.ensureVisible(mark);
+      await tester.pumpAndSettle();
+      await tester.tap(mark);
+      await tester.pumpAndSettle();
+      expect(repo.marks, 1);
+      expect(question, findsNothing);
+      tester.view.physicalSize = const Size(1366, 850);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(pending).selected, isTrue);
+      expect(
+        find.descendant(of: pending, matching: find.text('0')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: reviewed, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(repo.loads, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('an unrelated parent rebuild retains the notebook and filter', (
     tester,
   ) async {

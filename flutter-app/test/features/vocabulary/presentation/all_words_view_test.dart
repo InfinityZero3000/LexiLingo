@@ -3,16 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/widgets/filter_chip_bar.dart';
 import 'package:lexilingo_app/features/vocabulary/data/datasources/vocabulary_remote_datasource.dart';
 import 'package:lexilingo_app/features/vocabulary/data/models/user_vocabulary_model.dart';
 import 'package:lexilingo_app/features/vocabulary/data/models/vocabulary_item_model.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocab_word.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocab_repository.dart';
+import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
+import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
+    as vocab_di;
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/add_word_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/usecases/get_words_usecase.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/pages/vocab_library_page.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/providers/vocab_provider.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/all_words_view.dart';
+
+class _DueRepository extends Fake implements VocabularyRepository {
+  @override
+  Future<Either<Failure, Map<String, dynamic>>> getVocabularyStats() async =>
+      const Right({'due_for_review': 2});
+}
 
 class _Repo implements VocabRepository {
   _Repo(this.words);
@@ -106,7 +116,183 @@ Future<VocabProvider> _pump(
   return vocab;
 }
 
+Future<VocabProvider> _openLibrary(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1366, 850);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = _Repo([
+    VocabWord(
+      word: 'kitten',
+      definition: 'a young cat',
+      tags: ['pets'],
+      level: 'A2',
+      isDue: true,
+    ),
+    VocabWord(
+      word: 'puppy',
+      definition: 'a young dog',
+      tags: ['pets'],
+      level: 'A2',
+    ),
+    VocabWord(
+      word: 'kit',
+      definition: 'a set of tools',
+      tags: ['tools'],
+      level: 'B1',
+    ),
+  ]);
+  final vocab = VocabProvider(
+    getWordsUseCase: GetWordsUseCase(repo),
+    addWordUseCase: AddWordUseCase(repo),
+  );
+  await vocab.loadWords();
+  addTearDown(vocab.dispose);
+  await tester.pumpWidget(
+    ChangeNotifierProvider.value(
+      value: vocab,
+      child: const MaterialApp(home: VocabLibraryPage()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return vocab;
+}
+
 void main() {
+  testWidgets(
+    'due words launch the review picker on small screens and stay unique on desktop',
+    (tester) async {
+      vocab_di.getIt.registerSingleton<VocabularyRepository>(_DueRepository());
+      addTearDown(() => vocab_di.getIt.unregister<VocabularyRepository>());
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _openLibrary(tester);
+      final launcher = find.text('home.startReview');
+      for (final size in [
+        const Size(320, 568),
+        const Size(844, 390),
+        const Size(1366, 850),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = size.width == 320
+            ? 2
+            : 1;
+        await tester.pumpAndSettle();
+        expect(launcher, findsOneWidget);
+        await tester.ensureVisible(launcher);
+        await tester.pumpAndSettle();
+        await tester.tap(launcher);
+        await tester.pumpAndSettle();
+        for (final mode in [
+          'vocabQuiz.modeQuizTitle',
+          'vocabQuiz.modeFlashcardTitle',
+        ]) {
+          final tile = find.text(mode);
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
+          expect(tile.hitTestable(), findsOneWidget);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(launcher, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'search and topic filters remain combined when the library switches layouts',
+    (tester) async {
+      final vocab = await _openLibrary(tester);
+      final rail = find.widgetWithText(ListTile, 'vocabulary.myWords');
+      final segments = find.bySubtype<SegmentedTabs>();
+      expect(rail, findsOneWidget);
+      expect(segments, findsNothing);
+      final pets = find.text('Pets');
+      await tester.ensureVisible(pets);
+      await tester.pumpAndSettle();
+      await tester.tap(pets);
+      await tester.pumpAndSettle();
+      final search = find.byType(TextField);
+      await tester.enterText(search, 'kit');
+      await tester.pumpAndSettle();
+      for (final size in [
+        const Size(390, 844),
+        const Size(844, 390),
+        const Size(1366, 850),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: size.width < 1000 ? 180 : 0,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(search).controller!.text, 'kit');
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+        expect(rail, size.width >= 1000 ? findsOneWidget : findsNothing);
+        expect(segments, size.width >= 1000 ? findsNothing : findsOneWidget);
+        expect(vocab.selectedTag, 'pets');
+        expect(vocab.filteredWords.single.word, 'kitten');
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.pumpAndSettle();
+      expect(
+        vocab.filteredWords.map((word) => word.word),
+        unorderedEquals(['kitten', 'puppy']),
+      );
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      await tester.enterText(search, 'not in the library');
+      await tester.pumpAndSettle();
+      expect(vocab.filteredWords, isEmpty);
+      expect(find.text('vocabulary.browseAllWords'), findsNothing);
+      expect(find.text('emptyState.noResults'), findsOneWidget);
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+      await tester.pumpAndSettle();
+      final reset = find.text('storySelection.clearFilters');
+      await tester.ensureVisible(reset);
+      await tester.pumpAndSettle();
+      expect(reset.hitTestable(), findsOneWidget);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(vocab.selectedTag, isNull);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(vocab.filteredWords, hasLength(3));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('the topics tab stays selected across phone and desktop widths', (
+    tester,
+  ) async {
+    await _openLibrary(tester);
+    await tester.tap(find.text('vocabulary.tabTopics'));
+    await tester.pumpAndSettle();
+    for (final size in [const Size(320, 640), const Size(1366, 850)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(find.text('vocabulary.systemTopicsHeader'), findsOneWidget);
+      final grid = tester.widget<GridView>(find.byType(GridView).first);
+      final layout =
+          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+      expect(
+        layout.crossAxisCount,
+        size.width == 320 ? equals(1) : greaterThan(1),
+      );
+      expect(find.text('vocabulary.myWords'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.text('vocabulary.tabWords'));
+    await tester.pumpAndSettle();
+    expect(find.text('kitten'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a saved word card fits a narrow screen with large text', (
     tester,
   ) async {

@@ -195,14 +195,12 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
                   // Word
                   Text(
                     vocabulary.word,
-                    style: const TextStyle(
-                      fontSize: 38,
+                    style: TextStyle(
+                      fontSize: vocabulary.word.length > 12 ? 26 : 38,
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.5,
                     ),
                     textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
 
                   const SizedBox(height: 16),
@@ -288,8 +286,6 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
     final locale = context.locale.languageCode;
     final gloss = vocabulary.getTranslation(locale);
     final definitionTr = vocabulary.getDefinitionTranslation(locale);
-    final hasGeneralTag = vocabulary.tags?.contains('general') ?? false;
-
     return Container(
       width: double.infinity,
       height: 380,
@@ -314,57 +310,55 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (hasGeneralTag) ...[
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      vocabulary.word,
-                      style: Theme.of(context).textTheme.headlineLarge!
-                          .copyWith(
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.5,
-                          ),
-                      textAlign: TextAlign.center,
+            Center(
+              child: Column(
+                children: [
+                  Text(
+                    vocabulary.word,
+                    style: Theme.of(context).textTheme.headlineLarge!.copyWith(
+                      fontSize: vocabulary.word.length > 12 ? 24 : 30,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (vocabulary.pronunciation != null)
-                          Flexible(
-                            child: Text(
-                              vocabulary.pronunciation!,
-                              style: Theme.of(context).textTheme.bodyLarge!
-                                  .copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                            ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (vocabulary.pronunciation != null)
+                        Flexible(
+                          child: Text(
+                            vocabulary.pronunciation!,
+                            style: Theme.of(context).textTheme.bodyLarge!
+                                .copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                  fontStyle: FontStyle.italic,
+                                ),
                           ),
-                        const SizedBox(width: 8),
-                        SpeakIconButton(
-                          text: vocabulary.word,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.primary,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      vocabulary.partOfSpeech,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
+                      const SizedBox(width: 8),
+                      SpeakIconButton(
+                        text: vocabulary.word,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    vocabulary.partOfSpeech,
+                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const Divider(height: 24),
-            ],
+            ),
+            const Divider(height: 24),
             // Definition section
             Text(
               'vocabulary.definition'.tr(),
@@ -404,7 +398,7 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
               const SizedBox(height: 8),
               if (gloss != null)
                 Text(gloss, style: const TextStyle(fontSize: 18, height: 1.5)),
-              if (definitionTr != null)
+              if (definitionTr != null && definitionTr.trim() != gloss?.trim())
                 Padding(
                   padding: EdgeInsets.only(
                     top: gloss != null ? AppSpacing.xs : 0,
@@ -470,20 +464,6 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
                     ),
                   ),
             ],
-
-            const SizedBox(height: 24),
-
-            // Rate this word hint
-            Center(
-              child: Text(
-                'vocabulary.ratingQuestion'.tr(),
-                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
           ],
         ),
       ),

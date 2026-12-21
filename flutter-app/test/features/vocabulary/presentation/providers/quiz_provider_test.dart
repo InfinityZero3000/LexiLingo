@@ -1,7 +1,11 @@
 import 'dart:async';
 
 import 'package:dartz/dartz.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/screens/quiz_review_screen.dart';
+import 'package:lexilingo_app/features/vocabulary/presentation/widgets/quiz_option_card.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/quiz_question_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/entities/review_session_entity.dart';
@@ -17,6 +21,9 @@ VocabularyItemEntity _item(String id, String word, String definition) =>
       id: id,
       word: word,
       definition: definition,
+      translation: {
+        'examples': ['We discussed the word $word today.'],
+      },
       partOfSpeech: 'noun',
       difficultyLevel: 'B1',
       createdAt: DateTime.utc(2026, 6, 8),
@@ -166,6 +173,79 @@ void main() {
         pool: [w1, w2, ...fillers],
       );
     });
+
+    testWidgets(
+      'both quiz directions hide examples until answered and preserve the choice on resize',
+      (tester) async {
+        repo.due.removeLast();
+        final provider = _build(repo);
+        addTearDown(provider.dispose);
+        tester.view.physicalSize = const Size(1366, 850);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: provider,
+            child: const MaterialApp(home: QuizReviewScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final options = find.byType(QuizOptionCard);
+        final progress = find.byType(LinearProgressIndicator);
+        final first = provider.currentQuestion!;
+        final example = find.text(first.card.vocabularyItem.examples.single);
+        final prompt = find.text(first.prompt);
+        expect(
+          tester.getTopLeft(options.first).dx,
+          greaterThan(tester.getTopRight(prompt).dx),
+        );
+        expect(example, findsNothing);
+        expect(tester.widget<LinearProgressIndicator>(progress).value, 0);
+        final wrong = first.options.indexWhere((option) => !option.isCorrect);
+        await tester.tap(options.at(wrong));
+        await tester.tap(options.at(first.correctIndex!));
+        await tester.pumpAndSettle();
+        expect(provider.selectedIndex, wrong);
+        expect(example, findsOneWidget);
+        expect(tester.widget<LinearProgressIndicator>(progress).value, .5);
+        expect(repo.submissions, isEmpty);
+
+        for (final size in [const Size(844, 390), const Size(320, 568)]) {
+          tester.view.physicalSize = size;
+          if (size.width == 320) {
+            tester.platformDispatcher.textScaleFactorTestValue = 2;
+          }
+          await tester.pumpAndSettle();
+          expect(
+            tester.getTopLeft(options.first).dy,
+            greaterThan(tester.getBottomLeft(prompt).dy),
+          );
+          expect(provider.selectedIndex, wrong);
+          expect(tester.takeException(), isNull);
+        }
+        final advance = find.text('vocabQuiz.continueLabel');
+        await tester.ensureVisible(advance);
+        await tester.pumpAndSettle();
+        await tester.tap(advance);
+        await tester.pumpAndSettle();
+        final second = provider.currentQuestion!;
+        expect(second.direction, isNot(first.direction));
+        expect(provider.selectedIndex, isNull);
+        expect(example, findsNothing);
+        expect(tester.getTopLeft(find.text(second.prompt)).dy, greaterThan(0));
+        expect(tester.widget<LinearProgressIndicator>(progress).value, .5);
+        final correct = options.at(second.correctIndex!);
+        await tester.ensureVisible(correct);
+        await tester.pumpAndSettle();
+        await tester.tap(correct);
+        await tester.pumpAndSettle();
+        expect(example, findsOneWidget);
+        expect(tester.widget<LinearProgressIndicator>(progress).value, 1);
+        expect(repo.submissions, hasLength(1));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     test(
       'embedded quiz words still fetch distractors and submit once per word',

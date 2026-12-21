@@ -203,13 +203,14 @@ Future<_Review> _openReview(
           ],
           child: Theme(
             data: ThemeData.dark(),
-            child: MediaQuery(
-              data: MediaQueryData(
-                size: size,
-                disableAnimations: reduced,
-                textScaler: TextScaler.linear(reduced ? 2 : 1),
+            child: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: reduced,
+                  textScaler: TextScaler.linear(reduced ? 2 : 1),
+                ),
+                child: const FlashcardReviewScreen(),
               ),
-              child: const FlashcardReviewScreen(),
             ),
           ),
         ),
@@ -373,8 +374,57 @@ void main() {
     expect(find.text('vocabulary.tapToReveal'), findsOneWidget); // before 90°
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('vocabulary.tapToReveal'), findsNothing);
+    expect(find.text('gamma'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'the same flipped card moves between layouts and only rated words enter the desktop history',
+    (tester) async {
+      final provider = await _openReview(tester, size: const Size(1366, 850));
+      final card = find.byType(FlashcardWidget);
+      final original = tester.element(card);
+      final session = provider.currentSession;
+      final controls = find.byType(ReviewQualityButtons);
+      final history = find.text('flashcard.wordsReviewed');
+      expect(
+        tester.getTopLeft(controls).dx,
+        greaterThan(tester.getTopRight(card).dx),
+      );
+      expect(history, findsNothing);
+      for (final size in [const Size(844, 390), const Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.element(card), same(original));
+        expect(provider.currentSession, same(session));
+        expect(tester.widget<FlashcardWidget>(card).isFlipped, isTrue);
+        expect(
+          tester.getTopLeft(controls).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(card).dy),
+        );
+        expect(find.text('flashcard.cardsRemaining'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.text('flashcard.goodDifficulty'));
+      await tester.pumpAndSettle();
+      expect(provider.ratings, [ReviewQuality.good]);
+      expect(find.text('word1'), findsOneWidget);
+      tester.view.physicalSize = const Size(1366, 850);
+      await tester.pumpAndSettle();
+      expect(history, findsOneWidget);
+      expect(find.text('word0'), findsOneWidget);
+      expect(find.text('word2'), findsNothing);
+      expect(find.textContaining('%'), findsNothing);
+      expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+      expect(controls, findsNothing);
+      await tester.tap(find.byIcon(Icons.flip_rounded));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FlashcardWidget>(card).isFlipped, isTrue);
+      expect(controls, findsOneWidget);
+      expect(provider.ratings, [ReviewQuality.good]);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'two quick ratings submit once and the next card starts face up',
