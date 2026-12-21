@@ -3,8 +3,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -70,8 +68,17 @@ class _MistakeNotebookPageState extends State<_Notebook> {
   GlobalKey<SliverAnimatedListState> _list = GlobalKey();
   String? get _learner => context.read<AuthProvider?>()?.currentUser?.id;
 
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   void _filterBy(_MistakeFilter filter) {
     if (_filter == filter) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _filter = filter;
       _list = GlobalKey();
@@ -304,7 +311,11 @@ class _MistakeNotebookPageState extends State<_Notebook> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('mistakeNotebook.title'.tr()),
+        title: Text(
+          'mistakeNotebook.title'.tr(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             tooltip: 'common.refresh'.tr(),
@@ -313,59 +324,146 @@ class _MistakeNotebookPageState extends State<_Notebook> {
           ),
         ],
       ),
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _loadFailed
-            ? _NotebookError(onRetry: _loadEntries)
-            : RefreshIndicator(
-                onRefresh: () => _refresh(showSpinner: false),
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _NotebookHeader(
-                              cleared: _cleared,
-                              total: _entries.length,
-                              unreviewed: _entries.length - _reviewed,
-                              reviewed: _reviewed,
-                            ),
-                            const SizedBox(height: 14),
-                            _FilterRow(selected: _filter, onChanged: _filterBy),
-                          ],
-                        ),
-                      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (_isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (_loadFailed) return _NotebookError(onRetry: _loadEntries);
+            final wide =
+                box.maxWidth >= 960 &&
+                box.maxHeight >= 480 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 22;
+            final header = _NotebookHeader(
+              cleared: _cleared,
+              total: _entries.length,
+              unreviewed: _entries.length - _reviewed,
+              reviewed: _reviewed,
+              wide: wide,
+            );
+            final panel = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                const SizedBox(height: 14),
+                if (wide) ...[
+                  for (final (filter, icon, label, count) in [
+                    (
+                      _MistakeFilter.all,
+                      Icons.layers_outlined,
+                      'mistakeNotebook.filterAll',
+                      _entries.length,
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: _filter != _MistakeFilter.all
-                          ? SliverAnimatedList(
-                              key: _list,
-                              initialItemCount: rows.length,
-                              itemBuilder: (_, index, animation) =>
-                                  _card(rows[index]),
-                            )
-                          : SliverList(delegate: _allRows ??= _buildRows(rows)),
+                    (
+                      _MistakeFilter.unreviewed,
+                      Icons.history_rounded,
+                      'mistakeNotebook.filterToReview',
+                      _entries.length - _reviewed,
                     ),
-                    if (rows.isEmpty)
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        sliver: SliverToBoxAdapter(
-                          child: _NotebookEmptyState(
-                            hasAnyEntry: _entries.isNotEmpty,
+                    (
+                      _MistakeFilter.reviewed,
+                      Icons.done_all_rounded,
+                      'mistakeNotebook.filterReviewed',
+                      _reviewed,
+                    ),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Material(
+                        clipBehavior: Clip.antiAlias,
+                        borderRadius: BorderRadius.circular(16),
+                        color: _filter == filter
+                            ? Theme.of(context).colorScheme.primaryContainer
+                            : Theme.of(context).colorScheme.surface,
+                        child: ListTile(
+                          selected: _filter == filter,
+                          selectedColor: Theme.of(
+                            context,
+                          ).colorScheme.onPrimaryContainer,
+                          leading: Icon(icon),
+                          title: Text(label.tr()),
+                          trailing: Text(
+                            '$count',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
+                          onTap: () => _filterBy(filter),
                         ),
                       ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
-                ),
+                    ),
+                ] else
+                  _FilterRow(selected: _filter, onChanged: _filterBy),
+              ],
+            );
+            return ContentWidth(
+              maxWidth: wide ? ContentWidth.wide : ContentWidth.reading,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: wide ? 350 : 0,
+                    child: wide
+                        ? SingleChildScrollView(
+                            primary: false,
+                            padding: const EdgeInsets.fromLTRB(16, 16, 4, 20),
+                            child: panel,
+                          )
+                        : null,
+                  ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () => _refresh(showSpinner: false),
+                      child: CustomScrollView(
+                        controller: _scroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: wide
+                                ? const SizedBox(height: 16)
+                                : Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      12,
+                                      16,
+                                      14,
+                                    ),
+                                    child: panel,
+                                  ),
+                          ),
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: _filter != _MistakeFilter.all
+                                ? SliverAnimatedList(
+                                    key: _list,
+                                    initialItemCount: rows.length,
+                                    itemBuilder: (_, index, animation) =>
+                                        _card(rows[index]),
+                                  )
+                                : SliverList(
+                                    delegate: _allRows ??= _buildRows(rows),
+                                  ),
+                          ),
+                          if (rows.isEmpty)
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: _NotebookEmptyState(
+                                  hasAnyEntry: _entries.isNotEmpty,
+                                ),
+                              ),
+                            ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -379,7 +477,7 @@ class _NotebookError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -406,7 +504,9 @@ class _NotebookError extends StatelessWidget {
 
 class _NotebookHeader extends StatelessWidget {
   final Object? cleared;
+  final bool wide;
   const _NotebookHeader({
+    required this.wide,
     required this.cleared,
     required this.total,
     required this.unreviewed,
@@ -440,13 +540,18 @@ class _NotebookHeader extends StatelessWidget {
                 artBuilder: EngagementCue.cleared.art,
                 kind: FxPolicy.isLite ? FxKind.micro : FxKind.reward,
                 tone: FxTone.success,
-                child: AppIconTile(
-                  icon: total > 0 && unreviewed == 0
-                      ? Icons.task_alt_rounded
-                      : PhosphorIconsFill.notebook,
-                  color: accent,
-                  size: 46,
-                ),
+                child: total > 0 && unreviewed == 0
+                    ? Icon(
+                        Icons.task_alt_rounded,
+                        size: wide ? 72 : 50,
+                        color: context.status.success,
+                      )
+                    : Image.asset(
+                        'assets/badges/mistake-reviewer.png',
+                        width: wide ? 72 : 50,
+                        height: wide ? 72 : 50,
+                        excludeFromSemantics: true,
+                      ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -473,30 +578,42 @@ class _NotebookHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: _HeaderMetric(
-                  value: total,
-                  label: 'mistakeNotebook.total'.tr(),
+          if (total > 0)
+            LinearProgressIndicator(
+              minHeight: 7,
+              borderRadius: BorderRadius.circular(8),
+              backgroundColor: accent.withValues(alpha: .13),
+              color: accent,
+              value: reviewed / total,
+              semanticsLabel: 'mistakeNotebook.reviewed'.tr(),
+            ),
+          if (!wide) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _HeaderMetric(
+                    value: total,
+                    label: 'mistakeNotebook.total'.tr(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _HeaderMetric(
-                  value: unreviewed,
-                  label: 'mistakeNotebook.toReview'.tr(),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _HeaderMetric(
+                    value: unreviewed,
+                    label: 'mistakeNotebook.toReview'.tr(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _HeaderMetric(
-                  value: reviewed,
-                  label: 'mistakeNotebook.reviewed'.tr(),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _HeaderMetric(
+                    value: reviewed,
+                    label: 'mistakeNotebook.reviewed'.tr(),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -538,7 +655,7 @@ class _HeaderMetric extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppColorRoles.textSecondary(isDark),
@@ -686,7 +803,9 @@ class _MistakeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sourceLabel = _sourceLabel(entry.sourceType);
-    final dateText = DateFormat.yMMMd().format(entry.createdAt);
+    final dateText = MaterialLocalizations.of(
+      context,
+    ).formatShortDate(entry.createdAt.toLocal());
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -719,16 +838,15 @@ class _MistakeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      entry.sourceTitle.isEmpty
-                          ? sourceLabel
-                          : entry.sourceTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColorRoles.textSecondary(isDark),
+                    if (entry.sourceTitle.isNotEmpty)
+                      Text(
+                        entry.sourceTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColorRoles.textSecondary(isDark),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -751,18 +869,35 @@ class _MistakeCard extends StatelessWidget {
             ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
-          _AnswerLine(
-            icon: Icons.close_rounded,
-            iconColor: Theme.of(context).colorScheme.error,
-            label: 'mistakeNotebook.yourAnswer'.tr(),
-            value: entry.selectedAnswer,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _AnswerLine(
-            icon: Icons.check_rounded,
-            iconColor: context.status.success,
-            label: 'mistakeNotebook.correctAnswer'.tr(),
-            value: entry.correctAnswer,
+          LayoutBuilder(
+            builder: (context, box) {
+              final chosen = _AnswerLine(
+                icon: Icons.close_rounded,
+                iconColor: Theme.of(context).colorScheme.error,
+                label: 'mistakeNotebook.yourAnswer'.tr(),
+                value: entry.selectedAnswer,
+              );
+              final correct = _AnswerLine(
+                icon: Icons.check_rounded,
+                iconColor: context.status.success,
+                label: 'mistakeNotebook.correctAnswer'.tr(),
+                value: entry.correctAnswer,
+              );
+              if (box.maxWidth >= 560 &&
+                  MediaQuery.textScalerOf(context).scale(16) <= 22) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: chosen),
+                    const SizedBox(width: 12),
+                    Expanded(child: correct),
+                  ],
+                );
+              }
+              return Column(
+                children: [chosen, const SizedBox(height: 8), correct],
+              );
+            },
           ),
           if (entry.explanation.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
@@ -846,32 +981,39 @@ class _AnswerLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: iconColor, size: 18),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColorRoles.textSecondary(isDark),
-                height: 1.35,
-              ),
-              children: [
-                TextSpan(
-                  text: '$label: ',
-                  style: TextStyle(
-                    color: AppColorRoles.textPrimary(isDark),
-                    fontWeight: FontWeight.w800,
+    return Material(
+      borderRadius: BorderRadius.circular(12),
+      color: iconColor.withValues(alpha: isDark ? .14 : .07),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: iconColor, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: AppColorRoles.textSecondary(isDark),
+                    ),
                   ),
-                ),
-                TextSpan(text: value.isEmpty ? '-' : value),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    value.isEmpty ? '–' : value,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
