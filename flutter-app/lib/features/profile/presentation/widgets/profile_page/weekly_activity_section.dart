@@ -31,6 +31,15 @@ const _weekdayShortKeys = [
   'home.weekdaySunShort',
 ];
 
+// The header already totals lessons and words, and a day's vocabulary figure
+// counts reviews, not new words, so the week shows neither as such.
+int _activeDays(List<WeeklyActivityEntity> activities) => activities
+    .where(
+      (a) =>
+          a.xpEarned > 0 || a.lessonsCompleted > 0 || a.vocabularyLearned > 0,
+    )
+    .length;
+
 /// Translation key for a [DateTime.weekday] (1 = Monday); never cut a localized name to its first letter.
 String weekdayShortKey(int weekday) => _weekdayShortKeys[(weekday - 1) % 7];
 
@@ -227,7 +236,9 @@ class WeeklyActivitySection extends StatelessWidget {
                             String dayLabel;
                             final parsedDate = DateTime.tryParse(activity.date);
                             if (parsedDate != null) {
-                              dayLabel = weekdayShortKey(parsedDate.weekday).tr();
+                              dayLabel = weekdayShortKey(
+                                parsedDate.weekday,
+                              ).tr();
                             } else {
                               final raw = activity.date.trim();
                               dayLabel = raw.isEmpty
@@ -267,17 +278,17 @@ class WeeklyActivitySection extends StatelessWidget {
                               color: context.status.warning,
                             ),
                             _ActivityStat(
-                              label: 'profile.lessons'.tr(),
+                              label: 'profile.activeDays'.tr(),
                               value:
-                                  '${activities.fold<int>(0, (sum, a) => sum + a.lessonsCompleted)}',
-                              icon: Icons.menu_book,
+                                  '${_activeDays(activities)}/${activities.length}',
+                              icon: Icons.event_available_rounded,
                               color: AppColorRoles.primary(isDark),
                             ),
                             _ActivityStat(
-                              label: 'profile.words'.tr(),
+                              label: 'profile.wordReviews'.tr(),
                               value:
                                   '${activities.fold<int>(0, (sum, a) => sum + a.vocabularyLearned)}',
-                              icon: Icons.abc,
+                              icon: Icons.replay_rounded,
                               color: context.status.success,
                             ),
                           ],
@@ -307,23 +318,26 @@ class _ActivityStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          value,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            value,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
           ),
-        ),
-      ],
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -339,10 +353,6 @@ class _WeeklyActivityDetailSheet extends StatelessWidget {
     final primary = AppColorRoles.primary(isDark);
 
     final totalXP = activities.fold<int>(0, (s, a) => s + a.xpEarned);
-    final totalLessons = activities.fold<int>(
-      0,
-      (s, a) => s + a.lessonsCompleted,
-    );
     final totalWords = activities.fold<int>(
       0,
       (s, a) => s + a.vocabularyLearned,
@@ -453,18 +463,18 @@ class _WeeklyActivityDetailSheet extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     _SummaryChip(
-                      icon: Icons.menu_book,
+                      icon: Icons.event_available_rounded,
                       color: primary,
-                      label: '$totalLessons',
-                      sublabel: 'profile.lessons'.tr(),
+                      label: '${_activeDays(activities)}/${activities.length}',
+                      sublabel: 'profile.activeDays'.tr(),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     _SummaryChip(
-                      icon: Icons.abc,
+                      icon: Icons.replay_rounded,
                       color: context.status.success,
 
                       label: '$totalWords',
-                      sublabel: 'profile.words'.tr(),
+                      sublabel: 'profile.wordReviews'.tr(),
                     ),
                   ],
                 ),
@@ -648,7 +658,7 @@ class _WeeklyActivityDetailSheet extends StatelessWidget {
                                 ),
                                 const SizedBox(width: AppSpacing.md),
                                 _MiniStat(
-                                  icon: Icons.abc,
+                                  icon: Icons.replay_rounded,
                                   color: context.status.success,
 
                                   value: 'profile.wordsCount'.tr(
