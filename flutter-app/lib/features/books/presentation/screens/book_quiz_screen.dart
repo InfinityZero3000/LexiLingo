@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../providers/book_provider.dart';
+import '../../domain/entities/book_entities.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 /// Comprehension quiz for one section of a book (see [QuizSections]).
@@ -57,15 +58,13 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
       _selectedAnswer = index;
       _grading = true;
     });
-    final ok = await context.read<BookProvider>().submitQuizAnswer(
-      _currentQuestion,
-      index,
-    );
+    final provider = context.read<BookProvider>();
+    final ok = await provider.submitQuizAnswer(_currentQuestion, index);
     if (!mounted) return;
     setState(() {
       _grading = false;
       _answered = ok;
-      if (!ok) _selectedAnswer = null;
+      _selectedAnswer = ok ? provider.gradedAnswer(_currentQuestion) : null;
     });
     if (!ok) {
       AppNotifier.error('errors.submitFailed'.tr());
@@ -74,7 +73,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
 
   void _nextQuestion(BookProvider provider) {
     final quiz = provider.currentQuiz;
-    if (quiz == null) return;
+    if (quiz == null || !_answered || provider.quizCompleted) return;
 
     if (_currentQuestion < quiz.questions.length - 1) {
       setState(() {
@@ -106,51 +105,64 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
-        child: Consumer<BookProvider>(
-          builder: (context, provider, _) {
-            // Until the load has begun the provider still holds the previous
-            // chapter's quiz, which would flash as this chapter's.
-            if (!_requested || provider.isQuizLoading) {
-              return const Center(child: LottieLoadingWidget.medium());
-            }
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide =
+                box.maxWidth >= 940 &&
+                box.maxHeight >= 460 &&
+                MediaQuery.textScalerOf(context).scale(16) <= 22;
+            return ContentWidth(
+              maxWidth: wide ? 1100 : ContentWidth.reading,
+              child: Consumer<BookProvider>(
+                builder: (context, provider, _) {
+                  // Until the load has begun the provider still holds the previous
+                  // chapter's quiz, which would flash as this chapter's.
+                  if (!_requested || provider.isQuizLoading) {
+                    return const Center(child: LottieLoadingWidget.medium());
+                  }
 
-            if (provider.quizCompleted) {
-              return _buildResultScreen(context, provider, isDark);
-            }
+                  if (provider.quizCompleted) {
+                    return _buildResultScreen(context, provider, isDark, wide);
+                  }
 
-            final quiz = provider.currentQuiz;
-            if (quiz == null || quiz.questions.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'books.quizNotAvailable'.tr(),
-                      style: TextStyle(
-                        color: isDark
-                            ? Colors.white54
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                  final quiz = provider.currentQuiz;
+                  if (quiz == null || quiz.questions.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'books.quizNotAvailable'.tr(),
+                            style: TextStyle(
+                              color: isDark
+                                  ? Colors.white54
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          OutlinedButton(
+                            onPressed: _load,
+                            child: Text('common.retry'.tr()),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    OutlinedButton(
-                      onPressed: _load,
-                      child: Text('common.retry'.tr()),
-                    ),
-                  ],
-                ),
-              );
-            }
+                    );
+                  }
 
-            final question = quiz.questions[_currentQuestion];
-            return _buildQuestionView(
-              context,
-              provider,
-              question,
-              quiz,
-              isDark,
+                  final question = quiz.questions[_currentQuestion];
+                  return _buildQuestionView(
+                    context,
+                    wide,
+                    question,
+                    quiz,
+                    isDark,
+                  );
+                },
+              ),
             );
           },
         ),
@@ -160,151 +172,204 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
 
   Widget _buildQuestionView(
     BuildContext context,
-    BookProvider provider,
-    dynamic question,
-    dynamic quiz,
+    bool wide,
+    BookQuizQuestion question,
+    BookQuiz quiz,
     bool isDark,
   ) {
     final accentColor = AppColorRoles.primary(isDark);
     final total = quiz.questions.length;
-    final progress = (_currentQuestion + 1) / total;
-
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Progress
-          Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 6,
-                    backgroundColor: isDark
-                        ? Colors.white12
-                        : AppColors.grey200,
-                    valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final provider = context.read<BookProvider>();
+    final title = provider.currentBook?.title;
+    final prompt = Material(
+      color: colors.primaryContainer,
+      borderRadius: BorderRadius.circular(22),
+      child: Padding(
+        padding: EdgeInsets.all(wide ? 24 : 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Image.asset(
+                  'assets/badges/reading-explorer.png',
+                  width: wide ? 68 : 44,
+                  excludeFromSemantics: true,
+                ),
+                if (title != null && title.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
                   ),
-                ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              question.question,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontSize: wide ? 23 : 18,
+                fontWeight: FontWeight.bold,
+                height: 1.4,
+                color: colors.onPrimaryContainer,
               ),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                '${_currentQuestion + 1}/$total',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: isDark
-                      ? Colors.white54
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+            ),
+          ],
+        ),
+      ),
+    );
+    final options = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, option) in question.options.indexed)
+          _OptionTile(
+            option: option,
+            index: i,
+            selected: _selectedAnswer == i,
+            answered: _answered,
+            isCorrect: question.correctIndex == i,
+            onTap: () => _selectAnswer(i),
+            isDark: isDark,
           ),
-          const SizedBox(height: 28),
-
-          // Question, options and explanation scroll; the action stays put.
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
+        if (_grading) const LinearProgressIndicator(),
+        if (_answered && question.explanation.isNotEmpty)
+          Material(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Question
-                  Text(
-                    question.question,
-                    style: Theme.of(context).textTheme.sectionTitle?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.45,
-                      color: isDark
-                          ? AppColors.onGradient
-                          : Theme.of(context).colorScheme.onSurface,
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: accentColor,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      question.explanation,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-
-                  // Options
-                  ...question.options.asMap().entries.map((entry) {
-                    final i = entry.key;
-                    final option = entry.value as String;
-                    return _OptionTile(
-                      option: option,
-                      index: i,
-                      selected: _selectedAnswer == i,
-                      answered: _answered,
-                      isCorrect: question.correctIndex == i,
-                      onTap: () => _selectAnswer(i),
-                      isDark: isDark,
-                    );
-                  }),
-
-                  // Explanation after answering
-                  if (_answered && question.explanation.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: accentColor.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: accentColor,
-                            size: 18,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              question.explanation,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    height: 1.5,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
           ),
-
-          // Next / Finish button
-          if (_answered) ...[
-            const SizedBox(height: AppSpacing.md),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => _nextQuestion(provider),
-                style: FilledButton.styleFrom(
-                  backgroundColor: accentColor,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
+      ],
+    );
+    final next = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (provider.completionFailed)
+          Text(
+            'errors.submitFailed'.tr(),
+            style: TextStyle(color: colors.error),
+            textAlign: TextAlign.center,
+          ),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: provider.completingQuiz
+                ? null
+                : () => _nextQuestion(provider),
+            style: FilledButton.styleFrom(
+              backgroundColor: accentColor,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+            ),
+            child: provider.completingQuiz
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    provider.completionFailed
+                        ? 'common.retry'.tr()
+                        : _currentQuestion < quiz.questions.length - 1
+                        ? 'books.nextQuestion'.tr()
+                        : 'books.seeResults'.tr(),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
+          ),
+        ),
+      ],
+    );
+    final pin =
+        MediaQuery.sizeOf(context).height >= 460 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 24;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: LinearProgressIndicator(
+                  value: (_currentQuestion + (_answered ? 1 : 0)) / total,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  _currentQuestion < quiz.questions.length - 1
-                      ? 'books.nextQuestion'.tr()
-                      : 'books.seeResults'.tr(),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                '${_currentQuestion + 1}/$total',
+                style: theme.textTheme.labelLarge,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: Align(
+              alignment: wide ? const Alignment(0, -.3) : Alignment.topCenter,
+              child: SingleChildScrollView(
+                key: ValueKey(_currentQuestion),
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: prompt),
+                          const SizedBox(width: 24),
+                          Expanded(flex: 6, child: options),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          prompt,
+                          const SizedBox(height: 16),
+                          options,
+                          if (_answered && !pin) ...[
+                            const SizedBox(height: 12),
+                            next,
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ),
+          if (_answered && pin) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: wide ? 568 : double.infinity,
                 ),
+                child: next,
               ),
             ),
           ],
@@ -317,6 +382,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
     BuildContext context,
     BookProvider provider,
     bool isDark,
+    bool wide,
   ) {
     final quiz = provider.currentQuiz;
     final total = quiz?.questions.length ?? 0;
@@ -339,16 +405,14 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
         ? 'books.quizGood'.tr()
         : 'books.quizKeepReading'.tr();
 
-    final xpEarned = quiz != null && score > 0
-        ? (quiz.xpReward * pct).round().clamp(5, quiz.xpReward)
-        : 0;
+    final xpEarned = provider.quizXpAwarded ?? 0;
     final accentColor = AppColorRoles.primary(isDark);
-
-    return Center(
+    final summary = Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(22),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(resultIcon, size: 56, color: resultIconColor),
             const SizedBox(height: AppSpacing.lg),
@@ -389,17 +453,19 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
                   children: [
                     Icon(Icons.bolt_rounded, color: accentColor),
                     const SizedBox(width: 6),
-                    Text(
-                      'games.xpEarned'.tr(namedArgs: {'xp': '$xpEarned'}),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: accentColor,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        'games.xpEarned'.tr(namedArgs: {'xp': '$xpEarned'}),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: accentColor,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            const SizedBox(height: 40),
+            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
@@ -414,9 +480,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
                 ),
                 child: Text(
                   'books.backToBook'.tr(),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
@@ -424,7 +488,73 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
         ),
       ),
     );
+    final review = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (quiz != null)
+          for (final (i, q) in quiz.questions.indexed)
+            if (q.isGraded && q.correctIndex < q.options.length)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${i + 1}. ${q.question}',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        if (provider.gradedAnswer(i) case final selected?
+                            when selected != q.correctIndex &&
+                                selected >= 0 &&
+                                selected < q.options.length)
+                          _answerLine(context, q.options[selected], false),
+                        _answerLine(context, q.options[q.correctIndex], true),
+                        if (q.explanation.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(q.explanation),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+      ],
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 4, child: summary),
+                const SizedBox(width: 20),
+                Expanded(flex: 6, child: review),
+              ],
+            )
+          : Column(children: [summary, const SizedBox(height: 16), review]),
+    );
   }
+
+  Widget _answerLine(BuildContext context, String answer, bool correct) => Row(
+    children: [
+      Icon(
+        correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
+        color: correct
+            ? context.status.success
+            : Theme.of(context).colorScheme.error,
+        size: 18,
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Text(answer)),
+    ],
+  );
 }
 
 class _OptionTile extends StatelessWidget {
@@ -478,8 +608,8 @@ class _OptionTile extends StatelessWidget {
           : Theme.of(context).colorScheme.onSurface;
     }
 
-    return GestureDetector(
-      onTap: onTap,
+    return InkWell(
+      onTap: answered ? null : onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         margin: const EdgeInsets.only(bottom: 10),
@@ -513,8 +643,12 @@ class _OptionTile extends StatelessWidget {
                   String.fromCharCode(65 + index), // A, B, C, D
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: (showGreen || showRed || selected)
-                        ? AppColors.onGradient
+                    color: showGreen
+                        ? context.status.onSuccess
+                        : showRed
+                        ? Theme.of(context).colorScheme.onError
+                        : selected
+                        ? Theme.of(context).colorScheme.onPrimary
                         : (isDark
                               ? Colors.white60
                               : Theme.of(context).colorScheme.onSurfaceVariant),

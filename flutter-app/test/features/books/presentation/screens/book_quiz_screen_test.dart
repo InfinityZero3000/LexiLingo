@@ -27,6 +27,11 @@ class _FakeRepo extends BookRepository {
   _FakeRepo(this.quiz);
 
   final BookQuiz quiz;
+  final answers = <String, int>{};
+  bool replay = false;
+  bool missingAward = false;
+  int completions = 0;
+  bool offline = false;
 
   @override
   Future<BookQuiz> getChapterQuiz({
@@ -43,19 +48,33 @@ class _FakeRepo extends BookRepository {
     required String quizKey,
     required String questionId,
     required int selectedIndex,
-  }) async => {
-    'question_id': questionId,
-    'selected_index': selectedIndex,
-    'correct': selectedIndex == 0,
-    'correct_index': 0,
-    'explanation': 'Because of reason ${questionId.substring(1)}.',
-  };
+  }) async {
+    answers[questionId] = selectedIndex;
+    return {
+      'question_id': questionId,
+      'selected_index': selectedIndex,
+      'correct': selectedIndex == 0,
+      'correct_index': 0,
+      'explanation': 'Because of reason ${questionId.substring(1)}.',
+    };
+  }
 
   @override
   Future<Map<String, dynamic>> completeQuiz({
     required String quizKey,
     String? cefrLevel,
-  }) async => const {};
+  }) async {
+    completions++;
+    if (offline) throw Exception('offline');
+    return {
+      if (!missingAward)
+        'xp_awarded':
+            answers.values.where((i) => i == 0).length == quiz.questions.length
+            ? 40
+            : 0,
+      'already_completed': replay,
+    };
+  }
 
   @override
   Future<String> fetchBookText(Book book) async => 'word ' * 4000;
@@ -86,6 +105,7 @@ BookQuiz _quiz(int n) => BookQuiz(
 );
 
 late BookProvider _provider;
+late _FakeRepo _repo;
 
 Future<void> _pump(
   WidgetTester tester,
@@ -98,7 +118,8 @@ Future<void> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  _provider = BookProvider(repository: _FakeRepo(quiz));
+  _repo = _FakeRepo(quiz);
+  _provider = BookProvider(repository: _repo);
   await _provider.openBook(const Book(id: 'b1', title: 'T', cefrLevel: 'B1'));
 
   await tester.pumpWidget(
@@ -172,6 +193,69 @@ void main() {
     expect(find.text('Next question'), findsOneWidget);
   });
 
+  testWidgets(
+    'resizing preserves the server explanation and tapping twice advances only one question',
+    (tester) async {
+      await _pump(tester, _quiz(2), size: const Size(1366, 850));
+      final question = find.text('Question 0?');
+      final correct = find.text('Right');
+      expect(
+        tester.getTopLeft(correct).dx,
+        greaterThan(tester.getTopRight(question).dx),
+      );
+      expect(find.text('Because of reason 0.'), findsNothing);
+      await tester.tap(correct);
+      await tester.pumpAndSettle();
+      for (final size in [const Size(844, 390), const Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(correct).dy,
+          greaterThan(tester.getBottomLeft(question).dy),
+        );
+        expect(find.text('Because of reason 0.'), findsOneWidget);
+        expect(_provider.gradedAnswer(0), 0);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(find.text('Next question'));
+      await tester.tap(find.text('Next question'));
+      await tester.pumpAndSettle();
+      expect(find.text('Question 1?'), findsOneWidget);
+      expect(find.text('Because of reason 0.'), findsNothing);
+      expect(_repo.completions, 0);
+      expect(_provider.gradedAnswer(1), isNull);
+      await tester.tap(find.text('Wrong two'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('See results'));
+      await tester.pumpAndSettle();
+      expect(_repo.completions, 1);
+      expect(_provider.gradedAnswer(1), 2);
+      expect(find.text('Because of reason 1.'), findsOneWidget);
+      expect(find.text('1 / 2 correct'), findsOneWidget);
+    },
+  );
+
+  for (final replay in [true, false]) {
+    testWidgets(
+      replay
+          ? 'a replay never announces the previous XP award'
+          : 'an absent XP receipt never falls back to the advertised reward',
+      (tester) async {
+        await _pump(tester, _quiz(1));
+        _repo.replay = replay;
+        _repo.missingAward = !replay;
+        await tester.tap(find.text('Right'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('See results'));
+        await tester.pumpAndSettle();
+        expect(_provider.quizXpAwarded, replay ? 0 : null);
+        expect(find.text('1 / 1 correct'), findsOneWidget);
+        expect(find.textContaining('40'), findsNothing);
+        expect(find.byIcon(Icons.bolt_rounded), findsNothing);
+      },
+    );
+  }
+
   testWidgets('the last question offers results instead of "next"', (
     tester,
   ) async {
@@ -180,6 +264,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('See results'), findsOneWidget);
     expect(find.text('Next question'), findsNothing);
+  });
+
+  testWidgets('retry only closes the section after the receipt arrives', (
+    tester,
+  ) async {
+    await _pump(tester, _quiz(1));
+    _repo.offline = true;
+    await tester.tap(find.text('Right'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See results'));
+    await tester.pumpAndSettle();
+    expect(_provider.completedQuizSections, isEmpty);
+    expect(_provider.quizCompleted, isFalse);
+    expect(_provider.quizXpAwarded, isNull);
+    expect(find.text('Because of reason 0.'), findsOneWidget);
+    _repo.offline = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(_provider.completedQuizSections, {1});
+    expect(_provider.quizXpAwarded, 40);
+    expect(_repo.completions, 2);
   });
 
   testWidgets('a perfect run ends on an excellent result with XP', (
@@ -192,6 +297,7 @@ void main() {
       await tester.tap(find.text(i == 0 ? 'Next question' : 'See results'));
       await tester.pumpAndSettle();
     }
+    expect(_provider.quizXpAwarded, 40);
     expect(find.text('Excellent!'), findsOneWidget);
     expect(find.text('2 / 2 correct'), findsOneWidget);
     expect(find.text('Back to Book'), findsOneWidget);
@@ -206,6 +312,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('See results'));
     await tester.pumpAndSettle();
+    expect(_provider.quizXpAwarded, 0);
     expect(find.text('Keep reading!'), findsOneWidget);
     expect(find.text('0 / 1 correct'), findsOneWidget);
     expect(find.byIcon(Icons.bolt_rounded), findsNothing);
@@ -227,6 +334,13 @@ void main() {
         find.widgetWithText(FilledButton, 'Next question'),
       );
       final fg = button.style!.foregroundColor!.resolve({})!;
+      final rendered = tester.widget<RichText>(
+        find.descendant(
+          of: find.text('Next question'),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(rendered.text.style?.color, fg);
       expect(
         fg,
         dark.colorScheme.onPrimary,
