@@ -106,11 +106,10 @@ class _IeltsTestsView extends StatelessWidget {
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        Image.asset(
-                          'assets/badges/ielts-practice-regular.png',
-                          width: wide ? 72 : 50,
-                          height: wide ? 72 : 50,
-                          excludeFromSemantics: true,
+                        Icon(
+                          Icons.assignment_outlined,
+                          color: colors.onPrimaryContainer,
+                          size: wide ? 32 : 26,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
