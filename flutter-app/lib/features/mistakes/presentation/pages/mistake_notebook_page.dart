@@ -549,11 +549,10 @@ class _NotebookHeader extends StatelessWidget {
                         size: wide ? 72 : 50,
                         color: context.status.success,
                       )
-                    : Image.asset(
-                        'assets/badges/mistake-reviewer.png',
-                        width: wide ? 72 : 50,
-                        height: wide ? 72 : 50,
-                        excludeFromSemantics: true,
+                    : Icon(
+                        Icons.fact_check_outlined,
+                        size: wide ? 52 : 36,
+                        color: accent,
                       ),
               ),
               const SizedBox(width: AppSpacing.md),
