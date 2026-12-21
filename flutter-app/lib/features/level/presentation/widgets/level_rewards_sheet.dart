@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
@@ -26,6 +27,7 @@ class LevelRewardsSheet extends StatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (_) => LevelRewardsSheet(dataSource: dataSource),
     );
@@ -219,12 +221,13 @@ class _LevelRewardsSheetState extends State<LevelRewardsSheet> {
                         ),
                       ),
                     ],
-                    style: const ButtonStyle(
-                      padding: WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: AppSpacing.sm,
-                        ),
+                    style: SegmentedButton.styleFrom(
+                      selectedBackgroundColor: theme.colorScheme.primary
+                          .withValues(alpha: 0.14),
+                      selectedForegroundColor: theme.colorScheme.onSurface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.sm,
                       ),
                     ),
                     selected: {_badgeOnly},
@@ -453,11 +456,7 @@ class _LevelHero extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF123A78), Color(0xFF145BA8)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: AppColors.primaryDark,
         borderRadius: AppRadius.xlAll,
       ),
       child: Column(
@@ -498,9 +497,7 @@ class _LevelHero extends StatelessWidget {
                   children: [
                     Text(
                       'levelRewards.currentLevel'.tr(),
-                      style: text.labelMedium?.copyWith(
-                        color: const Color(0xFFCFDEFB),
-                      ),
+                      style: text.labelMedium?.copyWith(color: Colors.white),
                     ),
                     Text(
                       'levelRewards.totalXp'.tr(
@@ -536,9 +533,7 @@ class _LevelHero extends StatelessWidget {
                 ),
                 Text(
                   '${_number(context, overview.xpInLevel)} / ${_number(context, overview.xpForNextLevel)} XP',
-                  style: text.labelMedium?.copyWith(
-                    color: const Color(0xFFE4ECFC),
-                  ),
+                  style: text.labelMedium?.copyWith(color: Colors.white),
                 ),
               ],
             ),
@@ -549,7 +544,7 @@ class _LevelHero extends StatelessWidget {
             child: LinearProgressIndicator(
               value: overview.progress,
               minHeight: 10,
-              color: const Color(0xFFFBD16A),
+              color: AppColors.accentYellow,
               backgroundColor: Colors.white.withValues(alpha: 0.23),
               semanticsLabel: 'levelRewards.currentLevel'.tr(),
             ),
@@ -559,7 +554,7 @@ class _LevelHero extends StatelessWidget {
             'levelRewards.xpToNext'.tr(
               namedArgs: {'xp': _number(context, overview.remainingXp)},
             ),
-            style: text.bodySmall?.copyWith(color: const Color(0xFFE4ECFC)),
+            style: text.bodySmall?.copyWith(color: Colors.white),
           ),
         ],
       ),
@@ -581,7 +576,7 @@ class _NextBadge extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.md),
       decoration: BoxDecoration(
-        color: colors.secondaryContainer.withValues(alpha: 0.35),
+        color: colors.surface,
         borderRadius: AppRadius.lgAll,
         border: Border.all(color: colors.outlineVariant),
       ),

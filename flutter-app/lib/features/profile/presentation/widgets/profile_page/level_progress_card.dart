@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/level/level.dart';
 import 'package:provider/provider.dart';
 
@@ -20,7 +21,7 @@ class ProfileXpStrip extends StatelessWidget {
       Localizations.localeOf(context).languageCode,
     );
     return Material(
-      color: const Color(0xff124b92),
+      color: AppColors.primaryDark,
       child: InkWell(
         key: const ValueKey('profile-xp'),
         onTap: () => LevelRewardsSheet.show(context),
@@ -34,7 +35,7 @@ class ProfileXpStrip extends StatelessWidget {
                   const Icon(
                     Icons.star_rounded,
                     size: 23,
-                    color: Color(0xffffd36b),
+                    color: AppColors.accentYellow,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -75,7 +76,7 @@ class ProfileXpStrip extends StatelessWidget {
                 value: earned / target,
                 minHeight: 9,
                 borderRadius: BorderRadius.circular(8),
-                color: const Color(0xffffd36b),
+                color: AppColors.accentYellow,
                 backgroundColor: Colors.white24,
               ),
               const SizedBox(height: 7),
