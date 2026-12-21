@@ -94,41 +94,55 @@ class TodayPlanTaskTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (task.rewardLabel != null)
-                      Text(
-                        task.rewardLabel!,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: task.color,
-                          fontWeight: FontWeight.w800,
+              if (task.rewardLabel != null || task.metaLabel != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (task.rewardLabel != null)
+                        Text(
+                          task.rewardLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: task.color,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                    if (task.metaLabel != null)
-                      Text(
-                        task.metaLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: muted,
-                          fontWeight: FontWeight.w600,
+                      if (task.metaLabel != null)
+                        Text(
+                          task.metaLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: muted,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                    const SizedBox(height: 5),
-                    FxPop(
-                      eventId: task.isCompleted ? task.type : null,
-                      child: Icon(
-                        task.isCompleted
-                            ? Icons.check_circle_rounded
-                            : Icons.arrow_forward_ios_rounded,
-                        color: task.isCompleted ? task.color : muted,
-                        size: task.isCompleted ? 18 : 14,
-                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(width: AppSpacing.sm),
+              SizedBox(
+                width: 18,
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FxPop(
+                    eventId: task.isCompleted ? task.type : null,
+                    child: Icon(
+                      task.isCompleted
+                          ? Icons.check_circle_rounded
+                          : Icons.arrow_forward_ios_rounded,
+                      color: task.isCompleted ? task.color : muted,
+                      size: task.isCompleted ? 18 : 14,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
