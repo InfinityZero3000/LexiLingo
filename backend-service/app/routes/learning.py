@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Re
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID
 
 from app.core.content_hash import SERVER_KEYS
@@ -39,19 +39,15 @@ from app.models.progress import (
     UserCourseProgress,
     LessonAttempt,
     QuestionAttempt,
-    Streak,
-    DailyActivity,
-    LessonCompletion
+    Streak
 )
 from app.schemas.progress import (
     QUESTION_ID_MAX_LENGTH,
-    LessonStartRequest,
     LessonStartResponse,
     AnswerSubmitRequest,
     AnswerSubmitResponse,
     LessonHintRequest,
     LessonHintResponse,
-    LessonCompleteRequest,
     LessonCompleteResponse,
     CourseRoadmapResponse,
     UnitProgressRoadmap,

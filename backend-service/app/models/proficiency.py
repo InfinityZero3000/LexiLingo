@@ -8,7 +8,7 @@ This system provides a more accurate CEFR level assessment than simple XP accumu
 from sqlalchemy import CheckConstraint, Column, Date, String, Integer, Float, ForeignKey, Index, Text, Boolean, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from app.core.db_types import TZDateTime, PortableJSON, GUID
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import uuid
 import enum
 

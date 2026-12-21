@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.celery_app import celery_app
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import _get_user_role_level, require_resource

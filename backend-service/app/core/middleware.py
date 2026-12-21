@@ -7,7 +7,7 @@ import re
 import time
 import math
 import logging
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +17,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.schemas.common import ErrorResponse, ErrorDetail, RequestMeta, ErrorCodes
+from app.schemas.common import ErrorResponse, ErrorDetail, ErrorCodes
 from app.core.logging_config import set_request_id
 from app.services.ops_errors import record_request_error
 

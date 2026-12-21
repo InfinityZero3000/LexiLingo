@@ -14,9 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python -m venv "${VIRTUAL_ENV}"
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
-COPY requirements.txt ./
+COPY requirements.lock ./
 RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.lock
 
 FROM python:3.13-slim
 

@@ -30,7 +30,7 @@ from app.core.proxy_cache import (
     put_cached_image,
 )
 from app.core.safe_http import image_proxy_response, safe_get, validate_public_url
-from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
+from app.services.content_quiz import BOOK_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
     QuotaExhaustedError,

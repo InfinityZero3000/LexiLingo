@@ -5,7 +5,7 @@ Phase 4: Gamification - Daily challenge system for user engagement
 
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional, List
+from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, and_, func
@@ -26,7 +26,6 @@ from app.models.vocabulary import VocabularyReview, UserVocabulary
 from app.schemas.response import ApiResponse
 from app.crud.gamification import WalletCRUD
 from app.services.xp_service import (
-    MAX_STUDY_MINUTES_PER_AWARD,
     capped_duration_seconds,
     lock_reward_user, record_xp_reward, invalidate_reward_caches,
 )

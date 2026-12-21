@@ -477,7 +477,7 @@ same rules. The shapes that have already been broken once:
 cd backend-service && source venv/bin/activate
 
 # ai-service
-cd ai-service && source venv/bin/activate   # python3.12
+cd ai-service && source venv/bin/activate   # prod and CI run 3.11
 ```
 
 ## Seed Run Order
