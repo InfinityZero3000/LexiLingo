@@ -142,11 +142,11 @@ class AchievementBadge extends StatelessWidget {
     return _buildClassicBadge(context);
   }
 
-  // Grid (50) and profile showcase (72) share one cache key per bundled badge.
+  // Grid (96) and profile showcase (72) share one cache key per bundled badge.
   // Detail and celebration views keep the full 384 px source.
   int? _thumbnailWidth(BuildContext context) {
-    if (size > 72) return null;
-    final pixels = (64 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    if (size > 96) return null;
+    final pixels = (96 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return pixels < 384 ? pixels : null;
   }
 
@@ -346,28 +346,31 @@ class AchievementCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
             children: [
-              AchievementBadge(
-                achievement: achievement,
-                isUnlocked: isUnlocked,
-                size: 50,
+              // The art takes whatever the name and rarity leave of the cell.
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    child: AchievementBadge(
+                      achievement: achievement,
+                      isUnlocked: isUnlocked,
+                      size: 96,
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  achievement.name,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: isUnlocked
-                        ? null
-                        : Theme.of(context).colorScheme.outline,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+              Text(
+                achievement.name,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: isUnlocked
+                      ? null
+                      : Theme.of(context).colorScheme.outline,
                 ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 2),
               Container(

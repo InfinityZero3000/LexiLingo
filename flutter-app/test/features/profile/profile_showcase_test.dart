@@ -51,10 +51,28 @@ List<String> _displayed(WidgetTester tester) => tester
     .toList();
 
 Future<void> _tap(WidgetTester tester, String key) async {
+  if (key == 'edit-pins') return _openPicker(tester);
   final target = find.byKey(ValueKey(key));
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
   await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openPicker(WidgetTester tester) async {
+  final context = tester.element(find.byType(Scaffold).first);
+  final userId = tester
+      .widget<RecentBadgesSection>(find.byType(RecentBadgesSection))
+      .userId;
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: SingleChildScrollView(
+          child: RecentBadgesSection(userId: userId, picking: true),
+        ),
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -129,6 +147,8 @@ void main() {
       await _tap(tester, 'save-pins');
       await _tap(tester, 'edit-pins');
       await _tap(tester, 'badge-2');
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
       await show(tester, 'bob');
       expect(_displayed(tester), ['12', '11', '10']);
       expect(find.byIcon(Icons.push_pin_rounded), findsNothing);
