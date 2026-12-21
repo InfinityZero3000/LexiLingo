@@ -26,6 +26,7 @@ from app.routes.learner_state import require_learner_state_service
 from app.services import rec_policy
 from app.services.cefr_level_service import level_verified
 from app.services.course_discovery import discover_courses
+from app.services.lessons_completed import count_completed_lessons
 from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 from app.services.recommendation_service import discovery_profile
@@ -164,7 +165,7 @@ async def get_learner_card(
         "numeric_level": int(user.numeric_level or 1),
         "rank": user.rank,
         "streak_days": int(streak.current_streak or 0) if streak else 0,
-        "lessons_completed": int(profile.total_lessons_completed or 0) if profile else 0,
+        "lessons_completed": await count_completed_lessons(db, uid),
         "exercises_completed": int(profile.total_exercises_completed or 0) if profile else 0,
         "skills": skills,
         "enrolled_courses": enrolled,

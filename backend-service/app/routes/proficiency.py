@@ -51,6 +51,7 @@ from app.services.rank_service import (
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.learner_error_service import record_learner_error
 from app.services.learner_state import record_concept_observation
+from app.services.lessons_completed import count_completed_lessons
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -348,11 +349,12 @@ async def get_proficiency_profile(
     skill_confidences = {
         SkillType(k): v["confidence"] for k, v in skills.items()
     }
+    lessons_completed = await count_completed_lessons(db, current_user.id)
     level_check = ProficiencyService.get_level_requirements_check(
         current_level=ProficiencyLevel(profile.assessed_level),
         skill_scores=skill_scores_dict,
         exercises_completed=profile.total_exercises_completed,
-        lessons_completed=profile.total_lessons_completed,
+        lessons_completed=lessons_completed,
         accuracy=profile.accuracy,
         streak_days=streak_days,
         skill_confidences=skill_confidences,
@@ -364,13 +366,13 @@ async def get_proficiency_profile(
         "certified_level": rank_proficiency_level(current_user),
         "level_verified": level_verified(current_user),
         "overall_score": overall_score,
-        "total_xp": profile.total_xp,
+        "total_xp": current_user.total_xp or 0,
         "skills": skills,
         "statistics": {
             "exercises_completed": profile.total_exercises_completed,
             "correct_exercises": profile.total_correct_exercises,
             "accuracy": round(profile.accuracy * 100, 1),
-            "lessons_completed": profile.total_lessons_completed,
+            "lessons_completed": lessons_completed,
         },
         "next_level": {
             "level": level_check.next_level.value if level_check.next_level else None,
@@ -679,7 +681,7 @@ async def record_exercise_results_for_user(
         current_level=ProficiencyLevel(profile.assessed_level),
         skill_scores=check_scores,
         exercises_completed=profile.total_exercises_completed,
-        lessons_completed=profile.total_lessons_completed,
+        lessons_completed=await count_completed_lessons(db, current_user.id),
         accuracy=profile.accuracy,
         streak_days=0,
         skill_confidences=check_confidences,
@@ -721,7 +723,7 @@ async def record_exercise_results_for_user(
         "next_level": level_check.next_level.value if level_check.next_level else None,
         "progress_to_next": progress,
         "xp_earned": xp_earned,
-        "total_xp": profile.total_xp,
+        "total_xp": current_user.total_xp or 0,
         "message": "Keep practicing to improve your skills!",
     }
 
