@@ -54,7 +54,7 @@ LexiLingo is an English learning app with 4 services:
 - React + Vite + TypeScript
 - Component files in `src/components/`, pages in `src/pages/`
 - **Animations (GSAP Best Practices)**:
-  - **React Integration**: Import và sử dụng package `@gsap/react` với hook `useGSAP()`. Hook này tự động xử lý cleanup, tối quan trọng trong React Strict Mode. Luôn define `scope` (`{ scope: containerRef }`) để tránh conflict selector.
+  - **React Integration**: Dùng `gsap.context()` với ref của container để giới hạn selector. Gọi `context.revert()` khi effect cleanup để hỗ trợ React Strict Mode.
   - **Performance**: Ưu tiên animate các thuộc tính transform (`x`, `y`, `scale`, `rotation`) và `autoAlpha` thay vì can thiệp vào các layout props (như `top`, `left`, `width`, `height`).
   - **Sequencing**: Sử dụng `gsap.timeline()` để điều phối các chuỗi animation thay vì dùng thông số `delay` rời rạc.
   - **ScrollTrigger**: Nếu React state làm thay đổi layout/DOM rendering, gọi `ScrollTrigger.refresh()`.
@@ -77,7 +77,6 @@ When modifying the AI pipeline:
 - `analyze_text` → TRACECAG pipeline
 - `get_user_profile` → learning_patterns_repo
 - `expand_concepts` → kg_service_v3
-- `assess_level` → assessment_service
 - `get_due_reviews` → spaced_repetition_service
 
 ### mcp-server (coding-time, stdio)

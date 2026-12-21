@@ -1,10 +1,10 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 
-from app.services.item_effects_service import DailyChallengeService, ItemEffectsService
+from app.services.item_effects_service import ItemEffectsService
 
 
 def _result(value=None):
@@ -112,82 +112,3 @@ async def test_generic_use_rejects_cosmetic_without_consuming_inventory():
     assert effects is None
     assert inventory.quantity == 1
     db.commit.assert_not_awaited()
-
-
-@pytest.fixture
-def reward_helpers():
-    """The reward writer is covered by test_reward_sync_integrity on PostgreSQL."""
-    with patch(
-        "app.services.xp_service.lock_reward_user",
-        new=AsyncMock(side_effect=lambda _db, user: user),
-    ), patch(
-        "app.services.xp_service.record_xp_reward", new=AsyncMock()
-    ) as record, patch(
-        "app.services.xp_service.invalidate_reward_caches", new=AsyncMock()
-    ):
-        yield record
-
-
-@pytest.mark.asyncio
-async def test_daily_challenge_service_rejects_duplicate_claim(reward_helpers):
-    db = MagicMock()
-    db.get = AsyncMock(return_value=SimpleNamespace(id=uuid4(), total_xp=5))
-    db.execute = AsyncMock(return_value=_result(SimpleNamespace()))
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-
-    service = DailyChallengeService(db)
-    success, message, payload = await service.claim_challenge_reward(
-        user_id=uuid4(),
-        challenge_id="complete_lessons",
-        xp_reward=20,
-    )
-
-    assert success is False
-    assert "already claimed" in message.lower()
-    assert payload["already_claimed"] is True
-    db.add.assert_not_called()
-    db.commit.assert_not_awaited()
-    reward_helpers.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_daily_challenge_service_records_claim_and_commits_once(reward_helpers):
-    user_id = uuid4()
-    user = SimpleNamespace(id=user_id, total_xp=5)
-    db = MagicMock()
-    db.get = AsyncMock(return_value=user)
-    db.execute = AsyncMock(side_effect=[_result(None)])  # no prior claim
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-    db.rollback = AsyncMock()
-
-    service = DailyChallengeService(db)
-    with patch(
-        "app.crud.gamification.WalletCRUD.add_gems",
-        new=AsyncMock(),
-    ) as add_gems:
-        success, message, payload = await service.claim_challenge_reward(
-            user_id=user_id,
-            challenge_id="complete_lessons",
-            xp_reward=20,
-            gems_reward=3,
-        )
-
-    added_model_names = [call.args[0].__class__.__name__ for call in db.add.call_args_list]
-
-    assert success is True
-    assert "Claimed" in message
-    assert payload["xp_earned"] == 20
-    assert payload["gems_earned"] == 3
-    # XP, ledger row, daily activity and the weekly entry all go through the one
-    # reward writer, in this transaction.
-    reward_helpers.assert_awaited_once()
-    kwargs = reward_helpers.await_args.kwargs
-    assert kwargs["source"] == "daily_challenge"
-    assert kwargs["amount"] == 20
-    assert kwargs["source_id"].startswith("complete_lessons:")
-    assert added_model_names == ["ChallengeRewardClaim"]
-    add_gems.assert_awaited_once()
-    assert add_gems.await_args.kwargs["commit"] is False
-    db.commit.assert_awaited_once()

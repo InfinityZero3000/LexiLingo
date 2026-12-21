@@ -80,9 +80,10 @@ and writing are not measured (`UNMEASURED_SKILLS`): no score is written, require
 the old rows were deleted by migration `f7a8b9c0d1e2` (daily attempts kept, graded columns
 zeroed), the profile, learner card and recommender skip them anyway and `overall_score` is
 recomputed on read; the stored `user_proficiency_profiles.overall_score` is not read by anything.
-Two exceptions still write `LearnerConceptState`: a flashcard self-grade (`crud/vocabulary.py`,
-FSRS review timing only: `schedule_only`, it never moves mastery) and chat diagnoses (only when
-wrong, so they pull a review sooner, never raise a score).
+A flashcard self-grade schedules its concept through `crud/vocabulary.py`, using
+`schedule_only` to update FSRS review timing without changing mastery.
+`apply_observation_event` marks events with `source="chat"` applied without writing
+`LearnerConceptState` or changing the review date.
 
 | Term | Value | Defined |
 |---|---|---|
@@ -130,13 +131,13 @@ component. It never decays and carries no meaning beyond "something graded chang
 
 ## 6. Mastery cut-offs (no shared definition)
 
-Each consumer picked its own threshold on the same `mastery_probability`. They are not
-derived from each other.
+Each consumer defines its own thresholds. The struggling hint also uses recent chat
+errors and practice activity.
 
 | Consumer | Rule | Defined |
 |---|---|---|
 | Concept card band | `new` < 0.40, `developing` < 0.70, else `mastered` | `ai/services/trace_cag/concept_cards.py:22-23` |
-| "Struggling" hint | `error_count >= 2` and `mastery < 0.55` | `ai/services/trace_cag/cache_utils.py:847-855` |
+| "Struggling" hint | First root cause with 2+ chat errors in the past 14 days and a last error in that window, or with 3+ graded practice attempts, mastery < 0.40, and a last interaction in the past 14 days. The current chat turn is stored after the reply. | `struggling_concept` in `ai/services/trace_cag/cache_utils.py` |
 | Recommendation reason `gap` | `mastery_gap >= 0.6`, where gap = mean(1 - mastery) over the item's concepts | `ai/services/rec_graph/nodes.py:182`, `scoring.py:78-82` |
 | Unseen concept in recommendations | assumed mastery `UNSEEN_MASTERY` = 0.30 | `ai/services/rec_graph/scoring.py:17` |
 | Unseen concept in the TRACE-CAG overlay | assumed mastery `prior_mastery` = 0.5 | `ai/services/learner_overlay.py:67` |

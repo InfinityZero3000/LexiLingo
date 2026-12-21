@@ -284,9 +284,8 @@ class KnowledgeGraphServiceV3:
         for stmt in statements:
             try:
                 self._conn.execute(stmt)
-            except Exception:
-                # Ignore schema creation errors if already exists
-                continue
+            except Exception as exc:
+                logger.warning("[KG] Could not ensure schema table (%s)", type(exc).__name__)
         # Add level column to existing Concept table if it was created without it
         try:
             self._conn.execute("ALTER TABLE Concept ADD level STRING DEFAULT 'B1'")

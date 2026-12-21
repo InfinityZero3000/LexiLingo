@@ -440,8 +440,11 @@ class SpoolForwarder:
             _telemetry_event(
                 "learner_observation_queue_depth", value=int(depth), gauge=True
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Could not report learner observation queue depth (%s)",
+                type(exc).__name__,
+            )
 
     async def _run(self) -> None:
         while not self._stop.is_set():

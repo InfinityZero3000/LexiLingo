@@ -1,52 +1,58 @@
 # LexiLingo API Gateway Full Policy Setup
 
-This guide provides a production-grade gateway profile with:
-- Authentication and authorization
-- Quota and throttling
-- Observability (metrics + traces)
+## Production gateway
 
-Primary runtime in this repository: **Kong**.
-Also included: policy templates for **Cloudflare** and **Azure API Management**.
+The root `docker-compose.yml` runs nginx as the `gateway` service. It mounts
+`gateway/nginx/templates/` and `gateway/nginx/snippets/`, then renders
+`default.conf.template` at startup. nginx routes API traffic to backend-service
+and ai-service, applies route-specific rate limits, and forwards request IDs.
+The upstream services authenticate their endpoints.
 
-## 1. What was added
+The default public API origin is `https://api.lexilingo.me`. Use the gateway's
+health routes to check both upstreams after a deployment.
 
-- Kong declarative config: `gateway/kong/kong.yml`
-- Kong declarative config (hybrid upstreams): `gateway/kong/kong.hybrid.yml`
-- Kong + observability stack: `gateway/docker-compose.kong.yml`
-- Kong + observability stack (hybrid): `gateway/docker-compose.kong.hybrid.yml`
-- Prometheus config: `gateway/observability/prometheus.yml`
-- Prometheus config (hybrid): `gateway/observability/prometheus.hybrid.yml`
-- OpenTelemetry collector config: `gateway/observability/otel-collector.yml`
-- Cloudflare policy template: `gateway/cloudflare/policy-template.md`
-- Azure APIM policy template: `gateway/apim/azure-apim-policy.xml`
-- Edge rollout runbook: `docs/gateway/WAF_EDGE_ROLLOUT_RUNBOOK.md`
-- Endpoint audit (current repo values): `docs/gateway/ENDPOINT_AUDIT_2026-03-19.md`
+```bash
+curl -fsS https://api.lexilingo.me/backend-health
+curl -fsS https://api.lexilingo.me/ai-health
+```
 
-## 2. Policy model
+Follow the deployment procedure in [Workflow](WORKFLOW.md) for changes to
+the Compose stack or the mounted nginx configuration.
 
-### Authentication
+## Standalone Kong profiles
+
+These profiles can be run separately from the production gateway. Their API
+key, ACL, and telemetry settings apply only to the standalone Kong instances.
+
+- Local upstreams use `gateway/docker-compose.kong.yml` and `gateway/kong/kong.yml`.
+- Hybrid upstreams use `gateway/docker-compose.kong.hybrid.yml` and `gateway/kong/kong.hybrid.yml`.
+- Observability configs are under `gateway/observability/`.
+
+### Standalone policy model
+
+#### Authentication
 - `key-auth` plugin enforces `X-Api-Key`.
 
-### Authorization
+#### Authorization
 - `acl` plugin maps consumers to groups:
   - `mobile-app`
   - `admin-web`
   - `internal`
 - Admin endpoints are restricted to `admin-web` and/or `internal`.
 
-### Quota / Rate limits
+#### Quota / Rate limits
 - Route-level `rate-limiting` plugin with separate thresholds for:
   - Backend public API
   - Admin routes
   - AI heavy endpoints (STT/TTS/chat)
 
-### Observability
+#### Observability
 - `correlation-id` plugin adds `X-Request-Id`.
 - `prometheus` plugin exposes `/metrics` on Kong admin endpoint.
 - `opentelemetry` plugin exports traces to OTel Collector.
 - OTel Collector forwards traces to Jaeger.
 
-## 3. Run locally
+### Run the standalone profile locally
 
 Prerequisite:
 - Existing network from root stack: `lexilingo-network`.
@@ -59,7 +65,7 @@ cd gateway
 docker compose -f docker-compose.kong.yml up -d
 ```
 
-## 3.1 Run hybrid profile (Render + Tunnel upstreams)
+### Run the standalone hybrid profile
 
 Use this profile when backend is on Render and AI is exposed through Cloudflare Tunnel.
 
@@ -67,9 +73,6 @@ Use this profile when backend is on Render and AI is exposed through Cloudflare 
 cd gateway
 docker compose -f docker-compose.kong.hybrid.yml up -d
 ```
-
-Hybrid upstream source of truth:
-- `docs/gateway/ENDPOINT_AUDIT_2026-03-19.md`
 
 Important:
 - Update `gateway/kong/kong.hybrid.yml` when tunnel URL changes.
@@ -81,16 +84,16 @@ Gateway endpoints:
 - Grafana UI: `http://localhost:3001`
 - Jaeger UI: `http://localhost:16686`
 
-## 4. Test quick checks
+### Standalone health and auth checks
 
-### 4.1 Health checks
+#### Health checks
 
 ```bash
 curl http://localhost:8008/backend-health
 curl http://localhost:8008/ai-health
 ```
 
-### 4.2 Auth required endpoint
+#### Auth required endpoint
 
 ```bash
 curl -i http://localhost:8008/api/v1/courses
@@ -98,24 +101,22 @@ curl -i http://localhost:8008/api/v1/courses
 
 Expected: `401` or `403`.
 
-### 4.3 Authenticated call
+#### Authenticated call
 
 ```bash
 curl -i http://localhost:8008/api/v1/courses \
   -H "X-Api-Key: replace-mobile-key"
 ```
 
-## 5. Integrating clients
+### Standalone client integration
 
-Use one base URL for all clients:
-- `http://localhost:8008` (local)
-- `https://api.your-domain.com` (production)
+Use `http://localhost:8008` for clients of the local standalone profile.
 
 Client policy:
 - Send `X-Api-Key` for gateway auth.
 - Continue sending Bearer JWT if backend still validates user identity.
 
-## 6. Production notes
+### Standalone operating notes
 
 1. Rotate API keys regularly.
 2. Never expose Kong admin port publicly.
@@ -126,13 +127,7 @@ Client policy:
 - p95 latency
 - consumer-level quota saturation
 
-## 7. Cloudflare and APIM options
+## Edge policy templates
 
-- Cloudflare template: `gateway/cloudflare/policy-template.md`
-- Azure APIM template: `gateway/apim/azure-apim-policy.xml`
-- Rollout checklist: `docs/gateway/WAF_EDGE_ROLLOUT_RUNBOOK.md`
-
-Recommended pattern:
-- Cloudflare or APIM at edge
-- Kong as internal gateway/policy runtime
-- Backend and AI services private behind gateway
+- [Cloudflare](../../gateway/cloudflare/policy-template.md)
+- [Azure API Management](../../gateway/apim/azure-apim-policy.xml)

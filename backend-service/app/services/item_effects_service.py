@@ -14,7 +14,6 @@ from uuid import UUID
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, update
-from sqlalchemy.exc import IntegrityError
 
 from app.core.shop_catalog import (
     COSMETIC_ITEM_TYPES,
@@ -22,7 +21,7 @@ from app.core.shop_catalog import (
     GAME_POWERUPS_BY_GAME,
     ITEM_TYPE_REGISTRY,
 )
-from app.models.gamification import ChallengeRewardClaim, UserInventory, ShopItem
+from app.models.gamification import UserInventory, ShopItem
 from app.models.games import GameSession
 from app.models.progress import LessonAttempt, Streak
 from app.models.user import User
@@ -487,96 +486,3 @@ class ItemEffectsService:
         
         await self.db.commit()
         return result.rowcount
-
-
-class DailyChallengeService:
-    """Service for managing daily challenge rewards."""
-    
-    def __init__(self, db: AsyncSession):
-        self.db = db
-    
-    async def claim_challenge_reward(
-        self,
-        user_id: UUID,
-        challenge_id: str,
-        xp_reward: int,
-        gems_reward: int = 0
-    ) -> Tuple[bool, str, Dict[str, Any]]:
-        """
-        Claim reward for completing a daily challenge.
-        
-        Checks if already claimed today and awards XP/gems if not.
-        """
-        from app.crud.gamification import WalletCRUD
-        
-        from app.models.user import User
-        from app.services.xp_service import lock_reward_user, record_xp_reward, invalidate_reward_caches
-        user = await self.db.get(User, user_id)
-        if user is None:
-            return False, "User not found", {}
-        user = await lock_reward_user(self.db, user)
-
-        today = datetime.now(timezone.utc).date()
-        claim_date = datetime.combine(
-            today,
-            datetime.min.time(),
-            tzinfo=timezone.utc,
-        )
-
-        existing_claim = await self.db.execute(
-            select(ChallengeRewardClaim).where(
-                and_(
-                    ChallengeRewardClaim.user_id == user_id,
-                    ChallengeRewardClaim.challenge_id == challenge_id,
-                    ChallengeRewardClaim.claim_date == claim_date,
-                )
-            )
-        )
-        if existing_claim.scalar_one_or_none():
-            return False, "Reward already claimed today", {
-                "challenge_id": challenge_id,
-                "already_claimed": True,
-            }
-
-        if xp_reward > 0:
-            await record_xp_reward(
-                db=self.db, user=user, source="daily_challenge",
-                source_id=f"{challenge_id}:{today.isoformat()}", amount=xp_reward,
-                source_detail=challenge_id,
-            )
-
-        # Award gems if applicable
-        if gems_reward > 0:
-            await WalletCRUD.add_gems(
-                self.db,
-                user_id,
-                gems_reward,
-                source="daily_challenge",
-                description=f"Challenge reward: {challenge_id}",
-                commit=False,
-            )
-
-        self.db.add(ChallengeRewardClaim(
-            user_id=user_id,
-            challenge_id=challenge_id,
-            claim_date=claim_date,
-            xp_reward=xp_reward,
-            gems_reward=gems_reward,
-        ))
-
-        try:
-            await self.db.commit()
-        except IntegrityError:
-            await self.db.rollback()
-            return False, "Reward already claimed today", {
-                "challenge_id": challenge_id,
-                "already_claimed": True,
-            }
-        
-        await invalidate_reward_caches(user_id)
-        return True, f"Claimed! +{xp_reward} XP" + (f" +{gems_reward} gems" if gems_reward else ""), {
-            "xp_earned": xp_reward,
-            "gems_earned": gems_reward,
-            "challenge_id": challenge_id,
-            "claimed_at": datetime.now(timezone.utc).isoformat()
-        }

@@ -117,9 +117,6 @@ class TestTraceCAGPipeline:
             "api.services.trace_cag.nodes_v2.get_gateway",
             return_value=mock_all_services["gateway"],
         ), patch(
-            "api.services.logging_service.get_logging_service",
-            return_value=AsyncMock(),
-        ), patch(
             "api.services.kg_service_v3.KnowledgeGraphServiceV3",
             return_value=mock_all_services["kg"],
         ):
@@ -146,9 +143,6 @@ class TestTraceCAGPipeline:
         with patch(
             "api.services.trace_cag.nodes_v2.get_gateway",
             return_value=mock_all_services["gateway"],
-        ), patch(
-            "api.services.logging_service.get_logging_service",
-            return_value=AsyncMock(),
         ):
             from api.services.trace_cag import get_trace_cag
 
@@ -176,9 +170,6 @@ class TestTraceCAGPipeline:
         with patch(
             "api.services.trace_cag.nodes_v2.get_gateway",
             return_value=mock_all_services["gateway"],
-        ), patch(
-            "api.services.logging_service.get_logging_service",
-            return_value=AsyncMock(),
         ):
             from api.services.trace_cag import get_trace_cag
 
@@ -201,9 +192,6 @@ class TestTraceCAGPipeline:
         with patch(
             "api.services.trace_cag.nodes_v2.get_gateway",
             return_value=mock_all_services["gateway"],
-        ), patch(
-            "api.services.logging_service.get_logging_service",
-            return_value=AsyncMock(),
         ):
             from api.services.trace_cag import get_trace_cag
 
@@ -247,9 +235,6 @@ class TestTraceCAGPipeline:
         with patch(
             "api.services.trace_cag.nodes_v2.get_gateway",
             return_value=mock_all_services["gateway"],
-        ), patch(
-            "api.services.logging_service.get_logging_service",
-            return_value=AsyncMock(),
         ):
             from api.services.trace_cag import get_trace_cag
 

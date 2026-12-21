@@ -5,7 +5,7 @@ import 'grammar_label.dart';
 
 /// Saves a grammar correction surfaced in chat (topic_chat or lexi_chat) into
 /// the Mistake Notebook, so corrections shown mid-conversation aren't lost
-/// once the chat scrolls past them. Mirrors GameMistakeRecorder's pattern.
+/// once the chat scrolls past them.
 class ChatMistakeRecorder {
   final MistakeNotebookRepository _repository;
   final DateTime Function() _now;
