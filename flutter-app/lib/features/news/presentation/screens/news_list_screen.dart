@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/thumbnail_layout.dart';
@@ -282,7 +283,11 @@ class _NewsListScreenState extends State<NewsListScreen> {
   // ──────────────────────────────────────
 
   Widget _buildArticleCard(NewsArticle article, bool isDark) {
-    final cefrColor = _cefrColor(article.cefrLevel);
+    final colors = CefrBadge.colorsForLevel(
+      article.cefrLevel,
+      Theme.of(context),
+    );
+    final cefrColor = colors.foreground;
 
     return GestureDetector(
       onTap: () {
@@ -361,31 +366,7 @@ class _NewsListScreenState extends State<NewsListScreen> {
                       Positioned(
                         top: 12,
                         left: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cefrColor,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            boxShadow: [
-                              BoxShadow(
-                                color: cefrColor.withValues(alpha: 0.4),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            article.cefrLevel,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.surfaceLight,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                          ),
-                        ),
+                        child: CefrBadge(level: article.cefrLevel, solid: true),
                       ),
                       // Reading time
                       Positioned(
@@ -497,7 +478,7 @@ class _NewsListScreenState extends State<NewsListScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: cefrColor.withValues(alpha: 0.08),
+                            color: colors.background,
                             borderRadius: BorderRadius.circular(AppRadius.sm),
                             border: Border.all(
                               color: cefrColor.withValues(alpha: 0.2),
@@ -524,28 +505,6 @@ class _NewsListScreenState extends State<NewsListScreen> {
     );
   }
 
-  // ──────────────────────────────────────
-  //  Helpers
-  // ──────────────────────────────────────
-
-  Color _cefrColor(String level) {
-    switch (level) {
-      case 'A1':
-        return context.status.success;
-      case 'A2':
-        return AppColors.greenSuccessSoft;
-      case 'B1':
-        return context.status.warning;
-      case 'B2':
-        return AppColors.orange;
-      case 'C1':
-        return AppColors.deepOrange;
-      case 'C2':
-        return AppColors.purple;
-      default:
-        return Theme.of(context).colorScheme.primary;
-    }
-  }
 }
 
 // ──────────────────────────────────────

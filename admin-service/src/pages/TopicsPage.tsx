@@ -5,6 +5,7 @@ import { formatAdminDate, matchesDateRange } from "../lib/dateFilter";
 import { DataTable } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
+import { CefrPill } from "../components/CefrPill";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
 import { TopicForm, type TopicFormMode } from "../components/topics/TopicForm";
@@ -20,13 +21,6 @@ import { RowAction } from "../components/RowAction";
 
 type SourceFilter = "all" | "custom" | "builtin";
 type Editor = { mode: TopicFormMode; initial: TopicFormState; key: number };
-
-const levelTone = (level: string): "info" | "success" | "warning" | "danger" => {
-  if (level === "B1" || level === "B2") return "success";
-  if (level === "C1") return "warning";
-  if (level === "C2") return "danger";
-  return "info";
-};
 
 export const TopicsPage = () => {
   const { t, locale } = useI18n();
@@ -284,7 +278,7 @@ export const TopicsPage = () => {
                     : <StatusPill tone="success" label="Created here" />,
               },
               { header: "Category", sortValue: (row) => row.category, render: (row) => <StatusPill tone="info" label={row.category} /> },
-              { header: "Level", sortValue: (row) => row.difficulty_level, render: (row) => <StatusPill tone={levelTone(row.difficulty_level)} label={row.difficulty_level} />, align: "center" },
+              { header: "Level", sortValue: (row) => row.difficulty_level, render: (row) => <CefrPill level={row.difficulty_level} />, align: "center" },
               { header: "Minutes", sortValue: (row) => row.estimated_minutes, render: (row) => <span className="table-meta">{row.estimated_minutes}</span>, align: "center" },
               {
                 header: t.common.createdAt,

@@ -6,6 +6,7 @@ import { useConfirm } from "../components/ConfirmDialog";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
 import { DataTable } from "../components/DataTable";
+import { CefrPill } from "../components/CefrPill";
 import { StatusPill } from "../components/StatusPill";
 import { TagInput } from "../components/TagInput";
 import { ChoiceEditor } from "../components/ChoiceEditor";
@@ -65,13 +66,6 @@ const emptyTestForm = {
   is_published: false
 };
 const BASE_QUESTION_TYPES = ["mcq", "fill_blank", "true_false"];
-
-const levelTone = (level: string): "info" | "success" | "warning" | "danger" => {
-  if (level === "B1" || level === "B2") return "success";
-  if (level === "C1") return "warning";
-  if (level === "C2") return "danger";
-  return "info";
-};
 
 export const ContentLabPage = () => {
   const confirm = useConfirm();
@@ -533,7 +527,7 @@ export const ContentLabPage = () => {
                 {
                   header: "Level",
                   sortValue: (row) => row.level,
-                  render: (row) => <StatusPill tone={levelTone(row.level)} label={row.level} />,
+                  render: (row) => <CefrPill level={row.level} />,
                   align: "center"
                 },
                 {
@@ -649,7 +643,7 @@ export const ContentLabPage = () => {
                 {
                   header: "Level",
                   sortValue: (row) => row.difficulty_level,
-                  render: (row) => <StatusPill tone={levelTone(row.difficulty_level)} label={row.difficulty_level} />,
+                  render: (row) => <CefrPill level={row.difficulty_level} />,
                   align: "center"
                 },
                 {

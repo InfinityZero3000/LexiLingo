@@ -1,19 +1,60 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/features/course/domain/entities/course_entity.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_labels.dart';
 import 'package:lexilingo_app/features/course/presentation/utils/course_thumbnail_resolver.dart';
 
 void main() {
   group('courseLabels & CEFR colors', () {
-    test('maps CEFR codes and difficulty names to distinct semantic colors', () {
-      expect(courseLevelColor('A1'), AppColors.cefrA);
-      expect(courseLevelColor('Beginner'), AppColors.cefrA);
-      expect(courseLevelColor('A2'), AppColors.teal);
-      expect(courseLevelColor('B1'), AppColors.orange);
-      expect(courseLevelColor('B2'), AppColors.deepOrange);
-      expect(courseLevelColor('C1'), AppColors.cefrC);
-      expect(courseLevelColor('C2'), AppColors.errorBright);
+    test('uses shared CEFR shades for codes and legacy labels', () {
+      const levels = {
+        'A1': 'Beginner',
+        'A2': 'Elementary',
+        'B1': 'Pre-Intermediate',
+        'B2': 'Upper Intermediate',
+        'C1': 'Advanced',
+        'C2': 'Proficient',
+      };
+      for (final isDark in [false, true]) {
+        for (final MapEntry(key: code, value: label) in levels.entries) {
+          final shared = CefrBadge.foregroundForLevel(code, isDark: isDark);
+          expect(courseLevelColor(code, isDark: isDark), shared);
+          expect(courseLevelColor(label, isDark: isDark), shared);
+        }
+      }
+    });
+
+    test('uses the shared skill palette unless a stored color is valid', () {
+      const storedColor = Color(0xFF112233);
+      const skills = ['grammar', 'listening', 'reading', 'speaking', 'writing'];
+      for (final isDark in [false, true]) {
+        final defaults = <Color>{};
+        for (final skill in skills) {
+          final fallback = courseCategoryColor(
+            slugOrName: skill,
+            isDark: isDark,
+          );
+          defaults.add(fallback);
+          expect(
+            courseCategoryColor(
+              slugOrName: skill,
+              colorHex: 'invalid',
+              isDark: isDark,
+            ),
+            fallback,
+          );
+          expect(
+            courseCategoryColor(
+              slugOrName: skill,
+              colorHex: '#112233',
+              isDark: isDark,
+            ),
+            storedColor,
+          );
+        }
+        expect(defaults, hasLength(skills.length));
+      }
     });
 
     test('assigns distinct icons and colors to different category slugs', () {

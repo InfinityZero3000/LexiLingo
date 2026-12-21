@@ -3,6 +3,7 @@ import 'package:lexilingo_app/features/gamification/domain/entities/shop_item.da
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/features/gamification/presentation/screens/shop_screen.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/xp_boost_chip.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -361,37 +362,46 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(1);
         final columns = box.maxWidth >= scale * 270 ? 6 : 3;
+        final width = (box.maxWidth - (columns - 1) * 6) / columns;
         return Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
             for (final level in _levels)
-              SizedBox(
-                width: (box.maxWidth - (columns - 1) * 6) / columns,
-                child: Semantics(
-                  selected: games.selectedLevel == level,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 46),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      backgroundColor: games.selectedLevel == level
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.surface,
-                      foregroundColor: games.selectedLevel == level
-                          ? theme.colorScheme.onPrimary
-                          : theme.colorScheme.onSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: () => games.setLevel(level),
-                    child: Text(level),
-                  ),
-                ),
-              ),
+              _levelButton(games, level, theme, width),
           ],
         );
       },
+    );
+  }
+
+  Widget _levelButton(
+    GamesProvider games,
+    String level,
+    ThemeData theme,
+    double width,
+  ) {
+    final selected = games.selectedLevel == level;
+    final colors = CefrBadge.colorsForLevel(level, theme);
+
+    return SizedBox(
+      width: width,
+      child: Semantics(
+        selected: selected,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            backgroundColor: selected ? colors.foreground : colors.background,
+            foregroundColor: selected ? colors.onSolid : colors.foreground,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          onPressed: () => games.setLevel(level),
+          child: Text(level),
+        ),
+      ),
     );
   }
 

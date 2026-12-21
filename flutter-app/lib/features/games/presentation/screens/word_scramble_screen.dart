@@ -7,6 +7,7 @@ import 'package:lexilingo_app/core/services/sound_service.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/domain/game_powerups.dart';
@@ -586,7 +587,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.sm),
-              child: Center(child: GameTagPill(label: game.cefrLevel)),
+              child: Center(child: CefrBadge(level: game.cefrLevel)),
             ),
             if (feedback == null && game.timerSeconds > 0)
               Padding(
@@ -681,6 +682,27 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     );
   }
 
+  Widget _levelChip(String level, ThemeData theme) {
+    final selected = _selectedLevel == level;
+    final colors = CefrBadge.colorsForLevel(level, theme);
+    final ink = selected && !_loading ? colors.onSolid : colors.foreground;
+    return ChoiceChip(
+      label: Text(level),
+      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w700),
+      checkmarkColor: ink,
+      backgroundColor: colors.background,
+      disabledColor: colors.background,
+      selectedColor: colors.foreground,
+      selected: selected,
+      onSelected: _loading
+          ? null
+          : (_) => setState(() {
+              _selectedLevel = level;
+              _loadFailed = false;
+            }),
+    );
+  }
+
   Widget _buildSetup(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -761,21 +783,7 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
                         runSpacing: AppSpacing.sm,
                         children: [
                           for (final level in _levels)
-                            ChoiceChip(
-                              label: Text(
-                                level,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              selected: _selectedLevel == level,
-                              onSelected: _loading
-                                  ? null
-                                  : (_) => setState(() {
-                                      _selectedLevel = level;
-                                      _loadFailed = false;
-                                    }),
-                            ),
+                            _levelChip(level, theme),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),

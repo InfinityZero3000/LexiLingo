@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/level_provider.dart';
 import 'package:lexilingo_app/features/level/domain/entities/level_entity.dart';
@@ -25,26 +26,6 @@ IconData _cefrIcon(String cefrCode) {
       return Icons.diamond_outlined;
     default:
       return Icons.school_outlined;
-  }
-}
-
-/// Color for a CEFR level code (A1–C2)
-Color _cefrColor(String cefrCode, bool isDark) {
-  switch (cefrCode) {
-    case 'A1':
-      return AppColors.greenSuccessBright;
-    case 'A2':
-      return AppColors.teal;
-    case 'B1':
-      return AppColorRoles.primary(isDark);
-    case 'B2':
-      return AppColorRoles.primaryDeep(isDark);
-    case 'C1':
-      return AppColors.purple;
-    case 'C2':
-      return AppColors.warning;
-    default:
-      return AppColorRoles.primary(isDark);
   }
 }
 
@@ -401,7 +382,11 @@ class LevelDetailsSheet extends StatelessWidget {
       builder: (context, lp, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final accent = AppColorRoles.primary(isDark);
-        final cefrColor = _cefrColor(lp.proficiencyLevel, isDark);
+        final colors = CefrBadge.colorsForLevel(
+          lp.proficiencyLevel,
+          Theme.of(context),
+        );
+        final cefrColor = colors.foreground;
 
         return Container(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
@@ -440,7 +425,7 @@ class LevelDetailsSheet extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
-                    color: cefrColor.withValues(alpha: 0.08),
+                    color: colors.background,
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
                       color: cefrColor.withValues(alpha: 0.35),

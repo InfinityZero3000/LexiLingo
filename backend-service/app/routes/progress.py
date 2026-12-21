@@ -35,10 +35,25 @@ from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
 from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
 from app.services.streak_state import effective_streak_days, utc_today
+from app.services.xp_service import lock_reward_user
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = logging.getLogger(__name__)
+
+
+def _restores_used(streak: Streak, today: date) -> int:
+    """Restores spent this month. Read-only: the stored counter resets inside a restore."""
+    last = streak.last_restore_date
+    if last is not None and (last.year, last.month) != (today.year, today.month):
+        return 0
+    return streak.restores_used_this_month or 0
+
+
+def _can_restore(streak: Streak, today: date) -> bool:
+    """Whether POST /streak/restore would accept: a live streak, shorter than the one it replaces."""
+    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
+    return 0 < current <= (streak.previous_streak or 0) and _restores_used(streak, today) < 3
 
 
 async def _activity_and_streak(
@@ -361,10 +376,6 @@ async def get_my_streak(
         await db.commit()
         result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
         streak = result.scalar_one()
-    elif streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-        streak.restores_used_this_month = 0
-        await db.commit()
-        await db.refresh(streak)
 
     # Determine if active today and if streak is at risk
     is_active_today = streak.last_activity_date == today if streak.last_activity_date else False
@@ -380,6 +391,9 @@ async def get_my_streak(
     weekly_activity = [False] * 7
 
     active_dates = {activity.activity_date for activity in activities}
+
+    # A freeze covers today without a DailyActivity row: it keeps the streak, not the reward.
+    learned_today = today in active_dates
 
     # Also count today as active if is_active_today (based on streak record)
     if is_active_today:
@@ -399,10 +413,10 @@ async def get_my_streak(
         'streak_at_risk': streak_at_risk and streak.current_streak > 0,
         'weekly_activity': weekly_activity,
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
-        'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
-        'can_restore': (streak.previous_streak if isinstance(streak.previous_streak, int) else 0) > 0 and (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0) < 3,
-        'is_daily_reward_available': is_active_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
+        'restores_used_this_month': _restores_used(streak, today),
+        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
+        'can_restore': _can_restore(streak, today),
+        'is_daily_reward_available': is_active_today and learned_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
     }
 
     await release_read_transaction(db)
@@ -457,6 +471,9 @@ async def update_streak(
             },
         )
 
+    today = utc_today()
+    # XP awards lock the user first; the same order here cannot deadlock with one.
+    await lock_reward_user(db, current_user)
     streak, streak_increased, streak_saved, unlocked_achievements = await update_user_streak(db, current_user.id)
     await db.commit()
     await db.refresh(streak)
@@ -478,9 +495,9 @@ async def update_streak(
         'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
         'is_active_today': streak.last_activity_date == datetime.now(timezone.utc).date(),
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
-        'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
-        'can_restore': (streak.previous_streak if isinstance(streak.previous_streak, int) else 0) > 0 and (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0) < 3,
+        'restores_used_this_month': _restores_used(streak, today),
+        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
+        'can_restore': _can_restore(streak, today),
         'is_daily_reward_available': streak.last_activity_date == datetime.now(timezone.utc).date() and (streak.last_reward_claim_date != datetime.now(timezone.utc).date() or streak.last_reward_claim_date is None),
     }
 
@@ -502,14 +519,17 @@ async def use_streak_freeze(
     Streak freezes prevent streak loss when missing a day.
     Can only be used if:
     - User has streak freezes available
-    - Streak is at risk (no activity today, had activity yesterday)
+    - The streak is alive or missed one day only (last activity yesterday or the day before)
     
     Returns:
     - Success/failure status
     - Remaining freeze count
     """
     result = await db.execute(
-        select(Streak).where(Streak.user_id == current_user.id)
+        select(Streak)
+        .where(Streak.user_id == current_user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     streak = result.scalar_one_or_none()
     
@@ -534,6 +554,17 @@ async def use_streak_freeze(
             detail="Streak is already active today, no freeze needed"
         )
     
+    # One freeze covers one missed day, the same rule update_user_streak applies.
+    if not (
+        (streak.current_streak or 0) > 0
+        and streak.last_activity_date
+        and 1 <= (today - streak.last_activity_date).days <= 2
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This streak has already ended; a freeze covers one missed day only"
+        )
+
     # Use the freeze
     streak.freeze_count -= 1
     streak.last_activity_date = today  # Mark as "covered" for today
@@ -566,7 +597,10 @@ async def restore_streak(
     Restore a broken streak using one of the 3 monthly restores
     """
     result = await db.execute(
-        select(Streak).where(Streak.user_id == current_user.id)
+        select(Streak)
+        .where(Streak.user_id == current_user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     streak = result.scalar_one_or_none()
     
@@ -578,10 +612,8 @@ async def restore_streak(
         
     today = datetime.now(timezone.utc).date()
     
-    # Check monthly reset
-    if streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-        streak.restores_used_this_month = 0
-        
+    streak.restores_used_this_month = _restores_used(streak, today)
+
     if streak.restores_used_this_month >= 3:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -594,6 +626,19 @@ async def restore_streak(
             detail="No previous streak is available to restore"
         )
         
+    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
+    if current == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Complete a learning activity first, then restore your streak"
+        )
+
+    if current > streak.previous_streak:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your current streak is already longer than the one to restore"
+        )
+
     # Restore the streak: current_streak = previous_streak + 1
     old_streak = streak.previous_streak
     streak.current_streak = old_streak + 1
@@ -670,6 +715,19 @@ async def claim_daily_reward(
             detail="You have already claimed today's reward"
         )
         
+    # A streak freeze also sets last_activity_date to today, but no activity row.
+    learned_today = await db.execute(
+        select(DailyActivity.id).where(
+            DailyActivity.user_id == current_user.id,
+            DailyActivity.activity_date == today,
+        )
+    )
+    if learned_today.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You must complete a learning activity today before claiming your reward"
+        )
+
     # Calculate gems based on streak cycle:
     # 7-day cycle: 5, 10, 15, 20, 25, 30, 50 gems
     rewards_cycle = [5, 10, 15, 20, 25, 30, 50]

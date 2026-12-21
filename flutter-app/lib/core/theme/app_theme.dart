@@ -78,11 +78,21 @@ class AppColors {
   static const Color grey900 = Color(0xFF212121);
 
   // ── CEFR level colors (shared across badges, topic cards, flashcards) ──────
-  static const Color cefrA = Color(0xFF16A34A);
+  static const Color cefrA = emerald;
   static const Color cefrB = Color(0xFF137FEC);
-  static const Color cefrC = Color(0xFF7C3AED);
+  static const Color cefrC = violet;
+
+  static const Map<String, Color> skillColors = {
+    'grammar': emerald,
+    'listening': pink,
+    'reading': purple,
+    'speaking': orange,
+    'vocabulary': primary,
+    'writing': deepOrange,
+  };
 
   // ── Status: Success / Green ───────────────────────────────────────────────
+  static const Color emerald = Color(0xFF16A34A);
   static const Color greenSuccess = Color(0xFF078838);
   static const Color greenSuccessBright = Color(0xFF4CAF50);
   static const Color greenSuccessSoft = Color(0xFF8BC34A);
@@ -131,6 +141,7 @@ class AppColors {
   static const Color silver = Color(0xFFC0C0C0);
 
   // ── Accent: Purple / Violet ───────────────────────────────────────────────
+  static const Color violet = Color(0xFF7C3AED);
   static const Color purple = Color(0xFF9C27B0);
   static const Color purpleLight = Color(0xFFA855F7);
 

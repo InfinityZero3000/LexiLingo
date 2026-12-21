@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
@@ -146,7 +147,7 @@ class _GrammarTestsScreenState extends State<GrammarTestsScreen> {
           title: rule.title,
           subtitle: rule.summary ?? rule.topic,
           badges: [
-            StatusPill(label: rule.level, tone: StatusTone.info),
+            CefrBadge(level: rule.level, size: CefrBadgeSize.small),
             if (!rule.isActive)
               StatusPill(
                 label: 'admin.content.inactive'.tr(),

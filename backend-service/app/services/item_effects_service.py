@@ -189,13 +189,18 @@ class ItemEffectsService:
         """Handle streak freeze item usage."""
         # Get user's streak
         result = await self.db.execute(
-            select(Streak).where(Streak.user_id == user_id)
+            select(Streak)
+            .where(Streak.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         streak = result.scalar_one_or_none()
         
         if not streak:
             await ensure_streak_row(self.db, user_id)
-            result = await self.db.execute(select(Streak).where(Streak.user_id == user_id))
+            result = await self.db.execute(
+                select(Streak).where(Streak.user_id == user_id).with_for_update()
+            )
             streak = result.scalar_one()
         
         quantity = max(1, int((shop_item.effects or {}).get("quantity", 1)))

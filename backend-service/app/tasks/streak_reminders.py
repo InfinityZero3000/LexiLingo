@@ -1,4 +1,4 @@
-"""Celery task: daily streak-at-risk notifications at 20:00 UTC."""
+"""Celery task: hourly streak-at-risk pushes, each in the learner's own evening."""
 
 from __future__ import annotations
 
@@ -6,12 +6,15 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import select
-
 from app.core.celery_app import celery_app
 from app.core.database import AsyncSessionLocal, close_db
-from app.models.progress import Streak
-from app.models.user import User, UserDevice
+from app.services.nurture_service import (
+    STREAK_RISK_PUSH,
+    _claim,
+    _release,
+    _tokens,
+    select_streak_risk,
+)
 from app.services.push_copy import nudge_copy
 from app.services.push_notification_service import PushNotificationService
 
@@ -30,60 +33,34 @@ async def _with_db_cleanup(coro):
         await close_db()
 
 
-async def _send_streak_alerts() -> dict:
-    today = datetime.now(timezone.utc).date()
-    sent = 0
-    skipped = 0
+async def _send_streak_alerts(now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    result = {"sent": 0, "skipped": 0, "total": 0, "ts": now.isoformat()}
 
     async with AsyncSessionLocal() as db:
-        # Users with an active streak but no activity today
-        active_streaks = (
-            await db.execute(
-                select(Streak, User.native_language)
-                .join(User, User.id == Streak.user_id)
-                .where(
-                    Streak.current_streak > 0,
-                    Streak.last_activity_date < today,
-                )
-            )
-        ).all()
-
+        recipients = await select_streak_risk(db, now, push=True)
         push = PushNotificationService()
-
-        for streak, native_language in active_streaks:
-            # Get FCM tokens for this user
-            devices = (
-                await db.execute(
-                    select(UserDevice).where(
-                        UserDevice.user_id == streak.user_id,
-                        UserDevice.fcm_token.isnot(None),
-                    )
-                )
-            ).scalars().all()
-
-            tokens = [d.fcm_token for d in devices if d.fcm_token]
-            if not tokens:
-                skipped += 1
+        for recipient in recipients:
+            title, body = nudge_copy("streak_at_risk", recipient.lang, days=recipient.streak_days)
+            # The claim is the inbox row, so a redelivered task cannot push twice.
+            if not await _claim(db, recipient, STREAK_RISK_PUSH, title, body, "/"):
                 continue
-
-            days = streak.current_streak
-            title, body = nudge_copy("streak_at_risk", native_language, days=days)
-            ok = await push.send_streak_at_risk(
-                tokens=tokens,
-                current_streak=days,
-                title=title,
-                body=body,
-            )
+            try:
+                ok = await push.send_streak_at_risk(
+                    tokens=await _tokens(db, recipient.user_id),
+                    current_streak=recipient.streak_days,
+                    title=title,
+                    body=body,
+                )
+            except Exception:
+                logger.exception("Streak push failed for user %s", recipient.user_id)
+                ok = False
             if ok:
-                sent += 1
+                result["sent"] += 1
             else:
-                skipped += 1
+                result["skipped"] += 1
+                await _release(db, recipient, STREAK_RISK_PUSH)
 
-    result = {
-        "sent": sent,
-        "skipped": skipped,
-        "total": sent + skipped,
-        "ts": datetime.now(timezone.utc).isoformat(),
-    }
+    result["total"] = result["sent"] + result["skipped"]
     logger.info("Streak alert scan: %s", result)
     return result

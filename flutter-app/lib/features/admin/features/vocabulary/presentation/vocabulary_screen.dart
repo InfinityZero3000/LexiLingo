@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_text_field.dart';
 import 'package:lexilingo_app/core/widgets/stat_card.dart';
@@ -152,7 +153,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
             if (word.translation != null) word.translation!,
           ].join(' · '),
           badges: [
-            StatusPill(label: word.level, tone: StatusTone.info),
+            CefrBadge(level: word.level, size: CefrBadgeSize.small),
             StatusPill(label: word.partOfSpeech),
           ],
           onTap: canUpdate ? () => _edit(word) : null,

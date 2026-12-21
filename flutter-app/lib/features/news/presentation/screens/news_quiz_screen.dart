@@ -1,4 +1,5 @@
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -166,14 +167,23 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                [
-                  article.cefrLevel,
-                  article.sourceName,
-                ].where((s) => s.isNotEmpty).join(' · '),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (article.cefrLevel.isNotEmpty)
+                    CefrBadge(
+                      level: article.cefrLevel,
+                      size: CefrBadgeSize.small,
+                    ),
+                  if (article.sourceName.isNotEmpty)
+                    Text(
+                      article.sourceName,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                ],
               ),
               Text(
                 article.title,
@@ -342,7 +352,7 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
   Widget _buildQuestionCard(
     QuizQuestion question,
     NewsProvider provider,
-    Color cefrColor,
+    Color accent,
     bool isDark,
     int number,
   ) {
@@ -431,14 +441,14 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? cefrColor.withValues(alpha: 0.08)
+                        ? accent.withValues(alpha: 0.08)
                         : (isDark
                               ? AppColors.onGradient.withValues(alpha: 0.03)
                               : AppColors.grey50),
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
                       color: isSelected
-                          ? cefrColor
+                          ? accent
                           : (isDark
                                 ? AppColors.onGradient.withValues(alpha: 0.08)
                                 : Theme.of(context).colorScheme.outlineVariant),
@@ -454,7 +464,7 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
                         height: 28,
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? cefrColor
+                              ? accent
                               : (isDark
                                     ? AppColors.onGradient.withValues(
                                         alpha: 0.06,
