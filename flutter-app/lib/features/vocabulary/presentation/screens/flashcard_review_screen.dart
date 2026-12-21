@@ -31,6 +31,8 @@ class FlashcardReviewScreen extends StatefulWidget {
 class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _slideController;
+  // Keep the face and audio prompt mounted while switching layouts.
+  final _deckKey = GlobalKey();
   ReviewQuality? _selected;
   bool get _submitting => _selected != null;
   bool get _static => FxPolicy.reduced(context) || FxPolicy.isLite;
@@ -159,6 +161,8 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
         ),
         title: Text(
           'flashcard.reviewSessionTitle'.tr(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
@@ -174,7 +178,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
         ],
       ),
       body: ContentWidth(
-        maxWidth: ContentWidth.reading,
+        maxWidth: 1120,
         child: Consumer<FlashcardProvider>(
           builder: (context, provider, child) {
             // Loading state
@@ -185,7 +189,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
             // Error state
             if (provider.errorMessage != null) {
               return Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.xl),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -218,7 +222,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
             if (provider.nothingDue) {
               final theme = Theme.of(context);
               return Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(AppSpacing.xl),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -297,6 +301,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
             }
 
             final card = Padding(
+              key: _deckKey,
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
               child: ReviewDeck(
                 behind: session.remainingCards - 1,
@@ -342,46 +347,204 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
             return SafeArea(
               child: LayoutBuilder(
                 builder: (context, box) {
+                  final wide =
+                      box.maxWidth >= 940 &&
+                      box.maxHeight >= 480 &&
+                      MediaQuery.textScalerOf(context).scale(16) <= 22;
                   final compact =
-                      box.maxHeight < 540 ||
+                      box.maxWidth < 350 ||
+                      box.maxHeight < 600 ||
                       MediaQuery.textScalerOf(context).scale(16) > 20;
                   final header = SessionHeader(session: session);
-                  if (compact) {
-                    return Column(
+                  final flip = Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.all(16),
+                        ),
+                        icon: const Icon(Icons.flip_rounded),
+                        label: Text('flashcard.flip'.tr()),
+                        onPressed: _submitting || provider.isLoading
+                            ? null
+                            : provider.flipCard,
+                      ),
+                    ),
+                  );
+                  if (wide) {
+                    final colors = Theme.of(context).colorScheme;
+                    final type = Theme.of(context).textTheme;
+                    final recent = session.cards
+                        .getRange(
+                          (session.reviewedCards - 4).clamp(
+                            0,
+                            session.reviewedCards,
+                          ),
+                          session.reviewedCards,
+                        )
+                        .toList()
+                        .reversed;
+                    return Row(
                       children: [
-                        header,
+                        Expanded(flex: 6, child: Center(child: card)),
                         Expanded(
+                          flex: 4,
                           child: SingleChildScrollView(
-                            key: ValueKey((
-                              session.startedAt,
-                              session.reviewedCards,
-                            )),
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  height:
-                                      box.maxHeight.clamp(260.0, 390.0) * .8,
-                                  child: card,
-                                ),
-                                ratings,
-                              ],
+                            primary: false,
+                            padding: const EdgeInsets.fromLTRB(12, 18, 18, 24),
+                            child: Material(
+                              color: colors.surface,
+                              clipBehavior: Clip.antiAlias,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                side: BorderSide(color: colors.outlineVariant),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(18),
+                                    child: Row(
+                                      children: [
+                                        Image.asset(
+                                          'assets/badges/review-keeper.png',
+                                          width: 68,
+                                          height: 68,
+                                          excludeFromSemantics: true,
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Text(
+                                            'flashcard.cardsRemaining'.tr(
+                                              namedArgs: {
+                                                'count':
+                                                    '${session.remainingCards}',
+                                              },
+                                            ),
+                                            style: type.titleLarge?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  header,
+                                  if (provider.isCardFlipped) buttons else flip,
+                                  if (recent.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        18,
+                                        0,
+                                        18,
+                                        18,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Divider(
+                                            height: 26,
+                                            color: colors.outlineVariant,
+                                          ),
+                                          Text(
+                                            'flashcard.wordsReviewed'.tr(),
+                                            style: type.titleSmall?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              for (final item in recent)
+                                                Material(
+                                                  color:
+                                                      colors.primaryContainer,
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 6,
+                                                        ),
+                                                    child: Text(
+                                                      item.vocabularyItem.word,
+                                                      style: type.labelLarge
+                                                          ?.copyWith(
+                                                            color: colors
+                                                                .onPrimaryContainer,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ],
                     );
                   }
-                  return Column(
-                    children: [
-                      header,
-                      Expanded(
-                        child: Align(
-                          alignment: const Alignment(0, -.15),
-                          child: card,
-                        ),
+
+                  if (compact) {
+                    return ContentWidth(
+                      maxWidth: ContentWidth.reading,
+                      child: Column(
+                        children: [
+                          header,
+                          Expanded(
+                            child: SingleChildScrollView(
+                              key: ValueKey((
+                                session.startedAt,
+                                session.reviewedCards,
+                              )),
+                              child: Column(
+                                children: [
+                                  SizedBox(
+                                    height:
+                                        box.maxHeight.clamp(260.0, 390.0) * .8,
+                                    child: card,
+                                  ),
+                                  if (provider.isCardFlipped) buttons else flip,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      ratings,
-                    ],
+                    );
+                  }
+                  return ContentWidth(
+                    maxWidth: ContentWidth.reading,
+                    child: Column(
+                      children: [
+                        header,
+                        Expanded(
+                          child: Align(
+                            alignment: const Alignment(0, -.15),
+                            child: card,
+                          ),
+                        ),
+                        // Reserve the rating area so the deck stays still while flipping.
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            ratings,
+                            if (!provider.isCardFlipped) flip,
+                          ],
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),

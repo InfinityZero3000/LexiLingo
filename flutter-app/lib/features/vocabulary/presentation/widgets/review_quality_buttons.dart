@@ -64,11 +64,10 @@ class ReviewQualityButtons extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // Main quality buttons (simplified - 3 options)
-          Row(
-            children: [
-              Expanded(
-                child: feedback(
+          LayoutBuilder(
+            builder: (context, box) {
+              final choices = <Widget>[
+                feedback(
                   ReviewQuality.hard,
                   _QualityButton(
                     label: 'flashcard.again'.tr(),
@@ -78,10 +77,8 @@ class ReviewQualityButtons extends StatelessWidget {
                     onPressed: isLoading ? null : onQualitySelected,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: feedback(
+
+                feedback(
                   ReviewQuality.good,
                   _QualityButton(
                     label: 'flashcard.goodDifficulty'.tr(),
@@ -91,10 +88,8 @@ class ReviewQualityButtons extends StatelessWidget {
                     onPressed: isLoading ? null : onQualitySelected,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: feedback(
+
+                feedback(
                   ReviewQuality.easy,
                   _QualityButton(
                     label: 'flashcard.easyDifficulty'.tr(),
@@ -104,12 +99,31 @@ class ReviewQualityButtons extends StatelessWidget {
                     onPressed: isLoading ? null : onQualitySelected,
                   ),
                 ),
-              ),
-            ],
+              ];
+              if (MediaQuery.textScalerOf(context).scale(16) > 21 ||
+                  box.maxWidth < 300) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final choice in choices)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: choice,
+                      ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  for (final (i, choice) in choices.indexed) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    Expanded(child: choice),
+                  ],
+                ],
+              );
+            },
           ),
-
           const SizedBox(height: AppSpacing.xs),
-
           // Advanced options (collapsible)
           Wrap(
             alignment: WrapAlignment.center,
