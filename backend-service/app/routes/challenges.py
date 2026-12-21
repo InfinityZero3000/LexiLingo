@@ -159,7 +159,7 @@ DAILY_CHALLENGE_TEMPLATES = [
         "description": "Complete {target} grammar exercise(s)",
         "icon": "📐",
         "category": "lesson",
-        "targets": [2, 4, 6],
+        "targets": [10, 20, 30],
         "xp_rewards": [20, 40, 60],
     },
     {
@@ -168,7 +168,7 @@ DAILY_CHALLENGE_TEMPLATES = [
         "description": "Complete {target} listening exercise(s)",
         "icon": "🎧",
         "category": "lesson",
-        "targets": [1, 3, 5],
+        "targets": [5, 10, 15],
         "xp_rewards": [20, 40, 65],
     },
     # ── Content quests ────────────────────────────────────────────────────
