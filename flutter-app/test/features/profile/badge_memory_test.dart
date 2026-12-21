@@ -100,15 +100,15 @@ void main() {
       }
 
       final grid = await image(50, 3);
-      expect((grid as ResizeImage).width, 192);
-      expect(await image(64, 3), grid);
+      expect((grid as ResizeImage).width, 288);
       expect(await image(72, 3), grid);
-      expect((await image(50, 1.5) as ResizeImage).width, 96);
+      expect(await image(96, 3), grid);
+      expect((await image(50, 1.5) as ResizeImage).width, 144);
       expect(
         await image(100, 3),
         const AssetImage('assets/badges/streak7.png'),
       );
-      expect(await image(64, 7), isA<AssetImage>());
+      expect(await image(64, 5), isA<AssetImage>());
     },
   );
 

@@ -8,6 +8,8 @@ import 'package:lexilingo_app/features/achievements/presentation/theme/achieveme
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:lexilingo_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:lexilingo_app/features/profile/presentation/widgets/profile_page/recent_badges_section.dart';
 import 'package:lexilingo_app/core/widgets/widgets.dart';
 import 'package:lexilingo_app/features/achievements/presentation/providers/achievement_provider.dart';
 import 'package:lexilingo_app/features/achievements/presentation/widgets/achievement_widgets.dart';
@@ -141,6 +143,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final percentage = provider.completionPercentage;
     final unlocked = provider.unlockedCount;
     final total = provider.totalCount;
+    final userId = context.read<AuthProvider?>()?.currentUser?.id;
 
     final isDark = theme.brightness == Brightness.dark;
     final headerColors = isDark
@@ -207,7 +210,39 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ),
             ],
           ),
+          if (userId != null && unlocked > 0) ...[
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const ValueKey('edit-pins'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textInverted,
+                  side: BorderSide(
+                    color: AppColors.textInverted.withValues(alpha: 0.54),
+                  ),
+                ),
+                onPressed: () => _pickPins(userId),
+                icon: const Icon(Icons.push_pin_outlined, size: 18),
+                label: Text('profile.pinBadges'.tr()),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  void _pickPins(String userId) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (_) => SingleChildScrollView(
+        child: RecentBadgesSection(userId: userId, picking: true),
       ),
     );
   }
@@ -257,7 +292,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         sliver: SliverGrid(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 132,
-            childAspectRatio: 0.75,
+            childAspectRatio: 0.72,
             crossAxisSpacing: 8,
             mainAxisSpacing: 8,
           ),

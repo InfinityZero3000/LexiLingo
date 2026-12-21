@@ -75,7 +75,7 @@ void main() {
       );
       await _pumpCell(
         tester,
-        cell(screen, 3, 12, 8, 0.75),
+        cell(screen, 3, 12, 8, 0.72),
         const AchievementCard(achievement: a, isUnlocked: true),
       );
       _expectNoBottomOverflow(tester);

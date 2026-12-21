@@ -14,8 +14,11 @@ import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
 
 /// Pins store only IDs. The account's current unlocks remain authoritative.
 class RecentBadgesSection extends StatefulWidget {
-  const RecentBadgesSection({super.key, this.userId});
+  const RecentBadgesSection({super.key, this.userId, this.picking = false});
   final String? userId;
+
+  /// The pin picker, opened in a sheet from the all-badges screen.
+  final bool picking;
   @override
   State<RecentBadgesSection> createState() => _RecentBadgesSectionState();
 }
@@ -43,7 +46,15 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
       vsync: this,
       duration: const Duration(milliseconds: 1860),
     );
-    _restore();
+    _restore(startEditing: widget.picking);
+    if (widget.picking) {
+      final profile = context.read<ProfileProvider>();
+      if (profile.unlockedBadges.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => profile.loadRecentBadges(),
+        );
+      }
+    }
   }
 
   @override
@@ -69,7 +80,10 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
       _scroll?.removeListener(_shineWhenSeen);
       _scroll = scroll?..addListener(_shineWhenSeen);
     }
+    final wasOn = _tickerOn;
     _tickerOn = TickerMode.of(context);
+    // Pins may have changed on the screen that was covering this one.
+    if (_tickerOn && !wasOn) _restore();
     if (FxPolicy.reduced(context) || FxPolicy.isLite) {
       _badgeShineController.stop();
     }
@@ -160,6 +174,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
         }
         _failed = !saved;
       });
+      if (saved && widget.picking) Navigator.pop(context);
     } catch (_) {
       if (mounted && key == _key) setState(() => _failed = true);
     } finally {
@@ -196,7 +211,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                if (!editing)
+                if (!editing && !widget.picking)
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,
@@ -259,12 +274,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                   alignment: WrapAlignment.spaceBetween,
                   children: [
                     TextButton(
-                      onPressed: _saving
-                          ? null
-                          : () => setState(() {
-                              _selection = null;
-                              _failed = false;
-                            }),
+                      onPressed: _saving ? null : () => Navigator.pop(context),
                       child: Text('common.cancel'.tr()),
                     ),
                     FilledButton(
@@ -317,16 +327,6 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                   );
                 },
               ),
-              if (!editing && _ready)
-                Align(
-                  alignment: Alignment.center,
-                  child: TextButton.icon(
-                    key: const ValueKey('edit-pins'),
-                    onPressed: () => _restore(startEditing: true),
-                    icon: const Icon(Icons.push_pin_outlined, size: 18),
-                    label: Text('profile.pinBadges'.tr()),
-                  ),
-                ),
             ],
           ],
         ),

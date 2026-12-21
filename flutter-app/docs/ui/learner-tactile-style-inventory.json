@@ -1516,6 +1516,18 @@
       "status": "inventoried"
     },
     {
+      "id": "lib/features/achievements/presentation/screens/achievements_screen.dart::_AchievementsScreenState::showModalBottomSheet::1",
+      "path": "lib/features/achievements/presentation/screens/achievements_screen.dart",
+      "entryPoint": "overlay",
+      "symbol": "_AchievementsScreenState",
+      "callKind": "showModalBottomSheet",
+      "ordinal": 1,
+      "line": 315,
+      "category": "eligible",
+      "group": 3,
+      "status": "inventoried"
+    },
+    {
       "id": "lib/features/achievements/presentation/widgets/achievement_widgets.dart::AchievementBadge::BoxDecoration::0",
       "path": "lib/features/achievements/presentation/widgets/achievement_widgets.dart",
       "entryPoint": "surface",
