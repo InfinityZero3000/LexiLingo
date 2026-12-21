@@ -16,7 +16,7 @@ import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
 from contextlib import asynccontextmanager, suppress
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -42,7 +42,7 @@ from app.core.exceptions import (
     unhandled_exception_handler
 )
 from fastapi.exceptions import RequestValidationError
-from fastapi import Depends, FastAPI, Request, status, HTTPException
+from fastapi import Depends, HTTPException
 from app.routes import (
     health_router,
     auth_router,
@@ -110,7 +110,6 @@ from app.routes.product_events import router as product_events_router
 from app.routes.recommendations import router as recommendations_router
 from app.core.partner_auth import require_partner_api_key
 from app.clients.ai_service_client import AIServiceClient
-from app.schemas.common import ErrorResponse, ErrorDetail, ErrorCodes
 
 # Setup logging
 logging.basicConfig(

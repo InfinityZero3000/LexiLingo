@@ -9,13 +9,16 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import String, Integer, Boolean, Text, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
-from typing import Any, List
+from typing import TYPE_CHECKING, Any, List
 
 from app.core.blank_contract import blank_problems
 from app.core.content_hash import content_hash, exercises_of
 from app.core.database import Base
 from app.core.db_types import GUID, GUIDArray, TZDateTime, PortableJSON
 from app.core.free_form_writing import shape_problems as free_form_shape_problems
+
+if TYPE_CHECKING:
+    from app.models.course_category import CourseCategory
 
 
 def count_exercises(content) -> int:

@@ -10,8 +10,8 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir --user -r requirements.lock
 
 # Final stage
 FROM python:3.13-slim

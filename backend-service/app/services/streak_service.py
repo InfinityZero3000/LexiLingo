@@ -301,7 +301,7 @@ async def update_user_streak(db: AsyncSession, user_id: UUID) -> tuple[Streak, b
             streak.longest_streak = streak.current_streak
             
     # Ensure a DailyActivity record exists for today so weekly_activity is accurate
-    daily_activity = await get_or_create_daily_activity(db, user_id, today)
+    await get_or_create_daily_activity(db, user_id, today)
 
     await db.flush() # flush to DB before check_achievements
     

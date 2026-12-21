@@ -304,7 +304,7 @@ async def verify_google_token(id_token: str, audience: str | None = None) -> Opt
         return None
     except ValueError as e:
         logger.error(f"Google token verification ValueError: {e}")
-        logger.error(f"This usually means: token expired, wrong audience, or malformed token")
+        logger.error("This usually means: token expired, wrong audience, or malformed token")
         return None
     except Exception as e:
         logger.error(f"Google token verification failed: {type(e).__name__}: {e}")

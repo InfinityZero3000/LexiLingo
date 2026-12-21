@@ -152,6 +152,7 @@ from app.models.product_event import ProductEvent
 from app.models.entitlement import UserEntitlement
 
 __all__ = [
+    "Banner",
     "ContentQuizAttempt",
     "AdminGemGrant",
     "AppSetting",

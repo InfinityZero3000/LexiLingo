@@ -711,7 +711,6 @@ def _rank_with_online_ranker(
     # use it. The warmup clamp that stood here keyed on a mode name
     # (`tracecag_rapid`) and so applied to one arm and not its neighbours --
     # a difference in ranking arithmetic between arms being compared.
-    mode = str(benchmark_mode or "").strip().lower()
 
     base_weight = 1.0 - blended_weight
 

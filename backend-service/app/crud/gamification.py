@@ -6,7 +6,7 @@ Phase 4: Database operations for Achievements, Leaderboards, Shop, and Social Fe
 from typing import List, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
-from sqlalchemy import select, func, and_, or_, desc
+from sqlalchemy import select, func, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 

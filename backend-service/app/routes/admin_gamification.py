@@ -2,8 +2,8 @@
 from typing import Optional, List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File
-from sqlalchemy import select, func, or_
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.shop_item_validation import validate_item

@@ -62,7 +62,7 @@ jobs:
         run: gitleaks git --config .gitleaks.toml --redact --verbose --log-opts="--all" .
 
   # Report-only: findings show in the log, never fail the run or gate a merge.
-  # Requirements are ranges, so resolve them first (metadata only, no wheel downloads).
+  # Reads the lockfiles the images install.
   dependency-audit:
     name: Dependency audit (report-only)
     runs-on: ubuntu-latest
@@ -82,21 +82,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install pip-audit and uv
-        run: pip install pip-audit uv
+      - name: Install pip-audit
+        run: pip install pip-audit
 
       - name: pip-audit backend-service
         continue-on-error: true
         working-directory: backend-service
-        run: |
-          uv pip compile requirements.txt --python-version 3.11 --no-header --no-annotate -q -o "${RUNNER_TEMP}/backend.txt"
-          pip-audit -r "${RUNNER_TEMP}/backend.txt" --no-deps --disable-pip
+        run: pip-audit -r requirements.lock --no-deps --disable-pip
 
       - name: pip-audit ai-service
         continue-on-error: true
         working-directory: ai-service
         run: |
-          uv pip compile requirements.txt -c constraints-ai.txt --python-version 3.11 --python-platform x86_64-manylinux_2_34 --no-header --no-annotate -q -o "${RUNNER_TEMP}/ai.txt"
+          sed "s/+cpu$//" requirements.lock > "${RUNNER_TEMP}/ai.txt"
           pip-audit -r "${RUNNER_TEMP}/ai.txt" --no-deps --disable-pip
 
       - name: Set up pnpm

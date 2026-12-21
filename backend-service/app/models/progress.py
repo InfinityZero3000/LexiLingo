@@ -9,7 +9,7 @@ from sqlalchemy import String, Integer, Date, ForeignKey, Boolean, Float, Text, 
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
-from app.core.db_types import GUID, GUIDArray, TZDateTime, PortableJSON
+from app.core.db_types import GUID, TZDateTime, PortableJSON
 
 
 class UserCourseProgress(Base):
