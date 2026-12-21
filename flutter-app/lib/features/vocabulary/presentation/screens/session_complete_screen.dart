@@ -106,26 +106,10 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
                 intensity: fullDeck && !FxPolicy.isLite
                     ? FxIntensity.grand
                     : FxIntensity.standard,
-                hero: Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Image.asset(
-                      widget.isQuiz
-                          ? 'assets/badges/quiz-champion.png'
-                          : 'assets/badges/review-keeper.png',
-                      width: wide ? 164 : 108,
-                      height: wide ? 164 : 108,
-                      excludeFromSemantics: true,
-                    ),
-                    CircleAvatar(
-                      radius: 19,
-                      backgroundColor: colors.surface,
-                      child: Icon(
-                        fullDeck ? Icons.style_rounded : Icons.check_rounded,
-                        color: context.status.success,
-                      ),
-                    ),
-                  ],
+                hero: Icon(
+                  fullDeck ? Icons.style_rounded : Icons.task_alt_rounded,
+                  color: colors.onPrimaryContainer,
+                  size: wide ? 86 : 64,
                 ),
                 body: Column(
                   mainAxisSize: MainAxisSize.min,
