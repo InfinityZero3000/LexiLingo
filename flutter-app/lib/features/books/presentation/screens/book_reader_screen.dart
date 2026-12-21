@@ -59,7 +59,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   late final ContentTimeTracker _readingTime;
 
   bool _showControls = true;
-  int? _dragScreen;
+  final _dragScreen = ValueNotifier<int?>(null);
   List<({int start, String title})> _chapters = const [];
   final Set<int> _dismissedQuizSections = {};
 
@@ -82,6 +82,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   void dispose() {
     _readingTime.stop();
+    _dragScreen.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -236,7 +237,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     setState(() {
       _spec = spec;
       _layoutVersion++;
-      _dragScreen = null;
+      _dragScreen.value = null;
       _pageController = PageController(initialPage: _screen, keepPage: false);
     });
     if (previous.isNotEmpty) {
@@ -793,7 +794,16 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                     100),
           left: 0,
           right: 0,
-          child: _buildBottomBar(context, provider, settings, textColor),
+          child: ValueListenableBuilder<int?>(
+            valueListenable: _dragScreen,
+            builder: (context, preview, _) => _buildBottomBar(
+              context,
+              provider,
+              settings,
+              preview,
+              textColor,
+            ),
+          ),
         ),
       ],
     );
@@ -892,14 +902,15 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
     BuildContext context,
     BookProvider provider,
     ReaderSettings settings,
+    int? preview,
     Color textColor,
   ) {
     final totalPages = _screens.length;
-    final shown = (_dragScreen ?? _screen).clamp(
+    final shown = (preview ?? _screen).clamp(
       0,
       totalPages == 0 ? 0 : totalPages - 1,
     );
-    final dragging = _dragScreen != null && totalPages > 0;
+    final dragging = preview != null && totalPages > 0;
     final offset = totalPages == 0 ? 0 : _screens[shown].sourceStart;
     final scheme = Theme.of(context).colorScheme;
 
@@ -927,10 +938,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                 min: 0,
                 max: (totalPages - 1).toDouble(),
                 onChangeStart: (_) => _readingTime.markActive(),
-                onChanged: (v) => setState(() => _dragScreen = v.round()),
+                onChanged: (v) => _dragScreen.value = v.round(),
                 onChangeEnd: (v) {
                   final target = v.round();
-                  setState(() => _dragScreen = null);
+                  _dragScreen.value = null;
                   if (_pageController.hasClients &&
                       target != _screen &&
                       target < _screens.length) {

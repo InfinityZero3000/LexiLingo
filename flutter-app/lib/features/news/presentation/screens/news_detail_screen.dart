@@ -45,7 +45,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   late final ContentTimeTracker _readingTime;
 
   final _readingProgress = ValueNotifier<double>(0);
-  bool _showQuizButton = false;
+  final _showQuizButton = ValueNotifier<bool>(false);
   String? _fullContent;
   bool _isLoadingFullContent = false;
   bool _excerptOnly = false;
@@ -112,6 +112,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     _readingTime.stop();
     _scrollController.dispose();
     _readingProgress.dispose();
+    _showQuizButton.dispose();
     super.dispose();
   }
 
@@ -129,13 +130,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final progress = maxScroll <= 0
         ? 1.0
         : (_scrollController.offset / maxScroll).clamp(0.0, 1.0);
-    final showQuiz = _showQuizButton || progress >= 0.9;
     _readingProgress.value = progress;
-    // Only the progress bar changes per scroll tick. Rebuilding the page also
-    // re-tokenizes every article paragraph and recreates its word spans.
-    if (showQuiz != _showQuizButton) {
-      setState(() => _showQuizButton = showQuiz);
-    }
+    // Unlock once, even if the reader scrolls back. Keep the article mounted.
+    if (progress >= 0.9) _showQuizButton.value = true;
   }
 
   void _onWordTap(String word, {String? contextSentence}) {
@@ -531,13 +528,17 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             ),
 
             // ── Quiz Button (appears at 90% scroll) ──
-            if (_showQuizButton)
-              Positioned(
-                bottom: 24,
-                left: 20,
-                right: 20,
-                child: _buildQuizButton(cefrColor),
+            Positioned(
+              bottom: 24,
+              left: 20,
+              right: 20,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _showQuizButton,
+                builder: (context, visible, _) => visible
+                    ? _buildQuizButton(cefrColor)
+                    : const SizedBox.shrink(),
               ),
+            ),
           ],
         ),
       ),
@@ -619,6 +620,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     // Split into paragraphs
     final paragraphs = text.split(RegExp(r'\n\n|\n'));
 
+    final tokens = RegExp(r'\S+');
+    final punctuation = RegExp(r'[^\w]');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: paragraphs.map((paragraph) {
@@ -626,28 +630,23 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
           return const SizedBox(height: AppSpacing.md);
         }
 
-        // Tokenise into non-space words while keeping track of spacing.
-        // Use TextSpan for plain text (preserves whitespace naturally)
-        // and WidgetSpan only for highlighted words (tappable + decorated).
+        // Keep contiguous prose in a single run. Only highlighted words
+        // need separate inline widgets, with original punctuation and offsets.
         final spans = <InlineSpan>[];
-        final tokenRegex = RegExp(r'(\S+)');
-        int lastEnd = 0;
-
-        for (final match in tokenRegex.allMatches(paragraph)) {
-          // Add any whitespace between the previous token and this one
-          if (match.start > lastEnd) {
-            spans.add(
-              TextSpan(text: paragraph.substring(lastEnd, match.start)),
-            );
-          }
-          lastEnd = match.end;
-
-          final word = match.group(0)!;
-          final cleanWord = word.replaceAll(RegExp(r'[^\w]'), '').toLowerCase();
-          final isHighlighted =
-              cleanWord.isNotEmpty && highlightSet.contains(cleanWord);
-
-          if (isHighlighted) {
+        var lastEnd = 0;
+        if (highlightSet.isNotEmpty) {
+          for (final match in tokens.allMatches(paragraph)) {
+            final word = match.group(0)!;
+            final cleanWord = word.replaceAll(punctuation, '').toLowerCase();
+            if (cleanWord.isEmpty || !highlightSet.contains(cleanWord)) {
+              continue;
+            }
+            if (lastEnd < match.start) {
+              spans.add(
+                TextSpan(text: paragraph.substring(lastEnd, match.start)),
+              );
+            }
+            lastEnd = match.end;
             spans.add(
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
@@ -674,13 +673,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 ),
               ),
             );
-          } else {
-            // Plain text — use TextSpan so whitespace flows naturally
-            spans.add(TextSpan(text: word));
           }
         }
 
-        // Trailing whitespace (unlikely, but safe)
         if (lastEnd < paragraph.length) {
           spans.add(TextSpan(text: paragraph.substring(lastEnd)));
         }

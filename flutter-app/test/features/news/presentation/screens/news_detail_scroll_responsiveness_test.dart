@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/news/domain/entities/news_entities.dart';
 import 'package:lexilingo_app/features/news/presentation/screens/news_detail_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +18,11 @@ class _Translations extends AssetLoader {
           as Map<String, dynamic>;
 }
 
-Future<void> _mount(WidgetTester tester, {required String content}) async {
+Future<void> _mount(
+  WidgetTester tester, {
+  required String content,
+  List<String> highlights = const [],
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -38,6 +43,7 @@ Future<void> _mount(WidgetTester tester, {required String content}) async {
               id: 'article',
               title: 'Reading without scroll rebuilds',
               content: content,
+              highlightedWords: highlights,
             ),
           ),
         ),
@@ -92,14 +98,49 @@ void main() {
       1,
     );
     expect(find.text('Take Comprehension Quiz'), findsOneWidget);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Take Comprehension Quiz'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('highlighted words keep punctuation, spacing and save context', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      content: 'News,  rain &amp; shine&nbsp;NEWS!\n\nAnother paragraph.',
+      highlights: const ['news'],
+    );
+    final paragraph = find.byWidgetPredicate(
+      (widget) =>
+          widget is QuickSaveLongPress &&
+          widget.contextSentence == 'News,  rain & shine NEWS!',
+    );
+    final save = tester.widget<QuickSaveLongPress>(paragraph);
+    expect(save.sourceType, 'news');
+    expect(save.sourceReference, 'article');
+    // Each inline widget occupies one placeholder in the rendered paragraph.
+    expect(
+      (save.child as RichText).text.toPlainText(),
+      '\uFFFC  rain & shine \uFFFC',
+    );
+    for (final word in ['News,', 'NEWS!']) {
+      expect(
+        find.descendant(of: paragraph, matching: find.text(word)),
+        findsOneWidget,
+      );
+    }
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('an article that fits still unlocks its quiz without scrolling', (
     tester,
   ) async {
-    await _mount(tester, content: 'A short complete article.');
+    const plain = 'A short  complete article. ';
+    await _mount(tester, content: plain);
+    expect(find.text(plain, findRichText: true), findsOneWidget);
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
