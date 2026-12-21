@@ -2,7 +2,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 
-/// Local artwork is decorative. Only the Achievements screen denotes ownership.
 class GameCard extends StatelessWidget {
   final GameType gameType;
   final int? bestScore;
@@ -18,13 +17,13 @@ class GameCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (art, tone) = switch (gameType) {
-      GameType.wordScramble => ('common-vocabulary', Colors.indigo),
-      GameType.fillBlank => ('writing-wizard', Colors.teal),
-      GameType.matching => ('game-adept', Colors.deepOrange),
-      GameType.spellingBee => ('listening-legend', Colors.blue),
-      GameType.grammarQuiz => ('grammar-guardian', Colors.purple),
-      GameType.hangman => ('quiz-champion', Colors.pink),
+    final tone = switch (gameType) {
+      GameType.wordScramble => Colors.indigo,
+      GameType.fillBlank => Colors.teal,
+      GameType.matching => Colors.deepOrange,
+      GameType.spellingBee => Colors.blue,
+      GameType.grammarQuiz => Colors.purple,
+      GameType.hangman => Colors.pink,
     };
     final accent = Color.lerp(
       tone,
@@ -46,13 +45,7 @@ class GameCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Image.asset(
-                    'assets/badges/$art.png',
-                    width: 62,
-                    height: 62,
-                    cacheWidth: 160,
-                    excludeFromSemantics: true,
-                  ),
+                  Icon(gameType.icon, size: 38, color: accent),
                   if (bestScore == null)
                     const Spacer()
                   else
@@ -71,7 +64,7 @@ class GameCard extends StatelessWidget {
                 ],
               ),
               // The hub uses intrinsic rows. In a fixed-height cell the
-              // title and description share whatever space the art leaves.
+              // title and description share the space below the controls.
               Flexible(
                 child: Text.rich(
                   TextSpan(

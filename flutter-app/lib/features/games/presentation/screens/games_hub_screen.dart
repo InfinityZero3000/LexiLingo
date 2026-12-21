@@ -238,12 +238,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             Row(
               spacing: 12,
               children: [
-                Image.asset(
-                  'assets/badges/game-champion.png',
-                  width: 72,
-                  height: 72,
-                  cacheWidth: 168,
-                  excludeFromSemantics: true,
+                const Icon(
+                  Icons.sports_esports_rounded,
+                  size: 44,
+                  color: Colors.white,
                 ),
                 Expanded(
                   child: Column(

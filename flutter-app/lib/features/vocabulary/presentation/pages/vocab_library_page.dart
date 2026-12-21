@@ -502,11 +502,10 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                 child: Row(
                   children: [
-                    Image.asset(
-                      'assets/badges/legendary-vocabulary.png',
-                      width: 68,
-                      height: 68,
-                      excludeFromSemantics: true,
+                    AppIconTile(
+                      icon: Icons.collections_bookmark_rounded,
+                      size: 48,
+                      color: colors.primary,
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(

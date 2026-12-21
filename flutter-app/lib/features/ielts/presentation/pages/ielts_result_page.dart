@@ -61,31 +61,34 @@ class _ResultView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('ielts.resultTitle'.tr()),
+        title: Text(
+          'ielts.resultTitle'.tr(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => provider.refreshResult(),
+            onPressed: provider.isLoading
+                ? null
+                : () => provider.openResult(attemptId),
             tooltip: 'ielts.refresh'.tr(),
           ),
         ],
       ),
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
+      body: SafeArea(
+        top: false,
         child: result == null
-            ? (provider.error != null && !provider.isLoading
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xl),
+            ? provider.isLoading || provider.error == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              provider.error!,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
+                            Text(provider.error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 16),
                             FilledButton(
                               onPressed: () => provider.openResult(attemptId),
                               child: Text('common.retry'.tr()),
@@ -94,47 +97,101 @@ class _ResultView extends StatelessWidget {
                         ),
                       ),
                     )
-                  : const Center(child: CircularProgressIndicator()))
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _OverallCard(result: result),
-                  const SizedBox(height: AppSpacing.lg),
-                  if (result.isAwaitingGrading)
-                    Card(
-                      color: theme.colorScheme.secondaryContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final review = result.review.entries.where(
+                    (e) => e.value.isNotEmpty,
+                  );
+                  final wide =
+                      box.maxWidth >= 960 &&
+                      box.maxHeight >= 450 &&
+                      MediaQuery.textScalerOf(context).scale(16) <= 22 &&
+                      (result.gradings.isNotEmpty || review.isNotEmpty);
+                  final summary = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _OverallCard(result: result),
+                      if (result.isAwaitingGrading)
+                        Card(
+                          color: theme.colorScheme.secondaryContainer,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Text(
+                                    'ielts.awaitingGrading'.tr(),
+                                    style: TextStyle(
+                                      color: theme
+                                          .colorScheme
+                                          .onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
+                          ),
+                        ),
+                    ],
+                  );
+                  final details = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final g in result.gradings) _GradingCard(grading: g),
+                      for (final entry in review)
+                        _ReviewSection(
+                          skill: entry.key,
+                          items: entry.value,
+                          raw: result.rawScores[entry.key],
+                        ),
+                    ],
+                  );
+                  return ContentWidth(
+                    maxWidth: wide ? ContentWidth.wide : ContentWidth.reading,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (provider.isLoading)
+                            const LinearProgressIndicator(),
+                          if (provider.error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
                               child: Text(
-                                'ielts.awaitingGrading'.tr(),
+                                provider.error!,
                                 style: TextStyle(
-                                  color: theme.colorScheme.onSecondaryContainer,
+                                  color: theme.colorScheme.error,
                                 ),
                               ),
                             ),
+                          if (wide)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 4, child: summary),
+                                const SizedBox(width: 24),
+                                Expanded(flex: 6, child: details),
+                              ],
+                            )
+                          else ...[
+                            summary,
+                            const SizedBox(height: 16),
+                            details,
                           ],
-                        ),
+                        ],
                       ),
                     ),
-                  const SizedBox(height: AppSpacing.sm),
-                  ...result.gradings.map((g) => _GradingCard(grading: g)),
-                  ...result.review.entries.map(
-                    (entry) => _ReviewSection(
-                      skill: entry.key,
-                      items: entry.value,
-                      raw: result.rawScores[entry.key],
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
       ),
     );
@@ -150,58 +207,86 @@ class _OverallCard extends StatelessWidget {
     final theme = Theme.of(context);
     const order = ['listening', 'reading', 'writing', 'speaking'];
 
-    return Card(
+    final colors = theme.colorScheme;
+    return Material(
+      borderRadius: BorderRadius.circular(22),
+      color: colors.surfaceContainerLow,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               result.testTitle ?? 'ielts.defaultTestTitle'.tr(),
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              result.overallBand?.toStringAsFixed(1) ?? '—',
-              style: theme.textTheme.displayMedium?.copyWith(
-                color: theme.colorScheme.primary,
+              style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
+              textAlign: TextAlign.center,
             ),
-            Text(
-              result.overallBand != null
-                  ? 'ielts.overallBand'.tr()
-                  : 'ielts.overallBandNeedsAll'.tr(),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const Divider(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: order.map((skill) {
-                final band = result.bands[skill];
-                return Column(
+            const SizedBox(height: 14),
+            Material(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
                   children: [
                     Text(
-                      band?.toStringAsFixed(1) ?? '—',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: band == null
-                            ? theme.colorScheme.onSurfaceVariant
-                            : theme.colorScheme.onSurface,
+                      result.overallBand?.toStringAsFixed(1) ?? '—',
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.onPrimaryContainer,
                       ),
                     ),
-                    const SizedBox(height: 2),
                     Text(
-                      _skillName(skill),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      result.overallBand != null
+                          ? 'ielts.overallBand'.tr()
+                          : 'ielts.overallBandNeedsAll'.tr(),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onPrimaryContainer,
                       ),
                     ),
                   ],
-                );
-              }).toList(),
+                ),
+              ),
             ),
+            const SizedBox(height: 12),
+            for (final skill in order)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _skillName(skill),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          result.bands[skill]?.toStringAsFixed(1) ?? '—',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (result.bands[skill] case final band?) ...[
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: (band / 9).clamp(0.0, 1.0),
+                        minHeight: 7,
+                        borderRadius: BorderRadius.circular(12),
+                        semanticsLabel: _skillName(skill),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -260,6 +345,9 @@ class _GradingCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        shape: const Border(),
+        key: PageStorageKey((grading.skill, grading.partKey)),
         title: Row(
           children: [
             Expanded(child: Text(_label, style: theme.textTheme.titleSmall)),
@@ -280,26 +368,26 @@ class _GradingCard extends StatelessWidget {
             final label = _criterionLabel(entry.key);
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Text(label, style: theme.textTheme.bodySmall),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(label, style: theme.textTheme.bodyMedium),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        entry.value.toStringAsFixed(1),
+                        style: theme.textTheme.labelLarge,
+                      ),
+                    ],
                   ),
-                  SizedBox(
-                    width: 120,
-                    child: LinearProgressIndicator(
-                      value: (entry.value / 9).clamp(0.0, 1.0),
-                      minHeight: 6,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      entry.value.toStringAsFixed(1),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                  const SizedBox(height: 6),
+                  LinearProgressIndicator(
+                    value: (entry.value / 9).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(8),
+                    semanticsLabel: label,
                   ),
                 ],
               ),
@@ -369,8 +457,11 @@ class _ReviewSection extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        shape: const Border(),
+        key: PageStorageKey('review-$skill'),
         title: Text(_skillName(skill), style: theme.textTheme.titleSmall),
-        subtitle: raw != null
+        subtitle: raw?['raw'] != null && raw?['total'] != null
             ? Text(
                 'ielts.correctCount'.tr(
                   namedArgs: {
@@ -400,7 +491,9 @@ class _ReviewSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${item.number ?? ''}. ${item.prompt}',
+                        item.number == null
+                            ? item.prompt
+                            : '${item.number}. ${item.prompt}',
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 2),

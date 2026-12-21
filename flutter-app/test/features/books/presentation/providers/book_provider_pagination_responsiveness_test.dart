@@ -87,6 +87,45 @@ void main() {
     },
   );
 
+  test(
+    'page slices preserve whitespace boundaries, offsets and quiz text',
+    () async {
+      // Four-character cuts: the second page is whitespace only and the
+      // final page has one non-ASCII character after leading spaces.
+      final provider = await _open({'long': 'One \t   two   你'});
+      await provider.loadBookText(charsPerPage: 4);
+
+      expect(provider.pageStarts, [0, 8, 8, 14]);
+      expect(provider.pages, ['One', '', 'two', '你']);
+      expect(provider.pageIndexAt(8), 2);
+      expect(provider.pageIndexAt(14), 3);
+      expect(QuizSections.excerpt(provider.pages.sublist(1, 4)), 'two\n\n你');
+      expect(() => provider.pageStarts[0] = 1, throwsUnsupportedError);
+      expect(() => provider.pages[0] = 'changed', throwsUnsupportedError);
+    },
+  );
+
+  test(
+    'a previously obtained page list keeps its own text after a switch',
+    () async {
+      const other = Book(id: 'other', title: 'Other book');
+      final provider = await _open({'long': 'one two six', 'other': 'x'});
+      await provider.loadBookText(charsPerPage: 4);
+      final original = provider.pages;
+
+      await provider.openBook(other);
+      await provider.loadBookText();
+      expect(provider.pages, ['x']);
+      expect(provider.pageStarts, [0]);
+      expect(original, ['one', 'two', 'six']);
+
+      provider.reset();
+      expect(provider.pages, isEmpty);
+      expect(provider.pageStarts, isEmpty);
+      expect(provider.bookText, isNull);
+    },
+  );
+
   test('empty content remains a single readable empty page', () async {
     final provider = await _open({'long': ''});
     await provider.loadBookText();

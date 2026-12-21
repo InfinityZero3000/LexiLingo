@@ -1,6 +1,7 @@
 import '../layout/book_text_structure.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -155,7 +156,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   BookQuiz? _currentQuiz;
   bool _quizCompleted = false;
+  bool _completingQuiz = false;
+  bool _completionFailed = false;
   int _quizScore = 0;
+  int? _quizXpAwarded;
+  final _gradedAnswers = <int, int>{};
 
   bool _isLoading = false;
   bool _isLoadingText = false;
@@ -244,7 +249,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   BookQuiz? get currentQuiz => _currentQuiz;
   bool get quizCompleted => _quizCompleted;
+  bool get completingQuiz => _completingQuiz;
+  bool get completionFailed => _completionFailed;
   int get quizScore => _quizScore;
+  int? get quizXpAwarded => _quizXpAwarded;
+  int? gradedAnswer(int questionIndex) => _gradedAnswers[questionIndex];
 
   bool get isLoading => _isLoading || _isLoadingText;
   bool get isLoadingText => _isLoadingText;
@@ -473,11 +482,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     // Reflow prose without changing the author's capitalization.
     text = _normalizeGutenbergFormatting(text);
 
-    final paged = await _paginateText(text, charsPerPage: charsPerPage);
+    final starts = await _paginateText(text, charsPerPage: charsPerPage);
     if (isStale(epoch) || token != _textLoadToken) return;
     _bookText = text;
-    _pages = paged.pages;
-    _pageStarts = paged.starts;
+    _pageStarts = List.unmodifiable(starts);
+    _pages = _BookPages(text, _pageStarts);
 
     // Restore reading position
     if (_currentPage >= _pages.length) {
@@ -551,15 +560,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         .join('\n\n');
   }
 
-  Future<({List<String> pages, List<int> starts})> _paginateText(
+  Future<List<int>> _paginateText(
     String text, {
     required int charsPerPage,
   }) async {
     if (charsPerPage <= 0) {
       throw ArgumentError.value(charsPerPage, 'charsPerPage');
     }
-    if (text.isEmpty) return (pages: [''], starts: [0]);
-    final pages = <String>[];
+    if (text.isEmpty) return [0];
     final starts = <int>[];
     var offset = 0;
     while (offset < text.length) {
@@ -597,15 +605,18 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       if (end <= offset) {
         end = (offset + charsPerPage).clamp(offset + 1, text.length);
       }
-      final raw = text.substring(offset, end);
-      pages.add(raw.trim());
-      starts.add(offset + (raw.length - raw.trimLeft().length));
+      // Match trimLeft (including Unicode whitespace) without copying the page.
+      var start = offset;
+      while (start < end && text[start].trim().isEmpty) {
+        start++;
+      }
+      starts.add(start);
       offset = end;
       // compute() still runs on the UI thread on web. Yield between batches
       // instead so input, back navigation and animation frames can proceed.
-      if (pages.length % 32 == 0) await Future<void>.delayed(Duration.zero);
+      if (starts.length % 32 == 0) await Future<void>.delayed(Duration.zero);
     }
-    return (pages: pages, starts: starts);
+    return starts;
   }
 
   static bool _isSpace(String text, int i) {
@@ -821,7 +832,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _isQuizLoading = true;
     _currentQuiz = null;
     _quizCompleted = false;
+    _completingQuiz = false;
+    _completionFailed = false;
     _quizScore = 0;
+    _quizXpAwarded = null;
+    _gradedAnswers.clear();
     _quizError = null;
     notifyListeners();
 
@@ -868,7 +883,13 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   /// false when it could not be graded, so the screen lets the learner retry.
   Future<bool> submitQuizAnswer(int questionIndex, int selectedIndex) async {
     final quiz = _currentQuiz;
-    if (quiz == null || questionIndex >= quiz.questions.length) return false;
+    if (quiz == null ||
+        questionIndex < 0 ||
+        questionIndex >= quiz.questions.length ||
+        _quizCompleted ||
+        _gradedAnswers.containsKey(questionIndex)) {
+      return false;
+    }
     final token = _quizLoadToken;
     final question = quiz.questions[questionIndex];
     final Map<String, dynamic> graded;
@@ -884,8 +905,12 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     }
     // Another section's quiz was opened meanwhile.
     if (token != _quizLoadToken || _currentQuiz != quiz) return false;
+    final correctIndex = (graded['correct_index'] as num?)?.toInt() ?? -1;
+    if (correctIndex < 0 || correctIndex >= question.options.length) {
+      return false;
+    }
     final revealed = question.revealed(
-      correctIndex: (graded['correct_index'] as num?)?.toInt() ?? -1,
+      correctIndex: correctIndex,
       explanation: graded['explanation'] as String?,
     );
     _currentQuiz = quiz.withQuestions(
@@ -893,9 +918,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     );
     final gradedIndex =
         (graded['selected_index'] as num?)?.toInt() ?? selectedIndex;
+    _gradedAnswers[questionIndex] = gradedIndex;
     if (graded['correct'] == true) {
       _quizScore++;
-    } else {
+    } else if (!completedQuizSections.contains(_quizSection) &&
+        gradedIndex == selectedIndex) {
       unawaited(
         _saveQuizMistake(_currentQuiz!, revealed, questionIndex, gradedIndex),
       );
@@ -942,27 +969,44 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   /// The server pays the section's XP (once per section, ever) and records
   /// the reading evidence for the answers it graded.
-  void completeQuiz() {
-    if (_quizCompleted) return;
-    _quizCompleted = true;
-    notifyListeners();
-    unawaited(_markSectionDone(_quizSection));
-
+  Future<void> completeQuiz() async {
     final quiz = _currentQuiz;
-    if (quiz == null || quiz.quizKey.isEmpty) return;
-    unawaited(
-      _repository
-          .completeQuiz(
-            quizKey: quiz.quizKey,
-            cefrLevel: _currentBook?.cefrLevel,
-          )
-          .then<void>(
-            (_) {},
-            onError: (Object e) {
-              debugPrint('BookProvider: could not complete the quiz: $e');
-            },
-          ),
-    );
+    if (_quizCompleted ||
+        _completingQuiz ||
+        quiz == null ||
+        _gradedAnswers.length != quiz.questions.length) {
+      return;
+    }
+    final token = _quizLoadToken;
+    _completingQuiz = true;
+    _completionFailed = false;
+    notifyListeners();
+    try {
+      final receipt = await _repository.completeQuiz(
+        quizKey: quiz.quizKey,
+        cefrLevel: _currentBook?.cefrLevel,
+      );
+      if (token != _quizLoadToken ||
+          _currentQuiz != quiz ||
+          _currentBook?.id != quiz.bookId) {
+        return;
+      }
+      // Replays return the original award, not newly earned XP.
+      _quizXpAwarded = receipt['already_completed'] == true
+          ? 0
+          : (receipt['xp_awarded'] as num?)?.toInt();
+      _quizCompleted = true;
+      unawaited(_markSectionDone(_quizSection));
+    } catch (e) {
+      if (token != _quizLoadToken) return;
+      _completionFailed = true;
+      debugPrint('BookProvider: could not complete the quiz: $e');
+    } finally {
+      if (token == _quizLoadToken) {
+        _completingQuiz = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> _markSectionDone(int section) async {
@@ -1060,7 +1104,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _currentProgress = null;
     _currentQuiz = null;
     _quizCompleted = false;
+    _completingQuiz = false;
+    _completionFailed = false;
     _quizScore = 0;
+    _quizXpAwarded = null;
+    _gradedAnswers.clear();
     _isLoading = false;
     _isLoadingText = false;
     _isQuizLoading = false;
@@ -1079,7 +1127,36 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
 
   @override
   void dispose() {
+    _quizLoadToken++;
     _searchDebounce?.cancel();
     super.dispose();
   }
+}
+
+/// Progress and bookmarks need only offsets. Materialize page text for the
+/// requested range (e.g. one quiz section), without retaining a second book.
+class _BookPages extends ListBase<String> {
+  _BookPages(this._text, this._starts);
+
+  final String _text;
+  final List<int> _starts;
+
+  @override
+  int get length => _starts.length;
+
+  @override
+  String operator [](int index) {
+    final start = _starts[index];
+    // Starts already exclude leading whitespace. Any whitespace skipped at
+    // the beginning of the next page also disappears with trimRight.
+    final end = index + 1 < length ? _starts[index + 1] : _text.length;
+    return _text.substring(start, end).trimRight();
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('Book pages are read-only');
+
+  @override
+  void operator []=(int index, String value) =>
+      throw UnsupportedError('Book pages are read-only');
 }

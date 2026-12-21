@@ -398,10 +398,13 @@ class _Header extends StatelessWidget {
                       child: SizedBox.square(
                         dimension: artwork,
                         child: podcast.artworkUrl.isEmpty
-                            ? Image.asset(
-                                'assets/badges/podcast-explorer.png',
-                                cacheWidth: 440,
-                                excludeFromSemantics: true,
+                            ? ColoredBox(
+                                color: const Color(0xff216572),
+                                child: Icon(
+                                  Icons.podcasts_rounded,
+                                  color: Colors.white,
+                                  size: artwork * .5,
+                                ),
                               )
                             : ContentImage(url: podcast.artworkUrl),
                       ),

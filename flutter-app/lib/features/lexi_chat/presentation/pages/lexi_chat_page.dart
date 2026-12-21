@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/utils/chat_input_limit.dart';
@@ -830,19 +831,6 @@ class _LexiChatPageState extends State<LexiChatPage>
               tooltip: 'lexiChat.tooltipSessionHistory'.tr(),
             ),
           const SizedBox(width: AppSpacing.xs),
-          if (!_isStarter(context.watch<LexiChatProvider>().messages) &&
-              (wide ||
-                  (widget.titleSlot == null &&
-                      MediaQuery.sizeOf(context).width >= 365)))
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Image.asset(
-                'assets/badges/conversation-champion.png',
-                width: 38,
-                height: 38,
-                excludeFromSemantics: true,
-              ),
-            ),
           Expanded(
             child:
                 widget.titleSlot ??
@@ -1240,11 +1228,10 @@ class _LexiChatPageState extends State<LexiChatPage>
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Column(
                   children: [
-                    Image.asset(
-                      'assets/badges/conversation-champion.png',
-                      width: 86,
-                      height: 86,
-                      excludeFromSemantics: true,
+                    AppIconTile(
+                      icon: Icons.forum_rounded,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(height: 12),
                     Text(

@@ -212,11 +212,10 @@ class _QuizBody extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Image.asset(
-                      'assets/badges/quiz-champion.png',
-                      width: wide ? 72 : 44,
-                      height: wide ? 72 : 44,
-                      excludeFromSemantics: true,
+                    Icon(
+                      isTerm ? Icons.abc_rounded : Icons.subject_rounded,
+                      size: 28,
+                      color: colors.onPrimaryContainer,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
