@@ -210,7 +210,9 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
 
   Widget _xp(GamesProvider games) {
     final profile = games.xpProfile;
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
     if (profile == null) {
       if (games.xpProfileError != null) {
         return _retry('gamesHub.xpLoadError'.tr());
@@ -225,10 +227,12 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     );
     final needed = profile.xpForNextLevel;
     final earned = profile.currentXpInLevel;
-    const gold = Color(0xffffd36b);
     return Material(
-      color: const Color(0xff163e79),
-      borderRadius: BorderRadius.circular(24),
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -238,10 +242,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             Row(
               spacing: 12,
               children: [
-                const Icon(
+                Icon(
                   Icons.sports_esports_rounded,
                   size: 44,
-                  color: Colors.white,
+                  color: colors.primary,
                 ),
                 Expanded(
                   child: Column(
@@ -253,7 +257,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                           namedArgs: {'level': '${profile.numericLevel}'},
                         ),
                         style: text.headlineSmall?.copyWith(
-                          color: Colors.white,
+                          color: colors.onSurface,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -264,7 +268,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                           },
                         ),
                         style: text.titleSmall?.copyWith(
-                          color: gold,
+                          color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -274,7 +278,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                 IconButton(
                   onPressed: _refreshing || _claiming ? null : _reload,
                   tooltip: 'common.refresh'.tr(),
-                  icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),
@@ -282,8 +286,8 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
               value: needed > 0 ? (earned / needed).clamp(0.0, 1.0) : 0,
               minHeight: 9,
               borderRadius: BorderRadius.circular(8),
-              backgroundColor: Colors.white24,
-              color: gold,
+              backgroundColor: colors.primaryContainer,
+              color: colors.primary,
             ),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -298,12 +302,14 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                       'total': fmt.format(needed),
                     },
                   ),
-                  style: text.labelLarge?.copyWith(color: Colors.white),
+                  style: text.labelLarge?.copyWith(color: colors.onSurface),
                 ),
                 const XpBoostChip(),
                 Text(
                   "${'profile.totalXp'.tr()}  ${fmt.format(profile.totalXp)}",
-                  style: text.labelMedium?.copyWith(color: Colors.white),
+                  style: text.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
