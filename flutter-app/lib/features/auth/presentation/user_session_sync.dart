@@ -200,7 +200,7 @@ abstract final class UserSessionSync {
     if (sl.isRegistered<ListeningHistoryRecorder>()) {
       sl<ListeningHistoryRecorder>().reset();
     }
-    if (sl.isRegistered<PodcastAudioHandler>()) {
+    if (PodcastAudioHandler.isInstantiated) {
       unawaited(sl<PodcastAudioHandler>().stop().catchError((_) {}));
     }
   }

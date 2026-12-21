@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:lexilingo_app/core/services/ram_cache.dart';
 import 'package:lexilingo_app/core/services/analytics_service.dart';
 import '../../domain/services/video_discovery.dart';
 import 'package:lexilingo_app/core/storage/fresh_preferences.dart';
@@ -66,8 +67,14 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   bool _isLoadingRecommendations = false;
 
   // ── Translation session state ──
-  // Memory cache: "${word}:${lang}" -> WordTranslation (survives video navigation)
-  final Map<String, WordTranslation> _translationMemCache = {};
+  // Bound the redundant lookup index, never the learner's visible history.
+  final _translationMemCache = RamCache<WordTranslation>(
+    maxEntries: 256,
+    maxBytes: 512 * 1024,
+  );
+  final _pendingTranslations =
+      <(String, String, String), Future<WordTranslation>>{};
+
   // Per-video history: videoId -> ordered list of looked-up words (newest first)
   final Map<String, List<WordTranslation>> _videoTranslationHistory = {};
 
@@ -379,21 +386,33 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     String? videoId,
     String? contextSentence,
   }) async {
-    final memKey = '${word.toLowerCase()}:$lang';
+    final clean = word.trim().toLowerCase();
+    final memKey = '$clean:$lang';
     final epoch = resetEpoch;
-
-    WordTranslation result;
-
-    if (_translationMemCache.containsKey(memKey)) {
-      result = _translationMemCache[memKey]!;
-    } else {
-      result = await _repository.translateWord(
-        word,
-        lang: lang,
-        context: contextSentence ?? '',
-      );
-      if (isStale(epoch)) return result;
-      _translationMemCache[memKey] = result;
+    final generation = _translationMemCache.generation;
+    final context = contextSentence ?? '';
+    var result = _translationMemCache.get(memKey);
+    if (result == null) {
+      // A live dictionary request can depend on the caption sentence.
+      final key = (clean, lang, context);
+      final pending = _pendingTranslations[key];
+      final request =
+          pending ??
+          _repository.translateWord(clean, lang: lang, context: context);
+      if (pending == null) _pendingTranslations[key] = request;
+      try {
+        result = await request;
+      } finally {
+        if (identical(_pendingTranslations[key], request)) {
+          _pendingTranslations.remove(key);
+        }
+      }
+      if (isStale(epoch) || generation != _translationMemCache.generation) {
+        return result;
+      }
+      if (pending == null && result.hasContent && !result.fromStaleCache) {
+        _rememberTranslation(memKey, result);
+      }
     }
 
     if (videoId != null && !isStale(epoch)) {
@@ -405,11 +424,42 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     return result;
   }
 
+  void _rememberTranslation(String memKey, WordTranslation result) {
+    // Estimate the retained UTF-16 payload, not the VM's object overhead.
+    final units =
+        memKey.length +
+        result.word.length +
+        result.translation.length +
+        result.phonetic.length +
+        result.definition.length +
+        result.partOfSpeech.length +
+        (result.contextSentence?.length ?? 0) +
+        result.examples.fold<int>(0, (sum, text) => sum + text.length);
+    _translationMemCache.put(
+      memKey,
+      result,
+      sizeBytes: units * 2,
+      retention: const Duration(days: 30),
+    );
+  }
+
   void _addToHistory(String videoId, WordTranslation entry) {
     final list = _videoTranslationHistory[videoId] ??= [];
     final idx = list.indexWhere((t) => t.word == entry.word);
     if (idx >= 0) {
-      list[idx] = entry; // update context sentence if changed
+      final previous = list[idx];
+      // Evicting a memoized word must not erase a usable offline history row.
+      if (!entry.hasContent && previous.hasContent) return;
+      if (previous.contextSentence == entry.contextSentence &&
+          previous.fromStaleCache == entry.fromStaleCache &&
+          previous.translation == entry.translation &&
+          previous.definition == entry.definition &&
+          previous.phonetic == entry.phonetic &&
+          previous.partOfSpeech == entry.partOfSpeech &&
+          listEquals(previous.examples, entry.examples)) {
+        return;
+      }
+      list[idx] = entry;
     } else {
       list.insert(0, entry); // newest first
     }
@@ -554,6 +604,7 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
   /// Clear everything including translation history.
   /// Call this when the user navigates away from the YouTube section entirely.
   void clearAll() {
+    _pendingTranslations.clear();
     _translationMemCache.clear();
     _videoTranslationHistory.clear();
     clearSearch();
@@ -584,6 +635,15 @@ class YouTubeProvider extends ChangeNotifier with ResetEpoch {
     _recommendedVideos = [];
     _isLoadingRecommendations = false;
     clearAll();
+  }
+
+  @override
+  void dispose() {
+    bumpResetEpoch();
+    _pendingTranslations.clear();
+    _translationMemCache.clear();
+    _videoTranslationHistory.clear();
+    super.dispose();
   }
 
   /// Clear error state.

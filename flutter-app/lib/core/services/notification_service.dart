@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:lexilingo_app/core/services/app_navigation_service.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -33,12 +32,20 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
-  bool _isInitialized = false;
+  Future<void>? _initialization;
 
-  Future<void> init() async {
-    if (_isInitialized) return;
+  Future<void> init() => _initialization ??= _initialize().catchError((
+    Object error,
+    StackTrace stack,
+  ) {
+    _initialization = null;
+    Error.throwWithStackTrace(error, stack);
+  });
 
-    tz.initializeTimeZones();
+  Future<void> _initialize() async {
+    // Schedules use an instant computed in device local time and sent as UTC.
+    // Preserve the previous default without decoding every IANA zone at boot.
+    tz.setLocalLocation(tz.UTC);
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings(_androidIcon);
 
@@ -67,8 +74,6 @@ class NotificationService {
         _onNotificationTap(launchDetails.notificationResponse!);
       });
     }
-
-    _isInitialized = true;
   }
 
   void _onNotificationTap(NotificationResponse response) {
@@ -82,9 +87,7 @@ class NotificationService {
     }
   }
 
-  Future<void> ensureInitialized() async {
-    await init();
-  }
+  Future<void> ensureInitialized() => init();
 
   Future<bool> requestPermissions() async {
     await ensureInitialized();

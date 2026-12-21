@@ -21,6 +21,25 @@ class _PlayingHandler extends PodcastAudioHandler {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('pause skips a lazy player until its first playback session', () {
+    var created = 0;
+    sl.registerLazySingleton<PodcastAudioHandler>(() {
+      created++;
+      return _PlayingHandler();
+    });
+    addTearDown(() => sl.unregister<PodcastAudioHandler>());
+
+    expect(PodcastAudioHandler.isInstantiated, isFalse);
+    PodcastAudioHandler.pauseBackgroundPlayback();
+    expect(created, 0);
+
+    final handler = sl<PodcastAudioHandler>() as _PlayingHandler;
+    expect(PodcastAudioHandler.isInstantiated, isTrue);
+    PodcastAudioHandler.pauseBackgroundPlayback();
+    expect(handler.paused, isTrue);
+    expect(created, 1);
+  });
+
   test('recording or app speech pauses an episode playing in the background', () {
     PodcastAudioHandler.pauseBackgroundPlayback(); // nothing registered: no-op
 

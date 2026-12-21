@@ -47,9 +47,10 @@ class PodcastPlayerScreen extends StatefulWidget {
 
 class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   PodcastAudioHandler? _handler;
+  Timer? _handlerRetry;
   final PodcastRepository _podcastRepository = PodcastRepository();
 
-  Duration _position = Duration.zero;
+  final _position = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
   bool _isPlaying = false;
   double _playbackSpeed = 1.0;
@@ -64,7 +65,11 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
   // Mirrors PodcastAudioHandler.sleepTimerSecondsRemaining for display only —
   // the timer itself lives on the handler, not here, so it keeps running
   // after this screen is popped.
-  int? _sleepTimerSecondsRemaining;
+  final _sleepTimerSecondsRemaining = ValueNotifier<int?>(null);
+  late final _clock = Listenable.merge([
+    _position,
+    _sleepTimerSecondsRemaining,
+  ]);
 
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -85,7 +90,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
     } else if (attempt < 20) {
       // Handler still initializing in background — retry after 500 ms
       if (!_handlerInitializing) setState(() => _handlerInitializing = true);
-      Future.delayed(const Duration(milliseconds: 500), () {
+      _handlerRetry = Timer(const Duration(milliseconds: 500), () {
         _tryInitHandler(attempt: attempt + 1);
       });
     } else {
@@ -111,8 +116,8 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
       _handler!.positionStream.listen((pos) {
         // just_audio ticks ~5x/s; rebuilding the whole screen that often is
         // what made reopening a background podcast stutter.
-        if (!mounted || pos.inSeconds == _position.inSeconds) return;
-        setState(() => _position = pos);
+        if (!mounted || pos.inSeconds == _position.value.inSeconds) return;
+        _position.value = pos;
         _checkXpAward(pos);
       }),
     );
@@ -121,14 +126,14 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
     _subs.add(
       _handler!.durationStream.listen((dur) {
         if (!mounted) return;
-        if (dur != null) setState(() => _duration = dur);
+        if (dur != null && dur != _duration) setState(() => _duration = dur);
       }),
     );
 
     // Player state stream
     _subs.add(
       _handler!.playerStateStream.listen((state) {
-        if (!mounted) return;
+        if (!mounted || _isPlaying == state.playing) return;
         setState(() => _isPlaying = state.playing);
       }),
     );
@@ -137,11 +142,11 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
     // already be running from before this screen was (re)opened), then
     // follow further ticks.
     _playbackSpeed = _handler!.speed;
-    _sleepTimerSecondsRemaining = _handler!.sleepTimerSecondsRemaining;
+    _sleepTimerSecondsRemaining.value = _handler!.sleepTimerSecondsRemaining;
     _subs.add(
       _handler!.sleepTimerSecondsStream.listen((seconds) {
         if (!mounted) return;
-        setState(() => _sleepTimerSecondsRemaining = seconds);
+        _sleepTimerSecondsRemaining.value = seconds;
       }),
     );
 
@@ -182,7 +187,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
         // Already playing in the background: adopt its live state instead of
         // restarting it from the saved position.
         setState(() {
-          _position = _handler!.currentPosition;
+          _position.value = _handler!.currentPosition;
           _isPlaying = _handler!.playing;
         });
         return;
@@ -251,9 +256,12 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
 
   @override
   void dispose() {
+    _handlerRetry?.cancel();
     for (final sub in _subs) {
       sub.cancel();
     }
+    _position.dispose();
+    _sleepTimerSecondsRemaining.dispose();
     // Do NOT dispose the handler, and do NOT cancel its sleep timer — it is
     // a shared singleton and both background playback and any running sleep
     // timer must keep going after this screen is popped.
@@ -469,21 +477,24 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen> {
         else
           const SizedBox.shrink()
       else
-        AudioPlayerControls(
-          onPlay: _handler!.play,
-          onPause: _handler!.pause,
-          onSkipBack: _skipBack,
-          onSkipForward: _skipForward,
-          onSpeedChange: _changeSpeed,
-          onSeek: _handler!.seek,
-          onSleepTimerSet: (duration) => _handler!.setSleepTimer(duration),
-          isPlaying: _isPlaying,
-          playbackSpeed: _playbackSpeed,
-          position: _position,
-          duration: _duration,
-          episodeTitle: widget.episode.title,
-          artworkUrl: widget.artworkUrl,
-          sleepTimerSecondsRemaining: _sleepTimerSecondsRemaining,
+        ListenableBuilder(
+          listenable: _clock,
+          builder: (_, _) => AudioPlayerControls(
+            onPlay: _handler!.play,
+            onPause: _handler!.pause,
+            onSkipBack: _skipBack,
+            onSkipForward: _skipForward,
+            onSpeedChange: _changeSpeed,
+            onSeek: _handler!.seek,
+            onSleepTimerSet: (duration) => _handler!.setSleepTimer(duration),
+            isPlaying: _isPlaying,
+            playbackSpeed: _playbackSpeed,
+            position: _position.value,
+            duration: _duration,
+            episodeTitle: widget.episode.title,
+            artworkUrl: widget.artworkUrl,
+            sleepTimerSecondsRemaining: _sleepTimerSecondsRemaining.value,
+          ),
         ),
       if (_loadError) ...[
         const SizedBox(height: AppSpacing.md),
