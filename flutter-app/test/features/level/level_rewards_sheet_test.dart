@@ -122,7 +122,7 @@ void main() {
     expect(find.text('Huy hiệu cấp 25'), findsWidgets);
     expect(
       find.image(
-        ResizeImage(const AssetImage('assets/badges/lv25.png'), width: 64),
+        ResizeImage(const AssetImage('assets/badges/lv25.png'), width: 96),
       ),
       findsWidgets,
     );
