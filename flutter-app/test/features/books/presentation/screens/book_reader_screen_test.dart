@@ -379,7 +379,14 @@ void main() {
     final slider = find.byType(Slider);
     expect(slider, findsOneWidget);
 
-    await tester.drag(slider, const Offset(400, 0));
+    final gesture = await tester.startGesture(tester.getCenter(slider));
+    await gesture.moveBy(const Offset(400, 0));
+    await tester.pump();
+    expect(_screens(tester).current, total);
+    expect(_provider.currentPage, 0);
+    expect(_repo.savedProgress, isEmpty);
+
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(_screens(tester).current, total);
     expect(_provider.currentPage, _provider.totalPages - 1);

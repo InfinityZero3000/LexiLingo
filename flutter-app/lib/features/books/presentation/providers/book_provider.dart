@@ -1,6 +1,7 @@
 import '../layout/book_text_structure.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -473,11 +474,11 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     // Reflow prose without changing the author's capitalization.
     text = _normalizeGutenbergFormatting(text);
 
-    final paged = await _paginateText(text, charsPerPage: charsPerPage);
+    final starts = await _paginateText(text, charsPerPage: charsPerPage);
     if (isStale(epoch) || token != _textLoadToken) return;
     _bookText = text;
-    _pages = paged.pages;
-    _pageStarts = paged.starts;
+    _pageStarts = List.unmodifiable(starts);
+    _pages = _BookPages(text, _pageStarts);
 
     // Restore reading position
     if (_currentPage >= _pages.length) {
@@ -551,15 +552,14 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         .join('\n\n');
   }
 
-  Future<({List<String> pages, List<int> starts})> _paginateText(
+  Future<List<int>> _paginateText(
     String text, {
     required int charsPerPage,
   }) async {
     if (charsPerPage <= 0) {
       throw ArgumentError.value(charsPerPage, 'charsPerPage');
     }
-    if (text.isEmpty) return (pages: [''], starts: [0]);
-    final pages = <String>[];
+    if (text.isEmpty) return [0];
     final starts = <int>[];
     var offset = 0;
     while (offset < text.length) {
@@ -597,15 +597,18 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       if (end <= offset) {
         end = (offset + charsPerPage).clamp(offset + 1, text.length);
       }
-      final raw = text.substring(offset, end);
-      pages.add(raw.trim());
-      starts.add(offset + (raw.length - raw.trimLeft().length));
+      // Match trimLeft (including Unicode whitespace) without copying the page.
+      var start = offset;
+      while (start < end && text[start].trim().isEmpty) {
+        start++;
+      }
+      starts.add(start);
       offset = end;
       // compute() still runs on the UI thread on web. Yield between batches
       // instead so input, back navigation and animation frames can proceed.
-      if (pages.length % 32 == 0) await Future<void>.delayed(Duration.zero);
+      if (starts.length % 32 == 0) await Future<void>.delayed(Duration.zero);
     }
-    return (pages: pages, starts: starts);
+    return starts;
   }
 
   static bool _isSpace(String text, int i) {
@@ -1068,4 +1071,32 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
     _searchDebounce?.cancel();
     super.dispose();
   }
+}
+
+/// Progress and bookmarks need only offsets. Materialize page text for the
+/// requested range (e.g. one quiz section), without retaining a second book.
+class _BookPages extends ListBase<String> {
+  _BookPages(this._text, this._starts);
+
+  final String _text;
+  final List<int> _starts;
+
+  @override
+  int get length => _starts.length;
+
+  @override
+  String operator [](int index) {
+    final start = _starts[index];
+    // Starts already exclude leading whitespace. Any whitespace skipped at
+    // the beginning of the next page also disappears with trimRight.
+    final end = index + 1 < length ? _starts[index + 1] : _text.length;
+    return _text.substring(start, end).trimRight();
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('Book pages are read-only');
+
+  @override
+  void operator []=(int index, String value) =>
+      throw UnsupportedError('Book pages are read-only');
 }
