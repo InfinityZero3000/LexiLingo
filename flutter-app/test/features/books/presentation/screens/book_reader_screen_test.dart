@@ -144,13 +144,24 @@ final _footer = find.descendant(
   return (current: int.parse(m.group(1)!), total: int.parse(m.group(2)!));
 }
 
-Future<void> _toLastScreen(WidgetTester tester) async {
-  final total = _screens(tester).total;
-  for (var i = 0; i < total - 1; i++) {
-    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-    await tester.pumpAndSettle();
-  }
+Finder get _scrollReader => find.byWidgetPredicate(
+  (widget) =>
+      widget is ListView &&
+      widget.controller != null &&
+      widget.scrollDirection == Axis.vertical,
+);
+
+ScrollController _controller(WidgetTester tester) =>
+    tester.widget<ListView>(_scrollReader).controller!;
+
+Future<void> _goToScreen(WidgetTester tester, int screen) async {
+  final slider = tester.widget<Slider>(find.byType(Slider));
+  slider.onChangeEnd!((screen - 1).toDouble());
+  await tester.pumpAndSettle();
 }
+
+Future<void> _toLastScreen(WidgetTester tester) =>
+    _goToScreen(tester, _screens(tester).total);
 
 void main() {
   setUpAll(() async {
@@ -179,12 +190,14 @@ void main() {
     expect(_screens(tester).total, greaterThan(_provider.totalPages));
   });
 
-  testWidgets('a page is cut to fill the screen and shows its number', (
+  testWidgets('uses continuous vertical scrolling and no page arrows', (
     tester,
   ) async {
     await _pump(tester);
-    final folio = find.text('1');
-    expect(folio, findsOneWidget);
+    expect(_scrollReader, findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    expect(find.byIcon(Icons.navigate_next_rounded), findsNothing);
+    expect(find.byIcon(Icons.navigate_before_rounded), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -209,7 +222,7 @@ void main() {
       expect(_provider.isLoadingText, isFalse);
       expect(_screens(tester).current, 1);
       expect(find.text('bookReader.loadingBook'.tr()), findsNothing);
-      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(_scrollReader, findsOneWidget);
       expect(tester.takeException(), isNull);
 
       catalog.completeError(Exception('catalog offline'));
@@ -218,39 +231,72 @@ void main() {
       expect(_provider.error, isNotNull);
       expect(_provider.textError, isNull);
       expect(_screens(tester).current, 1);
-      expect(find.byIcon(Icons.navigate_next_rounded), findsOneWidget);
+      expect(_scrollReader, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('next and previous turn the page and save the place', (
+  testWidgets('dragging vertically moves continuously and saves the place', (
     tester,
   ) async {
     await _pump(tester);
-    final previous = find.widgetWithIcon(
-      IconButton,
-      Icons.navigate_before_rounded,
-    );
-    expect(tester.widget<IconButton>(previous).onPressed, isNull);
-
-    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
+    final controller = _controller(tester);
+    expect(controller.offset, 0);
+    await tester.drag(_scrollReader, const Offset(0, -260));
     await tester.pumpAndSettle();
-    expect(_screens(tester).current, 2);
-
-    await tester.tap(previous);
+    expect(controller.offset, greaterThan(0));
+    expect(_provider.currentOffset, greaterThan(0));
+    expect(_repo.savedProgress, hasLength(1));
+    await tester.drag(_scrollReader, const Offset(0, 800));
     await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(0, 1));
     expect(_screens(tester).current, 1);
   });
 
-  testWidgets('progress is saved when a turn crosses into the next page', (
+  testWidgets('a horizontal swipe does not turn pages', (tester) async {
+    await _pump(tester);
+    await tester.drag(_scrollReader, const Offset(-250, 0));
+    await tester.pumpAndSettle();
+    expect(_controller(tester).offset, 0);
+    expect(_repo.savedProgress, isEmpty);
+  });
+
+  testWidgets('renders Gutenberg italics without exposing delimiters', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      text:
+          'He read _Holland’s Plutarch’s Morals_ in the library. '
+          'An identifier like file_name is literal.',
+    );
+    final rich = find.byWidgetPredicate(
+      (widget) =>
+          widget is RichText && widget.text.toPlainText().contains('Holland’s'),
+    );
+    expect(rich, findsOneWidget);
+    final span = tester.widget<RichText>(rich).text as TextSpan;
+    expect(span.toPlainText(), isNot(contains('_Holland')));
+    expect(span.toPlainText(), contains('file_name'));
+    expect(
+      span.children!.whereType<TextSpan>().any(
+        (run) =>
+            run.text == 'Holland’s Plutarch’s Morals' &&
+            run.style?.fontStyle == FontStyle.italic,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('progress is saved when scrolling reaches the end', (
     tester,
   ) async {
     await _pump(tester);
     expect(_repo.savedProgress, isEmpty);
 
     await _toLastScreen(tester);
-    expect(_provider.currentPage, _provider.totalPages - 1);
-    expect(_repo.savedProgress.last.currentPage, _provider.totalPages - 1);
+    expect(_provider.furthestPage, _provider.totalPages - 1);
+    expect(_repo.savedProgress.last.furthestPage, _provider.totalPages - 1);
   });
 
   testWidgets('reaching the end of a section offers its quiz, dismissibly', (
@@ -318,12 +364,11 @@ void main() {
     expect(_provider.bookmarks, hasLength(1));
   });
 
-  testWidgets('progress keeps the exact place, saved at every turn', (
+  testWidgets('progress keeps the exact source anchor after seeking', (
     tester,
   ) async {
     await _pump(tester);
-    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-    await tester.pumpAndSettle();
+    await _goToScreen(tester, _screens(tester).current + 1);
 
     final saved = _repo.savedProgress.last;
     expect(saved.textOffset, isNotNull);
@@ -334,8 +379,7 @@ void main() {
   testWidgets('a book reopens on the screen where it was left', (tester) async {
     await _pump(tester);
     for (var i = 0; i < 5; i++) {
-      await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-      await tester.pumpAndSettle();
+      await _goToScreen(tester, _screens(tester).current + 1);
     }
     final left = _repo.savedProgress.last;
     expect(_screens(tester).current, 6);
@@ -345,30 +389,36 @@ void main() {
     expect(_screens(tester).current, 6);
   });
 
-  testWidgets('the edges turn the page and the middle shows the bars', (
-    tester,
-  ) async {
+  testWidgets('tapping either edge only toggles the bars', (tester) async {
     await _pump(tester);
-    await tester.tapAt(const Offset(350, 400));
-    await tester.pumpAndSettle();
-    expect(_screens(tester).current, 2);
-
-    await tester.tapAt(const Offset(20, 400));
-    await tester.pumpAndSettle();
-    expect(_screens(tester).current, 1);
-
-    // Nothing to turn back to on the first page: the edge shows the bars.
     double topOf() => tester
         .widget<AnimatedPositioned>(find.byType(AnimatedPositioned).first)
         .top!;
-    await tester.tapAt(const Offset(20, 400));
+    await tester.tapAt(const Offset(350, 400));
     await tester.pumpAndSettle();
     expect(_screens(tester).current, 1);
     expect(topOf(), lessThan(0));
 
-    await tester.tapAt(const Offset(187, 400));
+    await tester.tapAt(const Offset(30, 400));
     await tester.pumpAndSettle();
+    expect(_screens(tester).current, 1);
     expect(topOf(), 0);
+  });
+
+  testWidgets('reopening after a partial scroll restores the position', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.drag(_scrollReader, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    final pixels = _controller(tester).offset;
+    final saved = _repo.savedProgress.last;
+    expect(pixels, greaterThan(0));
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, progress: saved);
+    expect(_controller(tester).offset, closeTo(pixels, 2));
+    expect(_repo.savedProgress, isEmpty);
   });
 
   testWidgets('dragging the slider jumps to that page and says what is there', (
@@ -382,7 +432,7 @@ void main() {
     await tester.drag(slider, const Offset(400, 0));
     await tester.pumpAndSettle();
     expect(_screens(tester).current, total);
-    expect(_provider.currentPage, _provider.totalPages - 1);
+    expect(_provider.furthestPage, _provider.totalPages - 1);
   });
 
   testWidgets('the footer says how long is left', (tester) async {
@@ -401,12 +451,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove bookmark'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-    await tester.pumpAndSettle();
+    await _goToScreen(tester, _screens(tester).current + 1);
     expect(find.byTooltip('Add bookmark'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.navigate_before_rounded));
-    await tester.pumpAndSettle();
+    await _goToScreen(tester, _screens(tester).current - 1);
     expect(find.byTooltip('Remove bookmark'), findsOneWidget);
   });
 
@@ -477,8 +525,7 @@ void main() {
     (tester) async {
       await _pump(tester);
       for (var i = 0; i < 3; i++) {
-        await tester.tap(find.byIcon(Icons.navigate_next_rounded));
-        await tester.pumpAndSettle();
+        await _goToScreen(tester, _screens(tester).current + 1);
       }
       final original = _screens(tester);
       final saved = _repo.savedProgress.length;
@@ -501,18 +548,24 @@ void main() {
     },
   );
 
-  testWidgets('the running head names the chapter being read', (tester) async {
+  testWidgets('chapter titles remain in the continuous text', (tester) async {
     final chapter2 = List.filled(300, 'whale').join(' ');
     await _pump(
       tester,
+      size: const Size(1366, 850),
       text:
           'Chapter I\n\n${List.filled(300, 'sea').join(' ')}\n\n'
           'Chapter II\n\n$chapter2',
     );
-    expect(find.text('Chapter I'), findsWidgets);
-
-    await _toLastScreen(tester);
-    expect(find.text('Chapter II'), findsWidgets);
+    await tester.tap(find.widgetWithText(ListTile, 'Chapter II'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText && widget.text.toPlainText() == 'Chapter II',
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('with no bookmarks the panel says how to add one', (
