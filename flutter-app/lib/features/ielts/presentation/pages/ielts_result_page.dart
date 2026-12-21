@@ -229,37 +229,22 @@ class _OverallCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Column(
                   children: [
-                    if (MediaQuery.textScalerOf(context).scale(16) <= 22) ...[
-                      Image.asset(
-                        'assets/badges/ielts-practice-scholar.png',
-                        height: 76,
-                        width: 76,
-                        excludeFromSemantics: true,
+                    Text(
+                      result.overallBand?.toStringAsFixed(1) ?? '—',
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.onPrimaryContainer,
                       ),
-                      const SizedBox(width: 14),
-                    ],
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Text(
-                            result.overallBand?.toStringAsFixed(1) ?? '—',
-                            style: theme.textTheme.displaySmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: colors.onPrimaryContainer,
-                            ),
-                          ),
-                          Text(
-                            result.overallBand != null
-                                ? 'ielts.overallBand'.tr()
-                                : 'ielts.overallBandNeedsAll'.tr(),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.onPrimaryContainer,
-                            ),
-                          ),
-                        ],
+                    ),
+                    Text(
+                      result.overallBand != null
+                          ? 'ielts.overallBand'.tr()
+                          : 'ielts.overallBandNeedsAll'.tr(),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onPrimaryContainer,
                       ),
                     ),
                   ],
