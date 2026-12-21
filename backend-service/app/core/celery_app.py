@@ -95,7 +95,8 @@ if Celery is not None:
         },
         "send-streak-alerts": {
             "task": "app.tasks.streak_reminders.send_streak_alerts",
-            "schedule": crontab(hour=20, minute=0),
+            # Hourly: each learner is caught in their own evening, once per local date.
+            "schedule": crontab(minute=0),
         },
         "send-activation-nudges": {
             "task": "app.tasks.nurture.send_activation_nudges",
@@ -223,7 +224,7 @@ else:
                     },
                     "send-streak-alerts": {
                         "task": "app.tasks.streak_reminders.send_streak_alerts",
-                        "schedule": 86400,  # fallback: 24h when Celery is not installed
+                        "schedule": 3600,
                     },
                     "cleanup-expired-content-agent-uploads": {
                         "task": (

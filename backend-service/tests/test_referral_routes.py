@@ -221,58 +221,6 @@ class TestClaimCode:
 
 
 
-class TestStreakReminderTask:
-    def test_uses_utc_date_not_local(self):
-        """_send_streak_alerts must use UTC date, not os-local date."""
-        from app.tasks import streak_reminders
-        import inspect
-        src = inspect.getsource(streak_reminders._send_streak_alerts)
-        assert "datetime.now(timezone.utc).date()" in src, (
-            "Streak task must use datetime.now(timezone.utc).date() not date.today()"
-        )
-
-    def test_no_daily_activity_import(self):
-        """DailyActivity should not be imported (was unused)."""
-        from app.tasks import streak_reminders
-        import inspect
-        src = inspect.getsource(streak_reminders)
-        assert "DailyActivity" not in src, (
-            "DailyActivity is unused and should not be imported in streak_reminders"
-        )
-
-    @pytest.mark.asyncio
-    async def test_skips_users_with_zero_streak(self):
-        """Users with current_streak == 0 must not receive alerts."""
-        from datetime import date, timedelta
-        from app.tasks.streak_reminders import _send_streak_alerts
-
-        zero_streak = MagicMock()
-        zero_streak.user_id = uuid.uuid4()
-        zero_streak.current_streak = 0
-        zero_streak.last_activity_date = date.today() - timedelta(days=1)
-
-        with (
-            patch("app.tasks.streak_reminders.AsyncSessionLocal") as mock_session_cls,
-            patch("app.tasks.streak_reminders.PushNotificationService") as mock_push_cls,
-        ):
-            mock_db = AsyncMock()
-            mock_session_cls.return_value.__aenter__ = AsyncMock(return_value=mock_db)
-            mock_session_cls.return_value.__aexit__ = AsyncMock(return_value=False)
-
-            result_mock = MagicMock()
-            result_mock.scalars.return_value.all.return_value = []  # no at-risk users
-
-            mock_db.execute = AsyncMock(return_value=result_mock)
-
-            mock_push = MagicMock()
-            mock_push_cls.return_value = mock_push
-
-            result = await _send_streak_alerts()
-
-        assert result["sent"] == 0
-        mock_push.send_streak_at_risk.assert_not_called()
-
-
 # ---------------------------------------------------------------------------
 # Referral code generation uses secrets (security check)
 # ---------------------------------------------------------------------------

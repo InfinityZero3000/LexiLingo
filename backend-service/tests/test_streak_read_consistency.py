@@ -8,6 +8,7 @@ import pytest
 from app.core.cache import build_cache_key
 from app.models.progress import DailyActivity, Streak
 from app.routes import progress
+from app.routes.learner_card import get_learner_card
 from app.services import streak_service, streak_state
 from app.services.streak_state import effective_streak_days
 
@@ -287,3 +288,66 @@ async def test_manual_freeze_invalidates_both_cached_streak_surfaces(
         assert read_streak(response.json()) == 7, url
     await db_session.refresh(row)
     assert (row.last_activity_date, row.freeze_count, row.current_streak) == (today, 0, 7)
+
+
+@pytest.mark.parametrize("days_ago", [3, 30])
+async def test_a_freeze_cannot_revive_a_streak_that_ended(
+    days_ago, async_client, auth_headers, test_user, db_session, response_cache
+):
+    row = _stored_streak(test_user, datetime.now(timezone.utc).date() - timedelta(days=days_ago))
+    db_session.add(row)
+    await db_session.commit()
+
+    response = await async_client.post("/api/v1/progress/streak/freeze", headers=auth_headers)
+
+    assert response.status_code == 400, response.text
+    await db_session.refresh(row)
+    assert row.freeze_count == 1
+
+
+async def test_a_freeze_keeps_the_streak_but_not_the_daily_reward(
+    async_client, auth_headers, test_user, db_session, response_cache
+):
+    today = datetime.now(timezone.utc).date()
+    db_session.add(_stored_streak(test_user, today - timedelta(days=1)))
+    await db_session.commit()
+    claim = "/api/v1/progress/streak/claim-daily-reward"
+
+    assert (await async_client.post("/api/v1/progress/streak/freeze", headers=auth_headers)).status_code == 200
+    streak = (await async_client.get("/api/v1/progress/streak", headers=auth_headers)).json()["data"]
+    assert streak["current_streak"] == 7 and streak["is_daily_reward_available"] is False
+    assert (await async_client.post(claim, headers=auth_headers)).status_code == 400
+
+    db_session.add(DailyActivity(user_id=test_user.id, activity_date=today, xp_earned=5))
+    await db_session.commit()
+    assert (await async_client.post(claim, headers=auth_headers)).status_code == 200
+
+
+async def test_restore_never_shortens_the_current_streak(
+    async_client, auth_headers, test_user, db_session, response_cache
+):
+    row = _stored_streak(test_user, datetime.now(timezone.utc).date())
+    row.current_streak, row.previous_streak = 40, 5
+    db_session.add(row)
+    await db_session.commit()
+
+    offered = (await async_client.get("/api/v1/progress/streak", headers=auth_headers)).json()["data"]
+    response = await async_client.post("/api/v1/progress/streak/restore", headers=auth_headers)
+
+    assert offered["can_restore"] is False
+    assert response.status_code == 400, response.text
+    await db_session.refresh(row)
+    assert (row.current_streak, row.restores_used_this_month) == (40, 1)
+
+
+@pytest.mark.parametrize(("days_ago", "expected"), [(1, 7), (2, 0)])
+async def test_lexi_never_mentions_a_streak_that_ended(
+    days_ago, expected, test_user, db_session
+):
+    today = datetime.now(timezone.utc).date()
+    db_session.add(_stored_streak(test_user, today - timedelta(days=days_ago)))
+    await db_session.commit()
+
+    card = await get_learner_card(str(test_user.id), "test", db_session)
+
+    assert card["streak_days"] == expected

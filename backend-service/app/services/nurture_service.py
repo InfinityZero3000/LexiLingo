@@ -24,12 +24,14 @@ from app.models.user import User, UserDevice
 from app.services.email_service import EmailService, is_undeliverable
 from app.services.push_copy import nudge_copy
 from app.services.push_notification_service import PushNotificationService
+from app.services.streak_state import effective_streak_days
 
 logger = logging.getLogger(__name__)
 
 D1 = "nurture_d1"
 D3 = "nurture_d3"
 STREAK_RISK = "streak_risk_email"
+STREAK_RISK_PUSH = "streak_risk_push"
 WEEKLY = "weekly_summary"
 
 # Age of the account, in hours, in which each activation nudge is due.
@@ -119,7 +121,16 @@ async def select_activation(db: AsyncSession, kind: str, now: datetime) -> list[
     ]
 
 
-async def select_streak_risk(db: AsyncSession, now: datetime) -> list[Recipient]:
+async def select_streak_risk(
+    db: AsyncSession, now: datetime, *, push: bool = False
+) -> list[Recipient]:
+    """Live streaks that end tonight, in the learner's own evening.
+
+    Learners with a device get the push, the others the email; the email opt-out
+    and address rules do not apply to the push.
+    """
+    kind = STREAK_RISK_PUSH if push else STREAK_RISK
+    audience = (User.is_active.is_(True), _has_device()) if push else (*_eligible_user(), ~_has_device())
     utc_today = now.date()
     rows = (
         await db.execute(
@@ -135,8 +146,7 @@ async def select_streak_risk(db: AsyncSession, now: datetime) -> list[Recipient]
             .join(Streak, Streak.user_id == User.id)
             .outerjoin(UserReminderPreference, UserReminderPreference.user_id == User.id)
             .where(
-                *_eligible_user(),
-                ~_has_device(),
+                *audience,
                 Streak.current_streak > 0,
                 Streak.last_activity_date >= utc_today - timedelta(days=2),
             )
@@ -146,7 +156,9 @@ async def select_streak_risk(db: AsyncSession, now: datetime) -> list[Recipient]
     due: list[tuple] = []
     for row in rows:
         local = now.astimezone(_zone(row.timezone))
-        if local.hour != settings.NURTURE_STREAK_LOCAL_HOUR or is_undeliverable(row.email):
+        if local.hour != settings.NURTURE_STREAK_LOCAL_HOUR or (
+            not push and is_undeliverable(row.email)
+        ):
             continue
         local_today = local.date()
         last = row.last_activity_date
@@ -179,7 +191,7 @@ async def select_streak_risk(db: AsyncSession, now: datetime) -> list[Recipient]
         for uid, key in (
             await db.execute(
                 select(Notification.user_id, Notification.dedupe_key).where(
-                    Notification.type == STREAK_RISK,
+                    Notification.type == kind,
                     Notification.user_id.in_([r.user_id for r in out] or [None]),
                 )
             )
@@ -215,6 +227,10 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
                 func.coalesce(
                     select(Streak.current_streak).where(Streak.user_id == User.id).scalar_subquery(), 0
                 ).label("streak"),
+                select(Streak.last_activity_date)
+                .where(Streak.user_id == User.id)
+                .scalar_subquery()
+                .label("streak_last_day"),
             )
             .where(
                 *_eligible_user(),
@@ -234,7 +250,7 @@ async def select_weekly(db: AsyncSession, now: datetime) -> list[Recipient]:
             r.email,
             r.display_name,
             period,
-            streak_days=r.streak,
+            streak_days=effective_streak_days(r.streak, r.streak_last_day, today=today),
             xp=r.xp,
             words=r.words,
             lang=r.native_language,
