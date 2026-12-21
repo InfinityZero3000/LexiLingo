@@ -84,7 +84,9 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
         ),
         title: Consumer<QuizProvider>(
           builder: (context, provider, _) {
-            if (!provider.hasSession) return const SizedBox.shrink();
+            if (!provider.hasSession || provider.isComplete) {
+              return const SizedBox.shrink();
+            }
             return Text(
               '${provider.currentQuestionNumber} / ${provider.totalQuestions}',
               style: Theme.of(
@@ -95,45 +97,47 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
         ),
         centerTitle: true,
       ),
-      body: ContentWidth(
-        maxWidth: ContentWidth.reading,
-        child: Consumer<QuizProvider>(
-          builder: (context, provider, child) {
-            if (provider.isLoading && !provider.hasSession) {
-              return LoadingScreen(message: 'vocabQuiz.loading'.tr());
-            }
+      body: SafeArea(
+        child: ContentWidth(
+          maxWidth: 1100,
+          child: Consumer<QuizProvider>(
+            builder: (context, provider, child) {
+              if (provider.isLoading && !provider.hasSession) {
+                return LoadingScreen(message: 'vocabQuiz.loading'.tr());
+              }
 
-            if (provider.errorMessage != null) {
-              return _ErrorState(
-                message: provider.errorMessage!,
-                onRetry: () {
-                  provider.clearError();
-                  (widget.sessionStarter ?? (p) => p.startQuizSession())(
-                    provider,
-                  );
-                },
-              );
-            }
-
-            final question = provider.currentQuestion;
-            if (provider.isComplete) {
-              if (_ready && ModalRoute.isCurrentOf(context) != false) {
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => _finish(provider),
+              if (provider.errorMessage != null) {
+                return _ErrorState(
+                  message: provider.errorMessage!,
+                  onRetry: () {
+                    provider.clearError();
+                    (widget.sessionStarter ?? (p) => p.startQuizSession())(
+                      provider,
+                    );
+                  },
                 );
               }
-              return Center(child: Text('flashcard.savingResults'.tr()));
-            }
-            if (question == null) {
-              return Center(child: Text('vocabQuiz.empty'.tr()));
-            }
 
-            return _QuizBody(
-              provider: provider,
-              question: question,
-              onAdvance: () => _handleAdvance(provider),
-            );
-          },
+              final question = provider.currentQuestion;
+              if (provider.isComplete) {
+                if (_ready && ModalRoute.isCurrentOf(context) != false) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _finish(provider),
+                  );
+                }
+                return Center(child: Text('flashcard.savingResults'.tr()));
+              }
+              if (question == null) {
+                return Center(child: Text('vocabQuiz.empty'.tr()));
+              }
+
+              return _QuizBody(
+                provider: provider,
+                question: question,
+                onAdvance: () => _handleAdvance(provider),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -186,96 +190,157 @@ class _QuizBody extends StatelessWidget {
         ? 'vocabQuiz.term'.tr()
         : 'vocabQuiz.definition'.tr();
 
-    return Column(
-      children: [
-        // Progress bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.sm),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: LinearProgressIndicator(
-              value: provider.progress,
-              minHeight: 8,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              valueColor: AlwaysStoppedAnimation(context.status.success),
-            ),
-          ),
-        ),
-
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              20,
-              AppSpacing.md,
-              20,
-              AppSpacing.xl,
-            ),
-            children: [
-              // Prompt card
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                decoration: BoxDecoration(
-                  color: theme.brightness == Brightness.dark
-                      ? AppColors.surfaceDarkMuted
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(color: theme.colorScheme.outlineVariant),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final colors = theme.colorScheme;
+    final card = question.card.vocabularyItem;
+    final examples = card.examples;
+    final progress =
+        (provider.currentQuestionNumber - (answered ? 0 : 1)) /
+        provider.totalQuestions;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(16);
+        final wide = box.maxWidth >= 940 && box.maxHeight >= 480 && scale <= 22;
+        final pin = box.maxHeight >= 390 && scale <= 24;
+        final feedback = _FeedbackBar(provider: provider, onAdvance: onAdvance);
+        final prompt = Material(
+          color: colors.primaryContainer,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: EdgeInsets.all(wide ? 28 : 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      promptLabel,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                    Image.asset(
+                      'assets/badges/quiz-champion.png',
+                      width: wide ? 72 : 44,
+                      height: wide ? 72 : 44,
+                      excludeFromSemantics: true,
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      question.prompt,
-                      style: TextStyle(
-                        fontSize: isTerm ? 28 : 20,
-                        height: 1.4,
-                        fontWeight: isTerm ? FontWeight.bold : FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        promptLabel,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .6,
+                        ),
                       ),
                     ),
                   ],
                 ),
+                SizedBox(height: wide ? 24 : 12),
+                Text(
+                  question.prompt,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: isTerm ? (wide ? 34 : 27) : 20,
+                    height: 1.35,
+                    fontWeight: isTerm ? FontWeight.w800 : FontWeight.w600,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+                if (isTerm &&
+                    card.pronunciation?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    card.pronunciation!.trim(),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+                if (answered && examples.isNotEmpty) ...[
+                  Divider(
+                    height: 28,
+                    color: colors.onPrimaryContainer.withValues(alpha: .2),
+                  ),
+                  Text(
+                    examples.first,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      height: 1.55,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+        final answers = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'vocabQuiz.chooseCorrect'.tr(),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
-
-              const SizedBox(height: 24),
-
-              Text(
-                'vocabQuiz.chooseCorrect'.tr(),
-                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            ...List.generate(question.options.length, (i) {
+              final option = question.options[i];
+              return QuizOptionCard(
+                index: i + 1,
+                text: option.text,
+                answered: answered,
+                isCorrect: option.isCorrect,
+                isSelected: provider.selectedIndex == i,
+                onTap: answered ? null : () => provider.answer(i),
+              );
+            }),
+          ],
+        );
+        return ContentWidth(
+          maxWidth: wide ? 1100 : ContentWidth.reading,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(12),
+                  backgroundColor: colors.surfaceContainerHighest,
+                  color: colors.primary,
+                  semanticsLabel: 'vocabQuiz.title'.tr(),
                 ),
               ),
-              const SizedBox(height: 8),
-
-              ...List.generate(question.options.length, (i) {
-                final option = question.options[i];
-                return QuizOptionCard(
-                  index: i + 1,
-                  text: option.text,
-                  answered: answered,
-                  isCorrect: option.isCorrect,
-                  isSelected: provider.selectedIndex == i,
-                  onTap: answered ? null : () => provider.answer(i),
-                );
-              }),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: ObjectKey(question),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    wide ? ((box.maxHeight - 500) * .4).clamp(20.0, 132.0) : 4,
+                    16,
+                    18,
+                  ),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(flex: 5, child: prompt),
+                            const SizedBox(width: 26),
+                            Expanded(flex: 6, child: answers),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            prompt,
+                            const SizedBox(height: 20),
+                            answers,
+                            if (answered && !pin) feedback,
+                          ],
+                        ),
+                ),
+              ),
+              if (answered && pin) feedback,
             ],
           ),
-        ),
-
-        // Feedback + continue
-        if (answered) _FeedbackBar(provider: provider, onAdvance: onAdvance),
-      ],
+        );
+      },
     );
   }
 }
@@ -299,12 +364,7 @@ class _FeedbackBar extends StatelessWidget {
     final isLast = provider.currentQuestionNumber >= provider.totalQuestions;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        AppSpacing.lg,
-        20,
-        AppSpacing.lg + MediaQuery.of(context).padding.bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(20, AppSpacing.lg, 20, AppSpacing.lg),
       decoration: BoxDecoration(
         color: theme.brightness == Brightness.dark
             ? AppColors.surfaceDarkMuted
@@ -330,13 +390,15 @@ class _FeedbackBar extends StatelessWidget {
                 color: color,
               ),
               const SizedBox(width: 8),
-              Text(
-                isCorrect
-                    ? 'vocabQuiz.correct'.tr()
-                    : 'vocabQuiz.incorrect'.tr(),
-                style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: color,
+              Expanded(
+                child: Text(
+                  isCorrect
+                      ? 'vocabQuiz.correct'.tr()
+                      : 'vocabQuiz.incorrect'.tr(),
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
                 ),
               ),
             ],
@@ -347,8 +409,8 @@ class _FeedbackBar extends StatelessWidget {
             child: ElevatedButton(
               onPressed: onAdvance,
               style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
@@ -358,9 +420,10 @@ class _FeedbackBar extends StatelessWidget {
                 isLast
                     ? 'vocabQuiz.finish'.tr()
                     : 'vocabQuiz.continueLabel'.tr(),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onPrimary,
+                ),
               ),
             ),
           ),
@@ -378,11 +441,15 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EmptyStateWidget(
-      title: 'notifications.somethingWentWrong'.tr(),
-      description: message,
-      actionLabel: 'vocabQuiz.tryAgain'.tr(),
-      onAction: onRetry,
+    return Center(
+      child: SingleChildScrollView(
+        child: EmptyStateWidget(
+          title: 'notifications.somethingWentWrong'.tr(),
+          description: message,
+          actionLabel: 'vocabQuiz.tryAgain'.tr(),
+          onAction: onRetry,
+        ),
+      ),
     );
   }
 }
