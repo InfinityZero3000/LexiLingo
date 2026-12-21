@@ -319,7 +319,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
 
     final article = _currentQuizArticle;
     final sourceId = article?.id ?? _currentQuizArticleId ?? 'news_quiz';
-    final sourceTitle = article?.title ?? 'News quiz';
+    final sourceTitle = article?.title ?? 'news_quiz';
 
     for (final question in quiz.questions) {
       if (!question.isGraded ||

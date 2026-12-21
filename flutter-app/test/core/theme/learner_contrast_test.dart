@@ -44,7 +44,12 @@ Color _background(Element element) {
 }
 
 Future<void> _pump(WidgetTester tester, ThemeData theme, Widget child) =>
-    tester.pumpWidget(MaterialApp(theme: theme, home: Scaffold(body: child)));
+    tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(body: child),
+      ),
+    );
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -71,251 +76,243 @@ void main() {
       }
     }
 
-    testWidgets(
-      '${brightness.name} selected exercise option contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          const ExerciseOptionCard(
-            text: 'selected word',
-            isSelected: true,
-            isCorrect: false,
-            isAnswered: false,
-          ),
-        );
-        final label = find.text('selected word');
-        expectPrimaryContrast(
-          appTheme.colorScheme,
-          tester.widget<Text>(label).style!.color!,
-          _background(tester.element(label)),
-        );
-      },
-    );
+    testWidgets('${brightness.name} selected exercise option contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        const ExerciseOptionCard(
+          text: 'selected word',
+          isSelected: true,
+          isCorrect: false,
+          isAnswered: false,
+        ),
+      );
+      final label = find.text('selected word');
+      expectPrimaryContrast(
+        appTheme.colorScheme,
+        tester.widget<Text>(label).style!.color!,
+        _background(tester.element(label)),
+      );
+    });
 
-    testWidgets(
-      '${brightness.name} leaderboard YOU chip contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          const LeaderboardEntryRow(
-            entry: LeaderboardEntryEntity(
-              rank: 4,
-              userId: 'learner',
-              username: 'learner',
-              displayName: 'Learner',
-              xpEarned: 12,
-              isCurrentUser: true,
-            ),
+    testWidgets('${brightness.name} leaderboard YOU chip contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        const LeaderboardEntryRow(
+          entry: LeaderboardEntryEntity(
+            rank: 4,
+            userId: 'learner',
+            username: 'learner',
+            displayName: 'Learner',
+            xpEarned: 12,
+            isCurrentUser: true,
           ),
-        );
-        final label = find.text('YOU');
-        expectPrimaryContrast(
-          appTheme.colorScheme,
-          tester.widget<Text>(label).style!.color!,
-          _background(tester.element(label)),
-        );
-      },
-    );
+        ),
+      );
+      final label = find.text('leaderboard.you');
+      expectPrimaryContrast(
+        appTheme.colorScheme,
+        tester.widget<Text>(label).style!.color!,
+        _background(tester.element(label)),
+      );
+    });
 
-    testWidgets(
-      '${brightness.name} typed exercise confirm label contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          FillBlankWidget(
-            exercise: Exercise(
-              id: 'fill-blank',
-              type: ExerciseType.fillInBlank,
-              question: 'How {blank} you?',
-              correctAnswer: 'are',
-            ),
-            isAnswered: false,
-            onAnswer: (_) {},
+    testWidgets('${brightness.name} typed exercise confirm label contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        FillBlankWidget(
+          exercise: Exercise(
+            id: 'fill-blank',
+            type: ExerciseType.fillInBlank,
+            question: 'How {blank} you?',
+            correctAnswer: 'are',
           ),
-        );
-        final buttonFinder = find.byType(ElevatedButton);
-        final button = tester.widget<ElevatedButton>(buttonFinder);
-        final background = button.style!.backgroundColor!.resolve({})!;
-        final label = tester.widget<Text>(
-          find.descendant(of: buttonFinder, matching: find.byType(Text)),
-        );
-        final foreground = label.style!.color!;
-        expect(background, appTheme.colorScheme.primary);
-        expect(
-          foreground,
-          dark ? appTheme.colorScheme.onPrimary : AppColors.textDark,
-        );
-        expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
-      },
-    );
+          isAnswered: false,
+          onAnswer: (_) {},
+        ),
+      );
+      final buttonFinder = find.byType(ElevatedButton);
+      final button = tester.widget<ElevatedButton>(buttonFinder);
+      final background = button.style!.backgroundColor!.resolve({})!;
+      final label = tester.widget<Text>(
+        find.descendant(of: buttonFinder, matching: find.byType(Text)),
+      );
+      final foreground = label.style!.color!;
+      expect(background, appTheme.colorScheme.primary);
+      expect(
+        foreground,
+        dark ? appTheme.colorScheme.onPrimary : AppColors.textDark,
+      );
+      expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
+    });
 
-    testWidgets(
-      '${brightness.name} voice practice button contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          PronunciationScoreCard(
-            score: const PronunciationScore(
-              overallScore: 80,
-              accuracyScore: 80,
-              fluencyScore: 80,
-              completenessScore: 80,
-              userTranscript: 'hello',
-              targetText: 'hello',
-            ),
-            onTryAgain: () {},
+    testWidgets('${brightness.name} voice practice button contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        PronunciationScoreCard(
+          score: const PronunciationScore(
+            overallScore: 80,
+            accuracyScore: 80,
+            fluencyScore: 80,
+            completenessScore: 80,
+            userTranscript: 'hello',
+            targetText: 'hello',
           ),
-        );
-        final button = tester.widget<FilledButton>(find.byType(FilledButton));
-        expectPrimaryContrast(
-          appTheme.colorScheme,
-          button.style!.foregroundColor!.resolve({})!,
-          button.style!.backgroundColor!.resolve({})!,
-        );
-      },
-    );
+          onTryAgain: () {},
+        ),
+      );
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expectPrimaryContrast(
+        appTheme.colorScheme,
+        button.style!.foregroundColor!.resolve({})!,
+        button.style!.backgroundColor!.resolve({})!,
+      );
+    });
 
-    testWidgets(
-      '${brightness.name} vocabulary success badge contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          const QuizOptionCard(
-            index: 1,
-            text: 'correct word',
-            answered: true,
-            isCorrect: true,
-            isSelected: true,
+    testWidgets('${brightness.name} vocabulary success badge contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        const QuizOptionCard(
+          index: 1,
+          text: 'correct word',
+          answered: true,
+          isCorrect: true,
+          isSelected: true,
+        ),
+      );
+      final finder = find.text('1');
+      final foreground = tester.widget<Text>(finder).style!.color!;
+      final background = _background(tester.element(finder));
+      final status = appTheme.extension<AppStatusColors>()!;
+      expect(background, status.success);
+      expect(foreground, status.onSuccess);
+      expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
+    });
+
+    testWidgets('${brightness.name} dialogue input text contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        DialogueCompletionWidget(
+          exercise: Exercise(
+            id: 'dialogue',
+            type: ExerciseType.fillInBlank,
+            question: 'A: Good morning! B: Hello, {blank} are you?',
+            correctAnswer: 'how',
           ),
-        );
-        final finder = find.text('1');
+          isAnswered: false,
+          onAnswer: (_) {},
+        ),
+      );
+      final finder = find.byKey(const Key('dialogue-blank-input'));
+      await tester.enterText(finder, 'how');
+      final background = _background(tester.element(finder));
+      final foreground = tester
+          .widget<EditableText>(find.byType(EditableText))
+          .style
+          .color!;
+      expect(background, appTheme.colorScheme.surface);
+      expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
+    });
+
+    testWidgets('${brightness.name} lesson input text contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        LessonContentWidget(
+          exercise: Exercise(
+            id: 'lesson',
+            type: ExerciseType.translate,
+            question: 'Bonjour',
+            correctAnswer: 'hello',
+          ),
+          onSubmit: (_) {},
+        ),
+      );
+      final finder = find.byType(TextField);
+      await tester.enterText(finder, 'hello');
+      final field = tester.widget<TextField>(finder);
+      final foreground = tester
+          .widget<EditableText>(find.byType(EditableText))
+          .style
+          .color!;
+      expect(
+        _contrast(foreground, field.decoration!.fillColor!),
+        greaterThanOrEqualTo(4.5),
+      );
+      final border = field.decoration!.enabledBorder!;
+      expect(
+        border.borderSide.color,
+        dark ? appTheme.colorScheme.outlineVariant : AppColors.grey300,
+      );
+    });
+
+    testWidgets('${brightness.name} vocabulary hint text contrast', (
+      tester,
+    ) async {
+      final appTheme = theme();
+      await _pump(
+        tester,
+        appTheme,
+        const VocabularyHintCard(
+          hint: VocabularyHint(
+            term: 'lucid',
+            partOfSpeech: 'adjective',
+            pronunciation: '/ˈluːsɪd/',
+            definition: 'Easy to understand.',
+            example: 'A lucid explanation.',
+          ),
+        ),
+      );
+      // Each light label retains the contrast of its existing blue tones.
+      final textColors = {
+        'lucid': dark ? 4.5 : 4.02,
+        'adjective': dark ? 4.5 : 4.09,
+        '/ˈluːsɪd/': dark ? 4.5 : 3.67,
+      };
+      for (final entry in textColors.entries) {
+        final finder = find.text(entry.key);
         final foreground = tester.widget<Text>(finder).style!.color!;
-        final background = _background(tester.element(finder));
-        final status = appTheme.extension<AppStatusColors>()!;
-        expect(background, status.success);
-        expect(foreground, status.onSuccess);
-        expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
-      },
-    );
-
-    testWidgets(
-      '${brightness.name} dialogue input text contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          DialogueCompletionWidget(
-            exercise: Exercise(
-              id: 'dialogue',
-              type: ExerciseType.fillInBlank,
-              question: 'A: Good morning! B: Hello, {blank} are you?',
-              correctAnswer: 'how',
-            ),
-            isAnswered: false,
-            onAnswer: (_) {},
-          ),
-        );
-        final finder = find.byKey(const Key('dialogue-blank-input'));
-        await tester.enterText(finder, 'how');
-        final background = _background(tester.element(finder));
-        final foreground = tester
-            .widget<EditableText>(find.byType(EditableText))
-            .style
-            .color!;
-        expect(background, appTheme.colorScheme.surface);
-        expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
-      },
-    );
-
-    testWidgets(
-      '${brightness.name} lesson input text contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          LessonContentWidget(
-            exercise: Exercise(
-              id: 'lesson',
-              type: ExerciseType.translate,
-              question: 'Bonjour',
-              correctAnswer: 'hello',
-            ),
-            onSubmit: (_) {},
-          ),
-        );
-        final finder = find.byType(TextField);
-        await tester.enterText(finder, 'hello');
-        final field = tester.widget<TextField>(finder);
-        final foreground = tester
-            .widget<EditableText>(find.byType(EditableText))
-            .style
-            .color!;
         expect(
-          _contrast(foreground, field.decoration!.fillColor!),
+          _contrast(foreground, _background(tester.element(finder))),
+          greaterThanOrEqualTo(entry.value),
+          reason: entry.key,
+        );
+      }
+      for (final element in find.byType(MarkdownMessageContent).evaluate()) {
+        final markdown = element.widget as MarkdownMessageContent;
+        expect(markdown.isDark, dark);
+        expect(
+          _contrast(markdown.baseTextStyle!.color!, _background(element)),
           greaterThanOrEqualTo(4.5),
+          reason: markdown.content,
         );
-        final border = field.decoration!.enabledBorder!;
-        expect(
-          border.borderSide.color,
-          dark ? appTheme.colorScheme.outlineVariant : AppColors.grey300,
-        );
-      },
-    );
-
-    testWidgets(
-      '${brightness.name} vocabulary hint text contrast',
-      (tester) async {
-        final appTheme = theme();
-        await _pump(
-          tester,
-          appTheme,
-          const VocabularyHintCard(
-            hint: VocabularyHint(
-              term: 'lucid',
-              partOfSpeech: 'adjective',
-              pronunciation: '/ˈluːsɪd/',
-              definition: 'Easy to understand.',
-              example: 'A lucid explanation.',
-            ),
-          ),
-        );
-        // Each light label retains the contrast of its existing blue tones.
-        final textColors = {
-          'lucid': dark ? 4.5 : 4.02,
-          'adjective': dark ? 4.5 : 4.09,
-          '/ˈluːsɪd/': dark ? 4.5 : 3.67,
-        };
-        for (final entry in textColors.entries) {
-          final finder = find.text(entry.key);
-          final foreground = tester.widget<Text>(finder).style!.color!;
-          expect(
-            _contrast(foreground, _background(tester.element(finder))),
-            greaterThanOrEqualTo(entry.value),
-            reason: entry.key,
-          );
-        }
-        for (final element in find.byType(MarkdownMessageContent).evaluate()) {
-          final markdown = element.widget as MarkdownMessageContent;
-          expect(markdown.isDark, dark);
-          expect(
-            _contrast(markdown.baseTextStyle!.color!, _background(element)),
-            greaterThanOrEqualTo(4.5),
-            reason: markdown.content,
-          );
-        }
-      },
-    );
+      }
+    });
   }
 }

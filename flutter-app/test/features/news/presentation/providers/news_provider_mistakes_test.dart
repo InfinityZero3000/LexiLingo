@@ -42,7 +42,7 @@ void main() {
         expect(entries, hasLength(1));
         expect(entries.single.sourceType, 'news_quiz');
         expect(entries.single.sourceId, 'article-123');
-        expect(entries.single.sourceTitle, 'News quiz');
+        expect(entries.single.sourceTitle, 'news_quiz');
         expect(entries.single.selectedAnswer, 'A');
         expect(entries.single.correctAnswer, 'B');
       },

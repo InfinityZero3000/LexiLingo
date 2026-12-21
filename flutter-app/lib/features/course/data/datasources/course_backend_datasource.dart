@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/network/response_models.dart';
@@ -252,8 +253,8 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
       units: [
         UnitWithLessonsModel(
           id: 'unit-$courseId',
-          title: 'Roadmap',
-          description: 'Complete lessons in order for best progress.',
+          title: 'course.offlineRoadmap'.tr(),
+          description: 'course.offlineRoadmapDescription'.tr(),
           orderIndex: 1,
           backgroundColor: '#1F2937',
           iconUrl: null,
@@ -280,13 +281,16 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
     ''');
 
     final categories = rows.map((row) {
-      final name = (row['category'] ?? 'General').toString();
-      final slug = name.toLowerCase().replaceAll(' ', '-');
+      final category = row['category']?.toString();
+      final slug = category?.toLowerCase().replaceAll(' ', '-') ?? 'general';
+      final name = category ?? 'course.offlineGeneral'.tr();
       return CourseCategoryModel(
         id: slug,
         name: name,
         slug: slug,
-        description: '$name learning track',
+        description: 'course.offlineLearningTrack'.tr(
+          namedArgs: {'name': name},
+        ),
         icon: null,
         color: null,
         courseCount: (row['course_count'] as int?) ?? 0,
@@ -392,7 +396,7 @@ class CourseBackendDataSourceImpl implements CourseBackendDataSource {
       );
 
       return ApiResponseEnvelope<Map<String, dynamic>>(
-        data: const {'message': 'Enrolled successfully (local mode)'},
+        data: {'message': 'course.offlineEnrolled'.tr()},
         meta: _localMeta(),
       );
     }

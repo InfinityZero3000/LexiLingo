@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -89,33 +90,41 @@ String adminSlugify(String input) {
 
 /// Curated brand and semantic color palette for Categories, Units, and Badges.
 const List<(String hex, String label)> kAdminColorPresets = [
-  ('#16A34A', 'Emerald'),
-  ('#137FEC', 'Blue'),
-  ('#FF4D00', 'Brand Orange'),
-  ('#F59E0B', 'Amber'),
-  ('#7C3AED', 'Violet'),
-  ('#00897B', 'Teal'),
-  ('#E91E63', 'Rose'),
-  ('#EF4444', 'Red'),
-  ('#38B2FF', 'Sky'),
-  ('#1E3A8A', 'Navy'),
-  ('#0F766E', 'Deep Teal'),
-  ('#4CAF50', 'Green'),
+  ('#16A34A', 'adminUi.smartFields.color.emerald'),
+  ('#137FEC', 'adminUi.smartFields.color.blue'),
+  ('#FF4D00', 'adminUi.smartFields.color.brandOrange'),
+  ('#F59E0B', 'adminUi.smartFields.color.amber'),
+  ('#7C3AED', 'adminUi.smartFields.color.violet'),
+  ('#00897B', 'adminUi.smartFields.color.teal'),
+  ('#E91E63', 'adminUi.smartFields.color.rose'),
+  ('#EF4444', 'adminUi.smartFields.color.red'),
+  ('#38B2FF', 'adminUi.smartFields.color.sky'),
+  ('#1E3A8A', 'adminUi.smartFields.color.navy'),
+  ('#0F766E', 'adminUi.smartFields.color.deepTeal'),
+  ('#4CAF50', 'adminUi.smartFields.color.green'),
 ];
 
 /// Curated icon options for Categories and Topics (key -> Material Icon + label).
 const List<(String key, IconData icon, String label)> kAdminIconPresets = [
-  ('menu_book', Icons.menu_book_rounded, 'Book'),
-  ('psychology', Icons.psychology_rounded, 'Vocabulary'),
-  ('chat', Icons.forum_rounded, 'Conversation'),
-  ('work', Icons.business_center_rounded, 'Business'),
-  ('flight', Icons.flight_takeoff_rounded, 'Travel'),
-  ('mic', Icons.record_voice_over_rounded, 'Speaking'),
-  ('headphones', Icons.headphones_rounded, 'Listening'),
-  ('edit', Icons.edit_note_rounded, 'Writing'),
-  ('star', Icons.workspace_premium_rounded, 'Exam / Star'),
-  ('school', Icons.school_rounded, 'Academic'),
-  ('category', Icons.category_rounded, 'General'),
+  ('menu_book', Icons.menu_book_rounded, 'adminUi.smartFields.icon.menu_book'),
+  (
+    'psychology',
+    Icons.psychology_rounded,
+    'adminUi.smartFields.icon.psychology',
+  ),
+  ('chat', Icons.forum_rounded, 'adminUi.smartFields.icon.chat'),
+  ('work', Icons.business_center_rounded, 'adminUi.smartFields.icon.work'),
+  ('flight', Icons.flight_takeoff_rounded, 'adminUi.smartFields.icon.flight'),
+  ('mic', Icons.record_voice_over_rounded, 'adminUi.smartFields.icon.mic'),
+  (
+    'headphones',
+    Icons.headphones_rounded,
+    'adminUi.smartFields.icon.headphones',
+  ),
+  ('edit', Icons.edit_note_rounded, 'adminUi.smartFields.icon.edit'),
+  ('star', Icons.workspace_premium_rounded, 'adminUi.smartFields.icon.star'),
+  ('school', Icons.school_rounded, 'adminUi.smartFields.icon.school'),
+  ('category', Icons.category_rounded, 'adminUi.smartFields.icon.category'),
 ];
 
 /// Standard category templates (Name -> default slug, icon, color, description).
@@ -260,7 +269,7 @@ class AdminColorPickerField extends StatelessWidget {
                 for (final (hex, name) in presets)
                   _ColorSwatchButton(
                     hex: hex,
-                    tooltip: '$name ($hex)',
+                    tooltip: '${name.tr()} ($hex)',
                     isSelected: currentHex == hex.toUpperCase(),
                     onTap: () => controller.text = hex,
                   ),
@@ -390,7 +399,7 @@ class AdminIconPickerField extends StatelessWidget {
                   _IconPresetChip(
                     iconKey: key,
                     icon: iconData,
-                    label: itemLabel,
+                    label: itemLabel.tr(),
                     isSelected: current.toLowerCase() == key.toLowerCase(),
                     onTap: () => controller.text = key,
                   ),
@@ -604,7 +613,7 @@ class AdminTagSuggestionField extends StatelessWidget {
             AppTextField(
               controller: controller,
               label: label,
-              hint: hint ?? 'grammar, beginner, ielts...',
+              hint: hint ?? 'adminUi.smartFields.tagHint'.tr(),
             ),
             if (pool.isNotEmpty) ...[
               const SizedBox(height: 6),

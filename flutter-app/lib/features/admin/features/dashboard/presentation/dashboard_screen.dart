@@ -122,7 +122,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               leading: MediaQuery.sizeOf(context).width >= adminWideBreakpoint
                   ? null
                   : IconButton(
-                      icon: Icon(Icons.menu_rounded, color: context.ac.onSurface),
+                      icon: Icon(
+                        Icons.menu_rounded,
+                        color: context.ac.onSurface,
+                      ),
                       onPressed: AdminShell.openDrawer,
                     ),
               title: Row(
@@ -319,9 +322,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           subtitle: 'adminUi.dashboard.engagementOver10Weeks'.tr(),
           trailing: _Chip(label: 'adminUi.dashboard.10Weeks'.tr()),
           child: _dauSeries.isEmpty
-              ? _EmptyState(
-                  message: 'adminUi.dashboard.noEngagementData'.tr(),
-                )
+              ? _EmptyState(message: 'adminUi.dashboard.noEngagementData'.tr())
               : SizedBox(
                   height: 144,
                   child: _DauLineChart(
@@ -341,9 +342,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           subtitle: 'adminUi.dashboard.totalRegisteredUsersOver30'.tr(),
           trailing: _Chip(label: 'adminUi.dashboard.30Days'.tr()),
           child: _growthSeries.isEmpty
-              ? _EmptyState(
-                  message: 'adminUi.dashboard.noGrowthData'.tr(),
-                )
+              ? _EmptyState(message: 'adminUi.dashboard.noGrowthData'.tr())
               : SizedBox(
                   height: 144,
                   child: _DauLineChart(

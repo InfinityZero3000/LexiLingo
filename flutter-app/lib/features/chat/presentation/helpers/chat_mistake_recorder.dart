@@ -40,7 +40,7 @@ class ChatMistakeRecorder {
         ),
         sourceType: sourceType,
         sourceId: sourceId,
-        sourceTitle: sourceType == 'topic_chat' ? 'Topic Chat' : 'Lexi Chat',
+        sourceTitle: sourceType,
         question: original.trim().isNotEmpty ? original : corrected,
         selectedAnswer: original,
         correctAnswer: corrected,

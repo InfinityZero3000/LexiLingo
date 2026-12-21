@@ -177,7 +177,9 @@ class _GiftGemsSheetState extends State<GiftGemsSheet> {
                 AppTextField(
                   controller: _reason,
                   label: 'admin.users.gift.reason'.tr(),
-                  helper: 'admin.users.gift.reasonHint'.tr(),
+                  helper: 'admin.users.gift.reasonHint'.tr(
+                    namedArgs: {'min': '$giftReasonMinLength'},
+                  ),
                   errorText: _reasonError,
                   enabled: !_sending,
                   maxLines: 3,

@@ -13,25 +13,25 @@ import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 
 const _uiTypeLabels = <String, String>{
-  'multiple_choice': 'Multiple Choice',
-  'true_or_false': 'True or False',
-  'fill_in_the_blank': 'Fill in the Blank',
-  'arrange_the_sentence': 'Arrange the Sentence',
-  'translation_choice': 'Translation Choice',
-  'dialogue_completion': 'Dialogue Completion',
-  'collocation_choice': 'Collocation Choice',
-  'dictation': 'Dictation',
-  'grammar_correction': 'Grammar Correction',
-  'image_based_choice': 'Image Based Choice',
-  'listen_and_choose': 'Listen and Choose',
-  'match_word_to_meaning': 'Match Word to Meaning',
-  'vocabulary_flashcard': 'Vocabulary Flashcard',
-  'pronunciation_practice': 'Pronunciation Practice',
-  'reading_comprehension': 'Reading Comprehension',
-  'short_writing_answer': 'Short Writing Answer',
-  'speaking_repeat': 'Speaking Repeat',
-  'categorization': 'Categorization',
-  'cognitive_fluidity': 'Cognitive Fluidity',
+  'multiple_choice': 'adminUi.exercises.type.multiple_choice',
+  'true_or_false': 'adminUi.exercises.type.true_or_false',
+  'fill_in_the_blank': 'adminUi.exercises.type.fill_in_the_blank',
+  'arrange_the_sentence': 'adminUi.exercises.type.arrange_the_sentence',
+  'translation_choice': 'adminUi.exercises.type.translation_choice',
+  'dialogue_completion': 'adminUi.exercises.type.dialogue_completion',
+  'collocation_choice': 'adminUi.exercises.type.collocation_choice',
+  'dictation': 'adminUi.exercises.type.dictation',
+  'grammar_correction': 'adminUi.exercises.type.grammar_correction',
+  'image_based_choice': 'adminUi.exercises.type.image_based_choice',
+  'listen_and_choose': 'adminUi.exercises.type.listen_and_choose',
+  'match_word_to_meaning': 'adminUi.exercises.type.match_word_to_meaning',
+  'vocabulary_flashcard': 'adminUi.exercises.type.vocabulary_flashcard',
+  'pronunciation_practice': 'adminUi.exercises.type.pronunciation_practice',
+  'reading_comprehension': 'adminUi.exercises.type.reading_comprehension',
+  'short_writing_answer': 'adminUi.exercises.type.short_writing_answer',
+  'speaking_repeat': 'adminUi.exercises.type.speaking_repeat',
+  'categorization': 'adminUi.exercises.type.categorization',
+  'cognitive_fluidity': 'adminUi.exercises.type.cognitive_fluidity',
 };
 
 const _uiTypeToType = <String, String>{
@@ -139,7 +139,7 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load lesson exercises.';
+        _error = 'adminUi.exercises.loadFailed'.tr();
       });
     }
   }
@@ -169,8 +169,10 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
       setState(() {
         _saving = false;
         _error = reason is String
-            ? 'Could not save: $reason'
-            : 'Could not save lesson exercises.';
+            ? 'adminUi.exercises.saveFailedReason'.tr(
+                namedArgs: {'reason': reason},
+              )
+            : 'adminUi.exercises.saveFailed'.tr();
       });
     }
   }
@@ -274,7 +276,11 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving' : 'Save'),
+              label: Text(
+                _saving
+                    ? 'adminUi.exercises.saving'.tr()
+                    : 'adminUi.exercises.save'.tr(),
+              ),
             ),
           ),
         ],
@@ -403,7 +409,7 @@ class _ExerciseCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: Text(
-                    _uiTypeLabels[exercise.uiType] ?? exercise.uiType,
+                    _uiTypeLabels[exercise.uiType]?.tr() ?? exercise.uiType,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: context.ac.primary,
@@ -427,7 +433,7 @@ class _ExerciseCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Text(
             exercise.question.trim().isEmpty
-                ? 'No question text'
+                ? 'adminUi.exercises.noQuestion'.tr()
                 : exercise.question,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -571,12 +577,16 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
 
   String? _positiveInteger(String? value) {
     final parsed = int.tryParse(value ?? '');
-    return parsed == null || parsed < 0 ? 'Enter 0 or more' : null;
+    return parsed == null || parsed < 0
+        ? 'adminUi.exercises.nonnegative'.tr()
+        : null;
   }
 
   String? _difficultyValidator(String? value) {
     final parsed = int.tryParse(value ?? '');
-    return parsed == null || parsed < 1 || parsed > 5 ? 'Enter 1 to 5' : null;
+    return parsed == null || parsed < 1 || parsed > 5
+        ? 'adminUi.exercises.difficultyRange'.tr()
+        : null;
   }
 
   void _changeType(String value) {
@@ -600,13 +610,13 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
 
   String? _pairsValidator(String? value) {
     final lines = (value ?? '').split('\n').where((l) => l.trim().isNotEmpty);
-    if (lines.length < 2) return 'Enter at least 2 pairs, one per line';
+    if (lines.length < 2) return 'adminUi.exercises.pairMinimum'.tr();
     for (final line in lines) {
       final parts = line.split(':');
       if (parts.length != 2 || parts.any((p) => p.trim().isEmpty)) {
-        return 'Each line must be "word: match"';
+        return 'adminUi.exercises.pairFormat'.tr();
       }
-      if (line.contains(',')) return 'A pair cannot contain a comma';
+      if (line.contains(',')) return 'adminUi.exercises.pairComma'.tr();
     }
     return null;
   }
@@ -701,7 +711,9 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
           icon: const Icon(Icons.close),
         ),
         title: Text(
-          widget.exercise == null ? 'Add exercise' : 'Edit exercise',
+          widget.exercise == null
+              ? 'adminUi.exercises.addExercise'.tr()
+              : 'adminUi.exercises.editExercise'.tr(),
           style: context.adminStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
@@ -728,7 +740,7 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
                   .map(
                     (entry) => DropdownMenuItem(
                       value: entry.key,
-                      child: Text(entry.value),
+                      child: Text(entry.value.tr()),
                     ),
                   )
                   .toList(),
@@ -803,8 +815,8 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
               _Field(
                 controller: _pairs,
                 label: _uiType == 'categorization'
-                    ? 'Pairs, one per line — word: category'
-                    : 'Pairs, one per line — word: meaning',
+                    ? 'adminUi.exercises.categoryPairs'.tr()
+                    : 'adminUi.exercises.meaningPairs'.tr(),
                 maxLines: 6,
                 validator: _pairsValidator,
               ),
@@ -813,8 +825,8 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
               _Field(
                 controller: _correctAnswer,
                 label: _uiType == 'arrange_the_sentence'
-                    ? 'Correct sentence (the word bank is built from it)'
-                    : 'Correct answer',
+                    ? 'adminUi.exercises.correctSentence'.tr()
+                    : 'adminUi.exercises.correctAnswer'.tr(),
                 validator: _uiType == 'short_writing_answer' ? null : _required,
               ),
             ],

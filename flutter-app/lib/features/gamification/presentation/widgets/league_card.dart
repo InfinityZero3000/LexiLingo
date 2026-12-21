@@ -205,11 +205,13 @@ class LeagueCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
-                            'YOU',
+                            'leaderboard.you'.tr(),
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  color: Theme.of(context).colorScheme.onPrimary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimary,
                                 ),
                           ),
                         ),
@@ -286,7 +288,9 @@ class LeagueCard extends StatelessWidget {
   _LeagueData _getLeagueData(String league) {
     final data = rankVisualDataFor(league);
     return _LeagueData(
-      name: '${rankDisplayNameFor(league)} League',
+      name: 'leaderboard.leagueName'.tr(
+        namedArgs: {'rank': rankDisplayNameFor(league)},
+      ),
       color: data.color,
       colorDark: data.colorDark,
     );

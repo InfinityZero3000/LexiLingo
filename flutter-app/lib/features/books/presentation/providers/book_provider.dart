@@ -951,7 +951,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         ),
         sourceType: 'book_quiz',
         sourceId: quiz.bookId,
-        sourceTitle: _currentBook?.title ?? 'Book quiz',
+        sourceTitle: _currentBook?.title ?? 'book_quiz',
         question: question.question,
         selectedAnswer: selectedAnswer,
         correctAnswer: correctAnswer,

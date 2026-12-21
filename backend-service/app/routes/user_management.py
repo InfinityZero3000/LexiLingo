@@ -948,6 +948,7 @@ async def send_gift_to_user(
         )
 
     gift_desc = ""
+    gift_details: dict[str, str | int] = {}
 
     # Queued before any branch commits, so the audit row lands atomically with the
     # gift; a validation error below rolls both back.
@@ -982,6 +983,7 @@ async def send_gift_to_user(
             commit=True
         )
         gift_desc = f"{data.amount} Gems"
+        gift_details = {"amount": data.amount}
 
     elif data.gift_type == GiftType.course:
         if not data.course_id:
@@ -1019,6 +1021,7 @@ async def send_gift_to_user(
         except Exception:
             logging.getLogger(__name__).warning("Learner view invalidation failed", exc_info=True)
         gift_desc = f"Khóa học: {course.title}"
+        gift_details = {"name": course.title}
 
     elif data.gift_type in (GiftType.avatar, GiftType.shop_item):
         if not data.shop_item_id:
@@ -1096,6 +1099,7 @@ async def send_gift_to_user(
         
         await db.commit()
         gift_desc = f"{qty}x {item.name}"
+        gift_details = {"name": item.name, "quantity": qty}
 
     # 3. Create user in-app notification
     from app.models.notification import Notification
@@ -1104,7 +1108,12 @@ async def send_gift_to_user(
         title="Quà tặng từ LexiLingo",
         body=f"Bạn nhận được {gift_desc}. Lời nhắn: {data.reason}",
         type="system",
-        data={"gift_type": data.gift_type, "gift_desc": gift_desc}
+        data={
+            "gift_type": data.gift_type,
+            "gift_desc": gift_desc,
+            "reason": data.reason,
+            **gift_details,
+        },
     )
     db.add(notification)
     await db.commit()

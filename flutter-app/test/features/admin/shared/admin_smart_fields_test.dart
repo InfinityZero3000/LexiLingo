@@ -31,7 +31,9 @@ void main() {
         );
 
         expect(controller.text, isEmpty);
-        await tester.tap(find.byTooltip('Blue (#137FEC)'));
+        await tester.tap(
+          find.byTooltip('adminUi.smartFields.color.blue (#137FEC)'),
+        );
         await tester.pump();
         expect(controller.text, '#137FEC');
       },
@@ -52,7 +54,7 @@ void main() {
           ),
         );
 
-        await tester.tap(find.text('Book'));
+        await tester.tap(find.text('adminUi.smartFields.icon.menu_book'));
         await tester.pump();
         expect(controller.text, 'menu_book');
       },
