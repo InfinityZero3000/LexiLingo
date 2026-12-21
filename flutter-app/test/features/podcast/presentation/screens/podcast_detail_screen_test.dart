@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 import 'package:lexilingo_app/features/podcast/data/repositories/podcast_repository.dart';
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:lexilingo_app/features/podcast/presentation/providers/podcast_provider.dart';
@@ -186,7 +187,26 @@ void main() {
         reason: 'header + the top bar title that shows once scrolled',
       );
       expect(find.text('Host One'), findsOneWidget);
+      final colors = Theme.of(
+        tester.element(find.byType(PodcastDetailScreen)),
+      ).colorScheme;
+      expect(
+        tester.widget<Text>(find.text(_podcast.title).first).style?.color,
+        colors.onSurface,
+      );
+      expect(
+        tester.widget<Text>(find.text(_podcast.author)).style?.color,
+        colors.onSurfaceVariant,
+      );
+      expect(
+        tester.widget<Text>(find.text('Show more')).style?.color,
+        colors.onSurface,
+      );
       expect(find.text('B1'), findsWidgets);
+      expect(
+        tester.widget<AppBackButton>(find.byType(AppBackButton)).color,
+        colors.onSurface,
+      );
       expect(find.text('Play latest episode'), findsOneWidget);
       expect(find.text('Follow'), findsOneWidget);
       expect(find.text('3 episodes'), findsOneWidget);
@@ -262,18 +282,26 @@ void main() {
       },
     );
 
-    testWidgets('the show-more toggle is light text on the dark header', (
+    testWidgets('the show-more toggle stays light over artwork', (
       tester,
     ) async {
       await _pump(
         tester,
         _FakeRepo(episodes: threeEpisodes),
         size: const Size(375, 1600),
+        podcast: Podcast.fromJson({
+          ..._podcast.toJson(),
+          'artwork_url': 'https://example.invalid/art.jpg',
+        }),
       );
 
       final toggle = tester.widget<Text>(find.text('Show more'));
 
       expect(toggle.style?.color, AppColors.onGradient);
+      expect(
+        tester.widget<AppBackButton>(find.byType(AppBackButton)).color,
+        AppColors.onGradient,
+      );
     });
 
     testWidgets('saved progress shows on the matching episodes', (

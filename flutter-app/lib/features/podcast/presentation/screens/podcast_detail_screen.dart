@@ -149,6 +149,7 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
                         ? 'podcast.pageTitle'.tr()
                         : widget.podcast.title,
                     collapsed: wide || collapsed,
+                    onArtwork: widget.podcast.artworkUrl.trim().isNotEmpty,
                   ),
                 );
                 final feed = CustomScrollView(
@@ -361,10 +362,14 @@ class _Header extends StatelessWidget {
     required this.onPlayLatest,
   });
 
-  static const _onScrim = Color(0xE6FFFFFF);
-
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hasArtwork = podcast.artworkUrl.trim().isNotEmpty;
+    final foreground = hasArtwork ? AppColors.onGradient : colors.onSurface;
+    final muted = hasArtwork
+        ? const Color(0xE6FFFFFF)
+        : colors.onSurfaceVariant;
     final top = MediaQuery.paddingOf(context).top + 56;
     final artwork = desktop ? 216.0 : 124.0;
     return ClipRRect(
@@ -372,8 +377,8 @@ class _Header extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: podcast.artworkUrl.isEmpty
-                ? const ColoredBox(color: Color(0xFF154451))
+            child: !hasArtwork
+                ? ColoredBox(color: colors.surface)
                 : ContentBackdrop(url: podcast.artworkUrl),
           ),
           Padding(
@@ -385,24 +390,26 @@ class _Header extends StatelessWidget {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(AppRadius.xl),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x44000000),
-                          blurRadius: 20,
-                          offset: Offset(0, 8),
-                        ),
-                      ],
+                      boxShadow: !hasArtwork
+                          ? null
+                          : const [
+                              BoxShadow(
+                                color: Color(0x44000000),
+                                blurRadius: 20,
+                                offset: Offset(0, 8),
+                              ),
+                            ],
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                       child: SizedBox.square(
                         dimension: artwork,
-                        child: podcast.artworkUrl.isEmpty
+                        child: !hasArtwork
                             ? ColoredBox(
-                                color: const Color(0xff216572),
+                                color: colors.primaryContainer,
                                 child: Icon(
                                   Icons.podcasts_rounded,
-                                  color: Colors.white,
+                                  color: colors.onPrimaryContainer,
                                   size: artwork * .5,
                                 ),
                               )
@@ -417,7 +424,7 @@ class _Header extends StatelessWidget {
                     style: contentDisplay(
                       context,
                       size: desktop ? 28 : 22,
-                      color: AppColors.onGradient,
+                      color: foreground,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -440,12 +447,13 @@ class _Header extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(
                             context,
-                          ).textTheme.bodyMedium?.copyWith(color: _onScrim),
+                          ).textTheme.bodyMedium?.copyWith(color: muted),
                         ),
                     ],
                   ),
                   const SizedBox(height: 18),
                   _Actions(
+                    onArtwork: hasArtwork,
                     isFollowed: isFollowed,
                     followLoading: followLoading,
                     onToggleFollow: onToggleFollow,
@@ -454,6 +462,8 @@ class _Header extends StatelessWidget {
                   if (podcast.description.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     _Description(
+                      foreground: foreground,
+                      muted: muted,
                       text: podcast.description,
                       expanded: expanded,
                       onToggle: onToggleExpanded,
@@ -470,12 +480,14 @@ class _Header extends StatelessWidget {
 }
 
 class _Actions extends StatelessWidget {
+  final bool onArtwork;
   final bool isFollowed;
   final bool followLoading;
   final VoidCallback onToggleFollow;
   final VoidCallback? onPlayLatest;
 
   const _Actions({
+    required this.onArtwork,
     required this.isFollowed,
     required this.followLoading,
     required this.onToggleFollow,
@@ -523,9 +535,9 @@ class _Actions extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.onGradient,
-            disabledForegroundColor: const Color(0x99FFFFFF),
-            side: const BorderSide(color: Color(0x99FFFFFF)),
+            foregroundColor: onArtwork ? AppColors.onGradient : null,
+            disabledForegroundColor: onArtwork ? const Color(0x99FFFFFF) : null,
+            side: onArtwork ? const BorderSide(color: Color(0x99FFFFFF)) : null,
             minimumSize: const Size(44, 44),
             padding: const EdgeInsets.symmetric(horizontal: 20),
             shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
@@ -537,11 +549,15 @@ class _Actions extends StatelessWidget {
 }
 
 class _Description extends StatelessWidget {
+  final Color foreground;
+  final Color muted;
   final String text;
   final bool expanded;
   final VoidCallback onToggle;
 
   const _Description({
+    required this.foreground,
+    required this.muted,
     required this.text,
     required this.expanded,
     required this.onToggle,
@@ -551,7 +567,7 @@ class _Description extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(
       context,
-    ).textTheme.bodyMedium?.copyWith(color: _Header._onScrim, height: 1.5);
+    ).textTheme.bodyMedium?.copyWith(color: muted, height: 1.5);
     return LayoutBuilder(
       builder: (context, bounds) {
         final measure = TextPainter(
@@ -575,7 +591,7 @@ class _Description extends StatelessWidget {
               TextButton(
                 onPressed: onToggle,
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.onGradient,
+                  foregroundColor: foreground,
                   minimumSize: const Size(44, 44),
                 ),
                 child: Text(
@@ -583,7 +599,7 @@ class _Description extends StatelessWidget {
                   // The theme's bodySmall carries its own dark colour, which beat
                   // the button's foregroundColor and left this 1.1:1 on the header.
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.onGradient,
+                    color: foreground,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
