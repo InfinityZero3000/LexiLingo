@@ -69,12 +69,10 @@ class PlayerHeader extends StatelessWidget {
                             child: artworkUrl.isEmpty
                                 ? ColoredBox(
                                     color: const Color(0xff414f99),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Image.asset(
-                                        'assets/badges/listening-legend.png',
-                                        excludeFromSemantics: true,
-                                      ),
+                                    child: Icon(
+                                      Icons.graphic_eq_rounded,
+                                      color: Colors.white,
+                                      size: artwork * .5,
                                     ),
                                   )
                                 : ContentImage(url: artworkUrl),
