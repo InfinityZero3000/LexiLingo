@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -408,11 +409,10 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
                                     padding: const EdgeInsets.all(18),
                                     child: Row(
                                       children: [
-                                        Image.asset(
-                                          'assets/badges/review-keeper.png',
-                                          width: 68,
-                                          height: 68,
-                                          excludeFromSemantics: true,
+                                        AppIconTile(
+                                          icon: Icons.style_rounded,
+                                          size: 48,
+                                          color: colors.primary,
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(

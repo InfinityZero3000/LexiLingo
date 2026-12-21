@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/level/data/datasources/proficiency_data_s
 import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/practice/presentation/pages/practice_lab_page.dart';
+import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_models.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
@@ -84,6 +85,7 @@ void main() {
     double width = 375,
     double height = 812,
     double textScale = 1,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -101,6 +103,7 @@ void main() {
             create: (_) =>
                 ProficiencyProvider(dataSource: _DataSource(profile)),
             child: MaterialApp(
+              theme: theme,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(
                   context,
@@ -185,6 +188,35 @@ void main() {
     },
   );
 
+  for (final brightness in Brightness.values) {
+    testWidgets('level panel follows the $brightness color scheme', (
+      tester,
+    ) async {
+      final theme = ThemeData(
+        brightness: brightness,
+        colorSchemeSeed: Colors.indigo,
+      );
+      await pumpLab(
+        tester,
+        _profile([_score(SkillType.reading, score: 30, exercises: 9)]),
+        theme: theme,
+      );
+
+      final level = find.textContaining(RegExp(r'CEFR\s+A2'));
+      final panel = find
+          .ancestor(of: level, matching: find.byType(Material))
+          .first;
+      final colors = theme.colorScheme;
+      expect(tester.widget<Material>(panel).color, colors.surface);
+      expect(tester.widget<Text>(level).style?.color, colors.onSurface);
+      expect(
+        tester.widget<Text>(find.text('Focus skills')).style?.color,
+        colors.onSurface,
+      );
+      expect(tester.widget<Text>(find.text('1')).style?.color, colors.primary);
+    });
+  }
+
   testWidgets('measured weaknesses show their real count', (tester) async {
     await pumpLab(
       tester,
@@ -254,6 +286,26 @@ void main() {
       expect(find.text('Recommended practice'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'a verified profile shows the level and each skill icon without badge art',
+    (tester) async {
+      await pumpLab(tester, _profile([]), width: 1440, height: 900);
+      expect(find.textContaining(RegExp(r'CEFR\s+A2')), findsOneWidget);
+      for (final item in buildPracticeLabItems()) {
+        expect(find.byIcon(item.icon), findsWidgets, reason: item.titleKey);
+      }
+      for (final image in tester.widgetList<Image>(find.byType(Image))) {
+        final provider = image.image;
+        final source = provider is ResizeImage
+            ? provider.imageProvider
+            : provider;
+        if (source is AssetImage) {
+          expect(source.assetName, isNot(startsWith('assets/badges/')));
+        }
+      }
+    },
+  );
 
   testWidgets('a self-selected level is never shown as an earned badge', (
     tester,

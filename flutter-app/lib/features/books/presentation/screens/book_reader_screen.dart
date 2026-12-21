@@ -504,11 +504,10 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
             children: [
               Row(
                 children: [
-                  Image.asset(
-                    'assets/badges/reading-scholar.png',
-                    width: 56,
-                    height: 56,
-                    excludeFromSemantics: true,
+                  Icon(
+                    Icons.menu_book_rounded,
+                    size: 34,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

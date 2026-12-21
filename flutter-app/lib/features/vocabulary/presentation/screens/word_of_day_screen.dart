@@ -117,38 +117,33 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                   children: [
                     Row(
                       children: [
-                        Image.asset(
-                          'assets/badges/epic-vocabulary.png',
-                          width: wide ? 84 : 64,
-                          height: wide ? 84 : 64,
-                          excludeFromSemantics: true,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (word.difficultyLevel.isNotEmpty)
+                                CefrBadge(
+                                  level: word.difficultyLevel,
+                                  onColored: true,
+                                ),
+                              if (word.partOfSpeech.isNotEmpty)
+                                Text(
+                                  word.partOfSpeech,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 10),
                         SpeakButton(
                           text: word.word,
                           color: Colors.white,
                           iconColor: const Color(0xff204aa4),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (word.difficultyLevel.isNotEmpty)
-                          CefrBadge(
-                            level: word.difficultyLevel,
-                            onColored: true,
-                          ),
-                        if (word.partOfSpeech.isNotEmpty)
-                          Text(
-                            word.partOfSpeech,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 8),
