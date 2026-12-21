@@ -52,6 +52,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      floatingActionButton: _pinButton(),
       appBar: AppBar(
         title: Text('achievements.title'.tr()),
         actions: [
@@ -126,10 +127,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         entry.value,
                       ),
 
-                  // Bottom padding
-                  const SliverPadding(
-                    padding: EdgeInsets.only(bottom: AppSpacing.xl),
-                  ),
+                  // Room to scroll the last row clear of the pin button.
+                  const SliverPadding(padding: EdgeInsets.only(bottom: 88)),
                 ],
               ),
             );
@@ -139,11 +138,30 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
+  Widget _pinButton() {
+    final userId = context.read<AuthProvider?>()?.currentUser?.id;
+    return Consumer<AchievementProvider>(
+      builder: (context, provider, _) {
+        if (userId == null || provider.unlockedCount == 0) {
+          return const SizedBox.shrink();
+        }
+        final colors = Theme.of(context).colorScheme;
+        return FloatingActionButton(
+          key: const ValueKey('edit-pins'),
+          tooltip: 'profile.pinBadges'.tr(),
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          onPressed: () => _pickPins(userId),
+          child: const Icon(Icons.push_pin_outlined),
+        );
+      },
+    );
+  }
+
   Widget _buildProgressHeader(AchievementProvider provider, ThemeData theme) {
     final percentage = provider.completionPercentage;
     final unlocked = provider.unlockedCount;
     final total = provider.totalCount;
-    final userId = context.read<AuthProvider?>()?.currentUser?.id;
 
     final isDark = theme.brightness == Brightness.dark;
     final headerColors = isDark
@@ -210,24 +228,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ),
             ],
           ),
-          if (userId != null && unlocked > 0) ...[
-            const SizedBox(height: AppSpacing.md),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                key: const ValueKey('edit-pins'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textInverted,
-                  side: BorderSide(
-                    color: AppColors.textInverted.withValues(alpha: 0.54),
-                  ),
-                ),
-                onPressed: () => _pickPins(userId),
-                icon: const Icon(Icons.push_pin_outlined, size: 18),
-                label: Text('profile.pinBadges'.tr()),
-              ),
-            ),
-          ],
         ],
       ),
     );
