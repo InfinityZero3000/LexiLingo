@@ -351,3 +351,37 @@ async def test_lexi_never_mentions_a_streak_that_ended(
     card = await get_learner_card(str(test_user.id), "test", db_session)
 
     assert card["streak_days"] == expected
+
+
+async def test_restore_needs_a_live_streak_and_does_not_spend_one(
+    async_client, auth_headers, test_user, db_session, response_cache
+):
+    row = _stored_streak(test_user, datetime.now(timezone.utc).date() - timedelta(days=5))
+    row.current_streak, row.previous_streak = 2, 10
+    db_session.add(row)
+    await db_session.commit()
+
+    offered = (await async_client.get("/api/v1/progress/streak", headers=auth_headers)).json()["data"]
+    response = await async_client.post("/api/v1/progress/streak/restore", headers=auth_headers)
+
+    assert offered["can_restore"] is False
+    assert response.status_code == 400, response.text
+    await db_session.refresh(row)
+    assert (row.previous_streak, row.restores_used_this_month) == (10, 1)
+
+
+async def test_reading_a_new_month_shows_a_fresh_quota_without_writing(
+    async_client, auth_headers, test_user, db_session, response_cache
+):
+    today = datetime.now(timezone.utc).date()
+    row = _stored_streak(test_user, today)
+    row.last_restore_date = today - timedelta(days=40)
+    row.restores_used_this_month = 3
+    db_session.add(row)
+    await db_session.commit()
+
+    shown = (await async_client.get("/api/v1/progress/streak", headers=auth_headers)).json()["data"]
+
+    assert (shown["restores_used_this_month"], shown["restores_remaining"]) == (0, 3)
+    await db_session.refresh(row)
+    assert row.restores_used_this_month == 3

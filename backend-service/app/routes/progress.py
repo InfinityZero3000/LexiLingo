@@ -35,10 +35,25 @@ from app.models.progress import Streak, DailyActivity, LessonCompletion
 from app.models.course import Lesson, Unit
 from app.services.streak_service import ensure_streak_row, has_activity_today, update_user_streak
 from app.services.streak_state import effective_streak_days, utc_today
+from app.services.xp_service import lock_reward_user
 from app.crud.gamification import WalletCRUD
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = logging.getLogger(__name__)
+
+
+def _restores_used(streak: Streak, today: date) -> int:
+    """Restores spent this month. Read-only: the stored counter resets inside a restore."""
+    last = streak.last_restore_date
+    if last is not None and (last.year, last.month) != (today.year, today.month):
+        return 0
+    return streak.restores_used_this_month or 0
+
+
+def _can_restore(streak: Streak, today: date) -> bool:
+    """Whether POST /streak/restore would accept: a live streak, shorter than the one it replaces."""
+    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
+    return 0 < current <= (streak.previous_streak or 0) and _restores_used(streak, today) < 3
 
 
 async def _activity_and_streak(
@@ -361,10 +376,6 @@ async def get_my_streak(
         await db.commit()
         result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
         streak = result.scalar_one()
-    elif streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-        streak.restores_used_this_month = 0
-        await db.commit()
-        await db.refresh(streak)
 
     # Determine if active today and if streak is at risk
     is_active_today = streak.last_activity_date == today if streak.last_activity_date else False
@@ -402,9 +413,9 @@ async def get_my_streak(
         'streak_at_risk': streak_at_risk and streak.current_streak > 0,
         'weekly_activity': weekly_activity,
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
-        'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
-        'can_restore': _can_restore(streak),
+        'restores_used_this_month': _restores_used(streak, today),
+        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
+        'can_restore': _can_restore(streak, today),
         'is_daily_reward_available': is_active_today and learned_today and (streak.last_reward_claim_date != today or streak.last_reward_claim_date is None),
     }
 
@@ -460,6 +471,9 @@ async def update_streak(
             },
         )
 
+    today = utc_today()
+    # XP awards lock the user first; the same order here cannot deadlock with one.
+    await lock_reward_user(db, current_user)
     streak, streak_increased, streak_saved, unlocked_achievements = await update_user_streak(db, current_user.id)
     await db.commit()
     await db.refresh(streak)
@@ -481,9 +495,9 @@ async def update_streak(
         'last_activity_date': streak.last_activity_date.isoformat() if streak.last_activity_date else None,
         'is_active_today': streak.last_activity_date == datetime.now(timezone.utc).date(),
         'previous_streak': streak.previous_streak if isinstance(streak.previous_streak, int) else 0,
-        'restores_used_this_month': streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0,
-        'restores_remaining': max(0, 3 - (streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0)),
-        'can_restore': _can_restore(streak),
+        'restores_used_this_month': _restores_used(streak, today),
+        'restores_remaining': max(0, 3 - _restores_used(streak, today)),
+        'can_restore': _can_restore(streak, today),
         'is_daily_reward_available': streak.last_activity_date == datetime.now(timezone.utc).date() and (streak.last_reward_claim_date != datetime.now(timezone.utc).date() or streak.last_reward_claim_date is None),
     }
 
@@ -492,14 +506,6 @@ async def update_streak(
         message=message,
         data=response_data
     )
-
-
-def _can_restore(streak: Streak) -> bool:
-    """Whether POST /streak/restore would accept: something to restore, and it is a gain."""
-    previous = streak.previous_streak if isinstance(streak.previous_streak, int) else 0
-    used = streak.restores_used_this_month if isinstance(streak.restores_used_this_month, int) else 0
-    current = effective_streak_days(streak.current_streak, streak.last_activity_date)
-    return previous > 0 and used < 3 and current <= previous
 
 
 @router.post("/streak/freeze", response_model=ApiResponse[dict])
@@ -606,10 +612,8 @@ async def restore_streak(
         
     today = datetime.now(timezone.utc).date()
     
-    # Check monthly reset
-    if streak.last_restore_date and (today.year != streak.last_restore_date.year or today.month != streak.last_restore_date.month):
-        streak.restores_used_this_month = 0
-        
+    streak.restores_used_this_month = _restores_used(streak, today)
+
     if streak.restores_used_this_month >= 3:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -622,7 +626,14 @@ async def restore_streak(
             detail="No previous streak is available to restore"
         )
         
-    if effective_streak_days(streak.current_streak, streak.last_activity_date, today=today) > streak.previous_streak:
+    current = effective_streak_days(streak.current_streak, streak.last_activity_date, today=today)
+    if current == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Complete a learning activity first, then restore your streak"
+        )
+
+    if current > streak.previous_streak:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Your current streak is already longer than the one to restore"

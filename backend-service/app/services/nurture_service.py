@@ -161,8 +161,8 @@ async def select_streak_risk(
         ):
             continue
         local_today = local.date()
-        last = row.last_activity_date
-        if last >= local_today or last < local_today - timedelta(days=1):
+        # Streaks run on UTC dates, whatever the learner's clock says: alive and not yet fed today.
+        if row.last_activity_date != utc_today - timedelta(days=1):
             continue
         midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
         due.append((row, local_today.isoformat(), midnight.astimezone(timezone.utc)))

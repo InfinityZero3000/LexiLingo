@@ -253,12 +253,16 @@ async def test_streak_risk_waits_for_the_learners_own_evening(db_session):
     # 01:30 UTC next day is 20:30 in New York (UTC-5 in November).
     ny_evening = datetime(2026, 11, 17, 1, 30, tzinfo=timezone.utc)
     ny_row = await db_session.get(Streak, (await db_session.scalar(select(Streak.id).where(Streak.user_id == ny.id))))
-    ny_row.last_activity_date = date(2026, 11, 15)
+    ny_row.last_activity_date = date(2026, 11, 16)
     await db_session.commit()
     at_0130 = {r.user_id for r in await nurture.select_streak_risk(db_session, ny_evening)}
 
     assert at_1330 == {ict.id, bad_tz.id}, "an unknown zone falls back to the default zone"
+    # Streaks run on UTC dates: it is already the 17th, so the 16th keeps this one alive.
     assert at_0130 == {ny.id}
+    ny_row.last_activity_date = date(2026, 11, 15)
+    await db_session.commit()
+    assert not await nurture.select_streak_risk(db_session, ny_evening), "ended at 00:00 UTC"
     assert not await nurture.select_streak_risk(db_session, NOW - timedelta(hours=1))
 
 
