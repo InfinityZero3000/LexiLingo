@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from app.models.user import User, UserDevice
 from app.services import nurture_service as nurture
 from app.services.email_service import EmailService
 from app.services.push_notification_service import PushNotificationService
+from app.tasks import streak_reminders
 
 # 13:30 UTC is 20:30 in Asia/Ho_Chi_Minh, the default reminder timezone.
 NOW = datetime(2026, 11, 16, 13, 30, tzinfo=timezone.utc)
@@ -251,12 +253,16 @@ async def test_streak_risk_waits_for_the_learners_own_evening(db_session):
     # 01:30 UTC next day is 20:30 in New York (UTC-5 in November).
     ny_evening = datetime(2026, 11, 17, 1, 30, tzinfo=timezone.utc)
     ny_row = await db_session.get(Streak, (await db_session.scalar(select(Streak.id).where(Streak.user_id == ny.id))))
-    ny_row.last_activity_date = date(2026, 11, 15)
+    ny_row.last_activity_date = date(2026, 11, 16)
     await db_session.commit()
     at_0130 = {r.user_id for r in await nurture.select_streak_risk(db_session, ny_evening)}
 
     assert at_1330 == {ict.id, bad_tz.id}, "an unknown zone falls back to the default zone"
+    # Streaks run on UTC dates: it is already the 17th, so the 16th keeps this one alive.
     assert at_0130 == {ny.id}
+    ny_row.last_activity_date = date(2026, 11, 15)
+    await db_session.commit()
+    assert not await nurture.select_streak_risk(db_session, ny_evening), "ended at 00:00 UTC"
     assert not await nurture.select_streak_risk(db_session, NOW - timedelta(hours=1))
 
 
@@ -270,6 +276,52 @@ async def test_streak_risk_is_sent_once_per_local_day(db_session, live, senders)
     senders.streak.assert_called_once()
     assert senders.streak.call_args.kwargs["streak_days"] == 5
     assert await count_rows(db_session, nurture.STREAK_RISK) == 1
+
+
+@pytest.mark.asyncio
+async def test_streak_push_reaches_live_streaks_once_and_never_dead_ones(db_session, monkeypatch):
+    @asynccontextmanager
+    async def session():
+        yield db_session
+
+    monkeypatch.setattr(streak_reminders, "AsyncSessionLocal", session)
+    for name, last in (("alive", 15), ("practised", 16), ("dead", 1)):
+        user = await _streaker(db_session, name, last=date(2026, 11, last))
+        db_session.add(UserDevice(user_id=user.id, device_id=f"d-{name}", fcm_token=name, device_type="ios"))
+    await _streaker(db_session, "no_device")
+    await db_session.commit()
+
+    with patch.object(
+        PushNotificationService, "send_streak_at_risk", autospec=True, return_value=True
+    ) as push:
+        too_early = await streak_reminders._send_streak_alerts(NOW - timedelta(hours=2))
+        first = await streak_reminders._send_streak_alerts(NOW)
+        again = await streak_reminders._send_streak_alerts(NOW + timedelta(minutes=20))
+
+    assert [r["sent"] for r in (too_early, first, again)] == [0, 1, 0]
+    push.assert_called_once()
+    assert push.call_args.kwargs["tokens"] == ["alive"]
+    assert push.call_args.kwargs["current_streak"] == 5
+
+
+@pytest.mark.asyncio
+async def test_a_failed_streak_push_is_retried(db_session, monkeypatch):
+    @asynccontextmanager
+    async def session():
+        yield db_session
+
+    monkeypatch.setattr(streak_reminders, "AsyncSessionLocal", session)
+    user = await _streaker(db_session, "flaky")
+    db_session.add(UserDevice(user_id=user.id, device_id="d-f", fcm_token="tok", device_type="ios"))
+    await db_session.commit()
+
+    with patch.object(
+        PushNotificationService, "send_streak_at_risk", autospec=True, side_effect=[False, True]
+    ):
+        first = await streak_reminders._send_streak_alerts(NOW)
+        second = await streak_reminders._send_streak_alerts(NOW)
+
+    assert (first["skipped"], second["sent"]) == (1, 1)
 
 
 @pytest.mark.asyncio

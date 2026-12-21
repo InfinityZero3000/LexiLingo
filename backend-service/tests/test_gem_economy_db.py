@@ -7,7 +7,7 @@ this; the arithmetic only goes wrong on real rows.
 """
 
 import asyncio
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -20,7 +20,8 @@ from app.crud.gamification import WalletCRUD
 from app.main import app
 from app.models.course import Lesson
 from app.models.gamification import ShopItem, UserInventory, UserWallet
-from app.models.progress import LessonAttempt, Streak
+from app.models.progress import DailyActivity, LessonAttempt, Streak
+from app.services.streak_state import utc_today
 
 
 def _auth(user_id):
@@ -99,7 +100,8 @@ async def test_daily_streak_reward_pays_once_under_concurrency(db_engine, test_u
     maker = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as s:
         s.add_all([
-            Streak(user_id=uid, current_streak=3, last_activity_date=date.today()),
+            Streak(user_id=uid, current_streak=3, last_activity_date=utc_today()),
+            DailyActivity(user_id=uid, activity_date=utc_today(), xp_earned=5),
             UserWallet(user_id=uid, gems=0),
         ])
         await s.commit()

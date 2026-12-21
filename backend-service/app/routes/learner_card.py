@@ -29,6 +29,7 @@ from app.services.course_discovery import discover_courses
 from app.services.proficiency_service import UNMEASURED_SKILLS, ProficiencyService
 from app.services.rank_service import rank_proficiency_level
 from app.services.recommendation_service import discovery_profile
+from app.services.streak_state import effective_streak_days
 
 router = APIRouter(prefix="/internal/learner-card", tags=["Internal Learner Card"])
 
@@ -163,7 +164,7 @@ async def get_learner_card(
         "total_xp": int(user.total_xp or 0),
         "numeric_level": int(user.numeric_level or 1),
         "rank": user.rank,
-        "streak_days": int(streak.current_streak or 0) if streak else 0,
+        "streak_days": effective_streak_days(streak.current_streak, streak.last_activity_date) if streak else 0,
         "lessons_completed": int(profile.total_lessons_completed or 0) if profile else 0,
         "exercises_completed": int(profile.total_exercises_completed or 0) if profile else 0,
         "skills": skills,

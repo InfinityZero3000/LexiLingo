@@ -51,6 +51,7 @@ from app.services.rank_service import (
 from app.services.achievement_checker_service import unlock_after_activity
 from app.services.learner_error_service import record_learner_error
 from app.services.learner_state import record_concept_observation
+from app.services.streak_state import effective_streak_days
 from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
 from app.services.cefr_level_service import (
     apply_level_change,
@@ -339,7 +340,10 @@ async def get_proficiency_profile(
     # Get streak days
     streak_result = await db.execute(select(Streak).where(Streak.user_id == current_user.id))
     streak_row = streak_result.scalar_one_or_none()
-    streak_days = streak_row.current_streak if streak_row else 0
+    streak_days = (
+        effective_streak_days(streak_row.current_streak, streak_row.last_activity_date)
+        if streak_row else 0
+    )
 
     # Get level check info
     skill_scores_dict = {

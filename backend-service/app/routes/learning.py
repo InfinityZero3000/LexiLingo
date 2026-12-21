@@ -25,6 +25,7 @@ from app.services.audio_rate_limit import enforce_tts_rate_limit
 from app.services.concept_ids import FREE_FORM_WRITING_UI_TYPES
 from app.services.learner_state import record_concept_observation
 from app.services.streak_service import record_daily_activity, update_user_streak
+from app.services.streak_state import effective_streak_days
 from app.services.xp_service import (
     apply_xp_boost,
     invalidate_reward_caches,
@@ -1561,7 +1562,7 @@ async def get_course_roadmap(
     
     # Get course with units and lessons
     result = await db.execute(
-        select(Course, Streak.current_streak, UserCourseProgress.total_xp_earned)
+        select(Course, Streak.current_streak, UserCourseProgress.total_xp_earned, Streak.last_activity_date)
         .select_from(Course)
         .options(selectinload(Course.units).joinedload(Unit.lessons))
         .outerjoin(Streak, Streak.user_id == current_user.id)
@@ -1609,7 +1610,7 @@ async def get_course_roadmap(
         db, current_user.id, completion_ids(row for rows in playable_lessons.values() for row in rows)
     )
     
-    current_streak = row[1] if row[1] is not None else 0
+    current_streak = effective_streak_days(row[1], row[3])
     total_xp_earned = row[2] if row[2] is not None else 0
 
     # Build roadmap
