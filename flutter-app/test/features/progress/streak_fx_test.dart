@@ -21,6 +21,22 @@ void main() {
     expect(FxFrameMonitor.instance.activeEffects, 0);
   });
 
+  for (final days in [60, 100]) {
+    testWidgets('day $days uses fire instead of another milestone’s badge', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StreakMilestoneOverlay(streakDays: days, onDismiss: () {}),
+        ),
+      );
+      expect(find.text('$days'), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department_rounded), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   for (final reduced in [false, true]) {
     testWidgets('tap dismisses immediately, reduced=$reduced', (tester) async {
       var taps = 0;

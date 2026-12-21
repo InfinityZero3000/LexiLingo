@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -162,17 +163,19 @@ class _StreakMilestoneOverlayState extends State<StreakMilestoneOverlay>
                         const SizedBox(height: AppSpacing.lg),
                         Text(
                           '${widget.streakDays}',
-                          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            fontWeight: FontWeight.w900,
-                            color: fireOrange,
-                          ),
+                          style: Theme.of(context).textTheme.displayLarge
+                              ?.copyWith(
+                                fontWeight: FontWeight.w900,
+                                color: fireOrange,
+                              ),
                         ),
                         Text(
                           'progress.daysInARow'.tr(),
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColorRoles.textMuted(isDark),
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: AppColorRoles.textMuted(isDark),
+                                fontWeight: FontWeight.w500,
+                              ),
                         ),
                         const SizedBox(height: AppSpacing.lg),
 
@@ -180,22 +183,24 @@ class _StreakMilestoneOverlayState extends State<StreakMilestoneOverlay>
                         Text(
                           _milestoneMessage(widget.streakDays),
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColorRoles.textPrimary(isDark),
-                            height: 1.4,
-                          ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColorRoles.textPrimary(isDark),
+                                height: 1.4,
+                              ),
                         ),
                         const SizedBox(height: AppSpacing.xl),
 
                         // Tap hint
                         Text(
                           'common.tapAnywhereToContinue'.tr(),
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColorRoles.textMuted(
-                              isDark,
-                            ).withValues(alpha: 0.6),
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: AppColorRoles.textMuted(
+                                  isDark,
+                                ).withValues(alpha: 0.6),
+                              ),
                         ),
                       ],
                     ),
@@ -209,14 +214,13 @@ class _StreakMilestoneOverlayState extends State<StreakMilestoneOverlay>
     );
   }
 
+  // Only show artwork for the exact achievement. Other milestones use fire.
   String? _badgeAsset(int days) => switch (days) {
-    7 => 'assets/badges/streak7.png',
-    14 => 'assets/badges/streak14.png',
-    30 => 'assets/badges/streak30.png',
-    60 => 'assets/badges/streak30.png',
-    90 => 'assets/badges/streak90.png',
-    100 => 'assets/badges/streak90.png',
-    365 => 'assets/badges/streak365.png',
+    7 => BadgeAssetMapper.getBadgeAsset('week_warrior'),
+    14 => BadgeAssetMapper.getBadgeAsset('two_weeks_strong'),
+    30 => BadgeAssetMapper.getBadgeAsset('month_master'),
+    90 => BadgeAssetMapper.getBadgeAsset('quarterly_champion'),
+    365 => BadgeAssetMapper.getBadgeAsset('year_legend'),
     _ => null,
   };
 
