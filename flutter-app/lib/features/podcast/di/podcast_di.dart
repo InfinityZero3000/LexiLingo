@@ -32,9 +32,10 @@ Future<void> registerPodcastModule() async {
   if (!kIsWeb) {
     unawaited(_registerPodcastAudioHandler());
   } else {
-    // Web fallback: register handler directly bypassing native audio_service initialization.
+    // Web playback starts on demand. Avoid creating a player and stream
+    // subscriptions for learners who never open a podcast.
     if (!sl.isRegistered<PodcastAudioHandler>()) {
-      sl.registerSingleton<PodcastAudioHandler>(PodcastAudioHandler());
+      sl.registerLazySingleton<PodcastAudioHandler>(PodcastAudioHandler.new);
     }
   }
 }

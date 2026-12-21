@@ -175,7 +175,12 @@ class WordTranslation {
   final List<String> examples; // example sentences from dictionary
   final String? contextSentence; // the caption line the word was tapped in
 
+  /// Served from an expired dictionary entry after a failed refresh.
+  /// This is local metadata and is never written back to the dictionary.
+  final bool fromStaleCache;
+
   const WordTranslation({
+    this.fromStaleCache = false,
     required this.word,
     this.translation = '',
     this.phonetic = '',
@@ -185,8 +190,12 @@ class WordTranslation {
     this.contextSentence,
   });
 
-  factory WordTranslation.fromJson(Map<String, dynamic> json) {
+  factory WordTranslation.fromJson(
+    Map<String, dynamic> json, {
+    bool fromStaleCache = false,
+  }) {
     return WordTranslation(
+      fromStaleCache: fromStaleCache,
       word: json['word'] as String? ?? '',
       translation: json['translation'] as String? ?? '',
       phonetic: json['phonetic'] as String? ?? '',
@@ -199,6 +208,11 @@ class WordTranslation {
   }
 
   bool get hasTranslation => translation.isNotEmpty;
+  bool get hasContent =>
+      translation.trim().isNotEmpty ||
+      phonetic.trim().isNotEmpty ||
+      definition.trim().isNotEmpty ||
+      examples.any((example) => example.trim().isNotEmpty);
   bool get hasPhonetic => phonetic.isNotEmpty;
   bool get hasDefinition => definition.isNotEmpty;
 
@@ -211,6 +225,7 @@ class WordTranslation {
       definition: definition,
       examples: examples,
       contextSentence: contextSentence ?? this.contextSentence,
+      fromStaleCache: fromStaleCache,
     );
   }
 }

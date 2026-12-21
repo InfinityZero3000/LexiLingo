@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:lexilingo_app/features/podcast/domain/entities/podcast_entities.dart';
 import 'package:lexilingo_app/features/podcast/presentation/screens/podcast_player_screen.dart';
+import 'package:lexilingo_app/features/podcast/presentation/widgets/audio_player_controls.dart';
 import 'package:lexilingo_app/features/podcast/presentation/widgets/player_header.dart';
 import 'package:lexilingo_app/features/podcast/presentation/widgets/transcript_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +30,8 @@ class _DiskAssetLoader extends AssetLoader {
 
 /// The shared handler already has this episode playing at two minutes.
 class _Handler extends Fake implements PodcastAudioHandler {
+  _Handler({this.sleepTimerSecondsStream = const Stream.empty()});
+
   int loads = 0;
   Duration? timer;
   @override
@@ -46,7 +50,7 @@ class _Handler extends Fake implements PodcastAudioHandler {
   @override
   int? get sleepTimerSecondsRemaining => null;
   @override
-  Stream<int?> get sleepTimerSecondsStream => const Stream.empty();
+  final Stream<int?> sleepTimerSecondsStream;
   @override
   Future<bool> setEpisode(
     PodcastEpisode episode, {
@@ -398,6 +402,42 @@ void main() {
         expect(handler.loads, 1);
       },
     );
+
+    testWidgets('leaving before audio is ready cancels the retry', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      expect(find.byType(LottieLoadingWidget), findsOneWidget);
+      // Leave before 500 ms. The binding fails if a retry timer is pending.
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('sleep ticks update the controls and keep the header', (
+      tester,
+    ) async {
+      final ticks = StreamController<int?>.broadcast(sync: true);
+      sl.registerSingleton<PodcastAudioHandler>(
+        _Handler(sleepTimerSecondsStream: ticks.stream),
+      );
+      addTearDown(() async {
+        await sl.unregister<PodcastAudioHandler>();
+        await ticks.close();
+      });
+      await openScreen(tester);
+      await tester.pumpAndSettle();
+      final header = tester.widget<PlayerHeader>(find.byType(PlayerHeader));
+      for (final remaining in [60, 59, null]) {
+        ticks.add(remaining);
+        await tester.pump();
+        final controls = tester.widget<AudioPlayerControls>(
+          find.byType(AudioPlayerControls),
+        );
+        expect(controls.sleepTimerSecondsRemaining, remaining);
+        expect(tester.widget(find.byType(PlayerHeader)), same(header));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(ticks.hasListener, isFalse);
+    });
 
     testWidgets('shows the header and a loader instead of controls', (
       tester,

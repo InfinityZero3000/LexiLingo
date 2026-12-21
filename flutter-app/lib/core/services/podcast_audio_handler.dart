@@ -21,11 +21,15 @@ import 'spoken_audio_session.dart';
 class PodcastAudioHandler extends BaseAudioHandler with SeekHandler {
   static const Duration skipInterval = Duration(seconds: 15);
 
+  // Pausing and signing out must not instantiate an unused web player.
+  static bool get isInstantiated =>
+      sl.findFirstObjectRegistration<PodcastAudioHandler>()?.instance != null;
+
   /// Pauses an episode left playing in the background. Call before the app
   /// opens the microphone (the episode would be recorded into the learner's
   /// answer) or plays speech of its own (two voices at once).
   static void pauseBackgroundPlayback() {
-    if (!sl.isRegistered<PodcastAudioHandler>()) return;
+    if (!isInstantiated) return;
     final handler = sl<PodcastAudioHandler>();
     if (handler.playing) handler.pause().ignore();
   }

@@ -418,6 +418,7 @@ void main() {
         )
         .opacity;
 
+    final initialScroll = tester.widget(find.byType(SingleChildScrollView));
     expect(titleOpacity(), 0);
     await tester.drag(
       find.byType(SingleChildScrollView),
@@ -425,6 +426,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(titleOpacity(), 1);
+    expect(
+      tester.widget(find.byType(SingleChildScrollView)),
+      same(initialScroll),
+    );
   });
 
   for (final (name, buildTheme) in <(String, ThemeData Function())>[

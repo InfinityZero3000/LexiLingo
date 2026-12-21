@@ -34,7 +34,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   static const _collapseAt = 150.0;
 
   final _scrollController = ScrollController();
-  bool _collapsed = false;
+  final _collapsed = ValueNotifier(false);
 
   @override
   void initState() {
@@ -53,12 +53,12 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    final collapsed = _scrollController.offset > _collapseAt;
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+    _collapsed.value = _scrollController.offset > _collapseAt;
   }
 
   @override
@@ -81,28 +81,31 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 Consumer<BookProvider>(
                   builder: (context, provider, _) {
                     final saved = provider.isBookSaved(book.id);
-                    return ContentTopBar(
-                      title: wide ? 'books.library'.tr() : book.title,
-                      collapsed: wide || _collapsed,
-                      actionsBuilder: (iconColor) => [
-                        IconButton(
-                          onPressed: () => provider.toggleSaveBook(book),
-                          tooltip: saved
-                              ? 'books.unsaveBook'.tr()
-                              : 'books.saveBook'.tr(),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(48),
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: _collapsed,
+                      builder: (_, collapsed, _) => ContentTopBar(
+                        title: wide ? 'books.library'.tr() : book.title,
+                        collapsed: wide || collapsed,
+                        actionsBuilder: (iconColor) => [
+                          IconButton(
+                            onPressed: () => provider.toggleSaveBook(book),
+                            tooltip: saved
+                                ? 'books.unsaveBook'.tr()
+                                : 'books.saveBook'.tr(),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size.square(48),
+                            ),
+                            icon: Icon(
+                              saved
+                                  ? PhosphorIconsFill.heart
+                                  : PhosphorIconsBold.heart,
+                              color: saved
+                                  ? Theme.of(context).colorScheme.primary
+                                  : iconColor,
+                            ),
                           ),
-                          icon: Icon(
-                            saved
-                                ? PhosphorIconsFill.heart
-                                : PhosphorIconsBold.heart,
-                            color: saved
-                                ? Theme.of(context).colorScheme.primary
-                                : iconColor,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     );
                   },
                 ),

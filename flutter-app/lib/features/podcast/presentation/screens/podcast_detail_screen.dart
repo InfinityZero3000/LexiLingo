@@ -42,7 +42,7 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
   final _filter = TextEditingController();
   bool _descriptionExpanded = false;
   bool _followLoading = false;
-  bool _collapsed = false;
+  final _collapsed = ValueNotifier(false);
 
   @override
   void initState() {
@@ -59,13 +59,13 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _collapsed.dispose();
     _filter.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    final collapsed = _scrollController.offset > _collapseAt;
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+    _collapsed.value = _scrollController.offset > _collapseAt;
   }
 
   Future<void> _toggleFollow() async {
@@ -142,9 +142,14 @@ class _PodcastDetailScreenState extends State<PodcastDetailScreen> {
                       ? null
                       : () => _openPlayer(episodes.first),
                 );
-                final bar = ContentTopBar(
-                  title: wide ? 'podcast.pageTitle'.tr() : widget.podcast.title,
-                  collapsed: wide || _collapsed,
+                final bar = ValueListenableBuilder<bool>(
+                  valueListenable: _collapsed,
+                  builder: (_, collapsed, _) => ContentTopBar(
+                    title: wide
+                        ? 'podcast.pageTitle'.tr()
+                        : widget.podcast.title,
+                    collapsed: wide || collapsed,
+                  ),
                 );
                 final feed = CustomScrollView(
                   key: _feedKey,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:sqflite/sqflite.dart';
@@ -12,13 +13,43 @@ import 'ram_cache.dart';
 /// Phase 0 Infrastructure: Required by all content features.
 class LocalCacheService {
   static final LocalCacheService instance = LocalCacheService._();
-  LocalCacheService._();
+  LocalCacheService._() : _memoryOnly = kIsWeb, _now = DateTime.now;
+
+  @visibleForTesting
+  LocalCacheService.memory({DateTime Function()? now})
+    : _memoryOnly = true,
+      _now = now ?? DateTime.now;
+
+  final bool _memoryOnly;
+  final DateTime Function() _now;
 
   static const String _tableName = 'api_cache';
-  final _memoryCache = RamCache<_MemoryCacheEntry>(
+  late final _memoryCache = RamCache<_MemoryCacheEntry>(
+    now: _now,
     maxEntries: 256,
     maxBytes: 8 * 1024 * 1024,
   );
+
+  // Only idempotent, public feed reads with fully specified cache keys.
+  // Keep writes, generated quizzes/transcripts and learner data independent.
+  // A key with no joiners needs no completer or JSON copy.
+  final _reads = <(int, String, String), Completer<String?>?>{};
+  static bool _shareable(String type, String key) => switch (type) {
+    'news' => key == 'news:categories' || key.startsWith('news:articles:'),
+    'podcast' =>
+      key == 'podcast:curated' ||
+          key.startsWith('podcast:episodes:') ||
+          key.startsWith('podcast:search:'),
+    'book' =>
+      key.startsWith('books:recommended:') ||
+          key.startsWith('books:search:') ||
+          key.startsWith('books:browse:'),
+    'youtube' =>
+      key.startsWith('youtube:captions:') ||
+          key.startsWith('youtube:search:') ||
+          key.startsWith('youtube:channel_videos:'),
+    _ => false,
+  };
 
   void clearMemory() => _memoryCache.clear();
 
@@ -42,13 +73,47 @@ class LocalCacheService {
   /// 3. If stale/missing → call [fetchFn]
   /// 4. On network error → return stale cache if available
   ///
-  /// Returns null only if no cache exists AND fetch fails.
+  /// A failed fetch with no cached value propagates to the repository.
   Future<Map<String, dynamic>?> getOrFetch({
     required String key,
     required String type,
     required Future<Map<String, dynamic>> Function() fetchFn,
   }) async {
-    if (kIsWeb) {
+    if (!_shareable(type, key)) return _readMap(key, type, fetchFn);
+
+    // Invalidation, sign-out and memory pressure all advance this generation.
+    final id = (_memoryCache.generation, type, key);
+    if (_reads.containsKey(id)) {
+      final copies = _reads[id] ??= Completer<String?>();
+      final encoded = await copies.future;
+      return encoded == null
+          ? null
+          : jsonDecode(encoded) as Map<String, dynamic>;
+    }
+    _reads[id] = null;
+    try {
+      final data = await _readMap(
+        key,
+        type,
+        () => fetchFn().timeout(const Duration(seconds: 30)),
+      );
+      // Snapshot once before the first caller can mutate its own result.
+      _reads[id]?.complete(data == null ? null : jsonEncode(data));
+      return data;
+    } catch (error, stack) {
+      _reads[id]?.completeError(error, stack);
+      rethrow;
+    } finally {
+      _reads.remove(id);
+    }
+  }
+
+  Future<Map<String, dynamic>?> _readMap(
+    String key,
+    String type,
+    Future<Map<String, dynamic>> Function() fetchFn,
+  ) async {
+    if (_memoryOnly) {
       return _getOrFetchMemory<Map<String, dynamic>>(
         key: key,
         type: type,
@@ -100,7 +165,7 @@ class LocalCacheService {
     required String type,
     required Future<List<dynamic>> Function() fetchFn,
   }) async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       return _getOrFetchMemory<List<dynamic>>(
         key: key,
         type: type,
@@ -143,7 +208,7 @@ class LocalCacheService {
 
   /// Store data in cache manually (e.g., after a successful API call).
   Future<void> put(String key, String type, dynamic data) async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       _putMemory(key, type, jsonEncode(data));
       return;
     }
@@ -152,7 +217,7 @@ class LocalCacheService {
 
   /// Get cached data without fetching (for checking if cache exists).
   Future<dynamic> get(String key) async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       final entry = _memoryCache.get(key);
       if (entry == null) return null;
       return jsonDecode(entry.dataJson);
@@ -174,10 +239,10 @@ class LocalCacheService {
 
   /// Check if a cache entry exists and is fresh.
   Future<bool> isFresh(String key, String type) async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       final entry = _memoryCache.get(key);
       if (entry == null) return false;
-      final age = DateTime.now().difference(entry.updatedAt);
+      final age = _now().difference(entry.updatedAt);
       final maxAge = ttlConfig[type] ?? const Duration(hours: 1);
       return age < maxAge;
     }
@@ -201,7 +266,7 @@ class LocalCacheService {
   /// Remove a specific cache entry.
   Future<void> invalidate(String key) async {
     _memoryCache.remove(key);
-    if (kIsWeb) return;
+    if (_memoryOnly) return;
 
     final db = await DatabaseHelper.instance.database;
     await db.delete(_tableName, where: 'cache_key = ?', whereArgs: [key]);
@@ -212,7 +277,7 @@ class LocalCacheService {
     final removed = _memoryCache.removeWhere(
       (_, entry) => entry.contentType == type,
     );
-    if (kIsWeb) return removed;
+    if (_memoryOnly) return removed;
 
     final db = await DatabaseHelper.instance.database;
     return await db.delete(
@@ -224,7 +289,7 @@ class LocalCacheService {
 
   /// Remove expired cache entries to free storage.
   Future<int> clearExpired() async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       return pruneMemory();
     }
 
@@ -246,7 +311,7 @@ class LocalCacheService {
 
   /// Get total cache size (number of entries).
   Future<int> getCacheSize() async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       pruneMemory();
       return _memoryCache.length;
     }
@@ -260,7 +325,7 @@ class LocalCacheService {
 
   /// Get cache entry counts grouped by content type.
   Future<Map<String, int>> getCacheCountsByType() async {
-    if (kIsWeb) {
+    if (_memoryOnly) {
       pruneMemory();
       final counts = <String, int>{};
       for (final entry in _memoryCache.values) {
@@ -314,7 +379,7 @@ class LocalCacheService {
   /// Remove the entries in [perUserKeyPrefixes], stored and in memory.
   Future<void> clearUserEntries() async {
     clearUserMemory();
-    if (kIsWeb) return;
+    if (_memoryOnly) return;
 
     final db = await DatabaseHelper.instance.database;
     await db.delete(
@@ -329,7 +394,7 @@ class LocalCacheService {
   /// Clear all cache data.
   Future<void> clearAll() async {
     clearMemory();
-    if (kIsWeb) return;
+    if (_memoryOnly) return;
 
     final db = await DatabaseHelper.instance.database;
     await db.delete(_tableName);
@@ -362,7 +427,7 @@ class LocalCacheService {
       _MemoryCacheEntry(
         contentType: type,
         dataJson: dataJson,
-        updatedAt: DateTime.now(),
+        updatedAt: _now(),
       ),
       sizeBytes: (key.length + dataJson.length) * 2,
       retention: (ttlConfig[type] ?? const Duration(hours: 1)) * 2,
@@ -376,7 +441,7 @@ class LocalCacheService {
   }) async {
     final cached = _memoryCache.get(key);
     final ttl = ttlConfig[type] ?? const Duration(hours: 1);
-    if (cached != null && DateTime.now().difference(cached.updatedAt) < ttl) {
+    if (cached != null && _now().difference(cached.updatedAt) < ttl) {
       return jsonDecode(cached.dataJson) as T;
     }
 

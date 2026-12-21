@@ -455,11 +455,13 @@ void main() {
         tester,
         _FakeRepo(episodes: [for (var i = 1; i <= 12; i++) _episode(i)]),
       );
+      final initialScroll = tester.widget(find.byType(CustomScrollView));
       expect(titleOpacity(tester), 0);
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
       await tester.pumpAndSettle();
       expect(titleOpacity(tester), 1);
+      expect(tester.widget(find.byType(CustomScrollView)), same(initialScroll));
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
       await tester.pumpAndSettle();

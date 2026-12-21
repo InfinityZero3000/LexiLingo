@@ -89,6 +89,38 @@ void main() {
     expect(cache.length, 0);
   });
 
+  test('replacement and eviction keep the next surviving deadline', () {
+    put('a', ttl: const Duration(minutes: 1));
+    put('b', bytes: 3, ttl: const Duration(minutes: 2));
+    put('a', bytes: 4, ttl: const Duration(minutes: 5));
+    put('c', bytes: 3, ttl: const Duration(minutes: 3));
+    put('d', bytes: 2, ttl: const Duration(minutes: 4)); // evicts b
+    expect(cache.sizeBytes, 9);
+    now = start.add(const Duration(minutes: 2));
+    expect(cache.prune(), 0);
+    expect(cache.keys, ['a', 'c', 'd']);
+    now = start.add(const Duration(minutes: 3));
+    expect(cache.get('c'), isNull);
+    expect(cache.sizeBytes, 6);
+    now = start.add(const Duration(minutes: 5));
+    expect(cache.prune(), 2);
+    expect(cache.sizeBytes, 0);
+  });
+
+  test('new shorter TTLs expire together even after a previous scan', () {
+    put('a', bytes: 5);
+    put('b', ttl: const Duration(seconds: 1));
+    now = start.add(const Duration(seconds: 1));
+    expect(cache.prune(), 1);
+    for (final key in ['b', 'c']) {
+      put(key, ttl: const Duration(seconds: 2));
+    }
+    now = start.add(const Duration(seconds: 3));
+    expect(cache.get('a'), 'a');
+    expect(cache.keys, ['a']);
+    expect(cache.sizeBytes, 5);
+  });
+
   test(
     'pruning reclaims expired entries without a read and retains fresh data',
     () {

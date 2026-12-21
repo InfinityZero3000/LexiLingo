@@ -16,6 +16,10 @@ class RamCache<T> {
   int _bytes = 0;
   int _generation = 0;
 
+  // A lower bound. Removing or replacing the first expiring entry can
+  // cause one early scan, but can never keep an expired value alive.
+  DateTime? _nextExpiry;
+
   /// Capture before an asynchronous fetch to avoid repopulating cleared data.
   int get generation => _generation;
   int get length => _entries.length;
@@ -42,7 +46,9 @@ class RamCache<T> {
     _remove(key);
     if (sizeBytes > maxBytes || retention <= Duration.zero) return false;
 
-    _entries[key] = _RamEntry(value, sizeBytes, _now().add(retention));
+    final expires = _now().add(retention);
+    _trackExpiry(expires);
+    _entries[key] = _RamEntry(value, sizeBytes, expires);
     _bytes += sizeBytes;
     while (length > maxEntries || _bytes > maxBytes) {
       _remove(_entries.keys.first);
@@ -50,14 +56,29 @@ class RamCache<T> {
     return true;
   }
 
+  void _trackExpiry(DateTime expiry) {
+    final next = _nextExpiry;
+    if (next == null || expiry.isBefore(next)) _nextExpiry = expiry;
+  }
+
   int prune() {
+    final next = _nextExpiry;
+    if (next == null) return 0;
     final now = _now();
-    return _removeWhere((_, entry) => !entry.expiresAt.isAfter(now));
+    if (now.isBefore(next)) return 0;
+
+    _nextExpiry = null;
+    return _removeWhere((_, entry) {
+      if (!entry.expiresAt.isAfter(now)) return true;
+      _trackExpiry(entry.expiresAt);
+      return false;
+    });
   }
 
   void clear() {
     _generation++;
     _entries.clear();
+    _nextExpiry = null;
     _bytes = 0;
   }
 

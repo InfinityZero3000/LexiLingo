@@ -19,6 +19,7 @@ const _channel = MethodChannel('dexterous.com/flutter/local_notifications');
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late List<MethodCall> calls;
+  late bool failInit;
 
   setUp(() {
     EasyLocalization.logger.enableLevels = [];
@@ -28,9 +29,13 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     calls = [];
+    failInit = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
           calls.add(call);
+          if (call.method == 'initialize' && failInit) {
+            throw PlatformException(code: 'init-failed');
+          }
           if (call.method == 'initialize') return true;
           if (call.method == 'requestNotificationsPermission') return true;
           return null;
@@ -52,6 +57,46 @@ void main() {
       DateTime(real.year, real.month, real.day + 1 + offset, hour, minute);
   DateTime scheduledAt(Map m) =>
       DateTime.parse(m['scheduledDateTimeISO8601'] as String).toLocal();
+
+  test('concurrent startup callers share one plugin initialization', () async {
+    final service = NotificationService();
+    await Future.wait([
+      service.init(),
+      service.ensureInitialized(),
+      service.ensureInitialized(),
+    ]);
+    await service.init();
+    expect(calls.where((c) => c.method == 'initialize'), hasLength(1));
+    expect(
+      calls.where((c) => c.method == 'getNotificationAppLaunchDetails'),
+      hasLength(1),
+    );
+  });
+
+  test('plugin initialization can be retried after a failure', () async {
+    final service = NotificationService();
+    failInit = true;
+    await expectLater(service.init(), throwsA(isA<PlatformException>()));
+    failInit = false;
+    await service.ensureInitialized();
+    expect(calls.where((c) => c.method == 'initialize'), hasLength(2));
+    expect(calls.last.method, 'getNotificationAppLaunchDetails');
+  });
+
+  test('daily reminder keeps id 0 and sends the local time as UTC', () async {
+    final now = DateTime.now();
+    final hour = now.hour == 20 ? 12 : 20;
+    final date = now.day + (hour < now.hour ? 1 : 0);
+    final expected = DateTime(now.year, now.month, date, hour, 35);
+    await NotificationService().scheduleDailyReminder(
+      TimeOfDay(hour: hour, minute: 35),
+    );
+    final slot = scheduled().single;
+    expect(slot['id'], 0);
+    expect(slot['timeZoneName'], 'UTC');
+    expect(scheduledAt(slot).toUtc(), expected.toUtc());
+    expect(slot['payload'], '/vocabulary/review');
+  });
 
   test('streak at risk: today fires at the chosen local time, quoting the streak', () async {
     await NotificationService().scheduleCheckinReminders(

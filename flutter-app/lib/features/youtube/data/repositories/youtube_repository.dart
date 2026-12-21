@@ -189,12 +189,15 @@ class YouTubeRepository {
   }) async {
     final cleanWord = word.toLowerCase().trim();
     final cacheKey = 'youtube:translate:$cleanWord:$lang';
+    var refreshFailed = false;
 
     try {
       final data = await _cache.getOrFetch(
         key: cacheKey,
         type: 'dictionary', // 30-day TTL in local SQLite
         fetchFn: () async {
+          // If this fetch throws, getOrFetch may still return old data.
+          refreshFailed = true;
           final params = <String, String>{
             'word': cleanWord,
             'lang': lang,
@@ -204,22 +207,26 @@ class YouTubeRepository {
             '$_baseUrl/translate',
           ).replace(queryParameters: params);
           final response = await _get(uri);
-          if (response.statusCode >= 400) {
-            return {
-              'word': cleanWord,
-              'translation': '',
-              'phonetic': '',
-              'part_of_speech': '',
-              'definition': '',
-              'examples': <String>[],
-            };
+          _checkResponse(response);
+          final body =
+              jsonDecode(utf8.decode(response.bodyBytes))
+                  as Map<String, dynamic>;
+          if (!WordTranslation.fromJson(body).hasContent) {
+            // Let the cache fall back to a stale translation when offline.
+            throw StateError('Empty dictionary result');
           }
-          return jsonDecode(utf8.decode(response.bodyBytes))
-              as Map<String, dynamic>;
+          refreshFailed = false;
+          return body;
         },
       );
       if (data == null) return WordTranslation(word: cleanWord);
-      return WordTranslation.fromJson(data);
+      final result = WordTranslation.fromJson(
+        data,
+        fromStaleCache: refreshFailed,
+      );
+      // Older clients persisted HTTP error placeholders with a 30-day TTL.
+      if (!result.hasContent) await _cache.invalidate(cacheKey);
+      return result;
     } catch (_) {
       return WordTranslation(word: cleanWord);
     }
