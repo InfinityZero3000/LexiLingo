@@ -672,7 +672,7 @@ class ProficiencyService:
     ) -> ProficiencyAssessmentResult:
         """
         UNUSED. Nothing calls this, in app or tests; the live path is
-        `record_exercise_results_for_user` in routes/proficiency.py, which
+        `record_exercise_results_for_user` in services/exercise_evidence.py, which
         persists rows instead of returning a computed result. Kept only because
         it is pure and writes nothing — delete it rather than wiring it up.
 

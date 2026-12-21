@@ -32,7 +32,6 @@ firebase-admin==7.8.0
 flake8==7.5.0
 google-api-core==2.46.2
 google-auth==2.63.7
-google-auth-oauthlib==1.6.0
 google-cloud-core==2.9.2
 google-cloud-firestore==2.34.3
 google-cloud-storage==3.18.2
@@ -54,17 +53,14 @@ idna==3.22
 iniconfig==2.3.1
 isort==9.0.2
 kombu==5.7.0
-loguru==0.8.0
 lxml==6.2.1
 mako==1.4.3
 markupsafe==3.0.4
 mccabe==0.7.0
 msgpack==1.2.4
 mypy-extensions==1.2.0
-oauthlib==4.0.1
 opentelemetry-api==1.46.2
 packaging==26.4
-passlib==1.9.6
 pathspec==1.1.1
 pillow==13.0.0
 platformdirs==4.16.0
@@ -75,7 +71,6 @@ prompt-toolkit==3.0.53
 proto-plus==1.29.0
 protobuf==7.37.1
 psutil==7.2.2
-psycopg2-binary==2.9.13
 pyasn1==0.6.5
 pyasn1-modules==0.4.2
 pycodestyle==2.15.0
@@ -99,7 +94,6 @@ pyyaml==6.0.5
 redis==8.2.1
 regex==2026.12.19
 requests==2.34.2
-requests-oauthlib==2.0.0
 ruff==0.17.8
 sentry-sdk==3.1.0
 six==1.17.0

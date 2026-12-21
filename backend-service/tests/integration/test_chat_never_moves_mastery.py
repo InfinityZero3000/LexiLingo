@@ -155,7 +155,7 @@ async def test_skill_anchor_scores_once_when_the_same_batch_is_posted_twice(db_s
             )
         ]
     )
-    from app.routes import proficiency
+    from app.services import exercise_evidence as proficiency
 
     # The skill pass swallows its own errors, so count the call, not its side effects.
     with patch.object(proficiency, "record_exercise_results_for_user", autospec=True) as record:

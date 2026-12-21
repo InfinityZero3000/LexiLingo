@@ -62,7 +62,7 @@ level (server-graded exam). The one filter is `is_objective_evidence` in
 
 | Engine | Table | Written by |
 |---|---|---|
-| CEFR skill scores | `UserSkillScore` | `record_exercise_results_for_user` (`routes/proficiency.py`) |
+| CEFR skill scores | `UserSkillScore` | `record_exercise_results_for_user` (`services/exercise_evidence.py`) |
 | Delta-rule + FSRS schedule | `LearnerConceptState` | `record_concept_observation` (`services/learner_state.py`) |
 
 **The scheduler is FSRS; the mastery update is not BKT.** `ALGORITHM_VERSION`

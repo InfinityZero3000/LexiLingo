@@ -51,7 +51,7 @@ from app.services import check_achievements_for_user, unit_milestones
 from app.services.streak_service import update_user_streak
 from app.services.proficiency_service import ProficiencyService
 from app.schemas.proficiency import GradedBatch, ProficiencyLevel
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 
 logger = logging.getLogger(__name__)
 

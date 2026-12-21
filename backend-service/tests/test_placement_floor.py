@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models.proficiency import UserProficiencyProfile
 from app.models.vocabulary import UserVocabulary, VocabularyItem
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 from app.services.proficiency_service import ProficiencyService
 from app.services.rank_service import calculate_rank

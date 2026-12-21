@@ -106,7 +106,7 @@ async def _record_review_proficiency(
     from sqlalchemy import select
 
     from app.models.vocabulary import VocabularyItem
-    from app.routes.proficiency import record_exercise_results_for_user
+    from app.services.exercise_evidence import record_exercise_results_for_user
     from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
     item = await db.scalar(

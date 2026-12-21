@@ -42,7 +42,7 @@ through the spool and `ingest_observations`):
 | `source` | Writer | Base confidence | Format |
 |---|---|---|---|
 | `lesson_answer` | `bs/routes/learning.py:882` (only when the exercise carries `concept_id`; withheld for free-form writing) | 0.8 | exercise `question_type` |
-| `exercise` | `bs/routes/proficiency.py:571` (client-reported results) | 0.8 | `question_format` |
+| `exercise` | `bs/services/exercise_evidence.py` (`record_exercise_results_for_user`) | 0.8 | `question_format` |
 | `vocab_review` | `bs/crud/vocabulary.py:672` | from `grade_to_observation` (`:205`) | `self_grade` |
 | `game_lapse` | `bs/services/game_fsrs_service.py:70` | grade 1 (`GAME_LAPSE_QUALITY`, `:38`) | none |
 | `chat` (always, for this route) | `bs/routes/learner_state.py`, from ai-service | 0.8 on a detected error, 0.6 otherwise (`ai/services/learner_observation_spool.py:622-623`); stored as evidence only, `apply_observation_event` never evolves a state from it (`CHAT_SOURCE`) | none |
@@ -63,7 +63,7 @@ They share a name and nothing else.
 | Range | 0 to 1 | 0 to 1 |
 | Defined | `grade_to_observation` `bs/services/learner_state.py:205` (0.2 + 0.8 * decisiveness of the 0-5 grade); times `FORMAT_CONFIDENCE` (`:95`) | `ProficiencyService._score_confidence` `bs/services/proficiency_service.py:385`: `min(1, counted exercises / 50)`; `CONFIDENCE_FULL_EXERCISES` = 50 (`:46`) |
 | Scope | Per event | Cumulative `exercises_completed`; `conversation_turn` is not counted (`UNCOUNTED_EXERCISE_TYPES`, `:83`) |
-| Written by | The writers in section 1 | `record_exercise_results_for_user` (`bs/routes/proficiency.py`) |
+| Written by | The writers in section 1 | `record_exercise_results_for_user` (`bs/services/exercise_evidence.py`) |
 | Read by | `evolve_state` | `weighted_confidence` (`:363`; a missing measured skill counts as 0, speaking and writing are ignored) feeds the level-check progress display against `LevelThreshold.min_skill_confidence`: A2 0.2, B1 0.35, B2 0.5, C1 0.7, C2 0.85 (`bs/schemas/proficiency.py:155,168,182,197,212`). The promotion exam does not read it. |
 
 Suggestion, not implemented: rename the first `evidence_weight` and the second

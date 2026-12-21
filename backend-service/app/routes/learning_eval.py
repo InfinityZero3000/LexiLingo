@@ -16,7 +16,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user, require_resource
 from app.core.refusal import refusal
 from app.models.user import User
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.services import learning_eval_service as study
 from app.services.learning_eval_analysis import analyse, format_study_markdown
 from app.services.learning_eval_campaign import campaign_payload

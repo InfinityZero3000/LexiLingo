@@ -13,7 +13,7 @@ from app.models.proficiency import (
 )
 from app.models.progress import LessonAttempt, LessonCompletion, UserProgress
 from app.models.user import User
-from app.routes.proficiency import record_exercise_results_for_user
+from app.services.exercise_evidence import record_exercise_results_for_user
 from app.services.proficiency_service import LEVEL_DIFFICULTY_MULTIPLIER
 from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
@@ -216,7 +216,7 @@ async def test_one_request_cannot_fan_out_into_unbounded_diagnoses(db_session, t
     """Each diagnosis is an LLM turn on ai-service; 50 wrong answers were 50 concurrent calls."""
     from unittest.mock import patch
 
-    from app.routes.proficiency import MAX_DIAGNOSED_PER_CALL
+    from app.services.exercise_evidence import MAX_DIAGNOSED_PER_CALL
 
     wrong = [
         ExerciseResult(
@@ -226,7 +226,7 @@ async def test_one_request_cannot_fan_out_into_unbounded_diagnoses(db_session, t
         )
         for i in range(10)
     ]
-    with patch("app.routes.proficiency.diagnose_error", autospec=True, return_value="tense") as diagnose:
+    with patch("app.services.exercise_evidence.diagnose_error", autospec=True, return_value="tense") as diagnose:
         await record_exercise_results_for_user(db_session, test_user, wrong)
 
     assert diagnose.await_count == MAX_DIAGNOSED_PER_CALL
@@ -258,7 +258,7 @@ async def test_unverified_and_unmeasured_results_are_activity_only(db_session, t
 
     batch = _unverified_batch()
     with patch(
-        "app.routes.proficiency.record_concept_observation", autospec=True
+        "app.services.exercise_evidence.record_concept_observation", autospec=True
     ) as observe:
         result = await record_exercise_results_for_user(db_session, test_user, batch)
 
@@ -319,8 +319,8 @@ async def test_a_wrong_objective_answer_is_filed_with_its_diagnosis(db_session, 
     from unittest.mock import patch
 
     with (
-        patch("app.routes.proficiency.diagnose_error", autospec=True, return_value="past_tense") as diagnose,
-        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+        patch("app.services.exercise_evidence.diagnose_error", autospec=True, return_value="past_tense") as diagnose,
+        patch("app.services.exercise_evidence.record_learner_error", autospec=True) as record,
     ):
         await record_exercise_results_for_user(
             db_session, test_user, _wrong_grammar("Yesterday I go")
@@ -334,8 +334,8 @@ async def test_a_wrong_answer_without_text_skips_diagnosis(db_session, test_user
     from unittest.mock import patch
 
     with (
-        patch("app.routes.proficiency.diagnose_error", autospec=True) as diagnose,
-        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+        patch("app.services.exercise_evidence.diagnose_error", autospec=True) as diagnose,
+        patch("app.services.exercise_evidence.record_learner_error", autospec=True) as record,
     ):
         await record_exercise_results_for_user(db_session, test_user, _wrong_grammar(None))
 
@@ -354,8 +354,8 @@ async def test_an_unverified_wrong_answer_files_no_learner_error(db_session, tes
         )
     ]
     with (
-        patch("app.routes.proficiency.diagnose_error", autospec=True) as diagnose,
-        patch("app.routes.proficiency.record_learner_error", autospec=True) as record,
+        patch("app.services.exercise_evidence.diagnose_error", autospec=True) as diagnose,
+        patch("app.services.exercise_evidence.record_learner_error", autospec=True) as record,
     ):
         await record_exercise_results_for_user(db_session, test_user, wrong)
 

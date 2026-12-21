@@ -54,7 +54,7 @@ async def _record_turn_skill_evidence(
     must not be withheld because the skill pass had a problem.
     """
     from app.models.user import User
-    from app.routes.proficiency import record_exercise_results_for_user
+    from app.services.exercise_evidence import record_exercise_results_for_user
     from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
 
     scored = [
