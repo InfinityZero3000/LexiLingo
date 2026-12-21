@@ -145,7 +145,9 @@ class _VocabularyFlashcardWidgetState extends State<VocabularyFlashcardWidget> {
                   'lesson.exercise.understood'.tr(),
                   style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: widget.isAnswered
+                        ? Colors.white
+                        : Theme.of(context).colorScheme.onPrimary,
                   ),
                 ),
               ),

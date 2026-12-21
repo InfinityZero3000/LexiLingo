@@ -1653,8 +1653,10 @@ class _AddWordSheetState extends State<_AddWordSheet> {
                         )
                       : Text(
                           'vocabulary.saveWord'.tr(),
-                          style: Theme.of(context).textTheme.bodyLarge!
-                              .copyWith(fontWeight: FontWeight.bold),
+                          style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? cs.onPrimary : null,
+                          ),
                         ),
                 ),
               ),

@@ -294,7 +294,7 @@ class _ShopScreenState extends State<ShopScreen>
               style: FilledButton.styleFrom(
                 minimumSize: const Size(kMinTapTarget, kMinTapTarget),
                 backgroundColor: primaryColor,
-                foregroundColor: AppColors.surfaceLight,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
               ),
               child: Text('shop.gotIt'.tr()),

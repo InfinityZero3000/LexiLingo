@@ -1057,7 +1057,7 @@ class _ClaimButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           minimumSize: const Size.square(extent),
           backgroundColor: context.status.success,
-          foregroundColor: AppColors.surfaceLight,
+          foregroundColor: context.status.onSuccess,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           textStyle: Theme.of(context).textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.w700,

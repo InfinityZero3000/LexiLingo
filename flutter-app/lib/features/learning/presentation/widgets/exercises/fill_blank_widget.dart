@@ -65,7 +65,7 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
             ),
             child: Text(
               selected,
-              style: style?.copyWith(color: Colors.white),
+              style: style?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
             ),
           )
         else
@@ -78,6 +78,8 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final theme = Theme.of(context);
+    final onPrimary = theme.colorScheme.onPrimary;
     final options = widget.exercise.options;
     final hasOptions = options != null && options.isNotEmpty;
 
@@ -176,15 +178,16 @@ class _FillBlankWidgetState extends State<FillBlankWidget> {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colors.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: onPrimary,
                   shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                   padding: const EdgeInsets.symmetric(vertical: 15),
                 ),
                 child: Text(
                   'common.confirm'.tr(),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.bodyLarge!.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.brightness == Brightness.dark ? onPrimary : null,
+                  ),
                 ),
               ),
           ],

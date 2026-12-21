@@ -54,6 +54,52 @@ void main() {
     expect(BookPaginator.chapters(blocks), isEmpty);
   });
 
+  test('paired underscores become styled ranges, not stored text changes', () {
+    const source =
+        'He read _The True History_ and _Hamlet_. file_name ___ _open';
+    final block = BookPaginator.parse(source).single;
+    expect(
+      block.text,
+      'He read The True History and Hamlet. file_name ___ _open',
+    );
+    expect(block.sourceLength, source.length);
+    final ranges = block.inline!.italics;
+    expect(
+      ranges.map((range) => block.text.substring(range.start, range.end)),
+      ['The True History', 'Hamlet'],
+    );
+    expect(block.inline!.rawOffset(block.text.length), source.length);
+  });
+
+  test(
+    'italic ranges survive a continuation and share the painter span',
+    () async {
+      final blocks = BookPaginator.parse(
+        'Start _${_prose(200, 'italic')}_ end.',
+      );
+      final spec = _spec(height: 140);
+      final pages = await BookPaginator.paginate(blocks, spec);
+      expect(pages.length, greaterThan(2));
+      final item = pages[1].items.first;
+      expect(item.indent, isFalse);
+      expect(item.italics.first.start, 0);
+      final span =
+          BookPaginator.spanFor(
+                item.text,
+                item.kind,
+                item.indent,
+                spec,
+                italics: item.italics,
+              )
+              as TextSpan;
+      expect(span.toPlainText(), item.text);
+      expect(
+        span.children!.whereType<TextSpan>().first.style?.fontStyle,
+        FontStyle.italic,
+      );
+    },
+  );
+
   group('parse', () {
     test('joins hard-wrapped lines and splits on blank lines', () {
       final text =

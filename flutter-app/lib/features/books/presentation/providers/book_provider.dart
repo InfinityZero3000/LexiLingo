@@ -636,41 +636,51 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
   /// Record that the learner is now reading at [offset] of the text. Only a
   /// move into another fixed-size page notifies; the place is saved every time.
   /// [offset] is where reading resumes; [reached] the furthest text read.
-  Future<void> goToPosition(int offset, {int? reached}) async {
+  Future<void> goToPosition(
+    int offset, {
+    int? reached,
+    bool resumeAtOffset = false,
+  }) async {
     if (_pages.isEmpty) return;
-    final page = pageIndexAt(reached ?? offset);
-    final moved = page != _currentPage;
+    final reachedPage = pageIndexAt(reached ?? offset);
+    // Continuous scrolling can expose the next fixed page while the top
+    // visible line is still on the previous one. Keep its resume page and
+    // separately credit the furthest visible page for quizzes and milestones.
+    final page = resumeAtOffset ? pageIndexAt(offset) : reachedPage;
+    final moved = page != _currentPage || reachedPage > furthestPage;
     _currentPage = page;
     _currentOffset = offset;
-    if (moved) notifyListeners();
-    await _saveProgress();
+    await _saveProgress(reachedPage: reachedPage, notify: moved);
   }
 
   Future<void> nextPage() => goToPage(_currentPage + 1);
   Future<void> previousPage() => goToPage(_currentPage - 1);
 
-  Future<void> _saveProgress() async {
+  Future<void> _saveProgress({int? reachedPage, bool notify = false}) async {
     final book = _currentBook;
     if (book == null || _pages.isEmpty) return;
 
+    final reached = reachedPage ?? _currentPage;
+    final furthest = reached > furthestPage ? reached : furthestPage;
     final progress = (_currentProgress ?? UserBook(bookId: book.id)).copyWith(
       currentPage: _currentPage,
       totalPages: _pages.length,
-      readingProgress: _currentPage / _pages.length,
+      readingProgress: reached / _pages.length,
       lastReadAt: DateTime.now(),
-      furthestPage: furthestPage,
+      furthestPage: furthest,
       textOffset: _currentOffset,
     );
     _currentProgress = progress;
+    if (notify) notifyListeners();
     await _repository.saveProgress(progress);
     if (_snapshotted.add(book.id)) await _repository.saveReadingSnapshot(book);
 
     // Award reading milestone XP (fire-and-forget; backend dedup prevents doubles)
-    final pct = _pages.length > 1 ? _currentPage / (_pages.length - 1) : 1.0;
+    final pct = _pages.length > 1 ? reached / (_pages.length - 1) : 1.0;
     if (pct >= 0.5) {
       _tryAwardMilestone('${book.id}_50pct', 10, 'reading_50pct');
     }
-    if (_currentPage == _pages.length - 1) {
+    if (reached == _pages.length - 1) {
       _tryAwardMilestone('${book.id}_100pct', 20, 'reading_complete');
     }
   }
@@ -705,7 +715,7 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
       bookmarksBetween(start, end).isNotEmpty;
 
   /// Bookmark the screen that covers [start, end), or clear it if marked.
-  Future<void> toggleBookmarkAt(int start, int end) async {
+  Future<void> toggleBookmarkAt(int start, int end, {int? offset}) async {
     final book = _currentBook;
     if (book == null) return;
 
@@ -716,12 +726,16 @@ class BookProvider extends ChangeNotifier with ResetEpoch {
         for (final b in marked) b.id,
       });
     } else {
+      final anchor = (offset ?? start).clamp(
+        start,
+        end > start ? end - 1 : start,
+      );
       await _repository.addBookmark(
         Bookmark(
-          id: '${book.id}_at_$start',
+          id: '${book.id}_at_$anchor',
           bookId: book.id,
-          page: pageIndexAt(start),
-          offset: start,
+          page: pageIndexAt(anchor),
+          offset: anchor,
           createdAt: DateTime.now(),
         ),
       );

@@ -40,9 +40,11 @@ def _letters(word: str) -> set[str]:
     return {c.casefold() for c in word if c.isalpha()}
 
 
-def _resolve(data: dict[str, Any], item: dict[str, Any], correct: bool, answer: str) -> dict:
+def _resolve(
+    data: dict[str, Any], item: dict[str, Any], correct: bool, answer: str, *, answered: bool = True
+) -> dict:
     outcomes = dict(data.get("outcomes") or {})
-    outcomes[str(item["id"])] = {"correct": correct, "answer": answer}
+    outcomes[str(item["id"])] = {"correct": correct, "answer": answer, "answered": answered}
     data["outcomes"] = outcomes
     return {"resolved": True, "correct": correct, "reveal": item.get("reveal") or {}}
 
@@ -91,7 +93,8 @@ def attempt(
     if game_type in {"grammar_quiz", "fill_blank", "matching"} and "active_clover" in data:
         if data.pop("active_clover"):
             data["clover_rescues"] = [*data.get("clover_rescues", []), item_id]
-            return data, {**_resolve(data, item, False, answer), "rescued": True}
+            result = _resolve(data, item, False, answer, answered=bool(_norm(answer)))
+            return data, {**result, "rescued": True}
     if game_type in RETRY_GAMES:
         miss = {"resolved": False, "correct": False}
         if game_type == "matching":
@@ -102,7 +105,7 @@ def attempt(
     if game_type == "spelling_bee" and data.get("shields", 0) > 0:
         data["shields"] -= 1
         return protected({"resolved": False, "correct": False, "shield_used": True})
-    return data, _resolve(data, item, False, answer)
+    return data, _resolve(data, item, False, answer, answered=bool(_norm(answer)))
 
 
 def give_up(data: dict[str, Any], item_id: str) -> tuple[dict, dict]:
@@ -111,7 +114,7 @@ def give_up(data: dict[str, Any], item_id: str) -> tuple[dict, dict]:
     item = _item(data, item_id)
     if (done := _resolved(data, item)) is not None:
         return data, done
-    return data, _resolve(data, item, False, "")
+    return data, _resolve(data, item, False, "", answered=False)
 
 
 def _hangman_state(data: dict[str, Any]) -> dict[str, Any]:
@@ -283,7 +286,7 @@ def apply_powerup(
         if not open_items:
             raise PlayError("Nothing left to match")
         item = rng.choice(open_items)
-        _resolve(data, item, True, str(item["answer"]))
+        _resolve(data, item, True, str(item["answer"]), answered=False)
         return data, {"pair": {"word_id": str(item["id"]), "match_text": item["answer"]}}
     if item_type not in {"reveal_hint", "translate_hint"}:
         return data, {}
@@ -333,6 +336,22 @@ def graded_answers(data: dict[str, Any]) -> list[dict[str, str]]:
             "answer": str(item["answer"]) if done.get("correct") else str(done.get("answer") or ""),
         })
     return answers
+
+
+def answered_ids(data: dict[str, Any]) -> set[str]:
+    """Items the learner answered themselves: the only ones that are evidence.
+
+    An item never reached, given up, timed out, skipped or solved by a power-up
+    still counts for the score, but says nothing about what the learner knows.
+    """
+    skipped = set(data.get("skipped_items") or [])
+    return {
+        item_id
+        for item_id, done in (data.get("outcomes") or {}).items()
+        # Sessions opened before `answered` existed: a give-up stored an empty answer.
+        if item_id not in skipped
+        and done.get("answered", bool(done.get("correct") or _norm(done.get("answer"))))
+    }
 
 
 def public(item: dict[str, Any]) -> dict[str, Any]:

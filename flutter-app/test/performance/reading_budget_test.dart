@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'package:lexilingo_app/features/books/data/repositories/book_repository.dart';
 import 'package:lexilingo_app/features/books/domain/entities/book_entities.dart';
+import 'package:lexilingo_app/features/books/presentation/layout/book_page_view.dart';
 import 'package:lexilingo_app/features/books/presentation/layout/reader_typography.dart';
 import 'package:lexilingo_app/features/books/presentation/providers/book_provider.dart';
 import 'package:lexilingo_app/features/books/presentation/screens/book_reader_screen.dart';
@@ -50,8 +51,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     Slider slider() => tester.widget<Slider>(find.byType(Slider));
-    PageView page() => tester.widget<PageView>(find.byType(PageView));
+    final reader = find.byWidgetPredicate(
+      (widget) =>
+          widget is ListView &&
+          widget.scrollDirection == Axis.vertical &&
+          widget.controller != null,
+    );
+    expect(reader, findsOneWidget);
+    ListView page() => tester.widget<ListView>(reader);
     var previous = page();
+    final controller = previous.controller!;
+    final initialOffset = controller.offset;
+    final chunk = find
+        .descendant(of: reader, matching: find.byType(BookPageView))
+        .first;
+    final initialChunk = tester.widget<BookPageView>(chunk);
     final max = slider().max;
     expect(max, greaterThan(1));
     var changes = 0;
@@ -66,6 +80,8 @@ void main() {
     watch.stop();
     expect(slider().value, max);
     expect(provider.currentPage, 0);
+    expect(controller.offset, initialOffset);
+    expect(tester.widget<BookPageView>(chunk), same(initialChunk));
     _report({
       'readerPageRebuilds': changes,
       'readerPreviewUs': watch.elapsedMicroseconds,

@@ -2,83 +2,31 @@ import 'package:flutter/material.dart';
 
 import 'book_paginator.dart';
 
-/// One printed page: a running head, the laid-out text and the page number.
+/// One lazily-rendered chunk of the continuous reading surface. The same
+/// measured heights as the paginator are used, but there are no page margins
+/// or folios between chunks.
 class BookPageView extends StatelessWidget {
   const BookPageView({
     super.key,
     required this.page,
     required this.spec,
-    required this.runningHead,
-    required this.folio,
-    required this.margins,
-    required this.color,
     required this.onLookup,
-    this.controlsVisible = false,
   });
 
   final BookScreenPage page;
   final BookLayoutSpec spec;
-  final String runningHead;
-  final int folio;
-  final bool controlsVisible;
-  final EdgeInsets margins;
-  final Color color;
   final void Function(String word) onLookup;
 
   @override
-  Widget build(BuildContext context) {
-    final faint = color.withValues(alpha: 0.5);
-    final small = spec.body.copyWith(
-      fontSize: spec.body.fontSize! * 0.72,
-      height: 1.2,
-      color: faint,
-    );
-    return Stack(
-      children: [
-        Positioned(
-          left: margins.left,
-          right: margins.right,
-          top: margins.top - 36,
-          child: Opacity(
-            opacity: controlsVisible ? 0 : 1,
-            child: Text(
-              runningHead,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: small,
-            ),
-          ),
-        ),
-        Positioned(
-          left: margins.left,
-          top: margins.top,
-          width: spec.width,
-          height: spec.height,
-          child: ClipRect(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final item in page.items) ...[
-                  if (item.topGap > 0) SizedBox(height: item.topGap),
-                  BookPageText(item: item, spec: spec, onLookup: onLookup),
-                ],
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          left: margins.left,
-          right: margins.right,
-          bottom: margins.bottom - 34,
-          child: Opacity(
-            opacity: controlsVisible ? 0 : 1,
-            child: Text('$folio', textAlign: TextAlign.center, style: small),
-          ),
-        ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final item in page.items) ...[
+        if (item.topGap > 0) SizedBox(height: item.topGap),
+        BookPageText(item: item, spec: spec, onLookup: onLookup),
       ],
-    );
-  }
+    ],
+  );
 }
 
 /// A paragraph, heading or stanza, drawn from the same span the paginator
@@ -121,7 +69,13 @@ class BookPageText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final span = BookPaginator.spanFor(item.text, item.kind, item.indent, spec);
+    final span = BookPaginator.spanFor(
+      item.text,
+      item.kind,
+      item.indent,
+      spec,
+      italics: item.italics,
+    );
     Widget paragraph = RichText(
       text: span,
       textAlign: BookPaginator.alignFor(item.kind),
@@ -143,6 +97,7 @@ class BookPageText extends StatelessWidget {
           item.kind,
           item.indent,
           spec,
+          italics: item.italics,
         )..layout(maxWidth: spec.width);
         final offset = painter
             .getPositionForOffset(details.localPosition)

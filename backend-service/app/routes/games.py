@@ -1927,10 +1927,11 @@ async def complete_game_session(
                 detail="Game session completed too quickly.",
             )
 
+    answered = {item_id.strip() for item_id in game_play.answered_ids(session_data)}
     submitted_by_id = {a["id"].strip(): a["answer"] for a in submitted_answers}
     for expected in expected_items:
         item_id = str(expected["id"]).strip()
-        if item_id in score.incorrect_ids:
+        if item_id in score.incorrect_ids and item_id in answered:
             submitted_answer = submitted_by_id[item_id]
             expected_answer = expected["answer"]
             await record_learner_error(
@@ -2042,8 +2043,9 @@ async def complete_game_session(
     # route's idempotency boundary, so this only runs once per session.
     try:
         level_code = session.cefr_level or current_user.level
-        if level_code in {lvl.value for lvl in ProficiencyLevel}:
-            total = score.total_count or 1
+        if answered and level_code in {lvl.value for lvl in ProficiencyLevel}:
+            total = len(answered)
+            correct = len(answered - score.incorrect_ids)
             await record_exercise_results_for_user(
                 db,
                 current_user,
@@ -2052,8 +2054,8 @@ async def complete_game_session(
                         exercise_type="game",
                         skill=ProficiencyService.skill_for_game(session.game_type),
                         difficulty_level=ProficiencyLevel(level_code),
-                        is_correct=score.correct_count >= total,
-                        score=min(100.0, 100.0 * score.correct_count / total),
+                        is_correct=correct >= total,
+                        score=100.0 * correct / total,
                         time_spent_seconds=duration_seconds,
                     )
                 ],
