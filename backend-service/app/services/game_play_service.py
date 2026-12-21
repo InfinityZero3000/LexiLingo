@@ -93,7 +93,8 @@ def attempt(
     if game_type in {"grammar_quiz", "fill_blank", "matching"} and "active_clover" in data:
         if data.pop("active_clover"):
             data["clover_rescues"] = [*data.get("clover_rescues", []), item_id]
-            return data, {**_resolve(data, item, False, answer), "rescued": True}
+            result = _resolve(data, item, False, answer, answered=bool(_norm(answer)))
+            return data, {**result, "rescued": True}
     if game_type in RETRY_GAMES:
         miss = {"resolved": False, "correct": False}
         if game_type == "matching":
@@ -349,7 +350,7 @@ def answered_ids(data: dict[str, Any]) -> set[str]:
         for item_id, done in (data.get("outcomes") or {}).items()
         # Sessions opened before `answered` existed: a give-up stored an empty answer.
         if item_id not in skipped
-        and done.get("answered", bool(done.get("correct") or done.get("answer")))
+        and done.get("answered", bool(done.get("correct") or _norm(done.get("answer"))))
     }
 
 

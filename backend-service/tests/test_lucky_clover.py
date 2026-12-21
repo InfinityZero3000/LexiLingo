@@ -404,7 +404,12 @@ async def test_skip_and_clover_rescue_the_actual_items_not_the_clients_choice(ro
     session.session_data, _ = play.attempt("grammar_quiz", data, "1", "wrong")
     result, _, lapse = await _complete(session, user_id, ["1", "1"])
     assert result.base_xp == expected_xp
-    assert result.correct_count == 0 and lapse.await_count == 3
+    assert result.correct_count == 0
+    assert result.total_count == 3
+    # A skip restores XP without evidence. A clover restores XP only,
+    # so the wrong answer on item 3 still counts for learning on either roll.
+    assert lapse.await_count == 2
+    assert {call.kwargs["correct_answer"] for call in lapse.await_args_list} == {"is", "am"}
     assert set(session.session_data["score_result"]["rescued_ids"]) == (
         {"2", "3"} if roll < 0.3 else {"2"}
     )

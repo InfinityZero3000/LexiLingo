@@ -301,6 +301,14 @@ def test_only_items_the_learner_answered_are_evidence():
     assert len(play.graded_answers(data)) == 6
 
 
+@pytest.mark.parametrize("game", ["grammar_quiz", "fill_blank", "matching"])
+@pytest.mark.parametrize("answer", ["", "   ", "wrong"])
+def test_clover_rescue_only_records_nonblank_attempts(game, answer):
+    data, result = play.attempt(game, _data(active_clover=True), "w", answer)
+    assert result["rescued"] and not result["correct"]
+    assert play.answered_ids(data) == ({"w"} if answer.strip() else set())
+
+
 def test_a_lost_hangman_word_is_evidence_and_a_swapped_pair_is_not():
     data = _data(max_lives=1)
     data, lost = play.attempt("hangman", data, "w", "z")
@@ -316,6 +324,7 @@ def test_a_session_opened_before_the_answered_flag_still_completes():
         "right": {"correct": True, "answer": "cat"},
         "wrong": {"correct": False, "answer": "kat"},
         "gave_up": {"correct": False, "answer": ""},
+        "blank": {"correct": False, "answer": "   "},
     })
     assert play.answered_ids(data) == {"right", "wrong"}
 
