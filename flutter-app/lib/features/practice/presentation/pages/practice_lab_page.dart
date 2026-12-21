@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../../ielts/presentation/pages/ielts_tests_page.dart'
@@ -241,43 +242,28 @@ class _PracticeLabHero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            Row(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 5,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 5,
-                    children: [
-                      Text('practiceLab.currentLevel'.tr(), style: style),
-                      Text(
-                        !known
-                            ? '—'
-                            : verified
-                            ? 'CEFR  $code'
-                            : 'profile.levelUnverifiedValue'.tr(
-                                namedArgs: {
-                                  'level': code,
-                                  'certified': profile.certifiedLevel,
-                                },
-                              ),
-                        style:
-                            (verified ? text.headlineSmall : text.titleMedium)
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
+                Text('practiceLab.currentLevel'.tr(), style: style),
+                Text(
+                  !known
+                      ? '—'
+                      : verified
+                      ? 'CEFR  $code'
+                      : 'profile.levelUnverifiedValue'.tr(
+                          namedArgs: {
+                            'level': code,
+                            'certified': profile.certifiedLevel,
+                          },
+                        ),
+                  style: (verified ? text.headlineSmall : text.titleMedium)
+                      ?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
                       ),
-                    ],
-                  ),
                 ),
-                if (verified && RegExp(r'^[ABC][12]$').hasMatch(code))
-                  Image.asset(
-                    'assets/badges/cefr-${code.toLowerCase()}.png',
-                    width: 78,
-                    height: 78,
-                    cacheWidth: 192,
-                    excludeFromSemantics: true,
-                  ),
               ],
             ),
             if (profile.isLoading)
@@ -360,15 +346,6 @@ class _SkillTile extends StatelessWidget {
   final bool compact, locked;
   final VoidCallback onTap;
 
-  String get art => switch (item.destination) {
-    PracticeLabDestination.vocabularyReview => 'common-vocabulary',
-    PracticeLabDestination.games => 'grammar-guardian',
-    PracticeLabDestination.news => 'reading-explorer',
-    PracticeLabDestination.podcast => 'listening-legend',
-    PracticeLabDestination.voicePractice => 'voice-pro',
-    PracticeLabDestination.lexi => 'writing-wizard',
-    PracticeLabDestination.mistakeNotebook => 'mistake-keeper',
-  };
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -402,12 +379,10 @@ class _SkillTile extends StatelessWidget {
           ),
       ],
     );
-    final icon = Image.asset(
-      'assets/badges/$art.png',
-      width: compact ? 42 : 56,
-      height: compact ? 42 : 56,
-      cacheWidth: 144,
-      excludeFromSemantics: true,
+    final icon = AppIconTile(
+      icon: item.icon,
+      color: item.color,
+      size: compact ? 40 : 48,
     );
     final caption = Text(
       locked ? 'practiceLab.premiumLockedSubtitle'.tr() : item.subtitleKey.tr(),
@@ -522,12 +497,10 @@ class _IeltsEntryCard extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              Image.asset(
-                'assets/badges/ielts-practice-scholar.png',
-                width: 58,
-                height: 58,
-                cacheWidth: 144,
-                excludeFromSemantics: true,
+              Icon(
+                Icons.assignment_outlined,
+                color: theme.colorScheme.onSecondaryContainer,
+                size: 32,
               ),
               Expanded(
                 child: Column(

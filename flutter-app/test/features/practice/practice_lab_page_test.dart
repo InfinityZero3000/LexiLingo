@@ -10,6 +10,7 @@ import 'package:lexilingo_app/features/level/data/datasources/proficiency_data_s
 import 'package:lexilingo_app/features/level/domain/entities/proficiency_entity.dart';
 import 'package:lexilingo_app/features/level/presentation/providers/proficiency_provider.dart';
 import 'package:lexilingo_app/features/practice/presentation/pages/practice_lab_page.dart';
+import 'package:lexilingo_app/features/practice/presentation/widgets/practice_lab_models.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/vocabulary_di.dart'
     as vocab_di;
@@ -254,6 +255,26 @@ void main() {
       expect(find.text('Recommended practice'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'a verified profile shows the level and each skill icon without badge art',
+    (tester) async {
+      await pumpLab(tester, _profile([]), width: 1440, height: 900);
+      expect(find.textContaining(RegExp(r'CEFR\s+A2')), findsOneWidget);
+      for (final item in buildPracticeLabItems()) {
+        expect(find.byIcon(item.icon), findsWidgets, reason: item.titleKey);
+      }
+      for (final image in tester.widgetList<Image>(find.byType(Image))) {
+        final provider = image.image;
+        final source = provider is ResizeImage
+            ? provider.imageProvider
+            : provider;
+        if (source is AssetImage) {
+          expect(source.assetName, isNot(startsWith('assets/badges/')));
+        }
+      }
+    },
+  );
 
   testWidgets('a self-selected level is never shown as an earned badge', (
     tester,
