@@ -52,4 +52,12 @@ void main() {
     ).readAsStringSync();
     expect(src.contains(".format(parsedDate).substring(0, 1)"), isFalse);
   });
+
+  test('the week does not repeat the header totals under their labels', () {
+    final src = File(
+      'lib/features/profile/presentation/widgets/profile_page/weekly_activity_section.dart',
+    ).readAsStringSync();
+    expect(src.contains("'profile.words'"), isFalse);
+    expect(src.contains("'profile.lessons'"), isFalse);
+  });
 }
