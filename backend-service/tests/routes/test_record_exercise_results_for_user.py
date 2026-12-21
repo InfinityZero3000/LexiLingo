@@ -11,6 +11,7 @@ from app.models.proficiency import (
     ExerciseAttempt,
     SkillDailyStat,
 )
+from app.models.progress import LessonAttempt, LessonCompletion, UserProgress
 from app.models.user import User
 from app.routes.proficiency import record_exercise_results_for_user
 from app.services.proficiency_service import LEVEL_DIFFICULTY_MULTIPLIER
@@ -27,6 +28,9 @@ async def db_session():
         UserLevelHistory.__table__,
         ExerciseAttempt.__table__,
         SkillDailyStat.__table__,
+        LessonCompletion.__table__,
+        LessonAttempt.__table__,
+        UserProgress.__table__,
     ]
     async with engine.begin() as connection:
         await connection.run_sync(

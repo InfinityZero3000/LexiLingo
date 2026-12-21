@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, func, and_, desc, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.lessons_completed import count_completed_lessons
 from app.services.streak_state import effective_streak_days
 from app.services.lesson_unlock import playable_lesson_ids
 
@@ -332,16 +333,7 @@ class ProgressCRUD:
         )
         row = progress_result.one()
 
-        # Second query: passed lesson count (separate table)
-        lessons_result = await db.execute(
-            select(func.count(LessonCompletion.id)).where(
-                and_(
-                    LessonCompletion.user_id == user_id,
-                    LessonCompletion.is_passed == True,
-                )
-            )
-        )
-        lessons_completed = lessons_result.scalar() or 0
+        lessons_completed = await count_completed_lessons(db, user_id)
 
         # The account's own totals. Summing course XP left out games, reviews and
         # quests, and the streaks and achievements were hardcoded to zero.
