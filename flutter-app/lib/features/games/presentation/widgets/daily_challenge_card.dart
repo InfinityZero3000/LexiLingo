@@ -31,12 +31,12 @@ class DailyChallengeCard extends StatelessWidget {
             Row(
               spacing: 10,
               children: [
-                Image.asset(
-                  'assets/badges/challenge-crusher.png',
-                  height: 46,
-                  width: 46,
-                  cacheWidth: 120,
-                  excludeFromSemantics: true,
+                Icon(
+                  claimed
+                      ? Icons.task_alt_rounded
+                      : Icons.track_changes_rounded,
+                  size: 28,
+                  color: theme.colorScheme.primary,
                 ),
                 Expanded(
                   child: Text(
