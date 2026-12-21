@@ -43,6 +43,8 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   bool _quizSubmitted = false;
   bool _isSubmittingQuiz = false;
   int _quizScore = 0;
+  int _quizXpAwarded = 0;
+  int _quizGeneration = 0;
   String? _quizError;
 
   // ── Getters ──
@@ -63,7 +65,8 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   /// Graded on the server: the quiz reaches the app without its answer key.
   int get quizScore => _quizSubmitted ? _quizScore : 0;
 
-  int get quizTotal => _currentQuiz?.totalQuestions ?? 0;
+  int get quizTotal => _currentQuiz?.questions.length ?? 0;
+  int get quizXpAwarded => _quizXpAwarded;
 
   // ── Actions ──
 
@@ -154,6 +157,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
 
   /// Load quiz for an article.
   Future<void> loadQuiz(String articleId, {NewsArticle? article}) async {
+    final generation = ++_quizGeneration;
     _isLoadingQuiz = true;
     _currentQuiz = null;
     _currentQuizArticleId = articleId;
@@ -162,6 +166,7 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     _quizSubmitted = false;
     _isSubmittingQuiz = false;
     _quizScore = 0;
+    _quizXpAwarded = 0;
     _quizError = null;
     notifyListeners();
 
@@ -172,12 +177,12 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
       );
       // Closing the screen or opening another article's quiz while this was
       // in flight must not let the late answer overwrite the newer state.
-      if (_currentQuizArticleId != articleId) return;
+      if (generation != _quizGeneration) return;
       _currentQuiz = quiz;
     } catch (e) {
       debugPrint('Failed to load quiz: $e');
     } finally {
-      if (_currentQuizArticleId == articleId) {
+      if (generation == _quizGeneration) {
         _isLoadingQuiz = false;
         notifyListeners();
       }
@@ -186,7 +191,14 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
 
   /// Record answer for a quiz question.
   void answerQuestion(int questionId, int selectedIndex) {
-    if (_quizSubmitted) return;
+    if (_quizSubmitted || _isSubmittingQuiz) return;
+    final valid = _currentQuiz?.questions.any(
+      (q) =>
+          q.id == questionId &&
+          selectedIndex >= 0 &&
+          selectedIndex < q.options.length,
+    );
+    if (valid != true) return;
     _answers[questionId] = selectedIndex;
     notifyListeners();
   }
@@ -196,8 +208,12 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
   /// what reveals each right answer and explanation.
   Future<void> submitQuiz() async {
     final quiz = _currentQuiz;
-    final articleId = _currentQuizArticleId;
+    final generation = _quizGeneration;
     if (quiz == null || _quizSubmitted || _isSubmittingQuiz) return;
+    if (quiz.questions.isEmpty ||
+        !quiz.questions.every((q) => _answers.containsKey(q.id))) {
+      return;
+    }
     _isSubmittingQuiz = true;
     _quizError = null;
     notifyListeners();
@@ -208,11 +224,22 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
         cefrLevel: _currentQuizArticle?.cefrLevel,
       );
       // Closing the screen or opening another quiz meanwhile wins.
-      if (_currentQuizArticleId != articleId || _currentQuiz != quiz) return;
+      if (generation != _quizGeneration) return;
       final byId = {
         for (final r in (graded['results'] as List? ?? const []))
           if (r is Map) '${r['question_id']}': r,
       };
+      // A replay may return different selections: the first graded answers win.
+      for (final q in quiz.questions) {
+        final row = byId['${q.id}'];
+        if (row == null || !row.containsKey('selected_index')) continue;
+        final selected = (row['selected_index'] as num?)?.toInt();
+        if (selected != null && selected >= 0 && selected < q.options.length) {
+          _answers[q.id] = selected;
+        } else {
+          _answers.remove(q.id);
+        }
+      }
       _currentQuiz = quiz.withQuestions([
         for (final q in quiz.questions)
           if (byId['${q.id}'] case final Map r)
@@ -224,18 +251,31 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
             q,
       ]);
       _quizScore = (graded['score'] as num?)?.toInt() ?? 0;
+      final replay = graded['already_completed'] == true;
+      _quizXpAwarded = replay
+          ? 0
+          : (graded['xp_awarded'] as num?)?.toInt() ?? 0;
       _quizSubmitted = true;
-      _recordSubmittedMistakes();
+      if (!replay) unawaited(_recordSubmittedMistakes());
     } catch (e) {
-      _quizError = userErrorText(e);
+      if (generation == _quizGeneration) _quizError = userErrorText(e);
     } finally {
-      _isSubmittingQuiz = false;
-      notifyListeners();
+      if (generation == _quizGeneration) {
+        _isSubmittingQuiz = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Reset quiz state.
   void resetQuiz() {
+    _clearQuiz();
+    notifyListeners();
+  }
+
+  void _clearQuiz() {
+    _quizGeneration++;
+    _isLoadingQuiz = false;
     _currentQuiz = null;
     _currentQuizArticleId = null;
     _currentQuizArticle = null;
@@ -243,8 +283,8 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     _quizSubmitted = false;
     _isSubmittingQuiz = false;
     _quizScore = 0;
+    _quizXpAwarded = 0;
     _quizError = null;
-    notifyListeners();
   }
 
   /// Clear all state.
@@ -271,7 +311,9 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     return null;
   }
 
-  void _recordSubmittedMistakes() {
+  Future<void> _recordSubmittedMistakes() async {
+    final epoch = resetEpoch;
+    final answers = Map.of(_answers);
     final quiz = _currentQuiz;
     if (quiz == null) return;
 
@@ -280,7 +322,11 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     final sourceTitle = article?.title ?? 'News quiz';
 
     for (final question in quiz.questions) {
-      final selectedIndex = _answers[question.id];
+      if (!question.isGraded ||
+          question.correctIndex >= question.options.length) {
+        continue;
+      }
+      final selectedIndex = answers[question.id];
       if (selectedIndex == null || selectedIndex == question.correctIndex) {
         continue;
       }
@@ -291,8 +337,10 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
         question.correctIndex,
       );
 
-      unawaited(
-        _mistakeRepository.saveMistake(
+      // Each write replaces the notebook snapshot. Keep writes in order.
+      if (epoch != resetEpoch) return;
+      try {
+        await _mistakeRepository.saveMistake(
           MistakeNotebookEntry(
             id: MistakeNotebookEntry.buildId(
               sourceType: 'news_quiz',
@@ -309,8 +357,10 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
             skill: question.type.isEmpty ? 'reading' : question.type,
             createdAt: DateTime.now(),
           ),
-        ),
-      );
+        );
+      } catch (e) {
+        debugPrint('NewsProvider: could not save quiz mistake: $e');
+      }
     }
   }
 
@@ -323,18 +373,21 @@ class NewsProvider extends ChangeNotifier with ResetEpoch {
     bumpResetEpoch();
     _articles = [];
     _categories = [];
-    _currentQuiz = null;
-    _currentQuizArticleId = null;
-    _currentQuizArticle = null;
+    _clearQuiz();
     _isLoading = false;
-    _isLoadingQuiz = false;
+
     _error = null;
     _selectedCategory = 'general';
     _selectedLevel = null;
     _currentPage = 0;
     _query = null;
-    _answers = {};
-    _quizSubmitted = false;
+
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _quizGeneration++;
+    super.dispose();
   }
 }
