@@ -85,6 +85,7 @@ void main() {
     double width = 375,
     double height = 812,
     double textScale = 1,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -102,6 +103,7 @@ void main() {
             create: (_) =>
                 ProficiencyProvider(dataSource: _DataSource(profile)),
             child: MaterialApp(
+              theme: theme,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(
                   context,
@@ -185,6 +187,35 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final brightness in Brightness.values) {
+    testWidgets('level panel follows the $brightness color scheme', (
+      tester,
+    ) async {
+      final theme = ThemeData(
+        brightness: brightness,
+        colorSchemeSeed: Colors.indigo,
+      );
+      await pumpLab(
+        tester,
+        _profile([_score(SkillType.reading, score: 30, exercises: 9)]),
+        theme: theme,
+      );
+
+      final level = find.textContaining(RegExp(r'CEFR\s+A2'));
+      final panel = find
+          .ancestor(of: level, matching: find.byType(Material))
+          .first;
+      final colors = theme.colorScheme;
+      expect(tester.widget<Material>(panel).color, colors.surface);
+      expect(tester.widget<Text>(level).style?.color, colors.onSurface);
+      expect(
+        tester.widget<Text>(find.text('Focus skills')).style?.color,
+        colors.onSurface,
+      );
+      expect(tester.widget<Text>(find.text('1')).style?.color, colors.primary);
+    });
+  }
 
   testWidgets('measured weaknesses show their real count', (tester) async {
     await pumpLab(

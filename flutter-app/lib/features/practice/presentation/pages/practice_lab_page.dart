@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -227,20 +228,22 @@ class _PracticeLabHero extends StatelessWidget {
   final ProficiencyProvider profile;
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
+    final colors = theme.colorScheme;
     final code = profile.levelCode.toUpperCase();
     final known = profile.profile.userId.isNotEmpty;
     final verified = known && profile.levelVerified;
     final count = profile.weakestSkills.length;
-    final style = text.bodySmall?.copyWith(color: const Color(0xffd5f7fa));
+    final style = text.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     return Material(
-      color: const Color(0xff094c59),
-      borderRadius: BorderRadius.circular(24),
+      color: colors.surface,
+      borderRadius: AppRadius.xlAll,
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
+          spacing: AppSpacing.md,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,7 +264,7 @@ class _PracticeLabHero extends StatelessWidget {
                   style: (verified ? text.headlineSmall : text.titleMedium)
                       ?.copyWith(
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: colors.onSurface,
                       ),
                 ),
               ],
@@ -271,31 +274,31 @@ class _PracticeLabHero extends StatelessWidget {
             else if (profile.errorMessage != null)
               TextButton(
                 onPressed: () => profile.loadProfile(),
-                child: Text('common.retry'.tr(), style: style),
+                child: Text('common.retry'.tr()),
               )
             else if (count == 0)
               Text('practiceLab.noFocusHint'.tr(), style: style)
             else ...[
-              const Divider(height: 1, color: Colors.white24),
+              Divider(height: 1, color: colors.outlineVariant),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.track_changes_rounded,
-                    color: Color(0xffa9f3d0),
+                    color: colors.primary,
                     size: 22,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'practiceLab.recommended'.tr(),
-                      style: text.titleSmall?.copyWith(color: Colors.white),
+                      style: text.titleSmall?.copyWith(color: colors.onSurface),
                     ),
                   ),
                   Text(
                     '$count',
                     style: text.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: const Color(0xffa9f3d0),
+                      color: colors.primary,
                     ),
                   ),
                 ],
