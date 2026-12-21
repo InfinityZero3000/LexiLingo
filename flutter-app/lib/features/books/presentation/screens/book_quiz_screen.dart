@@ -191,15 +191,15 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Image.asset(
-                  'assets/badges/reading-explorer.png',
-                  width: wide ? 68 : 44,
-                  excludeFromSemantics: true,
-                ),
-                if (title != null && title.isNotEmpty) ...[
-                  const SizedBox(width: 12),
+            if (title != null && title.isNotEmpty) ...[
+              Row(
+                children: [
+                  Icon(
+                    Icons.menu_book_rounded,
+                    size: 20,
+                    color: colors.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       title,
@@ -211,9 +211,9 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
                     ),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 12),
+            ],
             Text(
               question.question,
               style: theme.textTheme.titleLarge?.copyWith(
