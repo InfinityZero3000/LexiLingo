@@ -231,6 +231,16 @@ class ExerciseResult(BaseModel):
     question_format: Optional[str] = None
 
 
+class GradedBatch(ExerciseResult):
+    """Several answers the server graded for one skill, such as a lesson or a game round.
+
+    Server-only: request bodies are parsed as ``ExerciseResult``, which has no counts.
+    ``score`` is the share answered correctly, 0-100.
+    """
+    answered_count: int = Field(..., ge=1)
+    correct_count: int = Field(..., ge=0)
+
+
 class UpdateProficiencyRequest(BaseModel):
     """Request to update proficiency based on exercise results."""
     user_id: str

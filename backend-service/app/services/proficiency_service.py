@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from app.schemas.proficiency import (
     LEVEL_THRESHOLDS,
     ExerciseResult,
+    GradedBatch,
     LevelCheckResponse,
     ProficiencyAssessmentResult,
     ProficiencyLevel,
@@ -102,6 +103,13 @@ def is_objective_evidence(result: ExerciseResult) -> bool:
 
 def counts_as_exercise(exercise: ExerciseResult) -> bool:
     return exercise.exercise_type not in UNCOUNTED_EXERCISE_TYPES
+
+
+def answer_counts(exercise: ExerciseResult) -> tuple[int, int]:
+    """(answered, correct): a batch counts every question in it, anything else is one answer."""
+    if isinstance(exercise, GradedBatch):
+        return exercise.answered_count, exercise.correct_count
+    return 1, int(exercise.is_correct)
 
 
 def evidence_ceiling(level: ProficiencyLevel) -> float:
@@ -338,15 +346,19 @@ class ProficiencyService:
             # the top of the item's level. The raw 0-100 was the target before,
             # so 200 correct A1 answers took a B1 learner to 99.8.
             target = exercise.score / 100.0 * evidence_ceiling(exercise.difficulty_level)
-            if target < score:
-                # The item is easy for this learner: a good answer says nothing
-                # new, a weak one says as much as it fell short.
-                step *= max(0.0, 1.0 - exercise.score / EASY_ITEM_EXPECTED_SCORE)
-            score += step * (target - score)
+            # One step per question, towards the batch's own share of right
+            # answers, so the order of the questions does not matter.
+            for _ in range(answer_counts(exercise)[0]):
+                weight = step
+                if target < score:
+                    # The item is easy for this learner: a good answer says nothing
+                    # new, a weak one says as much as it fell short.
+                    weight *= max(0.0, 1.0 - exercise.score / EASY_ITEM_EXPECTED_SCORE)
+                score += weight * (target - score)
 
         score = max(0.0, min(100.0, score))
         confidence = ProficiencyService._score_confidence(
-            prior_exercises + sum(1 for e in skill_exercises if counts_as_exercise(e))
+            prior_exercises + sum(answer_counts(e)[0] for e in skill_exercises if counts_as_exercise(e))
         )
         return round(score, 2), confidence
 

@@ -35,12 +35,14 @@ from app.models.proficiency import (
 from app.schemas.proficiency import (
     ProficiencyLevel,
     ExerciseResult,
+    GradedBatch,
     SkillType,
 )
 from app.services.proficiency_service import (
     LEVEL_DIFFICULTY_MULTIPLIER,
     UNMEASURED_SKILLS,
     ProficiencyService,
+    answer_counts,
     counts_as_exercise,
     is_objective_evidence,
 )
@@ -410,12 +412,14 @@ async def _roll_up_daily_stats(
             exercise.skill.value,
             {"attempts": 0, "correct": 0, "score_sum": 0.0, "difficulty_sum": 0.0},
         )
-        bucket["attempts"] += 1
         if not is_objective_evidence(exercise):
+            bucket["attempts"] += 1
             continue
-        bucket["correct"] += 1 if exercise.is_correct else 0
-        bucket["score_sum"] += exercise.score
-        bucket["difficulty_sum"] += LEVEL_DIFFICULTY_MULTIPLIER.get(
+        answered, correct = answer_counts(exercise)
+        bucket["attempts"] += answered
+        bucket["correct"] += correct
+        bucket["score_sum"] += exercise.score * answered
+        bucket["difficulty_sum"] += answered * LEVEL_DIFFICULTY_MULTIPLIER.get(
             exercise.difficulty_level, 1.0
         )
 
@@ -531,7 +535,12 @@ async def record_exercise_results_for_user(
     # Each one is an LLM turn on ai-service, and the batch is client-sized: 50
     # wrong answers in one request were 50 concurrent Groq calls, for a column
     # (learner_errors.error_type) nothing reads yet.
-    incorrect_exercises = [exercise for exercise in evidence if not exercise.is_correct]
+    # A batch has no single wrong answer to file: its questions were stored one by
+    # one (QuestionAttempt, or learner_errors by the game route).
+    incorrect_exercises = [
+        exercise for exercise in evidence
+        if not exercise.is_correct and not isinstance(exercise, GradedBatch)
+    ]
     diagnosed_error_types = list(
         await asyncio.gather(
             *(_diagnose_or_none(exercise) for exercise in incorrect_exercises[:MAX_DIAGNOSED_PER_CALL])
@@ -596,11 +605,18 @@ async def record_exercise_results_for_user(
                     exercise.concept_id,
                 )
 
+    # Locked from here to the commit: the totals and scores below are read, added to
+    # and written back, so two completions at once would lose one. After the diagnosis
+    # calls above, so no lock is held across the network.
+    await db.flush()
+    await db.refresh(profile, with_for_update=True)
+
     # Update profile statistics: graded exercises only, since volume and
     # accuracy are exam-gate inputs (see UNCOUNTED_EXERCISE_TYPES).
     counted = [r for r in evidence if counts_as_exercise(r)]
-    correct_count = sum(1 for r in counted if r.is_correct)
-    profile.total_exercises_completed = (profile.total_exercises_completed or 0) + len(counted)
+    answered_count = sum(answer_counts(r)[0] for r in counted)
+    correct_count = sum(answer_counts(r)[1] for r in counted)
+    profile.total_exercises_completed = (profile.total_exercises_completed or 0) + answered_count
     profile.total_correct_exercises = (profile.total_correct_exercises or 0) + correct_count
     
     # Update skill scores
@@ -643,8 +659,8 @@ async def record_exercise_results_for_user(
         skill_score.score = new_score
         skill_score.confidence = confidence
         counted_skill = [r for r in skill_results if counts_as_exercise(r)]
-        skill_score.exercises_completed = (skill_score.exercises_completed or 0) + len(counted_skill)
-        skill_score.correct_exercises = (skill_score.correct_exercises or 0) + sum(1 for r in counted_skill if r.is_correct)
+        skill_score.exercises_completed = (skill_score.exercises_completed or 0) + sum(answer_counts(r)[0] for r in counted_skill)
+        skill_score.correct_exercises = (skill_score.correct_exercises or 0) + sum(answer_counts(r)[1] for r in counted_skill)
         skill_score.last_updated = datetime.now(timezone.utc)
         
         skill_updates[skill_type.value] = {
