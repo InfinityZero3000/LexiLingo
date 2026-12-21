@@ -33,6 +33,7 @@ if Celery is not None:
             "app.tasks.notification_campaign",
             "app.tasks.nurture",
             "app.tasks.ops_errors",
+            "app.tasks.productive_grading",
             "app.tasks.ranking_agent",
             "app.tasks.reminders",
             "app.tasks.skill_history",
@@ -138,6 +139,15 @@ if Celery is not None:
             "schedule": crontab(hour=2, minute=45),
         },
         # Gem history older than a year; balance and totals live on the wallet.
+        # Raw shadow grades are kept 180 days; productive_grade_daily_stats carries the long term.
+        "prune-productive-grades": {
+            "task": "app.tasks.productive_grading.prune_productive_grades",
+            "schedule": crontab(hour=3, minute=20),
+        },
+        "check-productive-grading-health": {
+            "task": "app.tasks.productive_grading.check_productive_grading_health",
+            "schedule": crontab(minute=35),
+        },
         "prune-wallet-transactions": {
             "task": "app.tasks.wallet_history.prune_wallet_transactions",
             "schedule": crontab(hour=3, minute=5),

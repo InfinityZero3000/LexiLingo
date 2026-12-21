@@ -10,8 +10,6 @@ samples before 2% can be shown; a small sample reports 'inconclusive' rather tha
 from __future__ import annotations
 
 import hashlib
-import math
-from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -26,6 +24,7 @@ from app.models.progress import LessonAttempt, QuestionAttempt
 from app.models.rbac import Role
 from app.models.user import User
 from app.services.learning_effectiveness_eval import bootstrap_mean_ci, wilson_interval
+from app.services.productive_grade_stats import skill_of_grade
 
 WRITING_CRITERIA = ("task_fulfilment", "coherence", "grammar", "vocabulary")
 MAX_TOTAL = 3 * len(WRITING_CRITERIA)
@@ -35,16 +34,6 @@ GATE_KAPPA = 0.70
 GATE_FALSE_PASS = 0.02
 MIN_LABELLED = 60
 MAX_RATER_GAP = 2
-
-
-@dataclass(frozen=True, slots=True)
-class GradeRow:
-    skill: str
-    cefr: str
-    score: float | None
-    abstain: bool
-    reason: str | None
-    passed: bool | None
 
 
 def quadratic_weighted_kappa(a: Sequence[int], b: Sequence[int], low: int, high: int) -> float | None:
@@ -160,49 +149,8 @@ def agreement_report(items: Sequence[LabelledItem], seed: int = 42) -> Agreement
     )
 
 
-def coverage_report(rows: Sequence[GradeRow]) -> dict[str, Any]:
-    abstained = [r for r in rows if r.abstain]
-    graded = [r for r in rows if not r.abstain and r.score is not None]
-    low, high = wilson_interval(len(abstained), len(rows))
-    by_cell: dict[tuple[str, str], list[float]] = defaultdict(list)
-    for r in graded:
-        by_cell[(r.skill, r.cefr)].append(r.score)  # type: ignore[arg-type]
-    return {
-        "n": len(rows),
-        "graded": len(graded),
-        "abstained": len(abstained),
-        "abstain_rate": len(abstained) / len(rows) if rows else None,
-        "abstain_ci": [low, high] if rows else None,
-        "abstain_reasons": dict(Counter(r.reason or "unknown" for r in abstained)),
-        "by_skill_cefr": [
-            {
-                "skill": skill,
-                "cefr": cefr,
-                "n": len(scores),
-                "mean_score": sum(scores) / len(scores),
-                "pass_rate": sum(1 for s in scores if s >= PASS_SCORE) / len(scores),
-            }
-            for (skill, cefr), scores in sorted(by_cell.items())
-        ],
-    }
-
-
 def pseudonym(user_id: object, salt: str) -> str:
     return hashlib.sha256(f"{salt}:{user_id}".encode()).hexdigest()[:12]
-
-
-def row_from_grade(skill: str, cefr: str, grade: dict[str, Any]) -> GradeRow:
-    abstain = bool(grade.get("abstain"))
-    score = grade.get("score")
-    valid = isinstance(score, (int, float)) and not isinstance(score, bool) and math.isfinite(score)
-    return GradeRow(
-        skill=skill,
-        cefr=cefr,
-        score=float(score) if valid and not abstain else None,
-        abstain=abstain or not valid,
-        reason=grade.get("abstain_reason") if abstain else (None if valid else "invalid_score"),
-        passed=bool(grade.get("pass")) if valid and not abstain else None,
-    )
 
 
 def _real_learners():
@@ -236,7 +184,7 @@ async def load_graded_attempts(db: AsyncSession, since: datetime, until: datetim
         exercise = next(
             (e for e in exercises or [] if isinstance(e, dict) and str(e.get("id")) == qa.question_id), {}
         )
-        skill = "speaking" if (grade.get("rubric_version") or "").startswith("read-aloud") else "writing"
+        skill = skill_of_grade(grade)
         out.append(
             {
                 "question_attempt_id": str(qa.id),
@@ -251,14 +199,6 @@ async def load_graded_attempts(db: AsyncSession, since: datetime, until: datetim
             }
         )
     return out
-
-
-async def productive_grading_report(db: AsyncSession, since: datetime, until: datetime) -> dict[str, Any]:
-    items = await load_graded_attempts(db, since, until)
-    rows = [row_from_grade(i["skill"], i["cefr"], i["grade"]) for i in items]
-    report = coverage_report(rows)
-    report["learners"] = len({i["user_id"] for i in items})
-    return report
 
 
 def asdict_report(report: AgreementReport) -> dict[str, Any]:

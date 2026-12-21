@@ -5,7 +5,7 @@ Extended for Phase 3: Smart Learning Engine & Spaced Repetition
 
 import uuid
 from datetime import datetime, date, timezone
-from sqlalchemy import String, Integer, Date, ForeignKey, Boolean, Float, Text, Index
+from sqlalchemy import String, Integer, Date, ForeignKey, Boolean, Float, Text, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -224,6 +224,28 @@ Index(
 )
 
 
+class ProductiveGradeDailyStat(Base):
+    """What shadow grading did each day, by (skill, CEFR level, outcome).
+
+    The monitoring source for the grader: bounded by days x skills x levels x a
+    short list of outcomes, never by how many answers were graded. ``outcome`` is
+    ``graded`` or an abstain reason (unknown reasons collapse into ``other``) or
+    ``skipped_cap``; counts add up under one UPSERT, so a replay cannot double a day.
+    """
+
+    __tablename__ = "productive_grade_daily_stats"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    skill: Mapped[str] = mapped_column(String(16), primary_key=True)
+    cefr: Mapped[str] = mapped_column(String(2), primary_key=True)
+    outcome: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+    n: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    passed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    score_sum: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    latency_ms_sum: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class QuestionAttempt(Base):
     """
     Phase 3: Individual question attempt tracking.
@@ -231,6 +253,15 @@ class QuestionAttempt(Base):
     """
     
     __tablename__ = "question_attempts"
+    __table_args__ = (
+        # The 180-day prune looks only at rows that still hold a grade.
+        Index(
+            "ix_question_attempts_productive_graded_at",
+            "productive_graded_at",
+            postgresql_where=text("productive_graded_at IS NOT NULL"),
+            sqlite_where=text("productive_graded_at IS NOT NULL"),
+        ),
+    )
     
     id: Mapped[uuid.UUID] = mapped_column(
         GUID(),

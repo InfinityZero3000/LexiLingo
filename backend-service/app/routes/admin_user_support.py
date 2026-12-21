@@ -3,7 +3,7 @@
 Reads are open to admins. Anything that moves money or premium is super admin
 only, needs a written reason, and is audited with that reason.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -15,14 +15,15 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_super_admin, require_permission
 from app.crud.gamification import ShopCRUD, WalletCRUD
-from app.models.gamification import UserWallet, WalletTransaction
-from app.models.games import XPTransaction
-from app.models.user import User
 from app.models.entitlement import UserEntitlement
+from app.models.games import XPTransaction
+from app.models.gamification import UserWallet, WalletTransaction
+from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.services.admin_audit import record_admin_action
 from app.services.entitlement_service import EntitlementService
 from app.services.gem_limits import reserve_gems
+from app.services.productive_grade_stats import user_grading_summary
 
 router = APIRouter(prefix="/admin/users", tags=["Admin - User Support"])
 
@@ -220,7 +221,7 @@ async def get_user_inventory(
 # ── Premium ───────────────────────────────────────────────────────────────
 
 def _entitlement_view(row: UserEntitlement | None) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     active = bool(
         row and row.status == "active" and (row.expires_at is None or _aware(row.expires_at) > now)
     )
@@ -238,7 +239,7 @@ def _entitlement_view(row: UserEntitlement | None) -> dict:
 
 
 def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 @router.get("/{user_id}/entitlements", response_model=ApiResponse[dict])
@@ -272,7 +273,7 @@ async def grant_user_premium(
     """Give premium for a fixed number of days, without touching a paid subscription."""
     await _user_or_404(db, user_id)
     row = await EntitlementService.get(db, user_id, PREMIUM)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if (
         row is not None
@@ -320,10 +321,21 @@ async def revoke_user_premium(
             detail="Only a premium granted by an admin can be revoked here",
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     row.status = "expired"
     row.expires_at = now
     row.synced_at = now
     record_admin_action(db, admin, "premium_revoke", "user", user_id, {"reason": data.reason}, request)
     await db.commit()
     return ApiResponse(success=True, message="Premium revoked", data=_entitlement_view(row))
+
+
+@router.get("/{user_id}/productive-grading", response_model=ApiResponse[dict])
+async def get_user_productive_grading(
+    user_id: UUID,
+    admin: User = Depends(require_permission("users:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Shadow grades of this learner's Writing and Speaking. Scores only, never the answer; not shown to the learner."""
+    await _user_or_404(db, user_id)
+    return ApiResponse(success=True, data=await user_grading_summary(db, user_id))

@@ -830,7 +830,7 @@ async def submit_answer(
 
     await db.commit()
     if shadow_request is not None:
-        background.add_task(grade_in_background, qa.id, shadow_request)
+        background.add_task(grade_in_background, qa.id, shadow_request, current_user.id)
     
     return ApiResponse(
         success=True,
@@ -901,7 +901,7 @@ async def submit_spoken_grade(
         audio=data,
         skill="speaking",
     )
-    background.add_task(grade_in_background, qa.id, request)
+    background.add_task(grade_in_background, qa.id, request, current_user.id)
     return {"accepted": True}
 
 
