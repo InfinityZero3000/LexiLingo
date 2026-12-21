@@ -23,7 +23,10 @@ class RecentBadgesSection extends StatefulWidget {
 class _RecentBadgesSectionState extends State<RecentBadgesSection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _badgeShineController;
-  bool _shinePlayed = false;
+  ScrollPosition? _scroll;
+  bool _tickerOn = true;
+  bool _inView = false;
+  bool _hasArt = false;
   static const _limit = 3;
   List<String> _pins = [];
   Set<String>? _selection;
@@ -48,7 +51,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
       _badgeShineController.reset();
-      _shinePlayed = false;
+      _inView = false;
       _pins = [];
       _selection = null;
       _saving = false;
@@ -61,33 +64,48 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != _scroll) {
+      _scroll?.removeListener(_shineWhenSeen);
+      _scroll = scroll?..addListener(_shineWhenSeen);
+    }
+    _tickerOn = TickerMode.of(context);
     if (FxPolicy.reduced(context) || FxPolicy.isLite) {
       _badgeShineController.stop();
-      _shinePlayed = true;
     }
+    _scheduleShine();
   }
 
   @override
   void dispose() {
+    _scroll?.removeListener(_shineWhenSeen);
     _badgeShineController.dispose();
     super.dispose();
   }
 
-  /// One sweep only: a looping shine repaints every badge on every frame for as
-  /// long as the tab is alive, which on the web makes the whole page stutter.
-  void _playShineOnce() {
-    if (_shinePlayed) return;
-    _shinePlayed = true;
-    final userId = widget.userId;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          userId == widget.userId &&
-          _selection == null &&
-          !FxPolicy.reduced(context) &&
-          !FxPolicy.isLite) {
-        _badgeShineController.forward();
-      }
-    });
+  void _scheduleShine() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _shineWhenSeen());
+
+  /// One sweep each time the showcase comes on screen. The profile page builds
+  /// below the fold too, and a looping shine would repaint it forever.
+  void _shineWhenSeen() {
+    if (!mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final center = box.localToGlobal(box.size.center(Offset.zero)).dy;
+    final inView =
+        _tickerOn &&
+        _hasArt &&
+        center > 0 &&
+        center < MediaQuery.sizeOf(context).height;
+    if (inView == _inView) return;
+    _inView = inView;
+    if (inView &&
+        _selection == null &&
+        !FxPolicy.reduced(context) &&
+        !FxPolicy.isLite) {
+      _badgeShineController.forward(from: 0);
+    }
   }
 
   // Generated badges paint their own sweep.
@@ -275,8 +293,10 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
                               .where((b) => !pins.contains(b.achievement.id))
                               .take(_limit - pins.length),
                         ];
-                  if (!editing && !_shinePlayed && visible.any(_hasImage)) {
-                    _playShineOnce();
+                  final hasArt = !editing && visible.any(_hasImage);
+                  if (hasArt != _hasArt) {
+                    _hasArt = hasArt;
+                    _scheduleShine();
                   }
                   return Wrap(
                     spacing: 6,

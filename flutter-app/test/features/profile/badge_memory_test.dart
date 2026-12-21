@@ -67,6 +67,7 @@ Widget _host({bool reduced = false, bool includeGenerated = false}) =>
           create: (_) => _Profile(includeGenerated),
           child: MediaQuery(
             data: MediaQueryData(
+              size: const Size(800, 600),
               devicePixelRatio: 3,
               disableAnimations: reduced,
             ),
@@ -148,5 +149,50 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox());
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the sweep waits until the showcase is scrolled into view', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChangeNotifierProvider<ProfileProvider>(
+            create: (_) => _Profile(false),
+            child: const SingleChildScrollView(
+              child: Column(
+                children: [
+                  SizedBox(height: 900),
+                  RecentBadgesSection(),
+                  SizedBox(height: 900),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ShaderMask), findsNothing);
+
+    Future<void> scrollTo(double offset) async {
+      tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position
+          .jumpTo(offset);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await scrollTo(700);
+    expect(find.byType(ShaderMask), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShaderMask), findsNothing);
+
+    await scrollTo(0);
+    await scrollTo(700);
+    expect(find.byType(ShaderMask), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 }
