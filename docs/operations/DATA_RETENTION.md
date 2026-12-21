@@ -40,6 +40,12 @@ Two things hold for every table below:
 question writes another. The heaviest per-action table after `exercise_attempts`: it stores `user_answer` and
 `correct_answer` as text.
 
+**Shadow-grade columns (2026-12-21):** `productive_grade` / `productive_graded_at` are cleared to NULL after 180 days by
+`prune_productive_grades` (daily 03:20 UTC, 5,000 rows a batch, partial index `ix_question_attempts_productive_graded_at`);
+the row and its `user_answer` stay under this section's own plan. What survives is `productive_grade_daily_stats`
+(day, skill, CEFR level, outcome; counts and sums only), bounded by days, not by answers. Export rater sheets
+(`scripts/productive_grade_labels.py export`) before a grade ages out.
+
 **Readers (all scoped to one `lesson_attempt_id`, never a time range):**
 - `routes/learning.py` start/resume: distinct answered `question_id`s of the open attempt.
 - `routes/learning.py` answer: the previous row for the same question (one answer per question).

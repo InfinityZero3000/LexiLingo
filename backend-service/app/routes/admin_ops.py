@@ -7,7 +7,7 @@ visible. Integration health and API quotas keep their own routes
 import asyncio
 import json
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -19,18 +19,19 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import require_permission
 from app.core.redis import RedisClient
-from app.services.backup_status import read_backup_status
-from app.services.schema_drift import check_schema_drift
 from app.models.content_agent import ContentAgentJob
 from app.models.product_event import ProductEvent
 from app.models.reminder import ReminderDelivery
 from app.models.user import User
+from app.services.backup_status import read_backup_status
+from app.services.productive_grade_stats import health_report
+from app.services.schema_drift import check_schema_drift
 
 router = APIRouter(prefix="/admin/ops", tags=["Admin - Operations"])
 
 
 def _since(days: int) -> datetime:
-    return datetime.now(timezone.utc) - timedelta(days=days)
+    return datetime.now(UTC) - timedelta(days=days)
 
 
 def _day(value) -> str:
@@ -182,6 +183,15 @@ def _ping_workers() -> list[str] | None:
     return sorted(replies)
 
 
+@router.get("/productive-grading")
+async def productive_grading_overview(
+    admin: User = Depends(require_permission("ops:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Shadow grading of Writing and Speaking: volume, abstain rate and reasons, pass rate, latency, alert thresholds."""
+    return await health_report(db)
+
+
 @router.get("/celery")
 async def celery_overview(admin: User = Depends(require_permission("ops:read"))):
     """Is the worker answering, is beat ticking, and when did each scheduled task last run."""
@@ -202,7 +212,7 @@ async def celery_overview(admin: User = Depends(require_permission("ops:read")))
         except Exception:
             entries = {}
 
-    report = build_task_report(entries, celery_app.conf.beat_schedule, datetime.now(timezone.utc))
+    report = build_task_report(entries, celery_app.conf.beat_schedule, datetime.now(UTC))
     return {
         "worker": {"reachable": workers is not None, "online": bool(workers), "nodes": workers or []},
         "beat_alive": report["beat_alive"],

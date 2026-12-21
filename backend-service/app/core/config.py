@@ -306,6 +306,8 @@ class Settings(BaseSettings):
     LEARNER_STATE_ENABLED: bool = False
     # off | shadow. Shadow stores the ai-service rubric grade of written lesson answers; nothing reads it yet.
     LESSON_PRODUCTIVE_GRADING_MODE: str = "off"
+    # Shadow gradings per UTC day; the rest are skipped so shadow cannot starve chat of Groq quota.
+    LESSON_PRODUCTIVE_GRADING_DAILY_CAP: int = 300
     # Per-learner cap on server-synthesised exercise/game audio; off until abuse shows up.
     TTS_RATE_LIMIT_ENABLED: bool = False
     TTS_RATE_LIMIT_PER_MINUTE: int = 30

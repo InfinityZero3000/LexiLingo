@@ -70,37 +70,68 @@ def test_request_carries_prompt_cefr_and_variants_without_blanks():
     assert request["item_revision"] == "1"
 
 
+@pytest.fixture(autouse=True)
+def _real_learner():
+    with patch.object(svc, "_is_test_account", autospec=True, return_value=False) as check:
+        yield check
+
+
+def _patches(session, grade_result, cap_reached=False):
+    return (
+        patch.object(svc, "grade_lesson_submission", autospec=True, return_value=grade_result),
+        patch.object(svc, "AsyncSessionLocal", return_value=session),
+        patch.object(svc, "daily_cap_reached", autospec=True, return_value=cap_reached),
+        patch.object(svc, "record_grade", autospec=True),
+        patch.object(svc, "record_skip", autospec=True),
+    )
+
+
 @pytest.mark.asyncio
-async def test_grade_is_stored_once():
+async def test_grade_is_stored_once_and_counted_once():
     row = _row()
     session = _FakeSession(row)
     graded = {"score": 72.0, "abstain": False}
-    with patch.object(
-        svc, "grade_lesson_submission", autospec=True
-    ) as grade, patch.object(svc, "AsyncSessionLocal", return_value=session):
-        grade.return_value = graded
+    grader, sessions, cap, record, skip = _patches(session, graded)
+    with grader, sessions, cap, record as record_mock, skip as skip_mock:
         await svc.grade_in_background(uuid4(), _REQUEST)
-        assert row.productive_grade == graded
+        assert row.productive_grade == {**graded, "skill": "writing"}
         assert isinstance(row.productive_graded_at, datetime)
         assert session.committed
+        record_mock.assert_awaited_once()
+        kwargs = record_mock.await_args.kwargs
+        assert kwargs["skill"] == "writing" and kwargs["cefr"] == "B1" and kwargs["latency_ms"] >= 0
+        skip_mock.assert_not_awaited()
 
         row.productive_grade = {"score": 10.0}
         session.committed = False
         await svc.grade_in_background(uuid4(), _REQUEST)
         assert row.productive_grade == {"score": 10.0}
         assert not session.committed
+        record_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_unreachable_grader_is_stored_as_abstention_not_a_score():
     row = _row()
-    with patch.object(
-        svc, "grade_lesson_submission", autospec=True
-    ) as grade, patch.object(svc, "AsyncSessionLocal", return_value=_FakeSession(row)):
-        grade.return_value = None
+    grader, sessions, cap, record, skip = _patches(_FakeSession(row), None)
+    with grader, sessions, cap, record as record_mock, skip:
         await svc.grade_in_background(uuid4(), _REQUEST)
     assert row.productive_grade["abstain"] is True
     assert row.productive_grade["abstain_reason"] == "grader_unreachable"
+    assert record_mock.await_args.kwargs["grade"]["abstain_reason"] == "grader_unreachable"
+
+
+@pytest.mark.asyncio
+async def test_daily_cap_skips_the_grader_and_counts_the_skip():
+    row = _row()
+    session = _FakeSession(row)
+    grader, sessions, cap, record, skip = _patches(session, {"score": 90.0}, cap_reached=True)
+    with grader as grader_mock, sessions, cap, record as record_mock, skip as skip_mock:
+        await svc.grade_in_background(uuid4(), _REQUEST)
+    grader_mock.assert_not_awaited()
+    record_mock.assert_not_awaited()
+    skip_mock.assert_awaited_once()
+    assert row.productive_grade is None and session.committed
 
 
 def test_client_signature_matches_the_request_builder():
@@ -126,3 +157,24 @@ async def test_spoken_grade_route_is_inert_while_mode_is_off(
     )
     assert response.status_code == 202
     assert response.json() == {"accepted": False}
+
+
+@pytest.mark.asyncio
+async def test_test_accounts_are_never_graded(_real_learner):
+    _real_learner.return_value = True
+    grader, sessions, cap, record, skip = _patches(_FakeSession(_row()), {"score": 90.0})
+    with grader as grader_mock, sessions, cap, record as record_mock, skip as skip_mock:
+        await svc.grade_in_background(uuid4(), _REQUEST, uuid4())
+    grader_mock.assert_not_awaited()
+    record_mock.assert_not_awaited()
+    skip_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_course_level_the_grader_cannot_use_is_skipped_and_counted():
+    request = {**_REQUEST, "cefr": "Mixed"}
+    grader, sessions, cap, record, skip = _patches(_FakeSession(_row()), {"score": 90.0})
+    with grader as grader_mock, sessions, cap, record, skip as skip_mock:
+        await svc.grade_in_background(uuid4(), request, uuid4())
+    grader_mock.assert_not_awaited()
+    assert skip_mock.await_args.kwargs["outcome"] == "skipped_level"

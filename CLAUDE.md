@@ -297,6 +297,15 @@ the version that last wrote them, so mixed versions in one table are expected.
   as `productive_grading`. Only writing can be labelled: no audio is kept for read-aloud.
   Nothing reads the grade yet and `UNMEASURED_SKILLS` is unchanged: promote it to evidence (weight ~0.25, never into
   `weighted_overall` or the exam) only after it agrees with human labels on a held-out set.
+  **Monitoring is one bounded rollup**, `productive_grade_daily_stats` (day x skill x CEFR x outcome, ~tens of rows a day
+  however much is graded), written by `productive_grade_stats.record_grade` in the transaction that stores the grade;
+  `GET /admin/ops/productive-grading` (Ops Center), `productive_grading` in the learning-outcomes report and the hourly
+  `check_productive_grading_health` alert mail (same recipients as error reports; unreachable >= 20%, abstain 95% lower
+  bound > 40%, mean latency > 20 s, over the last 2 UTC days and 20+ gradings, 12 h cooldown) all read it. Raw grades on
+  `QuestionAttempt` are cleared after 180 days (`prune_productive_grades`); `GET /admin/users/{id}/productive-grading`
+  shows one learner's scores (never the answer, never to the learner). Seed/test accounts are never graded, a course level
+  that is not A1-C2 is counted as `skipped_level`, and `LESSON_PRODUCTIVE_GRADING_DAILY_CAP` (300) stops shadow from
+  starving chat of Groq quota (`skipped_cap`). Add a new abstain reason to `ABSTAIN_REASONS`, or it counts as `other`.
 - **An answer we cannot grade must not become evidence.** `short_writing_answer`
   is the learner's own words, so string equality marked correct answers wrong —
   and a wrong answer here does not just lower a score: it feeds

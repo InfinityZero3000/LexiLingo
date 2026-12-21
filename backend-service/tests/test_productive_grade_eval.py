@@ -6,13 +6,10 @@ import pytest
 
 from app.services.productive_grade_eval import (
     MIN_LABELLED,
-    GradeRow,
     LabelledItem,
     agreement_report,
-    coverage_report,
     mean_abs_error,
     quadratic_weighted_kappa,
-    row_from_grade,
 )
 from scripts.productive_grade_labels import (
     build_items,
@@ -68,25 +65,6 @@ def test_a_lenient_grader_fails_on_false_passes():
     assert report.gates["false_pass"] is False
     assert report.false_passes > 0
     assert report.verdict == "gate failed; keep shadow"
-
-
-def test_coverage_counts_abstentions_by_reason_and_scores_by_cell():
-    rows = [
-        row_from_grade("writing", "A2", {"score": 80.0, "pass": True}),
-        row_from_grade("writing", "A2", {"score": 40.0, "pass": False}),
-        row_from_grade("writing", "B1", {"abstain": True, "abstain_reason": "stuffing", "score": 0}),
-        row_from_grade("speaking", "A1", {"score": float("nan")}),
-    ]
-    report = coverage_report(rows)
-    assert (report["n"], report["graded"], report["abstained"]) == (4, 2, 2)
-    assert report["abstain_reasons"] == {"stuffing": 1, "invalid_score": 1}
-    cell = next(c for c in report["by_skill_cefr"] if c["cefr"] == "A2")
-    assert cell["mean_score"] == 60.0 and cell["pass_rate"] == 0.5
-
-
-def test_an_abstention_never_carries_a_score():
-    row = row_from_grade("writing", "A1", {"abstain": True, "abstain_reason": "timeout", "score": 55})
-    assert row == GradeRow("writing", "A1", None, True, "timeout", None)
 
 
 def _grade(score, abstain=False):
