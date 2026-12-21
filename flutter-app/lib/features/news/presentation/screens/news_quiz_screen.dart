@@ -156,10 +156,10 @@ class _NewsQuizScreenState extends State<NewsQuizScreen>
     final theme = Theme.of(context);
     return Row(
       children: [
-        Image.asset(
-          'assets/badges/news-explorer.png',
-          width: wide ? 68 : 46,
-          excludeFromSemantics: true,
+        Icon(
+          Icons.newspaper_rounded,
+          color: theme.colorScheme.primary,
+          size: wide ? 36 : 26,
         ),
         const SizedBox(width: 12),
         Expanded(
