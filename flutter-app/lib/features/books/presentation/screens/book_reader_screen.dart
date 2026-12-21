@@ -57,7 +57,8 @@ class BookReaderScreen extends StatefulWidget {
   State<BookReaderScreen> createState() => _BookReaderScreenState();
 }
 
-class _BookReaderScreenState extends State<BookReaderScreen> {
+class _BookReaderScreenState extends State<BookReaderScreen>
+    with WidgetsBindingObserver {
   ScrollController _scrollController = ScrollController(
     keepScrollOffset: false,
   );
@@ -95,6 +96,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _readingTime = ContentTimeTracker(
       source: 'book',
       sourceIdPrefix: 'read:${widget.book.id}',
@@ -110,6 +112,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _readingTime.stop();
     _dragScreen.dispose();
     _scrollController.dispose();
@@ -238,6 +241,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
       if (mounted) setState(() {});
     }
     return false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persistPosition();
   }
 
   void _persistPosition() {
