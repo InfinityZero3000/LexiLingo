@@ -235,11 +235,10 @@ class _Header extends StatelessWidget {
             : 124.0;
         final cover = ExcludeSemantics(
           child: book.coverUrl.isEmpty
-              ? Image.asset(
-                  'assets/badges/reading-scholar.png',
-                  width: width,
-                  height: width,
-                  cacheWidth: 420,
+              ? Icon(
+                  PhosphorIconsBold.bookOpenText,
+                  color: _onScrim,
+                  size: width * .58,
                 )
               : BookCover(book: book, width: width, height: width * 1.5),
         );
@@ -516,12 +515,10 @@ class _ProgressCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Image.asset(
-                  'assets/badges/reading-explorer.png',
-                  width: 38,
-                  height: 38,
-                  cacheWidth: 100,
-                  excludeFromSemantics: true,
+                Icon(
+                  Icons.auto_stories_rounded,
+                  size: 24,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
