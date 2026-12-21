@@ -5,6 +5,8 @@ import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_word_sheet.dart';
@@ -46,6 +48,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   bool _showQuizButton = false;
   String? _fullContent;
   bool _isLoadingFullContent = false;
+  bool _excerptOnly = false;
 
   @override
   void initState() {
@@ -85,10 +88,20 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               (_) => _syncProgress(),
             );
           } else {
-            if (mounted) setState(() => _isLoadingFullContent = false);
+            if (mounted) {
+              setState(() {
+                _isLoadingFullContent = false;
+                _excerptOnly = true;
+              });
+            }
           }
         } catch (_) {
-          if (mounted) setState(() => _isLoadingFullContent = false);
+          if (mounted) {
+            setState(() {
+              _isLoadingFullContent = false;
+              _excerptOnly = true;
+            });
+          }
         }
       });
     }
@@ -487,6 +500,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                                   : widget.article.description),
                           isDark,
                         ),
+                        if (_excerptOnly) _buildReadOriginal(),
                       ],
                     ),
                   ),
@@ -533,6 +547,47 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   // ──────────────────────────────────────
   //  Article Body with Tappable Words
   // ──────────────────────────────────────
+
+  Future<void> _openOriginal() async {
+    final uri = Uri.tryParse(widget.article.url);
+    final ok =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) AppNotifier.error('news.openOriginalFailed'.tr());
+  }
+
+  Widget _buildReadOriginal() {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'news.excerptOnly'.tr(),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: _openOriginal,
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(
+              'news.readOriginal'.tr(
+                args: [
+                  widget.article.sourceName.isNotEmpty
+                      ? widget.article.sourceName
+                      : Uri.tryParse(widget.article.url)?.host ?? '',
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildArticleBody(String rawText, bool isDark) {
     if (rawText.isEmpty) {
