@@ -40,10 +40,10 @@ class BookHero extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ContentBackdrop(
-                  url: book.coverUrl,
-                  fallback: BookJacket(title: book.title),
-                ),
+                if (book.coverUrl.trim().isEmpty)
+                  ColoredBox(color: Theme.of(context).colorScheme.surface)
+                else
+                  ContentBackdrop(url: book.coverUrl),
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: Row(
@@ -93,7 +93,7 @@ class _HeroCover extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: SizedBox.fromSize(
           size: BookHero._cover,
-          child: book.coverUrl.isEmpty
+          child: book.coverUrl.trim().isEmpty
               ? BookJacket(title: book.title)
               : ContentImage(
                   url: book.coverUrl,
@@ -115,6 +115,8 @@ class _HeroText extends StatelessWidget {
   Widget build(BuildContext context) {
     final reading = entry;
     final scheme = Theme.of(context).colorScheme;
+    final hasCover = book.coverUrl.trim().isNotEmpty;
+    final muted = hasCover ? const Color(0xE6FFFFFF) : scheme.onSurfaceVariant;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,7 +128,7 @@ class _HeroText extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Color(0xCCFFFFFF),
+            color: hasCover ? const Color(0xCCFFFFFF) : scheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
             letterSpacing: 1.6,
           ),
@@ -136,17 +138,20 @@ class _HeroText extends StatelessWidget {
           book.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: contentDisplay(context, size: 20, color: AppColors.onGradient),
+          style: contentDisplay(
+            context,
+            size: 20,
+            color: hasCover ? AppColors.onGradient : scheme.onSurface,
+          ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           book.author,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Color(0xE6FFFFFF),
-            height: 1.3,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: muted, height: 1.3),
         ),
         if (reading != null) ...[
           const SizedBox(height: AppSpacing.md),
@@ -156,7 +161,9 @@ class _HeroText extends StatelessWidget {
               value: reading.progress.readingProgress.clamp(0.0, 1.0),
               minHeight: 4,
               color: scheme.primary,
-              backgroundColor: const Color(0x40FFFFFF),
+              backgroundColor: hasCover
+                  ? const Color(0x40FFFFFF)
+                  : scheme.primaryContainer,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -168,7 +175,7 @@ class _HeroText extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
-            ).textTheme.bodySmall?.copyWith(color: Color(0xE6FFFFFF)),
+            ).textTheme.bodySmall?.copyWith(color: muted),
           ),
         ],
         const SizedBox(height: AppSpacing.md),
