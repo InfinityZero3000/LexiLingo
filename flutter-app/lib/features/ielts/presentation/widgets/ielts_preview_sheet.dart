@@ -30,21 +30,21 @@ class IeltsPreviewSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(test.title, style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'ielts.previewTitle'.tr(),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
             // The contents scroll on short screens; the start button stays in view.
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(test.title, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'ielts.previewTitle'.tr(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     if (hasSittingInProgress) ...[
                       const SizedBox(height: AppSpacing.md),
                       Container(
@@ -102,6 +102,7 @@ class IeltsPreviewSheet extends StatelessWidget {
                   hasSittingInProgress
                       ? 'ielts.previewContinue'.tr()
                       : 'ielts.previewStart'.tr(),
+                  textAlign: TextAlign.center,
                 ),
               ),
             ),
