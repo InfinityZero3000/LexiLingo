@@ -55,6 +55,17 @@ void main() {
       expect(find.text('Slow down'), findsOneWidget);
       expect(find.text('By someone'), findsOneWidget);
       expect(find.text('Listen'), findsOneWidget);
+      final colors = Theme.of(
+        tester.element(find.byType(ContentHero)),
+      ).colorScheme;
+      expect(
+        tester.widget<Text>(find.text('Slow down')).style?.color,
+        colors.onSurface,
+      );
+      expect(
+        tester.widget<Text>(find.text('By someone')).style?.color,
+        colors.onSurfaceVariant,
+      );
       expect(
         tester.getSize(find.byType(ContentHero)).height,
         ContentHero.height,

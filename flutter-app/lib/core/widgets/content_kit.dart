@@ -134,11 +134,15 @@ class ContentTopBar extends StatelessWidget {
     super.key,
     required this.title,
     required this.collapsed,
+    this.onArtwork = true,
     this.actionsBuilder,
   });
 
   final String title;
   final bool collapsed;
+
+  /// Whether the expanded bar sits over a darkened cover.
+  final bool onArtwork;
 
   /// Trailing widgets, given the icon colour that suits the current state.
   final List<Widget> Function(Color iconColor)? actionsBuilder;
@@ -146,7 +150,7 @@ class ContentTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final iconColor = collapsed ? scheme.onSurface : _onImage;
+    final iconColor = collapsed || !onArtwork ? scheme.onSurface : _onImage;
     return Positioned(
       top: 0,
       left: 0,
@@ -274,6 +278,11 @@ class ContentHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final url = imageUrl.trim().isNotEmpty
+        ? imageUrl.trim()
+        : fallbackImageUrl?.trim() ?? '';
+    final hasArtwork = url.isNotEmpty;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -284,23 +293,27 @@ class ContentHero extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ExcludeSemantics(
-                  child: ContentImage(
-                    url: imageUrl,
-                    fallbackUrl: fallbackImageUrl,
-                    fallbackIcon: fallbackIcon,
-                  ),
-                ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.2, 1],
-                      colors: [_imageFadeClear, _imageFadeDark],
+                if (!hasArtwork)
+                  ColoredBox(color: colors.surface)
+                else ...[
+                  ExcludeSemantics(
+                    child: ContentImage(
+                      url: url,
+                      fallbackUrl: fallbackImageUrl,
+                      fallbackIcon: fallbackIcon,
                     ),
                   ),
-                ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.2, 1],
+                        colors: [_imageFadeClear, _imageFadeDark],
+                      ),
+                    ),
+                  ),
+                ],
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -312,7 +325,9 @@ class ContentHero extends StatelessWidget {
                           eyebrow!.toUpperCase(),
                           style: Theme.of(context).textTheme.labelMedium
                               ?.copyWith(
-                                color: _onImageEyebrow,
+                                color: hasArtwork
+                                    ? _onImageEyebrow
+                                    : colors.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 1.6,
                               ),
@@ -323,7 +338,10 @@ class ContentHero extends StatelessWidget {
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: contentDisplay(context, color: _onImage),
+                        style: contentDisplay(
+                          context,
+                          color: hasArtwork ? _onImage : colors.onSurface,
+                        ),
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -332,7 +350,12 @@ class ContentHero extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: _onImageMuted, height: 1.4),
+                              ?.copyWith(
+                                color: hasArtwork
+                                    ? _onImageMuted
+                                    : colors.onSurfaceVariant,
+                                height: 1.4,
+                              ),
                         ),
                       ],
                       const SizedBox(height: 16),
