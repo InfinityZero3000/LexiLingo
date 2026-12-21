@@ -1,6 +1,7 @@
 """Game protocol 2: answers stay on the server and every attempt is graded there."""
 
 import random
+from datetime import datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -281,3 +282,62 @@ def test_matching_miss_after_a_lost_rescue_is_explicitly_unprotected():
     data, _ = play.attempt("matching", data, "other", "dog")
     _, replay = play.attempt("matching", data, "other", "cat")
     assert replay["correct"] and replay["replayed"]
+
+
+def test_only_items_the_learner_answered_are_evidence():
+    data = _data()
+    data["expected_items"] = [
+        {"id": i, "answer": "cat", "xp_value": 5, "reveal": {}}
+        for i in ("right", "wrong", "gave_up", "skipped", "blank", "never_seen")
+    ]
+    data, _ = play.attempt("spelling_bee", data, "right", "cat")
+    data, _ = play.attempt("spelling_bee", data, "wrong", "kat")
+    data, _ = play.give_up(data, "gave_up")
+    data, _ = play.give_up(data, "skipped")
+    data["skipped_items"] = ["skipped"]
+    data, _ = play.attempt("spelling_bee", data, "blank", " ")
+
+    assert play.answered_ids(data) == {"right", "wrong"}
+    assert len(play.graded_answers(data)) == 6
+
+
+def test_a_lost_hangman_word_is_evidence_and_a_swapped_pair_is_not():
+    data = _data(max_lives=1)
+    data, lost = play.attempt("hangman", data, "w", "z")
+    assert lost["resolved"] and not lost["correct"]
+    assert play.answered_ids(data) == {"w"}
+
+    data, _ = play.apply_powerup("matching", _data(), "pair_swap", None, random.Random(1))
+    assert play.answered_ids(data) == set()
+
+
+def test_a_session_opened_before_the_answered_flag_still_completes():
+    data = _data(outcomes={
+        "right": {"correct": True, "answer": "cat"},
+        "wrong": {"correct": False, "answer": "kat"},
+        "gave_up": {"correct": False, "answer": ""},
+    })
+    assert play.answered_ids(data) == {"right", "wrong"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answers", [0, 2])
+async def test_quitting_records_only_the_answered_questions(async_client, auth_headers, answers):
+    quiz = await _start(async_client, auth_headers, "grammar-quiz", count=5)
+    session = f"{BASE}/sessions/{quiz['session_id']}"
+    for question in quiz["questions"][:answers]:
+        await async_client.post(f"{session}/attempt", headers=auth_headers,
+                                json={"item_id": str(question["id"]), "answer": "nonsense"})
+    with patch("app.routes.games.record_learner_error", autospec=True) as errors, \
+         patch("app.routes.games.record_game_grammar_lapse", autospec=True) as lapses, \
+         patch("app.routes.games.record_exercise_results_for_user", autospec=True) as evidence, \
+         patch("app.routes.games.datetime", wraps=datetime) as clock:
+        clock.now.side_effect = lambda tz=None: datetime.now(tz) + timedelta(seconds=30)
+        done = await async_client.post(f"{session}/complete", headers=auth_headers, json={
+            "answers": [], "client_duration_seconds": 30,
+        })
+    assert done.status_code == 200, done.text
+    assert done.json()["total_count"] == len(quiz["questions"])
+    assert errors.await_count == answers
+    assert lapses.await_count <= answers
+    assert evidence.await_count == (1 if answers else 0)
