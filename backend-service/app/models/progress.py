@@ -444,6 +444,9 @@ class Streak(Base):
         return f"<Streak user={self.user_id} current={self.current_streak}>"
 
 
+DEFAULT_DAILY_GOAL_XP = 20
+
+
 class DailyActivity(Base):
     """
     Daily activity tracking for weekly progress charts.
@@ -478,7 +481,7 @@ class DailyActivity(Base):
     
     # Goal tracking
     daily_goal_met: Mapped[bool] = mapped_column(Boolean, default=False)
-    daily_goal_xp: Mapped[int] = mapped_column(Integer, default=20)  # Target XP for the day
+    daily_goal_xp: Mapped[int] = mapped_column(Integer, default=DEFAULT_DAILY_GOAL_XP)
     
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(

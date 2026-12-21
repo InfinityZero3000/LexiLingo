@@ -5,7 +5,7 @@ from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.gamification import LeaderboardEntry
-from app.models.progress import Streak, DailyActivity
+from app.models.progress import DEFAULT_DAILY_GOAL_XP, DailyActivity, Streak
 from app.models.learner_state import LearnerObservationEvent
 from app.core.cache import build_cache_key, delete_cached
 from app.services import check_achievements_for_user
@@ -73,6 +73,9 @@ async def get_or_create_daily_activity(
         lessons_completed=0,
         study_time_minutes=0,
         vocabulary_reviewed=0,
+        # Set here, not by the column default: that applies at flush, and the
+        # goal check below runs before it.
+        daily_goal_xp=DEFAULT_DAILY_GOAL_XP,
     )
     db.add(created)
     return created
@@ -172,7 +175,7 @@ async def record_daily_activity(
     daily.lessons_completed = (daily.lessons_completed or 0) + lessons_completed
     daily.study_time_minutes = (daily.study_time_minutes or 0) + study_time_minutes
     daily.vocabulary_reviewed = (daily.vocabulary_reviewed or 0) + vocabulary_reviewed
-    if daily.xp_earned >= (daily.daily_goal_xp or 0):
+    if daily.xp_earned >= (daily.daily_goal_xp or DEFAULT_DAILY_GOAL_XP):
         daily.daily_goal_met = True
     db.add(daily)
     await record_weekly_leaderboard_activity(
