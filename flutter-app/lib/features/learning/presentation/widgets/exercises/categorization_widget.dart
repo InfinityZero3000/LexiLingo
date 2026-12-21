@@ -81,6 +81,7 @@ class _CategorizationWidgetState extends State<CategorizationWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     final options = widget.exercise.options ?? [];
     final half = options.length ~/ 2;
     // Word i belongs to category i in the stored content — shuffle the bank so
@@ -323,7 +324,7 @@ class _CategorizationWidgetState extends State<CategorizationWidget> {
                         Icon(
                           Icons.drag_indicator,
                           size: 14,
-                          color: sel ? Colors.white : colors.textMuted,
+                          color: sel ? onPrimary : colors.textMuted,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -331,7 +332,7 @@ class _CategorizationWidgetState extends State<CategorizationWidget> {
                           style: Theme.of(context).textTheme.bodyMedium!
                               .copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: sel ? Colors.white : colors.textPrimary,
+                                color: sel ? onPrimary : colors.textPrimary,
                               ),
                         ),
                       ],

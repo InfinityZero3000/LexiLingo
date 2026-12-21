@@ -580,7 +580,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Theme.of(context).colorScheme.surface,
+                      color: Theme.of(context).colorScheme.onPrimary,
                     ),
                   )
                 : Icon(_isPlaying ? Icons.stop : Icons.volume_up),
@@ -593,7 +593,7 @@ class _VoicePracticeScreenState extends State<VoicePracticeScreen> {
             ),
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: AppColors.onGradient,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               minimumSize: const Size.fromHeight(50),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),

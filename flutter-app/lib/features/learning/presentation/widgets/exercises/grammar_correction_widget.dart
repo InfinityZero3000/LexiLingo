@@ -82,7 +82,7 @@ class GrammarCorrectionWidget extends StatelessWidget {
                   ),
                   child: Icon(
                     Icons.info_outline,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onPrimary,
                     size: 18,
                   ),
                 ),
@@ -179,6 +179,8 @@ class _GrammarTextInputState extends State<_GrammarTextInput> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final theme = Theme.of(context);
+    final onPrimary = theme.colorScheme.onPrimary;
     return Column(
       children: [
         TextField(
@@ -211,7 +213,7 @@ class _GrammarTextInputState extends State<_GrammarTextInput> {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: onPrimary,
               shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
               padding: const EdgeInsets.symmetric(
                 vertical: 14,
@@ -220,9 +222,10 @@ class _GrammarTextInputState extends State<_GrammarTextInput> {
             ),
             child: Text(
               'common.confirm'.tr(),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.bodyLarge!.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.brightness == Brightness.dark ? onPrimary : null,
+              ),
             ),
           ),
         ],

@@ -255,7 +255,8 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final primaryColor = AppColorRoles.primary(isDark);
     final primaryDeepColor = AppColorRoles.primaryDeep(isDark);
 
@@ -405,7 +406,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                       onPressed: _isSaving ? null : _saveProfile,
                       style: FilledButton.styleFrom(
                         backgroundColor: primaryColor,
-                        foregroundColor: AppColors.surfaceLight,
+                        foregroundColor: theme.colorScheme.onPrimary,
                         shape: RoundedRectangleBorder(
                           borderRadius: AppRadius.mdAll,
                         ),
@@ -426,8 +427,10 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                                 Flexible(
                                   child: Text(
                                     'profile.saveChanges'.tr(),
-                                    style: Theme.of(context).textTheme.bodyLarge
-                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark ? theme.colorScheme.onPrimary : null,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -714,7 +717,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                         },
                         style: FilledButton.styleFrom(
                           backgroundColor: primaryColor,
-                          foregroundColor: AppColors.surfaceLight,
+                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
                         ),
                         icon: const Icon(Icons.upload_file),
                         label: Text('profile.uploadFromDevice'.tr()),
@@ -818,7 +821,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                 backgroundColor: AppColorRoles.primary(
                   Theme.of(context).brightness == Brightness.dark,
                 ),
-                foregroundColor: AppColors.surfaceLight,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
@@ -1202,7 +1205,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                               : () => _sendVerificationEmail(user),
                           style: FilledButton.styleFrom(
                             backgroundColor: primaryColor,
-                            foregroundColor: AppColors.surfaceLight,
+                            foregroundColor: Theme.of(context).colorScheme.onPrimary,
                           ),
                           icon: _isSendingVerification
                               ? SizedBox.square(

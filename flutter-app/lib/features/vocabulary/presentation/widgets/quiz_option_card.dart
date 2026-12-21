@@ -39,7 +39,7 @@ class QuizOptionCard extends StatelessWidget {
       if (isCorrect) {
         borderColor = context.status.success;
         background = context.status.success.withValues(alpha: 0.12);
-        numberColor = Colors.white;
+        numberColor = context.status.onSuccess;
         numberBg = context.status.success;
         trailingIcon = Icons.check_circle_rounded;
         trailingColor = context.status.success;

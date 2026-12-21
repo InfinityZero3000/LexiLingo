@@ -171,7 +171,11 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: colors.primary,
-                  child: Icon(Icons.person, size: 20, color: Colors.white),
+                  child: Icon(
+                    Icons.person,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  ),
                 ),
               ],
             ),
@@ -207,6 +211,7 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
 
   Widget _buildBlankedLine(String line) {
     final colors = ExercisePalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final parts = line.split('{blank}');
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -223,7 +228,7 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
           width: 84,
           height: 36,
           decoration: BoxDecoration(
-            color: widget.isAnswered ? colors.primary : Colors.white,
+            color: widget.isAnswered ? colors.primary : scheme.surface,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             border: Border.all(
               color: colors.primary,
@@ -245,12 +250,12 @@ class _DialogueCompletionWidgetState extends State<DialogueCompletionWidget> {
             },
             style: Theme.of(context).textTheme.bodyLarge!.copyWith(
               fontWeight: FontWeight.w700,
-              color: widget.isAnswered ? Colors.white : colors.textPrimary,
+              color: widget.isAnswered ? scheme.onPrimary : colors.textPrimary,
             ),
             decoration: InputDecoration(
               hintText: kGapText,
               hintStyle: TextStyle(
-                color: colors.primary,
+                color: widget.isAnswered ? scheme.onPrimary : colors.primary,
                 fontWeight: FontWeight.w700,
               ),
               border: InputBorder.none,

@@ -21,6 +21,9 @@ class AppColors {
   static const Color skyBackground = Color(0xFFF2F7FD);
   static const Color skyBorder = Color(0xFFE1EAF5);
 
+  static const Color lessonInputLight = Color(0xFFFAFAFA);
+  static const MaterialColor vocabularyHintLight = Colors.blue;
+
   // ── Surfaces (cards, sheets, dialogs) ─────────────────────────────────────
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color surfaceDark = Color(0xFF243241);

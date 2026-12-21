@@ -96,7 +96,7 @@ class ExerciseOptionCard extends StatelessWidget {
       fg = scheme.onError;
     } else if (!isAnswered && isSelected) {
       bg = colors.primary;
-      fg = Colors.white;
+      fg = scheme.onPrimary;
     }
 
     final labelWidget = label == null
@@ -367,7 +367,7 @@ class CircleAudioButton extends StatelessWidget {
         text: text,
         audioUrl: audioUrl,
         size: size * 0.45,
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.onPrimary,
       ),
     );
   }

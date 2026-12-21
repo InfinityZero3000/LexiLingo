@@ -57,6 +57,8 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final theme = Theme.of(context);
+    final onPrimary = theme.colorScheme.onPrimary;
     final question = writingPrompt(widget.exercise.question);
     final parts = splitAroundQuote(question);
 
@@ -168,15 +170,16 @@ class _ShortWritingAnswerWidgetState extends State<ShortWritingAnswerWidget> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: onPrimary,
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                 padding: const EdgeInsets.symmetric(vertical: 15),
               ),
               child: Text(
                 'lesson.checkAnswer'.tr(),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.bodyLarge!.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.brightness == Brightness.dark ? onPrimary : null,
+                ),
               ),
             ),
           if (widget.isAnswered) ...[

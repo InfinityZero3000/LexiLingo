@@ -46,6 +46,14 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final inputFill = isDark
+        ? scheme.surfaceContainerHighest
+        : AppColors.lessonInputLight;
+    final inputOutline = isDark ? scheme.outlineVariant : AppColors.grey300;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -121,18 +129,18 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                             ? context.status.success
                             : Theme.of(context).colorScheme.error)
                         .withValues(alpha: 0.1)
-                  : Colors.grey[50],
+                  : inputFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 borderSide: BorderSide(
-                  color: Colors.grey[300]!,
+                  color: inputOutline,
                   width: AppBorderWidth.regular,
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 borderSide: BorderSide(
-                  color: Colors.grey[300]!,
+                  color: inputOutline,
                   width: AppBorderWidth.regular,
                 ),
               ),
@@ -150,7 +158,7 @@ class _LessonContentWidgetState extends State<LessonContentWidget> {
                       ? (widget.isCorrect!
                             ? context.status.success
                             : Theme.of(context).colorScheme.error)
-                      : Colors.grey[300]!,
+                      : inputOutline,
                   width: AppBorderWidth.regular,
                 ),
               ),

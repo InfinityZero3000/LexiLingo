@@ -129,7 +129,7 @@ class PronunciationScoreCard extends StatelessWidget {
                   onPressed: onTryAgain,
                   style: FilledButton.styleFrom(
                     backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: AppColors.onGradient,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.lg,
                       vertical: 10,

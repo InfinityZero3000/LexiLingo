@@ -46,6 +46,8 @@ class _DictationWidgetState extends State<DictationWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final theme = Theme.of(context);
+    final onPrimary = theme.colorScheme.onPrimary;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, AppSpacing.xl, 20, AppSpacing.lg),
       child: Column(
@@ -142,15 +144,16 @@ class _DictationWidgetState extends State<DictationWidget> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: colors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: onPrimary,
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                 padding: const EdgeInsets.symmetric(vertical: 15),
               ),
               child: Text(
                 'common.confirm'.tr(),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.bodyLarge!.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.brightness == Brightness.dark ? onPrimary : null,
+                ),
               ),
             ),
           ],
