@@ -2350,7 +2350,7 @@
     "noArticles": "No se encontraron artículos",
     "byAuthor": "Por {author}",
     "vocabularyToLearn": "Vocabulario para aprender",
-    "noContent": "No hay contenido disponible.",
+    "noContent": "No hay contenido disponible.",    "excerptOnly": "Este artículo solo se muestra como extracto.",    "readOriginal": "Leer el original en {}",    "openOriginalFailed": "No se pudo abrir el artículo original.",
     "takeQuiz": "Tomar prueba de comprensión",
     "dictionaryComingSoon": "La búsqueda de diccionario estará disponible en la Fase 6.",
     "saveWord": "guardar palabra",

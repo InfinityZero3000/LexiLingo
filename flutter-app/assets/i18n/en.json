@@ -2486,7 +2486,7 @@
     "noArticles": "No articles found",
     "byAuthor": "By {author}",
     "vocabularyToLearn": "Vocabulary to learn",
-    "noContent": "No content available.",
+    "noContent": "No content available.",    "excerptOnly": "This article is shown as an excerpt only.",    "readOriginal": "Read the original on {}",    "openOriginalFailed": "Could not open the original article.",
     "takeQuiz": "Take Comprehension Quiz",
     "dictionaryComingSoon": "Dictionary lookup will be available in Phase 6.",
     "saveWord": "Save Word",

@@ -2350,7 +2350,7 @@
     "noArticles": "記事が見つかりませんでした",
     "byAuthor": "投稿者：{author}",
     "vocabularyToLearn": "学ぶべき語彙",
-    "noContent": "利用可能なコンテンツはありません。",
+    "noContent": "利用可能なコンテンツはありません。",    "excerptOnly": "この記事は抜粋のみ表示しています。",    "readOriginal": "{} で元の記事を読む",    "openOriginalFailed": "元の記事を開けませんでした。",
     "takeQuiz": "理解度クイズに挑戦する",
     "dictionaryComingSoon": "辞書検索はフェーズ 6 で利用できるようになります。",
     "saveWord": "ワードを保存",

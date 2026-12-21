@@ -2350,7 +2350,7 @@
     "noArticles": "没有找到文章",
     "byAuthor": "由 {author} 提供",
     "vocabularyToLearn": "要学习的词汇",
-    "noContent": "无可用内容。",
+    "noContent": "无可用内容。",    "excerptOnly": "此文章仅显示摘录。",    "readOriginal": "在 {} 阅读原文",    "openOriginalFailed": "无法打开原文。",
     "takeQuiz": "参加理解测验",
     "dictionaryComingSoon": "字典查找将在第 6 阶段提供。",
     "saveWord": "保存单词",
