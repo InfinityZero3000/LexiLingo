@@ -601,6 +601,12 @@ async def record_exercise_results_for_user(
                     exercise.concept_id,
                 )
 
+    # Locked from here to the commit: the totals and scores below are read, added to
+    # and written back, so two completions at once would lose one. After the diagnosis
+    # calls above, so no lock is held across the network.
+    await db.flush()
+    await db.refresh(profile, with_for_update=True)
+
     # Update profile statistics: graded exercises only, since volume and
     # accuracy are exam-gate inputs (see UNCOUNTED_EXERCISE_TYPES).
     counted = [r for r in evidence if counts_as_exercise(r)]
