@@ -151,7 +151,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the sweep waits until the showcase is scrolled into view', (
+  testWidgets('the sweep repeats only while the showcase is on screen', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -190,9 +190,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ShaderMask), findsNothing);
 
-    await scrollTo(0);
-    await scrollTo(700);
+    // Settled at 1.9 s; the next sweep starts 3 s after the first.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(ShaderMask), findsOneWidget);
     await tester.pumpAndSettle();
+
+    await scrollTo(0);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.binding.transientCallbackCount, 0);
   });
 }

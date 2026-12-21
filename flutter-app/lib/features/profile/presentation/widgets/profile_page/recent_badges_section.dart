@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ class RecentBadgesSection extends StatefulWidget {
 class _RecentBadgesSectionState extends State<RecentBadgesSection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _badgeShineController;
+  Timer? _shineTimer;
   ScrollPosition? _scroll;
   bool _tickerOn = true;
   bool _inView = false;
@@ -61,6 +63,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
   void didUpdateWidget(RecentBadgesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId) {
+      _shineTimer?.cancel();
       _badgeShineController.reset();
       _inView = false;
       _pins = [];
@@ -92,6 +95,7 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
 
   @override
   void dispose() {
+    _shineTimer?.cancel();
     _scroll?.removeListener(_shineWhenSeen);
     _badgeShineController.dispose();
     super.dispose();
@@ -100,8 +104,8 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
   void _scheduleShine() =>
       WidgetsBinding.instance.addPostFrameCallback((_) => _shineWhenSeen());
 
-  /// One sweep each time the showcase comes on screen. The profile page builds
-  /// below the fold too, and a looping shine would repaint it forever.
+  /// A sweep every 3 s, only while the showcase is on screen. Timer driven, so
+  /// the pause between sweeps draws no frames.
   void _shineWhenSeen() {
     if (!mounted) return;
     final box = context.findRenderObject() as RenderBox?;
@@ -114,10 +118,14 @@ class _RecentBadgesSectionState extends State<RecentBadgesSection>
         center < MediaQuery.sizeOf(context).height;
     if (inView == _inView) return;
     _inView = inView;
-    if (inView &&
-        _selection == null &&
-        !FxPolicy.reduced(context) &&
-        !FxPolicy.isLite) {
+    _shineTimer?.cancel();
+    if (!inView) return;
+    _sweep();
+    _shineTimer = Timer.periodic(const Duration(seconds: 3), (_) => _sweep());
+  }
+
+  void _sweep() {
+    if (_selection == null && !FxPolicy.reduced(context) && !FxPolicy.isLite) {
       _badgeShineController.forward(from: 0);
     }
   }
