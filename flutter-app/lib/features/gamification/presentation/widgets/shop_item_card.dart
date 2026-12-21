@@ -193,7 +193,7 @@ class ShopItemCard extends StatelessWidget {
                             Icon(
                               Icons.timer,
                               size: 12,
-                              color: AppColors.surfaceLight,
+                              color: Theme.of(context).colorScheme.onPrimary,
                             ),
                             const SizedBox(width: AppSpacing.xs),
                             Text(
@@ -201,7 +201,7 @@ class ShopItemCard extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.surfaceLight,
+                                    color: Theme.of(context).colorScheme.onPrimary,
                                   ),
                             ),
                           ],

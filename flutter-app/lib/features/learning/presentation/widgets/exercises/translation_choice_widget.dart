@@ -83,7 +83,7 @@ class TranslationChoiceWidget extends StatelessWidget {
                   ),
                   child: Icon(
                     Icons.volume_up_rounded,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onPrimary,
                     size: 22,
                   ),
                 ),

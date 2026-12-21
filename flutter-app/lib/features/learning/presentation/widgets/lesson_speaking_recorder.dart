@@ -279,8 +279,8 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
 
   @override
   Widget build(BuildContext context) {
-    final primary =
-        widget.primaryColor ?? Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final primary = widget.primaryColor ?? scheme.primary;
     final secondary =
         widget.secondaryTextColor ??
         Theme.of(context).colorScheme.onSurfaceVariant;
@@ -329,7 +329,7 @@ class _LessonSpeakingRecorderState extends State<LessonSpeakingRecorder> {
                   : Icon(
                       _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
                       size: 36,
-                      color: active ? Colors.white : primary,
+                      color: active ? scheme.onPrimary : primary,
                     ),
             ),
           ),

@@ -7,14 +7,15 @@ import '../../domain/entities/educational_hints.dart';
 import '../helpers/grammar_label.dart';
 import 'markdown_message_content.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 
-// These cards use fixed light backgrounds, so markdown is always rendered light.
-Widget _md(String text, TextStyle style) => MarkdownMessageContent(
-  content: text,
-  isDark: false,
-  selectable: false,
-  baseTextStyle: style,
-);
+Widget _md(String text, TextStyle style, {bool isDark = false}) =>
+    MarkdownMessageContent(
+      content: text,
+      isDark: isDark,
+      selectable: false,
+      baseTextStyle: style,
+    );
 
 /// Educational Hints Card
 /// Displays grammar corrections and vocabulary hints from AI response
@@ -315,13 +316,20 @@ class VocabularyHintCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final light = AppColors.vocabularyHintLight;
+    final accent = isDark ? context.status.info : light.shade700;
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: Colors.blue.shade50,
+        color: isDark ? context.status.infoContainer : light.shade50,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: Colors.blue.shade200),
+        border: Border.all(
+          color: isDark ? scheme.outlineVariant : light.shade200,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,7 +337,7 @@ class VocabularyHintCard extends StatelessWidget {
           // Header with term
           Row(
             children: [
-              Icon(Icons.book, size: 16, color: Colors.blue.shade700),
+              Icon(Icons.book, size: 16, color: accent),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Row(
@@ -338,7 +346,7 @@ class VocabularyHintCard extends StatelessWidget {
                       hint.term,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
+                        color: accent,
                       ),
                     ),
                     if (hint.partOfSpeech != null)
@@ -350,13 +358,15 @@ class VocabularyHintCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.blue.shade100,
+                            color: isDark ? scheme.surface : light.shade100,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             hint.partOfSpeech!,
                             style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: Colors.blue.shade800),
+                                ?.copyWith(
+                                  color: isDark ? scheme.onSurface : light.shade800,
+                                ),
                           ),
                         ),
                       ),
@@ -377,7 +387,7 @@ class VocabularyHintCard extends StatelessWidget {
                   child: Text(
                     hint.pronunciation!,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Colors.blue.shade600,
+                      color: isDark ? context.status.info : light.shade600,
                     ),
                   ),
                 ),
@@ -390,7 +400,7 @@ class VocabularyHintCard extends StatelessWidget {
                     child: Icon(
                       Icons.mic_rounded,
                       size: 16,
-                      color: Colors.blue.shade700,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -403,7 +413,7 @@ class VocabularyHintCard extends StatelessWidget {
                     child: Icon(
                       Icons.bookmark_add_outlined,
                       size: 16,
-                      color: Colors.blue.shade700,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -415,8 +425,9 @@ class VocabularyHintCard extends StatelessWidget {
           _md(
             hint.definition,
             Theme.of(context).textTheme.bodySmall!.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
+              color: scheme.onSurface,
             ),
+            isDark: isDark,
           ),
 
           // Example
@@ -443,8 +454,9 @@ class VocabularyHintCard extends StatelessWidget {
                         hint.example!,
                         Theme.of(context).textTheme.bodySmall!.copyWith(
                           fontStyle: FontStyle.italic,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
+                        isDark: isDark,
                       ),
                     ),
                   ],

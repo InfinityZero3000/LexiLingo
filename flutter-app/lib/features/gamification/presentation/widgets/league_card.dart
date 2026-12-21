@@ -209,7 +209,7 @@ class LeagueCard extends StatelessWidget {
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.surfaceLight,
+                                  color: Theme.of(context).colorScheme.onPrimary,
                                 ),
                           ),
                         ),

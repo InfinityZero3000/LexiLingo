@@ -188,7 +188,11 @@ class _MatchWordMeaningWidgetState extends State<MatchWordMeaningWidget> {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyLarge!.copyWith(
               fontWeight: FontWeight.w600,
-              color: filled ? Colors.white : colors.textPrimary,
+              color: fill != null
+                  ? Colors.white
+                  : highlighted
+                  ? Theme.of(context).colorScheme.onPrimary
+                  : colors.textPrimary,
             ),
           ),
         ),

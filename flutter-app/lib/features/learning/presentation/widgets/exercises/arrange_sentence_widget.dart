@@ -84,6 +84,7 @@ class _ArrangeSentenceWidgetState extends State<ArrangeSentenceWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = ExercisePalette.of(context);
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     // Graded color only applies once the exercise is answered — while the
     // learner is still arranging, the drop zone stays neutral/primary.
     final gradedColor = widget.isAnswered
@@ -199,7 +200,9 @@ class _ArrangeSentenceWidgetState extends State<ArrangeSentenceWidget> {
                                           .bodyLarge!
                                           .copyWith(
                                             fontWeight: FontWeight.w600,
-                                            color: Colors.white,
+                                            color: gradedColor == null
+                                                ? onPrimary
+                                                : Colors.white,
                                           ),
                                     ),
                                   ),

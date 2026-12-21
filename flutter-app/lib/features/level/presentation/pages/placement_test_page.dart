@@ -359,7 +359,7 @@ class _QuestionState extends StatelessWidget {
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: accent,
-                  foregroundColor: AppColors.onGradient,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 ),
               ),
             ),
@@ -484,7 +484,7 @@ class _ResultState extends StatelessWidget {
                       onPressed: () => Navigator.of(context).pop(true),
                       style: FilledButton.styleFrom(
                         backgroundColor: accent,
-                        foregroundColor: AppColors.onGradient,
+                        foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       ),
                       child: Text('common.done'.tr()),
                     ),
