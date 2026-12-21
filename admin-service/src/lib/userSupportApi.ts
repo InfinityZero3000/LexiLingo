@@ -83,3 +83,27 @@ export const grantPremium = (userId: string, body: { days: number; reason: strin
 
 export const revokePremium = (userId: string, body: { reason: string }) =>
   unwrap(apiFetch<Envelope<UserEntitlement>>(`${base(userId)}/entitlements/revoke`, json(body)));
+
+/* ─── Shadow grading of Writing and Speaking ─── */
+
+export type UserGradingSkill = {
+  skill: string;
+  graded: number;
+  abstained: number;
+  mean_score: number | null;
+  pass_rate: number | null;
+  last_graded_at: string | null;
+};
+
+export type UserGradingItem = {
+  skill: string;
+  graded_at: string | null;
+  outcome: string;
+  score: number | null;
+  passed: boolean | null;
+};
+
+export type UserProductiveGrading = { retention_days: number; skills: UserGradingSkill[]; recent: UserGradingItem[] };
+
+export const getUserProductiveGrading = (userId: string) =>
+  unwrap(apiFetch<Envelope<UserProductiveGrading>>(`${base(userId)}/productive-grading`));

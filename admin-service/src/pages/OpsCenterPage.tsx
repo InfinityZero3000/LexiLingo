@@ -11,6 +11,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import { useAuth } from "../components/AuthProvider";
 import { useConfirm } from "../components/ConfirmDialog";
 import { BentoTooltip } from "../components/dashboard/BentoChartPrimitives";
+import { ProductiveGradingPanel } from "../components/ops/ProductiveGradingPanel";
 import {
   getBackupOverview,
   getCeleryOverview,
@@ -513,6 +514,8 @@ export const OpsCenterPage = () => {
           </>
         )}
       </Section>
+
+      <ProductiveGradingPanel />
 
       <Section title={t.ops.backupTitle} description={t.ops.backupHint}>
         {backups.error && <div className="form-error" role="alert">{messageOf(backups.error, t.ops.loadFailed)}</div>}
