@@ -12,6 +12,7 @@ import 'package:lexilingo_app/features/vocabulary/domain/entities/user_vocabular
 import 'package:lexilingo_app/features/vocabulary/domain/entities/vocabulary_item_entity.dart';
 import 'package:lexilingo_app/features/vocabulary/domain/repositories/vocabulary_repository.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/screens/word_of_day_screen.dart';
+import 'package:lexilingo_app/features/voice/presentation/widgets/speak_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Loader extends AssetLoader {
@@ -84,6 +85,7 @@ Future<_Repo> _open(
   WidgetTester tester, {
   Size size = const Size(1366, 850),
   double scale = 1,
+  ThemeData? theme,
 }) async {
   final repo = _Repo();
   sl.registerSingleton<VocabularyRepository>(repo);
@@ -100,6 +102,7 @@ Future<_Repo> _open(
       assetLoader: const _Loader(),
       child: Builder(
         builder: (context) => MaterialApp(
+          theme: theme,
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.localizationDelegates,
@@ -123,6 +126,32 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
   });
+  for (final brightness in Brightness.values) {
+    testWidgets('word, IPA and audio follow the $brightness theme', (
+      tester,
+    ) async {
+      final theme = ThemeData(
+        brightness: brightness,
+        colorSchemeSeed: Colors.teal,
+      );
+      await _open(tester, theme: theme, size: const Size(360, 800));
+      final colors = theme.colorScheme;
+      final word = find.text(_word.word);
+      final panel = find
+          .ancestor(of: word, matching: find.byType(Material))
+          .first;
+      expect(tester.widget<Material>(panel).color, colors.surface);
+      expect(tester.widget<Text>(word).style?.color, colors.onSurface);
+      final ipa = tester.widget<Text>(find.text(_word.pronunciation!));
+      expect(ipa.style?.color, colors.onSurfaceVariant);
+      expect(find.text(_word.difficultyLevel), findsOneWidget);
+      final audio = tester.widget<SpeakButton>(find.byType(SpeakButton));
+      expect(audio.text, _word.word);
+      expect(audio.iconColor, colors.onPrimaryContainer);
+      expect(audio.color, colors.primaryContainer);
+    });
+  }
+
   testWidgets(
     'deduplicates translations, tags and examples without reloading on resize',
     (tester) async {
