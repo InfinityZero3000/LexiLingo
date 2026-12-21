@@ -240,3 +240,31 @@ export const saveVideoPool = (ids: string[]) =>
     method: "PUT",
     body: JSON.stringify({ channel_ids: ids }),
   });
+
+/* ─── Shadow grading ─── */
+
+export type GradingWindow = {
+  n: number;
+  graded: number;
+  abstained: number;
+  skipped: Record<string, number>;
+  abstain_rate: number | null;
+  abstain_ci: [number, number] | null;
+  abstain_reasons: Record<string, number>;
+  unreachable_rate: number | null;
+  pass_rate: number | null;
+  mean_score: number | null;
+  mean_latency_ms: number | null;
+};
+
+export type ProductiveGradingOverview = {
+  mode: string;
+  thresholds: Record<string, number>;
+  windows: { "1d": GradingWindow; "7d": GradingWindow; "30d": GradingWindow };
+  alert_window: GradingWindow;
+  series: { day: string; n: number; graded: number; abstained: number; abstain_rate: number | null; mean_latency_ms: number | null }[];
+  by_skill_cefr: { skill: string; cefr: string; n: number; mean_score: number | null; pass_rate: number | null }[];
+  last_graded_day: string | null;
+};
+
+export const getProductiveGrading = () => apiFetch<ProductiveGradingOverview>(`${ENV.backendUrl}/admin/ops/productive-grading`);

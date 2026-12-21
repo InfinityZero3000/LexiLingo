@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   getCeleryOverview: vi.fn(),
   getBackupOverview: vi.fn(),
   getSchemaDrift: vi.fn(),
+  getProductiveGrading: vi.fn(),
   getErrorGroups: vi.fn(),
   setErrorGroupState: vi.fn(),
 }));
@@ -70,6 +71,7 @@ beforeEach(() => {
     verify: { state: "failed", result: "failed", age_seconds: 3600 }, failure_marker_at: "2026-11-09T06:00:00Z",
   });
   api.getErrorGroups.mockResolvedValue({ groups: [errorGroup()], totals: { errors: 12, groups: 1, by_service: { "ai-service": 12 } } });
+  api.getProductiveGrading.mockResolvedValue(new Promise(() => {}));
   api.getSchemaDrift.mockResolvedValue({ ok: true, checked_at: "2026-11-27T00:00:00Z", issue_count: 0, issues: [] });
   api.getContentAgentOverview.mockResolvedValue({ by_status: { completed: 3, failed: 1 }, recent_failures: [{ id: "abcdef123456", status: "failed", error: "quota", updated_at: null }] });
 });
