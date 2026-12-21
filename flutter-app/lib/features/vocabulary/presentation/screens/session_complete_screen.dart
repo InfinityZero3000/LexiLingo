@@ -81,141 +81,142 @@ class _SessionCompleteScreenState extends State<SessionCompleteScreen> {
     final session = widget.session;
     final fullDeck =
         widget.completedDeck && session.isCompleted && session.totalCards > 0;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: FxMilestoneScope(
         key: _milestones,
-        child: ContentWidth(
-          maxWidth: ContentWidth.reading,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: FxCelebrationStage(
-                        eventId: _eventId,
-                        animateInitial: true,
-                        duration: fullDeck && !FxPolicy.isLite
-                            ? EngagementCue.deck.duration
-                            : null,
-                        artBuilder: fullDeck && !FxPolicy.isLite
-                            ? EngagementCue.deck.art
-                            : null,
-                        intensity: fullDeck && !FxPolicy.isLite
-                            ? FxIntensity.grand
-                            : FxIntensity.standard,
-                        hero: Container(
-                          width: AppSpacing.xxl * 3,
-                          height: AppSpacing.xxl * 3,
-                          decoration: BoxDecoration(
-                            color: context.status.success.withValues(
-                              alpha: 0.2,
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: IconTheme(
-                              data: const IconThemeData(
-                                size: AppSpacing.xl * 2,
-                              ),
-                              child: fullDeck
-                                  ? Icon(
-                                      Icons.style_rounded,
-                                      color: context.status.success,
-                                    )
-                                  : Icon(
-                                      Icons.check_rounded,
-                                      color: context.status.success,
-                                    ),
-                            ),
-                          ),
-                        ),
-                        body: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(height: AppSpacing.lg),
-                            // Title
-                            Text(
-                              'flashcard.sessionCompleteTitle'.tr(),
-                              style: Theme.of(context).textTheme.headlineLarge!
-                                  .copyWith(fontWeight: FontWeight.bold),
-                              textAlign: TextAlign.center,
-                            ),
-
-                            const SizedBox(height: 16),
-
-                            // Motivational message
-                            Text(
-                              widget.isQuiz
-                                  ? _getMotivationalMessage(session.accuracy)
-                                  : 'flashcard.greatJobMotivation'.tr(),
-                              style: TextStyle(
-                                fontSize: 18,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-
-                            const SizedBox(height: 24),
-
-                            ReviewSessionStats(
-                              session: session,
-                              isQuiz: widget.isQuiz,
-                              eventId: _eventId,
-                            ),
-                          ],
-                        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide =
+                  box.maxWidth >= 920 &&
+                  box.maxHeight >= 440 &&
+                  MediaQuery.textScalerOf(context).scale(16) <= 22;
+              final maxWidth = wide ? 1040.0 : ContentWidth.reading;
+              final celebration = FxCelebrationStage(
+                eventId: _eventId,
+                animateInitial: true,
+                duration: fullDeck && !FxPolicy.isLite
+                    ? EngagementCue.deck.duration
+                    : null,
+                artBuilder: fullDeck && !FxPolicy.isLite
+                    ? EngagementCue.deck.art
+                    : null,
+                intensity: fullDeck && !FxPolicy.isLite
+                    ? FxIntensity.grand
+                    : FxIntensity.standard,
+                hero: Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    Image.asset(
+                      widget.isQuiz
+                          ? 'assets/badges/quiz-champion.png'
+                          : 'assets/badges/review-keeper.png',
+                      width: wide ? 164 : 108,
+                      height: wide ? 164 : 108,
+                      excludeFromSemantics: true,
+                    ),
+                    CircleAvatar(
+                      radius: 19,
+                      backgroundColor: colors.surface,
+                      child: Icon(
+                        fullDeck ? Icons.style_rounded : Icons.check_rounded,
+                        color: context.status.success,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Action buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                          },
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpacing.lg,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                          ),
-                          child: Text('flashcard.backToLibrary'.tr()),
-                        ),
+                  ],
+                ),
+                body: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 16),
+                    Text(
+                      'flashcard.sessionCompleteTitle'.tr(),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            // Navigate to review again
-                          },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpacing.lg,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                          ),
-                          child: Text('flashcard.reviewMore'.tr()),
-                        ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      widget.isQuiz
+                          ? _getMotivationalMessage(session.accuracy)
+                          : 'flashcard.greatJobMotivation'.tr(),
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
-                    ],
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              );
+              return ContentWidth(
+                maxWidth: maxWidth,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(wide ? 32 : 16),
+                    child: LayoutBuilder(
+                      builder: (context, area) {
+                        // Keep the same stage and animated counters mounted across a resize.
+                        final width = wide
+                            ? (area.maxWidth - 36) / 2
+                            : area.maxWidth;
+                        return Flex(
+                          direction: wide ? Axis.horizontal : Axis.vertical,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: width,
+                              child: Material(
+                                color: colors.primaryContainer.withValues(
+                                  alpha: .55,
+                                ),
+                                borderRadius: BorderRadius.circular(26),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: wide ? 42 : 18,
+                                  ),
+                                  child: celebration,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: wide ? 36 : 0,
+                              height: wide ? 0 : 16,
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ReviewSessionStats(
+                                    session: session,
+                                    isQuiz: widget.isQuiz,
+                                    eventId: _eventId,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(),
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.all(16),
+                                    ),
+                                    child: Text('common.done'.tr()),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -261,7 +262,7 @@ class ReviewSessionStats extends StatelessWidget {
           countTo: session.reviewedCards,
           color: Theme.of(context).colorScheme.primary,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         if (isQuiz) ...[
           _StatCard(
             eventId: eventId,
@@ -273,7 +274,7 @@ class ReviewSessionStats extends StatelessWidget {
             ),
             color: context.status.success,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
         ],
         _StatCard(
           eventId: eventId,
@@ -284,7 +285,7 @@ class ReviewSessionStats extends StatelessWidget {
           color: context.status.warning,
         ),
         if (duration != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _StatCard(
             eventId: eventId,
             icon: Icons.timer,
@@ -298,8 +299,8 @@ class ReviewSessionStats extends StatelessWidget {
   }
 
   String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds % 60;
+    final minutes = duration.isNegative ? 0 : duration.inMinutes;
+    final seconds = duration.isNegative ? 0 : duration.inSeconds % 60;
     return '${minutes}m ${seconds}s';
   }
 }
@@ -331,7 +332,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).brightness == Brightness.dark
             ? AppColors.surfaceDarkMuted
@@ -347,7 +348,7 @@ class _StatCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          AppIconTile(icon: icon, color: color, size: 56),
+          AppIconTile(icon: icon, color: color, size: 44),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
