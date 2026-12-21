@@ -14,14 +14,14 @@ from typing import Optional
 
 import httpx
 from urllib.parse import quote, urlparse
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Response, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.proxy_cache import get_cached_image, put_cached_image
 from app.core.safe_http import image_proxy_response, safe_get as _safe_get, safe_stream_get as _safe_stream_get
-from app.services.content_quiz import BOOK_QUIZ_PREFIX, NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
+from app.services.content_quiz import NEWS_QUIZ_PREFIX, public_quiz, seal_quiz
 from app.services.api_cache_service import (
     APICacheService,
     QuotaExhaustedError,

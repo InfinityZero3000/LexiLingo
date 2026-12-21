@@ -5,7 +5,7 @@ Phase 4: Gamification - Daily challenge system for user engagement
 
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional, List
+from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, and_, func
@@ -26,7 +26,6 @@ from app.models.vocabulary import VocabularyReview, UserVocabulary
 from app.schemas.response import ApiResponse
 from app.crud.gamification import WalletCRUD
 from app.services.xp_service import (
-    MAX_STUDY_MINUTES_PER_AWARD,
     capped_duration_seconds,
     lock_reward_user, record_xp_reward, invalidate_reward_caches,
 )
@@ -159,7 +158,7 @@ DAILY_CHALLENGE_TEMPLATES = [
         "description": "Complete {target} grammar exercise(s)",
         "icon": "📐",
         "category": "lesson",
-        "targets": [2, 4, 6],
+        "targets": [10, 20, 30],
         "xp_rewards": [20, 40, 60],
     },
     {
@@ -168,7 +167,7 @@ DAILY_CHALLENGE_TEMPLATES = [
         "description": "Complete {target} listening exercise(s)",
         "icon": "🎧",
         "category": "lesson",
-        "targets": [1, 3, 5],
+        "targets": [5, 10, 15],
         "xp_rewards": [20, 40, 65],
     },
     # ── Content quests ────────────────────────────────────────────────────

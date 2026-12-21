@@ -20,7 +20,10 @@ class PodiumLayout {
   final double labelHeight;
 
   PodiumLayout(this.size, TextScaler scaler)
-    : labelHeight = math.max(36.0, (scaler.scale(13) * 1.3).ceilToDouble() + 18);
+    : labelHeight = math.max(
+        36.0,
+        (scaler.scale(13) * 1.3).ceilToDouble() + 18,
+      );
 
   double get artHeight => size.width * 1672 / 941;
 
@@ -680,11 +683,13 @@ class _LeaderboardPodiumState extends State<LeaderboardPodium> {
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
-                            'YOU',
+                            'leaderboard.you'.tr(),
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  color: Theme.of(context).colorScheme.onPrimary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimary,
                                 ),
                           ),
                         ),
@@ -881,11 +886,13 @@ class LeaderboardEntryRow extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadius.sm),
                           ),
                           child: Text(
-                            'YOU',
+                            'leaderboard.you'.tr(),
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.onPrimary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimary,
                                 ),
                           ),
                         ),

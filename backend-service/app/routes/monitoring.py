@@ -92,7 +92,6 @@ async def get_services_health(
     Check health of all backend dependencies:
     PostgreSQL, Redis, and (optionally) AI service.
     """
-    import asyncio
     import httpx
     from app.core.config import settings
 

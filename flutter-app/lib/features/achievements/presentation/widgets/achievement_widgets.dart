@@ -1,6 +1,7 @@
 /// Achievement Widgets - UI components for displaying achievements
 library;
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/lottie_loading_widget.dart';
@@ -10,6 +11,19 @@ import 'package:lexilingo_app/features/achievements/domain/entities/achievement_
 import 'package:lexilingo_app/core/widgets/badge_generator.dart';
 import 'package:lexilingo_app/features/achievements/data/badge_asset_mapper.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
+
+extension LocalizedAchievementText on AchievementEntity {
+  String localizedName() => _localized('name', name);
+
+  String localizedDescription() => _localized('description', description);
+
+  String _localized(String field, String fallback) {
+    final catalogSlug = slug?.trim();
+    if (catalogSlug == null || catalogSlug.isEmpty) return fallback;
+    final key = 'achievements.catalog.$catalogSlug.$field';
+    return key.trExists() ? key.tr() : fallback;
+  }
+}
 
 /// Helper function to get IconData from badge icon identifier
 IconData _getBadgeIcon(String? badgeIcon) {
@@ -361,7 +375,7 @@ class AchievementCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                achievement.name,
+                achievement.localizedName(),
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: isUnlocked
@@ -427,7 +441,8 @@ class AchievementMiniCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Tooltip(
-        message: '${achievement.name}\n${achievement.description}',
+        message:
+            '${achievement.localizedName()}\n${achievement.localizedDescription()}',
         child: Container(
           width: 50,
           height: 50,

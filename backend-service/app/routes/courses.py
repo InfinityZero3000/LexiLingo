@@ -8,7 +8,6 @@ Supports pagination, filtering, and user-specific data.
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +19,7 @@ from app.core.dependencies import get_current_user, get_current_user_optional
 from app.core.cache import build_cache_key, get_cached, set_cached
 from app.models.user import User
 from app.models.progress import UserCourseProgress
-from app.crud.course import CourseCRUD, UnitCRUD, LessonCRUD
+from app.crud.course import CourseCRUD, LessonCRUD
 from app.services.lesson_unlock import completion_ids, playable_in_order, sequence_locked_ids
 from app.schemas.course import (
     CourseResponse,

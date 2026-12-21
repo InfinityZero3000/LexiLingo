@@ -472,7 +472,7 @@ async def _groq_chat_with_retry(
     from api.core.groq_key_pool import (
         get_available_groq_key, record_groq_key_usage, get_configured_key_count,
     )
-    from api.services.trace_cag.llm_client import _qwen_reasoning_overrides, _throttled_post_json
+    from api.services.trace_cag.llm_client import _throttled_post_json
 
     groq_model = resolve_groq_model()
     _max_503_retries = 5
@@ -962,7 +962,7 @@ async def _generate_benchmark_qa_response(state: TraceCAGState, start_time: floa
 async def _generate_benchmark_qa_response_impl(state: TraceCAGState, start_time: float) -> Dict[str, Any]:
     """Generate concise QA outputs for paper-style public benchmarks."""
     from api.services.trace_cag.llm_client import (
-        _is_qwen_model, _qwen_reasoning_overrides, _throttled_post_json,
+        _is_qwen_model, _throttled_post_json,
     )
     from api.services.trace_cag.cache_utils import _write_cache_entry
 

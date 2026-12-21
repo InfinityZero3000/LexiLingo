@@ -16,9 +16,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 	&& rm -rf /var/lib/apt/lists/*
 
 # Install dependencies
-COPY requirements.txt constraints-ai.txt ./
+COPY requirements.lock ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -c constraints-ai.txt -r requirements.txt \
+    pip install --no-cache-dir -r requirements.lock \
       --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Copy application code

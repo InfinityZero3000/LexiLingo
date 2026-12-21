@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Re
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID
 
 from app.core.content_hash import SERVER_KEYS
@@ -39,19 +39,15 @@ from app.models.progress import (
     UserCourseProgress,
     LessonAttempt,
     QuestionAttempt,
-    Streak,
-    DailyActivity,
-    LessonCompletion
+    Streak
 )
 from app.schemas.progress import (
     QUESTION_ID_MAX_LENGTH,
-    LessonStartRequest,
     LessonStartResponse,
     AnswerSubmitRequest,
     AnswerSubmitResponse,
     LessonHintRequest,
     LessonHintResponse,
-    LessonCompleteRequest,
     LessonCompleteResponse,
     CourseRoadmapResponse,
     UnitProgressRoadmap,
@@ -69,7 +65,7 @@ from app.schemas.response import ApiResponse
 from app.services import check_achievements_for_user, unit_milestones
 from app.services.proficiency_service import ProficiencyService
 from app.services.skill_attribution import attribute_exercises
-from app.schemas.proficiency import ExerciseResult, ProficiencyLevel, SkillType
+from app.schemas.proficiency import ExerciseResult, GradedBatch, ProficiencyLevel, SkillType
 from app.routes.proficiency import record_exercise_results_for_user
 from app.crud.course import LessonCRUD
 from app.crud.progress import ProgressCRUD
@@ -1060,7 +1056,7 @@ async def _skill_results_for_attempt(
     course,
     lesson_skill: SkillType,
 ) -> List[ExerciseResult]:
-    """One ExerciseResult per skill the learner actually exercised.
+    """One batch per skill the learner actually exercised, counting every question.
 
     A lesson mixes templates — an IELTS reading lesson carries writing tasks,
     a vocabulary lesson carries dictation — so crediting the whole attempt to
@@ -1069,20 +1065,9 @@ async def _skill_results_for_attempt(
     `services/skill_attribution.py`); anything unattributable is left out.
 
     No exercises or no answered questions means no graded answer, so no evidence
-    (the lesson completion itself is already recorded). The aggregate result is
+    (the lesson completion itself is already recorded). The lesson's own skill is
     only a fallback when answers exist but no rule attributes them.
     """
-    aggregate = ExerciseResult(
-        exercise_type="lesson",
-        skill=lesson_skill,
-        difficulty_level=ProficiencyLevel(course.level),
-        is_correct=attempt.passed,
-        score=float(attempt.score),
-        time_spent_seconds=attempt.time_spent_ms // 1000,
-        lesson_id=str(attempt.lesson_id),
-        course_id=str(lesson.course_id),
-    )
-
     exercises = (
         lesson.content.get("exercises") if isinstance(lesson.content, dict) else None
     )
@@ -1108,13 +1093,15 @@ async def _skill_results_for_attempt(
 
     by_skill = attribute_exercises(exercises, outcomes, lesson_skill=lesson_skill)
     if not by_skill:
-        return [aggregate]
+        by_skill = {lesson_skill: list(outcomes.values())}
 
     seconds = attempt.time_spent_ms // 1000
     total_answered = sum(len(v) for v in by_skill.values()) or 1
     return [
-        ExerciseResult(
+        GradedBatch(
             exercise_type="lesson",
+            answered_count=len(items),
+            correct_count=sum(items),
             skill=skill,
             difficulty_level=ProficiencyLevel(course.level),
             is_correct=all(items),

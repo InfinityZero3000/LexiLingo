@@ -26,7 +26,6 @@ from app.models.progress import Streak
 from app.models.games import XPTransaction
 from app.services.level_service import get_numeric_level_progress
 from app.services.xp_service import (
-    MAX_STUDY_MINUTES_PER_AWARD,
     SERVER_ONLY_SOURCES,
     award_xp_transaction,
     capped_duration_seconds,

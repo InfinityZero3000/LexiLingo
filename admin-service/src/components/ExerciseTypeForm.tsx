@@ -1,3 +1,5 @@
+import { fillText } from "../lib/deletion";
+import { useI18n } from "../lib/i18n";
 import { useRemoveFromForm } from "../lib/useRemoveFromForm";
 import { RangeField } from "./RangeField";
 import React, { useState } from "react";
@@ -40,34 +42,37 @@ const CommonFields = ({
 }: {
   value: Exercise;
   onChange: (u: Exercise) => void;
-}) => (
-  <>
-    <div className={fieldCls}>
-      <label className={labelCls}>Explanation (optional)</label>
-      <textarea
-        className={inputCls}
-        rows={2}
-        value={value.explanation ?? ""}
-        placeholder="Giải thích đáp án đúng..."
-        onChange={(e) => onChange({ ...value, explanation: e.target.value || null })}
-      />
-    </div>
-    <div className="exercise-form-grid">
+}) => {
+  const { t } = useI18n();
+  return (
+    <>
       <div className={fieldCls}>
-        <label className={labelCls}>Hint (optional)</label>
-        <input
+        <label className={labelCls}>{t.exerciseEditor.explanation}</label>
+        <textarea
           className={inputCls}
-          value={value.hint ?? ""}
-          placeholder="Gợi ý..."
-          onChange={(e) => onChange({ ...value, hint: e.target.value || null })}
+          rows={2}
+          value={value.explanation ?? ""}
+          placeholder={t.exerciseEditor.explanationHint}
+          onChange={(e) => onChange({ ...value, explanation: e.target.value || null })}
         />
       </div>
-      <div className={fieldCls}>
-        <RangeField label="Points" value={value.points} min={0} max={100} hardMax={1000} onChange={(n) => onChange({ ...value, points: n })} />
+      <div className="exercise-form-grid">
+        <div className={fieldCls}>
+          <label className={labelCls}>{t.exerciseEditor.hint}</label>
+          <input
+            className={inputCls}
+            value={value.hint ?? ""}
+            placeholder={t.exerciseEditor.hintPlaceholder}
+            onChange={(e) => onChange({ ...value, hint: e.target.value || null })}
+          />
+        </div>
+        <div className={fieldCls}>
+          <RangeField label={t.exerciseEditor.points} value={value.points} min={0} max={100} hardMax={1000} onChange={(n) => onChange({ ...value, points: n })} />
+        </div>
       </div>
-    </div>
-  </>
-);
+    </>
+  );
+};
 
 /** MCQ options editor — used by many types */
 const OptionsEditor = ({
@@ -79,6 +84,7 @@ const OptionsEditor = ({
   onlyOneCorrect?: boolean;
   onChange: (opts: ExerciseOption[]) => void;
 }) => {
+  const { t } = useI18n();
   const setOption = (idx: number, patch: Partial<ExerciseOption>) => {
     const next = options.map((o, i) => (i === idx ? { ...o, ...patch } : o));
     onChange(next);
@@ -99,14 +105,14 @@ const OptionsEditor = ({
 
   return (
     <div className={fieldCls}>
-      <label className={labelCls}>Options</label>
+      <label className={labelCls}>{t.exerciseEditor.options}</label>
       <div className="exercise-form-list">
         {options.map((opt, idx) => (
           <div key={opt.id} className="exercise-form-row">
             <button
               type="button"
-              title={opt.is_correct ? "Đáp án đúng" : "Nhấn để đánh dấu đúng"}
-              aria-label={opt.is_correct ? "Đáp án đúng" : "Đánh dấu là đáp án đúng"}
+              title={opt.is_correct ? t.exerciseEditor.correctOption : t.exerciseEditor.markOptionTitle}
+              aria-label={opt.is_correct ? t.exerciseEditor.correctOption : t.exerciseEditor.markOption}
               className={`exercise-option-toggle${opt.is_correct ? " is-correct" : ""}`}
               onClick={() => markCorrect(idx)}
             >
@@ -115,13 +121,13 @@ const OptionsEditor = ({
             <input
               className={inputCls}
               value={opt.text}
-              placeholder={`Option ${idx + 1}`}
+              placeholder={fillText(t.exerciseEditor.option, { 1: idx + 1 })}
               onChange={(e) => setOption(idx, { text: e.target.value })}
             />
             <button
               type="button"
               className="icon-button exercise-remove-button"
-              aria-label={`Xóa option ${idx + 1}`}
+              aria-label={fillText(t.exerciseEditor.removeOption, { 1: idx + 1 })}
               onClick={() => void removeFromForm(opt.text, () => removeOption(idx))}
             >
               <Trash2 size={15} aria-hidden="true" />
@@ -133,7 +139,7 @@ const OptionsEditor = ({
           className="ghost-button small exercise-add-button"
           onClick={addOption}
         >
-          <Plus size={15} aria-hidden="true" /> Thêm option
+          <Plus size={15} aria-hidden="true" /> {t.exerciseEditor.addOption}
         </button>
       </div>
     </div>
@@ -152,6 +158,7 @@ const PairsEditor = ({
   rightLabel: string;
   onChange: (pairs: [string, string][]) => void;
 }) => {
+  const { t } = useI18n();
   const set = (idx: number, side: 0 | 1, val: string) => {
     const next: [string, string][] = pairs.map((p, i) =>
       i === idx ? (side === 0 ? [val, p[1]] : [p[0], val]) : p
@@ -171,7 +178,7 @@ const PairsEditor = ({
   return (
     <div className={fieldCls}>
       <label className={labelCls}>
-        Pairs ({leftLabel} → {rightLabel})
+        {fillText(t.exerciseEditor.pairs, { left: leftLabel, right: rightLabel })}
       </label>
       <div className="exercise-form-list">
         {pairs.map(([l, r], idx) => (
@@ -192,7 +199,7 @@ const PairsEditor = ({
             <button
               type="button"
               className="icon-button exercise-remove-button"
-              aria-label={`Xóa cặp ${idx + 1}`}
+              aria-label={fillText(t.exerciseEditor.removePair, { 1: idx + 1 })}
               onClick={() => void removeFromForm([l, r].filter(Boolean).join(" → "), () => remove(idx))}
             >
               <Trash2 size={15} aria-hidden="true" />
@@ -204,7 +211,7 @@ const PairsEditor = ({
           className="ghost-button small exercise-add-button"
           onClick={add}
         >
-          <Plus size={15} aria-hidden="true" /> Thêm cặp
+          <Plus size={15} aria-hidden="true" /> {t.exerciseEditor.addPair}
         </button>
       </div>
       {/* hidden helper so caller can read toOptions */}
@@ -247,6 +254,7 @@ const pairsToOptions = (pairs: [string, string][]): ExerciseOption[] => [
 
 /** MCQ: question + options list (mark correct) + correct_answer auto-derived */
 const McqForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
 
   const handleOptionsChange = (opts: ExerciseOption[]) => {
@@ -257,12 +265,12 @@ const McqForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise)
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Question / Prompt</label>
+        <label className={labelCls}>{t.exerciseEditor.prompt}</label>
         <textarea
           className={inputCls}
           rows={3}
           value={value.question}
-          placeholder="Nhập câu hỏi..."
+          placeholder={t.exerciseEditor.promptHint}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
@@ -274,6 +282,7 @@ const McqForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise)
 
 /** True/False — only 2 fixed options */
 const TrueFalseForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   // Nothing is highlighted until one is picked: showing "False" as chosen on a
   // new exercise looked saved while correct_answer was still empty.
   const stored = value.correct_answer.trim().toLowerCase();
@@ -281,17 +290,17 @@ const TrueFalseForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Statement</label>
+        <label className={labelCls}>{t.exerciseEditor.statement}</label>
         <textarea
           className={inputCls}
           rows={3}
           value={value.question}
-          placeholder="Nhập câu phát biểu..."
+          placeholder={t.exerciseEditor.statementHint}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Correct Answer</label>
+        <label className={labelCls}>{t.exerciseEditor.correctAnswer}</label>
         <div className="exercise-answer-options">
           {(["True", "False"] as const).map((v) => (
             <button
@@ -309,7 +318,7 @@ const TrueFalseForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
                 })
               }
             >
-              {v}
+              {v === "True" ? t.exerciseEditor.trueAnswer : t.exerciseEditor.falseAnswer}
             </button>
           ))}
         </div>
@@ -329,12 +338,13 @@ const FillBlankForm = ({
   onChange: (u: Exercise) => void;
   showOptions?: boolean;
 }) => {
+  const { t } = useI18n();
   const options = value.options ?? [];
   return (
     <>
       <div className={fieldCls}>
         <label className={labelCls}>
-          Sentence (use <code className="exercise-inline-code">{"{blank}"}</code> for the gap)
+          {t.exerciseEditor.sentenceGap}
         </label>
         <textarea
           className={inputCls}
@@ -345,7 +355,7 @@ const FillBlankForm = ({
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Correct Answer</label>
+        <label className={labelCls}>{t.exerciseEditor.correctAnswer}</label>
         <input
           className={inputCls}
           value={value.correct_answer}
@@ -369,12 +379,13 @@ const FillBlankForm = ({
 
 /** Dialogue completion: A/B chat + blank + optional options */
 const DialogueForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options = value.options ?? [];
   return (
     <>
       <div className={fieldCls}>
         <label className={labelCls}>
-          Dialogue (use <code className="exercise-inline-code">{"{blank}"}</code> for the gap)
+          {t.exerciseEditor.dialogueGap}
         </label>
         <textarea
           className={inputCls}
@@ -383,10 +394,10 @@ const DialogueForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exer
           placeholder={"A: Do you speak English?\nB: Yes, I {blank}."}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
-        <p className="exercise-form-help">Format: "A: ... B: ... {`{blank}`}"</p>
+        <p className="exercise-form-help">{t.exerciseEditor.dialogueFormat}</p>
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Correct Answer</label>
+        <label className={labelCls}>{t.exerciseEditor.correctAnswer}</label>
         <input
           className={inputCls}
           value={value.correct_answer}
@@ -395,7 +406,7 @@ const DialogueForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exer
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Options (leave empty for text input mode)</label>
+        <label className={labelCls}>{t.exerciseEditor.optionalOptions}</label>
         <OptionsEditor
           options={options}
           onlyOneCorrect
@@ -411,6 +422,7 @@ const DialogueForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exer
 
 /** Arrange the sentence: instruction + word array + correct sentence */
 const ArrangeForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   // The typed text is its own state: rebuilding it from the parsed words dropped every
   // "/" and space as soon as it was typed.
   const [wordsText, setWordsText] = useState(() => (value.options ?? []).map((o) => o.text).join(" / "));
@@ -425,26 +437,26 @@ const ArrangeForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exerc
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Instruction</label>
+        <label className={labelCls}>{t.exerciseEditor.instruction}</label>
         <input
           className={inputCls}
           value={value.question}
-          placeholder="Arrange: 'day / every / study / they'"
+          placeholder={t.exerciseEditor.arrangeExample}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Words (separated by /)</label>
+        <label className={labelCls}>{t.exerciseEditor.wordsSeparated}</label>
         <input
           className={inputCls}
           value={wordsText}
           placeholder="they / study / every / day"
           onChange={(e) => handleWordsChange(e.target.value)}
         />
-        <p className="exercise-form-help">Nhập các từ cần sắp xếp, phân cách bằng /</p>
+        <p className="exercise-form-help">{t.exerciseEditor.arrangeHelp}</p>
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Correct Sentence</label>
+        <label className={labelCls}>{t.exerciseEditor.correctSentence}</label>
         <input
           className={inputCls}
           value={value.correct_answer}
@@ -461,14 +473,15 @@ const ArrangeForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exerc
 const PairsForm = ({
   value,
   onChange,
-  leftLabel = "Word",
-  rightLabel = "Meaning",
+  leftLabel,
+  rightLabel,
 }: {
   value: Exercise;
   onChange: (u: Exercise) => void;
-  leftLabel?: string;
-  rightLabel?: string;
+  leftLabel: string;
+  rightLabel: string;
 }) => {
+  const { t } = useI18n();
   const pairs = optionsToPairs(value.options, value.correct_answer);
 
   const handlePairsChange = (newPairs: [string, string][]) => {
@@ -482,11 +495,11 @@ const PairsForm = ({
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Instruction / Prompt</label>
+        <label className={labelCls}>{t.exerciseEditor.instructionPrompt}</label>
         <input
           className={inputCls}
           value={value.question}
-          placeholder="Match each word with its meaning."
+          placeholder={t.exerciseEditor.matchExample}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
@@ -510,54 +523,58 @@ const SpeakingForm = ({
   value: Exercise;
   onChange: (u: Exercise) => void;
   showAudioUrl?: boolean;
-}) => (
-  <>
-    <div className={fieldCls}>
-      <label className={labelCls}>Sentence to Repeat / Pronounce</label>
-      <textarea
-        className={inputCls}
-        rows={2}
-        value={value.question}
-        placeholder="I listen to music every evening."
-        onChange={(e) => onChange({ ...value, question: e.target.value })}
-      />
-    </div>
-    <div className={fieldCls}>
-      <label className={labelCls}>Correct Answer (same as sentence)</label>
-      <input
-        className={inputCls}
-        value={value.correct_answer}
-        placeholder="I listen to music every evening"
-        onChange={(e) => onChange({ ...value, correct_answer: e.target.value })}
-      />
-    </div>
-    {showAudioUrl && (
-      <div className={fieldCls}>
-        <label className={labelCls}>Audio URL (optional)</label>
-        <input
-          className={inputCls}
-          value={value.audio_url ?? ""}
-          placeholder="https://..."
-          onChange={(e) => onChange({ ...value, audio_url: e.target.value || null })}
-        />
-      </div>
-    )}
-    <CommonFields value={value} onChange={onChange} />
-  </>
-);
-
-/** Translation choice: source sentence + translation MCQ */
-const TranslationForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
-  const options = value.options ?? [newOption(0, true), newOption(1), newOption(2)];
+}) => {
+  const { t } = useI18n();
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Source Sentence (e.g. Vietnamese)</label>
+        <label className={labelCls}>{t.exerciseEditor.repeatSentence}</label>
         <textarea
           className={inputCls}
           rows={2}
           value={value.question}
-          placeholder="Choose the translation for: 'Chúng tôi muốn học.'"
+          placeholder="I listen to music every evening."
+          onChange={(e) => onChange({ ...value, question: e.target.value })}
+        />
+      </div>
+      <div className={fieldCls}>
+        <label className={labelCls}>{t.exerciseEditor.repeatAnswer}</label>
+        <input
+          className={inputCls}
+          value={value.correct_answer}
+          placeholder="I listen to music every evening"
+          onChange={(e) => onChange({ ...value, correct_answer: e.target.value })}
+        />
+      </div>
+      {showAudioUrl && (
+        <div className={fieldCls}>
+          <label className={labelCls}>{t.exerciseEditor.optionalAudio}</label>
+          <input
+            className={inputCls}
+            value={value.audio_url ?? ""}
+            placeholder="https://..."
+            onChange={(e) => onChange({ ...value, audio_url: e.target.value || null })}
+          />
+        </div>
+      )}
+      <CommonFields value={value} onChange={onChange} />
+    </>
+  );
+};
+
+/** Translation choice: source sentence + translation MCQ */
+const TranslationForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
+  const options = value.options ?? [newOption(0, true), newOption(1), newOption(2)];
+  return (
+    <>
+      <div className={fieldCls}>
+        <label className={labelCls}>{t.exerciseEditor.sourceSentence}</label>
+        <textarea
+          className={inputCls}
+          rows={2}
+          value={value.question}
+          placeholder={t.exerciseEditor.translationExample}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
@@ -577,6 +594,7 @@ const TranslationForm = ({ value, onChange }: { value: Exercise; onChange: (u: E
  *  No "Got it!" mode: a card whose only option is correct grades itself and
  *  pays XP for a tap. */
 const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options =
     (value.options?.length ?? 0) > 1
       ? value.options!
@@ -585,16 +603,16 @@ const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Word / Phrase (wrap in quotes: &apos;Word&apos;)</label>
+        <label className={labelCls}>{t.exerciseEditor.quotedWord}</label>
         <input
           className={inputCls}
           value={value.question}
-          placeholder="Learn the card: 'Adventure'"
+          placeholder={t.exerciseEditor.cardExample}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Definition / Explanation</label>
+        <label className={labelCls}>{t.exerciseEditor.definition}</label>
         <textarea
           className={inputCls}
           rows={2}
@@ -604,7 +622,7 @@ const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
         />
       </div>
       <ImageUrlField
-        label="Image (optional)"
+        label={t.exerciseEditor.optionalImage}
         value={value.image_url ?? ""}
         onChange={(url) => onChange({ ...value, image_url: url || null })}
         upload={uploadExerciseImage}
@@ -622,6 +640,7 @@ const FlashcardForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exe
 
 /** Reading comprehension: long passage + question + MCQ */
 const ReadingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
   // question field = passage + "\n" + question sentence
   const lines = value.question.split("\n");
@@ -635,7 +654,7 @@ const ReadingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exerc
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Passage / Reading Text</label>
+        <label className={labelCls}>{t.exerciseEditor.passage}</label>
         <textarea
           className={inputCls}
           rows={6}
@@ -645,7 +664,7 @@ const ReadingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exerc
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Question (last line of passage field)</label>
+        <label className={labelCls}>{t.exerciseEditor.passageQuestion}</label>
         <input
           className={inputCls}
           value={questionLine}
@@ -667,11 +686,12 @@ const ReadingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exerc
 
 /** Image-based choice */
 const ImageChoiceForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
   return (
     <>
       <ImageUrlField
-        label="Image"
+        label={t.exerciseEditor.image}
         value={value.image_url ?? ""}
         onChange={(url) => onChange({ ...value, image_url: url || null })}
         upload={uploadExerciseImage}
@@ -679,13 +699,13 @@ const ImageChoiceForm = ({ value, onChange }: { value: Exercise; onChange: (u: E
       {value.image_url && (
         <img
           src={value.image_url}
-          alt="preview"
+          alt={t.exerciseEditor.imagePreview}
           className="exercise-image-preview"
           onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
         />
       )}
       <div className={fieldCls}>
-        <label className={labelCls}>Question</label>
+        <label className={labelCls}>{t.exerciseEditor.question}</label>
         <input
           className={inputCls}
           value={value.question}
@@ -707,11 +727,12 @@ const ImageChoiceForm = ({ value, onChange }: { value: Exercise; onChange: (u: E
 
 /** Listen and choose: audio URL + MCQ */
 const ListenChooseForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
   const options = value.options ?? [newOption(0, true), newOption(1), newOption(2), newOption(3)];
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Audio URL (TTS or file URL)</label>
+        <label className={labelCls}>{t.exerciseEditor.audioUrl}</label>
         <input
           className={inputCls}
           value={value.audio_url ?? ""}
@@ -720,11 +741,11 @@ const ListenChooseForm = ({ value, onChange }: { value: Exercise; onChange: (u: 
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Question / Instruction</label>
+        <label className={labelCls}>{t.exerciseEditor.questionInstruction}</label>
         <input
           className={inputCls}
           value={value.question}
-          placeholder="Listen and choose the word you hear."
+          placeholder={t.exerciseEditor.listenExample}
           onChange={(e) => onChange({ ...value, question: e.target.value })}
         />
       </div>
@@ -741,31 +762,34 @@ const ListenChooseForm = ({ value, onChange }: { value: Exercise; onChange: (u: 
 };
 
 /** Short writing: prompt + sample answer */
-const ShortWritingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => (
-  <>
-    <div className={fieldCls}>
-      <label className={labelCls}>Writing Prompt</label>
-      <textarea
-        className={inputCls}
-        rows={3}
-        value={value.question}
-        placeholder="Write a sentence using the word 'persevere'."
-        onChange={(e) => onChange({ ...value, question: e.target.value })}
-      />
-    </div>
-    <div className={fieldCls}>
-      <label className={labelCls}>Sample / Model Answer</label>
-      <textarea
-        className={inputCls}
-        rows={2}
-        value={value.correct_answer}
-        placeholder="She persevered despite all the challenges."
-        onChange={(e) => onChange({ ...value, correct_answer: e.target.value })}
-      />
-    </div>
-    <CommonFields value={value} onChange={onChange} />
-  </>
-);
+const ShortWritingForm = ({ value, onChange }: { value: Exercise; onChange: (u: Exercise) => void }) => {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className={fieldCls}>
+        <label className={labelCls}>{t.exerciseEditor.writingPrompt}</label>
+        <textarea
+          className={inputCls}
+          rows={3}
+          value={value.question}
+          placeholder="Write a sentence using the word 'persevere'."
+          onChange={(e) => onChange({ ...value, question: e.target.value })}
+        />
+      </div>
+      <div className={fieldCls}>
+        <label className={labelCls}>{t.exerciseEditor.modelAnswer}</label>
+        <textarea
+          className={inputCls}
+          rows={2}
+          value={value.correct_answer}
+          placeholder="She persevered despite all the challenges."
+          onChange={(e) => onChange({ ...value, correct_answer: e.target.value })}
+        />
+      </div>
+      <CommonFields value={value} onChange={onChange} />
+    </>
+  );
+};
 
 /** Grammar correction */
 const GrammarCorrectionForm = ({
@@ -775,13 +799,14 @@ const GrammarCorrectionForm = ({
   value: Exercise;
   onChange: (u: Exercise) => void;
 }) => {
+  const { t } = useI18n();
   const hasOptions = (value.options?.length ?? 0) > 0;
   const options = value.options ?? [];
 
   return (
     <>
       <div className={fieldCls}>
-        <label className={labelCls}>Incorrect Sentence</label>
+        <label className={labelCls}>{t.exerciseEditor.incorrectSentence}</label>
         <textarea
           className={inputCls}
           rows={2}
@@ -791,7 +816,7 @@ const GrammarCorrectionForm = ({
         />
       </div>
       <div className={fieldCls}>
-        <label className={labelCls}>Mode</label>
+        <label className={labelCls}>{t.exerciseEditor.mode}</label>
         <div className="exercise-mode-options">
           <label className="exercise-radio-label">
             <input
@@ -799,7 +824,7 @@ const GrammarCorrectionForm = ({
               checked={!hasOptions}
               onChange={() => onChange({ ...value, options: [] })}
             />
-            Free text input
+            {t.exerciseEditor.freeText}
           </label>
           <label className="exercise-radio-label">
             <input
@@ -809,7 +834,7 @@ const GrammarCorrectionForm = ({
                 onChange({ ...value, options: [newOption(0, true), newOption(1), newOption(2)] })
               }
             />
-            Multiple choice
+            {t.exerciseEditor.multipleChoice}
           </label>
         </div>
       </div>
@@ -823,7 +848,7 @@ const GrammarCorrectionForm = ({
         />
       )}
       <div className={fieldCls}>
-        <label className={labelCls}>Correct Answer</label>
+        <label className={labelCls}>{t.exerciseEditor.correctAnswer}</label>
         <input
           className={inputCls}
           value={value.correct_answer}
@@ -839,6 +864,7 @@ const GrammarCorrectionForm = ({
 // ─── main export ─────────────────────────────────────────────────────────────
 
 export const ExerciseTypeForm: React.FC<Props> = ({ uiType, value, onChange }) => {
+  const { t } = useI18n();
   // Sync type field whenever ui_type changes
   const withType = (e: Exercise): Exercise => ({
     ...e,
@@ -871,10 +897,10 @@ export const ExerciseTypeForm: React.FC<Props> = ({ uiType, value, onChange }) =
 
     case "match_word_to_meaning":
     case "cognitive_fluidity":
-      return <PairsForm value={value} onChange={handle} leftLabel="Word" rightLabel="Meaning" />;
+      return <PairsForm value={value} onChange={handle} leftLabel={t.exerciseEditor.word} rightLabel={t.exerciseEditor.meaning} />;
 
     case "categorization":
-      return <PairsForm value={value} onChange={handle} leftLabel="Word" rightLabel="Category" />;
+      return <PairsForm value={value} onChange={handle} leftLabel={t.exerciseEditor.word} rightLabel={t.exerciseEditor.category} />;
 
     case "speaking_repeat":
     case "pronunciation_practice":

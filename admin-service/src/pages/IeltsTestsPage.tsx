@@ -200,11 +200,11 @@ export const IeltsTestsPage = () => {
       setTests(response.data ?? []);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load tests");
+      setError(err instanceof Error ? err.message : t.ieltsEditor.loadFailed);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t.ieltsEditor.loadFailed]);
 
   useEffect(() => {
     void refresh();
@@ -217,7 +217,7 @@ export const IeltsTestsPage = () => {
     } catch (err) {
       return {
         parsedContent: null,
-        contentError: err instanceof Error ? err.message : "Invalid JSON",
+        contentError: err instanceof Error ? err.message : t.ieltsEditor.invalidJson,
       };
     }
   }, [draft.contentText]);
@@ -246,7 +246,7 @@ export const IeltsTestsPage = () => {
       }
       setAttempts(attemptList.data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open test");
+      setError(err instanceof Error ? err.message : t.ieltsEditor.openFailed);
     }
   };
 
@@ -283,12 +283,12 @@ export const IeltsTestsPage = () => {
         setProvenance(created.data?.provenance ?? null);
         setValidation(null);
         setAttempts([]);
-        setNotice("Created as a draft — validate it before publishing");
+        setNotice(t.ieltsEditor.draftCreated);
       }
       await refresh();
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
+      setError(err instanceof Error ? err.message : t.ieltsEditor.saveFailed);
     } finally {
       setBusy(false);
     }
@@ -301,7 +301,7 @@ export const IeltsTestsPage = () => {
       if (!preserveError) setError(null);
     } catch (err) {
       if (!preserveError) {
-        setError(err instanceof Error ? err.message : "Validation failed");
+        setError(err instanceof Error ? err.message : t.ieltsEditor.validationFailed);
       }
     }
   };
@@ -336,13 +336,13 @@ export const IeltsTestsPage = () => {
             is_published: false,
           };
       await updateIeltsTest(selectedId, payload);
-      setNotice(nextPublished ? "Published" : "Unpublished");
+      setNotice(nextPublished ? t.ieltsEditor.published : "Unpublished");
       setError(null);
       await refresh();
     } catch (err) {
       // The publish gate returns the blocking problems — surface them rather
       // than a bare 400, because the whole point is telling the author what to fix.
-      setError(err instanceof Error ? err.message : "Publish failed");
+      setError(err instanceof Error ? err.message : t.ieltsEditor.publishFailed);
       await fetchValidation(selectedId, true);
     } finally {
       setBusy(false);
@@ -377,11 +377,11 @@ export const IeltsTestsPage = () => {
       if (url) {
         setUploadedAudioUrl(url);
         await navigator.clipboard?.writeText(url).catch(() => undefined);
-        setNotice(`Audio uploaded — URL copied: ${url}`);
+        setNotice(fillText(t.ieltsEditor.audioUploaded, { 1: url }));
       }
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Audio upload failed");
+      setError(err instanceof Error ? err.message : t.ieltsEditor.audioFailed);
     } finally {
       setUploadingAudio(false);
       setBusy(false);
@@ -397,7 +397,7 @@ export const IeltsTestsPage = () => {
       (s) => typeof s?.skill === "string" && s.skill.toLowerCase() === "listening"
     );
     if (!listeningSection || !Array.isArray(listeningSection.parts) || listeningSection.parts.length === 0) {
-      setError("No listening part found in Paper content JSON");
+      setError(t.ieltsEditor.noListeningPart);
       return;
     }
     const parts = listeningSection.parts as Record<string, unknown>[];
@@ -407,18 +407,18 @@ export const IeltsTestsPage = () => {
       ...prev,
       contentText: JSON.stringify({ ...parsedContent, sections }, null, 2),
     }));
-    setNotice(`Inserted audio_url into Listening part ${targetPart.order ?? 1}`);
+    setNotice(fillText(t.ieltsEditor.insertedAudio, { 1: String(targetPart.order ?? 1) }));
     setError(null);
   };
 
   return (
     <div className="stack">
       <SectionHeader
-        title="IELTS mock tests"
-        description="Author four-skill papers. Listening and Reading are graded from the answer key; Writing and Speaking are graded by AI against the band descriptors."
+        title={t.ieltsEditor.title}
+        description={t.ieltsEditor.description}
         action={
           <button className="primary-button" style={{ borderRadius: 999 }} onClick={startNew} type="button">
-            <Plus size={16} /> New test
+            <Plus size={16} /> {t.ieltsEditor.newTest}
           </button>
         }
       />
@@ -456,7 +456,7 @@ export const IeltsTestsPage = () => {
           <div
             className="tab-row"
             role="group"
-            aria-label="Filter by skill"
+            aria-label={t.ieltsEditor.skillFilter}
             style={{
               display: "inline-flex",
               gap: 4,
@@ -475,25 +475,25 @@ export const IeltsTestsPage = () => {
                 aria-pressed={filterScope === scope}
                 onClick={() => setFilterScope(scope)}
               >
-                {scope === "all" ? "All skills" : scope.charAt(0).toUpperCase() + scope.slice(1)}
+                {scope === "all" ? t.ieltsEditor.allSkills : scope === "full" ? t.ieltsEditor.full : t.ieltsEditor[scope]}
               </button>
             ))}
           </div>
           <select
             className="filter-select"
             style={{ borderRadius: 999 }}
-            aria-label="Filter by test type"
+            aria-label={t.ieltsEditor.typeFilter}
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as "all" | IeltsTestType)}
           >
-            <option value="all">All types</option>
-            <option value="academic">Academic</option>
-            <option value="general_training">General Training</option>
+            <option value="all">{t.ieltsEditor.allTypes}</option>
+            <option value="academic">{t.ieltsEditor.academic}</option>
+            <option value="general_training">{t.ieltsEditor.generalTraining}</option>
           </select>
           <select
             className="filter-select"
             style={{ borderRadius: 999 }}
-            aria-label="Filter by status"
+            aria-label={t.ieltsEditor.statusFilter}
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as "all" | "published" | "draft")}
           >
@@ -544,19 +544,19 @@ export const IeltsTestsPage = () => {
           <TableSkeleton />
         ) : visibleTests.length === 0 ? (
           <EmptyState
-            title={tests.length === 0 ? "No IELTS tests yet" : "No matching IELTS tests"}
-            description={tests.length === 0 ? "Create one to get a starter paper with all four sections." : "Try clearing the skill or type filter."}
+            title={tests.length === 0 ? t.ieltsEditor.noTests : t.ieltsEditor.noMatches}
+            description={tests.length === 0 ? t.ieltsEditor.firstTest : t.ieltsEditor.clearFilters}
           />
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Scope</th>
-                <th>Questions</th>
-                <th>Attempts</th>
-                <th>Status</th>
+                <th>{t.ieltsEditor.testTitle}</th>
+                <th>{t.ieltsEditor.type}</th>
+                <th>{t.ieltsEditor.scope}</th>
+                <th>{t.ieltsEditor.questions}</th>
+                <th>{t.ieltsEditor.attempts}</th>
+                <th>{t.ieltsEditor.status}</th>
                 <th>{t.common.createdAt}</th>
                 <th />
               </tr>
@@ -575,24 +575,24 @@ export const IeltsTestsPage = () => {
                   <td>
                     <div className="table-title">{test.title}</div>
                     {test.target_band && (
-                      <div className="table-sub">Target {test.target_band}</div>
+                      <div className="table-sub">{t.ieltsEditor.target} {test.target_band}</div>
                     )}
                   </td>
-                  <td>{test.test_type === "academic" ? "Academic" : "General Training"}</td>
-                  <td><StatusPill tone="info" label={test.skill_scope} /></td>
+                  <td>{test.test_type === "academic" ? t.ieltsEditor.academic : t.ieltsEditor.generalTraining}</td>
+                  <td><StatusPill tone="info" label={t.ieltsEditor[test.skill_scope]} /></td>
                   <td>{test.question_count}</td>
                   <td>{test.attempt_count}</td>
                   <td>
                     <StatusPill
                       tone={test.is_published ? "success" : "warning"}
-                      label={test.is_published ? "Published" : "Draft"}
+                      label={test.is_published ? t.ieltsEditor.published : t.ieltsEditor.draft}
                     />
                   </td>
                   <td className="table-meta">{formatAdminDate(test.created_at, locale)}</td>
                   <td>
                     <div className="table-actions">
                       <RowAction
-                        label={`Delete ${test.title}`}
+                        label={fillText(t.ieltsEditor.deleteTest, { 1: test.title })}
                         icon={Trash2}
                         danger
                         onClick={(event) => {
@@ -602,8 +602,8 @@ export const IeltsTestsPage = () => {
                         disabled={test.attempt_count > 0}
                         title={
                           test.attempt_count > 0
-                            ? fillText(t.deletion.inUse, { used: `${test.attempt_count} attempt(s)` })
-                            : `Delete ${test.title}`
+                            ? fillText(t.deletion.inUse, { used: fillText(t.ieltsEditor.attemptCount, { 1: test.attempt_count }) })
+                            : fillText(t.ieltsEditor.deleteTest, { 1: test.title })
                         }
                       />
                     </div>
@@ -617,17 +617,17 @@ export const IeltsTestsPage = () => {
 
       <div className="panel stack ielts-editor">
         <SectionHeader
-          title={selectedId ? "Edit test" : "New test"}
+          title={selectedId ? t.ieltsEditor.editTest : t.ieltsEditor.newTest}
           description={
             selectedId
-              ? "Validate before publishing — the gate refuses a paper a learner could not finish."
-              : "Starts from a four-section skeleton you can edit."
+              ? t.ieltsEditor.validateBeforePublishing
+              : t.ieltsEditor.skeleton
           }
         />
 
         <div className="form-grid">
           <label>
-            Title
+            {t.ieltsEditor.testTitle}
             <input
               value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
@@ -635,7 +635,7 @@ export const IeltsTestsPage = () => {
             />
           </label>
           <label>
-            Target band
+            {t.ieltsEditor.targetBand}
             <input
               value={draft.target_band}
               onChange={(e) => setDraft({ ...draft, target_band: e.target.value })}
@@ -643,7 +643,7 @@ export const IeltsTestsPage = () => {
             />
           </label>
           <label>
-            Test type
+            {t.ieltsEditor.testType}
             <select
               value={draft.test_type}
               onChange={(e) =>
@@ -652,13 +652,13 @@ export const IeltsTestsPage = () => {
             >
               {TEST_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type === "academic" ? "Academic" : "General Training"}
+                  {type === "academic" ? t.ieltsEditor.academic : t.ieltsEditor.generalTraining}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Skill scope
+            {t.ieltsEditor.skillScope}
             <select
               value={draft.skill_scope}
               onChange={(e) =>
@@ -667,7 +667,7 @@ export const IeltsTestsPage = () => {
             >
               {SKILL_SCOPES.map((scope) => (
                 <option key={scope} value={scope}>
-                  {scope === "full" ? "Full test (all four skills)" : `${scope} only`}
+                  {scope === "full" ? t.ieltsEditor.fullTest : fillText(t.ieltsEditor.onlyScope, { 1: t.ieltsEditor[scope] })}
                 </option>
               ))}
             </select>
@@ -675,7 +675,7 @@ export const IeltsTestsPage = () => {
         </div>
 
         <label>
-          Description
+          {t.ieltsEditor.testDescription}
           <textarea
             rows={2}
             value={draft.description}
@@ -684,7 +684,7 @@ export const IeltsTestsPage = () => {
         </label>
 
         <label>
-          Paper content (JSON)
+          {t.ieltsEditor.paperContent}
           <textarea
             rows={20}
             spellCheck={false}
@@ -701,7 +701,7 @@ export const IeltsTestsPage = () => {
         </label>
         {contentError && (
           <div className="form-error">
-            <AlertTriangle size={14} /> JSON error: {contentError}
+            <AlertTriangle size={14} /> {t.ieltsEditor.jsonError} {contentError}
           </div>
         )}
 
@@ -713,7 +713,7 @@ export const IeltsTestsPage = () => {
             onClick={() => void save()}
             disabled={busy || !draft.title.trim() || Boolean(contentError)}
           >
-            {selectedId ? "Save changes" : "Create draft"}
+            {selectedId ? t.ieltsEditor.saveChanges : t.ieltsEditor.createDraft}
           </button>
           <button
             className="ghost-button"
@@ -722,7 +722,7 @@ export const IeltsTestsPage = () => {
             onClick={() => void runValidation()}
             disabled={busy || !selectedId}
           >
-            <RefreshCw size={14} /> Validate
+            <RefreshCw size={14} /> {t.ieltsEditor.validate}
           </button>
           <button
             className="ghost-button"
@@ -731,7 +731,7 @@ export const IeltsTestsPage = () => {
             onClick={() => void togglePublish()}
             disabled={busy || !selectedId}
           >
-            {selected?.is_published ? "Unpublish" : "Publish"}
+            {selected?.is_published ? t.ieltsEditor.unpublish : t.ieltsEditor.publish}
           </button>
           <button
             className="ghost-button"
@@ -740,14 +740,14 @@ export const IeltsTestsPage = () => {
             onClick={() => audioInputRef.current?.click()}
             disabled={busy || uploadingAudio}
           >
-            <FileAudio size={14} /> {uploadingAudio ? "Uploading audio..." : "Upload listening audio"}
+            <FileAudio size={14} /> {uploadingAudio ? t.ieltsEditor.uploading : t.ieltsEditor.uploadAudio}
           </button>
           <input
             ref={audioInputRef}
             type="file"
             accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm"
             style={{ display: "none" }}
-            aria-label="Listening audio file"
+            aria-label={t.ieltsEditor.listeningFile}
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) void handleAudioUpload(file);
@@ -771,7 +771,7 @@ export const IeltsTestsPage = () => {
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
               <FileAudio size={15} />
-              <span>Uploaded audio URL:</span>
+              <span>{t.ieltsEditor.uploadedUrl}</span>
               <code style={{ wordBreak: "break-all" }}>{uploadedAudioUrl}</code>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -780,10 +780,10 @@ export const IeltsTestsPage = () => {
                 className="ghost-button small"
                 onClick={() => {
                   void navigator.clipboard?.writeText(uploadedAudioUrl).catch(() => undefined);
-                  setNotice(`Copied: ${uploadedAudioUrl}`);
+                  setNotice(fillText(t.ieltsEditor.copied, { 1: uploadedAudioUrl }));
                 }}
               >
-                <Copy size={13} /> Copy URL
+                <Copy size={13} /> {t.ieltsEditor.copyUrl}
               </button>
               <button
                 type="button"
@@ -791,7 +791,7 @@ export const IeltsTestsPage = () => {
                 disabled={Boolean(contentError)}
                 onClick={() => insertAudioUrlIntoListening(uploadedAudioUrl)}
               >
-                Insert into Listening
+                {t.ieltsEditor.insert}
               </button>
             </div>
           </div>
@@ -811,16 +811,16 @@ export const IeltsTestsPage = () => {
           >
             {validation.publishable ? (
               <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--accent-2, #FF7A00)", fontWeight: 500 }}>
-                <CheckCircle2 size={16} /> Ready to publish — Listening{" "}
-                {validation.counts.listening ?? 0} questions, Reading{" "}
-                {validation.counts.reading ?? 0}, {validation.counts.productive_parts ?? 0}{" "}
-                AI-graded parts.
+                <CheckCircle2 size={16} /> {fillText(t.ieltsEditor.ready, {
+                  listening: validation.counts.listening ?? 0,
+                  reading: validation.counts.reading ?? 0,
+                  productive: validation.counts.productive_parts ?? 0,
+                })}
               </div>
             ) : (
               <div>
                 <div className="form-error">
-                  <AlertTriangle size={16} /> {validation.problems.length} problem
-                  {validation.problems.length === 1 ? "" : "s"} blocking publish:
+                  <AlertTriangle size={16} /> {fillText(t.ieltsEditor.blocking, { n: validation.problems.length })}
                 </div>
                 <ul>
                   {validation.problems.map((problem) => (
@@ -834,14 +834,14 @@ export const IeltsTestsPage = () => {
 
         {attempts.length > 0 && (
           <div className="panel">
-            <SectionHeader title="Recent attempts" description={`${attempts.length} shown`} />
+            <SectionHeader title={t.ieltsEditor.recentAttempts} description={fillText(t.ieltsEditor.shown, { 1: attempts.length })} />
             <table>
               <thead>
                 <tr>
-                  <th>Attempt</th>
-                  <th>Status</th>
-                  <th>Overall band</th>
-                  <th>Submitted</th>
+                  <th>{t.ieltsEditor.attempt}</th>
+                  <th>{t.ieltsEditor.status}</th>
+                  <th>{t.ieltsEditor.overallBand}</th>
+                  <th>{t.ieltsEditor.submitted}</th>
                 </tr>
               </thead>
               <tbody>

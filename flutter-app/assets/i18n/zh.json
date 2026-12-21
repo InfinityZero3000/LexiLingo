@@ -42,9 +42,6 @@
     "available": "立即游玩",
     "earned": "单元完成 · +{count} 宝石",
     "bonusEarned": "额外奖励 · +{count} 宝石",
-    "finish": "完成本单元可获得 {count} 颗宝石",
-    "replay": "重新通过一节课可领取 {count} 颗宝石",
-    "play": "玩游戏再赢 {count} 颗宝石",
     "game": "可选奖励游戏",
     "rules": "答对 5 个单词中的 3 个即可获得一次奖励。跳过的单词不计入，即使使用跳过令牌。",
     "back": "返回学习路线",
@@ -89,8 +86,6 @@
     "offline": "您已离线",
     "filter": "筛选",
     "streak": "连续天数",
-    "minimize": "最小化",
-    "maximize": "最大化",
     "submit": "提交",
     "copiedToClipboard": "已复制到剪贴板！",
     "tapAnywhereToContinue": "点击任意位置继续",
@@ -183,9 +178,6 @@
     "passwordMismatch": "密码不一致",
     "googleAccountHint": "如果该账号使用 Google 登录，请点击下方的 Google。",
     "errInvalidCredentials": "邮箱或密码不正确",
-    "errAlreadyExists": "该邮箱或用户名已被使用",
-    "errValidation": "信息无效，请重新检查。",
-    "errNetwork": "无网络连接，请重试。",
     "errRateLimited": "尝试次数过多，请稍候再试。",
     "errEmailTaken": "该邮箱已注册。请直接登录，或使用其他邮箱。",
     "errUsernameTaken": "该用户名已被使用。请重试；如已有账号，请直接登录。",
@@ -235,7 +227,6 @@
     "resetLinkInvalid": "此重置链接缺失、已过期或已使用。请在 LexiLingo 应用中通过“忘记密码”申请新链接。"
   },
   "home": {
-    "wordsLeftToReview": "个单词待复习",
     "greeting": "你好，{name}！",
     "dailyGoal": "每日目标",
     "dailyXpGoal": "每日 XP 目标",
@@ -409,8 +400,6 @@
     "setTime": "设置时间",
     "todayPlan": {
       "title": "今日计划",
-      "subtitle": "为你精选的下一步学习任务",
-      "footer": "根据你的复习、课程、技能和挑战生成。",
       "viewAll": "查看计划",
       "heroTitle": "你的学习路线已准备好",
       "heroSubtitle": "完成下一个小任务，LexiLingo 会带你进入合适的练习。",
@@ -451,7 +440,6 @@
       "doneAction": "完成",
       "chatAction": "聊天"
     },
-    "recommendedForYou": "为你推荐",
     "nextUp": "接下来学习",
     "discover": "发现",
     "discoverSubtitle": "为你的 {level} 水平精选",
@@ -502,7 +490,6 @@
     "enrollFailed": "报名失败",
     "discoverCourses": "探索课程",
     "exploreCourses": "探索课程",
-    "exploreSubtitle": "一步一步学英语！",
     "searchPlaceholder": "搜索课程...",
     "filterCourses": "筛选课程",
     "noCourses": "该类别还没有课程",
@@ -554,7 +541,12 @@
       "general-english": "综合英语",
       "cultural-english": "文化英语",
       "academic-english": "学术英语"
-    }
+    },
+    "offlineRoadmap": "学习路线",
+    "offlineRoadmapDescription": "按顺序完成课程，学习效果更好。",
+    "offlineGeneral": "综合",
+    "offlineLearningTrack": "{name}学习路线",
+    "offlineEnrolled": "已成功报名（离线模式）。"
   },
   "lesson": {
     "review": {
@@ -799,7 +791,6 @@
     "recognitionFailed": "语音识别失败，请重试。",
     "recognitionUnsupported": "此浏览器或设备不支持语音识别。",
     "textRequired": "请先输入文本。",
-    "transcribeFailed": "无法转写录音，请重试。",
     "recordingStartFailed": "无法开始录音，请重试。",
     "recordingStopFailed": "无法停止录音，请重试。",
     "playbackFailed": "无法播放音频，请重试。",
@@ -814,7 +805,6 @@
     }
   },
   "chat": {
-    "loadMore": "加载更多...",
     "placeholder": "输入消息...",
     "send": "发送",
     "thinking": "思考中...",
@@ -863,9 +853,6 @@
       "other": "其他"
     },
     "practiceThisAction": "练习",
-    "correctionSuggestion": "你需要把“{incorrect}”改成“{correction}”。",
-    "correctionExplanation": "{explanation}（正在发生的动作用现在进行时）。",
-    "naturalSentencePraise": "做得好！你的句子非常自然。",
     "learningHintsCount": {
       "one": "{} 条学习提示",
       "other": "{} 条学习提示"
@@ -910,7 +897,321 @@
     "rarityRare": "稀有",
     "rarityEpic": "史诗",
     "rarityLegendary": "传说",
-    "gemsReward": "+{gems} 宝石"
+    "gemsReward": "+{gems} 宝石",
+    "catalog": {
+      "game_starter": {
+        "name": "游戏新手",
+        "description": "完成你的第一场游戏。"
+      },
+      "game_adept": {
+        "name": "游戏达人",
+        "description": "完成 25 场游戏。"
+      },
+      "game_champion": {
+        "name": "游戏冠军",
+        "description": "完成 100 场游戏。"
+      },
+      "review_starter": {
+        "name": "复习起步",
+        "description": "复习 10 个不同的单词。"
+      },
+      "review_keeper": {
+        "name": "复习达人",
+        "description": "复习 100 个不同的单词。"
+      },
+      "news_starter": {
+        "name": "新闻入门",
+        "description": "完成你的第一次新闻测验。"
+      },
+      "news_explorer": {
+        "name": "新闻探索者",
+        "description": "完成 10 次新闻测验。"
+      },
+      "news_scholar": {
+        "name": "新闻学者",
+        "description": "完成 50 次新闻测验。"
+      },
+      "reading_starter": {
+        "name": "阅读新手",
+        "description": "完成你的第一次章节测验。"
+      },
+      "reading_explorer": {
+        "name": "阅读探索者",
+        "description": "完成 10 次章节测验。"
+      },
+      "reading_scholar": {
+        "name": "阅读学者",
+        "description": "完成 50 次章节测验。"
+      },
+      "mistake_reviewer": {
+        "name": "错题复习者",
+        "description": "复习你的 10 道错题。"
+      },
+      "mistake_keeper": {
+        "name": "错题复习达人",
+        "description": "复习你的 50 道错题。"
+      },
+      "podcast_explorer": {
+        "name": "播客探索者",
+        "description": "收听 5 集不同的播客。"
+      },
+      "podcast_regular": {
+        "name": "播客常客",
+        "description": "收听 25 集不同的播客。"
+      },
+      "video_explorer": {
+        "name": "视频探索者",
+        "description": "观看 5 个不同的视频。"
+      },
+      "video_regular": {
+        "name": "视频常客",
+        "description": "观看 25 个不同的视频。"
+      },
+      "ielts_practice_starter": {
+        "name": "IELTS 入门",
+        "description": "获得第一次 IELTS 模拟考试的评分。"
+      },
+      "ielts_practice_regular": {
+        "name": "IELTS 勤学者",
+        "description": "获得 5 次 IELTS 模拟考试的评分。"
+      },
+      "ielts_practice_scholar": {
+        "name": "IELTS 学者",
+        "description": "获得 20 次 IELTS 模拟考试的评分。"
+      },
+      "event_tet": {
+        "name": "春节学习者",
+        "description": "在农历新年期间学习。"
+      },
+      "event_summer": {
+        "name": "暑期学习者",
+        "description": "在夏季（6 月至 8 月）学习。"
+      },
+      "event_halloween": {
+        "name": "万圣节学习者",
+        "description": "在万圣节那一周学习。"
+      },
+      "pronunciation_master": {
+        "name": "不懈的口语练习者",
+        "description": "完成 500 次语音练习。"
+      },
+      "first_steps": {
+        "name": "第一步",
+        "description": "完成你的第一节课。"
+      },
+      "week_warrior": {
+        "name": "七日勇士",
+        "description": "连续学习 7 天。"
+      },
+      "word_collector": {
+        "name": "单词收藏家",
+        "description": "向词汇本添加 100 个单词。"
+      },
+      "social_butterfly": {
+        "name": "社交达人",
+        "description": "关注 10 位好友。"
+      },
+      "cefr_a1": {
+        "name": "A1 认证",
+        "description": "获得 CEFR A1 级认证。"
+      },
+      "cefr_a2": {
+        "name": "A2 认证",
+        "description": "获得 CEFR A2 级认证。"
+      },
+      "cefr_b1": {
+        "name": "B1 认证",
+        "description": "获得 CEFR B1 级认证。"
+      },
+      "cefr_b2": {
+        "name": "B2 认证",
+        "description": "获得 CEFR B2 级认证。"
+      },
+      "cefr_c1": {
+        "name": "C1 认证",
+        "description": "获得 CEFR C1 级认证。"
+      },
+      "cefr_c2": {
+        "name": "C2 认证",
+        "description": "获得 CEFR C2 级认证。"
+      },
+      "accuracy_master": {
+        "name": "满分达人",
+        "description": "在测验中获得 10 次满分。"
+      },
+      "challenge_crusher": {
+        "name": "挑战达人",
+        "description": "完成 10 次每日挑战。"
+      },
+      "comeback_king": {
+        "name": "精彩回归",
+        "description": "休息一段时间后回来学习，并完成一节课。"
+      },
+      "conversation_champion": {
+        "name": "聊天冠军",
+        "description": "完成 20 次聊天。"
+      },
+      "course_champion": {
+        "name": "课程冠军",
+        "description": "完成 10 门课程。"
+      },
+      "course_explorer": {
+        "name": "课程探索者",
+        "description": "完成你的第一门课程。"
+      },
+      "culture_explorer": {
+        "name": "文化探索者",
+        "description": "完成 10 节文化课。"
+      },
+      "dedicated_learner": {
+        "name": "勤学达人",
+        "description": "完成 10 节课。"
+      },
+      "early_bird": {
+        "name": "早起鸟",
+        "description": "在清晨学习。"
+      },
+      "feedback_friend": {
+        "name": "热心伙伴",
+        "description": "帮助他人 10 次。"
+      },
+      "first_perfect_score": {
+        "name": "首试满分",
+        "description": "第一次尝试测验时拿到 100% 的分数。"
+      },
+      "flawless": {
+        "name": "完美无瑕",
+        "description": "在测验中获得 50 次满分。"
+      },
+      "getting_started": {
+        "name": "初露锋芒",
+        "description": "连续学习 3 天。"
+      },
+      "grammar_guardian": {
+        "name": "语法达人",
+        "description": "完成 20 节语法课。"
+      },
+      "knowledge_seeker": {
+        "name": "求知者",
+        "description": "完成 50 节课。"
+      },
+      "level_100": {
+        "name": "100 级",
+        "description": "达到 100 级。"
+      },
+      "level_150": {
+        "name": "150 级",
+        "description": "达到 150 级。"
+      },
+      "level_200": {
+        "name": "200 级",
+        "description": "达到 200 级。"
+      },
+      "level_25": {
+        "name": "25 级",
+        "description": "达到 25 级。"
+      },
+      "level_300": {
+        "name": "300 级",
+        "description": "达到 300 级。"
+      },
+      "level_50": {
+        "name": "50 级",
+        "description": "达到 50 级。"
+      },
+      "level_500": {
+        "name": "不朽传奇",
+        "description": "达到 500 级。"
+      },
+      "listening_legend": {
+        "name": "听力传奇",
+        "description": "完成 50 节听力课。"
+      },
+      "milestone_maker": {
+        "name": "挑战里程碑",
+        "description": "完成 50 次每日挑战。"
+      },
+      "month_master": {
+        "name": "整月坚持",
+        "description": "连续学习 30 天。"
+      },
+      "night_owl": {
+        "name": "夜猫子",
+        "description": "在深夜学习。"
+      },
+      "perfectionist": {
+        "name": "完美主义者",
+        "description": "在测验中获得一次满分。"
+      },
+      "professor": {
+        "name": "教授",
+        "description": "完成 500 节课。"
+      },
+      "quarterly_champion": {
+        "name": "季度冠军",
+        "description": "连续学习 90 天。"
+      },
+      "quiz_champion": {
+        "name": "测验冠军",
+        "description": "完成 10 次测验。"
+      },
+      "scholar": {
+        "name": "学者",
+        "description": "完成 100 节课。"
+      },
+      "speed_demon": {
+        "name": "闪电学员",
+        "description": "快速完成 5 节课。"
+      },
+      "two_weeks_strong": {
+        "name": "两周不间断",
+        "description": "连续学习 14 天。"
+      },
+      "vocab_builder": {
+        "name": "词汇积累",
+        "description": "掌握 50 个单词。"
+      },
+      "vocab_master": {
+        "name": "词汇大师",
+        "description": "掌握 100 个单词。"
+      },
+      "voice_beginner": {
+        "name": "语音练习新手",
+        "description": "完成 10 次语音练习。"
+      },
+      "voice_talent": {
+        "name": "语音练习达人",
+        "description": "完成 100 次语音练习。"
+      },
+      "walking_dictionary": {
+        "name": "活字典",
+        "description": "掌握 500 个单词。"
+      },
+      "writing_wizard": {
+        "name": "写作魔法师",
+        "description": "完成 20 节写作课。"
+      },
+      "xp_champion": {
+        "name": "XP 冠军",
+        "description": "累计获得 10,000 XP。"
+      },
+      "xp_hunter": {
+        "name": "XP 猎手",
+        "description": "累计获得 500 XP。"
+      },
+      "xp_legend": {
+        "name": "XP 传奇",
+        "description": "累计获得 50,000 XP。"
+      },
+      "xp_warrior": {
+        "name": "XP 勇士",
+        "description": "累计获得 2,000 XP。"
+      },
+      "year_legend": {
+        "name": "年度传奇",
+        "description": "连续学习 365 天。"
+      }
+    }
   },
   "profile": {
     "correctEmail": "更正邮箱地址",
@@ -1022,7 +1323,6 @@
     "noScoreYet": "还没有分数",
     "yourProficiency": "你的熟练程度",
     "levelJourney": "等级历程",
-    "levelJourneyEmpty": "还没有等级变化。继续练习即可升级。",
     "levelStart": "从 {level} 开始",
     "levelPromoted": "从 {from} 升级",
     "levelDemoted": "从 {from} 降级",
@@ -1030,7 +1330,6 @@
     "levelPlaced": "定级为 {level}",
     "levelTestRule": "只有通过水平测试，你的等级才会改变。",
     "levelTestReady": "参加 {level} 测试",
-    "levelTestTake": "参加测试",
     "proficiencyUnlockHint": "您的分数将在您完成前几节课程后显示。现在就开始学习吧！",
     "proficiencyUnlockThreshold": "您的分数在大约 {count} 课程后解锁",
     "productiveSkillsNotMeasured": "基于服务器评分的答案。口语和写作暂未测量。",
@@ -1048,11 +1347,7 @@
     "levelSelfSet": "已选择 {level}"
   },
   "progress": {
-    "streakRestoresLeft": "本月剩余连续记录恢复次数：{count}",
-    "streakRestoreHint": "你可以恢复之前 {days} 天的连续记录！本月还剩 {count} 次恢复机会。",
-    "streakRestoreSuccess": "连续记录已成功恢复！",
     "syncRetry": "无法更新进度。当前显示最近保存的数据。",
-    "streakRestoreButton": "恢复连续记录（{days} 天）",
     "title": "我的进度",
     "loadingProgress": "正在加载进度...",
     "noProgressDataAvailable": "暂无进度数据",
@@ -1212,7 +1507,14 @@
     },
     "markReadFailed": "无法标记为已读，请重试。",
     "deleteFailed": "无法删除通知，请重试。",
-    "restoreFailed": "无法恢复通知，请重试。"
+    "restoreFailed": "无法恢复通知，请重试。",
+    "adminGiftTitle": "LexiLingo 送来的礼物",
+    "adminGiftBody": "你收到了{gift}。留言：{reason}",
+    "adminGiftGems": "{amount} 颗宝石",
+    "adminGiftCourse": "课程《{name}》",
+    "adminGiftItem": "{quantity} 件「{name}」",
+    "newFollowerTitle": "新关注者",
+    "newFollowerBody": "{name} 开始关注你了。"
   },
   "errors": {
     "networkError": "网络错误",
@@ -1386,11 +1688,7 @@
     "goalQuestion": "你的目标是什么？",
     "goalSubtitle": "我们会根据你的选择定制学习体验。",
     "levelQuestion": "你目前的水平是什么？",
-    "levelSubtitle": "这有助于我们从一开始就设置合适的内容难度。",
-    "interestQuestion": "你最喜欢哪些主题？",
-    "interestSubtitle": "我们会优先推荐与你兴趣相关的课程。",
     "continueBtn": "继续",
-    "createPlan": "创建我的计划",
     "goalCareer": "职业",
     "goalTravel": "旅行",
     "goalExams": "考试",
@@ -1400,12 +1698,7 @@
     "levelB1": "B1 - 中级",
     "levelB2": "B2 - 中高级",
     "levelC1": "C1 - 高级",
-    "interestDailyLife": "日常生活与社交话题",
-    "interestTechnology": "科技与创新",
-    "interestCulture": "文化与娱乐",
-    "interestCareer": "职业发展与面试",
     "levelC2": "C2 - 精通",
-    "notSureTakeTest": "不确定？参加分级测试",
     "startLesson": "开始第一节课",
     "startingTitle": "正在准备你的第一节课",
     "startingSubtitle": "正在挑选适合你水平的课程。",
@@ -1538,19 +1831,19 @@
     "noQuestionsSubtitle": "请稍后再试。"
   },
   "premium": {
-    "title": "(Premium) Go Premium",
-    "subtitle": "(Premium) Unlock the full LexiLingo experience",
-    "feature_unlimited": "(Premium) Unlimited lessons & exercises",
-    "feature_ai": "(Premium) AI tutor with no daily limits",
-    "feature_offline": "(Premium) Download lessons for offline learning",
-    "feature_ads": "(Premium) Remove all ads",
-    "monthly": "(Premium) Monthly — {price}/month",
-    "annual": "(Premium) Annual — {price}/year",
-    "restore": "(Premium) Restore Purchases",
-    "success": "(Premium) Premium unlocked! Enjoy LexiLingo Pro.",
-    "restored": "(Premium) Purchases restored successfully!",
-    "no_purchases": "(Premium) No previous purchases found.",
-    "unavailable": "(Premium) Subscription not available in your region.",
+    "title": "升级到高级版",
+    "subtitle": "解锁 LexiLingo 的完整体验",
+    "feature_unlimited": "不限次数的课程和练习",
+    "feature_ai": "AI 导师每日不限使用次数",
+    "feature_offline": "下载课程，离线学习",
+    "feature_ads": "移除所有广告",
+    "monthly": "月度方案 — 每月 {price}",
+    "annual": "年度方案 — 每年 {price}",
+    "restore": "恢复购买",
+    "success": "高级版已解锁！尽情体验 LexiLingo Pro。",
+    "restored": "购买已成功恢复！",
+    "no_purchases": "未找到以往的购买记录。",
+    "unavailable": "你所在的地区暂不支持订阅。",
     "purchaseFailed": "购买失败，请重试。"
   },
   "support": {
@@ -1579,9 +1872,24 @@
   },
   "shop": {
     "scoreMultiplierDescription": "提高游戏的最终得分。",
-    "itemNames": {"hintPack": "提示包（{count}）", "heartRefill": "生命补充", "xpBoost": "{multiplier}倍经验（{hours}小时）", "streakFreeze": "连胜冻结", "streakFreezePack": "连胜冻结包（{count}）"},
-    "itemDescriptions": {"hintPack": "为当前课程增加 {count} 个提示", "heartRefill": "将当前课程的生命恢复到 {hearts} 颗", "xpBoost": "{hours}小时内获得 {multiplier} 倍经验", "streakFreeze": "增加 {count} 次连胜冻结"},
-    "boostChip": {"freeze": "冻结", "hearts": "生命", "hints": "提示"},
+    "itemNames": {
+      "hintPack": "提示包（{count}）",
+      "heartRefill": "生命补充",
+      "xpBoost": "{multiplier}倍经验（{hours}小时）",
+      "streakFreeze": "连胜冻结",
+      "streakFreezePack": "连胜冻结包（{count}）"
+    },
+    "itemDescriptions": {
+      "hintPack": "为当前课程增加 {count} 个提示",
+      "heartRefill": "将当前课程的生命恢复到 {hearts} 颗",
+      "xpBoost": "{hours}小时内获得 {multiplier} 倍经验",
+      "streakFreeze": "增加 {count} 次连胜冻结"
+    },
+    "boostChip": {
+      "freeze": "冻结",
+      "hearts": "生命",
+      "hints": "提示"
+    },
     "skipTokenDescription": "跳过一个单词或问题并保留其经验值。",
     "luckyCloverDescription": "下一次答错时有 {chance}% 的几率保留经验值。",
     "pairSwapDescription": "在配对游戏中完成一组剩余配对。",
@@ -1620,7 +1928,6 @@
     "verifyEmailAction": "重新发送邮件",
     "soldOut": "已售罄",
     "stockLeft": "剩余 {count}",
-    "boost": "加速道具",
     "useEverywhere": "课程、复习、游戏和阅读经验 {multiplier} 倍",
     "useForStreak": "在漏学的那天保住连胜",
     "useBundle": "礼包内的道具直接放入背包",
@@ -1664,7 +1971,9 @@
       "amethyst": "紫水晶",
       "master": "大师",
       "diamond": "钻石"
-    }
+    },
+    "you": "你",
+    "leagueName": "{rank}联赛"
   },
   "newsQuiz": {
     "title": "理解力测验",
@@ -1889,7 +2198,6 @@
       "statusHearing": "正在听你说…",
       "statusThinking": "Lexi 正在思考…",
       "statusSpeaking": "Lexi 正在说话 — 点按可打断",
-      "tapToInterrupt": "点按打断",
       "endSession": "结束语音聊天",
       "retry": "点按按钮重试",
       "replay": "重听 Lexi 的上一条回复",
@@ -2178,7 +2486,6 @@
     "dailyXpToday": "今日 {current} XP",
     "weeklyXp": "本周 {xp}",
     "percentToNextLevel": "距离下一等级 {percent}%",
-    "fillBlankChallenge": "完成 5 道填空题",
     "completeTodayChallenge": "完成今日挑战",
     "answerFeedback": {
       "correctTitle": "回答正确!",
@@ -2191,7 +2498,6 @@
       "ruleLabel": "语法规则",
       "meaningLabel": "词义",
       "next": "下一题",
-      "nextWord": "下一个单词",
       "seeResults": "查看结果"
     },
     "type": {
@@ -2259,7 +2565,8 @@
     },
     "boughtNotUsed": "无法确认道具是否已使用，请查看背包。",
     "cloverSaved": "四叶草保住了你的经验值",
-    "shieldUsed": "护盾挡下了一次失误"
+    "shieldUsed": "护盾挡下了一次失误",
+    "streakLabel": "连续学习"
   },
   "learning": {
     "checkAnswer": "检查答案",
@@ -2352,7 +2659,10 @@
     "noArticles": "没有找到文章",
     "byAuthor": "由 {author} 提供",
     "vocabularyToLearn": "要学习的词汇",
-    "noContent": "无可用内容。",    "excerptOnly": "此文章仅显示摘录。",    "readOriginal": "在 {} 阅读原文",    "openOriginalFailed": "无法打开原文。",
+    "noContent": "无可用内容。",
+    "excerptOnly": "此文章仅显示摘录。",
+    "readOriginal": "在 {} 阅读原文",
+    "openOriginalFailed": "无法打开原文。",
     "takeQuiz": "参加理解测验",
     "dictionaryComingSoon": "字典查找将在第 6 阶段提供。",
     "saveWord": "保存单词",
@@ -2496,7 +2806,10 @@
     "savedWord": "已将“{}”保存到词汇表。",
     "addToFlashcards": "添加到抽认卡",
     "addedToFlashcardsShort": "已添加到抽认卡！",
-    "wordOfDayShare": "📖 每日一词：“{word}”\n{details}\n\n和 LexiLingo 一起学英语！"
+    "wordOfDayShare": "📖 每日一词：“{word}”\n{details}\n\n和 LexiLingo 一起学英语！",
+    "pronunciationAmazing": "太棒了！",
+    "pronunciationGood": "不错！",
+    "pronunciationTryAgain": "再试一次"
   },
   "legal": {
     "privacy_title": "隐私政策",
@@ -2576,8 +2889,6 @@
   "practiceLab": {
     "title": "练习实验室",
     "shortTitle": "练习",
-    "heroTitle": "按技能训练",
-    "heroSubtitle": "选择你想提升的技能，或按照 CEFR 档案中的重点方向练习。",
     "currentLevel": "当前水平",
     "recommended": "重点技能",
     "recommendedTitle": "推荐练习",
@@ -2586,7 +2897,6 @@
     "allSkillsTitle": "全部技能练习",
     "allSkillsSubtitle": "使用课程、游戏、音频和 Lexi 进入专项练习模式。",
     "focus": "重点",
-    "premiumOnly": "Premium",
     "premiumLockedSubtitle": "开通 Premium，解锁 Lexi 指导的进阶写作练习。",
     "unlockPremium": "解锁 Premium",
     "ielts": {
@@ -2667,7 +2977,10 @@
     "reopen": "重新打开",
     "delete": "删除",
     "deleteTitle": "删除这条错题？",
-    "deleteMessage": "这将从错题本中删除该条目。"
+    "deleteMessage": "这将从错题本中删除该条目。",
+    "topicChat": "主题聊天",
+    "lexiChat": "与 Lexi 聊天",
+    "grammarQuizTopic": "{game}（{topic}）"
   },
   "vocabQuiz": {
     "title": "词汇测验",
@@ -2749,7 +3062,6 @@
     "audioUnavailable": "音频不可用。",
     "nothingTranscribed": "没有识别出任何内容。请重试。",
     "transcribeFailed": "无法转写录音。",
-    "micPermissionRequired": "需要麦克风权限。",
     "testsTitle": "IELTS 练习测试",
     "yourResults": "你的成绩",
     "availableTests": "可用测试",
@@ -3393,13 +3705,6 @@
     }
   },
   "adminUi": {
-    "login": {
-      "adminConsole": "ADMIN CONSOLE",
-      "adminLogin": "Admin Login",
-      "ngNhPBNg": "Đăng nhập bằng tài khoản Google admin của bạn.",
-      "ngNhPVI": "Đăng nhập với Google",
-      "googleOauthAdminOnlySecured": "Google OAuth · Admin only · Secured"
-    },
     "dashboard": {
       "keyMetrics": "KEY METRICS",
       "active7d": "Active 7d",
@@ -3420,7 +3725,6 @@
       "analytics": "ANALYTICS",
       "totalUsers": "TOTAL USERS",
       "nActiveInTheLast": "{} active in the last 7 days",
-      "labelprefixn": "{}{}",
       "n": "{}%",
       "retry": "Retry",
       "loadError": "Could not load data. Pull to refresh.",
@@ -3464,7 +3768,44 @@
       "difficulty": "Difficulty",
       "points": "Points",
       "retry": "Retry",
-      "noExercisesYet": "No exercises yet"
+      "noExercisesYet": "No exercises yet",
+      "loadFailed": "Could not load lesson exercises.",
+      "saveFailedReason": "Could not save: {reason}",
+      "saveFailed": "Could not save lesson exercises.",
+      "saving": "Saving",
+      "save": "Save",
+      "noQuestion": "No question text",
+      "nonnegative": "Enter 0 or more",
+      "difficultyRange": "Enter 1 to 5",
+      "pairMinimum": "Enter at least 2 pairs, one per line",
+      "pairFormat": "Each line must be \"word: match\"",
+      "pairComma": "A pair cannot contain a comma",
+      "editExercise": "Edit exercise",
+      "categoryPairs": "Pairs, one per line — word: category",
+      "meaningPairs": "Pairs, one per line — word: meaning",
+      "correctSentence": "Correct sentence (the word bank is built from it)",
+      "correctAnswer": "Correct answer",
+      "type": {
+        "multiple_choice": "Multiple Choice",
+        "true_or_false": "True or False",
+        "fill_in_the_blank": "Fill in the Blank",
+        "arrange_the_sentence": "Arrange the Sentence",
+        "translation_choice": "Translation Choice",
+        "dialogue_completion": "Dialogue Completion",
+        "collocation_choice": "Collocation Choice",
+        "dictation": "Dictation",
+        "grammar_correction": "Grammar Correction",
+        "image_based_choice": "Image Based Choice",
+        "listen_and_choose": "Listen and Choose",
+        "match_word_to_meaning": "Match Word to Meaning",
+        "vocabulary_flashcard": "Vocabulary Flashcard",
+        "pronunciation_practice": "Pronunciation Practice",
+        "reading_comprehension": "Reading Comprehension",
+        "short_writing_answer": "Short Writing Answer",
+        "speaking_repeat": "Speaking Repeat",
+        "categorization": "Categorization",
+        "cognitive_fluidity": "Cognitive Fluidity"
+      }
     },
     "settings": {
       "settings": "Settings",
@@ -3523,6 +3864,36 @@
       "thisSectionIsOnlyAccessible": "This section is only accessible to Super Administrators.",
       "dashboardUnavailable": "Dashboard unavailable",
       "retry": "Retry"
+    },
+    "smartFields": {
+      "color": {
+        "emerald": "Emerald",
+        "blue": "Blue",
+        "brandOrange": "Brand Orange",
+        "amber": "Amber",
+        "violet": "Violet",
+        "teal": "Teal",
+        "rose": "Rose",
+        "red": "Red",
+        "sky": "Sky",
+        "navy": "Navy",
+        "deepTeal": "Deep Teal",
+        "green": "Green"
+      },
+      "icon": {
+        "menu_book": "Book",
+        "psychology": "Vocabulary",
+        "chat": "Conversation",
+        "work": "Business",
+        "flight": "Travel",
+        "mic": "Speaking",
+        "headphones": "Listening",
+        "edit": "Writing",
+        "star": "Exam / Star",
+        "school": "Academic",
+        "category": "General"
+      },
+      "tagHint": "grammar, beginner, ielts..."
     }
   },
   "learningEval": {

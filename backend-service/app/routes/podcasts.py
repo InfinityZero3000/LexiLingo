@@ -730,7 +730,7 @@ async def _fetch_rss_episodes(feed_url: str, limit: int) -> dict:
     xml.etree.ElementTree when feedparser is not installed.
     """
     try:
-        import feedparser  # type: ignore
+        import feedparser  # type: ignore  # noqa: F401
         return await _parse_with_feedparser(feed_url, limit)
     except ImportError:
         logger.debug("feedparser not available, using xml.etree.ElementTree fallback")

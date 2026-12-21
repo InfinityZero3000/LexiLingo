@@ -805,6 +805,7 @@ class _MistakeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sourceLabel = _sourceLabel(entry.sourceType);
+    final sourceTitle = _sourceTitle();
     final dateText = MaterialLocalizations.of(
       context,
     ).formatShortDate(entry.createdAt.toLocal());
@@ -840,9 +841,9 @@ class _MistakeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    if (entry.sourceTitle.isNotEmpty)
+                    if (sourceTitle.isNotEmpty)
                       Text(
-                        entry.sourceTitle,
+                        sourceTitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -951,6 +952,36 @@ class _MistakeCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _sourceTitle() {
+    final title = entry.sourceTitle;
+    return switch ((entry.sourceType, title)) {
+      ('topic_chat', 'topic_chat' || 'Topic Chat') =>
+        'mistakeNotebook.topicChat'.tr(),
+      ('lexi_chat', 'lexi_chat' || 'Lexi Chat') =>
+        'mistakeNotebook.lexiChat'.tr(),
+      ('book_quiz', 'book_quiz' || 'Book quiz') =>
+        'mistakeNotebook.sourceBookQuiz'.tr(),
+      ('news_quiz', 'news_quiz' || 'News quiz') =>
+        'mistakeNotebook.sourceNewsQuiz'.tr(),
+      ('game_fill_blank', 'game_fill_blank' || 'Fill in the Blank') =>
+        'games.type.fillBlank.name'.tr(),
+      ('game_grammar_quiz', 'game_grammar_quiz' || 'Grammar Quiz') =>
+        'games.type.grammarQuiz.name'.tr(),
+      ('game_grammar_quiz', _)
+          when title.startsWith('game_grammar_quiz:') ||
+              title.startsWith('Grammar Quiz - ') =>
+        'mistakeNotebook.grammarQuizTopic'.tr(
+          namedArgs: {
+            'game': 'games.type.grammarQuiz.name'.tr(),
+            'topic': title.startsWith('game_grammar_quiz:')
+                ? title.substring('game_grammar_quiz:'.length)
+                : title.substring('Grammar Quiz - '.length),
+          },
+        ),
+      _ => title,
+    };
   }
 
   String _sourceLabel(String sourceType) {

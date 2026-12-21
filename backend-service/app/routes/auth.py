@@ -14,7 +14,7 @@ import anyio
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 
@@ -41,7 +41,7 @@ from app.core.security import (
 from app.core.token_blacklist import SessionCut, TokenBlacklist
 from app.services.admin_audit import build_audit_log, record_admin_action
 from app.services.user_lookup import find_user_by_email, normalize_email
-from app.models.user import User, RefreshToken
+from app.models.user import User
 from app.services.cefr_level_service import level_verified
 from app.services.rank_service import rank_proficiency_level
 from app.services.email_service import EmailService
@@ -61,7 +61,7 @@ from app.schemas.auth import (
     ChangeUnverifiedEmailRequest,
 )
 from app.schemas.user import UserResponse, lexi_reply_language_of
-from app.schemas.common import MessageResponse, ErrorCodes, ErrorDetail, ErrorResponse
+from app.schemas.common import MessageResponse, ErrorCodes
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -799,7 +799,6 @@ async def facebook_login(
     - Returns JWT tokens
     """
     from app.core.firebase_auth import AccountLinkRequired, get_or_create_user_from_claims
-    from app.core.config import settings
 
     logger.info(f"Facebook (Firebase) login attempt: source={request.source}")
 

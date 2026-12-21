@@ -423,7 +423,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             const SizedBox(height: AppSpacing.lg),
             // Name
             Text(
-              achievement.name,
+              achievement.localizedName(),
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -450,7 +450,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             const SizedBox(height: AppSpacing.md),
             // Description
             Text(
-              achievement.description,
+              achievement.localizedDescription(),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -542,8 +542,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   void _shareAchievement(AchievementEntity achievement) {
     final text = 'achievements.shareText'.tr(
       namedArgs: {
-        'name': achievement.name,
-        'description': achievement.description,
+        'name': achievement.localizedName(),
+        'description': achievement.localizedDescription(),
       },
     );
     Share.share(text);

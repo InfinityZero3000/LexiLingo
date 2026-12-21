@@ -63,9 +63,7 @@ class StreakIndicator extends StatelessWidget {
             '$_days',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: _days > 0
-                  ? context.status.warning
-                  : AppColors.textGrey,
+              color: _days > 0 ? context.status.warning : AppColors.textGrey,
             ),
           ),
         ],
@@ -118,7 +116,7 @@ class StreakIndicator extends StatelessWidget {
                 ),
               ),
               Text(
-                'streak',
+                'games.streakLabel'.tr(),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color.withValues(alpha: 0.7),
                 ),

@@ -39,13 +39,34 @@ void main() {
   });
 
   test('no translation ships with a placeholder tag', () {
-    final tag = RegExp(r'^[\(\[](Referral|TODO|TRANSLATE)\b');
+    String normalize(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+    final namespaces = {'referral', 'todo', 'translate'};
+    for (final key in _english().keys) {
+      final parts = key.split('.');
+      for (var length = 1; length < parts.length; length++) {
+        namespaces.add(normalize(parts.take(length).join('.')));
+        namespaces.add(normalize(parts[length - 1]));
+      }
+    }
+    final tag = RegExp(r'^\s*(?:\(([^)]+)\)|\[([^\]]+)\])');
+    final legacyTag = RegExp(
+      r'^\s*[(\[](Referral|TODO|TRANSLATE)\b',
+      caseSensitive: false,
+    );
+    bool hasNamespaceTag(String value) {
+      if (legacyTag.hasMatch(value)) return true;
+      final match = tag.firstMatch(value);
+      return match != null &&
+          namespaces.contains(normalize(match[1] ?? match[2]!));
+    }
+
     final tagged = [
       for (final file in Directory('assets/i18n').listSync().whereType<File>())
         for (final entry in _flatten(
           jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
         ).entries)
-          if (tag.hasMatch(entry.value)) '${file.path} ${entry.key}',
+          if (hasNamespaceTag(entry.value)) '${file.path} ${entry.key}',
     ];
     expect(tagged, isEmpty);
   });

@@ -12,7 +12,6 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from zoneinfo import ZoneInfo
-from typing import Optional
 
 from app.core.redis import RedisClient
 

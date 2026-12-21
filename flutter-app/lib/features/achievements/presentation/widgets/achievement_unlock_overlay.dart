@@ -113,6 +113,7 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
   Widget build(BuildContext context) {
     if (widget.achievements.isEmpty) return const SizedBox.shrink();
     final award = widget.achievements[_current];
+    final description = award.localizedDescription();
     final eventId = 'achv:${award.id}';
     final accent = switch (award.rarity.toLowerCase()) {
       'legendary' => AchievementPalette.legendary,
@@ -158,7 +159,7 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
             Semantics(
               liveRegion: true,
               child: Text(
-                award.name,
+                award.localizedName(),
                 textAlign: TextAlign.center,
                 style: theme.headlineMedium?.copyWith(
                   color: Colors.white,
@@ -167,10 +168,10 @@ class _AchievementUnlockOverlayState extends State<AchievementUnlockOverlay>
                 ),
               ),
             ),
-            if (award.description.isNotEmpty) ...[
+            if (description.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(
-                award.description,
+                description,
                 textAlign: TextAlign.center,
                 style: theme.bodyLarge?.copyWith(
                   color: const Color(0xffd8e3fa),

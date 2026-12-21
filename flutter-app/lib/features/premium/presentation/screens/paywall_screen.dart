@@ -135,25 +135,35 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           color: AppColors.gold,
                         ),
                         const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'premium.title'.tr(),
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.onGradient,
-                              ),
-                          textAlign: TextAlign.center,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Text(
+                            'premium.title'.tr(),
+                            style: Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.onGradient,
+                                ),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'premium.subtitle'.tr(),
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: AppColors.onGradient.withValues(
-                                  alpha: 0.7,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Text(
+                            'premium.subtitle'.tr(),
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: AppColors.onGradient.withValues(
+                                    alpha: 0.7,
+                                  ),
                                 ),
-                              ),
-                          textAlign: TextAlign.center,
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.xxl),
                         _buildFeatureList(),
@@ -165,11 +175,17 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         else if (_packages.isEmpty)
                           Column(
                             children: [
-                              Text(
-                                'premium.unavailable'.tr(),
-                                style: TextStyle(
-                                  color: AppColors.onGradient.withValues(
-                                    alpha: 0.7,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.lg,
+                                ),
+                                child: Text(
+                                  'premium.unavailable'.tr(),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppColors.onGradient.withValues(
+                                      alpha: 0.7,
+                                    ),
                                   ),
                                 ),
                               ),
