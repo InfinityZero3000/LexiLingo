@@ -1,19 +1,18 @@
-import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+
 import '../theme/app_theme.dart';
 
 enum CefrBadgeSize { small, medium, large }
 
-/// Consistent CEFR level badge used across vocabulary, course, and game screens.
-/// Colors follow the CEFR standard: A=green (beginner), B=blue (intermediate), C=purple (advanced).
+/// Shared CEFR palette and badge.
 class CefrBadge extends StatelessWidget {
   final String level;
   final CefrBadgeSize size;
   final bool outlined;
-
-  /// Set when the badge sits on a saturated/gradient surface instead of a
-  /// neutral one — the translucent tint fill is invisible there (1.2:1).
   final bool onColored;
+  final bool solid;
+  final String? label;
 
   const CefrBadge({
     super.key,
@@ -21,18 +20,38 @@ class CefrBadge extends StatelessWidget {
     this.size = CefrBadgeSize.medium,
     this.outlined = false,
     this.onColored = false,
+    this.solid = false,
+    this.label,
   });
 
-  static Color colorForLevel(String level) => switch (level.toUpperCase()) {
-    'A1' || 'A2' => AppColors.cefrA,
-    'B1' || 'B2' => AppColors.cefrB,
-    'C1' || 'C2' => AppColors.cefrC,
-    _ => AppColors.grey500,
-  };
+  static Color colorForLevel(String level) =>
+      switch (level.trim().toUpperCase()) {
+        'A1' || 'A2' => AppColors.cefrA,
+        'B1' || 'B2' => AppColors.cefrB,
+        'C1' || 'C2' => AppColors.cefrC,
+        _ => AppColors.grey500,
+      };
 
-  static Color _bgForLevel(String level, bool isDark) {
-    final base = colorForLevel(level);
-    return isDark ? base.withValues(alpha: 0.18) : base.withValues(alpha: 0.12);
+  static Color foregroundForLevel(String level, {required bool isDark}) =>
+      Color.lerp(
+        colorForLevel(level),
+        isDark ? AppColors.textInverted : AppColors.textDark,
+        isDark ? 0.58 : 0.36,
+      )!;
+
+  static ({Color foreground, Color background, Color onSolid}) colorsForLevel(
+    String level,
+    ThemeData theme,
+  ) {
+    final isDark = theme.brightness == Brightness.dark;
+    return (
+      foreground: foregroundForLevel(level, isDark: isDark),
+      background: Color.alphaBlend(
+        colorForLevel(level).withValues(alpha: isDark ? 0.18 : 0.12),
+        theme.colorScheme.surface,
+      ),
+      onSolid: isDark ? AppColors.surfaceDarkInk : AppColors.textInverted,
+    );
   }
 
   double get _fontSize => switch (size) {
@@ -64,30 +83,29 @@ class CefrBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = colorForLevel(level);
-    // Opaque white chip + darkened level color keeps CEFR semantics readable
-    // (~5:1) on top of any gradient.
-    final color = onColored ? Color.lerp(base, Colors.black, 0.3)! : base;
-    final normalized = level.toUpperCase();
+    final theme = Theme.of(context);
+    final colors = colorsForLevel(level, theme);
+    final normalized = level.trim().toUpperCase();
 
     return Container(
       padding: _padding,
       decoration: BoxDecoration(
-        color: outlined
-            ? Colors.transparent
-            : onColored
-            ? AppColors.surfaceLight
-            : _bgForLevel(level, isDark),
+        color: solid
+            ? colors.foreground
+            : onColored || outlined
+            ? theme.colorScheme.surface
+            : colors.background,
         borderRadius: BorderRadius.circular(_borderRadius),
-        border: outlined ? Border.all(color: color, width: 1) : null,
+        border: outlined ? Border.all(color: colors.foreground) : null,
       ),
       child: Text(
-        normalized.isEmpty ? '—' : normalized,
+        label ?? (normalized.isEmpty ? '—' : normalized),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: _fontSize,
           fontWeight: FontWeight.w700,
-          color: color,
+          color: solid ? colors.onSolid : colors.foreground,
           letterSpacing: 0.3,
           height: 1.2,
         ),

@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
 import 'dart:async';
@@ -687,23 +688,9 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
                     ),
                     if (widget.video.cefrLevel.isNotEmpty) ...[
                       const SizedBox(width: AppSpacing.sm),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _cefrColor(widget.video.cefrLevel),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          widget.video.cefrLevel,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: AppColors.textInverted,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
+                      CefrBadge(
+                        level: widget.video.cefrLevel,
+                        size: CefrBadgeSize.small,
                       ),
                     ],
                   ],
@@ -1335,24 +1322,6 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  Color _cefrColor(String level) {
-    switch (level) {
-      case 'A1':
-        return context.status.success;
-      case 'A2':
-        return AppColors.greenSuccessSoft;
-      case 'B1':
-        return AppColors.warning;
-      case 'B2':
-        return AppColors.orange;
-      case 'C1':
-        return AppColors.deepOrange;
-      case 'C2':
-        return AppColors.purple;
-      default:
-        return Theme.of(context).colorScheme.primary;
-    }
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

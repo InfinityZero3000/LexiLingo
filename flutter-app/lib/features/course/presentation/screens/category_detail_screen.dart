@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
 import 'package:lexilingo_app/core/widgets/learning_progress_motion.dart';
@@ -599,7 +600,6 @@ class _MetaChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final (bg, fg) = _levelBadgeColors(context, course.level);
     final muted = Theme.of(context).textTheme.labelSmall?.copyWith(
       color: AppColorRoles.textSecondary(isDark),
       fontWeight: FontWeight.w600,
@@ -609,24 +609,10 @@ class _MetaChips extends StatelessWidget {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: 3,
-            ),
-            child: Text(
-              courseLevelBadgeLabel(course.level),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: fg,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        CefrBadge(
+          level: courseCefrCode(course.level),
+          label: courseLevelBadgeLabel(course.level),
+          size: CefrBadgeSize.small,
         ),
         Text(
           'course.totalLessonsCount'.tr(
@@ -828,21 +814,4 @@ String _courseImageUrl(CourseEntity course) {
   final thumbnailUrl = course.thumbnailUrl?.trim();
   if (thumbnailUrl != null && thumbnailUrl.isNotEmpty) return thumbnailUrl;
   return courseFallbackThumbnailUrl(course);
-}
-
-(Color, Color) _levelBadgeColors(BuildContext context, String level) {
-  final status = context.status;
-  final scheme = Theme.of(context).colorScheme;
-  return switch (level.toLowerCase()) {
-    'beginner' ||
-    'a1' ||
-    'a2' => (status.successContainer, status.onSuccessContainer),
-    'intermediate' ||
-    'b1' ||
-    'b2' => (status.warningContainer, status.onWarningContainer),
-    'advanced' ||
-    'c1' ||
-    'c2' => (scheme.errorContainer, scheme.onErrorContainer),
-    _ => (scheme.primaryContainer, scheme.onPrimaryContainer),
-  };
 }

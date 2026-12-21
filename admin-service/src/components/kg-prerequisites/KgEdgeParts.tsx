@@ -1,21 +1,13 @@
 import { ArrowRight } from "lucide-react";
-import { StatusPill } from "../StatusPill";
+import { CefrPill } from "../CefrPill";
 import { useI18n } from "../../lib/i18n";
 import { fmt } from "../../lib/kgPrerequisiteForm";
 
 export type KgNode = { id: string; title: string | null; level: string | null };
 
-const levelTone = (level: string | null): "success" | "info" | "warning" | "neutral" => {
-  const band = (level ?? "").charAt(0).toUpperCase();
-  if (band === "A") return "success";
-  if (band === "B") return "info";
-  if (band === "C") return "warning";
-  return "neutral";
-};
-
 export const LevelPill = ({ level }: { level: string | null }) => {
   const { t } = useI18n();
-  return <StatusPill tone={levelTone(level)} label={level || t.kgPrereq.edge.unknownLevel} />;
+  return <CefrPill level={level} fallback={t.kgPrereq.edge.unknownLevel} />;
 };
 
 const Node = ({ node, role, first }: { node: KgNode; role: string; first?: boolean }) => {

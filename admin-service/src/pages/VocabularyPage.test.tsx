@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../lib/i18n";
 import { ConfirmProvider } from "../components/ConfirmDialog";
 import { VocabularyPage } from "./VocabularyPage";
@@ -42,6 +42,22 @@ const mount = () =>
   );
 
 describe("VocabularyPage", () => {
+  it("uses the shared CEFR color families for vocabulary levels", async () => {
+    const families = { A1: "a", A2: "a", B1: "b", B2: "b", C1: "c", C2: "c" };
+    const levels = Object.entries(families);
+    api.listVocabulary.mockResolvedValue({
+      success: true,
+      data: levels.map(([level], index) => ({ ...word(index + 1), difficulty_level: level })),
+      total: levels.length,
+    });
+
+    mount();
+    const table = within(await screen.findByRole("table"));
+    for (const [level, family] of levels) {
+      expect(table.getByText(level).classList.contains(`cefr-${family}`)).toBe(true);
+    }
+  });
+
   it("shows the server total and pages through the whole list", async () => {
     mount();
     await screen.findByText("word1");

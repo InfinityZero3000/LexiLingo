@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { SectionHeader } from "../components/SectionHeader";
 import { EmptyState } from "../components/EmptyState";
+import { CefrPill } from "../components/CefrPill";
 import { StatusPill } from "../components/StatusPill";
 import { TableSkeleton } from "../components/Skeleton";
 import { CoursePublishDialog } from "../components/CoursePublishDialog";
@@ -39,13 +40,6 @@ import { RowAction } from "../components/RowAction";
 import { BookOpen, EyeOff, ListTree, Pencil, Search, Send, Sparkles, Trash2 } from "lucide-react";
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
-
-const levelTone = (level: string): "info" | "success" | "warning" | "danger" => {
-  if (level === "B1" || level === "B2") return "success";
-  if (level === "C1") return "warning";
-  if (level === "C2") return "danger";
-  return "info";
-};
 
 // Which CEFR skill this course credits on completion. Leaving it unset falls
 // back to guessing from tags, which is how listening and speaking content
@@ -417,7 +411,7 @@ export const CoursesPage = () => {
                 {
                   header: t.courses.level,
                   sortValue: (row) => row.level,
-                  render: (row) => <StatusPill tone={levelTone(row.level)} label={row.level} />,
+                  render: (row) => <CefrPill level={row.level} />,
                   align: "center",
                 },
                 {
