@@ -90,38 +90,40 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'vocabQuiz.chooseMode'.tr(),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'vocabQuiz.chooseMode'.tr(),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              _ReviewModeTile(
-                icon: Icons.quiz_rounded,
-                title: 'vocabQuiz.modeQuizTitle'.tr(),
-                subtitle: 'vocabQuiz.modeQuizSubtitle'.tr(),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _startQuiz();
-                },
-              ),
-              SizedBox(height: 12),
-              _ReviewModeTile(
-                icon: Icons.style_rounded,
-                title: 'vocabQuiz.modeFlashcardTitle'.tr(),
-                subtitle: 'vocabQuiz.modeFlashcardSubtitle'.tr(),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _startFlashcards();
-                },
-              ),
-            ],
+                const SizedBox(height: 16),
+                _ReviewModeTile(
+                  icon: Icons.quiz_rounded,
+                  title: 'vocabQuiz.modeQuizTitle'.tr(),
+                  subtitle: 'vocabQuiz.modeQuizSubtitle'.tr(),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startQuiz();
+                  },
+                ),
+                SizedBox(height: 12),
+                _ReviewModeTile(
+                  icon: Icons.style_rounded,
+                  title: 'vocabQuiz.modeFlashcardTitle'.tr(),
+                  subtitle: 'vocabQuiz.modeFlashcardSubtitle'.tr(),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _startFlashcards();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -155,15 +157,21 @@ class _DailyReviewCardState extends State<DailyReviewCard> {
                   Icon(Icons.schedule_rounded, color: color),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(
-                      'vocabulary.dueWords'.tr(
-                        namedArgs: {'count': '$_dueCount'},
-                      ),
-                      style: label,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Text(
+                          'vocabulary.dueWords'.tr(
+                            namedArgs: {'count': '$_dueCount'},
+                          ),
+                          style: label,
+                        ),
+                        Text('home.startReview'.tr(), style: label),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text('home.startReview'.tr(), style: label),
                   Icon(Icons.chevron_right_rounded, color: color),
                 ],
               ),
