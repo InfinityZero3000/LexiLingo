@@ -148,6 +148,104 @@ void main() {
     expect(provider.words.first.definition, 'local noun');
   });
 
+  test(
+    'ID and spelling matches consume only unique rows in local order',
+    () async {
+      VocabWord note(String word, {String? id}) =>
+          VocabWord(word: word, definition: 'note', userVocabularyId: id);
+      final repo = _EmptyVocabRepository([
+        note('run'), // ambiguous
+        note('renamed', id: 'noun'),
+        note('RUN'), // only the verb is still available
+        note('again', id: 'verb'), // already taken by spelling
+        note('bank', id: 'missing'), // no fallback for a stale ID
+        note('duplicate', id: 'dup'),
+      ]);
+      Map<String, Object> row(String id, String word, {int? day}) => {
+        'id': id,
+        if (day != null)
+          'added_at': DateTime.utc(2026, 1, day).toIso8601String(),
+        'vocabulary': {'word': word},
+      };
+      final api = ApiClient(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'items': [
+                row('noun', 'run', day: 1),
+                row('dup', 'first'),
+                row('verb', 'run', day: 2),
+                row('bank', 'bank', day: 2),
+                row('dup', 'second'),
+              ],
+            }),
+            200,
+          ),
+        ),
+        baseUrl: 'http://test.local',
+        networkInfo: _AlwaysConnectedNetworkInfo(),
+        enableLogging: false,
+      );
+      final provider = VocabProvider(
+        getWordsUseCase: GetWordsUseCase(repo),
+        addWordUseCase: AddWordUseCase(repo),
+        apiClient: api,
+      );
+      addTearDown(provider.dispose);
+      await provider.loadWords();
+
+      expect(provider.words.map((w) => (w.word, w.userVocabularyId)), [
+        ('run', null),
+        ('again', 'verb'),
+        ('bank', 'missing'),
+        ('duplicate', 'dup'),
+        ('RUN', 'verb'),
+        ('bank', 'bank'),
+        ('renamed', 'noun'),
+        ('first', 'dup'),
+        ('second', 'dup'),
+      ]);
+    },
+  );
+
+  test('tag and search snapshots follow local reloads and reset', () async {
+    final notes = [
+      VocabWord(word: 'pear', definition: 'fruit', tags: ['food', 'basic']),
+      VocabWord(word: 'apple', definition: 'fruit', tags: ['food']),
+    ];
+    final repo = _EmptyVocabRepository(notes);
+    final provider = VocabProvider(
+      getWordsUseCase: GetWordsUseCase(repo),
+      addWordUseCase: AddWordUseCase(repo),
+    );
+    addTearDown(provider.dispose);
+    await provider.loadWords();
+    final tags = provider.availableTags;
+    expect(tags, ['basic', 'food']);
+    provider.setTagFilter('basic');
+    expect(provider.filteredWords.single.word, 'pear');
+    provider.setSearch(' apple ');
+    expect(provider.filteredWords, isEmpty);
+    provider.setTagFilter('food');
+    final matches = provider.filteredWords;
+    expect(matches.single.word, 'apple');
+    expect(provider.availableTags, same(tags));
+    expect(() => matches.clear(), throwsUnsupportedError);
+    expect(() => tags.clear(), throwsUnsupportedError);
+
+    notes[1] = VocabWord(word: 'apple', definition: 'tree', tags: ['nature']);
+    await provider.loadWords();
+    expect(provider.filteredWords, isEmpty);
+    expect(provider.availableTags, ['basic', 'food', 'nature']);
+    provider.setTagFilter('nature');
+    expect(provider.filteredWords.single.definition, 'tree');
+    provider.reset();
+    expect(provider.searchQuery, isEmpty);
+    expect(provider.selectedTag, isNull);
+    expect(provider.availableTags, isEmpty);
+    expect(provider.filteredWords, isEmpty);
+  });
+
   test('refreshes translations only on a new catalog revision', () async {
     var revision = '1';
     var collections = 0;
@@ -165,7 +263,11 @@ void main() {
                         'vocabulary': {
                           'word': 'apple',
                           'definition': 'a fruit',
-                          'translation': {'vi': 'táo $revision'},
+                          'tags': ['tag-$revision'],
+                          'translation': {
+                            'vi': 'táo $revision',
+                            'definitions': {'vi': 'trái cây $revision'},
+                          },
                         },
                       },
                     ],
@@ -190,10 +292,15 @@ void main() {
     await provider.checkRevision();
     expect(collections, 1);
     expect(provider.words.single.gloss('vi'), 'táo 1');
+    provider.setSearch('TRÁI CÂY 1');
+    expect(provider.filteredWords.single.word, 'apple');
+    expect(provider.availableTags, ['tag-1']);
     revision = '2';
     await provider.checkRevision();
     expect(collections, 2);
     expect(provider.words.single.gloss('vi'), 'táo 2');
+    expect(provider.filteredWords, isEmpty);
+    expect(provider.availableTags, ['tag-2']);
     provider.reset();
     expect(provider.revision, isNull);
   });

@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 Future<void> main() async {
-  const test = 'test/performance/runtime_budget_test.dart';
+  const test = 'test/performance';
   const marker = 'runtime-metric ';
   const runs = 3;
   final samples = <String, List<int>>{};
@@ -15,6 +15,7 @@ Future<void> main() async {
       '--no-version-check',
       'test',
       '--no-pub',
+      '--concurrency=1',
       '-r',
       'expanded',
       test,

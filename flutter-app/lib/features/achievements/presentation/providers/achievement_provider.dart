@@ -14,8 +14,10 @@ class AchievementProvider with ChangeNotifier {
   AchievementProvider({required this.repository});
 
   // State
-  List<AchievementEntity> _allAchievements = [];
-  List<UserAchievementEntity> _myAchievements = [];
+  List<AchievementEntity> _allAchievements = const [];
+  List<UserAchievementEntity> _myAchievements = const [];
+  Set<String>? _unlockedIds;
+  Map<String, List<AchievementEntity>>? _categories;
   List<UnlockedAchievement> _recentlyUnlocked = [];
   bool _isLoading = false;
   UiText? _error;
@@ -30,35 +32,44 @@ class AchievementProvider with ChangeNotifier {
   List<AchievementEntity> _removeXpAchievements(
     List<AchievementEntity> achievements,
   ) {
-    return achievements
-        .where((achievement) => achievement.category.toLowerCase() != 'xp')
-        .toList();
+    return List.unmodifiable(
+      achievements.where(
+        (achievement) => achievement.category.toLowerCase() != 'xp',
+      ),
+    );
   }
 
   List<UserAchievementEntity> _removeXpUserAchievements(
     List<UserAchievementEntity> achievements,
   ) {
-    return achievements
-        .where(
-          (achievement) =>
-              achievement.achievement.category.toLowerCase() != 'xp',
-        )
-        .toList();
+    return List.unmodifiable(
+      achievements.where(
+        (achievement) => achievement.achievement.category.toLowerCase() != 'xp',
+      ),
+    );
   }
 
   /// Unlocked achievement IDs for quick lookup
-  Set<String> get unlockedIds =>
-      _myAchievements.map((ua) => ua.achievement.id).toSet();
+  Set<String> get unlockedIds => _unlockedIds ??= Set.unmodifiable(
+    _myAchievements.map((ua) => ua.achievement.id),
+  );
 
   /// Achievements grouped by category
-  Map<String, List<AchievementEntity>> get achievementsByCategory {
+  Map<String, List<AchievementEntity>> get achievementsByCategory =>
+      _categories ??= _groupAchievements();
+
+  Map<String, List<AchievementEntity>> _groupAchievements() {
     final Map<String, List<AchievementEntity>> grouped = {};
     for (final achievement in _allAchievements) {
       final category = achievement.category;
-      grouped.putIfAbsent(category, () => []);
-      grouped[category]!.add(achievement);
+      (grouped[category] ??= []).add(achievement);
     }
-    return grouped;
+    return Map.unmodifiable(
+      grouped.map(
+        (key, list) =>
+            MapEntry(key, List<AchievementEntity>.unmodifiable(list)),
+      ),
+    );
   }
 
   /// Count of unlocked achievements
@@ -88,8 +99,10 @@ class AchievementProvider with ChangeNotifier {
     _epoch++;
     _allRequest++;
     _mineRequest++;
-    _allAchievements = [];
-    _myAchievements = [];
+    _allAchievements = const [];
+    _myAchievements = const [];
+    _unlockedIds = null;
+    _categories = null;
     _recentlyUnlocked = [];
     _isLoading = false;
     _error = null;
@@ -120,12 +133,14 @@ class AchievementProvider with ChangeNotifier {
         final list = results[next++] as List<AchievementEntity>;
         if (allRequest == _allRequest) {
           _allAchievements = _removeXpAchievements(list);
+          _categories = null;
         }
       }
       if (mine) {
         final list = results[next] as List<UserAchievementEntity>;
         if (mineRequest == _mineRequest) {
           _myAchievements = _removeXpUserAchievements(list);
+          _unlockedIds = null;
         }
       }
     } catch (e) {
