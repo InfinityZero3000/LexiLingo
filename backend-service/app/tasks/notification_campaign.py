@@ -77,9 +77,7 @@ async def _run_notification_campaign_job(job_id: uuid.UUID) -> dict:
             )
             await db.commit()
 
-            ai_copy: dict | None = None
-            if use_ai_copy:
-                ai_copy = await _fetch_ai_copy(cfg, segment)
+            ai_copy = await _fetch_ai_copy(cfg, segment) if use_ai_copy else None
 
             # Stage 3: validating
             job = await NotificationCampaignJobService.get(db, job_id, lock=True)
@@ -92,6 +90,8 @@ async def _run_notification_campaign_job(job_id: uuid.UUID) -> dict:
             await db.commit()
 
             warnings: list[str] = []
+            if use_ai_copy and ai_copy is None:
+                warnings.append("AI copy could not be generated; the preview uses your original text.")
             blocking_errors: list[str] = []
 
             if segment.audience_size == 0:
@@ -171,9 +171,14 @@ async def _run_notification_campaign_job(job_id: uuid.UUID) -> dict:
             return {"job_id": str(job_id), "status": "failed", "error": str(exc)}
 
 
+def _generate_content_url() -> str:
+    """AI_SERVICE_URL carries the API prefix; this route lives at the service root."""
+    root = settings.AI_SERVICE_URL.rstrip("/").removesuffix("/api/v1")
+    return f"{root}/api/notification-agent/generate-content"
+
+
 async def _fetch_ai_copy(cfg: dict, segment) -> dict | None:
-    """Call ai-service to generate personalized notification copy."""
-    ai_service_url = os.getenv("AI_SERVICE_URL", "http://ai-service:8001")
+    """Ask ai-service for notification copy; None when it produced nothing new."""
     timeout = settings.NOTIFICATION_CAMPAIGN_AI_TIMEOUT_SECONDS
     ai_admin_key = os.getenv("AI_ADMIN_API_KEY", "").strip()
 
@@ -195,13 +200,15 @@ async def _fetch_ai_copy(cfg: dict, segment) -> dict | None:
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(
-                f"{ai_service_url}/api/notification-agent/generate-content",
+                _generate_content_url(),
                 headers={"X-Admin-Api-Key": ai_admin_key},
                 json=payload,
             )
-            if resp.status_code == 200:
-                data = resp.json()
-                return data.get("best_variant")
+            if resp.status_code != 200:
+                logger.warning("AI copy generation refused: HTTP %s", resp.status_code)
+                return None
+            data = resp.json()
+            return None if data.get("generation_skipped") else data.get("best_variant")
     except Exception as exc:
         logger.warning("AI copy generation failed (skipping): %s", exc)
     return None
