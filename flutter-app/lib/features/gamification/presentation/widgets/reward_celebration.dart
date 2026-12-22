@@ -7,7 +7,7 @@ import 'package:lottie/lottie.dart';
 
 enum RewardMoment { rank, badge, demotion }
 
-/// A one-shot reveal, followed by ambient sparkles for promotions only.
+/// Promotions keep a continuous orbit throughout and after the reveal.
 /// The backdrop follows the medal, even in a short
 /// landscape viewport or when large text pushes the content into a scroller.
 class RewardCelebration extends StatelessWidget {
@@ -105,6 +105,10 @@ class RewardCelebration extends StatelessWidget {
                               eventId: muted ? null : eventId,
                               animateInitial: !muted,
                               intensity: FxIntensity.grand,
+                              useDefaultBurst: moment != RewardMoment.rank,
+                              duration: moment == RewardMoment.rank
+                                  ? const Duration(milliseconds: 1600)
+                                  : null,
                               priority: FxMilestonePriority.achievement,
                               heroBuilder: (clock, hero) => _MedalLight(
                                 hero: hero,
@@ -239,21 +243,22 @@ class _MedalLight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final extent = side * 3.2;
+    final rank = moment == RewardMoment.rank;
     final burst =
         moment != RewardMoment.demotion &&
         clock != kAlwaysCompleteAnimation &&
         !FxPolicy.isLite &&
         !FxPolicy.reduced(context);
     final orbit =
-        moment == RewardMoment.rank &&
-        clock == kAlwaysCompleteAnimation &&
+        rank &&
         !FxPolicy.isLite &&
         !FxPolicy.reduced(context) &&
         TickerMode.of(context) &&
         ModalRoute.isCurrentOf(context) != false;
     // Keep the image subtree mounted when the burst retires, so a network
     // badge never reloads or replays its shine at the end of the reveal.
-    final enter = burst
+    final reveal = rank && burst ? clock : kAlwaysCompleteAnimation;
+    final enter = !rank && burst
         ? clock.drive(
             CurveTween(
               curve: const Interval(0, .21, curve: Curves.easeOutCubic),
@@ -275,14 +280,35 @@ class _MedalLight extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    RepaintBoundary(
-                      child: CustomPaint(painter: _HaloPainter(accent, moment)),
+                    ScaleTransition(
+                      key: rank ? const ValueKey('rank-halo') : null,
+                      scale: Tween<double>(begin: .35, end: 1)
+                          .chain(
+                            CurveTween(
+                              curve: const Interval(
+                                0,
+                                .65,
+                                curve: Cubic(.25, .04, .2, 1),
+                              ),
+                            ),
+                          )
+                          .animate(reveal),
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _HaloPainter(accent, moment),
+                        ),
+                      ),
                     ),
                     if (moment != RewardMoment.demotion)
                       RepaintBoundary(
                         child: orbit
-                            ? _RankOrbit(accent)
-                            : CustomPaint(painter: _SparklePainter(accent)),
+                            ? _RankOrbit(accent, reveal)
+                            : CustomPaint(
+                                painter: _SparklePainter(
+                                  accent,
+                                  reveal: rank ? reveal : null,
+                                ),
+                              ),
                       ),
                     if (burst)
                       RepaintBoundary(
@@ -290,12 +316,20 @@ class _MedalLight extends StatelessWidget {
                           RewardCelebration._path(moment),
                           controller: clock,
                           repeat: false,
+                          frameRate: rank
+                              ? FrameRate.max
+                              : FrameRate.composition,
                           fit: BoxFit.contain,
+                          // The native ring and stars are visible even on a
+                          // cold load. Avoid flashing a placeholder over them.
                           frameBuilder: (_, child, loaded) => loaded == null
-                              ? MotionPulse(clock, color: accent)
+                              ? (rank
+                                    ? const SizedBox.shrink()
+                                    : MotionPulse(clock, color: accent))
                               : child,
-                          errorBuilder: (_, _, _) =>
-                              MotionPulse(clock, color: accent),
+                          errorBuilder: (_, _, _) => rank
+                              ? const SizedBox.shrink()
+                              : MotionPulse(clock, color: accent),
                         ),
                       ),
                   ],
@@ -304,27 +338,58 @@ class _MedalLight extends StatelessWidget {
             ),
           ),
         ),
-        ScaleTransition(
-          scale: Tween<double>(begin: .38, end: 1).animate(enter),
-          child: moment == RewardMoment.rank
-              ? SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, .55),
-                    end: Offset.zero,
-                  ).animate(enter),
-                  child: hero,
-                )
-              : RotationTransition(
-                  turns: Tween<double>(begin: -.14, end: 0).animate(enter),
-                  child: hero,
-                ),
-        ),
+        if (rank)
+          _RankArrival(reveal: reveal, child: hero)
+        else
+          ScaleTransition(
+            scale: Tween<double>(begin: .38, end: 1).animate(enter),
+            child: RotationTransition(
+              turns: Tween<double>(begin: -.14, end: 0).animate(enter),
+              child: hero,
+            ),
+          ),
       ],
     );
   }
 }
 
-/// The halo and rays stay cached while the sparkles move.
+/// One lift and a gentle settle. Translation stays independent of scale.
+class _RankArrival extends StatelessWidget {
+  const _RankArrival({required this.reveal, required this.child});
+  final Animation<double> reveal;
+  final Widget child;
+
+  static final _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: .46,
+        end: 1.09,
+      ).chain(CurveTween(curve: const Cubic(.22, .05, .25, 1))),
+      weight: 60,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.09,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 40,
+    ),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final lift = reveal.drive(CurveTween(curve: const Interval(0, .55)));
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, .115),
+        end: Offset.zero,
+      ).chain(CurveTween(curve: const Cubic(.2, .32, .24, 1))).animate(lift),
+      child: ScaleTransition(scale: _scale.animate(lift), child: child),
+    );
+  }
+}
+
+/// Scale the cached halo instead of repainting its gradients and 24 rays.
 class _HaloPainter extends CustomPainter {
   const _HaloPainter(this.accent, this.moment);
   final Color accent;
@@ -375,19 +440,7 @@ class _HaloPainter extends CustomPainter {
       ..strokeWidth = 1.6
       ..color = light.withValues(alpha: .48);
     canvas.drawCircle(Offset.zero, 114, p);
-    p
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 4; i++) {
-      canvas.drawArc(
-        const Rect.fromLTRB(-124, -124, 124, 124),
-        .15,
-        1.1,
-        false,
-        p,
-      );
-      canvas.rotate(math.pi / 2);
-    }
+    if (moment == RewardMoment.badge) _paintArcs(canvas, p);
     canvas.restore();
   }
 
@@ -396,9 +449,27 @@ class _HaloPainter extends CustomPainter {
       old.accent != accent || old.moment != moment;
 }
 
-/// Mounted only while the promotion is visible and awaiting confirmation.
+void _paintArcs(Canvas canvas, Paint p) {
+  p
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round;
+  for (var i = 0; i < 4; i++) {
+    canvas.drawArc(
+      const Rect.fromLTRB(-124, -124, 124, 124),
+      .15,
+      1.1,
+      false,
+      p,
+    );
+    canvas.rotate(math.pi / 2);
+  }
+}
+
+/// Remains mounted across the switch from the reveal clock to its final frame.
 class _RankOrbit extends StatefulWidget {
-  const _RankOrbit(this.accent);
+  const _RankOrbit(this.accent, this.reveal);
+  final Animation<double> reveal;
   final Color accent;
 
   @override
@@ -419,18 +490,26 @@ class _RankOrbitState extends State<_RankOrbit>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(painter: _SparklePainter(widget.accent, _orbit));
+  Widget build(BuildContext context) => CustomPaint(
+    key: const ValueKey('rank-orbit'),
+    painter: _SparklePainter(
+      widget.accent,
+      orbit: _orbit,
+      reveal: widget.reveal,
+    ),
+  );
 }
 
 class _SparklePainter extends CustomPainter {
-  _SparklePainter(this.accent, [this.orbit]) : super(repaint: orbit);
+  _SparklePainter(this.accent, {this.orbit, this.reveal})
+    : super(repaint: Listenable.merge([orbit, reveal]));
+
+  final Animation<double>? reveal;
 
   final Color accent;
   final Animation<double>? orbit;
 
-  // Start exactly where the reveal leaves each star. Elliptical paths keep
-  // the tallest arcs clear of the heading and the rank names.
+  // Elliptical paths keep the tallest arcs clear of the heading and names.
   static const _stars = [
     (-153.0, -58.0, 11.0),
     (152.0, 49.0, 12.0),
@@ -455,6 +534,12 @@ class _SparklePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final t = reveal?.value ?? 1.0;
+    final open = const Interval(
+      0,
+      .69,
+      curve: Cubic(.2, .03, .26, 1),
+    ).transform(t);
     final angle = (orbit?.value ?? 0) * 2 * math.pi;
     final cos = math.cos(angle);
     final sin = math.sin(angle);
@@ -464,6 +549,27 @@ class _SparklePainter extends CustomPainter {
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(size.shortestSide / 640);
+    if (reveal != null) {
+      canvas.save();
+      canvas.scale(.33 + .67 * open);
+      canvas.rotate(angle - (1 - open) * .94);
+      _paintArcs(canvas, paint..color = light.withValues(alpha: .52));
+      paint.style = PaintingStyle.fill;
+      if (orbit != null) {
+        // Catch the light on the leading edge of two opposite arcs.
+        final tip = Offset.fromDirection(1.25, 124);
+        for (final point in [tip, -tip]) {
+          canvas.drawCircle(
+            point,
+            7,
+            paint..color = light.withValues(alpha: .16),
+          );
+          canvas.drawCircle(point, 3, paint..color = Colors.white);
+        }
+      }
+      canvas.restore();
+    }
+    canvas.scale(.68 + .32 * open);
     for (final (i, (x, y, radius)) in _stars.indexed) {
       // Whole cycles give each sparkle a different beat without a loop seam.
       final wave = math.sin(angle * (5 + i % 5)) * (i.isEven ? 1 : -1);
@@ -498,5 +604,5 @@ class _SparklePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklePainter old) =>
-      old.accent != accent || old.orbit != orbit;
+      old.accent != accent || old.orbit != orbit || old.reveal != reveal;
 }

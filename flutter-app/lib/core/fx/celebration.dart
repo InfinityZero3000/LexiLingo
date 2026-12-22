@@ -14,11 +14,15 @@ class FxCelebrationStage extends StatelessWidget {
     this.timeline,
     this.duration,
     this.heroBuilder,
+    this.useDefaultBurst = true,
     this.artBuilder,
     this.onComplete,
   });
   final Widget hero, body;
   final Duration? duration;
+
+  /// Disable the built-in pop and particles for a custom hero reveal.
+  final bool useDefaultBurst;
 
   /// Wraps the burst and hero, so artwork can sit behind and around them.
   final Widget Function(Animation<double> clock, Widget foreground)?
@@ -54,16 +58,18 @@ class FxCelebrationStage extends StatelessWidget {
         strength: intensity == FxIntensity.grand ? .28 : .18,
         child: content,
       );
-      final foreground = FxBurst._stage(
-        behind: heroBuilder != null,
-        eventId: active,
-        priority: priority,
-        timeline: slice(.12, artBuilder == null ? .95 : 1),
-        artBuilder: artBuilder == null
-            ? null
-            : (_, _) => pop(artBuilder!(clock, hero)),
-        child: pop(hero),
-      );
+      final foreground = !useDefaultBurst
+          ? hero
+          : FxBurst._stage(
+              behind: heroBuilder != null,
+              eventId: active,
+              priority: priority,
+              timeline: slice(.12, artBuilder == null ? .95 : 1),
+              artBuilder: artBuilder == null
+                  ? null
+                  : (_, _) => pop(artBuilder!(clock, hero)),
+              child: pop(hero),
+            );
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [

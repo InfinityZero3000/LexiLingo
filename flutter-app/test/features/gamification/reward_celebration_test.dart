@@ -82,6 +82,7 @@ void main() {
       await tester.pump();
       if (reduced) {
         expect(find.byType(LottieBuilder), findsNothing);
+        expect(find.byKey(const ValueKey('rank-orbit')), findsNothing);
         expect(FxFrameMonitor.instance.activeEffects, 0);
       } else {
         _expectBurst(tester, 'animation/rank-rise.json');
@@ -104,6 +105,57 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
   }
+
+  testWidgets('stars move from frame one without resetting at the handoff', (
+    tester,
+  ) async {
+    final done = RankUpDialog.show(
+      await _home(tester),
+      oldRank: 'bronze',
+      newRank: 'silver',
+    );
+    await tester.pump();
+    final player = tester.widget<LottieBuilder>(find.byType(LottieBuilder));
+    expect(player.frameRate, FrameRate.max);
+    expect(find.byType(FxPop), findsNothing);
+    expect(find.byType(FxBurst), findsNothing);
+
+    double haloScale() => tester
+        .widget<ScaleTransition>(find.byKey(const ValueKey('rank-halo')))
+        .scale
+        .value;
+
+    Offset firstStar() {
+      final painter = tester
+          .widget<CustomPaint>(find.byKey(const ValueKey('rank-orbit')))
+          .painter!;
+      final canvas = TestRecordingCanvas();
+      painter.paint(canvas, const Size.square(640));
+      // The first translation centers the canvas, the next places star one.
+      final point = canvas.invocations
+          .map((call) => call.invocation)
+          .where((call) => call.memberName == #translate)
+          .elementAt(1)
+          .positionalArguments;
+      return Offset(point.first as double, point.last as double);
+    }
+
+    final start = firstStar();
+    final initial = haloScale();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect((firstStar() - start).distance, greaterThan(0));
+    await tester.pump(const Duration(milliseconds: 264));
+    expect(haloScale(), inExclusiveRange(initial, 1.0));
+    await tester.pump(const Duration(milliseconds: 1312));
+    expect(haloScale(), 1);
+    expect(find.byType(LottieBuilder), findsOneWidget);
+    final before = firstStar();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(LottieBuilder), findsNothing);
+    expect((firstStar() - before).distance, inExclusiveRange(0.1, 2.0));
+    await _continue(tester);
+    await done;
+  });
 
   testWidgets('rank sparkles pause when covered and respect motion changes', (
     tester,
