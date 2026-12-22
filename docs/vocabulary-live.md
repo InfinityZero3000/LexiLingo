@@ -8,7 +8,15 @@ python scripts/vocabulary_sources.py
 python -m scripts.sync_vocabulary
 ```
 
-Cần cài phụ thuộc backend, đặt DATABASE_URL và SECRET_KEY và chạy migration hiện có trên PostgreSQL. Lệnh kiểm kê đầu tiên chỉ dùng thư viện chuẩn. Lệnh thứ hai mặc định xem trước, không ghi DB hay gọi dịch vụ ngoài. Chạy từ checkout đầy đủ vì image backend không có thư mục ai-service/data. Bản thay đổi không thêm bảng.
+Cần cài phụ thuộc backend, đặt DATABASE_URL và SECRET_KEY và chạy migration hiện có trên PostgreSQL. Lệnh kiểm kê đầu tiên chỉ dùng thư viện chuẩn. Lệnh thứ hai mặc định xem trước, không ghi DB hay gọi dịch vụ ngoài. Chạy từ checkout đầy đủ vì image backend không có thư mục ai-service/data. Trên prod, chạy một container tạm từ image backend đang chạy, mount checkout ở chế độ chỉ đọc vào /repo và đặt thư mục làm việc là /repo/backend-service.
+
+## Tiêu chuẩn nhập
+
+Mọi đường nhập hàng loạt (sync_vocabulary và POST /admin/vocabulary/bulk-import) dùng chung `app/services/vocabulary_import_gate.py`. Một thẻ chỉ được ghi khi đủ: từ viết thường, từ loại, cấp độ CEFR, IPA, định nghĩa tiếng Anh thật, một câu ví dụ, và cho mỗi ngôn ngữ vi, es, fr, ja, ko, zh cả nghĩa ngắn lẫn định nghĩa dịch. Không có giá trị mặc định: thiếu từ loại thì không còn tự thành noun, thiếu cấp độ không thành A1. Thẻ thiếu không được ghi một phần mà được trả lại kèm danh sách phần thiếu. sync_vocabulary in cảnh báo ra stderr và ghi đầy đủ vào tệp `--report`, bulk-import trả về trong `errors`. Với `--translate`, Groq dịch trước rồi mới kiểm tra, không ghi rồi mới dịch.
+
+Cơ sở dữ liệu giữ hai ràng buộc. `uq_vocab_lower_word_pos` không cho hai thẻ cùng từ, chỉ khác hoa thường, cùng từ loại. `uq_vocab_word_sense` không cho hai thẻ cùng từ và cùng định nghĩa dưới hai từ loại, vì đó là một nghĩa bị gán nhầm từ loại. Ngày 2026-12-22 có 2.906 cặp như vậy do dữ liệu cũ gán noun cho mọi từ. Định nghĩa tạm của từ học viên tự lưu và của crawler không tính là nghĩa. Content agent nối nghĩa trùng vào thẻ sẵn có thay vì tạo thẻ mới, admin nhận 409. Tạo hoặc sửa một từ trong admin không bị chặn vì thiếu bản dịch, nhưng phản hồi liệt kê `missing` và worker dịch nền điền tiếp.
+
+CSV của bulk-import: `word, part_of_speech, difficulty_level, pronunciation, definition, example, translation (hoặc vi), es, fr, ja, ko, zh, definition_vi, definition_es, definition_fr, definition_ja, definition_ko, definition_zh`.
 
 ## Vận hành
 
@@ -23,6 +31,8 @@ python -m scripts.sync_vocabulary --crawl --word apple --word book --word water
 python -m scripts.sync_vocabulary --word photosynthesis --level C1 --crawl --apply
 # Chạy dịch cho một nhóm nhỏ, cần khóa Groq
 python -m scripts.sync_vocabulary --word nuance --word catalyst --apply --translate
+# Ghi danh sách thẻ không được nhập và lý do
+python -m scripts.sync_vocabulary --apply --report /tmp/vocab_not_imported.jsonl
 # Mỗi đợt tra ngoài nên giới hạn tối đa 100 mục
 python -m scripts.sync_vocabulary --offset 0 --limit 20 --crawl --apply
 ```
@@ -37,7 +47,7 @@ Flutter kiểm tra GET /api/v1/vocabulary/items/revision mỗi 15 giây khi đan
 
 scripts/categorized_words_final.json là nguồn đầu tiên của bước nhập. Mỗi dòng giữ word, phonetic, tags (một chủ đề) và translation gồm en (định nghĩa tiếng Anh), sáu nghĩa ngắn, definitions và examples, cùng cấu trúc với cột translation trong DB. Dòng có pos, level và source thì bước nhập dùng nguyên giá trị đó thay vì đoán lại.
 
-`scripts/enrich_vocabulary_deck.py` bổ sung deck mà không gọi DB hay Groq. `plan` chia việc còn thiếu thành từng lô: new là từ đủ điều kiện từ nguồn khác chưa có trong deck, fix là thẻ có nghĩa ngắn không hợp lệ hoặc ô vi chứa câu tiếng Anh, pos là thẻ chưa xác định được từ loại nên trước đây bị bỏ qua khi nhập. Một LLM bất kỳ trả lời từng tệp prompt theo schema đi kèm. `apply` kiểm tra mọi câu trả lời bằng cùng quy tắc với dịch nền, chỉ thêm từ đủ sáu nghĩa ngắn và không bị đánh dấu keep false, chỉ sửa phần còn thiếu và không ghi đè bản dịch hợp lệ. Chạy lại an toàn, kể cả khi còn thiếu kết quả.
+`scripts/enrich_vocabulary_deck.py` bổ sung deck mà không gọi DB hay Groq. `plan` chia việc còn thiếu thành từng lô: new là từ đủ điều kiện từ nguồn khác chưa có trong deck, fix là thẻ có nghĩa ngắn không hợp lệ hoặc ô vi chứa câu tiếng Anh, pos là thẻ chưa xác định được từ loại nên trước đây bị bỏ qua khi nhập, ipa là thẻ chưa có phiên âm. fix nay gồm mọi thẻ thiếu phần nào mà tiêu chuẩn nhập yêu cầu (nghĩa ngắn, định nghĩa dịch, ví dụ). Một LLM bất kỳ trả lời từng tệp prompt theo schema đi kèm. `apply` kiểm tra mọi câu trả lời bằng cùng quy tắc với dịch nền, chỉ thêm từ đủ sáu nghĩa ngắn và không bị đánh dấu keep false, chỉ sửa phần còn thiếu và không ghi đè bản dịch hợp lệ. Chạy lại an toàn, kể cả khi còn thiếu kết quả.
 
 ```sh
 cd backend-service
@@ -53,7 +63,7 @@ Lô lớn không dùng hạn mức Groq của chat. Sau khi apply, kiểm tra ng
 
 ## Dữ liệu và kiểm tra
 
-Mỗi từ viết thường có một thẻ ứng viên. Tạm bỏ qua các nghĩa trùng từ gốc và các thẻ chưa xác định được từ loại. Các câu ASCII dài hơn 3 từ trong trường tiếng Việt của bộ Anki được để trống để dịch lại. Chọn nghĩa trên thẻ sẵn có trước, sau đó đối chiếu hồ sơ CEFR và từ điển. Dữ liệu tự động có thể còn sai nghĩa hoặc từ loại. Không tự gán danh từ hoặc A1 khi thiếu. Khi trùng từ và từ loại nhưng khác định nghĩa thật, giữ nguyên thẻ DB và báo conflict để tránh dịch nhầm nghĩa. Tải lại nguồn không ghi đè thay đổi do biên tập viên thực hiện. Không nhập bài tập hay câu ví dụ như mục từ riêng.
+Mỗi từ viết thường có một thẻ ứng viên. Tạm bỏ qua các nghĩa trùng từ gốc và các thẻ chưa xác định được từ loại. Các câu ASCII dài hơn 3 từ trong trường tiếng Việt của bộ Anki được để trống để dịch lại. Chọn nghĩa trên thẻ sẵn có trước, sau đó đối chiếu hồ sơ CEFR và từ điển. Dữ liệu tự động có thể còn sai nghĩa hoặc từ loại. Không tự gán danh từ hoặc A1 khi thiếu. Khi trùng từ và từ loại nhưng khác định nghĩa thật, giữ nguyên thẻ DB và báo conflict để tránh dịch nhầm nghĩa. Khi cùng định nghĩa nhưng khác từ loại, không tạo thẻ mới và báo duplicate_sense. Tải lại nguồn không ghi đè thay đổi do biên tập viên thực hiện. Không nhập bài tập hay câu ví dụ như mục từ riêng.
 
 Xem ai-service/data/ATTRIBUTION.md về CEFR-J, Octanove, Anki và Wiktionary qua Kaikki. Giữ nguồn, thông tin tác giả và điều kiện chia sẻ tương tự khi phân phối. Kiểm tra quyền dùng trước khi phát hành thương mại. Tra cứu trực tuyến qua https://dictionaryapi.dev/ và https://commons.wikimedia.org/. Bản ghi dùng giấy phép riêng của từng tệp.
 

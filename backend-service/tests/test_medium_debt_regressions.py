@@ -197,14 +197,23 @@ async def test_youtube_dictionary_request_uses_configured_base_url(monkeypatch):
 async def test_vocabulary_csv_deduplicates_by_word_and_part_of_speech(monkeypatch):
     from app.routes import admin_courses
 
-    csv_text = """word,definition,part_of_speech
-hello,Greeting,noun
-hello,Action,verb
-hello,Repeated action,verb
-bye,Farewell,noun
-"""
+    from tests.test_admin_write_validation import VOCAB_HEADER, VOCAB_ROW
+
+    def row(word, pos, definition):
+        # A complete row (the import gate refuses anything less) with this key and sense.
+        return VOCAB_ROW.replace("ok,noun", f"{word},{pos}").replace(
+            "an agreement to something", definition
+        )
+
+    csv_text = "\n".join([
+        VOCAB_HEADER,
+        row("hello", "noun", "a friendly greeting"),
+        row("hello", "verb", "to call out a greeting"),
+        row("hello", "verb", "to greet someone again"),
+        row("bye", "noun", "a word said when leaving"),
+    ]) + "\n"
     query_result = MagicMock()
-    query_result.tuples.return_value.all.return_value = [("hello", "noun")]
+    query_result.tuples.return_value.all.return_value = [("hello", "noun", "a friendly greeting")]
     db = MagicMock()
     db.execute = AsyncMock(return_value=query_result)
     db.commit = AsyncMock()

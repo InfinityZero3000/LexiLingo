@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -15,12 +16,15 @@ from app.core.database import AsyncSessionLocal, close_db
 from app.crud.vocabulary import vocabulary_crud
 from app.models.vocabulary import DifficultyLevel, PartOfSpeech, VocabularyItem
 from app.services.vocabulary_audio import fill_media, lookup
+from app.services.vocabulary_import_gate import import_gaps, known
 from app.services.vocabulary_translation import (
     LOCALES,
-    enrich_item,
+    GroqFatal,
+    GroqRetryable,
     groq_keys,
     merge_result,
     real_definition,
+    request_translations,
 )
 from scripts.vocabulary_sources import iter_words
 
@@ -40,8 +44,8 @@ def eligible(row):
 
 async def upsert(db, row):
     """One committed card. Respect existing senses, reviews and editorial changes."""
-    if not eligible(row):
-        return "skipped", None
+    if import_gaps(row):
+        return "incomplete", None
     word = row["word"]
     pos = PartOfSpeech(row["pos"])
     await vocabulary_crud.lock_word(db, word)
@@ -54,6 +58,17 @@ async def upsert(db, row):
         .execution_options(populate_existing=True)
     )
     new = item is None
+    if new and await db.scalar(
+        select(VocabularyItem.id)
+        .where(
+            func.lower(VocabularyItem.word) == word,
+            func.lower(func.trim(VocabularyItem.definition)) == row["definition"].strip().lower(),
+        )
+        .limit(1)
+    ):
+        # Same sense already filed under another part of speech: a second card is a duplicate.
+        await db.commit()
+        return "duplicate_sense", None
     if new:
         item = VocabularyItem(
             word=word,
@@ -69,12 +84,7 @@ async def upsert(db, row):
         # End the row lock and keep a different sense out of --translate.
         await db.commit()
         return "conflict", None
-    known = {
-        "gloss": row,
-        "definition_translation": row.get("definitions") or {},
-        "example": (row.get("examples") or [""])[0],
-    }
-    _, tr = merge_result(item.definition, item.translation, known, False, word)
+    _, tr = merge_result(item.definition, item.translation, known(row), False, word)
     tr.setdefault("catalog_source", row["source"])
     if row.get("dictionary_source"):
         tr.setdefault("dictionary_source", row["dictionary_source"])
@@ -96,6 +106,7 @@ async def run(args):
     else:
         batch = list(rows.values())
     stats = Counter()
+    warnings: list[dict] = []
     async with httpx.AsyncClient() as client:
         for row in batch[args.offset : args.offset + args.limit]:
             if args.level:
@@ -131,21 +142,62 @@ async def run(args):
             if not eligible(row):
                 stats["needs_review"] += 1
                 continue
-            _, glosses = merge_result(row["definition"], {}, {"gloss": row}, False, row["word"])
             stats["eligible"] += 1
-            if all(glosses.get(k) for k in LOCALES):
-                stats["seven_languages"] += 1
+            # Groq fills translations and an example, nothing else: skip rows it cannot complete.
+            gaps = import_gaps(row)
+            if args.translate and gaps and all(g.startswith(TRANSLATABLE) for g in gaps):
+                await translate_row(client, row, stats)
+            gaps = import_gaps(row)
+            if gaps:
+                stats["incomplete"] += 1
+                warnings.append({"word": row["word"], "missing": gaps})
+                continue
+            stats["complete"] += 1
             if args.apply:
                 async with AsyncSessionLocal() as db:
-                    status, item_id = await upsert(db, row)
-                    stats[status] += 1
-                if args.translate and item_id:
-                    async with AsyncSessionLocal() as db:
-                        outcome = await enrich_item(db, item_id, client)
-                        stats["translation_" + outcome.status] += 1
-                    if outcome.status != "complete":
-                        await asyncio.sleep(6)
+                    status, _ = await upsert(db, row)
+                stats[status] += 1
+                if status in ("conflict", "duplicate_sense"):
+                    warnings.append({"word": row["word"], "status": status})
     print(json.dumps(dict(stats), indent=2))
+    report(warnings, args.report)
+
+
+TRANSLATABLE = ("gloss.", "definition.", "example")
+
+
+def report(warnings: list[dict], path: Path | None) -> None:
+    """Rows that were not imported, and why, so nobody mistakes a skip for an import."""
+    if path:
+        path.write_text("".join(json.dumps(w, ensure_ascii=False) + "\n" for w in warnings))
+    if not warnings:
+        return
+    print(f"WARNING: {len(warnings)} rows not imported"
+          + (f", all listed in {path}" if path else "; pass --report FILE for the full list"),
+          file=sys.stderr)
+    for w in warnings[:20]:
+        print("  " + json.dumps(w, ensure_ascii=False), file=sys.stderr)
+
+
+async def translate_row(client: httpx.AsyncClient, row: dict, stats: Counter) -> None:
+    """Fill the row's missing translations with Groq before the gate, never after a write."""
+    current = {
+        **{k: row.get(k) or "" for k in LOCALES},
+        "definitions": row.get("definitions") or {},
+        "examples": row.get("examples") or [],
+    }
+    ask = {"id": row["word"], "word": row["word"], "part_of_speech": row["pos"],
+           "definition": row["definition"], "translation": current}
+    try:
+        answer = (await request_translations(client, [ask])).get(row["word"], {})
+    except (GroqRetryable, GroqFatal) as error:
+        stats["translation_failed"] += 1
+        print(f"translation failed for {row['word']}: {error}", file=sys.stderr)
+        return
+    _, tr = merge_result(row["definition"], current, answer, False, row["word"])
+    row.update({k: tr.get(k, "") for k in LOCALES}, definitions=tr.get("definitions") or {},
+               examples=tr.get("examples") or [])
+    stats["translated"] += 1
 
 
 async def main():
@@ -161,6 +213,7 @@ async def main():
     parser.add_argument("--level", choices=[d.value for d in DifficultyLevel])
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--limit", type=int, default=100000)
+    parser.add_argument("--report", type=Path, help="write every row not imported, as JSONL")
     args = parser.parse_args()
     if args.limit < 1 or args.offset < 0 or (args.level and not args.word):
         parser.error("Use positive limit, nonnegative offset and --level only with --word")
