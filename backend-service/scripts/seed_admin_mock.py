@@ -367,7 +367,7 @@ async def _admin_rows(db: AsyncSession, rng: random.Random, now: datetime, learn
 
     outcomes = ["completed", "completed", "completed", "failed", "cancelled"]
     for kind, model, types in (
-        ("ranking", RankingAgentJob, ["league_reset", "xp_event", "achievement_batch"]),
+        ("ranking", RankingAgentJob, ["weekly_settlement", "xp_event", "achievement_batch"]),
         ("campaign", NotificationCampaignJob, ["targeted_push", "in_app_broadcast", "scheduled_push"]),
     ):
         for n in range(5):

@@ -16,7 +16,6 @@ from app.models.gamification import (
     LeaderboardEntry,
     ShopItem,
     UserInventory,
-    UserWallet,
 )
 from app.models.user import User
 
@@ -187,6 +186,52 @@ class TestLeaderboard:
         assert "league" in data["data"]
 
     @pytest.mark.asyncio
+    async def test_league_status_before_joining_shows_last_week_and_writes_nothing(
+        self,
+        async_client: AsyncClient,
+        auth_headers: dict,
+        db_session: AsyncSession,
+        test_user: User,
+    ):
+        from datetime import timedelta
+
+        from sqlalchemy import func, select
+
+        from app.models.reward_grant import UserRewardGrant
+        from app.services.league_settlement import reward_key
+
+        week_start, _ = LeaderboardCRUD.get_current_week_range()
+        last_week = week_start - timedelta(days=7)
+        db_session.add(LeaderboardEntry(
+            user_id=test_user.id, week_start=last_week, week_end=week_start,
+            league="bronze", cohort=1, xp_earned=420, current_rank=2,
+        ))
+        db_session.add(UserRewardGrant(
+            user_id=test_user.id, reward_key=reward_key(last_week), gems_awarded=30,
+        ))
+        await db_session.commit()
+
+        response = await async_client.get(
+            "/api/v1/gamification/leaderboard/me", headers=auth_headers
+        )
+        board = await async_client.get(
+            "/api/v1/gamification/leaderboard?league=bronze", headers=auth_headers
+        )
+
+        data = response.json()["data"]
+        assert data["joined"] is False and data["current_rank"] is None
+        assert data["last_week"] == {
+            "league": "bronze", "rank": 2, "xp_earned": 420, "gems": 30, "settled": True,
+        }
+        assert board.json()["data"]["scope"] == "tier"
+        assert board.json()["data"]["joined"] is False
+        # Reading never seats anyone: a learner joins with their first XP.
+        assert await db_session.scalar(
+            select(func.count()).select_from(LeaderboardEntry)
+            .where(LeaderboardEntry.week_start == week_start)
+        ) == 0
+
+    @pytest.mark.asyncio
     async def test_tied_weekly_xp_uses_the_same_rank_for_entries_and_viewer(
         self,
         async_client: AsyncClient,
@@ -246,7 +291,7 @@ class TestLeaderboard:
         assert payload["current_user_rank"] == viewer["rank"]
 
     @pytest.mark.asyncio
-    async def test_shared_cache_personalizes_each_viewer_without_resyncing(
+    async def test_cohort_cache_is_shared_and_personalized_per_viewer(
         self,
         async_client: AsyncClient,
         auth_headers: dict,
@@ -280,6 +325,7 @@ class TestLeaderboard:
                     week_start=week_start,
                     week_end=week_end,
                     league="bronze",
+                    cohort=1,
                     xp_earned=200,
                 ),
                 LeaderboardEntry(
@@ -287,6 +333,7 @@ class TestLeaderboard:
                     week_start=week_start,
                     week_end=week_end,
                     league="bronze",
+                    cohort=1,
                     xp_earned=100,
                 ),
             ]
@@ -294,8 +341,6 @@ class TestLeaderboard:
         await db_session.commit()
 
         cache: dict[str, dict] = {}
-        sync_calls = 0
-        original_sync = LeaderboardCRUD.sync_current_week_entries_to_user_rank
 
         async def fake_get_cached(key: str):
             return cache.get(key)
@@ -303,18 +348,8 @@ class TestLeaderboard:
         async def fake_set_cached(key: str, value: dict, ttl: int):
             cache[key] = value
 
-        async def counted_sync(db: AsyncSession):
-            nonlocal sync_calls
-            sync_calls += 1
-            await original_sync(db)
-
         monkeypatch.setattr(gamification_route, "get_cached", fake_get_cached)
         monkeypatch.setattr(gamification_route, "set_cached", fake_set_cached)
-        monkeypatch.setattr(
-            LeaderboardCRUD,
-            "sync_current_week_entries_to_user_rank",
-            staticmethod(counted_sync),
-        )
 
         first = await async_client.get(
             "/api/v1/gamification/leaderboard?league=bronze",
@@ -339,8 +374,11 @@ class TestLeaderboard:
         ] == str(competitor.id)
         assert first.headers["X-Cache-Source"] == "origin"
         assert second.headers["X-Cache-Source"] == "redis"
-        assert sync_calls == 1
         assert len(cache) == 1
+        assert first.json()["data"]["scope"] == "cohort"
+        assert first.json()["data"]["joined"] is True
+        assert first.json()["data"]["current_user_rank"] == 1
+        assert second.json()["data"]["current_user_rank"] == 2
 
 
 class TestShop:

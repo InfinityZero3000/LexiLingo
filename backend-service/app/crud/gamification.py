@@ -319,180 +319,55 @@ class LeaderboardCRUD:
         return week_start, week_end
     
     @staticmethod
-    async def get_or_create_entry(
-        db: AsyncSession,
-        user_id: UUID,
-        league: Optional[str] = None,
-    ) -> LeaderboardEntry:
-        """Get or create leaderboard entry for current week"""
-        week_start, week_end = LeaderboardCRUD.get_current_week_range()
-        user_result = await db.execute(select(User).where(User.id == user_id))
-        user = user_result.scalar_one_or_none()
-        resolved_league = (
-            (getattr(user, "rank", None) or league or "bronze")
-            .lower()
-            .strip()
-        )
-        
-        result = await db.execute(
+    async def get_entry(
+        db: AsyncSession, user_id: UUID, week_start: Optional[datetime] = None
+    ) -> Optional[LeaderboardEntry]:
+        """The learner's entry for a week, or None before their first XP of it. Never writes."""
+        if week_start is None:
+            week_start, _ = LeaderboardCRUD.get_current_week_range()
+        return await db.scalar(
             select(LeaderboardEntry).where(
-                and_(
-                    LeaderboardEntry.user_id == user_id,
-                    LeaderboardEntry.week_start == week_start
-                )
-            ).with_for_update()
-        )
-        entry = result.scalar_one_or_none()
-
-        if entry and entry.league != resolved_league:
-            entry.league = resolved_league
-            await db.commit()
-            await db.refresh(entry)
-        
-        if not entry:
-            entry = LeaderboardEntry(
-                user_id=user_id,
-                week_start=week_start,
-                week_end=week_end,
-                league=resolved_league,
+                LeaderboardEntry.user_id == user_id,
+                LeaderboardEntry.week_start == week_start,
             )
-            db.add(entry)
-            try:
-                await db.commit()
-                await db.refresh(entry)
-            except IntegrityError:
-                await db.rollback()
-                result = await db.execute(
-                    select(LeaderboardEntry).where(
-                        and_(
-                            LeaderboardEntry.user_id == user_id,
-                            LeaderboardEntry.week_start == week_start,
-                        )
-                    ).with_for_update()
-                )
-                entry = result.scalar_one_or_none()
-                if not entry:
-                    raise
-        
-        return entry
-    
+        )
+
     @staticmethod
-    async def get_leaderboard(
-        db: AsyncSession,
-        league: str,
-        limit: int = 30
-    ) -> List[Tuple[Optional[LeaderboardEntry], User]]:
-        """Get leaderboard for specific league"""
-        week_start, _ = LeaderboardCRUD.get_current_week_range()
-        league_filter = league.lower().strip()
-        
+    async def cohort_board(
+        db: AsyncSession, week_start: datetime, league: str, cohort: int
+    ) -> List[Tuple[LeaderboardEntry, User]]:
+        """Everyone in one cohort (at most COHORT_SIZE), best week first."""
         result = await db.execute(
             select(LeaderboardEntry, User)
-            .select_from(User)
-            .outerjoin(
-                LeaderboardEntry, 
-                and_(
-                    LeaderboardEntry.user_id == User.id,
-                    LeaderboardEntry.week_start == week_start,
-                )
-            )
+            .join(User, User.id == LeaderboardEntry.user_id)
             .where(
-                and_(
-                    User.is_active == True,
-                    func.lower(User.rank) == league_filter,
-                )
+                LeaderboardEntry.week_start == week_start,
+                LeaderboardEntry.league == league,
+                LeaderboardEntry.cohort == cohort,
+                User.is_active.is_(True),
             )
-            .order_by(
-                desc(func.coalesce(LeaderboardEntry.xp_earned, 0)),
-                desc(User.total_xp),
-                desc(User.updated_at)
-            )
-            .limit(limit)
+            .order_by(desc(LeaderboardEntry.xp_earned), desc(User.total_xp), User.username)
         )
         return list(result.all())
 
     @staticmethod
-    async def sync_current_week_entries_to_user_rank(db: AsyncSession) -> None:
-        """Keep each weekly leaderboard entry aligned to the user's single rank."""
-        week_start, _ = LeaderboardCRUD.get_current_week_range()
+    async def tier_board(
+        db: AsyncSession, week_start: datetime, league: str, limit: int = 30
+    ) -> List[Tuple[LeaderboardEntry, User]]:
+        """The best weeks of a tier across its cohorts, for looking at a tier you are not in."""
         result = await db.execute(
-            select(LeaderboardEntry, User.rank)
-            .join(User, User.id == LeaderboardEntry.user_id)
-            .where(LeaderboardEntry.week_start == week_start)
-        )
-
-        changed = False
-        for entry, user_rank in result.all():
-            resolved_rank = (user_rank or "bronze").lower().strip()
-            if entry.league != resolved_rank:
-                entry.league = resolved_rank
-                changed = True
-
-        if changed:
-            await db.commit()
-
-    @staticmethod
-    async def get_leaderboard_from_users(
-        db: AsyncSession,
-        league: str,
-        limit: int = 30,
-    ) -> Tuple[List[User], int]:
-        """Return league users for a zero-XP weekly leaderboard."""
-        league_filter = league.lower().strip()
-
-        base_query = select(User).where(User.is_active == True)
-        if league_filter:
-            base_query = base_query.where(func.lower(User.rank) == league_filter)
-
-        count_query = select(func.count()).select_from(base_query.subquery())
-        total = int((await db.execute(count_query)).scalar() or 0)
-
-        result = await db.execute(
-            base_query
-            .order_by(desc(User.updated_at), User.id)
-            .limit(limit)
-        )
-        return list(result.scalars().all()), total
-
-    @staticmethod
-    async def count_rank_participants(db: AsyncSession, league: str) -> int:
-        """Count active users whose single persisted rank matches the requested league."""
-        league_filter = league.lower().strip()
-        result = await db.execute(
-            select(func.count()).select_from(User).where(
-                and_(
-                    User.is_active == True,
-                    func.lower(User.rank) == league_filter,
-                )
-            )
-        )
-        return int(result.scalar() or 0)
-    
-    @staticmethod
-    async def get_user_rank(
-        db: AsyncSession,
-        user_id: UUID
-    ) -> Optional[int]:
-        """Get user's current rank in their league"""
-        entry = await LeaderboardCRUD.get_or_create_entry(db, user_id)
-        week_start, _ = LeaderboardCRUD.get_current_week_range()
-        user_result = await db.execute(select(User.rank).where(User.id == user_id))
-        league = (user_result.scalar_one_or_none() or entry.league or "bronze").lower()
-        
-        result = await db.execute(
-            select(func.count())
-            .select_from(LeaderboardEntry)
+            select(LeaderboardEntry, User)
             .join(User, User.id == LeaderboardEntry.user_id)
             .where(
-                and_(
-                    LeaderboardEntry.week_start == week_start,
-                    func.lower(User.rank) == league,
-                    LeaderboardEntry.xp_earned > entry.xp_earned
-                )
+                LeaderboardEntry.week_start == week_start,
+                LeaderboardEntry.league == league,
+                LeaderboardEntry.xp_earned > 0,
+                User.is_active.is_(True),
             )
+            .order_by(desc(LeaderboardEntry.xp_earned), desc(User.total_xp), User.username)
+            .limit(limit)
         )
-        rank = result.scalar() + 1
-        return rank
+        return list(result.all())
 
     @staticmethod
     def rank_scores(scores: List[int]) -> List[int]:

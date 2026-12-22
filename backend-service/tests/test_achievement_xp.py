@@ -44,8 +44,10 @@ async def test_unlock_pays_xp_once_and_every_ledger_agrees(db_session, test_user
         )
     ).scalar_one()
     daily = (await db_session.execute(select(DailyActivity.xp_earned).where(DailyActivity.user_id == test_user.id))).scalar_one()
-    weekly = (await db_session.execute(select(LeaderboardEntry.xp_earned).where(LeaderboardEntry.user_id == test_user.id))).scalar_one()
-    assert paid == daily == weekly == test_user.total_xp == 40
+    weekly = (await db_session.execute(select(LeaderboardEntry.xp_earned).where(LeaderboardEntry.user_id == test_user.id))).scalar_one_or_none()
+    assert paid == daily == test_user.total_xp == 40
+    # Achievement XP is not league XP: it alone does not put a learner on the board.
+    assert weekly is None
 
 
 async def test_streak_does_not_distort_the_advertised_amount(db_session, test_user):

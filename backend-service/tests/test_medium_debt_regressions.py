@@ -253,7 +253,7 @@ _TASK_WRAPPERS = [
         "_run_ranking_agent_job",
         ("00000000-0000-0000-0000-000000000001",),
     ),
-    ("app.tasks.ranking_agent", "auto_league_reset", "_auto_league_reset", ()),
+    ("app.tasks.ranking_agent", "settle_weekly_leagues", "_settle_weekly_leagues", ()),
     (
         "app.tasks.notification_campaign",
         "run_notification_campaign_job",

@@ -189,10 +189,24 @@ class LeaderboardResponse(BaseModel):
     entries: List[LeaderboardUserEntry]
     current_user_rank: Optional[int] = None
     total_participants: int
-    promotion_zone: int = 3  # Top N get promoted
-    demotion_zone: int = 3   # Bottom N get demoted
+    # "cohort": the viewer's own group of at most 30; "tier": the best weeks of a
+    # tier the viewer is not competing in this week.
+    scope: str = "tier"
+    cohort: Optional[int] = None
+    joined: bool = False
+    # Top N of a cohort win gems when the week settles (league_settlement).
+    reward_places: int = 10
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class LastWeekResult(BaseModel):
+    """Where the learner finished last week; `settled` once the week has been paid."""
+    league: str
+    rank: Optional[int] = None
+    xp_earned: int
+    gems: int = 0
+    settled: bool = False
 
 
 class UserLeagueStatusResponse(BaseModel):
@@ -208,8 +222,14 @@ class UserLeagueStatusResponse(BaseModel):
     current_rank: Optional[int] = None
     xp_earned: int
     lessons_completed: int
+    # The tier the learner competes in this week (fixed when they joined), and
+    # whether they have joined yet: a learner joins with their first XP.
+    board_league: Optional[str] = None
+    joined: bool = False
+    # True in a cohort's top 10, the places that win gems at settlement.
     is_in_promotion_zone: bool = False
     is_in_demotion_zone: bool = False
+    last_week: Optional[LastWeekResult] = None
     week_ends_in_hours: int
     rank_icon_url: str = ""
     # The next tier and what stands between: XP still to earn, or the certified

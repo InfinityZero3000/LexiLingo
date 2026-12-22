@@ -185,6 +185,7 @@ class LeaderboardEntry(Base):
     __tablename__ = "leaderboard_entries"
     __table_args__ = (
         UniqueConstraint("user_id", "week_start", name="uq_leaderboard_user_week"),
+        Index("ix_leaderboard_week_league_cohort", "week_start", "league", "cohort"),
     )
     
     id: Mapped[uuid.UUID] = mapped_column(
@@ -205,7 +206,10 @@ class LeaderboardEntry(Base):
     week_end: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
     
     # League system
-    league: Mapped[str] = mapped_column(String(20), default="bronze")  # bronze, silver, gold, platinum, sapphire, ruby, amethyst, master
+    # The tier the learner joined the week in, fixed until it ends; `cohort` is the
+    # group of at most COHORT_SIZE learners of that tier they compete with.
+    league: Mapped[str] = mapped_column(String(20), default="bronze")
+    cohort: Mapped[int | None] = mapped_column(Integer, nullable=True)
     
     # Stats
     xp_earned: Mapped[int] = mapped_column(Integer, default=0)

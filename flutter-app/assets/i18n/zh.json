@@ -1598,7 +1598,10 @@
       "fightBack": "奋起直追！",
       "promoted": "你已晋级到{to}联赛！\n本周继续保持势头。",
       "promotedFrom": "你已从{from}晋级到{to}联赛！\n本周继续保持势头。",
-      "demoted": "你降到了{league}联赛。\n但每个冠军都是从底层开始的 — 变得更强再回来！"
+      "demoted": "你降到了{league}联赛。\n但每个冠军都是从底层开始的 — 变得更强再回来！",
+      "notJoined": "获得 XP 即可加入本周排行榜",
+      "lastWeek": "上周：第 #{rank} 名",
+      "lastWeekGems": "上周：第 #{rank} 名 · +{gems} 宝石"
     },
     "dailyReward": {
       "giftLabel": "每日奖励礼物",
@@ -1952,7 +1955,7 @@
     "participants": "{count} 参与者",
     "moreRanks": "更多排名",
     "noRankingsYet": "还没有排名",
-    "firstToCompete": "成为本周第一个参加比赛的人！",
+    "firstToCompete": "本周获得 XP 即可加入一个 30 人小组。前 10 名在周一获得宝石。",
     "aboutLeagues": "关于联赛",
     "bronzeDesc": "起跑线。赚取 XP 晋级吧！",
     "silverDesc": "渐入佳境！继续学习冲击更高段位。",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "每周结算",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",

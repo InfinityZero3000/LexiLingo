@@ -93,8 +93,7 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
 
   Future<void> _action(RankingAgentJob job, String action) async {
     if (action == 'apply') {
-      final impactful =
-          job.jobType == 'league_reset' || job.jobType == 'xp_event';
+      final impactful = job.jobType == 'xp_event';
       final ok = await confirmApply(
         context,
         title: 'adminGrowth.ranking.applyTitle'.tr(),
@@ -193,7 +192,7 @@ class _RankingAgentScreenState extends State<RankingAgentScreen> {
 }
 
 String rankingTypeLabel(String value) => switch (value) {
-  'league_reset' => 'adminGrowth.ranking.typeLeague'.tr(),
+  'weekly_settlement' => 'adminGrowth.ranking.typeLeague'.tr(),
   'xp_event' => 'adminGrowth.ranking.typeXp'.tr(),
   _ => 'adminGrowth.ranking.typeAchievement'.tr(),
 };
@@ -222,7 +221,7 @@ class RankingJobCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final icon = switch (job.jobType) {
-      'league_reset' => Icons.rotate_left_rounded,
+      'weekly_settlement' => Icons.emoji_events_rounded,
       'xp_event' => Icons.bolt_rounded,
       _ => Icons.military_tech_rounded,
     };
@@ -355,13 +354,12 @@ class _CreateRankingJobSheetState extends State<CreateRankingJobSheet> {
     'master',
   ];
   static const _cefr = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-  String type = 'league_reset',
+  String type = 'xp_event',
       target = 'all',
       targetLeague = 'gold',
       targetCefr = 'B1';
   bool ai = false, _invalid = false;
-  final week = TextEditingController(),
-      name = TextEditingController(text: 'Weekend Boost'),
+  final name = TextEditingController(text: 'Weekend Boost'),
       multiplier = TextEditingController(text: '2'),
       duration = TextEditingController(text: '48'),
       slugs = TextEditingController(),
@@ -371,7 +369,7 @@ class _CreateRankingJobSheetState extends State<CreateRankingJobSheet> {
 
   @override
   void dispose() {
-    for (final c in [week, name, multiplier, duration, slugs, streak, vocab]) {
+    for (final c in [name, multiplier, duration, slugs, streak, vocab]) {
       c.dispose();
     }
     super.dispose();
@@ -379,11 +377,7 @@ class _CreateRankingJobSheetState extends State<CreateRankingJobSheet> {
 
   Map<String, dynamic>? _payload() {
     Map<String, dynamic> config;
-    if (type == 'league_reset') {
-      config = {
-        if (week.text.trim().isNotEmpty) 'week_start': week.text.trim(),
-      };
-    } else if (type == 'xp_event') {
+    if (type == 'xp_event') {
       final multiplierValue = double.tryParse(multiplier.text);
       final durationValue = int.tryParse(duration.text);
       if (name.text.trim().isEmpty ||
@@ -451,15 +445,11 @@ class _CreateRankingJobSheetState extends State<CreateRankingJobSheet> {
       GrowthDropdown(
         label: 'adminGrowth.ranking.jobType'.tr(),
         value: type,
-        options: const ['league_reset', 'xp_event', 'achievement_batch'],
+        // Weeks settle by themselves (weekly_settlement); admins cannot start one.
+        options: const ['xp_event', 'achievement_batch'],
         optionLabel: rankingTypeLabel,
         onChanged: (v) => setState(() => type = v),
       ),
-      if (type == 'league_reset')
-        GrowthField(
-          controller: week,
-          label: 'adminGrowth.ranking.weekStart'.tr(),
-        ),
       if (type == 'xp_event') ...[
         GrowthField(
           controller: name,
@@ -625,13 +615,10 @@ class RankingPreviewSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = preview.artifact;
     final entries = switch (job.jobType) {
-      'league_reset' => {
-        'adminGrowth.ranking.pTotalParticipants': a['total_participants'] ?? 0,
-        'adminGrowth.ranking.pPromotions':
-            (a['promotions'] as List?)?.length ?? 0,
-        'adminGrowth.ranking.pDemotions':
-            (a['demotions'] as List?)?.length ?? 0,
-        'adminGrowth.ranking.pWeek': a['week'] ?? '—',
+      'weekly_settlement' => {
+        'adminGrowth.ranking.pWeek': a['week_start'] ?? '—',
+        'adminGrowth.ranking.pTotalParticipants': a['entries'] ?? 0,
+        'adminGrowth.ranking.pUsersAffected': (a['paid'] as List?)?.length ?? 0,
       },
       'xp_event' => {
         'adminGrowth.ranking.pUsersAffected': a['target_user_count'] ?? 0,

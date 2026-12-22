@@ -21,9 +21,9 @@ def run_ranking_agent_job(job_id: str) -> dict:
     return asyncio.run(_with_db_cleanup(_run_ranking_agent_job(uuid.UUID(job_id))))
 
 
-@celery_app.task(name="app.tasks.ranking_agent.auto_league_reset")
-def auto_league_reset() -> dict:
-    return asyncio.run(_with_db_cleanup(_auto_league_reset()))
+@celery_app.task(name="app.tasks.ranking_agent.settle_weekly_leagues")
+def settle_weekly_leagues() -> dict:
+    return asyncio.run(_with_db_cleanup(_settle_weekly_leagues()))
 
 
 async def _with_db_cleanup(coro):
@@ -109,15 +109,6 @@ async def _fetch_ai_insights(job_type: str, artifact: dict) -> str | None:
 
 
 async def _calculate_artifact(db, job_type: str, config: dict) -> dict:
-    if job_type == "league_reset":
-        from app.core.config import settings
-        from app.services.ranking_agent.league_reset import LeagueResetEngine
-        engine = LeagueResetEngine(
-            promotion_threshold=settings.LEAGUE_RESET_PROMOTION_THRESHOLD,
-            demotion_threshold=settings.LEAGUE_RESET_DEMOTION_THRESHOLD,
-        )
-        return await engine.calculate(db, config)
-
     if job_type == "xp_event":
         from app.services.ranking_agent.xp_event import XPEventEngine
         return await XPEventEngine().calculate(db, config)
@@ -129,25 +120,14 @@ async def _calculate_artifact(db, job_type: str, config: dict) -> dict:
     raise ValueError(f"Unknown job_type: {job_type}")
 
 
-async def _auto_league_reset() -> dict:
-    """Create and enqueue a league_reset job automatically (called by Celery Beat)."""
-    from app.services.ranking_agent_jobs import RankingAgentJobService
+async def _settle_weekly_leagues() -> dict:
+    """Settle every finished week that has no settlement yet (Celery Beat, hourly)."""
+    from app.services.league_settlement import settle_due_weeks
+    from app.services.xp_service import invalidate_reward_caches
 
     async with AsyncSessionLocal() as db:
-        job = await RankingAgentJobService.create(
-            db,
-            requested_by_id=None,
-            job_type="league_reset",
-            config={"job_type": "league_reset"},
-        )
+        settled = await settle_due_weeks(db)
         await db.commit()
-        job_id = job.id
-        try:
-            result = run_ranking_agent_job.delay(str(job_id))
-            job = await RankingAgentJobService.get(db, job_id)
-            job.celery_task_id = result.id
-            await db.commit()
-        except Exception:
-            logger.exception("Could not enqueue auto league-reset job %s", job_id)
-            raise
-        return {"job_id": str(job_id), "status": "queued"}
+    for user_id in {paid["user_id"] for week in settled for paid in week["paid"]}:
+        await invalidate_reward_caches(uuid.UUID(user_id))
+    return {"weeks": [week["week_start"] for week in settled]}

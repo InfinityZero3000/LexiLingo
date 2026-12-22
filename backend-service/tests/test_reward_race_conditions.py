@@ -95,27 +95,41 @@ async def test_concurrent_challenge_claim_only_one_wins(db_engine, test_user: Us
 
 
 @pytest.mark.asyncio
-async def test_concurrent_leaderboard_entry_creation_yields_one_row(
-    db_engine, test_user: User
-):
-    """Two requests racing to create this week's leaderboard entry for the
-    same user must converge on a single row, not duplicate it."""
+async def test_concurrent_first_xp_never_overfills_a_cohort(db_engine, monkeypatch):
+    """Learners of one tier earning their first XP of the week at the same moment
+    each get a seat, and no cohort takes more than COHORT_SIZE of them."""
+    from app.services import streak_service
+
+    monkeypatch.setattr(streak_service, "COHORT_SIZE", 2)
     make_session = _sessionmaker(db_engine)
+    async with make_session() as setup:
+        users = [
+            User(email=f"seat{i}@example.com", username=f"seat{i}", hashed_password="x")
+            for i in range(5)
+        ]
+        setup.add_all(users)
+        await setup.commit()
+        user_ids = [user.id for user in users]
 
-    async def get_or_create():
+    async def first_xp(user_id):
         async with make_session() as session:
-            return await LeaderboardCRUD.get_or_create_entry(session, test_user.id)
-
-    entry_a, entry_b = await asyncio.gather(get_or_create(), get_or_create())
-
-    assert entry_a.id == entry_b.id
-
-    async with make_session() as verify_session:
-        week_start, _ = LeaderboardCRUD.get_current_week_range()
-        count = await verify_session.execute(
-            select(func.count()).select_from(LeaderboardEntry).where(
-                LeaderboardEntry.user_id == test_user.id,
-                LeaderboardEntry.week_start == week_start,
+            await streak_service.record_daily_activity(
+                session, user_id, xp_earned=5, league="bronze"
             )
+            await session.commit()
+
+    await asyncio.gather(*(first_xp(user_id) for user_id in user_ids))
+
+    async with make_session() as verify:
+        week_start, _ = LeaderboardCRUD.get_current_week_range()
+        sizes = dict(
+            (
+                await verify.execute(
+                    select(LeaderboardEntry.cohort, func.count())
+                    .where(LeaderboardEntry.week_start == week_start)
+                    .group_by(LeaderboardEntry.cohort)
+                )
+            ).all()
         )
-        assert count.scalar() == 1
+    assert sizes == {1: 2, 2: 2, 3: 1}
+

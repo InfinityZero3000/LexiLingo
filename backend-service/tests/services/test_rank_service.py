@@ -2,10 +2,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.routes.gamification import (
-    is_in_demotion_zone,
-    is_in_promotion_zone,
-)
 from app.services.level_service import total_xp_for_level
 from app.services.rank_service import (
     LEVEL_FLOORS,
@@ -84,11 +80,3 @@ def test_the_level_comes_from_xp_not_a_stale_column():
     user = SimpleNamespace(rank="bronze", numeric_level=6, total_xp=1600, certified_level="A1")
     info = rank_for_user(user)
     assert info.rank is RankTier.SILVER and info.blocked_by_cefr is False
-
-
-def test_league_zones_use_actual_participant_count_without_overlap():
-    assert is_in_promotion_zone(3, 10) is True
-    assert is_in_promotion_zone(4, 10) is False
-    assert is_in_demotion_zone(8, 10) is True
-    assert is_in_demotion_zone(7, 10) is False
-    assert is_in_demotion_zone(3, 3) is False

@@ -5,7 +5,7 @@ Phase 4: Endpoints for Achievements, Leaderboards, Shop, and Social Features
 
 from typing import Optional, List
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import radians, sin, cos, sqrt, atan2
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import and_, select
@@ -23,13 +23,14 @@ from app.core.cache import (
 )
 from app.models.user import User
 from app.models.gamification import ShopItem, UserInventory
+from app.models.reward_grant import UserRewardGrant
 from app.crud.gamification import (
     AchievementCRUD, WalletCRUD, LeaderboardCRUD, ShopCRUD, SocialCRUD
 )
 from app.schemas.gamification import (
     AchievementResponse, UserAchievementResponse,
     WalletResponse, WalletTransactionResponse,
-    LeaderboardResponse, LeaderboardUserEntry, UserLeagueStatusResponse,
+    LastWeekResult, LeaderboardResponse, LeaderboardUserEntry, UserLeagueStatusResponse,
     BundleContent, ShopItemResponse, PurchaseRequest, PurchaseResponse,
     EquipAvatarRequest, EquipAvatarResponse,
     InventoryResponse, UserInventoryItemResponse, UseItemRequest, UseItemResponse,
@@ -48,29 +49,7 @@ router = APIRouter(prefix="/gamification", tags=["Gamification"])
 
 
 SOCIAL_LOCATION_TTL_SECONDS = 6 * 60 * 60
-LEAGUE_ZONE_SIZE = 3
-
-
-def is_in_promotion_zone(
-    rank: Optional[int],
-    total_participants: int,
-) -> bool:
-    if rank is None or total_participants <= 0:
-        return False
-    return rank <= min(LEAGUE_ZONE_SIZE, total_participants)
-
-
-def is_in_demotion_zone(
-    rank: Optional[int],
-    total_participants: int,
-) -> bool:
-    if rank is None or total_participants <= LEAGUE_ZONE_SIZE:
-        return False
-    demotion_start = max(
-        LEAGUE_ZONE_SIZE + 1,
-        total_participants - LEAGUE_ZONE_SIZE + 1,
-    )
-    return rank >= demotion_start
+REWARD_PLACES = 10
 
 
 def _social_location_key(user_id: UUID) -> str:
@@ -369,46 +348,34 @@ async def get_wallet_history(
 # Leaderboard Endpoints
 # ============================================================================
 
-async def _personalize_leaderboard(
-    db: AsyncSession,
-    base_data: dict,
-    current_user: User,
-    normalized_league: str,
+def _board_payload(
+    rows: list, *, league: str, scope: str, cohort: Optional[int],
+    week_start: datetime, week_end: datetime,
 ) -> dict:
-    """Add viewer-specific flags to a shared per-league payload."""
-    data = dict(base_data)
-    entries = [dict(entry) for entry in data.get("entries", [])]
-    current_user_id = str(current_user.id)
-    current_user_rank = None
-
-    for entry in entries:
-        entry["is_current_user"] = str(entry.get("user_id")) == current_user_id
-        if entry["is_current_user"]:
-            current_user_rank = entry["rank"]
-
-    if (
-        current_user_rank is None
-        and normalized_league == (current_user.rank or "bronze").lower()
-    ):
-        current_user_rank = await LeaderboardCRUD.get_user_rank(db, current_user.id)
-        current_entry = await LeaderboardCRUD.get_or_create_entry(db, current_user.id)
-        entries.append(
-            {
-                "rank": current_user_rank or len(entries) + 1,
-                "user_id": current_user_id,
-                "username": current_user.username,
-                "display_name": current_user.display_name,
-                "avatar_url": current_user.avatar_url,
-                "user_rank": current_user.rank,
-                "xp_earned": current_entry.xp_earned,
-                "lessons_completed": current_entry.lessons_completed,
-                "is_current_user": True,
-            }
-        )
-
-    data["entries"] = entries
-    data["current_user_rank"] = current_user_rank
-    return data
+    ranks = LeaderboardCRUD.rank_scores([entry.xp_earned or 0 for entry, _ in rows])
+    return LeaderboardResponse(
+        league=league,
+        week_start=week_start,
+        week_end=week_end,
+        entries=[
+            LeaderboardUserEntry(
+                rank=rank,
+                user_id=user.id,
+                username=user.username,
+                display_name=user.display_name,
+                avatar_url=user.avatar_url,
+                # The tier the row competes in, not one reached since.
+                user_rank=entry.league,
+                xp_earned=entry.xp_earned or 0,
+                lessons_completed=entry.lessons_completed or 0,
+            )
+            for rank, (entry, user) in zip(ranks, rows)
+        ],
+        total_participants=len(rows),
+        scope=scope,
+        cohort=cohort,
+        reward_places=REWARD_PLACES,
+    ).model_dump(mode="json")
 
 
 @router.get("/leaderboard", response_model=ApiResponse[LeaderboardResponse])
@@ -418,105 +385,79 @@ async def get_leaderboard(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """
-    Get weekly leaderboard for specific league.
+    """This week's board for a tier.
 
-    Returns top players in the league with XP earned this week.
+    The tier the viewer competes in shows their cohort (at most 30 people, the
+    top 10 win gems when the week settles). Any other tier shows its best weeks.
+    Nobody appears before earning XP this week.
     """
     normalized_league = league.lower().strip()
-
-    cache_key = build_cache_key("leaderboard", league=normalized_league)
-    cached = await get_cached(cache_key)
-    cached_matches_rank = (
-        isinstance(cached, dict)
-        and str(cached.get("league", "")).lower() == normalized_league
-    )
-    if cached and cached_matches_rank:
-        leaderboard_data = await _personalize_leaderboard(
-            db, cached, current_user, normalized_league
-        )
-        response.headers["X-Cache-Version"] = compute_cache_version(cached)
-        response.headers["X-Cache-Source"] = "redis"
-        return ApiResponse(
-            success=True,
-            message="Leaderboard retrieved successfully",
-            data=leaderboard_data,
-        )
-
-    # This may scan every entry for the current week, so do it once per shared
-    # cache window instead of once per viewer request.
-    await LeaderboardCRUD.sync_current_week_entries_to_user_rank(db)
-
-    entries = await LeaderboardCRUD.get_leaderboard(db, league)
     week_start, week_end = LeaderboardCRUD.get_current_week_range()
+    own = await LeaderboardCRUD.get_entry(db, current_user.id, week_start)
+    in_cohort = own is not None and own.league == normalized_league
+    scope, cohort = ("cohort", own.cohort) if in_cohort else ("tier", None)
 
-    leaderboard_entries = []
-    total_participants = await LeaderboardCRUD.count_rank_participants(
-        db,
-        normalized_league,
-    )
-
-    if not entries:
-        fallback_users, fallback_total = await LeaderboardCRUD.get_leaderboard_from_users(
-            db,
-            normalized_league,
-        )
-        total_participants = fallback_total
-        fallback_ranks = LeaderboardCRUD.rank_scores([0] * len(fallback_users))
-        for rank, user in zip(fallback_ranks, fallback_users):
-            leaderboard_entries.append(LeaderboardUserEntry(
-                rank=rank,
-                user_id=user.id,
-                username=user.username,
-                display_name=user.display_name,
-                avatar_url=user.avatar_url,
-                user_rank=user.rank,
-                xp_earned=0,
-                lessons_completed=0,
-                is_current_user=False,
-            ))
-
-    weekly_scores = [
-        entry.xp_earned if entry is not None else 0
-        for entry, _ in entries
-    ]
-    weekly_ranks = LeaderboardCRUD.rank_scores(weekly_scores)
-    for rank, (entry, user) in zip(weekly_ranks, entries):
-        xp = entry.xp_earned if entry is not None else 0
-        lessons = entry.lessons_completed if entry is not None else 0
-
-        leaderboard_entries.append(LeaderboardUserEntry(
-            rank=rank,
-            user_id=user.id,
-            username=user.username,
-            display_name=user.display_name,
-            avatar_url=user.avatar_url if hasattr(user, 'avatar_url') else None,
-            user_rank=user.rank,
-            xp_earned=xp,
-            lessons_completed=lessons,
-            is_current_user=False,
-        ))
-
-    leaderboard_data = LeaderboardResponse(
+    cache_key = build_cache_key(
+        "leaderboard",
+        week=week_start.date().isoformat(),
         league=normalized_league,
-        week_start=week_start,
-        week_end=week_end,
-        entries=leaderboard_entries,
-        current_user_rank=None,
-        total_participants=total_participants
-    ).model_dump(mode="json")
-    await set_cached(cache_key, leaderboard_data, ttl=30)
-
-    personalized_data = await _personalize_leaderboard(
-        db, leaderboard_data, current_user, normalized_league
+        cohort=cohort if in_cohort else "tier",
     )
-    response.headers["X-Cache-Version"] = compute_cache_version(leaderboard_data)
-    response.headers["X-Cache-Source"] = "origin"
+    cached = await get_cached(cache_key)
+    if isinstance(cached, dict) and cached.get("league") == normalized_league:
+        data = cached
+        response.headers["X-Cache-Source"] = "redis"
+    else:
+        rows = (
+            await LeaderboardCRUD.cohort_board(db, week_start, normalized_league, cohort)
+            if in_cohort
+            else await LeaderboardCRUD.tier_board(db, week_start, normalized_league)
+        )
+        data = _board_payload(
+            rows, league=normalized_league, scope=scope, cohort=cohort,
+            week_start=week_start, week_end=week_end,
+        )
+        await set_cached(cache_key, data, ttl=30)
+        response.headers["X-Cache-Source"] = "origin"
+    response.headers["X-Cache-Version"] = compute_cache_version(data)
 
+    viewer = str(current_user.id)
+    entries = [
+        {**entry, "is_current_user": str(entry.get("user_id")) == viewer}
+        for entry in data.get("entries", [])
+    ]
     return ApiResponse(
         success=True,
         message="Leaderboard retrieved successfully",
-        data=personalized_data,
+        data={
+            **data,
+            "entries": entries,
+            "current_user_rank": next(
+                (entry["rank"] for entry in entries if entry["is_current_user"]), None
+            ),
+            "joined": own is not None,
+        },
+    )
+
+
+async def _last_week_result(db: AsyncSession, user_id: UUID, week_start: datetime) -> Optional[LastWeekResult]:
+    from app.services.league_settlement import reward_key
+
+    entry = await LeaderboardCRUD.get_entry(db, user_id, week_start)
+    if entry is None:
+        return None
+    gems = await db.scalar(
+        select(UserRewardGrant.gems_awarded).where(
+            UserRewardGrant.user_id == user_id,
+            UserRewardGrant.reward_key == reward_key(week_start),
+        )
+    )
+    return LastWeekResult(
+        league=entry.league,
+        rank=entry.current_rank,
+        xp_earned=entry.xp_earned or 0,
+        gems=gems or 0,
+        settled=entry.current_rank is not None,
     )
 
 
@@ -525,11 +466,7 @@ async def get_my_league_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """
-    Get current user's league status.
-    
-    Returns league, rank, and promotion/demotion zone status.
-    """
+    """The learner's tier, their place in this week's cohort and last week's result."""
     from app.services.xp_service import lock_reward_user
 
     current_user = await lock_reward_user(db, current_user)
@@ -537,14 +474,14 @@ async def get_my_league_status(
     apply_rank_info_to_user(current_user, rank_info)
     await db.commit()
 
-    entry = await LeaderboardCRUD.get_or_create_entry(db, current_user.id)
-    rank = await LeaderboardCRUD.get_user_rank(db, current_user.id)
-    total_participants = await LeaderboardCRUD.count_rank_participants(
-        db,
-        current_user.rank,
-    )
-    _, week_end = LeaderboardCRUD.get_current_week_range()
-
+    week_start, week_end = LeaderboardCRUD.get_current_week_range()
+    entry = await LeaderboardCRUD.get_entry(db, current_user.id, week_start)
+    rank = None
+    if entry is not None:
+        board = await LeaderboardCRUD.cohort_board(db, week_start, entry.league, entry.cohort)
+        rank = LeaderboardCRUD.rank_for_score(
+            entry.xp_earned or 0, [row.xp_earned or 0 for row, _ in board]
+        )
     hours_remaining = int((week_end - datetime.now(timezone.utc)).total_seconds() / 3600)
 
     return ApiResponse(
@@ -560,10 +497,14 @@ async def get_my_league_status(
             numeric_level=current_user.numeric_level or 1,
             proficiency_level=rank_proficiency_level(current_user),
             current_rank=rank,
-            xp_earned=entry.xp_earned,
-            lessons_completed=entry.lessons_completed,
-            is_in_promotion_zone=is_in_promotion_zone(rank, total_participants),
-            is_in_demotion_zone=is_in_demotion_zone(rank, total_participants),
+            xp_earned=entry.xp_earned if entry else 0,
+            lessons_completed=entry.lessons_completed if entry else 0,
+            board_league=entry.league if entry else current_user.rank,
+            joined=entry is not None,
+            is_in_promotion_zone=rank is not None and rank <= REWARD_PLACES,
+            last_week=await _last_week_result(
+                db, current_user.id, week_start - timedelta(days=7)
+            ),
             week_ends_in_hours=max(0, hours_remaining),
             rank_icon_url=rank_info.icon_url,
             next_rank=rank_info.next_rank,

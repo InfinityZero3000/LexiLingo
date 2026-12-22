@@ -1598,7 +1598,10 @@
       "fightBack": "巻き返そう！",
       "promoted": "{to} リーグに昇格しました！\n今週もこの勢いを保ちましょう。",
       "promotedFrom": "{from} から {to} リーグに昇格しました！\n今週もこの勢いを保ちましょう。",
-      "demoted": "{league} リーグに降格しました。\nでもチャンピオンは皆どん底から始まります — もっと強くなって戻りましょう！"
+      "demoted": "{league} リーグに降格しました。\nでもチャンピオンは皆どん底から始まります — もっと強くなって戻りましょう！",
+      "notJoined": "XPを獲得して今週のランキングに参加しよう",
+      "lastWeek": "先週：#{rank}位",
+      "lastWeekGems": "先週：#{rank}位 · +{gems}ジェム"
     },
     "dailyReward": {
       "giftLabel": "デイリー報酬ギフト",
@@ -1952,7 +1955,7 @@
     "participants": "{count} 参加者",
     "moreRanks": "さらにランクアップ",
     "noRankingsYet": "まだランキングはありません",
-    "firstToCompete": "今週は誰よりも早く競争しましょう!",
+    "firstToCompete": "今週XPを獲得すると30人のグループに参加できます。上位10人は月曜日にジェムを獲得します。",
     "aboutLeagues": "リーグについて",
     "bronzeDesc": "スタートライン。XP を稼いで昇格しよう！",
     "silverDesc": "盛り上がってきた！学び続けて上を目指そう。",
@@ -3637,7 +3640,7 @@
       "warnings": "{} warnings",
       "warningsLabel": "Warnings:\n{}",
       "blockingLabel": "Blocking errors:\n{}",
-      "typeLeague": "League reset",
+      "typeLeague": "週次精算",
       "typeXp": "XP event",
       "typeAchievement": "Achievement batch",
       "jobType": "Job type",

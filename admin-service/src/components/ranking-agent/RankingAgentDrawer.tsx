@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  RotateCcw,
   Trophy,
   X,
   XCircle,
@@ -56,7 +55,7 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
   }
 
   const jobTypeIcon = {
-    league_reset: <RotateCcw className="w-4 h-4" />,
+    weekly_settlement: <Trophy className="w-4 h-4" />,
     xp_event: <Zap className="w-4 h-4" />,
     achievement_batch: <Award className="w-4 h-4" />,
   }[job.job_type];
@@ -255,23 +254,23 @@ export function RankingAgentDrawer({ job, onClose, onJobUpdated }: Props) {
 function PreviewSummary({ job }: { job: RankingAgentJob }) {
   const art = job.artifact!;
 
-  if (job.job_type === "league_reset") {
+  if (job.job_type === "weekly_settlement") {
     return (
       <div className="space-y-2 text-sm">
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Total participants" value={String(art.total_participants ?? 0)} />
+          <Stat label="Participants" value={String(art.entries ?? 0)} />
           <Stat
-            label="Promotions"
-            value={String((art.promotions as unknown[])?.length ?? 0)}
+            label="Paid"
+            value={String((art.paid as unknown[])?.length ?? 0)}
             color="text-orange-600"
           />
           <Stat
-            label="Demotions"
-            value={String((art.demotions as unknown[])?.length ?? 0)}
+            label="Held for review"
+            value={String((art.held as unknown[])?.length ?? 0)}
             color="text-red-500"
           />
         </div>
-        <p className="text-xs text-slate-400">Week: {String(art.week ?? "")}</p>
+        <p className="text-xs text-slate-400">Week: {String(art.week_start ?? "")}</p>
       </div>
     );
   }

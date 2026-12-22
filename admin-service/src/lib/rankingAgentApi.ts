@@ -1,8 +1,10 @@
 import { apiFetch, type ApiResponse } from "./api";
 import { ENV } from "./env";
 
+// weekly_settlement jobs are written by the server when a week settles; they
+// arrive completed and cannot be created here.
 export type RankingAgentJobType =
-  | "league_reset"
+  | "weekly_settlement"
   | "xp_event"
   | "achievement_batch";
 
@@ -43,11 +45,6 @@ export type RankingAgentJob = {
   completed_at: string | null;
 };
 
-export type LeagueResetConfig = {
-  job_type: "league_reset";
-  week_start?: string;
-};
-
 export type XPEventConfig = {
   job_type: "xp_event";
   name: string;
@@ -68,7 +65,6 @@ export type AchievementBatchConfig = {
 };
 
 export type RankingAgentJobCreate =
-  | { job_type: "league_reset"; config: Omit<LeagueResetConfig, "job_type">; use_ai_insights?: boolean }
   | { job_type: "xp_event"; config: Omit<XPEventConfig, "job_type">; use_ai_insights?: boolean }
   | {
       job_type: "achievement_batch";
@@ -90,7 +86,7 @@ export function canApplyRankingAgentJob(job: RankingAgentJob): boolean {
 }
 
 export const JOB_TYPE_LABELS: Record<RankingAgentJobType, string> = {
-  league_reset: "League Reset",
+  weekly_settlement: "Weekly Settlement",
   xp_event: "XP Event",
   achievement_batch: "Achievement Batch",
 };

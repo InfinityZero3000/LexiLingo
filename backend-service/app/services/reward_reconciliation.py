@@ -22,7 +22,7 @@ from app.models.progress import DailyActivity, LessonAttempt
 from app.models.user import User
 from app.services.level_service import calculate_numeric_level
 from app.services.rank_service import apply_rank_info_to_user, rank_for_user
-from app.services.xp_service import lock_reward_user
+from app.services.xp_service import NON_LEAGUE_SOURCES, lock_reward_user
 
 
 def _utc(value: datetime) -> datetime:
@@ -242,12 +242,20 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
             await db.scalars(select(LeaderboardEntry).where(LeaderboardEntry.user_id == user_id))
         ).all()
     }
+    # The week counts league XP: base XP, nothing for achievements (record_xp_reward).
     expected_weekly = defaultdict(int)
-    for day, amount in expected_daily.items():
+    for source, created_at, amount, base in [
+        (row.source, _utc(row.created_at), row.amount, row.base_amount) for row in ledger
+    ] + [
+        (row["source"], row["created_at"], row["amount"], row["base_amount"]) for row in candidates
+    ]:
+        if source in NON_LEAGUE_SOURCES:
+            continue
+        day = created_at.date()
         monday = datetime.combine(
             day - timedelta(days=day.weekday()), datetime.min.time(), tzinfo=timezone.utc
         )
-        expected_weekly[monday] += amount
+        expected_weekly[monday] += min(amount, amount if base is None else base)
     repairs = []
     if residual == 0:
         # Any excess indicates a historical date/aggregation disagreement; keep
