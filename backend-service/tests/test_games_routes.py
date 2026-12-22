@@ -599,11 +599,11 @@ class TestGameSessionCompletion:
             new_callable=AsyncMock,
             return_value=xp_result,
         ), patch(
-            "app.routes.games.record_learner_error",
-            new_callable=AsyncMock,
+            "app.services.game_completion_service.record_learner_error",
+            autospec=True,
         ), patch(
-            f"app.routes.games.{hook_name}",
-            new_callable=AsyncMock,
+            f"app.services.game_completion_service.{hook_name}",
+            autospec=True,
         ) as lapse_mock, patch(
             "app.routes.games.update_user_streak",
             new_callable=AsyncMock,
@@ -614,9 +614,9 @@ class TestGameSessionCompletion:
         ), patch(
             "app.routes.games.lock_reward_user", new_callable=AsyncMock,
         ), patch(
-            "app.routes.games._overlaps_a_paid_session", new_callable=AsyncMock, return_value=False,
+            "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
         ), patch(
-            "app.routes.games._reward_keys_paid_since", new_callable=AsyncMock, return_value=Counter(),
+            "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
         ), patch(
             "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,
@@ -694,9 +694,9 @@ class TestGameSessionCompletion:
         ) as achievement_mock, patch(
             "app.routes.games.lock_reward_user", new_callable=AsyncMock,
         ), patch(
-            "app.routes.games._overlaps_a_paid_session", new_callable=AsyncMock, return_value=False,
+            "app.services.game_completion_service.overlaps_a_paid_session", autospec=True, return_value=False,
         ), patch(
-            "app.routes.games._reward_keys_paid_since", new_callable=AsyncMock, return_value=Counter(),
+            "app.services.game_completion_service.reward_keys_paid_since", autospec=True, return_value=Counter(),
         ), patch(
             "app.routes.games.invalidate_reward_caches",
             new_callable=AsyncMock,

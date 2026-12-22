@@ -28,6 +28,7 @@ from app.services.api_cache_service import (
 )
 from app.services.quota_manager import Priority
 from app.services.youtube_upstream import ensure_available, remember_rejection
+from app.core.youtube_catalog import YOUTUBE_API_BASE
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,6 @@ _YOUTUBE_API_ERROR_CODES = {
     404: status.HTTP_404_NOT_FOUND,
 }
 
-YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 YOUTUBE_SEARCH_COST = 1
 YOUTUBE_NO_DATA_API_COST = 0
 
@@ -74,61 +74,6 @@ def _raise_youtube_api_error(response: httpx.Response) -> None:
         logger.warning(f"YouTube API error {response.status_code}: {msg}")
     raise HTTPException(status_code=http_code, detail=f"YouTube API: {msg}")
 
-
-# ============================================================================
-# Curated Channel List (No API cost — thumbnails fetched from YouTube API)
-# ============================================================================
-
-CURATED_CHANNELS = [
-    {
-        "id": "UCHaHD477h-FeBbVh9Sh7syA",
-        "name": "BBC Learning English",
-        "description": "Learn English with the BBC. Improve grammar, vocabulary and pronunciation.",
-        "level": "A2-B2",
-        "thumbnail": "",
-        "category": "general",
-    },
-    {
-        "id": "UCsooa4yRKGN_zEE8iknghZA",
-        "name": "TED-Ed",
-        "description": "Lessons worth sharing. TED-Ed's commitment to creating lessons worth sharing.",
-        "level": "B1-C1",
-        "thumbnail": "",
-        "category": "academic",
-    },
-    {
-        "id": "UCz4tgANd4yy8Oe0iXCdSWfA",
-        "name": "English with Lucy",
-        "description": "Learn British English with Lucy. Grammar, vocabulary, and pronunciation.",
-        "level": "A2-B2",
-        "thumbnail": "",
-        "category": "general",
-    },
-    {
-        "id": "UCVBErcpqaokOf4fI5j73K_w",
-        "name": "EngVid",
-        "description": "Free English video lessons by experienced teachers.",
-        "level": "A1-C1",
-        "thumbnail": "",
-        "category": "general",
-    },
-    {
-        "id": "UCvn_XCl_mgQmt3sD753zdJA",
-        "name": "Rachel's English",
-        "description": "American English pronunciation training.",
-        "level": "B1-C1",
-        "thumbnail": "",
-        "category": "pronunciation",
-    },
-    {
-        "id": "UCKyTokYo0nK2OA-az-sDijA",
-        "name": "VOA Learning English",
-        "description": "Practice American English with slow-speed news.",
-        "level": "A1-A2",
-        "thumbnail": "",
-        "category": "news",
-    },
-]
 
 
 @router.get("/channels")

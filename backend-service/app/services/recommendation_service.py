@@ -24,7 +24,7 @@ from app.models.proficiency import SkillType, UserProficiencyProfile, UserSkillS
 from app.models.progress import UserCourseProgress
 from app.models.user import User
 from app.models.vocabulary import UserVocabulary, VocabularyItem, VocabularyReview
-from app.routes.youtube import CURATED_CHANNELS
+from app.core.youtube_catalog import CURATED_CHANNELS
 from app.services import rec_policy
 from app.services.cefr_level_service import CEFR_LEVELS, level_index
 from app.services.concept_ids import canonical_concept_id

@@ -132,6 +132,8 @@ the version that last wrote them, so mixed versions in one table are expected.
   weak batch. `next_level.qualifies` is a progress display only; the exam does not read it. A placement retake
   only raises the working level; the certified level rises through the level exam alone
   (the paper is fixed, so retakes that certified made C2 a matter of attempts).
+  Until 2026-12-22 practice still copied `assessed_level` into `users.level` (no history row,
+  no epoch); `scripts/report_working_level_drift.py` lists learners whose two columns differ.
   Nothing writes `demotion`; old rows remain.
 - **The promotion exam** (`/proficiency/level-exam/*`, `level_exam_service`) is
   how the certified level rises after placement. One 5-question section per
@@ -218,6 +220,15 @@ the version that last wrote them, so mixed versions in one table are expected.
   its `True` path raised `User.total_xp` while writing no `XPTransaction`, no
   `DailyActivity` and no `LeaderboardEntry` — XP nothing else could account for.
   XP belongs to the calling route or to `award_xp_transaction`.
+- **A route whose evidence write may fail calls `record_exercise_results_best_effort`**
+  (`exercise_evidence.py`): it logs, rolls back and refreshes the instances it is given. A
+  caller that caught the error without rolling back left the session failed, and the rest of
+  a chat batch (and its streak credit) went with it.
+- **Single writers are enforced by `tests/test_architecture_guards.py`**: constructing a
+  ledger/board/skill/concept/level-history row, or assigning a learner's `total_xp`, `level`,
+  `certified_level`, `rank` or `assessed_level`, outside `ALLOWED_WRITES` fails; so does a
+  service, crud, model, core or schema module importing `app.routes`. Shared constants live in
+  `app/core` (`weeks.py` is the one leaderboard week, `youtube_catalog.py`).
 - **One accounting point for XP: `record_daily_activity`** in
   `app/services/streak_service.py`.
   It is additive, never commits, and updates *both* today's `DailyActivity` and
@@ -292,6 +303,10 @@ the version that last wrote them, so mixed versions in one table are expected.
   and sorted options, because quiz item ids are numbered per session); only keys that paid
   more than 0 go into `score_result.paid_keys`. The user lock is taken right after the
   session checks, before learner-error rows key-share the user (deadlock otherwise).
+  The rules live in `services/game_completion_service.py`; the route keeps the order.
+  `/complete` reports `xp_reduced_by_repeats` and the result screen explains it and a
+  `practice` round. A quiz item without its `prompt` would share a key with every item of
+  the same answer and options; `test_game_farming` pins that every item carries one.
 - **Flashcard XP ignores the self-grade** (`routes/vocabulary.py` review): a flat
   `REVIEW_XP` (10), only when the card was due **and** 20 h have passed since its last
   review (re-saving makes a card due at once, so due alone could be farmed), never for a
@@ -608,6 +623,8 @@ venv/bin/python3 scripts/audit_course_content.py --fix-counters
   (`ranking_agent_insights`, `notification_agent/nodes`, `ollama_qwen_handler`,
   the streaming path in `generate.py`) spread it into their payload by hand.
   Add a fifth caller and you must do the same.
+  `ai-service/tests/test_architecture_guards.py` fails when a module that names a Groq
+  endpoint does neither; it also freezes the routes that touch Mongo directly (new ones fail).
 - **Never set `GROQ_MODEL` to a compound model.** `groq/compound-mini` is
   agentic: when streaming it emits the whole reply as `delta.reasoning` and
   never as `delta.content`, and it answers out of `openai/gpt-oss-120b`'s
@@ -1009,6 +1026,12 @@ Rules that exist because they were violated:
   or Gradle/minSdk requirement used to surface only when CD built production. iOS is not
   built in CI.
 - AI service integration tests: `pytest tests/trace_cag/`
+- **The partner API reuses learner handlers with `current_user=None`.**
+  `tests/test_integration_partner_routes.py` calls every database-backed partner path and
+  needs a 200; a new partner path must be added there or to `EXTERNAL_ONLY` with a reason.
+- **Flutter layers are guarded** (`test/guards/clean_architecture_layers_guard_test.dart`):
+  `domain/` imports neither `data/` nor `presentation/` (nor Flutter widgets outside its
+  allowlist), and `data/` does not import `presentation/`.
 - Mocks must not be more permissive than the real callee: patch with
   `autospec=True`. A bare `AsyncMock` accepted a stale `httpx_module=` kwarg
   for months while `/api/v1/ai/translate` returned empty for every word.

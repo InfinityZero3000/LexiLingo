@@ -8,7 +8,7 @@ moves no UserSkillScore.
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.learner_state import LearnerObservationEvent
@@ -21,6 +21,7 @@ from app.models.proficiency import (
     UserSkillScore,
 )
 from app.routes.learner_state import _record_turn_skill_evidence
+from app.services import exercise_evidence
 from app.schemas.learner_state import ALLOWED_OBSERVATION_PAYLOAD_KEYS
 from app.services.learner_state import ObservationInput
 
@@ -190,6 +191,78 @@ async def test_three_delivered_turns_credit_the_streak_and_no_xp(
     assert streak is not None and streak.current_streak == 1
     await db_session.refresh(test_user)
     assert (test_user.total_xp or 0) == 0
+
+
+@pytest.mark.asyncio
+async def test_one_failing_turn_does_not_take_the_batch_or_the_streak_down(
+    db_session: AsyncSession, test_user, monkeypatch
+):
+    """A failed statement poisons the session; the turns after it must still count."""
+    observations = []
+    for i in range(3):
+        event_id = f"e{i}".ljust(64, "x")
+        payload = {"error_count": 0, "skill": "writing", "score": 100.0}
+        db_session.add(
+            LearnerObservationEvent(
+                event_id=event_id,
+                user_id=test_user.id,
+                concept_id="grammar:present_perfect",
+                outcome="correct",
+                confidence=0.6,
+                observed_at=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        observations.append(_observation(test_user.id, event_id=event_id, payload=payload))
+    await db_session.commit()
+
+    real = exercise_evidence.record_exercise_results_for_user
+    calls = {"n": 0}
+
+    async def second_turn_fails(db, user, results):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            await db.execute(text("SELECT 1 / 0"))
+        return await real(db, user, results)
+
+    monkeypatch.setattr(exercise_evidence, "record_exercise_results_for_user", second_turn_fails)
+
+    await _record_turn_skill_evidence(
+        db_session, observations, {o.event_id for o in observations}
+    )
+
+    assert calls["n"] == 3
+    assert await _turns_counted(db_session, test_user.id) == 2
+    streak = await db_session.scalar(select(Streak).where(Streak.user_id == test_user.id))
+    assert streak is not None and streak.current_streak == 1
+
+
+@pytest.mark.asyncio
+async def test_an_out_of_range_score_skips_that_turn_only(db_session: AsyncSession, test_user):
+    """The payload allowlist does not bound the score; ExerciseResult does."""
+    observations = []
+    for i, score in enumerate((100.0, 101.0, 100.0)):
+        event_id = f"r{i}".ljust(64, "x")
+        payload = {"error_count": 0, "skill": "writing", "score": score}
+        db_session.add(
+            LearnerObservationEvent(
+                event_id=event_id,
+                user_id=test_user.id,
+                concept_id="grammar:present_perfect",
+                outcome="correct",
+                confidence=0.6,
+                observed_at=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+        observations.append(_observation(test_user.id, event_id=event_id, payload=payload))
+    await db_session.commit()
+
+    await _record_turn_skill_evidence(
+        db_session, observations, {o.event_id for o in observations}
+    )
+
+    assert await _turns_counted(db_session, test_user.id) == 2
 
 
 def test_skill_payload_keys_are_accepted_by_the_contract():

@@ -14,8 +14,9 @@ from app.routes import youtube
 from app.services import api_cache_service, youtube_pool, youtube_upstream
 from app.services.api_cache_service import APICacheService
 from app.services.quota_manager import QuotaStatus
+from app.core.youtube_catalog import CURATED_CHANNELS
 
-CID, OTHER = [channel["id"] for channel in youtube.CURATED_CHANNELS[:2]]
+CID, OTHER = [channel["id"] for channel in CURATED_CHANNELS[:2]]
 VID = "abcdefghijk"
 THUMB = "https://yt3.ggpht.com/a=b?x=one&y=two"
 

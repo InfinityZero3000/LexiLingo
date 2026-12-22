@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import List, Optional
+from typing import List, Optional, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -31,7 +31,7 @@ from app.services.proficiency_service import (
 from app.services.learner_error_service import record_learner_error
 from app.services.learner_state import record_concept_observation
 from app.services.lessons_completed import count_completed_lessons
-from app.clients.ai_service_client import diagnose_error, invalidate_learner_card
+from app.clients.ai_service_client import diagnose_error
 from app.services.cefr_level_service import (
     get_or_create_profile,
 )
@@ -142,6 +142,32 @@ async def roll_up_daily_stats(
                 },
             )
         )
+
+
+async def record_exercise_results_best_effort(
+    db: AsyncSession,
+    current_user: User,
+    results: List[ExerciseResult],
+    *,
+    refresh: Sequence[object] = (),
+) -> bool:
+    """Record evidence after the caller has committed its own work; never raise.
+
+    A failed statement leaves the session unusable until it is rolled back, so
+    every caller that swallowed the error had to roll back and reload what it
+    still reads. One caller forgot, and the rest of its batch failed with it.
+    """
+    # Read before the write: after a failed flush any attribute load raises.
+    user_id = current_user.id
+    try:
+        await record_exercise_results_for_user(db, current_user, results)
+        return True
+    except Exception:
+        await db.rollback()
+        logger.warning("Skill evidence failed for user=%s", user_id, exc_info=True)
+        for instance in (current_user, *refresh):
+            await db.refresh(instance)
+        return False
 
 
 async def record_exercise_results_for_user(
@@ -371,20 +397,12 @@ async def record_exercise_results_for_user(
     if evidence:
         profile.last_assessment_at = datetime.now(timezone.utc)
 
-    # users.level can disagree with the profile (older rows), so settle it on
-    # the profile's assessed level — never on what the scores alone suggest.
-    # Rank reads the certified level, so this never moves it.
-    user_level_moved = current_user.level != profile.assessed_level
-    current_user.level = profile.assessed_level
+    # Practice never writes users.level: every level change goes through
+    # cefr_level_service.apply_level_change, which keeps the history row and
+    # bumps the learner-state epoch. scripts/report_working_level_drift.py
+    # lists the old rows where the two columns still disagree.
 
     await db.commit()
-
-    # Only on a level change, and only after the commit — Lexi re-reads the
-    # card the moment it is dropped, so dropping it earlier would just cache
-    # the old level again. XP and streak drift is what the card's TTL is for;
-    # invalidating on every exercise batch would be one request per answer.
-    if user_level_moved:
-        await invalidate_learner_card(current_user.id)
 
     return {
         "exercises_recorded": len(evidence),

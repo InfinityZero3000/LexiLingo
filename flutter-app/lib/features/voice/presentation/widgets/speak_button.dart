@@ -6,6 +6,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/features/voice/data/audio_paths.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/voice_provider.dart';
 import 'package:lexilingo_app/features/voice/presentation/providers/tts_settings_provider.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
@@ -203,12 +204,6 @@ class _SpeakButtonState extends State<SpeakButton> {
     );
   }
 }
-
-/// Audio the backend makes for a lesson exercise or a game word. Its text is
-/// the answer and never reaches the app, so it is fetched with the learner's
-/// session.
-bool isServerAudioPath(String url) =>
-    url.startsWith('/learning/') || url.startsWith('/games/');
 
 /// Speak Icon Button
 /// A simpler icon-only variant for inline use

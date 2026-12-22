@@ -11,6 +11,8 @@ only once the ledger explains the entire account, and only raises missing XP.
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+
+from app.core.weeks import week_start_of
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import select
@@ -252,11 +254,7 @@ async def reconcile_rewards(db: AsyncSession, user_id: UUID, *, apply: bool = Fa
     ]:
         if source in NON_LEAGUE_SOURCES:
             continue
-        day = created_at.date()
-        monday = datetime.combine(
-            day - timedelta(days=day.weekday()), datetime.min.time(), tzinfo=timezone.utc
-        )
-        expected_weekly[monday] += min(amount, amount if base is None else base)
+        expected_weekly[week_start_of(created_at)] += min(amount, amount if base is None else base)
     repairs = []
     if residual == 0:
         # Any excess indicates a historical date/aggregation disagreement; keep

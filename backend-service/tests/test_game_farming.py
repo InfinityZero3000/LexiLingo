@@ -91,6 +91,11 @@ async def test_the_same_questions_pay_less_each_time(async_client, auth_headers,
     second_id = await _played(db_session, test_user, 0)
     second = await _complete(async_client, auth_headers, second_id, later=30)
     assert (first["base_xp"], second["base_xp"]) == (20, 10)
+    # The app explains a smaller award with this figure.
+    assert (first["xp_reduced_by_repeats"], second["xp_reduced_by_repeats"]) == (0, 10)
+    replay = await _complete(async_client, auth_headers, second_id, later=40)
+    assert replay["award_status"] == "already_awarded"
+    assert replay["xp_reduced_by_repeats"] == 10
 
 
 @pytest.mark.asyncio
@@ -155,3 +160,23 @@ async def test_leaving_early_still_completes(async_client, auth_headers, db_sess
                                        json={"answers": []})
     assert response.status_code == 200, response.text
     assert response.json()["xp_awarded"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("game", ["fill-blank", "grammar-quiz"])
+async def test_every_question_keeps_its_prompt_so_reward_keys_stay_distinct(
+    async_client, auth_headers, db_session, game
+):
+    """reward_key hashes the prompt; without it, questions sharing an answer and
+    options would share one key and decay each other's XP."""
+    from app.models.games import GameSession
+
+    started = await async_client.get(
+        f"{BASE}/{game}", params={"protocol": 2, "level": "A1", "count": 10}, headers=auth_headers
+    )
+    assert started.status_code == 200, started.text
+    session = await db_session.get(GameSession, started.json()["session_id"])
+    items = session.session_data["expected_items"]
+    assert items and all(str(item.get("prompt") or "").strip() for item in items)
+    by_prompt = {play.reward_key(item): item["prompt"] for item in items}
+    assert len(by_prompt) == len({item["prompt"] for item in items})
