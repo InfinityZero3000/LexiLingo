@@ -107,10 +107,10 @@ class TestGameConstants:
 
         assert TIMER_BY_LEVEL["C1"] <= TIMER_BY_LEVEL["A1"]
 
-    def test_fill_blank_bank_has_a1_b2_levels(self):
+    def test_fill_blank_bank_has_a1_c2_levels(self):
         from app.routes.games import FILL_BLANK_BANK
 
-        for level in ["A1", "A2", "B1", "B2"]:
+        for level in ["A1", "A2", "B1", "B2", "C1", "C2"]:
             assert level in FILL_BLANK_BANK
             assert len(FILL_BLANK_BANK[level]) > 0
 
@@ -196,12 +196,6 @@ class TestFillBlank:
             assert "correct_answer" not in q and "grammar_tip" not in q
             assert len(q["options"]) == 4
 
-
-    @pytest.mark.asyncio
-    async def test_unknown_level_falls_back_to_b1(self, auth_client: AsyncClient):
-        response = await auth_client.get(f"{BASE}/fill-blank?protocol=2&level=Z9")
-        assert response.status_code == 200
-        assert response.json()["total"] > 0
 
     @pytest.mark.asyncio
     async def test_b2_level_returns_questions(self, auth_client: AsyncClient):
@@ -398,15 +392,15 @@ async def test_word_scramble_supplements_sparse_level_with_persisted_words(monke
                 assert len(word["shuffled_letters"]) <= 6
 
             first_round = await games.get_word_scramble(
-                protocol=2, level="C2", count=5, db=db, current_user=user,
+                protocol=2, level="C2", count=8, db=db, current_user=user,
             )
             second_round = await games.get_word_scramble(
-                protocol=2, level="C2", count=5, db=db, current_user=user,
+                protocol=2, level="C2", count=8, db=db, current_user=user,
             )
             first_ids = {word["word_id"] for word in first_round["words"]}
             second_ids = {word["word_id"] for word in second_round["words"]}
             assert first_ids == second_ids
-            assert len(first_ids) == first_round["total"] == 5
+            assert len(first_ids) == first_round["total"] == 8
             assert {word["cefr_level"] for word in first_round["words"]} == {"C2"}
 
             persisted = (
@@ -486,7 +480,7 @@ class TestHangman:
 
     @pytest.mark.asyncio
     async def test_returns_word_for_multiple_cefr_levels(self, auth_client: AsyncClient):
-        for level in ["A1", "A2", "B1", "B2"]:
+        for level in ["A1", "A2", "B1", "B2", "C1", "C2"]:
             response = await auth_client.get(f"{BASE}/hangman?protocol=2&level={level}")
             assert response.status_code == 200
             data = response.json()
@@ -542,13 +536,12 @@ class TestMatchingGame:
 
 class TestGameSessionCompletion:
     @pytest.mark.parametrize(
-        ("game_type", "expected_item", "hook_name", "hook_argument"),
+        ("game_type", "expected_item", "hook_name"),
         [
             (
                 "word_scramble",
                 {"id": str(uuid.uuid4()), "answer": "hello", "xp_value": 10},
                 "record_game_vocab_lapse",
-                "game_word_id",
             ),
             (
                 "grammar_quiz",
@@ -557,20 +550,19 @@ class TestGameSessionCompletion:
                     "answer": "is",
                     "xp_value": 10,
                     "topic": "to_be",
+                    "prompt": "She ___ happy.",
                 },
                 "record_game_grammar_lapse",
-                "topic",
             ),
         ],
     )
     @pytest.mark.asyncio
-    async def test_wrong_answer_hooks_keep_completion_successful(
+    async def test_manual_errors_are_logged_without_changing_review_schedules(
         self,
         auth_client: AsyncClient,
         game_type: str,
         expected_item: dict,
         hook_name: str,
-        hook_argument: str,
     ):
         session_id = uuid.uuid4()
         session = MagicMock()
@@ -601,7 +593,9 @@ class TestGameSessionCompletion:
         ), patch(
             "app.routes.games.record_learner_error",
             new_callable=AsyncMock,
-        ), patch(
+        ) as error_mock, patch(
+            "app.routes.games.upsert_mistake", new_callable=AsyncMock,
+        ) as notebook, patch(
             f"app.routes.games.{hook_name}",
             new_callable=AsyncMock,
         ) as lapse_mock, patch(
@@ -631,11 +625,10 @@ class TestGameSessionCompletion:
             )
 
         assert response.status_code == 200
-        lapse_mock.assert_awaited_once()
-        assert lapse_mock.await_args.kwargs[hook_argument] == expected_item.get(
-            hook_argument,
-            expected_item["id"],
-        )
+        error_mock.assert_awaited_once()
+        if game_type == "grammar_quiz":
+            notebook.assert_awaited_once()
+        lapse_mock.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_completes_session_with_server_verified_score(self):

@@ -37,6 +37,12 @@ class TestNoKeyInTheSession:
     async def test_nothing_that_states_the_answer_ships(self, async_client, auth_headers, path):
         body = await _start(async_client, auth_headers, path)
         assert body["protocol"] == 2
+        if path == "matching":
+            # The left column is the prompt. Check its exact shape separately
+            # so only these labels may carry a public "word" field.
+            labels = body.pop("words")
+            assert labels and all(set(label) == {"word_id", "word"} for label in labels)
+            assert sorted(label["word"] for label in labels) == sorted(body["words_column"])
         leaked = _keys(body) & SECRET
         assert not leaked, leaked
         if path == "hangman":
@@ -348,5 +354,5 @@ async def test_quitting_records_only_the_answered_questions(async_client, auth_h
     assert done.status_code == 200, done.text
     assert done.json()["total_count"] == len(quiz["questions"])
     assert errors.await_count == answers
-    assert lapses.await_count <= answers
-    assert evidence.await_count == (1 if answers else 0)
+    lapses.assert_not_awaited()
+    evidence.assert_not_awaited()
