@@ -5,8 +5,11 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/features/games/data/repositories/games_repository.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
@@ -30,6 +33,7 @@ class _Games extends Fake implements GamesRepository {
   int profiles = 0;
   Completer<XPProfile>? pending;
   int boards = 0;
+  int leaderboardSize = 1;
 
   @override
   Future<XPProfile> getXPProfile() async {
@@ -55,6 +59,8 @@ class _Games extends Fake implements GamesRepository {
           'username': 'Long leaderboard username',
           'weekly_xp': 12345,
         },
+        for (var rank = 2; rank <= leaderboardSize; rank++)
+          {'rank': rank, 'username': 'Player $rank', 'weekly_xp': 100 - rank},
       ],
     };
   }
@@ -175,7 +181,7 @@ void main() {
       await pumpHub(tester, theme: theme);
       final panel = find
           .ancestor(
-            of: find.byIcon(Icons.sports_esports_rounded),
+            of: find.byIcon(Icons.bolt_rounded),
             matching: find.byType(Material),
           )
           .first;
@@ -190,13 +196,176 @@ void main() {
       expect(bar.color, theme.colorScheme.primary);
       expect(bar.backgroundColor, theme.colorScheme.primaryContainer);
     });
+
+    for (final completed in [false, true]) {
+      testWidgets(
+        'daily challenge gradient in $brightness, completed=$completed',
+        (tester) async {
+          progress.quests = [_quest('grammar_drill', ready: completed)];
+          await pumpHub(tester, theme: ThemeData(brightness: brightness));
+          final ink = tester.widget<Ink>(
+            find.descendant(
+              of: find.byType(DailyChallengeCard),
+              matching: find.byType(Ink),
+            ),
+          );
+          final gradient = (ink.decoration! as BoxDecoration).gradient;
+          if (completed) {
+            expect(gradient, isNull);
+          } else {
+            expect(
+              gradient?.colors,
+              AppColorRoles.primaryGradient(brightness == Brightness.dark),
+            );
+          }
+        },
+      );
+    }
   }
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets(
+      'daily challenge puts a framed Play action below progress, right of XP at ${width}px',
+      (tester) async {
+        progress.quests = [_quest('grammar_drill')];
+        await pumpHub(tester, width: width);
+        final card = find.byType(DailyChallengeCard);
+        final play = find.descendant(
+          of: card,
+          matching: find.text('games.play'.tr()),
+        );
+        final chip = find
+            .ancestor(of: play, matching: find.byType(DecoratedBox))
+            .first;
+        final frame =
+            tester.widget<DecoratedBox>(chip).decoration as BoxDecoration;
+        expect(frame.borderRadius, isNotNull);
+        expect(
+          find.descendant(
+            of: chip,
+            matching: find.byIcon(Icons.play_arrow_rounded),
+          ),
+          findsOneWidget,
+        );
+        final xp = find.descendant(of: card, matching: find.text('+35 XP'));
+        expect(
+          tester.getTopLeft(chip).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('4/10')).dy),
+        );
+        expect(tester.getTopRight(xp).dx, lessThan(tester.getTopLeft(chip).dx));
+        expect(
+          tester.getTopRight(chip).dx,
+          closeTo(tester.getTopRight(card).dx - AppSpacing.lg, 0.1),
+        );
+        expect(tester.widget<DailyChallengeCard>(card).onTap, isNotNull);
+      },
+    );
+  }
+
+  testWidgets('claimed challenge cannot be played or claimed again', (
+    tester,
+  ) async {
+    progress.quests = [_quest('grammar_drill', ready: true, claimed: true)];
+    await pumpHub(tester);
+    final card = find.byType(DailyChallengeCard);
+    final claimed = find.descendant(
+      of: card,
+      matching: find.text('unitRewards.claimed'.tr()),
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('games.play'.tr())),
+      findsNothing,
+    );
+    expect(find.byIcon(Icons.redeem_rounded), findsNothing);
+    await tester.tap(claimed, warnIfMissed: false);
+    await tester.pump();
+    expect(progress.claims, isEmpty);
+  });
+
+  testWidgets('each game uses its own decodable bundled cover', (tester) async {
+    await pumpHub(tester, width: 390);
+    for (final type in GameType.values) {
+      final card = find.byWidgetPredicate(
+        (w) => w is GameCard && w.gameType == type,
+      );
+      final image = tester.widget<Image>(
+        find.descendant(of: card, matching: find.byType(Image)),
+      );
+      final path = 'assets/game-covers/${type.apiKey}.jpg';
+      expect(image.image, AssetImage(path));
+      await tester.runAsync(() async {
+        final data = await rootBundle.load(path);
+        final decoded = await decodeImageFromList(Uint8List.sublistView(data));
+        decoded.dispose();
+      });
+    }
+  });
+
+  testWidgets(
+    'mobile shows difficulty chips and two columns of playable cards',
+    (tester) async {
+      await pumpHub(tester, width: 390);
+      expect(find.byType(ChoiceChip), findsNWidgets(6));
+      final cards = find.byType(GameCard);
+      expect(cards, findsNWidgets(GameType.values.length));
+      expect(
+        find.descendant(of: cards, matching: find.text('games.play'.tr())),
+        findsNWidgets(GameType.values.length),
+      );
+      expect(
+        tester.getTopLeft(cards.first).dy,
+        tester.getTopLeft(cards.at(1)).dy,
+      );
+      expect(
+        tester.getTopLeft(cards.at(2)).dy,
+        greaterThan(tester.getBottomLeft(cards.first).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'desktop puts the winner between the runners-up above rank four',
+    (tester) async {
+      games.leaderboardSize = 4;
+      await pumpHub(tester);
+      expect(find.byIcon(Icons.workspace_premium_rounded), findsNWidgets(3));
+      final winner = tester.getCenter(find.text('Long leaderboard username'));
+      final second = tester.getCenter(find.text('Player 2'));
+      final third = tester.getCenter(find.text('Player 3'));
+      expect(winner.dx, inExclusiveRange(second.dx, third.dx));
+      expect(winner.dy, lessThan(second.dy));
+      expect(tester.getCenter(find.text('Player 4')).dy, greaterThan(third.dy));
+    },
+  );
+
+  testWidgets('one XP short of a level never reads as complete', (
+    tester,
+  ) async {
+    games.pending = Completer<XPProfile>()
+      ..complete(
+        const XPProfile(
+          userId: 'u1',
+          totalXp: 1700,
+          numericLevel: 4,
+          currentXpInLevel: 799,
+          xpForNextLevel: 800,
+        ),
+      );
+    await pumpHub(tester, width: 390);
+    expect(
+      find.text('games.percentToNextLevel'.tr(namedArgs: {'percent': '99'})),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('320px at 200% text stacks all games and keeps CEFR selectable', (
     tester,
   ) async {
     progress.quests = [_quest('grammar_drill')];
+    games.leaderboardSize = 4;
     await pumpHub(tester, width: 320, scale: 2);
+    expect(find.byIcon(Icons.workspace_premium_rounded), findsNothing);
+    expect(find.text('Player 3'), findsOneWidget);
     final cards = find.byType(GameCard);
     expect(cards, findsNWidgets(GameType.values.length));
     expect(
@@ -244,6 +413,10 @@ void main() {
         greaterThan(tester.getTopRight(find.text('C2')).dx),
       );
       final claim = find.byIcon(Icons.redeem_rounded);
+      expect(
+        find.descendant(of: panel, matching: find.text('games.play'.tr())),
+        findsNothing,
+      );
       await tester.tap(claim);
       await tester.tap(claim);
       await tester.pump();

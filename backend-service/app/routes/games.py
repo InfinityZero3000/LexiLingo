@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.advanced_game_questions import ADVANCED_BLANKS, ADVANCED_QUIZZES
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.services import game_completion_service as game_completion
@@ -77,11 +78,11 @@ def _session_id(session) -> str:
 
 # ── CEFR Timer / XP Config ────────────────────────────────────────────────────
 
-TIMER_BY_LEVEL = {
-    "A1": 90, "A2": 90,
-    "B1": 60, "B2": 60,
-    "C1": 45, "C2": 45,
-}
+# Content difficulty for the current round, independent of the learner profile.
+TIMER_BY_LEVEL = {"A1": 90, "A2": 80, "B1": 70, "B2": 60, "C1": 50, "C2": 45}
+MATCH_SECONDS = {"A1": 60, "A2": 55, "B1": 50, "B2": 45, "C1": 40, "C2": 35}
+BLANK_SECONDS = {"A1": 20, "A2": 19, "B1": 18, "B2": 17, "C1": 16, "C2": 15}
+QUIZ_SECONDS = {"A1": 18, "A2": 17, "B1": 16, "B2": 15, "C1": 14, "C2": 13}
 
 XP_BY_LEVEL = {
     "A1": 10, "A2": 10,
@@ -92,7 +93,7 @@ XP_BY_LEVEL = {
 VALID_CEFR_LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 
 # ── Embedded Seed Words ───────────────────────────────────────────────────────
-# Used to auto-seed the DB and supplement sparse Word Scramble levels.
+# Used to auto-seed the DB and supplement sparse levels in all four word games.
 
 GAME_WORDS_SEED = [
     # ── A1 ───────────────────────────────────────────────────────────────────
@@ -217,20 +218,110 @@ GAME_WORDS_SEED = [
         "synonyms": ["upheaval"],
         "vietnamese_translation": "sự thăng trầm",
     },
-]
-
-# ── Hangman Fallback Words ─────────────────────────────────────────────────────
-# Used when the game_words table is completely empty.
-
-HANGMAN_FALLBACK_WORDS = [
-    {"word": "cat",     "category": "animals",   "hint": "Common house pet",            "definition": "A small furry animal kept as a pet",             "letter_count": 3,  "xp_value": 5,  "cefr_level": "A1"},
-    {"word": "book",    "category": "objects",   "hint": "You read it",                 "definition": "A set of printed pages bound together",           "letter_count": 4,  "xp_value": 5,  "cefr_level": "A1"},
-    {"word": "apple",   "category": "food",      "hint": "A red or green fruit",        "definition": "A round fruit with red or green skin",            "letter_count": 5,  "xp_value": 8,  "cefr_level": "A1"},
-    {"word": "school",  "category": "education", "hint": "Where students go to learn",  "definition": "A place where children go to learn",              "letter_count": 6,  "xp_value": 8,  "cefr_level": "A1"},
-    {"word": "garden",  "category": "home",      "hint": "Outdoor area with plants",    "definition": "An area of land for growing plants",              "letter_count": 6,  "xp_value": 10, "cefr_level": "A2"},
-    {"word": "travel",  "category": "travel",    "hint": "What tourists do",            "definition": "To go from one place to another",                 "letter_count": 6,  "xp_value": 10, "cefr_level": "A2"},
-    {"word": "museum",  "category": "travel",    "hint": "Cultural place to visit",     "definition": "A building displaying objects of history or art", "letter_count": 6,  "xp_value": 10, "cefr_level": "A2"},
-    {"word": "journey", "category": "travel",    "hint": "A long trip",                 "definition": "An act of traveling from one place to another",   "letter_count": 7,  "xp_value": 20, "cefr_level": "B2"},
+    {
+        "word": "reluctant",
+        "definition": "Unwilling or hesitant to do something",
+        "hint": "Not eager to agree",
+        "cefr_level": "B2",
+        "category": "general",
+        "letter_count": 9,
+        "xp_value": 20,
+        "ipa_pronunciation": None,
+        "example_sentence": "She was reluctant to leave.",
+        "synonyms": ["hesitant"],
+        "vietnamese_translation": "miễn cưỡng"
+    },
+    {
+        "word": "sustainable",
+        "definition": "Able to continue without using up resources",
+        "hint": "Think of long-term energy use",
+        "cefr_level": "B2",
+        "category": "general",
+        "letter_count": 11,
+        "xp_value": 20,
+        "ipa_pronunciation": None,
+        "example_sentence": "The town needs sustainable transport.",
+        "synonyms": ["maintainable"],
+        "vietnamese_translation": "bền vững"
+    },
+    {
+        "word": "scrutinise",
+        "definition": "To examine something very carefully",
+        "hint": "Look closely for small errors",
+        "cefr_level": "C1",
+        "category": "general",
+        "letter_count": 10,
+        "xp_value": 25,
+        "ipa_pronunciation": None,
+        "example_sentence": "The editors scrutinise each claim.",
+        "synonyms": ["inspect"],
+        "vietnamese_translation": "xem xét kỹ"
+    },
+    {
+        "word": "detrimental",
+        "definition": "Causing damage or harm",
+        "hint": "The opposite of beneficial",
+        "cefr_level": "C1",
+        "category": "general",
+        "letter_count": 11,
+        "xp_value": 25,
+        "ipa_pronunciation": None,
+        "example_sentence": "The delay was detrimental to sales.",
+        "synonyms": ["harmful"],
+        "vietnamese_translation": "có hại"
+    },
+    {
+        "word": "discrepancy",
+        "definition": "A difference between things that should agree",
+        "hint": "Compare two sets of figures",
+        "cefr_level": "C1",
+        "category": "general",
+        "letter_count": 11,
+        "xp_value": 25,
+        "ipa_pronunciation": None,
+        "example_sentence": "We found a discrepancy in the accounts.",
+        "synonyms": ["mismatch"],
+        "vietnamese_translation": "sự chênh lệch"
+    },
+    {
+        "word": "equivocal",
+        "definition": "Open to opposing interpretations",
+        "hint": "Neither a clear yes nor a clear no",
+        "cefr_level": "C2",
+        "category": "general",
+        "letter_count": 9,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "The minister gave an equivocal reply.",
+        "synonyms": ["ambiguous"],
+        "vietnamese_translation": "mập mờ"
+    },
+    {
+        "word": "magnanimous",
+        "definition": "Generous towards a rival or defeated opponent",
+        "hint": "Gracious in victory",
+        "cefr_level": "C2",
+        "category": "general",
+        "letter_count": 11,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "The winner was magnanimous in victory.",
+        "synonyms": ["gracious"],
+        "vietnamese_translation": "độ lượng"
+    },
+    {
+        "word": "incongruous",
+        "definition": "Out of place in its surroundings",
+        "hint": "A striking mismatch in style",
+        "cefr_level": "C2",
+        "category": "general",
+        "letter_count": 11,
+        "xp_value": 30,
+        "ipa_pronunciation": None,
+        "example_sentence": "The chandelier looked incongruous in the shed.",
+        "synonyms": ["inappropriate"],
+        "vietnamese_translation": "lạc lõng"
+    },
 ]
 
 # ── Fill in the Blank Question Bank ───────────────────────────────────────────
@@ -245,6 +336,7 @@ HANGMAN_FALLBACK_WORDS = [
 #             grammar_tip, cefr_level
 
 FILL_BLANK_BANK: dict = {
+    **ADVANCED_BLANKS,
     "A1": [
         {
             "sentence": "She ___ a teacher.",
@@ -645,6 +737,7 @@ FILL_BLANK_BANK: dict = {
 #             explanation, topic, cefr_level
 
 GRAMMAR_QUIZ_BANK: dict = {
+    **ADVANCED_QUIZZES,
     "A1": [
         {
             "question": "She ___ a teacher.",
@@ -1063,6 +1156,45 @@ async def _insert_seed_words(db: AsyncSession, entries: list[dict]) -> list[Game
     return [GameWord(**row) for row in rows]
 
 
+def _game_level(level: str) -> str:
+    level = level.strip().upper()
+    if level not in VALID_CEFR_LEVELS:
+        raise HTTPException(status_code=422, detail="Choose a game level from A1 to C2.")
+    return level
+
+
+async def _words_at_level(
+    db: AsyncSession, level: str, count: int, *, max_letters: int | None = None
+) -> list[GameWord]:
+    """Top up a sparse pool only from its own level. Letter games require A-Z."""
+    await _ensure_seeded(db)
+    result = await db.execute(
+        select(GameWord).where(GameWord.cefr_level == level).order_by(GameWord.id)
+    )
+    words: dict[str, GameWord] = {}
+    for word in result.scalars():
+        if max_letters is not None and not (
+            word.word.isascii() and word.word.isalpha() and len(word.word) <= max_letters
+        ):
+            continue
+        words.setdefault(word.word.lower(), word)
+
+    if len(words) < count:
+        missing = [
+            entry for entry in GAME_WORDS_SEED
+            if entry["cefr_level"] == level
+            and entry["word"] not in words
+            and (max_letters is None or len(entry["word"]) <= max_letters)
+        ]
+        if missing:
+            for word in await _insert_seed_words(db, missing):
+                words[word.word] = word
+
+    if not words:
+        raise HTTPException(status_code=503, detail="No words available at this game level.")
+    return list(words.values())
+
+
 # Answers stay on the server (POST /sessions/{id}/attempt). Protocol 1, which
 # sent the key and graded on the device, is gone: a client without protocol=2 gets a 422.
 Protocol = Annotated[int, Query(ge=2, le=2)]
@@ -1113,33 +1245,10 @@ async def get_word_scramble(
     if unit_id is not None:
         level = await unit_milestones.challenge_level(db, current_user.id, unit_id)
         count = unit_milestones.ROUND_SIZE
-    level = level.strip().upper()
-    if level not in VALID_CEFR_LEVELS:
-        raise HTTPException(status_code=422, detail="Choose a CEFR level from A1 to C2.")
-    await _ensure_seeded(db)
-
-    result = await db.execute(
-        select(GameWord).where(GameWord.cefr_level == level).order_by(GameWord.id)
-    )
-    # Shorter words keep the beginner rounds manageable on mobile.
+    level = _game_level(level)
     max_letters = {"A1": 6, "A2": 8}.get(level, 100)
-    words = {}
-    for word in result.scalars().all():
-        if word.word.isascii() and word.word.isalpha() and len(word.word) <= max_letters:
-            words.setdefault(word.word.lower(), word)
-
-    if len(words) < count:
-        missing = [
-            entry for entry in GAME_WORDS_SEED
-            if entry["cefr_level"] == level
-            and entry["word"] not in words
-            and len(entry["word"]) <= max_letters
-        ]
-        if missing:
-            for word in await _insert_seed_words(db, missing):
-                words[word.word] = word
-
-    selected = random.sample(list(words.values()), min(count, len(words)))
+    words = await _words_at_level(db, level, count, max_letters=max_letters)
+    selected = random.sample(words, min(count, len(words)))
 
     items: List[dict] = []
     for w in selected:
@@ -1191,7 +1300,7 @@ async def get_word_scramble(
         "game": "word_scramble",
         "protocol": protocol,
         "cefr_level": level,
-        "timer_seconds": TIMER_BY_LEVEL.get(level, 60),
+        "timer_seconds": TIMER_BY_LEVEL[level],
         "base_xp_per_word": XP_BY_LEVEL.get(level, 10),
         "streak_bonus_threshold": 3,
         "words": _for_client(items),
@@ -1218,41 +1327,13 @@ async def get_matching_game(
     The player connects words in the left column to their matching
     definition / synonym / Vietnamese translation in the right column.
 
-    Both columns are shuffled independently so they are never aligned.
-    The response includes the ground-truth pairs list for client-side validation.
+    Both columns are shuffled independently. Only the server knows the pairings.
     """
-    await _ensure_seeded(db)
-
-    # Clamp to supported pair counts
+    level = _game_level(level)
     if count not in (4, 6, 8):
         count = 6
-
-    result = await db.execute(
-        select(GameWord).where(GameWord.cefr_level == level)
-    )
-    all_words = result.scalars().all()
-
-    if not all_words:
-        result = await db.execute(select(GameWord))
-        all_words = result.scalars().all()
-
-    # Filter to words that have a valid value for the chosen variant
-    valid: List[GameWord] = []
-    for w in all_words:
-        if variant == "synonym" and w.synonyms and len(w.synonyms) > 0:
-            valid.append(w)
-        elif variant == "vietnamese" and w.vietnamese_translation:
-            valid.append(w)
-        else:
-            # For 'definition' variant, or if we need a fallback
-            valid.append(w)
-
-    # FIX: Graceful fallback if no words found for specific variant (e.g., no synonyms in DB)
-    if not valid:
-        valid = all_words  # Fallback to definitions
-        variant = "definition"
-
-    selected = random.sample(valid, min(count, len(valid)))
+    words = await _words_at_level(db, level, count)
+    selected = random.sample(words, min(count, len(words)))
 
     pairs: List[dict] = []
     for w in selected:
@@ -1276,7 +1357,6 @@ async def get_matching_game(
     random.shuffle(words_column)
     random.shuffle(definitions_column)
 
-    timer = {"A1": 60, "A2": 60, "B1": 45, "B2": 45, "C1": 30, "C2": 30}.get(level, 45)
     session = await create_game_session(
         db,
         user_id=current_user.id,
@@ -1304,7 +1384,7 @@ async def get_matching_game(
         "protocol": protocol,
         "cefr_level": level,
         "variant": variant,
-        "timer_seconds": timer,
+        "timer_seconds": MATCH_SECONDS[level],
         "time_bonus_threshold": 0.5,
         "base_xp": sum(w.xp_value for w in selected),
         "words": left,
@@ -1338,17 +1418,8 @@ async def get_spelling_bee(
     Returns word_id, word, ipa_pronunciation, definition, example_sentence,
     xp_value, and audio_url.
     """
-    await _ensure_seeded(db)
-
-    result = await db.execute(
-        select(GameWord).where(GameWord.cefr_level == level)
-    )
-    words = result.scalars().all()
-
-    if not words:
-        result = await db.execute(select(GameWord))
-        words = result.scalars().all()
-
+    level = _game_level(level)
+    words = await _words_at_level(db, level, count)
     selected = random.sample(words, min(count, len(words)))
 
     items: List[dict] = []
@@ -1390,7 +1461,7 @@ async def get_spelling_bee(
         "game": "spelling_bee",
         "protocol": protocol,
         "cefr_level": level,
-        "timer_seconds": TIMER_BY_LEVEL.get(level, 90),
+        "timer_seconds": TIMER_BY_LEVEL[level],
         "words": _for_client(items),
         "total": len(items),
     }
@@ -1412,110 +1483,30 @@ async def get_hangman_word(
     Get a single random word for the Hangman game.
 
     Queries game_words filtered by CEFR level (and optionally category).
-    Falls back gracefully to any level when no matching words are found,
-    and as a final resort uses the hardcoded HANGMAN_FALLBACK_WORDS list
-    when the database is empty.
-
-    Returns word_id, word, category, hint, definition, letter_count,
-    xp_value, and cefr_level.
+    If the category is empty, relax the category only, never the level.
     """
-    await _ensure_seeded(db)
-
-    query = select(GameWord).where(GameWord.cefr_level == level)
+    level = _game_level(level)
+    words = await _words_at_level(db, level, 1, max_letters=100)
     if category:
-        query = query.where(GameWord.category == category)
-
-    result = await db.execute(query)
-    words = result.scalars().all()
-
-    # Widen search: drop category filter
-    if not words and category:
-        result = await db.execute(
-            select(GameWord).where(GameWord.cefr_level == level)
-        )
-        words = result.scalars().all()
-
-    # Widen further: any level
-    if not words:
-        base_query = select(GameWord)
-        if category:
-            base_query = base_query.where(GameWord.category == category)
-        result = await db.execute(base_query)
-        words = result.scalars().all()
-
-    if words:
-        word_obj = random.choice(words)
-        hint2_cost = max(1, word_obj.xp_value // 4)
-        hint3_cost = max(1, word_obj.xp_value // 3)
-        session = await create_game_session(
-            db,
-            user_id=current_user.id,
-            game_type="hangman",
-            cefr_level=word_obj.cefr_level,
-            category=word_obj.category,
-            expected_items=[
-                {
-                    "id": str(word_obj.id),
-                    "answer": word_obj.word,
-                    "xp_value": word_obj.xp_value,
-                    "reveal": {
-                        "word": word_obj.word,
-                        "definition": word_obj.definition or "",
-                        "vietnamese_translation": word_obj.vietnamese_translation,
-                    },
-                }
-            ],
-            session_metadata={
-                "hint_costs": [hint2_cost, hint3_cost],
-                "max_lives": 6,
-                "protocol": protocol,
-            },
-        )
-        return _hangman_for_client({
-            "session_id": _session_id(session),
-            "word_id": str(word_obj.id),
-            "word": word_obj.word,
-            "category": word_obj.category,
-            "hint": _game_hint(word_obj),
-            "definition": word_obj.definition,
-            "letter_count": word_obj.letter_count,
-            "xp_value": word_obj.xp_value,
-            "base_xp": word_obj.xp_value,
-            "max_lives": 6,
-            "vietnamese_translation": word_obj.vietnamese_translation,
-            "hints": {
-                "hint1_free": _game_hint(word_obj),
-                "hint2_xp_cost": hint2_cost,
-                "hint2_definition": word_obj.definition or "",
-                "hint3_xp_cost": hint3_cost,
-            },
-            "cefr_level": word_obj.cefr_level,
-        }, protocol)
-
-    # Final fallback: hardcoded minimal word set
-    matching_fallback = [
-        w for w in HANGMAN_FALLBACK_WORDS if w["cefr_level"] == level
-    ]
-    pool = matching_fallback if matching_fallback else HANGMAN_FALLBACK_WORDS
-    word_obj = random.choice(pool)
-    hint2_cost = max(1, word_obj["xp_value"] // 4)
-    hint3_cost = max(1, word_obj["xp_value"] // 3)
-    fallback_word_id = str(uuid.uuid4())
+        words = [word for word in words if word.category == category] or words
+    word_obj = random.choice(words)
+    hint2_cost = max(1, word_obj.xp_value // 4)
+    hint3_cost = max(1, word_obj.xp_value // 3)
     session = await create_game_session(
         db,
         user_id=current_user.id,
         game_type="hangman",
-        cefr_level=word_obj["cefr_level"],
-        category=word_obj["category"],
+        cefr_level=word_obj.cefr_level,
+        category=word_obj.category,
         expected_items=[
             {
-                "id": fallback_word_id,
-                "answer": word_obj["word"],
-                "xp_value": word_obj["xp_value"],
+                "id": str(word_obj.id),
+                "answer": word_obj.word,
+                "xp_value": word_obj.xp_value,
                 "reveal": {
-                    "word": word_obj["word"],
-                    "definition": word_obj["definition"],
-                    "vietnamese_translation": word_obj.get("vietnamese_translation"),
+                    "word": word_obj.word,
+                    "definition": word_obj.definition or "",
+                    "vietnamese_translation": word_obj.vietnamese_translation,
                 },
             }
         ],
@@ -1525,26 +1516,25 @@ async def get_hangman_word(
             "protocol": protocol,
         },
     )
-
     return _hangman_for_client({
         "session_id": _session_id(session),
-        "word_id": fallback_word_id,
-        "word": word_obj["word"],
-        "category": word_obj["category"],
-        "hint": word_obj["hint"],
-        "definition": word_obj["definition"],
-        "letter_count": word_obj["letter_count"],
-        "xp_value": word_obj["xp_value"],
-        "base_xp": word_obj["xp_value"],
+        "word_id": str(word_obj.id),
+        "word": word_obj.word,
+        "category": word_obj.category,
+        "hint": _game_hint(word_obj),
+        "definition": word_obj.definition,
+        "letter_count": word_obj.letter_count,
+        "xp_value": word_obj.xp_value,
+        "base_xp": word_obj.xp_value,
         "max_lives": 6,
-        "vietnamese_translation": word_obj.get("vietnamese_translation"),
+        "vietnamese_translation": word_obj.vietnamese_translation,
         "hints": {
-            "hint1_free": word_obj["hint"],
+            "hint1_free": _game_hint(word_obj),
             "hint2_xp_cost": hint2_cost,
-            "hint2_definition": word_obj["definition"],
+            "hint2_definition": word_obj.definition or "",
             "hint3_xp_cost": hint3_cost,
         },
-        "cefr_level": word_obj["cefr_level"],
+        "cefr_level": word_obj.cefr_level,
     }, protocol)
 
 
@@ -1568,14 +1558,15 @@ async def get_fill_blank(
       A2 → past simple, going to
       B1 → present perfect, modals
       B2 → passive, conditionals
+      C1–C2 → inversion, idioms, formal structures
 
     Each question has a sentence with a '___' placeholder, four shuffled
     answer choices, the correct answer as a string, and a grammar tip.
 
-    No AI or DB queries needed — fully offline capable.
+    The server stores the answer key with the session.
     """
-    # Graceful fallback for unsupported or missing level
-    pool = FILL_BLANK_BANK.get(level) or FILL_BLANK_BANK.get("B1", [])
+    level = _game_level(level)
+    pool = FILL_BLANK_BANK[level]
 
     selected = random.sample(pool, min(count, len(pool)))
 
@@ -1602,7 +1593,7 @@ async def get_fill_blank(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
-                "xp_value": XP_BY_LEVEL.get(level, 15),
+                "xp_value": XP_BY_LEVEL[level],
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "grammar_tip"),
                 "prompt": question["sentence"],
@@ -1617,8 +1608,8 @@ async def get_fill_blank(
         "game": "fill_blank",
         "protocol": protocol,
         "cefr_level": level,
-        "timer_seconds_per_question": 15,
-        "total_xp": len(questions) * XP_BY_LEVEL.get(level, 15),
+        "timer_seconds_per_question": BLANK_SECONDS[level],
+        "total_xp": len(questions) * XP_BY_LEVEL[level],
         "questions": _for_client(questions),
         "total": len(questions),
     }
@@ -1645,14 +1636,16 @@ async def get_grammar_quiz(
       A2 → past_simple, future
       B1 → present_perfect, modals
       B2 → passive, conditional
+      C1–C2 → inversion, ellipsis, complex clauses
 
     When topic is provided, only questions matching that topic are returned.
     Options are shuffled independently on each request.
-    correct_answer is returned as a string (not an index).
+    The answer is revealed after the player submits a choice.
 
-    No AI or DB queries needed — fully offline capable.
+    The server stores the answer key with the session.
     """
-    pool = GRAMMAR_QUIZ_BANK.get(level) or GRAMMAR_QUIZ_BANK.get("B1", [])
+    level = _game_level(level)
+    pool = GRAMMAR_QUIZ_BANK[level]
 
     # Filter by topic; fall back to full pool if topic produces no results
     if topic:
@@ -1686,7 +1679,7 @@ async def get_grammar_quiz(
             {
                 "id": str(question["id"]),
                 "answer": question["correct_answer"],
-                "xp_value": XP_BY_LEVEL.get(level, 15),
+                "xp_value": XP_BY_LEVEL[level],
                 "topic": question["topic"],
                 "options": question["options"],
                 "reveal": _reveal(question, "correct_answer", "explanation"),
@@ -1703,8 +1696,8 @@ async def get_grammar_quiz(
         "protocol": protocol,
         "cefr_level": level,
         "topic": topic or "mixed",
-        "timer_seconds_per_question": 12,
-        "total_xp": len(questions) * XP_BY_LEVEL.get(level, 15),
+        "timer_seconds_per_question": QUIZ_SECONDS[level],
+        "total_xp": len(questions) * XP_BY_LEVEL[level],
         "questions": _for_client(questions),
         "total": len(questions),
     }
@@ -1927,7 +1920,8 @@ async def complete_game_session(
 
     # A second per answered item at least: a person cannot answer faster, a
     # script can. Unanswered items do not count, so leaving early still completes.
-    answered_count = len(game_play.answered_ids(session_data))
+    answered = {item_id.strip() for item_id in game_play.answered_ids(session_data)}
+    answered_count = len(answered)
     if duration_seconds < max(MIN_GAME_SECONDS, math.ceil(SECONDS_PER_ITEM * answered_count)):
         # A purchased skip can legitimately finish a one-word round at once.
         covers_skipped_round = (
@@ -1943,7 +1937,8 @@ async def complete_game_session(
                 detail="Game session completed too quickly.",
             )
 
-    answered = {item_id.strip() for item_id in game_play.answered_ids(session_data)}
+    # Only course challenges carry a unit assigned by the server at start.
+    course_round = bool(session_data.get("unit_id"))
     submitted_by_id = {a["id"].strip(): a["answer"] for a in submitted_answers}
     await game_completion.record_game_misses(
         db,
@@ -1953,6 +1948,7 @@ async def complete_game_session(
         incorrect_ids=score.incorrect_ids,
         answered=answered,
         submitted_by_id=submitted_by_id,
+        course_round=course_round,
         completed_at=completed_at,
     )
 
@@ -2033,6 +2029,8 @@ async def complete_game_session(
     bonus_gems = await unit_milestones.reward_scramble(db, session)
     session.session_data = {
         **session_data,
+        # Only server-graded attempts count toward daily challenges.
+        "challenge_answers": answered_count,
         "submitted_answers": [
             answer.model_dump() for answer in body.answers
         ],
@@ -2057,12 +2055,9 @@ async def complete_game_session(
     await db.commit()
     await invalidate_reward_caches(current_user.id)
 
-    # CEFR proficiency tracking: one batch per completed game session,
-    # counting each answered item. Best-effort — must not fail a session the user already
-    # completed. The `completed_at`/`xp_awarded` guard above is this
-    # route's idempotency boundary, so this only runs once per session.
-    level_code = session.cefr_level or current_user.level
-    if answered and level_code in {lvl.value for lvl in ProficiencyLevel}:
+    # Only server-assigned course rounds may contribute proficiency evidence.
+    level_code = session.cefr_level
+    if course_round and answered and level_code in VALID_CEFR_LEVELS:
         total = len(answered)
         correct = len(answered - score.incorrect_ids)
         await record_exercise_results_best_effort(

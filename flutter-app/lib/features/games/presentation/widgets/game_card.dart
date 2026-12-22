@@ -1,11 +1,19 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/theme/app_tokens.dart';
+import 'package:lexilingo_app/features/games/presentation/theme/game_palette.dart';
+import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 
+/// Game selection card used in the hub grid.
+///
+/// Shows game icon, name, description, and best score.
+/// Gradient background is determined by game type.
 class GameCard extends StatelessWidget {
   final GameType gameType;
   final int? bestScore;
   final VoidCallback? onTap;
+
   const GameCard({
     super.key,
     required this.gameType,
@@ -13,83 +21,187 @@ class GameCard extends StatelessWidget {
     this.onTap,
   });
 
+  static const Map<GameType, List<Color>> _gradients = {
+    GameType.wordScramble: GamePalette.skyGradient,
+    GameType.fillBlank: GamePalette.fillBlankGradient,
+    GameType.matching: GamePalette.matchingGradient,
+    GameType.spellingBee: GamePalette.spellingBeeGradient,
+    GameType.grammarQuiz: GamePalette.grammarQuizGradient,
+    GameType.hangman: GamePalette.hangmanGradient,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tone = switch (gameType) {
-      GameType.wordScramble => Colors.indigo,
-      GameType.fillBlank => Colors.teal,
-      GameType.matching => Colors.deepOrange,
-      GameType.spellingBee => Colors.blue,
-      GameType.grammarQuiz => Colors.purple,
-      GameType.hangman => Colors.pink,
-    };
-    final accent = Color.lerp(
-      tone,
-      scheme.onSurface,
-      theme.brightness == Brightness.dark ? .52 : .24,
-    )!;
-    return Material(
-      borderRadius: BorderRadius.circular(20),
-      color: Color.alphaBlend(tone.withValues(alpha: .085), scheme.surface),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.start,
-            spacing: 10,
-            children: [
-              Row(
-                children: [
-                  Icon(gameType.icon, size: 38, color: accent),
-                  if (bestScore == null)
-                    const Spacer()
-                  else
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('$bestScore'),
-                      ),
-                    ),
-                  Icon(
-                    Icons.play_circle_fill_rounded,
-                    size: 28,
-                    color: accent,
-                    semanticLabel: 'games.play'.tr(),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors =
+        _gradients[gameType] ?? [AppColors.primary, AppColors.primary];
+    const foregroundColor = AppColors.textInverted;
+    const textShadows = [
+      Shadow(color: Colors.black54, blurRadius: 3, offset: Offset(0, 1)),
+    ];
+
+    final playChipBg = isDark
+        ? Theme.of(context).shadowColor.withValues(alpha: 0.30)
+        : AppColors.textInverted.withValues(alpha: 0.92);
+    final playChipFg = isDark ? AppColors.textInverted : AppColors.textDark;
+
+    final radius = BorderRadius.circular(AppRadius.lg);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.first.withValues(alpha: .35),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            // A 15% photo over the opaque gradient reproduces the original
+            // 85% tint while keeping the card painted during image decode.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: colors,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ],
+                ),
+                child: Image.asset(
+                  'assets/game-covers/${gameType.apiKey}.jpg',
+                  fit: BoxFit.cover,
+                  opacity: const AlwaysStoppedAnimation(.15),
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
               ),
-              // The hub uses intrinsic rows. In a fixed-height cell the
-              // title and description share the space below the controls.
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextSpan(
-                        text: '${gameType.displayName}\n',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          height: 1.6,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Icon(
+                            gameType.icon,
+                            color: foregroundColor,
+                            size: 28,
+                            shadows: textShadows,
+                          ),
+                          if (bestScore != null)
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: foregroundColor.withValues(
+                                      alpha: .2,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.sm,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.star,
+                                        color: foregroundColor,
+                                        size: 11,
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        '$bestScore',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: foregroundColor,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '${gameType.displayName}\n',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: foregroundColor,
+                                      fontWeight: FontWeight.bold,
+                                      height: 1.6,
+                                      shadows: textShadows,
+                                    ),
+                              ),
+                              TextSpan(
+                                text: gameType.description,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: foregroundColor,
+                                      height: 1.4,
+                                      shadows: textShadows,
+                                    ),
+                              ),
+                            ],
+                          ),
+                          overflow: TextOverflow.fade,
                         ),
                       ),
-                      TextSpan(
-                        text: gameType.description,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          height: 1.4,
+                      const SizedBox(height: AppSpacing.sm),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: playChipBg,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Text(
+                            'games.play'.tr(),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: playChipFg,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  overflow: TextOverflow.fade,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -12,6 +12,7 @@ import 'package:lexilingo_app/features/games/data/repositories/games_repository.
 import 'package:lexilingo_app/features/games/domain/entities/game_entities.dart';
 import 'package:lexilingo_app/features/games/presentation/providers/games_provider.dart';
 import 'package:lexilingo_app/features/games/presentation/screens/games_hub_screen.dart';
+import 'package:lexilingo_app/features/games/presentation/widgets/daily_challenge_card.dart';
 import 'package:lexilingo_app/features/progress/domain/entities/daily_challenge_entity.dart';
 import 'package:lexilingo_app/features/progress/domain/repositories/progress_repository.dart';
 import 'package:lexilingo_app/features/progress/presentation/providers/daily_challenges_provider.dart';
@@ -58,20 +59,21 @@ class _Games extends Fake implements GamesRepository {
 
 class _Progress extends Fake implements ProgressRepository {
   Completer<void>? gate;
+  bool gameQuest = false;
 
   @override
   Future<Either<Failure, DailyChallengesResponse>> getDailyChallenges() async {
     await gate?.future;
-    // Nothing here is a game quest, so the hub shows no quest card.
+    // Without `gameQuest` the hub shows no quest card.
     return Right(
       DailyChallengesResponse(
         date: '2026-01-01',
         challenges: [
           DailyChallengeEntity(
-            id: 'read',
+            id: gameQuest ? 'grammar_drill' : 'read',
             title: 'Read',
             description: 'Read',
-            category: 'read_minutes',
+            category: gameQuest ? 'grammar' : 'read_minutes',
             icon: 'star',
             current: 0,
             target: 10,
@@ -99,9 +101,14 @@ void main() {
   late _Games games;
   late _Progress progress;
 
-  Future<void> pumpHub(WidgetTester tester) async {
-    // Still one column; the wide test font would wrap the XP line on a phone.
-    tester.view.physicalSize = const Size(800, 1600);
+  Future<void> pumpHub(
+    WidgetTester tester, {
+    double width = 860,
+    double textScale = 1,
+  }) async {
+    // Still one column, and wide enough for the refresh button. The wide test
+    // font would wrap the XP line on a phone.
+    tester.view.physicalSize = Size(width, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -124,6 +131,12 @@ void main() {
               locale: context.locale,
               supportedLocales: context.supportedLocales,
               localizationsDelegates: context.localizationDelegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
               home: const GamesHubScreen(),
             ),
           ),
@@ -177,5 +190,38 @@ void main() {
     games.gate!.complete();
     await tester.pumpAndSettle();
     expect(difficultyTop(tester), before);
+  });
+
+  testWidgets('the quest placeholder takes the room of the quest card', (
+    tester,
+  ) async {
+    progress
+      ..gameQuest = true
+      ..gate = Completer();
+    await pumpHub(tester);
+    expect(find.byType(SkeletonPanel), findsOneWidget);
+    final placeholder = find
+        .ancestor(of: find.byType(SkeletonPanel), matching: find.byType(Column))
+        .first;
+    final loading = tester.getSize(placeholder).height;
+    final top = difficultyTop(tester);
+
+    progress.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonPanel), findsNothing);
+    final loaded = tester.getSize(find.byType(DailyChallengeCard)).height;
+    expect(loaded, closeTo(loading, 4));
+    expect(difficultyTop(tester), closeTo(top, 4));
+  });
+
+  testWidgets('the placeholders fit a narrow phone with large text', (
+    tester,
+  ) async {
+    games.gate = Completer();
+    progress.gate = Completer();
+    await pumpHub(tester, width: 320, textScale: 2);
+    expect(find.byType(SkeletonPanel), findsNWidgets(2));
+    expect(find.byType(SkeletonRow), findsNWidgets(5));
+    expect(tester.takeException(), isNull);
   });
 }
