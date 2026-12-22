@@ -69,7 +69,12 @@ async def upsert(db, row):
         # End the row lock and keep a different sense out of --translate.
         await db.commit()
         return "conflict", None
-    _, tr = merge_result(item.definition, item.translation, {"gloss": row}, False, word)
+    known = {
+        "gloss": row,
+        "definition_translation": row.get("definitions") or {},
+        "example": (row.get("examples") or [""])[0],
+    }
+    _, tr = merge_result(item.definition, item.translation, known, False, word)
     tr.setdefault("catalog_source", row["source"])
     if row.get("dictionary_source"):
         tr.setdefault("dictionary_source", row["dictionary_source"])
