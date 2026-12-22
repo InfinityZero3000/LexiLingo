@@ -175,10 +175,9 @@ async def test_poor_practice_never_demotes_cefr(db_session, test_user):
     assert history == []
 
 
-async def test_user_level_is_settled_on_the_profile_not_the_scores(
-    db_session, test_user
-):
-    """users.level drifting from the profile is repaired toward the profile, and rank stays put."""
+async def test_practice_never_writes_the_users_level(db_session, test_user):
+    """Only apply_level_change writes users.level; a drift is reported by
+    scripts/report_working_level_drift.py, not settled by practice."""
     test_user.level = "A1"
     db_session.add(UserProficiencyProfile(user_id=test_user.id, assessed_level="B2"))
     await db_session.commit()
@@ -187,7 +186,7 @@ async def test_user_level_is_settled_on_the_profile_not_the_scores(
 
     await record_exercise_results_for_user(db_session, test_user, _one_result())
 
-    assert test_user.level == "B2"
+    assert test_user.level == "A1"
     # Rank reads the certified level, which practice never moves.
     assert test_user.certified_level is None
     assert test_user.rank_proficiency_score == rank_before
