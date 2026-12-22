@@ -6,8 +6,6 @@ on:
     branches: [dev]
   pull_request:
     branches: [dev]
-  # The monthly Python lock refresh opens its PR with GITHUB_TOKEN and starts this run itself.
-  workflow_dispatch:
 
 permissions:
   contents: read

@@ -25,4 +25,4 @@ for service in ("backend-service", "ai-service"):
     if removed:
         print("Removed: " + ", ".join(f"`{n}`" for n in removed) + "\n")
 print("## Deploy impact\n- [x] `backend-service` / `ai-service` images rebuild with these versions when merged.\n")
-print("Opened by `.github/workflows/python-lock-refresh.yml`.")
+print("Opened by `.github/workflows/python-lock-refresh.yml`. **Press \"Approve and run\" on this PR** to start the checks; GitHub holds them for PRs the bot opens.")
