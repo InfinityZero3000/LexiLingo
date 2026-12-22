@@ -4,7 +4,9 @@ Phase 4: Database operations for Achievements, Leaderboards, Shop, and Social Fe
 """
 
 from typing import List, Optional, Tuple
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+
+from app.core.weeks import week_range_of
 from uuid import UUID
 from sqlalchemy import select, func, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -312,11 +314,7 @@ class LeaderboardCRUD:
     @staticmethod
     def get_current_week_range() -> Tuple[datetime, datetime]:
         """Get current week's start and end dates (Monday-Sunday)"""
-        now = datetime.now(timezone.utc)
-        week_start = now - timedelta(days=now.weekday())
-        week_start = week_start.replace(hour=0, minute=0, second=0, microsecond=0)
-        week_end = week_start + timedelta(days=7)
-        return week_start, week_end
+        return week_range_of(datetime.now(timezone.utc))
     
     @staticmethod
     async def get_entry(

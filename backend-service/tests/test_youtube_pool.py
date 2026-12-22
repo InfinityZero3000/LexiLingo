@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.models.api_cache import APICacheEntry
 from app.models.app_setting import AppSetting
-from app.routes.youtube import CURATED_CHANNELS
+from app.core.youtube_catalog import CURATED_CHANNELS
 from app.services import youtube_pool as pool
 
 CID = "UC" + "x" * 22

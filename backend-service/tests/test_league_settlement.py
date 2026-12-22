@@ -14,7 +14,7 @@ from app.models.reward_grant import UserRewardGrant
 from app.models.user import User
 from app.services import league_settlement
 from app.services.league_settlement import reward_key, settle_due_weeks
-from app.services.streak_service import week_start_of
+from app.core.weeks import week_start_of
 
 pytestmark = pytest.mark.asyncio
 

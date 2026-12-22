@@ -37,7 +37,7 @@ LEVELS = {"beginner": "A1", "intermediate": "B1", "advanced": "C1"}
 
 
 async def sources(db: AsyncSession) -> list[str]:
-    from app.routes.youtube import CURATED_CHANNELS
+    from app.core.youtube_catalog import CURATED_CHANNELS
 
     config = await db.get(AppSetting, SOURCES)
     return config.value if config else [c["id"] for c in CURATED_CHANNELS]
@@ -227,7 +227,7 @@ async def _legacy_cache(db, ids: list[str], now: datetime) -> tuple[dict, dict]:
 
 
 async def sync_pool(db: AsyncSession) -> dict:
-    from app.routes.youtube import YOUTUBE_API_BASE
+    from app.core.youtube_catalog import YOUTUBE_API_BASE
 
     summary = {"fetched": 0, "cached": 0, "errors": 0}
     if not settings.YOUTUBE_API_KEY:
@@ -296,7 +296,7 @@ async def sync_pool(db: AsyncSession) -> dict:
 
 
 async def discovery(db: AsyncSession) -> dict:
-    from app.routes.youtube import CURATED_CHANNELS
+    from app.core.youtube_catalog import CURATED_CHANNELS
 
     cached = await get_cached(SNAPSHOT)
     if cached is not None:
