@@ -222,6 +222,59 @@ void main() {
     }
   }
 
+  testWidgets(
+    'daily challenge puts a framed Play action below progress, left of XP',
+    (tester) async {
+      progress.quests = [_quest('grammar_drill')];
+      await pumpHub(tester, width: 390);
+      final card = find.byType(DailyChallengeCard);
+      final play = find.descendant(
+        of: card,
+        matching: find.text('games.play'.tr()),
+      );
+      final chip = find
+          .ancestor(of: play, matching: find.byType(DecoratedBox))
+          .first;
+      final frame =
+          tester.widget<DecoratedBox>(chip).decoration as BoxDecoration;
+      expect(frame.borderRadius, isNotNull);
+      expect(
+        find.descendant(
+          of: chip,
+          matching: find.byIcon(Icons.play_arrow_rounded),
+        ),
+        findsOneWidget,
+      );
+      final xp = find.descendant(of: card, matching: find.text('+35 XP'));
+      expect(
+        tester.getTopLeft(chip).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('4/10')).dy),
+      );
+      expect(tester.getTopRight(chip).dx, lessThan(tester.getTopLeft(xp).dx));
+      expect(tester.widget<DailyChallengeCard>(card).onTap, isNotNull);
+    },
+  );
+
+  testWidgets('claimed challenge cannot be played or claimed again', (
+    tester,
+  ) async {
+    progress.quests = [_quest('grammar_drill', ready: true, claimed: true)];
+    await pumpHub(tester);
+    final card = find.byType(DailyChallengeCard);
+    final claimed = find.descendant(
+      of: card,
+      matching: find.text('unitRewards.claimed'.tr()),
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('games.play'.tr())),
+      findsNothing,
+    );
+    expect(find.byIcon(Icons.redeem_rounded), findsNothing);
+    await tester.tap(claimed, warnIfMissed: false);
+    await tester.pump();
+    expect(progress.claims, isEmpty);
+  });
+
   testWidgets('each game uses its own decodable bundled cover', (tester) async {
     await pumpHub(tester, width: 390);
     for (final type in GameType.values) {
@@ -353,6 +406,10 @@ void main() {
         greaterThan(tester.getTopRight(find.text('C2')).dx),
       );
       final claim = find.byIcon(Icons.redeem_rounded);
+      expect(
+        find.descendant(of: panel, matching: find.text('games.play'.tr())),
+        findsNothing,
+      );
       await tester.tap(claim);
       await tester.tap(claim);
       await tester.pump();

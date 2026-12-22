@@ -890,6 +890,7 @@ abstract class LocaleKeys {
   static const gamesHub_xpLoadError = 'gamesHub.xpLoadError';
   static const gamesHub_noLeaderboardData = 'gamesHub.noLeaderboardData';
   static const gamesHub_dailyChallengeLabel = 'gamesHub.dailyChallengeLabel';
+  static const gamesHub_difficultyHint = 'gamesHub.difficultyHint';
   static const gamesHub_difficultyLabel = 'gamesHub.difficultyLabel';
   static const gamesHub_gamesSectionTitle = 'gamesHub.gamesSectionTitle';
   static const gamesHub_leaderboardSectionTitle =
