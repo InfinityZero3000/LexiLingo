@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/tap_target.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/l10n/ui_text.dart';
@@ -429,7 +430,9 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                                     'profile.saveChanges'.tr(),
                                     style: theme.textTheme.bodyLarge?.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: isDark ? theme.colorScheme.onPrimary : null,
+                                      color: isDark
+                                          ? theme.colorScheme.onPrimary
+                                          : null,
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -717,7 +720,9 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                         },
                         style: FilledButton.styleFrom(
                           backgroundColor: primaryColor,
-                          foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onPrimary,
                         ),
                         icon: const Icon(Icons.upload_file),
                         label: Text('profile.uploadFromDevice'.tr()),
@@ -1205,15 +1210,14 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                               : () => _sendVerificationEmail(user),
                           style: FilledButton.styleFrom(
                             backgroundColor: primaryColor,
-                            foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimary,
                           ),
                           icon: _isSendingVerification
                               ? SizedBox.square(
                                   dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.surfaceLight,
-                                  ),
+                                  child: AppLoader(),
                                 )
                               : const Icon(Icons.outgoing_mail, size: 18),
                           label: Text(
@@ -1231,10 +1235,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                           icon: _isCheckingVerification
                               ? SizedBox.square(
                                   dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: primaryColor,
-                                  ),
+                                  child: AppLoader(),
                                 )
                               : const Icon(Icons.refresh_rounded, size: 18),
                           label: Text('profile.checkVerificationStatus'.tr()),

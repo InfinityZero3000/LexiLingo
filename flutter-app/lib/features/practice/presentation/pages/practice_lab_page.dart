@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -269,9 +270,16 @@ class _PracticeLabHero extends StatelessWidget {
                 ),
               ],
             ),
-            if (profile.isLoading)
-              const LinearProgressIndicator()
-            else if (profile.errorMessage != null)
+            if (profile.isLoading) ...[
+              Divider(height: 1, color: colors.outlineVariant),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  SkeletonLine(width: 160, style: text.titleSmall),
+                  SkeletonLine(width: 24, style: text.titleLarge),
+                ],
+              ),
+            ] else if (profile.errorMessage != null)
               TextButton(
                 onPressed: () => profile.loadProfile(),
                 child: Text('common.retry'.tr()),

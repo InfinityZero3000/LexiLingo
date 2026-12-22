@@ -1,11 +1,9 @@
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 
-/// A beautiful loading widget using Lottie animation
-/// Can be used as a replacement for CircularProgressIndicator
+/// [AppLoader] in the app's standard sizes, with an optional message.
 class LottieLoadingWidget extends StatelessWidget {
   final double size;
   final String? message;
@@ -39,63 +37,7 @@ class LottieLoadingWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final animation = LayoutBuilder(
-      builder: (context, constraints) {
-        final boundedWidth =
-            constraints.hasBoundedWidth && constraints.maxWidth > 0;
-        final boundedHeight =
-            constraints.hasBoundedHeight && constraints.maxHeight > 0;
-
-        double effectiveSize = size;
-
-        if (boundedWidth && boundedHeight) {
-          effectiveSize = size.clamp(0.0, constraints.biggest.shortestSide);
-        } else if (boundedWidth) {
-          effectiveSize = size.clamp(0.0, constraints.maxWidth);
-        } else if (boundedHeight) {
-          effectiveSize = size.clamp(0.0, constraints.maxHeight);
-        }
-
-        if (effectiveSize <= 0) {
-          effectiveSize = size;
-        }
-
-        // Flutter Web's CanvasKit path engine throws a StackOverflowError
-        // painting this animation (upstream lottie/CanvasKit bug, unrelated
-        // to renderCache). Native platforms use real Skia and are unaffected,
-        // so only web falls back to a plain spinner.
-        if (kIsWeb) {
-          return SizedBox(
-            width: effectiveSize,
-            height: effectiveSize,
-            child: Center(
-              child: SizedBox(
-                width: effectiveSize * 0.6,
-                height: effectiveSize * 0.6,
-                child: const CircularProgressIndicator(strokeWidth: 3),
-              ),
-            ),
-          );
-        }
-
-        return SizedBox(
-          width: effectiveSize,
-          height: effectiveSize,
-          child: Lottie.asset(
-            'animation/Sandy Loading.json',
-            fit: BoxFit.contain,
-            repeat: true,
-            errorBuilder: (context, error, stackTrace) => Center(
-              child: SizedBox(
-                width: effectiveSize * 0.6,
-                height: effectiveSize * 0.6,
-                child: const CircularProgressIndicator(strokeWidth: 3),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final animation = AppLoader(size: size);
 
     // Keep compact variants layout-safe inside tight parent constraints
     // (e.g. small avatar placeholders) by avoiding a wrapping Column.

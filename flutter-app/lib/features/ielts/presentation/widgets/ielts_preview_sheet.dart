@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/ielts_entities.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
 /// What a test contains, shown before a sitting is created.
@@ -68,7 +69,7 @@ class IeltsPreviewSheet extends StatelessWidget {
                         if (snapshot.connectionState != ConnectionState.done) {
                           return const Padding(
                             padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Center(child: CircularProgressIndicator()),
+                            child: Center(child: AppLoader()),
                           );
                         }
                         if (snapshot.hasError || snapshot.data == null) {

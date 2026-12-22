@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/features/vocabulary/presentation/widgets/mastery_mark.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/features/recommendations/recommendation_section.dart';
@@ -1008,13 +1009,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(
-            Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      ),
+      builder: (context) => Center(child: AppLoader()),
     );
 
     try {
@@ -1176,13 +1171,7 @@ class _VocabLibraryPageState extends State<VocabLibraryPage> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(
-            Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      ),
+      builder: (context) => Center(child: AppLoader()),
     );
 
     try {
@@ -1646,17 +1635,15 @@ class _AddWordSheetState extends State<_AddWordSheet> {
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.textInverted,
-                          ),
+                          child: AppLoader(),
                         )
                       : Text(
                           'vocabulary.saveWord'.tr(),
-                          style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? cs.onPrimary : null,
-                          ),
+                          style: Theme.of(context).textTheme.bodyLarge!
+                              .copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? cs.onPrimary : null,
+                              ),
                         ),
                 ),
               ),
@@ -1671,11 +1658,7 @@ class _AddWordSheetState extends State<_AddWordSheet> {
     if (_isLooking) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.md),
-        child: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        child: SizedBox(width: 20, height: 20, child: AppLoader()),
       );
     }
     if (_wordFound == true) {

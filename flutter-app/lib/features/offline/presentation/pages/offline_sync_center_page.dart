@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/error/user_error_text.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
@@ -161,7 +162,7 @@ class _OfflineSyncCenterPageState extends State<OfflineSyncCenterPage> {
         maxWidth: ContentWidth.reading,
         child: SafeArea(
           child: _isLoading && _snapshot == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: AppLoader())
               : _errorMessage != null && _snapshot == null
               ? _ErrorState(message: _errorMessage!, onRetry: _loadSnapshot)
               : RefreshIndicator(
@@ -318,10 +319,7 @@ class _CacheCard extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: isMutating ? null : onClearAll,
                   icon: isMutating
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const SizedBox.square(dimension: 16, child: AppLoader())
                       : const Icon(Icons.delete_sweep_rounded),
                   label: Text('offlineSync.clearAll'.tr()),
                 ),

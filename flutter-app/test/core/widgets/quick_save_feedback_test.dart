@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/services/quick_save_vocabulary_service.dart';
@@ -242,7 +243,7 @@ void main() {
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppLoader), findsNothing);
     service.pending.completeError(StateError('offline'));
     await tester.pumpAndSettle();
     expect(find.text('vocabulary.saveWordFailed'), findsOneWidget);

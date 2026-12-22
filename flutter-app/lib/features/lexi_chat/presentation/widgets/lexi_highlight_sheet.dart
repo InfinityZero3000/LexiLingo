@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -584,13 +585,7 @@ class _VisualizeSectionState extends State<_VisualizeSection> {
         FilledButton.icon(
           onPressed: _loading ? () {} : _load,
           icon: _loading
-              ? SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: foreground,
-                  ),
-                )
+              ? SizedBox.square(dimension: 18, child: AppLoader())
               : const Icon(Icons.auto_awesome_mosaic_rounded, size: 18),
           label: Text('lexiChat.highlightVisualizeAction'.tr()),
           style: FilledButton.styleFrom(

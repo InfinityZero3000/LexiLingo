@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/navigation/word_link.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -47,7 +48,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
           appBar: AppBar(),
           body: Center(
             child: snapshot.connectionState != ConnectionState.done
-                ? const CircularProgressIndicator()
+                ? const AppLoader()
                 : TextButton.icon(
                     icon: const Icon(Icons.refresh),
                     label: Text('common.retry'.tr()),
@@ -217,13 +218,7 @@ class _WordOfDayScreenState extends State<WordOfDayScreen> {
                   ),
                 ),
                 icon: _saving
-                    ? SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.primary,
-                        ),
-                      )
+                    ? SizedBox.square(dimension: 20, child: AppLoader())
                     : Icon(
                         _addedToCollection
                             ? Icons.check_circle_rounded

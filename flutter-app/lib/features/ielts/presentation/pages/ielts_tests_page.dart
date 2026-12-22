@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -168,7 +169,7 @@ class _IeltsTestsView extends StatelessWidget {
               child: RefreshIndicator(
                 onRefresh: refresh,
                 child: provider.isLoading && provider.tests.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const SkeletonRowList()
                     : ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(16),

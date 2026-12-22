@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -224,10 +225,7 @@ class _HeroTaskRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     if (loading)
-                      const SizedBox(
-                        width: 48,
-                        child: LinearProgressIndicator(minHeight: 3),
-                      )
+                      SkeletonLine(width: 120, style: theme.textTheme.bodySmall)
                     else
                       Text(
                         task.subtitle,

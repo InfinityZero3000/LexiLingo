@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
@@ -77,14 +78,7 @@ class LessonHintButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (loading)
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: accent,
-                      ),
-                    )
+                    SizedBox(width: 18, height: 18, child: AppLoader())
                   else
                     Icon(PhosphorIconsFill.lightbulb, size: 18, color: accent),
                   const SizedBox(width: AppSpacing.xs),
@@ -286,14 +280,7 @@ class _OutOfHintsSheetState extends State<_OutOfHintsSheet> {
                   minimumSize: const Size.fromHeight(48),
                 ),
                 icon: _busy
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.onPrimary,
-                        ),
-                      )
+                    ? SizedBox(width: 18, height: 18, child: AppLoader())
                     : const Icon(PhosphorIconsFill.lightbulb),
                 label: Text(label),
               ),

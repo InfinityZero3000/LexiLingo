@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -236,10 +237,7 @@ class _QuickSaveWordSheetState extends State<_QuickSaveWordSheet> {
     if (outcome == null) {
       return FxPolicy.reduced(context) || FxPolicy.isLite
           ? const Icon(Icons.hourglass_top_rounded)
-          : const SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            );
+          : const SizedBox.square(dimension: 16, child: AppLoader());
     }
     if (outcome.duplicate) return const Icon(Icons.check_rounded);
     return FxPop(

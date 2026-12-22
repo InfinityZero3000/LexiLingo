@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_back_button.dart';
 
 import 'package:lexilingo_app/features/admin/core/theme/admin_palette.dart';
@@ -271,10 +272,7 @@ class _LessonExercisesScreenState extends State<LessonExercisesScreen> {
             child: FilledButton.icon(
               onPressed: _dirty && !_saving ? _save : null,
               icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const SizedBox.square(dimension: 18, child: AppLoader())
                   : const Icon(Icons.save_outlined),
               label: Text(
                 _saving

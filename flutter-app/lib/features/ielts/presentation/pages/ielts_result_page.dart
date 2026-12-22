@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -68,7 +69,9 @@ class _ResultView extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: provider.isLoading && result != null
+                ? const SizedBox.square(dimension: 24, child: AppLoader())
+                : const Icon(Icons.refresh),
             onPressed: provider.isLoading
                 ? null
                 : () => provider.openResult(attemptId),
@@ -80,7 +83,7 @@ class _ResultView extends StatelessWidget {
         top: false,
         child: result == null
             ? provider.isLoading || provider.error == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: AppLoader())
                   : Center(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(24),
@@ -121,9 +124,7 @@ class _ResultView extends StatelessWidget {
                                 const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                  child: AppLoader(),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
                                 Expanded(
@@ -161,8 +162,6 @@ class _ResultView extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (provider.isLoading)
-                            const LinearProgressIndicator(),
                           if (provider.error != null)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -319,11 +318,7 @@ class _GradingCard extends StatelessWidget {
       return Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: ListTile(
-          leading: const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
+          leading: const SizedBox(width: 20, height: 20, child: AppLoader()),
           title: Text(_label),
           subtitle: Text('ielts.beingGraded'.tr()),
         ),

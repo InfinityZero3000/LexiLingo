@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/fx/engagement_cue.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
@@ -271,9 +272,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
             if (currentCard == null) {
               if (!session.isCompleted) {
                 // Loaded cards exhausted while background preload is still running
-                return const Center(
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                );
+                return const Center(child: AppLoader());
               }
               // A dialog can cover the route while the final save settles.
               // Resume only when this screen owns navigation again.
@@ -290,7 +289,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircularProgressIndicator(strokeWidth: 3),
+                    const AppLoader(),
                     const SizedBox(height: AppSpacing.md),
                     Text(
                       'flashcard.savingResults'.tr(),

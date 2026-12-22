@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/features/gamification/presentation/widgets/item_activation.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -209,7 +210,12 @@ class _ShopInventorySheetState extends State<ShopInventorySheet> {
           child: ListSheet(
             title: 'shop.inventoryTitle'.tr(),
             children: [
-              if (provider.isLoadingInventory) const LinearProgressIndicator(),
+              if (provider.isLoadingInventory && items.isEmpty)
+                for (var i = 0; i < 3; i++)
+                  const SkeletonPanel(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: SkeletonRow(trailing: 32),
+                  ),
               if (provider.inventoryError != null && items.isEmpty)
                 TextButton(
                   onPressed: provider.loadInventory,

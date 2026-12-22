@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/features/games/data/services/game_pronunciation_service.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
@@ -72,10 +73,7 @@ class GameWordAudioButton extends StatelessWidget {
       builder: (context, _) => IconButton(
         tooltip: 'games.listenToWord'.tr(),
         icon: audio.isPlayingWord(word)
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+            ? const SizedBox.square(dimension: 18, child: AppLoader())
             : const Icon(Icons.volume_up_outlined),
         onPressed: audio.isPlaying
             ? null

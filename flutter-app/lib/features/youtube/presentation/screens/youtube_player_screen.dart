@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/cefr_badge.dart';
 import 'package:lexilingo_app/core/widgets/list_sheet.dart';
 import 'package:lexilingo_app/core/widgets/quick_save_long_press.dart';
@@ -1321,7 +1322,6 @@ class _YouTubePlayerScreenState extends State<YouTubePlayerScreen>
     final seconds = totalSeconds % 60;
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
-
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1780,10 +1780,7 @@ class _WordTranslationSheetState extends State<_WordTranslationSheet> {
                       ? const SizedBox(
                           width: AppSpacing.lg,
                           height: AppSpacing.lg,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.textInverted,
-                          ),
+                          child: AppLoader(),
                         )
                       : Icon(
                           _isSavedWord

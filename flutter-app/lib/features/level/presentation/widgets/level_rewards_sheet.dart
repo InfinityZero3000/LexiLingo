@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/network/api_client.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -284,7 +286,7 @@ class _LevelRewardsSheetState extends State<LevelRewardsSheet> {
                   ? _content(context, overview)
                   : _failed
                   ? _error(context)
-                  : const Center(child: CircularProgressIndicator()),
+                  : const Center(child: AppLoader()),
             ),
           ],
         ),
@@ -347,7 +349,15 @@ class _LevelRewardsSheetState extends State<LevelRewardsSheet> {
         ] else if (overview.badges == null) ...[
           const SizedBox(height: AppSpacing.sm),
           if (_loadingBadges)
-            const LinearProgressIndicator(minHeight: 2)
+            SkeletonPanel(
+              padding: EdgeInsets.all(
+                _compactSheet(context) ? AppSpacing.sm : AppSpacing.md,
+              ),
+              child: SkeletonRow(
+                leading: _compactSheet(context) ? 56 : 72,
+                lines: 3,
+              ),
+            )
           else
             Row(
               children: [
@@ -780,10 +790,7 @@ class _MilestoneRow extends StatelessWidget {
                       ? () => onClaim(reward)
                       : null,
                   child: busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const SizedBox.square(dimension: 18, child: AppLoader())
                       : Text(label),
                 )
               : null;

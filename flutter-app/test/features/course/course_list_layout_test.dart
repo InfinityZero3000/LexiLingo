@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/error/failures.dart';
 import 'package:lexilingo_app/core/network/course_network_image.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
@@ -373,7 +374,7 @@ void main() {
     }
     expect(repo.requests, [1, 2]);
     expect(find.textContaining('No results found for'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(SkeletonRowList), findsOneWidget);
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('IELTS Starter'), findsOneWidget);

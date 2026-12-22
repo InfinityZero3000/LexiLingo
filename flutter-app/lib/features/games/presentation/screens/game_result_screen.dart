@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/l10n/locale_keys.g.dart';
@@ -313,10 +314,7 @@ class _GameResultScreenState extends State<GameResultScreen> {
             FilledButton.tonalIcon(
               onPressed: _isRetrying ? null : _retryAward,
               icon: _isRetrying
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const SizedBox.square(dimension: 16, child: AppLoader())
                   : const Icon(Icons.refresh_rounded),
               label: Text('gameResult.retryXp'.tr()),
             ),

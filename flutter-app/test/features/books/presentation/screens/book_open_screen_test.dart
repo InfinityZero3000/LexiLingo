@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/di/service_locator.dart';
 import 'package:lexilingo_app/core/services/entitlement_service.dart';
 import 'package:lexilingo_app/core/widgets/error_widget.dart';
@@ -128,7 +129,7 @@ void main() {
       expect(repository.requests.single.isCompleted, isFalse);
       expect(find.byType(BookOpenScreen), findsOneWidget);
       expect(find.text(_book.title), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppLoader), findsOneWidget);
       expect(find.byTooltip('Back'), findsOneWidget);
       expect(find.byType(BookDetailScreen), findsNothing);
       expect(tester.takeException(), isNull);
@@ -154,7 +155,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(BookDetailScreen), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(AppLoader), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -178,7 +179,7 @@ void main() {
       await tester.tap(find.text('Try Again'));
       await tester.pump();
       expect(repository.requests, hasLength(2));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(AppLoader), findsOneWidget);
       repository.requests.last.complete(null);
       await tester.pumpAndSettle();
       expect(find.byType(BookDetailScreen), findsOneWidget);

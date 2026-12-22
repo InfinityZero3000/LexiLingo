@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/skeleton_loading.dart';
 import 'package:lexilingo_app/core/fx/fx.dart';
 import 'package:lexilingo_app/core/theme/app_theme.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
@@ -242,9 +243,52 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
       if (games.xpProfileError != null) {
         return _retry('gamesHub.xpLoadError'.tr());
       }
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 26),
-        child: LinearProgressIndicator(),
+      return SkeletonPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            Row(
+              spacing: AppSpacing.sm,
+              children: [
+                const ShimmerContainer(child: SkeletonCircle(size: 36)),
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SkeletonLine(width: 72, style: text.bodyLarge),
+                          SkeletonLine(width: 96, style: text.bodySmall),
+                        ],
+                      ),
+                      SkeletonLine(width: 80, style: text.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const ShimmerContainer(
+              child: SkeletonBox(height: 10, borderRadius: 5),
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              children: [
+                SkeletonLine(width: 96, style: text.labelSmall),
+                SkeletonLine(width: 56, style: text.labelSmall),
+              ],
+            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [SkeletonLine(width: 128, style: text.bodySmall)],
+            ),
+          ],
+        ),
       );
     }
     final fmt = NumberFormat.decimalPattern(
@@ -415,7 +459,60 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
   Widget? _challenge(DailyChallengesProvider provider) {
     final quests = provider.challenges.where(isGameDailyChallenge).toList();
     if (quests.isEmpty) {
-      if (provider.isLoading) return const LinearProgressIndicator();
+      // Once today's quests are known to hold no game quest, a reload must not
+      // open a gap here and close it again.
+      if (provider.isLoading && provider.challenges.isEmpty) {
+        final text = Theme.of(context).textTheme;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            SkeletonLine(width: 160, style: text.titleMedium),
+            SkeletonPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.md,
+                children: [
+                  Row(
+                    spacing: AppSpacing.md,
+                    children: [
+                      const ShimmerContainer(child: SkeletonCircle(size: 52)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: AppSpacing.xs,
+                          children: [
+                            SkeletonLine(width: 200, style: text.bodyLarge),
+                            SkeletonLine(width: 48, style: text.bodySmall),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      ShimmerContainer(
+                        child: SkeletonBox(width: 64, height: 28),
+                      ),
+                      ShimmerContainer(
+                        child: SkeletonBox(
+                          width: 96,
+                          height: 36,
+                          borderRadius: AppRadius.md,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
       if (provider.errorMessage != null) return _retry(provider.errorMessage!);
       return null;
     }
@@ -563,7 +660,13 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                   _retry(games.leaderboardError!)
                 else if (users.isEmpty)
                   if (_refreshing)
-                    const LinearProgressIndicator()
+                    for (var i = 0; i < 5; i++)
+                      const SkeletonRow(
+                        leading: 32,
+                        round: true,
+                        lines: 1,
+                        trailing: 56,
+                      )
                   else
                     Text('gamesHub.noLeaderboardData'.tr()),
                 if (podium.isNotEmpty)

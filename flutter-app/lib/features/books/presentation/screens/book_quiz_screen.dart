@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/ui/app_notifier.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -236,11 +237,11 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
             index: i,
             selected: _selectedAnswer == i,
             answered: _answered,
+            grading: _grading && _selectedAnswer == i,
             isCorrect: question.correctIndex == i,
             onTap: () => _selectAnswer(i),
             isDark: isDark,
           ),
-        if (_grading) const LinearProgressIndicator(),
         if (_answered && question.explanation.isNotEmpty)
           Material(
             color: colors.surfaceContainerHigh,
@@ -292,10 +293,7 @@ class _BookQuizScreenState extends State<BookQuizScreen> {
               ),
             ),
             child: provider.completingQuiz
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const SizedBox.square(dimension: 20, child: AppLoader())
                 : Text(
                     provider.completionFailed
                         ? 'common.retry'.tr()
@@ -562,6 +560,9 @@ class _OptionTile extends StatelessWidget {
   final int index;
   final bool selected;
   final bool answered;
+
+  /// This answer was sent and its result has not come back.
+  final bool grading;
   final bool isCorrect;
   final VoidCallback onTap;
   final bool isDark;
@@ -571,6 +572,7 @@ class _OptionTile extends StatelessWidget {
     required this.index,
     required this.selected,
     required this.answered,
+    required this.grading,
     required this.isCorrect,
     required this.onTap,
     required this.isDark,
@@ -639,21 +641,25 @@ class _OptionTile extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Center(
-                child: Text(
-                  String.fromCharCode(65 + index), // A, B, C, D
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: showGreen
-                        ? context.status.onSuccess
-                        : showRed
-                        ? Theme.of(context).colorScheme.onError
-                        : selected
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : (isDark
-                              ? Colors.white60
-                              : Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ),
+                child: grading
+                    ? AppLoader(size: 20)
+                    : Text(
+                        String.fromCharCode(65 + index), // A, B, C, D
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: showGreen
+                              ? context.status.onSuccess
+                              : showRed
+                              ? Theme.of(context).colorScheme.onError
+                              : selected
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : (isDark
+                                    ? Colors.white60
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant),
+                        ),
+                      ),
               ),
             ),
             const SizedBox(width: AppSpacing.md),

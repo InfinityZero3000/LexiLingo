@@ -289,8 +289,6 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
   List<Widget> _buildSearchResults(BookProvider provider) {
     if (provider.isSearching) {
       return const [
-        // Not hasScrollBody:false — that asks the child for its intrinsic
-        // height, and LottieLoadingWidget's LayoutBuilder cannot answer.
         SliverFillRemaining(child: Center(child: LottieLoadingWidget.medium())),
       ];
     }
@@ -449,7 +447,10 @@ class _BookLibraryScreenState extends State<BookLibraryScreen> {
                 if (i == books.length) {
                   return const Center(child: LottieLoadingWidget.tiny());
                 }
-                return BookCard(book: books[i], onTap: () => _openBook(books[i]));
+                return BookCard(
+                  book: books[i],
+                  onTap: () => _openBook(books[i]),
+                );
               },
             ),
           ),

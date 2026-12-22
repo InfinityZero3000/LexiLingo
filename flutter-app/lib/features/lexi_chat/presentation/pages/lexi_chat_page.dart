@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/app_icon_tile.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'package:lexilingo_app/core/widgets/horizontal_shelf.dart';
@@ -1502,10 +1503,7 @@ class _LexiChatPageState extends State<LexiChatPage>
                     const SizedBox(
                       width: AppSpacing.lg,
                       height: AppSpacing.lg,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.orange,
-                      ),
+                      child: AppLoader(),
                     )
                   else
                     Icon(
@@ -1729,14 +1727,7 @@ class _LexiChatPageState extends State<LexiChatPage>
       ),
       child: _isTranscribing
           ? const Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.orange,
-                ),
-              ),
+              child: SizedBox(width: 18, height: 18, child: AppLoader()),
             )
           : Icon(
               isActive

@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/voice/duplex_voice_phase.dart';
 import 'package:lexilingo_app/core/theme/app_tokens.dart';
 
@@ -195,12 +196,7 @@ class _DuplexVoicePanelState extends State<DuplexVoicePanel>
                 key: const ValueKey('spinner'),
                 width: 28,
                 height: 28,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    color: foreground,
-                  ),
-                ),
+                child: Center(child: AppLoader()),
               )
             : Icon(icon, key: ValueKey(icon), size: 32, color: foreground),
       ),

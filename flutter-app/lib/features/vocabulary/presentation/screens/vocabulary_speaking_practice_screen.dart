@@ -1,3 +1,4 @@
+import 'package:lexilingo_app/core/widgets/app_loader.dart';
 import 'package:lexilingo_app/core/widgets/content_width.dart';
 import 'dart:async';
 import 'dart:io';
@@ -365,7 +366,7 @@ class _VocabularySpeakingPracticeScreenState
         child: Consumer<FlashcardProvider>(
           builder: (context, provider, child) {
             if (provider.isLoading && !provider.hasSession) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(child: AppLoader());
             }
 
             if (provider.errorMessage != null) {
@@ -574,7 +575,7 @@ class _VocabularySpeakingPracticeScreenState
           if (_isEvaluating)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 22),
-              child: CircularProgressIndicator(),
+              child: AppLoader(),
             )
           else if (evaluation != null)
             _buildEvaluation(evaluation, provider)
@@ -640,11 +641,7 @@ class _VocabularySpeakingPracticeScreenState
               child: ElevatedButton(
                 onPressed: provider.isLoading ? null : _submitResult,
                 child: provider.isLoading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const SizedBox(width: 18, height: 18, child: AppLoader())
                     : Text('common.submit'.tr()),
               ),
             ),
